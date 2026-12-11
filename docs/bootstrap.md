@@ -37,7 +37,7 @@ everyday address. Note the billing account ID (`XXXXXX-XXXXXX-XXXXXX`).
 
 ## 4. Folder `foundation` and project `t49-seed`
 
-The organization is tunnel49's, not loom's: `foundation` holds what every unit shares, and loom
+The organization is tunnel49's, not weave's: `foundation` holds what every unit shares, and weave
 gets its own isolated folder later (step 9). Cloud Console → **IAM & Admin** → **Manage
 resources**: **Create folder** `foundation` under the organization, then **Create project**
 `t49-seed` in that folder, linked to the billing account.
@@ -107,10 +107,10 @@ these manifests.)
    imports. Any change means the config doesn't match Gandi yet; fix that before approving.
 3. **Adopt the seed**: the seed root (`tofu/seed/`, to be written) imports what step 5 created.
    Same rule: only imports. From then on `scripts/gcp-bootstrap.sh` is only for break-glass.
-4. **First Google change**: module `gcp-org` creates folder `loom` (the first unit), and in
-   the seed root the unit's service accounts `tackler-loom-ro` / `-rw`, which may act only
-   inside folder `loom` (create projects there, link them to billing). loom's projects are
-   named `t49-loom-<name>`; nothing in `loom` can reach `foundation` or a later unit.
+4. **First Google change**: module `gcp-org` creates folder `weave` (the first unit, where Loom's cloud parts run), and in
+   the seed root the unit's service accounts `tackler-weave-ro` / `-rw`, which may act only
+   inside folder `weave` (create projects there, link them to billing). weave's projects are
+   named `t49-weave-<name>`; nothing in `weave` can reach `foundation` or a later unit.
 
 ## Break-glass
 

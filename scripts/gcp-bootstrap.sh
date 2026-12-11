@@ -2,7 +2,7 @@
 # gcp-bootstrap — the hand-run root of trust in Google Cloud (docs/bootstrap.md, step 5).
 #
 # Layout (design.md, Google Cloud): organization tunnel49.net → folder `foundation` (org-wide,
-# shared: project t49-seed, this script's target) and one folder per unit (`loom` first, made
+# shared: project t49-seed, this script's target) and one folder per unit (`weave` first, made
 # by Tackler), each unit isolated from the others.
 #
 # Run in Cloud Shell as the organization admin (console.cloud.google.com → the >_ icon; works in
@@ -24,7 +24,7 @@
 #   - Secret Manager secrets gandi-read and gandi-write (europe-north1), empty: you add the Gandi
 #     tokens as their first versions in the Console
 #   - service accounts for Tackler's Google modules, a read-only (-ro) and a read-write (-rw) one
-#     each (seed, gcp-org), with no keys. Units (loom first) get theirs from Tackler when
+#     each (seed, gcp-org), with no keys. Units (weave first) get theirs from Tackler when
 #     gcp-org creates their folder, scoped to that folder only
 #   - who may use what:
 #       environment plan        sign with readonly; state key; read gandi-read; impersonate every -ro

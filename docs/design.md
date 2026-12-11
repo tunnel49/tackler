@@ -210,7 +210,7 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
 
 ## Google Cloud and Gandi
 
-tunnel49's Google Cloud is an organization (Cloud Identity Free on tunnel49.net) in which loom
+tunnel49's Google Cloud is an organization (Cloud Identity Free on tunnel49.net) in which weave
 is one isolated unit, the first of possibly several. All of it stays in EU locations.
 
 ```
@@ -218,12 +218,12 @@ organization tunnel49.net        org policies: no service-account keys, EU locat
 ├── foundation/                  shared by every unit; changed only through Tackler's seed root
 │   └── t49-seed                 identity pool for GitHub, KMS (europe-north1), Gandi secrets,
 │                                Tackler's service accounts
-└── loom/                        the first unit; its service accounts act only inside it
-    └── t49-loom-<name>          one project per need, e.g. t49-loom-jacquard
+└── weave/                       the first unit (Loom's cloud parts); its service accounts act only inside it
+    └── t49-weave-<name>         one project per need, e.g. t49-weave-jacquard
 ```
 
 - **Foundation vs units.** Tackler manages the whole organization, so it lives in `foundation`,
-  not in `loom`. A unit's service accounts (`tackler-<unit>-ro` / `-rw`) get roles only on their
+  not in `weave`. A unit's service accounts (`tackler-<unit>-ro` / `-rw`) get roles only on their
   unit's folder; a unit can't see or change `foundation` or another unit. Projects are named
   `t49-<unit>-<name>`. Every unit shares the one billing account, with a budget per project.
 - **Google modules.** Like the GitHub ones, one identity per module: a read-only service account
