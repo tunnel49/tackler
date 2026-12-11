@@ -37,15 +37,19 @@ jobs:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
 
-      # Behaviour tests run the built provider under real OpenTofu, so OpenTofu comes first.
-      - name: Go tests (unit, and behaviour per command and through OpenTofu, with fakes)
+      - name: Unit tests (cmd/ and internal/)
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
           go vet ./...
-          go test -cover ./...
+          go test -cover ./cmd/... ./internal/...
           # The bootstrap must stay one stdlib-only file that runs on its own in Cloud Shell.
           mkdir -p "$RUNNER_TEMP/bootstrap" && cp cmd/gcp-bootstrap/main.go "$RUNNER_TEMP/bootstrap/bootstrap.go"
           (cd "$RUNNER_TEMP/bootstrap" && go vet bootstrap.go)
+
+      # The built commands with a fake gcloud/tofu/gh, and the provider under real OpenTofu
+      # against a fake GitHub API: OpenTofu is installed above.
+      - name: Behaviour tests (tests/behaviour)
+        run: go test ./tests/...
 
       # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
       - name: Build the provider into the filesystem mirror

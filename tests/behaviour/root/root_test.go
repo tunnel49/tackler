@@ -1,4 +1,4 @@
-package main_test
+package behaviour_test
 
 // Behaviour tests: the built command as the workflows run it, with GitHub's environment and
 // a fake gcloud and tofu on PATH (internal/testsupport/clitest).

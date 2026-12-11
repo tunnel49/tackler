@@ -1,4 +1,4 @@
-package main_test
+package behaviour_test
 
 // Behaviour tests: the provider binary, built as the workflows build it, and run by real OpenTofu,
 // against a fake GitHub API in this process. They cover the paths Tackler uses: a saved plan

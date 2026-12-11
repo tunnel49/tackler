@@ -18,10 +18,12 @@ before changing the workflow, the roots, the modules or the App map.
 - Scripts are Go commands in `cmd/` (no bash scripts): logic in `internal/`. `cmd/gcp-bootstrap`
   stays one stdlib-only file. Go is pinned by the `toolchain` line in the one `go.mod`. Tools
   stay standard library only (`internal/stdlib` checks it); only the provider has dependencies.
-- Tests are external test packages (`package x_test`), on the exposed API only. Behaviour tests
-  live next to the command they drive, in `cmd/<name>/main_test.go`, and only run the built
-  binary: the tools with a fake gcloud/tofu/gh on PATH, the provider under real OpenTofu against
-  a fake GitHub API. Unit tests live next to the code in `internal/`, using exported names.
-  Shared fakes and helpers: `internal/testsupport/`.
+- Two test suites, both on the exposed API only (external test packages, `package x_test`):
+  - Unit tests next to the code in `cmd/` and `internal/`, using exported names
+    (`go test ./cmd/... ./internal/...`).
+  - Behaviour tests in `tests/behaviour/<command>/`, which only run the built binary: the tools
+    with a fake gcloud/tofu/gh on PATH, the provider under real OpenTofu against a fake GitHub
+    API (`go test ./tests/...`, needs `tofu` on PATH).
+  - Shared fakes and helpers: `internal/testsupport/`.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`.

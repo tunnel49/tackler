@@ -1,4 +1,4 @@
-package main_test
+package behaviour_test
 
 // Behaviour tests: the built program as it runs in Cloud Shell, with a fake gcloud on PATH
 // (internal/testsupport/clitest). Names it creates end in a random suffix, so tests read them from

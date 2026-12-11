@@ -1,4 +1,4 @@
-package main_test
+package behaviour_test
 
 // Behaviour test: the built command builds the real provider with the real Go toolchain, and
 // tofu installs it from the mirror the way the workflows do. Skipped with -short.
@@ -18,7 +18,7 @@ func TestBuildsAndTofuInstallsIt(t *testing.T) {
 		t.Skip("builds the provider")
 	}
 	bin := clitest.Build(t, "./cmd/build-provider")
-	repo, _ := filepath.Abs("../..")
+	repo, _ := filepath.Abs("../../..")
 	tmp := t.TempDir()
 	githubEnv := filepath.Join(tmp, "github_env")
 	_ = os.WriteFile(githubEnv, nil, 0o644)

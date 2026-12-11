@@ -73,12 +73,13 @@ cmd/                            Tackler's Go commands (no bash), tested with go 
   gcp-bootstrap/                one-time Google Cloud start, one stdlib-only file for Cloud Shell
 internal/
   githubprovider/               the provider's resources (Plugin Framework + go-github); its
-                                behaviour tests are in cmd/terraform-provider-github
+                                behaviour tests are in tests/behaviour/terraform-provider-github
   root/ drift/ providerbuild/   the logic behind the commands, standard library only
   run/                          the command runner and its in-process fake (unit tests)
   testsupport/                  for behaviour tests: fakecli (a fake gcloud/tofu/gh executable),
                                 clitest (runs built commands against it), githubapi (fake API)
   stdlib/                       checks that the tools import only the standard library
+tests/behaviour/<command>/      behaviour tests: run the built command only (fakes in internal/testsupport)
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
 ```
 

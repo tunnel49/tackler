@@ -1,4 +1,4 @@
-package main_test
+package behaviour_test
 
 // Behaviour tests: the built command as drift.yaml runs it, with a fake gh on PATH.
 

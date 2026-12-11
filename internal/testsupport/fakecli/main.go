@@ -1,4 +1,4 @@
-// Command cli is a fake gcloud, tofu and gh for the commands' behaviour tests (cmd/*/main_test.go). The tests
+// Command fakecli is a fake gcloud, tofu and gh for the behaviour tests (tests/behaviour). The tests
 // put it on PATH under those names; the commands under test run it as they would the real one.
 //
 // It answers from $FAKE_DIR/rules.json and appends each call to $FAKE_DIR/calls.jsonl. A rule
