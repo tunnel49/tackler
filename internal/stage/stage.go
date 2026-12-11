@@ -90,7 +90,11 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	}
 	get := lookup(env)
 	for _, stage := range stages {
-		key := get("STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_")))
+		setting := "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
+		key := get(setting)
+		if key == "" {
+			return stop(stderr, "missing setting "+setting+" for stage "+stage)
+		}
 		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
 		if msg != "" {
 			return stop(stderr, msg)
