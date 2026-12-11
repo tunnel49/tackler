@@ -58,7 +58,7 @@
 
 ## 11. A stage with no state is not planned
 
-- [ ] 11.1 Scenario "The stage has no state yet" passes
+- [x] 11.1 Scenario "The stage has no state yet" passes
 
 ## 12. The result is reported for the workflow and the person
 

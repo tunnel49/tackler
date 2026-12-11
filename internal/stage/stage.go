@@ -23,6 +23,10 @@ var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/
 
 const usage = "usage: stage plan <stage>"
 
+// noObject is how gcloud says the state object doesn't exist. Plan creates nothing, so a stage
+// without state stops (it runs before tofu init, whose gcs backend would write an empty state).
+const noObject = "matched no objects"
+
 // Main runs the command with its arguments and environment and returns the exit code.
 func Main(args, env []string, stdout, stderr io.Writer) int {
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
@@ -55,8 +59,12 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if got := strings.TrimSpace(active.Stdout); got != account {
 		return stop(stderr, fmt.Sprintf("signed in as %q, not as %s, the stage's read-only identity", got, account))
 	}
-	if _, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)"); err != nil {
+	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)")
+	if err != nil {
 		return stop(stderr, "can't read the state: "+err.Error())
+	}
+	if state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+		return stop(stderr, "stage "+stage+" has no state yet; it needs an approved run that reads the live objects (not built yet)")
 	}
 	tok, err := gcloud("auth", "print-access-token")
 	if err != nil {
