@@ -386,9 +386,11 @@ func TestUnreadableStateStops(t *testing.T) {
 func TestDrifted(t *testing.T) {
 	var p root.DriftJSON
 	js := `{"resource_drift":[
-		{"address":"a.etag","change":{"actions":["update"],"before":{"etag":"1","role":"r"},"after":{"etag":"2","role":"r"}}},
+		{"address":"a.etag","type":"google_project_iam_member","change":{"actions":["update"],"before":{"etag":"1","role":"r"},"after":{"etag":"2","role":"r"}}},
 		{"address":"a.empty","change":{"actions":["update"],"before":{"labels":null,"tags":[]},"after":{"labels":{},"tags":null}}},
-		{"address":"a.real","change":{"actions":["update"],"before":{"etag":"1","description":"x"},"after":{"etag":"2","description":"y"}}},
+		{"address":"a.real","type":"google_project_iam_member","change":{"actions":["update"],"before":{"etag":"1","description":"x"},"after":{"etag":"2","description":"y"}}},
+		{"address":"a.updated","type":"google_storage_bucket","change":{"actions":["update"],"before":{"updated":"1"},"after":{"updated":"2"}}},
+		{"address":"a.otheretag","type":"google_folder","change":{"actions":["update"],"before":{"etag":"1"},"after":{"etag":"2"}}},
 		{"address":"a.nested","change":{"actions":["update"],"before":{"versioning":[{"enabled":true}]},"after":{"versioning":[{"enabled":false}]}}},
 		{"address":"a.gone","change":{"actions":["delete"],"before":{"role":"r"},"after":null}},
 		{"address":"a.read","change":{"actions":["read"]}}
@@ -396,7 +398,7 @@ func TestDrifted(t *testing.T) {
 	if err := json.Unmarshal([]byte(js), &p); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := p.Drifted(), []string{"a.real", "a.nested", "a.gone"}; !reflect.DeepEqual(got, want) {
+	if got, want := p.Drifted(), []string{"a.real", "a.otheretag", "a.nested", "a.gone"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("drifted %v, want %v", got, want)
 	}
 }

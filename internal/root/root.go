@@ -153,6 +153,7 @@ type PlanJSON struct {
 type DriftJSON struct {
 	ResourceDrift []struct {
 		Address string `json:"address"`
+		Type    string `json:"type"`
 		Change  struct {
 			Actions []string `json:"actions"`
 			Before  any      `json:"before"`
@@ -161,10 +162,19 @@ type DriftJSON struct {
 	} `json:"resource_drift"`
 }
 
-// noise is what changes on a live object without anyone changing it. An *_iam_member's etag is
-// the whole policy's, so it moves whenever any other binding on that resource changes (Tackler's
-// own apply adds many to the same policy); a bucket's updated time moves with any update.
-var noise = map[string]bool{"etag": true, "updated": true}
+// noise is the attribute a live object changes without anyone changing that object. An
+// *_iam_member's etag is the whole policy's, so it moves whenever any other binding on that
+// resource changes (Tackler's own apply adds many to the same policy); a bucket's updated time
+// moves with any update.
+func noise(typ string) string {
+	switch {
+	case strings.HasSuffix(typ, "_iam_member"):
+		return "etag"
+	case typ == "google_storage_bucket":
+		return "updated"
+	}
+	return ""
+}
 
 // Drifted lists the resources whose live object differs from the state. Output values that
 // differ (code changed an output since the last apply) are not drift, and neither is an
@@ -176,7 +186,7 @@ func (p DriftJSON) Drifted() []string {
 		case "no-op", "read":
 			continue
 		case "update":
-			if sameObject(d.Change.Before, d.Change.After) {
+			if sameObject(noise(d.Type), d.Change.Before, d.Change.After) {
 				continue
 			}
 		}
@@ -185,16 +195,14 @@ func (p DriftJSON) Drifted() []string {
 	return drifted
 }
 
-func sameObject(before, after any) bool {
+func sameObject(noise string, before, after any) bool {
 	b, okB := before.(map[string]any)
 	a, okA := after.(map[string]any)
 	if !okB || !okA {
 		return reflect.DeepEqual(normal(before), normal(after))
 	}
-	for k := range noise {
-		delete(b, k)
-		delete(a, k)
-	}
+	delete(b, noise)
+	delete(a, noise)
 	return reflect.DeepEqual(normal(b), normal(a))
 }
 

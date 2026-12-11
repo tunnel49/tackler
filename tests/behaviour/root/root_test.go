@@ -180,12 +180,12 @@ func TestNoiseIsNotDrift(t *testing.T) {
 	f := fake(t,
 		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
 		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[` +
-			`{"address":"google_project_iam_member.seed[\"bootstrap-ro roles/viewer\"]","change":{"actions":["update"],` +
+			`{"address":"google_project_iam_member.seed[\"bootstrap-ro roles/viewer\"]","type":"google_project_iam_member","change":{"actions":["update"],` +
 			`"before":{"etag":"BwZiYTB9kt0=","member":"serviceAccount:ro","role":"roles/viewer","condition":[]},` +
 			`"after":{"etag":"BwZiYTD7S7g=","member":"serviceAccount:ro","role":"roles/viewer","condition":[]}}},` +
-			`{"address":"google_storage_bucket.state","change":{"actions":["update"],` +
+			`{"address":"google_storage_bucket.state","type":"google_storage_bucket","change":{"actions":["update"],` +
 			`"before":{"name":"b","updated":"2026-12-11T18:35:39.739Z"},"after":{"name":"b","updated":"2026-12-11T20:05:11.533Z"}}},` +
-			`{"address":"google_secret_manager_secret.gandi[\"gandi-read\"]","change":{"actions":["update"],` +
+			`{"address":"google_secret_manager_secret.gandi[\"gandi-read\"]","type":"google_secret_manager_secret","change":{"actions":["update"],` +
 			`"before":{"secret_id":"gandi-read","labels":null,"annotations":null},"after":{"secret_id":"gandi-read","labels":{},"annotations":{}}}}` +
 			`]}`},
 	)
