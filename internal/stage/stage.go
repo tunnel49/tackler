@@ -40,8 +40,14 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: env}.Run()
 	}
-	if _, err := gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)"); err != nil {
+	_, name, _ := strings.Cut(stage, "-")
+	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
+	active, err := gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)")
+	if err != nil {
 		return stop(stderr, "the read-only identity can't be used: "+err.Error())
+	}
+	if got := strings.TrimSpace(active.Stdout); got != account {
+		return stop(stderr, fmt.Sprintf("signed in as %q, not as %s, the stage's read-only identity", got, account))
 	}
 	if _, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)"); err != nil {
 		return stop(stderr, "can't read the state: "+err.Error())
