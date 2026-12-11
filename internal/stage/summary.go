@@ -25,6 +25,9 @@ func summary(stage string, changes bool, modules, generation, planText string) s
 
 // toApply is the run page's last section: the stage to apply and what the next run plans.
 func toApply(p planned) string {
+	if !p.changes {
+		return "## Nothing to apply\n\nNo stage has changes.\n"
+	}
 	at := slices.Index(stages, p.stage)
 	rest := stages[at+1:]
 	if len(rest) == 0 {
