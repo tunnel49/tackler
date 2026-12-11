@@ -149,7 +149,7 @@ Leak vectors on the runner, and what an action can do about each:
 | Logs | Yes: `::add-mask::` every value before use; never echo |
 | Environment | Yes: keep the key in the action's own process; never `GITHUB_ENV` or `env:` |
 | Files, artifacts, caches | Yes: never write the key to disk; nothing to upload |
-| Step outputs | Only tokens leave, by design; GitHub also drops outputs that contain masked values |
+| Step outputs | Only tokens leave, by design, as step outputs; a job output holding a masked value is dropped, so tokens never leave the job |
 | Other steps in the same job | **No.** Same user, passwordless sudo, shared process table: a background process started by an earlier step can read memory. Running the mint step first, before any other code executes, removes that window; later steps only ever see 1-hour tokens |
 | The runner and the action's own code | Hosted runners are fresh VMs; pin the action and its dependencies by SHA and keep it self-contained (no downloads at run time) |
 
