@@ -113,7 +113,7 @@ first during TDD in the task of the scenario they serve.
 
 - [x] 18.1 Scenario "The workflow has no inputs and no conditions" passes (`.github/workflows/plan.yaml` written as in design.md Decision 7, with actions pinned by commit hash as in ci.yaml)
 - [ ] 18.2 Scenario "The workflow holds no GitHub or Gandi credential" passes
-- [ ] 18.3 Scenario "The workflow runs the command once" passes
+- [x] 18.3 Scenario "The workflow runs the command once" passes
 - [ ] 18.4 Scenario "The workflow signs in once, as the plan environment" passes (`google-github-actions/auth` pinned by commit hash as on main), and actionlint passes on `plan.yaml`
 
 ## 19. Whole suite and documentation
