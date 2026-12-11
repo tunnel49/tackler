@@ -1,0 +1,48 @@
+# encryption — give OpenTofu its state and plan encryption settings (TF_ENCRYPTION) for the
+# rest of the job. tofu/versions.tf sets `enforced = true`, so without this nothing is written
+# unencrypted: OpenTofu stops instead.
+#
+# AES-GCM is authenticated, so it also catches tampering: a state or plan file changed by
+# anyone without the passphrase fails to decrypt.
+#
+# The passphrase is the environment secret STATE_PASSPHRASE (in both `plan` and `apply`). It
+# must be at least 32 characters of letters, digits, `-` or `_`, so it can sit in HCL as is.
+# Losing it loses the state, not GitHub's settings: import blocks rebuild the state
+# (docs/design.md, Recovery).
+name: encryption
+description: Set TF_ENCRYPTION for state and plan encryption
+
+inputs:
+  passphrase:
+    description: The STATE_PASSPHRASE secret
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PASSPHRASE: ${{ inputs.passphrase }}
+      run: |
+        [[ "$PASSPHRASE" =~ ^[A-Za-z0-9_-]{32,}$ ]] || {
+          echo "::error title=STATE_PASSPHRASE::Missing or not 32+ characters of letters, digits, - or _ (docs/setup.md)."
+          exit 1; }
+        delim="EOF_$(openssl rand -hex 8)"
+        {
+          echo "TF_ENCRYPTION<<$delim"
+          cat <<HCL
+        key_provider "pbkdf2" "main" {
+          passphrase = "$PASSPHRASE"
+        }
+        method "aes_gcm" "main" {
+          keys = key_provider.pbkdf2.main
+        }
+        state {
+          method = method.aes_gcm.main
+        }
+        plan {
+          method = method.aes_gcm.main
+        }
+        HCL
+          echo "$delim"
+        } >> "$GITHUB_ENV"

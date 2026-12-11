@@ -1,0 +1,55 @@
+# ci — every PR: provider tests, OpenTofu format and validate, workflow lint. No secrets and no
+# token beyond contents read: validate needs no state and no GitHub access.
+# (A plan on PRs would need the state passphrase on PR branches; not done, docs/design.md.)
+name: "Check · Lint and test"
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: 1.12.6
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: provider/go.sum
+
+      - name: Provider tests (fake GitHub API)
+        working-directory: provider
+        run: |
+          go vet ./...
+          go test ./...
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: OpenTofu format and validate
+        run: |
+          scripts/build-provider.sh
+          tofu fmt -check -recursive tofu
+          cd tofu
+          tofu init -backend=false -input=false
+          tofu validate
+
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color

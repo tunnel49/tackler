@@ -1,0 +1,9 @@
+# Repos and their settings (module repos, not enabled yet). Keys are repo names in the org.
+# loom:
+#   description: "Loom control repo"
+#   topics: [loom]
+#   required_checks: [ci, pr-title, audit]
+# loom-template:
+#   is_template: true
+#   topics: [loom]
+{}

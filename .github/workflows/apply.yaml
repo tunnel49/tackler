@@ -1,0 +1,273 @@
+# apply — plan the GitHub setup, wait for ONE approval, then apply exactly that plan.
+#
+# Actions → "Setup · Plan and apply" → Run workflow (or merge a change under tofu/ or config/).
+#
+#   Plan  — environment `plan` (main only, no reviewer). Mints one read-only token per module
+#           from tunnel49-tackler-readonly, each narrowed to the read half of that module's
+#           permissions, runs `tofu plan -out`, and writes the plan to the run page. The saved
+#           plan, the provider binary and the lock file go to the next job as an artifact
+#           (encrypted plan, private repo, kept 1 day). No changes: Apply is skipped.
+#   Apply — environment `apply` (main only, required reviewer: the owner). This is the only
+#           job that names a protected environment, so the run asks for approval once. After
+#           the tap it mints one write token per module, each from that module's own App, and
+#           runs `tofu apply` on the saved plan. Tokens reach OpenTofu as ephemeral variables:
+#           they are never in the plan or the state, so Apply supplies its own.
+#           Then it commits the state to the orphan branch `state` (fast-forward only).
+#
+# Locking: the workflow-level concurrency group holds one run at a time (a newer run waits;
+# GitHub keeps at most one waiting and cancels an older waiting one). Apply also refuses if the
+# `state` branch moved since Plan read it, and OpenTofu refuses a stale saved plan.
+#
+# Secrets (docs/setup.md): environment `plan` has APP_CLIENT_ID / APP_PRIVATE_KEY (readonly App)
+# and STATE_PASSPHRASE; environment `apply` has <MODULE>_CLIENT_ID / <MODULE>_PRIVATE_KEY for
+# each module App and STATE_PASSPHRASE.
+#
+# Adding a module: add its App (apps/<module>.json), one token step in each job, a TF_VAR_token_<module>
+# line in each tofu step, and its provider alias in tofu/providers.tf. docs/design.md has the map.
+name: "Setup · Plan and apply"
+run-name: "apply (${{ github.event_name }})"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tofu/**", "config/**", "provider/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tackler-state
+  cancel-in-progress: false
+
+env:
+  TOFU_VERSION: 1.12.6   # check https://github.com/opentofu/opentofu/releases when setting up
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TF_VAR_owner: ${{ github.repository_owner }}
+
+jobs:
+  plan:
+    name: "Plan: what this run will change"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: plan
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      state_sha: ${{ steps.state.outputs.sha }}
+    steps:
+      - name: Operator check
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read the state branch
+        uses: actions/checkout@v6
+        with:
+          ref: state
+          path: .state
+          persist-credentials: false
+
+      - id: state
+        run: echo "sha=$(git -C .state rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: provider/go.sum
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: Build the provider into the filesystem mirror
+        run: scripts/build-provider.sh
+
+      - name: Encryption settings
+        uses: ./.github/actions/encryption
+        with:
+          passphrase: ${{ secrets.STATE_PASSPHRASE }}
+
+      # One read-only token per module: the read half of that module's App (docs/design.md).
+      - name: "Read token: repos"
+        id: t_repos
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-administration: read
+          permission-metadata: read
+
+      - name: "Read token: labels"
+        id: t_labels
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: read
+          permission-metadata: read
+
+      - name: "Read token: planning"
+        id: t_planning
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          # Not narrowed: the action may not know the org `issue_types` permission yet, and naming
+          # any permission-* drops the rest. The readonly App can only read, so this is all reads.
+
+      - name: Plan
+        id: plan
+        working-directory: tofu
+        env:
+          TF_VAR_token_repos: ${{ steps.t_repos.outputs.token }}
+          TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
+          TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
+        run: |
+          tofu init -input=false
+          rc=0
+          tofu plan -input=false -detailed-exitcode -out=plan.tfplan || rc=$?
+          case "$rc" in
+            0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error title=Plan failed::See this step's log."; exit "$rc" ;;
+          esac
+
+      - name: Show the plan on the run page
+        working-directory: tofu
+        env:
+          CHANGES: ${{ steps.plan.outputs.changes }}
+        run: |
+          {
+            echo "## What this run will change"
+            echo
+            echo '```'
+            tofu show -no-color plan.tfplan | head -c 900000
+            echo '```'
+            echo
+            if [ "$CHANGES" = true ]; then
+              echo "To make these changes, open **Review deployments** at the top of this page and approve **apply**."
+              echo "Apply runs exactly this plan, and refuses if anything changed since."
+            else
+              echo "No changes: **Apply** is skipped."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the plan to Apply
+        if: steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: plan
+          path: |
+            tofu/plan.tfplan
+            tofu/.terraform.lock.hcl
+            tofu/.terraform/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: "Apply the plan (waits for your approval)"
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: apply
+    permissions:
+      contents: write   # this repo only: the commit to the `state` branch
+    steps:
+      - name: Operator check
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check out the state branch (the only push this run makes)
+        uses: actions/checkout@v6
+        with:
+          ref: state
+          path: .state
+
+      - name: Refuse if the state moved since Plan
+        env:
+          PLANNED: ${{ needs.plan.outputs.state_sha }}
+        run: |
+          now=$(git -C .state rev-parse HEAD)
+          [ "$now" = "$PLANNED" ] || {
+            echo "::error title=State moved::The state branch is at $now, the plan was made at $PLANNED. Run the workflow again."
+            exit 1; }
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: plan
+          path: tofu
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: Encryption settings
+        uses: ./.github/actions/encryption
+        with:
+          passphrase: ${{ secrets.STATE_PASSPHRASE }}
+
+      # One write token per module, each from that module's own App. Minted only after approval.
+      - name: "Write token: repos (tunnel49-tackler-repos)"
+        id: t_repos
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.REPOS_CLIENT_ID }}
+          private-key: ${{ secrets.REPOS_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: "Write token: labels (tunnel49-tackler-labels)"
+        id: t_labels
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.LABELS_CLIENT_ID }}
+          private-key: ${{ secrets.LABELS_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: "Write token: planning (tunnel49-tackler-planning)"
+        id: t_planning
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PLANNING_CLIENT_ID }}
+          private-key: ${{ secrets.PLANNING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Apply the saved plan
+        working-directory: tofu
+        env:
+          TF_VAR_token_repos: ${{ steps.t_repos.outputs.token }}
+          TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
+          TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
+        run: |
+          chmod -R u+x .terraform/providers
+          tofu apply -input=false plan.tfplan
+
+      # Runs after a failed apply too: a partial apply changed GitHub, and the state must say so.
+      - name: Commit the state
+        if: always() && hashFiles('.state/tackler.tfstate') != ''
+        working-directory: .state
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git add tackler.tfstate
+          git diff --cached --quiet && { echo "State unchanged."; exit 0; }
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "state: $GITHUB_SHA" -m "$RUN_URL"
+          # Fast-forward only: a rejected push means another writer, which the checks above rule out.
+          git push origin HEAD:state
