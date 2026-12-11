@@ -48,7 +48,7 @@
 ## 9. Plan creates and changes nothing
 
 - [x] 9.1 Scenario "No lock is taken" passes
-- [ ] 9.2 Scenario "No writing command is called" passes
+- [x] 9.2 Scenario "No writing command is called" passes
 
 ## 10. The state and the saved plan are encrypted with the stage's key
 
