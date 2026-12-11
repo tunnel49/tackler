@@ -159,14 +159,14 @@ func TestLabelLifecycle(t *testing.T) {
 		t.Fatal("a plan wrote to GitHub")
 	}
 
-	// drift=revert: plan against the live object sets it back, writing only the difference.
+	// Plan with "undo them" (refresh): plan against the live object sets it back, writing only the difference.
 	r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
 	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
 	if w := g.TakeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" || g.Color("loom:queued") != "0e8a16" {
 		t.Fatalf("revert: writes %v, colour %s", w, g.Color("loom:queued"))
 	}
 
-	// drift=accept: a refresh-only plan applied records the live colour and writes nothing.
+	// Plan with "keep them" (refresh-only): a refresh-only plan applied records the live colour and writes nothing.
 	g.Set("loom:queued", "123456")
 	r.must(2, "plan", plan, "-refresh-only", "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
 	r.must(0, "apply", plan, "-var=token=none", "plan.tfplan")
@@ -269,7 +269,7 @@ moved {
 }
 
 // A 404 also comes from a repository the App can't see. Then the drift check must fail, not
-// report the labels as deleted (which drift=accept would drop from the state).
+// report the labels as deleted (which "keep them" would drop from the state).
 func TestHiddenRepositoryIsNotTakenAsDeletedLabels(t *testing.T) {
 	g, url := githubapi.New(t)
 	r := newRoot(t, url, label)

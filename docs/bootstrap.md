@@ -132,7 +132,7 @@ In tunnel49/tackler → **Settings**:
 
 ## 7. Root 0: the rest of the foundation
 
-Actions → **Setup · Plan** → **Run workflow**, **Last root to plan**: `0-bootstrap`.
+Actions → **Setup · Plan** → **Run workflow**, **Roots to plan**: `0-bootstrap only`.
 The plan shows imports of what step 5 made and creates for the rest: the App signing keys, the
 other roots' state keys and service accounts, the Gandi secrets (empty), project `t49-logs`
 with the audit log bucket, the org log sink and the billing dataset, the full org policy
@@ -150,7 +150,7 @@ The one thing the API can't switch on. Cloud Console → **Billing** → **Billi
 
 ## 9. Root 1: the unit folders
 
-Actions → **Setup · Plan** → **Run workflow**, **Last root to plan**: `1-resman`. The
+Actions → **Setup · Plan** → **Run workflow**, **Roots to plan**: `0-bootstrap and 1-resman`. The
 plan shows folder `weave` under `units` (from `config/gcp/units.yaml`) and root 2's roles on it.
 Apply its plan ID with **Setup · Apply**.
 
@@ -219,8 +219,8 @@ From here on the bootstrap program is only for break-glass.
   not the case for a first setup): re-running step 5 removes `repo_env/…:apply` from
   `tackler-bootstrap-rw` and the ring, but root 0's state still holds them, and the old grants
   on roots 1 and 2's `-rw`, the App keys and `gandi-write` stay until root 0 applies. So right
-  after step 5, run **Setup · Plan** up to `0-bootstrap` with `drift=revert` and apply it at
-  once (its drift check is skipped for a revert plan); only then plan roots 1 and 2.
+  after step 5, run **Setup · Plan** with **Roots to plan** `0-bootstrap only` and **Changes made outside Tackler** `undo them` and apply it at
+  once (its drift check is skipped for an "undo them" plan); only then plan roots 1 and 2.
 - **The approver changes** (a new GitHub account): set `approver_github_id` in
   `config/gcp/org.yaml` and `approverID` in `cmd/gcp-bootstrap` in a PR; the old account
   applies it. If the old account is gone, run step 5 with the new ID (break-glass).

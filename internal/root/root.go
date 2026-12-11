@@ -311,7 +311,7 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 			return err
 		}
 		return fail(c.Root+": drift", "live objects differ from the state, so nothing in this root was applied. "+
-			"Run the workflow with drift=revert to set them back to the code, or drift=accept to record them in the state (docs/design.md, Plan, drift and apply)")
+			"Run Setup · Plan with \"Changes made outside Tackler\" set to \"undo them\" to set them back to the code, or \"keep them\" to record them in the state (docs/design.md, Plan, drift and apply)")
 	}
 
 	if err := init(); err != nil {
@@ -359,8 +359,8 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 
 var planKind = map[string]string{
 	"state": "Planned against the state only; live objects are compared after approval.",
-	"full":  "Planned against the live objects (drift=revert): drifted objects are set back to the code.",
-	"only":  "Refresh-only plan (drift=accept): records the live objects in the state and changes nothing else.",
+	"full":  "Planned against the live objects (changes made outside Tackler: undo them): drifted objects are set back to the code.",
+	"only":  "Refresh-only plan (changes made outside Tackler: keep them): records the live objects in the state and changes nothing else.",
 }
 
 // show renders a saved plan for the run page, cut to fit.
