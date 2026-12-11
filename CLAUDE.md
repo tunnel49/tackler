@@ -1,0 +1,52 @@
+# tackler (spec-first rebuild)
+
+tunnel49's setup as code: the Google Cloud organization, GitHub and Gandi DNS, managed with
+OpenTofu and Tackler's own GitHub provider. This branch rebuilds it from specs; `main` keeps the
+old implementation, which still owns the live state until the cut-over.
+
+## How work is done: OpenSpec, then TDD
+
+- Behaviour is defined in `openspec/specs/`, the only source of truth. Work goes through
+  OpenSpec changes in `openspec/changes/`, using the OpenSpec skills in `.claude/skills/`:
+  `openspec-explore` to think a change through, `openspec-propose` for proposal, specs, design
+  and tasks, `openspec-apply-change` to implement it, `openspec-archive-change` when it's done
+  (merges its specs into `openspec/specs/`). Don't change behaviour outside a change.
+- Changes are suggested from `main`'s specs (by comparing them with this branch's
+  `openspec/specs/`, without reading this branch's code). Turn each suggestion into a change here.
+- Apply uses strict TDD from a test list, as written in `openspec/config.yaml`
+  (`operations.apply.guidance`): behaviour tests first, written by a separate subagent from the
+  specs, then red, green, refactor one test at a time. Every test names the spec scenario it covers.
+- OpenSpec CLI: `npx -y @fission-ai/openspec@2.3.0 <command>` (Node 22.20 or later). Set
+  `OPENSPEC_TELEMETRY=0` outside CI. `openspec validate --all --strict` before a PR.
+
+## Layout (kept from main; created as changes need it)
+
+```
+.github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
+.github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
+                     fetch-gandi-token, revoke-app-tokens
+config/              what to manage, as data: github/ (repos, labels, apps/<module>.json),
+                     gandi/dns.yaml, gcp/ (org.yaml, units.yaml)
+tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside)
+cmd/<command>/       Go commands, thin; logic in internal/
+internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
+tests/behaviour/<command>/  behaviour tests that run only the built binary
+openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
+docs/                design.md (how it fits together), bootstrap.md
+site/                the App bootstrap page
+```
+
+Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
+
+## Rules
+
+- Agents never run Plan or Apply, and never call Google Cloud, GitHub or Gandi for real. Tests
+  use fakes (fake gcloud/tofu/gh on PATH, a fake GitHub API).
+- Go: one module, pinned by the `toolchain` line in `go.mod`. Tools are standard library only;
+  only the provider has dependencies. Check versions against their registries, not memory.
+- Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
+  (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
+  needs `tofu` on PATH). Both run in CI.
+- Tokens are ephemeral variables. No secrets in GitHub, config or state.
+- PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
+- YAML files end in `.yaml`, except the OpenSpec files it names itself.
