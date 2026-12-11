@@ -60,11 +60,12 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, fmt.Sprintf("signed in as %q, not as %s, the stage's read-only identity", got, account))
 	}
 	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)")
-	if err != nil {
-		return stop(stderr, "can't read the state: "+err.Error())
-	}
-	if state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
 		return stop(stderr, "stage "+stage+" has no state yet; it needs an approved run that reads the live objects (not built yet)")
+	}
+	generation := strings.TrimSpace(state.Stdout)
+	if err != nil || state.Code != 0 || !isNumber(generation) {
+		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
 	}
 	tok, err := gcloud("auth", "print-access-token")
 	if err != nil {
@@ -102,7 +103,6 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "can't read the saved plan: "+err.Error())
 		}
 	}
-	generation := strings.TrimSpace(state.Stdout)
 	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
 		return stop(stderr, "can't write GITHUB_OUTPUT: "+err.Error())
 	}
@@ -164,6 +164,27 @@ func lookup(env []string) func(string) string {
 		m[k] = v
 	}
 	return func(k string) string { return m[k] }
+}
+
+func isNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// firstLine is the first line of a command's stderr, or the error that kept it from running.
+func firstLine(stderr string, err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
+	return line
 }
 
 // appendTo appends text to a file.
