@@ -157,3 +157,68 @@ func TestBuildsOnceAndReportsAFailedBuild(t *testing.T) {
 		t.Error("building a missing command succeeded")
 	}
 }
+
+func TestPrepareRunsInTheWorkingDirectoryAfterDirsAndFiles(t *testing.T) {
+	f := fakecli.New(t)
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "plan.tfplan"), []byte{0, 1, 2, 0xff}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	res := clitest.Run(t, f, clitest.Options{
+		Package: probe,
+		Dirs:    []string{"fetched"},
+		Files:   map[string]string{"fetched/plan-meta.json": "{}"},
+		Prepare: func(t testing.TB, dir string) {
+			seen = dir
+			if _, err := os.Stat(filepath.Join(dir, "fetched", "plan-meta.json")); err != nil {
+				t.Errorf("Files not written before Prepare: %v", err)
+			}
+			data, err := os.ReadFile(filepath.Join(source, "plan.tfplan"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "fetched", "copy.tfplan"), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("copy.tfplan", filepath.Join(dir, "fetched", "link.tfplan")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	})
+	if seen != res.Dir {
+		t.Errorf("Prepare got %q, want the working directory %q", seen, res.Dir)
+	}
+	if got := lines(res.Stdout, "dir="); len(got) != 1 || got[0] != res.Dir {
+		t.Errorf("the command ran in %q, want %q", got, res.Dir)
+	}
+	if data, _ := os.ReadFile(res.Path("fetched/copy.tfplan")); string(data) != "\x00\x01\x02\xff" {
+		t.Errorf("copied file = %q", data)
+	}
+	if target, err := os.Readlink(res.Path("fetched/link.tfplan")); err != nil || target != "copy.tfplan" {
+		t.Errorf("link = %q, %v", target, err)
+	}
+}
+
+func TestPrepareRunsBeforeTheCommand(t *testing.T) {
+	f := fakecli.New(t)
+	res := clitest.Run(t, f, clitest.Options{
+		Package: probe,
+		Files:   map[string]string{"gone": "x"},
+		Prepare: func(t testing.TB, dir string) {
+			if err := os.Remove(filepath.Join(dir, "gone")); err != nil {
+				t.Fatal(err)
+			}
+			// The probe runs `gcloud probe`; no call may be recorded yet.
+			if calls := f.Calls(t); len(calls) != 0 {
+				t.Errorf("the command ran before Prepare: %+v", calls)
+			}
+		},
+	})
+	if res.Exists("gone") {
+		t.Error("the file Prepare removed exists")
+	}
+	if len(res.Calls) != 1 {
+		t.Errorf("the command did not run after Prepare: calls %+v", res.Calls)
+	}
+}
