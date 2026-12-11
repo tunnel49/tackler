@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/google/go-github/v76/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -111,8 +111,8 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, _, err := r.c.gh.Issues.CreateLabel(ctx, r.c.owner, m.Repository.ValueString(), &github.Label{
-		Name: github.Ptr(m.Name.ValueString()), Color: github.Ptr(m.Color.ValueString()),
+	_, _, err := r.c.gh.Issues.CreateLabel(ctx, r.c.owner, m.Repository.ValueString(), github.CreateIssueLabelRequest{
+		Name: m.Name.ValueString(), Color: github.Ptr(m.Color.ValueString()),
 		Description: github.Ptr(m.Description.ValueString()),
 	})
 	if err != nil {
@@ -156,9 +156,9 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		body["new_name"] = m.Name.ValueString() // renames in place, so issues keep the label
 	}
 	u := fmt.Sprintf("repos/%s/%s/labels/%s", r.c.owner, m.Repository.ValueString(), url.PathEscape(old.Name.ValueString()))
-	ghReq, err := r.c.gh.NewRequest(http.MethodPatch, u, body)
+	ghReq, err := r.c.gh.NewRequest(ctx, http.MethodPatch, u, body)
 	if err == nil {
-		_, err = r.c.gh.Do(ctx, ghReq, nil)
+		_, err = r.c.gh.Do(ghReq, nil)
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Updating label", explain(err))

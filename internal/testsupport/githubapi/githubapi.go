@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/go-github/v76/github"
+	"github.com/google/go-github/v93/github"
 )
 
 // Server is a stateful label API that records which token each write used.
@@ -85,7 +85,7 @@ func New(t *testing.T) (*Server, string) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if in.Color != nil {
-			l.Color = in.Color
+			l.Color = *in.Color
 		}
 		if in.Description != nil {
 			l.Description = in.Description
@@ -94,7 +94,7 @@ func New(t *testing.T) (*Server, string) {
 		g.bodies = append(g.bodies, fields(in.NewName != nil, in.Color != nil, in.Description != nil))
 		if in.NewName != nil && *in.NewName != l.GetName() {
 			delete(g.labels, key(r, l.GetName()))
-			l.Name = in.NewName
+			l.Name = *in.NewName
 			g.labels[key(r, *in.NewName)] = l
 		}
 		_ = json.NewEncoder(w).Encode(l)
@@ -127,7 +127,7 @@ func (g *Server) Set(label, color string) {
 		delete(g.labels, k)
 		return
 	}
-	g.labels[k] = &github.Label{Name: github.Ptr(name), Color: github.Ptr(color), Description: github.Ptr("")}
+	g.labels[k] = &github.Label{Name: name, Color: color, Description: github.Ptr("")}
 }
 
 // Color of a label, "" if it doesn't exist.

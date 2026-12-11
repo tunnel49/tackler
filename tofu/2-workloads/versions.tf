@@ -2,7 +2,7 @@
 # stages 2 and 3, merged). Google calls run as tackler-workloads-ro / -rw, which have roles only
 # on unit folders. docs/design.md, Roots.
 terraform {
-  required_version = "~> 1.12"
+  required_version = "~> 1.13"
 
   required_providers {
     # Our own provider, built from cmd/terraform-provider-github and loaded from a filesystem mirror (no registry).
@@ -19,7 +19,7 @@ terraform {
     }
     google = {
       source  = "hashicorp/google"
-      version = "7.46.2" # exact, as in 0-bootstrap
+      version = "8.12.0" # exact, as in 0-bootstrap
     }
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {

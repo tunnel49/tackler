@@ -73,7 +73,7 @@ export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
 echo "project $PROJECT, organization $ORG, billing $BILLING"
-GOTOOLCHAIN=go1.26.12 go run bootstrap.go
+GOTOOLCHAIN=go1.27.5 go run bootstrap.go
 ```
 
 The three `export` lines read the values from Google instead of you typing them: the project
@@ -89,7 +89,7 @@ is) asks for a token that stops working within hours, in case the logout is skip
 is copied before it. `--git-protocol ssh --skip-ssh-key` keeps gh from asking to become git's
 credential helper or to upload an SSH key: only `gh api` uses the sign-in.
 
-`GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
+`GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.27.5,
 verified against Go's checksum database. The program is one standard-library file (tested in
 `tests/behaviour/gcp-bootstrap`) and declarative: the end state is written out in it as data,
 and each run reads what exists and changes only what differs, printing each change (`+` create,

@@ -11,7 +11,7 @@
 //
 //	gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 //	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
-//	GOTOOLCHAIN=go1.26.12 go run bootstrap.go
+//	GOTOOLCHAIN=go1.27.5 go run bootstrap.go
 //
 // Declarative: the end state is written out below as data (the lists of roles, APIs, settings,
 // bindings and org policies). Each run reads what exists, compares it with that, and changes
