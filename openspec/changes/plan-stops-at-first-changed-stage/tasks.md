@@ -22,7 +22,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 3. stage-plan: Plan one stage with `stage plan <stage>` (modified)
 
-- [ ] 3.1 Scenario "Wrong arguments" passes (with `plan-run` no longer a wrong first argument), and "A stage with changes is planned" and "A stage without changes is planned" still pass after the single-stage plan is refactored to return its results (design.md Decision 4)
+- [x] 3.1 Scenario "Wrong arguments" passes (with `plan-run` no longer a wrong first argument), and "A stage with changes is planned" and "A stage without changes is planned" still pass after the single-stage plan is refactored to return its results (design.md Decision 4)
 
 ## 4. stage-plan: The plan uses only the stage's read-only access (added, replacing the removed active-account check)
 

@@ -41,8 +41,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	stage := args[1]
-	dir := filepath.Join("tofu", stage)
-	saved := filepath.Join(dir, "plan.tfplan")
+	saved := savedPlan(stage)
 	// No saved plan from an earlier run survives a stop: it would pass for this run's.
 	if known(stage) {
 		_ = os.Remove(saved)
@@ -59,62 +58,82 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if !known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
+	p, msg := planStage(stage, cfg, cfg.key, env, stdout, stderr)
+	if msg != "" {
+		return discard(msg)
+	}
+	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
+		return discard("can't write GITHUB_OUTPUT: " + err.Error())
+	}
+	if err := appendTo(cfg.summary, p.section()); err != nil {
+		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
+	}
+	return 0
+}
+
+// planned is the result of one stage's plan.
+type planned struct {
+	stage, modules, generation, text string
+	changes                          bool
+}
+
+func (p planned) section() string {
+	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
+}
+
+func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.tfplan") }
+
+// planStage plans one known stage with key, acting as the stage's read-only account, and returns
+// the result, or why it stopped. It leaves a saved plan only when the stage has changes.
+func planStage(stage string, cfg config, key string, env []string, stdout, stderr io.Writer) (planned, string) {
+	dir := filepath.Join("tofu", stage)
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
-	cantAct := func() int {
-		return stop(stderr, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s", account, account))
-	}
 	as := "--impersonate-service-account=" + account
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
 	if err != nil || tok.Code != 0 || token == "" {
-		return cantAct()
+		return planned{}, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s", account, account)
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
 	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
-		return stop(stderr, "stage "+stage+" has no state yet; it needs an approved run that reads the live objects (not built yet)")
+		return planned{}, "stage " + stage + " has no state yet; it needs an approved run that reads the live objects (not built yet)"
 	}
 	generation := strings.TrimSpace(state.Stdout)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
-		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
+		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := TofuEnvironment(env, token, cfg.key)
+	tofuEnv := TofuEnvironment(env, token, key)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
 	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil || res.Code != 0 {
-		return stop(stderr, "tofu init failed for stage "+stage)
+		return planned{}, "tofu init failed for stage " + stage
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return discard("tofu plan failed for stage " + stage)
+		return planned{}, "tofu plan failed for stage " + stage
 	}
-	changes, modules := plan.Code == 2, ""
-	if !changes {
-		_ = os.Remove(saved) // a plan without changes leaves no saved plan behind
-	} else {
-		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
-		res, err := show.Run()
-		if err == nil && res.Code == 0 {
-			modules, err = Modules([]byte(res.Stdout))
-		}
-		if err != nil || res.Code != 0 {
-			return discard("can't read the plan of stage " + stage)
-		}
+	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	if !p.changes {
+		_ = os.Remove(savedPlan(stage)) // a plan without changes leaves no saved plan behind
+		return p, ""
 	}
-	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
-		return discard("can't write GITHUB_OUTPUT: " + err.Error())
+	show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
+	res, err := show.Run()
+	if err == nil && res.Code == 0 {
+		p.modules, err = Modules([]byte(res.Stdout))
 	}
-	if err := appendTo(cfg.summary, summary(stage, changes, modules, generation, plan.Stdout)); err != nil {
-		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
+	if err != nil || res.Code != 0 {
+		return planned{}, "can't read the plan of stage " + stage
 	}
-	return 0
+	return p, ""
 }
 
 // known reports whether stage names a stage directory under tofu/.
