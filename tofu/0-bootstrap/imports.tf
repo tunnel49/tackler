@@ -40,9 +40,12 @@ import {
   id = "${var.kms_key_ring}/cryptoKeys/${var.bootstrap_state_key}"
 }
 
+# project/bucket: from the bucket name alone the provider looks the project up through the
+# Compute API, which the seed project doesn't enable, so the import gets no project and the
+# plan would replace the bucket (blocked by prevent_destroy).
 import {
   to = google_storage_bucket.state
-  id = var.state_bucket
+  id = "${var.seed_project}/${var.state_bucket}"
 }
 
 import {
