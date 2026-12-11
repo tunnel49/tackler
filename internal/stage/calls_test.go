@@ -135,3 +135,20 @@ func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 		})
 	}
 }
+
+func TestTokenIsMaskedFirstAndShownNowhere(t *testing.T) {
+	res := planResman(t, resmanFake(t, 2))
+	first, _, _ := strings.Cut(res.Stdout, "\n")
+	if first != "::add-mask::"+resmanTok {
+		t.Fatalf("first stdout line %q", first)
+	}
+	if strings.Count(res.Stdout, resmanTok) != 1 || strings.Contains(res.Stderr, resmanTok) ||
+		strings.Contains(res.Output, resmanTok) || strings.Contains(res.Summary, resmanTok) {
+		t.Errorf("token shown: stdout %q stderr %q", res.Stdout, res.Stderr)
+	}
+	for _, c := range res.Calls {
+		if strings.Contains(strings.Join(c.Args, " "), resmanTok) {
+			t.Errorf("token in arguments: %s", c.Line())
+		}
+	}
+}
