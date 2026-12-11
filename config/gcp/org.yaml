@@ -29,6 +29,12 @@ policies:
   # The ones cmd/gcp-bootstrap sets by hand (imported, not created).
   bootstrap:
     - iam.disableServiceAccountKeyCreation
+  # The ones Google sets on every new organization ("secure by default"; imported, not
+  # created: creating one that exists fails with 409 POLICY_ALREADY_EXISTS).
+  google_defaults:
+    - iam.disableServiceAccountKeyUpload
+    - iam.automaticIamGrantsForDefaultServiceAccounts
+    - storage.uniformBucketLevelAccess
   # List constraints: constraint → allowed values.
   allow:
     gcp.resourceLocations:
