@@ -7,7 +7,7 @@
 
 ## 2. Plan one stage with `stage plan <stage>`
 
-- [ ] 2.1 Scenario "Wrong arguments" passes
+- [x] 2.1 Scenario "Wrong arguments" passes
 - [ ] 2.2 Scenario "A stage without changes is planned" passes
 - [ ] 2.3 Scenario "A stage with changes is planned" passes
 
