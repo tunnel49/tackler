@@ -4,7 +4,7 @@
 
 First code on `spec-first`: there is no Go package, test support or workflow yet. See
 proposal.md for why. Constraints that hold for every change are in the analyst's
-`00-kept-from-main` (service account names, the key label, the settings names).
+`00-kept-from-main` (service account names, the settings names).
 
 ## Goals / Non-Goals
 
@@ -30,28 +30,32 @@ The repository is `GITHUB_WORKSPACE`, or the working directory when that is empt
 
 ### Exact calls (the interface the behaviour tests check)
 In this order, stopping at the first failure:
-1. Arguments and settings are checked; nothing is called on failure.
-2. Key lookup, as the job's own identity (no token passed):
-   `gcloud kms keys list --project=<p> --location=<l> --keyring=<r> --filter=labels.tackler-role=state-<stage> --format=value(name)`.
-   One name per line of output. Not exactly one name → exit 1, "found N".
-3. Token: `gcloud auth print-access-token --impersonate-service-account=tackler-<name>-ro@<seed>.iam.gserviceaccount.com`.
+1. Arguments and settings are checked; nothing is called on failure. `STATE_KEY` must match
+   `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`.
+2. Token: `gcloud auth print-access-token --impersonate-service-account=tackler-<name>-ro@<seed>.iam.gserviceaccount.com`.
    Non-zero exit or empty output → exit 1, annotation names the account.
-4. Mask: `::add-mask::<token>` on stdout when `GITHUB_ACTIONS` is set.
-5. Generation: `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate --format=value(generation)`
+3. Mask: `::add-mask::<token>` on stdout when `GITHUB_ACTIONS` is set.
+4. Generation: `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate --format=value(generation)`
    with `CLOUDSDK_AUTH_ACCESS_TOKEN=<token>`. Exit 0 with a number → that number. Non-zero exit
-   with "not found" or "404" in stderr (any case) → `none`. Anything else → exit 1, title
-   "<stage>: can't read the state". Read before init, so a failure plans nothing.
-6. `tofu init -input=false -backend-config=bucket=<bucket>` in `tofu/<stage>`.
-7. `tofu plan -input=false -lock=false -refresh=false -detailed-exitcode -out=plan.tfplan`.
-8. On exit 2 only: `tofu show -json plan.tfplan`, then `tofu show -no-color plan.tfplan`.
+   with "not found" or "404" in stderr (any case) → no state yet: exit 1, title
+   "<stage>: no state", message pointing at an approved live plan of kind `adopt`. Anything else →
+   exit 1, title "<stage>: can't read the state". Read before init, so a failure runs no OpenTofu.
+5. `tofu init -input=false -backend-config=bucket=<bucket>` in `tofu/<stage>`.
+6. `tofu plan -input=false -lock=false -refresh=false -detailed-exitcode -out=plan.tfplan`.
+7. On exit 2 only: `tofu show -json plan.tfplan`, then `tofu show -no-color plan.tfplan`.
    On exit 0: remove `plan.tfplan`.
 
 Every `tofu` call runs in `<repo>/tofu/<stage>` with `GOOGLE_OAUTH_ACCESS_TOKEN=<token>` and
-`TF_ENCRYPTION` set; init and plan stream their output to the log.
+`TF_ENCRYPTION` set, and without any inherited `GOOGLE_*` variable; init and plan stream their
+output to the log.
 
-Why the key lookup runs as the job's identity: it reads a label in the ring, which design.md
-chose ("found by label") and `00-kept-from-main` requires (keys are never named in code). The
-`-ro` identity is used for everything that touches the stage's state.
+Why the key is a setting and not looked up: Plan gets only the minimum read (its stage's state
+object and the key to decrypt it). Listing the ring would read objects Tackler manages. The Plan
+workflow (change 2) passes each stage's key from a repository variable; the variable names are
+the owner's to choose.
+
+Why a stage without state stops: Plan creates nothing, not even a first, empty state object. A
+stage's first state is written by Apply after an approved live plan of kind `adopt` (change 6).
 
 ### Encryption configuration
 `TF_ENCRYPTION` is HCL: `key_provider "gcp_kms" "main"` with `kms_encryption_key = "<key>"` and
@@ -60,7 +64,7 @@ that method. The tests check that the key appears as `kms_encryption_key` and th
 `plan` blocks are present.
 
 ### Outputs and run page
-`GITHUB_OUTPUT` gets `changes=<true|false>`, `generation=<n|none>`, `modules=<JSON array>`,
+`GITHUB_OUTPUT` gets `changes=<true|false>`, `generation=<n>`, `modules=<JSON array>`,
 one per line, only after the plan succeeded. `GITHUB_STEP_SUMMARY` gets `## Stage <stage>`, then
 the plan text in a fenced block, or `No changes.`. Text over 300,000 characters is cut there and
 followed by a line saying it was cut. Either file may be unset outside Actions: nothing is written.
@@ -70,8 +74,8 @@ actions are only `no-op` or `read` are skipped, as are addresses outside a modul
 reduced to the first module name without its index, deduplicated and sorted.
 
 ### Errors
-`::error title=<title>::<message>` on stdout and exit 1. Titles: `stage` for settings,
-`<stage>` for key and identity errors, `<stage>: init failed`, `<stage>: plan failed`,
+`::error title=<title>::<message>` on stdout and exit 1. Titles: `stage` for arguments and settings,
+`<stage>` for identity errors, `<stage>: no state`, `<stage>: init failed`, `<stage>: plan failed`,
 `<stage>: can't read the state`.
 
 ### Test support (from main's design, rewritten here)
@@ -88,7 +92,9 @@ reduced to the first module name without its index, deduplicated and sorted.
 
 ## Risks / Trade-offs
 
+- [The no-state stop and the key variables' names are the analyst's reading, flagged to the owner]
+  → both are small to change: one scenario and one setting.
 - [The fake accepts any flags a real gcloud or tofu would refuse] → the exact calls are fixed
   above and checked by tests; a real-tofu test comes with the first stage code.
-- [Error detection for "no state yet" relies on gcloud's message text] → both "not found" and
-  "404" are accepted, the rest fails closed (exit 1) rather than reporting `none`.
+- [Telling "no state yet" from other errors relies on gcloud's message text] → both lead to exit 1
+  with nothing planned; only the annotation differs.

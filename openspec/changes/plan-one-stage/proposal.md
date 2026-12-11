@@ -11,10 +11,14 @@ code with the state only, as the stage's `-ro` identity.
 
 - A command `stage plan <stage>` that plans one stage (`0-bootstrap`, `1-resman`, `2-workloads`)
   as that stage's `-ro` service account, with refresh off and no state lock.
-- State and plan are encrypted with the stage's own KMS key, found by its `tackler-role` label.
+- State and plan are encrypted with the stage's own KMS key, given as the setting `STATE_KEY`.
+- Plan reads the least it can: the `-ro` token and the stage's state object, nothing else. It
+  creates nothing; a stage with no state yet stops Plan (its first state comes from an approved
+  `adopt` live plan, change 6).
 - The plan's result goes to the job outputs (`changes`, `generation`, `modules`) and the run page.
 - Not carried over from main: the `REFRESH` setting and `refresh=` output, the `drift` mode and
-  `IDENTITY=rw`, and the word "root".
+  `IDENTITY=rw`, finding the key by listing the ring, `-ro` writing a first empty state, and the
+  word "root".
 
 ## Capabilities
 
@@ -33,6 +37,5 @@ None.
 - New test support: a fake `gcloud`/`tofu` on PATH and helpers to run built commands
   (`internal/testsupport`), and behaviour tests in `tests/behaviour/stage/`.
 - No workflow yet: the Plan run that calls this command is change 2.
-- Constraints from `00-kept-from-main`: service account names, the key label
-  `tackler-role=state-<stage directory>` and the settings `STATE_BUCKET`, `KEYRING`,
-  `SEED_PROJECT` are kept as they are.
+- Constraints from `00-kept-from-main`: service account names and the settings `STATE_BUCKET`
+  and `SEED_PROJECT` are kept as they are; `KEYRING` is replaced by `STATE_KEY` for Plan.
