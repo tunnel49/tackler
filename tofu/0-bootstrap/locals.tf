@@ -15,7 +15,7 @@ locals {
   ]...)
   sa_email = { for k, _ in local.service_accounts : k => "tackler-${k}@${var.seed_project}.iam.gserviceaccount.com" }
 
-  # GitHub App keys (import-only, KMS signs with them; .github/actions/app-token).
+  # GitHub App keys (import-only, KMS signs with them; .github/actions/mint-app-token).
   app_keys = ["readonly", "repos", "labels", "planning"]
 
   pool = "projects/${data.google_project.seed.number}/locations/global/workloadIdentityPools/github"

@@ -127,6 +127,10 @@ func TestRunAgainRepairs(t *testing.T) {
 		clitest.Rule{Prefix: "gcloud kms keys list --keyring=t49-abc123", Stdout: "t49-def456\n"},
 		clitest.Rule{Prefix: "gcloud storage buckets list", Stdout: "t49-s\n"},
 		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy gs://t49-s --flatten=bindings[].members --filter=bindings.role=roles/storage.legacyObjectReader", Stdout: "roles/storage.legacyObjectReader\n"},
+		// The policy already holds conditional grants: gcloud refuses, without a terminal, to
+		// remove a binding unless the condition is given.
+		clitest.Rule{Prefix: "gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None"},
+		clitest.Rule{Prefix: "gcloud storage buckets remove-iam-policy-binding", Code: 1, Stderr: "ERROR: Removing a binding without specifying a condition from a policy containing conditions is prohibited in non-interactive mode."},
 		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Stdout: "roles/orgpolicy.policyAdmin\n"},
 		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
 	)...)
@@ -136,7 +140,7 @@ func TestRunAgainRepairs(t *testing.T) {
 	for _, want := range []string{
 		"gcloud iam workload-identity-pools providers undelete tackler --location=global --workload-identity-pool=github",
 		"gcloud iam workload-identity-pools providers update-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'",
-		"gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader",
+		"gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None",
 	} {
 		if !f.Has(want) {
 			t.Errorf("missing call:\n  %s", want)

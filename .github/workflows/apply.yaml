@@ -119,12 +119,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Operator check
-        uses: ./.github/actions/operator
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
         with:
           user: ${{ github.actor }}
 
-      - name: Google Cloud identity (environment plan)
+      - name: Sign in to Google Cloud (environment plan)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -154,10 +154,10 @@ jobs:
         run: '"$RUNNER_TEMP/root" plan 1-resman'
 
       # One read-only token per GitHub module, from the readonly App, and gandi-read.
-      - name: Read tokens for root 2
+      - name: Mint read-only tokens for root 2
         id: read
         if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
-        uses: ./.github/actions/read-tokens
+        uses: ./.github/actions/mint-read-only-tokens
         with:
           key-ring: ${{ env.KEYRING }}
           key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
@@ -195,7 +195,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Hand the plan to Apply
+      - name: Upload the plans for Apply
         if: steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true'
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
@@ -208,9 +208,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Revoke the read tokens
+      - name: Revoke the read-only tokens
         if: always()
-        uses: ./.github/actions/revoke-tokens
+        uses: ./.github/actions/revoke-app-tokens
         with:
           tokens: |
             ${{ steps.read.outputs.repos }}
@@ -235,12 +235,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Operator check
-        uses: ./.github/actions/operator
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
         with:
           user: ${{ github.actor }}
 
-      - name: Google Cloud identity (environment apply)
+      - name: Sign in to Google Cloud (environment apply)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -277,10 +277,10 @@ jobs:
         if: "!cancelled() && needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_1 == 'true'"
         run: '"$RUNNER_TEMP/root" drift 1-resman'
 
-      - name: Read tokens for the drift check of root 2
+      - name: Mint read-only tokens for root 2's drift check
         id: read
         if: "!cancelled() && needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_2 == 'true'"
-        uses: ./.github/actions/read-tokens
+        uses: ./.github/actions/mint-read-only-tokens
         with:
           key-ring: ${{ env.KEYRING }}
           key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
@@ -309,7 +309,7 @@ jobs:
           PLANNED_GENERATION: ${{ needs.plan.outputs.generation_1 }}
         run: '"$RUNNER_TEMP/root" apply 1-resman'
 
-      - name: Client IDs of the module Apps
+      - name: Look up the module Apps' client IDs
         if: needs.plan.outputs.changes_2 == 'true'
         id: ids
         run: |
@@ -318,10 +318,10 @@ jobs:
           done
 
       # One write token per module the plan changes, each from that module's own App.
-      - name: "Write token: repos (tunnel49-tackler-repos)"
+      - name: "Mint write token: repos (tunnel49-tackler-repos)"
         id: t_repos
         if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'repos')
-        uses: ./.github/actions/app-token
+        uses: ./.github/actions/mint-app-token
         with:
           client-id: ${{ steps.ids.outputs.repos }}
           key-ring: ${{ env.KEYRING }}
@@ -330,10 +330,10 @@ jobs:
           owner: ${{ github.repository_owner }}
           permissions: '{"administration":"write","metadata":"read"}'
 
-      - name: "Write token: labels (tunnel49-tackler-labels)"
+      - name: "Mint write token: labels (tunnel49-tackler-labels)"
         id: t_labels
         if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'labels')
-        uses: ./.github/actions/app-token
+        uses: ./.github/actions/mint-app-token
         with:
           client-id: ${{ steps.ids.outputs.labels }}
           key-ring: ${{ env.KEYRING }}
@@ -342,10 +342,10 @@ jobs:
           owner: ${{ github.repository_owner }}
           permissions: '{"issues":"write","metadata":"read"}'
 
-      - name: "Write token: planning (tunnel49-tackler-planning)"
+      - name: "Mint write token: planning (tunnel49-tackler-planning)"
         id: t_planning
         if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'planning')
-        uses: ./.github/actions/app-token
+        uses: ./.github/actions/mint-app-token
         with:
           client-id: ${{ steps.ids.outputs.planning }}
           key-ring: ${{ env.KEYRING }}
@@ -354,10 +354,10 @@ jobs:
           owner: ${{ github.repository_owner }}
           permissions: '{"issue_types":"write","organization_projects":"write","metadata":"read"}'
 
-      - name: "Write token: dns (Gandi, gandi-write)"
+      - name: "Fetch the Gandi write token (dns, gandi-write)"
         id: t_dns
         if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'dns')
-        uses: ./.github/actions/gandi-token
+        uses: ./.github/actions/fetch-gandi-token
         with:
           secret: gandi-write
           project: ${{ env.SEED_PROJECT }}
@@ -373,9 +373,9 @@ jobs:
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
         run: '"$RUNNER_TEMP/root" apply 2-workloads'
 
-      - name: Revoke the tokens
+      - name: Revoke the App tokens
         if: always()
-        uses: ./.github/actions/revoke-tokens
+        uses: ./.github/actions/revoke-app-tokens
         with:
           tokens: |
             ${{ steps.read.outputs.repos }}

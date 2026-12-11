@@ -1,4 +1,4 @@
-# gandi-token — read a Gandi personal access token from Google Secret Manager.
+# fetch-gandi-token — read a Gandi personal access token from Google Secret Manager.
 #
 # Gandi has no short-lived credentials, so its tokens are the one long-lived credential in
 # tackler. They are kept out of GitHub: each is a Secret Manager secret in the seed project,
@@ -9,7 +9,7 @@
 # Both are restricted in Gandi to the managed domains' DNS and expire (90 days recommended).
 #
 # Needs google-github-actions/auth earlier in the job.
-name: gandi-token
+name: fetch-gandi-token
 description: Read a Gandi token from Secret Manager
 
 inputs:

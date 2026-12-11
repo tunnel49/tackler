@@ -1,6 +1,6 @@
-# operator — is this user an operator of this repo? Vendored from tunnel49/loom
-# (.github/actions/operator, ADR 0007) so that nothing outside this repo runs in jobs that can
-# act as org admin. Keep it in step with loom's by hand.
+# require-operator — stop the job unless the user is an operator of this repo. Vendored from
+# tunnel49/loom's .github/actions/operator (ADR 0007), so that nothing outside this repo runs in
+# jobs that can act as org admin. Keep it in step with loom's by hand.
 #
 # An operator is anyone whose role on the repo is Admin or Maintain (org owners have Admin on
 # every repo). Read with the job's GITHUB_TOKEN, which needs only Metadata: read:
@@ -10,13 +10,13 @@
 #
 # Use it right after checkout (it is a local action), before any step that holds credentials:
 #
-#   - uses: ./.github/actions/operator
+#   - uses: ./.github/actions/require-operator
 #     with:
 #       user: ${{ github.actor }}
 #
 # By default a refusal fails the job (a red run shows someone without the role tried). With
 # `fail: "false"` it only sets `ok` for the caller's own gate.
-name: operator
+name: require-operator
 description: Check that a user has the Admin or Maintain role on this repository
 
 inputs:

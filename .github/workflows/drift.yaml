@@ -62,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Google Cloud identity (environment plan)
+      - name: Sign in to Google Cloud (environment plan)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -93,10 +93,10 @@ jobs:
         continue-on-error: true
         run: '"$RUNNER_TEMP/root" drift 1-resman'
 
-      - name: Read tokens for root 2
+      - name: Mint read-only tokens for root 2
         id: read
         continue-on-error: true
-        uses: ./.github/actions/read-tokens
+        uses: ./.github/actions/mint-read-only-tokens
         with:
           key-ring: ${{ env.KEYRING }}
           key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
@@ -123,9 +123,9 @@ jobs:
           O2: ${{ steps.read.outcome == 'success' && steps.d2.outcome || 'failure' }}
         run: '"$RUNNER_TEMP/drift-issue" "0-bootstrap=$O0" "1-resman=$O1" "2-workloads=$O2"'
 
-      - name: Revoke the read tokens
+      - name: Revoke the read-only tokens
         if: always()
-        uses: ./.github/actions/revoke-tokens
+        uses: ./.github/actions/revoke-app-tokens
         with:
           tokens: |
             ${{ steps.read.outputs.repos }}

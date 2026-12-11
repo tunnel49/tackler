@@ -48,8 +48,11 @@ plan encryption on (it is enforced in each root's `versions.tf`).
   workflows/drift.yaml          daily read-only drift check, keeps the tackler:drift issue
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
-  actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
-  actions/read-tokens/          root 2's read-only credentials (readonly App tokens, gandi-read)
+  actions/require-operator/     stops the job unless the actor is Admin or Maintain (vendored from loom)
+  actions/mint-app-token/       KMS signs the App JWT, GitHub returns a narrowed installation token
+  actions/mint-read-only-tokens/  root 2's read-only credentials (readonly App tokens, gandi-read)
+  actions/fetch-gandi-token/    reads a Gandi token from Secret Manager
+  actions/revoke-app-tokens/    revokes the run's installation tokens when the job ends
 config/                         what to manage, as data, by system (edit these)
   github/repos.yaml, labels.yaml  repositories and their labels (root 2)
   github/apps/<module>.json     GitHub App manifests, one per module + readonly (as loom's apps/),
@@ -262,7 +265,7 @@ Leak vectors on the runner, and what an action can do about each:
 | The runner and the action's own code | Hosted runners are fresh VMs; pin the action and its dependencies by SHA and keep it self-contained (no downloads at run time) |
 
 What runs in these jobs is therefore fixed by this repository alone: every action is pinned to
-a commit SHA, the operator check is vendored from loom (`.github/actions/operator`) rather than
+a commit SHA, the operator check is vendored from loom (`.github/actions/require-operator`) rather than
 following loom's `main`, and app-import installs pyca/cryptography from Ubuntu's signed archive,
 before any credential reaches the job. The same holds for `main` itself: whatever lands there
 runs as org admin after the next approval, so only admins may merge to it (docs/bootstrap.md,
@@ -306,7 +309,7 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
   into the App keys (custom roles `tacklerImportJobs` on the ring, `tacklerKeyImporter` on each
   App key; never a state key). The state bucket has no project-wide reader bindings: each
   service account reads only its own root's prefix (and `outputs/`).
-- `.github/actions/app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
+- `.github/actions/mint-app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
   asymmetric-sign`), and trades it for an installation token that asks only for the given
   permissions. Tokens are masked and revoked at the end of the job.
 - `.github/workflows/app-import.yaml`: converts the one-time code from the App bootstrap page,

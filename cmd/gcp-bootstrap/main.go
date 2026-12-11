@@ -263,7 +263,9 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 		has, e := b.run("storage", "buckets", "get-iam-policy", bucket, "--flatten=bindings[].members",
 			"--filter=bindings.role="+role+" AND bindings.members=projectViewer:"+c.Project, "--format=value(bindings.role)")
 		if e == nil && strings.TrimSpace(has) != "" {
-			_, e = b.run("storage", "buckets", "remove-iam-policy-binding", bucket, "--member=projectViewer:"+c.Project, "--role="+role)
+			// --condition=None: the policy holds conditional grants (below) on any re-run, and gcloud
+			// won't remove an unconditional binding from it without asking, which it can't here.
+			_, e = b.run("storage", "buckets", "remove-iam-policy-binding", bucket, "--member=projectViewer:"+c.Project, "--role="+role, "--condition=None")
 		}
 		step(e)
 	}

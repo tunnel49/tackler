@@ -1,4 +1,4 @@
-# read-tokens — the read-only credentials root 2-workloads plans with: one token per GitHub module
+# mint-read-only-tokens — the read-only credentials root 2-workloads plans with: one token per GitHub module
 # from the readonly App (each with only that module's read permissions) and the Gandi read token.
 #
 # Used where a job reads but must not write: Plan, the drift check after approval in Apply, and
@@ -7,7 +7,7 @@
 # apply. The caller revokes the tokens when the job ends (revoke-tokens).
 #
 # Needs google-github-actions/auth earlier in the job.
-name: read-tokens
+name: mint-read-only-tokens
 description: Read-only App tokens and the Gandi read token for root 2-workloads
 
 inputs:
@@ -43,7 +43,7 @@ runs:
       run: echo "readonly=$(cat config/github/apps/readonly.client-id 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
 
     - id: repos
-      uses: ./.github/actions/app-token
+      uses: ./.github/actions/mint-app-token
       with:
         client-id: ${{ steps.ids.outputs.readonly }}
         key-ring: ${{ inputs.key-ring }}
@@ -53,7 +53,7 @@ runs:
         permissions: '{"administration":"read","metadata":"read"}'
 
     - id: labels
-      uses: ./.github/actions/app-token
+      uses: ./.github/actions/mint-app-token
       with:
         client-id: ${{ steps.ids.outputs.readonly }}
         key-ring: ${{ inputs.key-ring }}
@@ -63,7 +63,7 @@ runs:
         permissions: '{"issues":"read","metadata":"read"}'
 
     - id: planning
-      uses: ./.github/actions/app-token
+      uses: ./.github/actions/mint-app-token
       with:
         client-id: ${{ steps.ids.outputs.readonly }}
         key-ring: ${{ inputs.key-ring }}
@@ -73,7 +73,7 @@ runs:
         permissions: '{"issue_types":"read","organization_projects":"read","metadata":"read"}'
 
     - id: gandi
-      uses: ./.github/actions/gandi-token
+      uses: ./.github/actions/fetch-gandi-token
       with:
         secret: gandi-read
         project: ${{ inputs.seed-project }}

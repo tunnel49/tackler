@@ -1,6 +1,6 @@
-# revoke-tokens — revoke GitHub installation tokens when a job ends (they'd expire in an hour).
+# revoke-app-tokens — revoke GitHub installation tokens when a job ends (they'd expire in an hour).
 # Empty entries are skipped, so callers can pass the outputs of steps that didn't run.
-name: revoke-tokens
+name: revoke-app-tokens
 description: Revoke GitHub installation tokens
 
 inputs:
