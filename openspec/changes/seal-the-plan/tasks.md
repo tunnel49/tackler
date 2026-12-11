@@ -29,7 +29,7 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 ## 4. plan-run: A run with a stage to apply seals it for Apply
 
 - [x] 4.1 Scenario "The stage to apply is sealed" passes (with unit tests 2.3, 2.6)
-- [ ] 4.2 Scenario "The record tells Apply what was planned" passes (needs `plan-id open`, 9.4)
+- [x] 4.2 Scenario "The record tells Apply what was planned" passes (needs `plan-id open`, 9.4)
 - [x] 4.3 Scenario "A stale sealed plan is replaced" passes
 
 ## 5. plan-run: The run page shows the plan ID and how to apply it
@@ -53,68 +53,68 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 9. plan-id: Check a plan ID with `plan-id check-run` and `plan-id open <dir>`
 
-- [ ] 9.1 Scenario "Wrong arguments to plan-id" passes (`cmd/plan-id` thin, logic in `internal/planid`)
-- [ ] 9.2 Scenario "A setting is missing" passes
-- [ ] 9.3 Scenario "An acceptable run is accepted" passes
-- [ ] 9.4 Scenario "A sealed plan is opened" passes
+- [x] 9.1 Scenario "Wrong arguments to plan-id" passes (`cmd/plan-id` thin, logic in `internal/planid`)
+- [x] 9.2 Scenario "A setting is missing" passes
+- [x] 9.3 Scenario "An acceptable run is accepted" passes
+- [x] 9.4 Scenario "A sealed plan is opened" passes
 
 ## 10. plan-id: A plan ID is read as people type it
 
-- [ ] 10.1 Scenario "A pasted plan ID with spaces and upper case is checked" passes (with unit test 2.2)
-- [ ] 10.2 Scenario "A pasted plan ID with spaces and upper case is opened" passes
+- [x] 10.1 Scenario "A pasted plan ID with spaces and upper case is checked" passes (with unit test 2.2)
+- [x] 10.2 Scenario "A pasted plan ID with spaces and upper case is opened" passes
 
 ## 11. plan-id: Something that is not a plan ID is refused
 
-- [ ] 11.1 Scenario "Not a plan ID" passes (with unit test 2.2)
-- [ ] 11.2 Scenario "Not a plan ID when opening" passes
-- [ ] 11.3 Scenario "A plan ID can't add lines to the log" passes
+- [x] 11.1 Scenario "Not a plan ID" passes (with unit test 2.2)
+- [x] 11.2 Scenario "Not a plan ID when opening" passes
+- [x] 11.3 Scenario "A plan ID can't add lines to the log" passes
 
 ## 12. plan-id: The Plan run is checked before anything is fetched
 
-- [ ] 12.1 Scenario "Only the plan ID's run is read" passes (with unit test 2.4)
-- [ ] 12.2 Scenario "The token is not shown" passes
+- [x] 12.1 Scenario "Only the plan ID's run is read" passes (with unit test 2.4)
+- [x] 12.2 Scenario "The token is not shown" passes
 
 ## 13. plan-id: Each way a Plan run is unacceptable is refused with its own message
 
-- [ ] 13.1 Scenario "A run started by hand is accepted" passes
-- [ ] 13.2 Scenario "The run is not found" passes
-- [ ] 13.3 Scenario "The run is of another repository" passes
-- [ ] 13.4 Scenario "The run is not a Plan run" passes
-- [ ] 13.5 Scenario "The run did not plan main" passes
-- [ ] 13.6 Scenario "The run was not started by a merge or by hand" passes
-- [ ] 13.7 Scenario "The run has not finished" passes
-- [ ] 13.8 Scenario "The run did not succeed" passes
-- [ ] 13.9 Scenario "Main has moved since the plan" passes
-- [ ] 13.10 Scenario "GitHub can't be read" passes
+- [x] 13.1 Scenario "A run started by hand is accepted" passes
+- [x] 13.2 Scenario "The run is not found" passes
+- [x] 13.3 Scenario "The run is of another repository" passes
+- [x] 13.4 Scenario "The run is not a Plan run" passes
+- [x] 13.5 Scenario "The run did not plan main" passes
+- [x] 13.6 Scenario "The run was not started by a merge or by hand" passes
+- [x] 13.7 Scenario "The run has not finished" passes
+- [x] 13.8 Scenario "The run did not succeed" passes
+- [x] 13.9 Scenario "Main has moved since the plan" passes
+- [x] 13.10 Scenario "GitHub can't be read" passes
 
 ## 14. plan-id: The fetched files are opened only if they are exactly what the plan ID names
 
-- [ ] 14.1 Scenario "A changed sealed file is refused" passes (with unit test 2.1)
-- [ ] 14.2 Scenario "A removed sealed file is refused" passes
-- [ ] 14.3 Scenario "An added file is refused" passes
-- [ ] 14.4 Scenario "Another hash is refused" passes
-- [ ] 14.5 Scenario "An empty or missing directory is refused" passes
+- [x] 14.1 Scenario "A changed sealed file is refused" passes (with unit test 2.1)
+- [x] 14.2 Scenario "A removed sealed file is refused" passes
+- [x] 14.3 Scenario "An added file is refused" passes
+- [x] 14.4 Scenario "Another hash is refused" passes
+- [x] 14.5 Scenario "An empty or missing directory is refused" passes
 
 ## 15. plan-id: Nothing outside the seal is accepted
 
-- [ ] 15.1 Scenario "A file outside the seal is refused" passes (with unit test 2.5)
-- [ ] 15.2 Scenario "A symbolic link is refused" passes
+- [x] 15.1 Scenario "A file outside the seal is refused" passes (with unit test 2.5)
+- [x] 15.2 Scenario "A symbolic link is refused" passes
 
 ## 16. plan-id: The record must belong to the plan ID's run and Apply's commit
 
-- [ ] 16.1 Scenario "The files of another run" passes
-- [ ] 16.2 Scenario "Apply runs at another commit" passes
+- [x] 16.1 Scenario "The files of another run" passes
+- [x] 16.2 Scenario "Apply runs at another commit" passes
 
 ## 17. plan-id: An opened plan tells Apply its stage, state generation and modules and is laid over the checkout
 
-- [ ] 17.1 Scenario "Outputs of an opened plan" passes
-- [ ] 17.2 Scenario "The sealed files are laid over the checkout" passes (with unit test 2.5)
-- [ ] 17.3 Scenario "A stage 2 plan's modules" passes
+- [x] 17.1 Scenario "Outputs of an opened plan" passes
+- [x] 17.2 Scenario "The sealed files are laid over the checkout" passes (with unit test 2.5)
+- [x] 17.3 Scenario "A stage 2 plan's modules" passes
 
 ## 18. plan-id: A refused plan tells Apply nothing
 
-- [ ] 18.1 Scenario "A refused open reports and places nothing" passes
-- [ ] 18.2 Scenario "A refused check reports nothing" passes
+- [x] 18.1 Scenario "A refused open reports and places nothing" passes
+- [x] 18.2 Scenario "A refused check reports nothing" passes
 
 ## 19. Whole suite and documentation
 
