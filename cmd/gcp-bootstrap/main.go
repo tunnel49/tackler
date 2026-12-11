@@ -134,16 +134,16 @@ func configFromEnv(get func(string) string) (config, error) {
 	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"}
 	var missing []string
 	if c.Project == "" {
-		missing = append(missing, "PROJECT=<seed project id>")
+		missing = append(missing, "PROJECT (the seed project ID)")
 	}
 	if c.Org == "" {
-		missing = append(missing, "ORG=<organization id> (IAM & Admin → Settings)")
+		missing = append(missing, "ORG (the organization ID)")
 	}
 	if c.Billing == "" {
-		missing = append(missing, "BILLING=<billing account id> (Billing → Account management)")
+		missing = append(missing, "BILLING (the billing account ID)")
 	}
 	if len(missing) > 0 {
-		return c, fmt.Errorf("set first: export %s", strings.Join(missing, " "))
+		return c, fmt.Errorf("set first: %s; docs/bootstrap.md step 5 reads them with gcloud", strings.Join(missing, ", "))
 	}
 	if c.Repo == "" {
 		c.Repo = "tunnel49/tackler"

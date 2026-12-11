@@ -426,7 +426,7 @@ func TestMissingSettingsAreNamed(t *testing.T) {
 	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
 	f := clitest.NewFake(t, true)
 	res := f.Run(bin, t.TempDir(), nil)
-	if res.Code != 2 || !strings.Contains(res.Output, "PROJECT=") || len(f.Calls()) != 0 {
+	if res.Code != 2 || !strings.Contains(res.Output, "PROJECT (") || !strings.Contains(res.Output, "BILLING (") || len(f.Calls()) != 0 {
 		t.Fatalf("%+v, calls %v", res, f.Lines())
 	}
 }
