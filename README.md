@@ -1,8 +1,10 @@
 # tackler
 
-tunnel49's setup as code: the Google Cloud organization, GitHub (repo settings, rulesets,
-labels, issue types, the Loom Project) and DNS at Gandi, managed with OpenTofu and tackler's
-own GitHub provider, in three roots: `tofu/0-bootstrap`, `tofu/1-resman`, `tofu/2-workloads`.
+tunnel49's setup as code: the Google Cloud organization, GitHub and DNS at Gandi, managed with
+OpenTofu and tackler's own GitHub provider, in three roots: `tofu/0-bootstrap`, `tofu/1-resman`,
+`tofu/2-workloads`. On GitHub it manages issue labels today; repo settings, rulesets, issue types
+and the Loom Project come as the provider gains those resources (their modules are in
+`tofu/2-workloads`, switched off until then; docs/design.md).
 
 - Change something: edit `config/` (or `tofu/`) in a PR. After it merges, the
   **Setup · Plan and apply** run shows the plan and waits for one approval.

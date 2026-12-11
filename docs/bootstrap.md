@@ -65,8 +65,10 @@ curl -fsSL '<Raw address>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run boots
 ```
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
-verified against Go's checksum database. The program is one standard-library file (its tests
-are next to it in the repo) and is safe to run again. It creates only what root 0 needs to
+verified against Go's checksum database. The program is one standard-library file (tested in
+`tests/behaviour/gcp-bootstrap`) and is safe to run again: what exists is kept, and the
+identity provider's settings are set back (undeleted too, within 30 days of a delete).
+You hold `orgpolicy.policyAdmin` only while it sets the org policies, unless you had it before. It creates only what root 0 needs to
 run: the GitHub identity pool (only tunnel49/tackler on main), a KMS key ring with root 0's
 state key (opaque `t49-<random>` names, purpose in labels), the state bucket
 `t49-tackler-state-<random>`, folder `units`, root 0's service accounts and their roles;
@@ -90,7 +92,9 @@ In tunnel49/tackler → **Settings**:
    | `app-import` | `main` only | you |
 
 3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
-   check `ci`, block force pushes and deletion.
+   check `ci`, block force pushes and deletion, and **Restrict updates**, with **Repository
+   admin** on the bypass list set to *For pull requests only*. Code on `main` runs as org admin
+   after the next approval, so only admins may merge to it, and only through a PR.
 
 ## 7. Root 0: the rest of the foundation
 
@@ -156,7 +160,8 @@ From here on the bootstrap program is only for break-glass.
 ## Break-glass
 
 - **Tackler can't reach Google** (identity pool or bindings broken): sign in as the admin,
-  run step 5 again, then run root 0's plan to see what differs.
+  run step 5 again (it repairs the identity provider and root 0's grants), then run root 0's
+  plan to see what differs.
 - **A bad state written**: Cloud Console → Cloud Storage → the state bucket → the root's
   prefix (for example `2-workloads/`) → `default.tfstate` → **Version history**, restore the
   last good version, then run a plan.

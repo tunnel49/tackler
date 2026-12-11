@@ -81,9 +81,11 @@ jobs:
           curl -fsS -X POST -H "Accept: application/vnd.github+json" \
             "https://api.github.com/app-manifests/$code/conversions" > "$work/app.json" || {
             echo "::error::GitHub refused the code: it is used once and expires an hour after the App was created. Create the App again."; exit 1; }
+          # Mask every line: a PEM key is many lines, and a mask covers one.
           for f in pem client_secret webhook_secret; do
-            v=$(jq -r --arg f "$f" '.[$f] // empty' "$work/app.json" | head -n1)
-            [ -z "$v" ] || echo "::add-mask::$v"
+            while IFS= read -r v; do
+              [ -z "$v" ] || echo "::add-mask::$v"
+            done < <(jq -r --arg f "$f" '.[$f] // empty' "$work/app.json")
           done
           slug=$(jq -r .slug "$work/app.json")
           client_id=$(jq -r .client_id "$work/app.json")

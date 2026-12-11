@@ -32,10 +32,18 @@ resource "google_kms_key_ring_iam_member" "find_keys" {
   member      = each.value
 }
 
+# app-import: import jobs on the ring, new versions on the App keys only (never a state key).
 resource "google_kms_key_ring_iam_member" "app_import" {
   key_ring_id = google_kms_key_ring.tackler.id
-  role        = google_project_iam_custom_role.key_importer.name
+  role        = google_project_iam_custom_role.import_jobs.name
   member      = local.environment["app-import"]
+}
+
+resource "google_kms_crypto_key_iam_member" "app_import" {
+  for_each      = toset(local.app_keys)
+  crypto_key_id = google_kms_crypto_key.app[each.key].id
+  role          = google_project_iam_custom_role.key_importer.name
+  member        = local.environment["app-import"]
 }
 
 # Each root's state key, to that root's two service accounts only.

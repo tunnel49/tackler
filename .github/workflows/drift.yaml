@@ -38,6 +38,7 @@ env:
   SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
   STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
   TF_VAR_owner: ${{ github.repository_owner }}
+  TF_VAR_repo_id: ${{ github.repository_id }}
   TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
   TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
   TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}

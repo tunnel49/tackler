@@ -261,6 +261,13 @@ Leak vectors on the runner, and what an action can do about each:
 | Other steps in the same job | **No.** Same user, passwordless sudo, shared process table: a background process started by an earlier step can read memory. Running the mint step first, before any other code executes, removes that window; later steps only ever see 1-hour tokens |
 | The runner and the action's own code | Hosted runners are fresh VMs; pin the action and its dependencies by SHA and keep it self-contained (no downloads at run time) |
 
+What runs in these jobs is therefore fixed by this repository alone: every action is pinned to
+a commit SHA, the operator check is vendored from loom (`.github/actions/operator`) rather than
+following loom's `main`, and app-import installs pyca/cryptography from Ubuntu's signed archive,
+before any credential reaches the job. The same holds for `main` itself: whatever lands there
+runs as org admin after the next approval, so only admins may merge to it (docs/bootstrap.md,
+step 6, the ruleset).
+
 So a mint action can be made leak-proof for the key, given two rules: it is the first step that
 runs code in the apply job, and the key never leaves its process. What it hands on are 1-hour
 tokens, each requested with only its module's permissions (the access-token request names them).
@@ -288,12 +295,17 @@ D was chosen because it is the only option where a compromised step can't take a
 the worst case is one run's narrowed tokens for an hour. How it is built:
 
 - Root 0 (`tofu/0-bootstrap`, started by `cmd/gcp-bootstrap`): Workload Identity pool
-  `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; a key ring
+  `github` with provider `tackler`, which accepts only `tunnel49/tackler` (by name and
+  repository ID) on `main`, and grants go to that repository's environments
+  (`attribute.repo_env`, `tunnel49/tackler:<environment>`), so another provider added to the
+  pool can't inherit them; a key ring
   with an import-only signing key per App (label `tackler-role=app-<module>`) and one state key
   per root (`tackler-role=state-<root>`), all with opaque names, found by label; App-key
   bindings straight to environments, no service account: `plan`
   may sign with `readonly`, `apply` with the module keys, and `app-import` may only import
-  keys (custom role `tacklerKeyImporter`).
+  into the App keys (custom roles `tacklerImportJobs` on the ring, `tacklerKeyImporter` on each
+  App key; never a state key). The state bucket has no project-wide reader bindings: each
+  service account reads only its own root's prefix (and `outputs/`).
 - `.github/actions/app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
   asymmetric-sign`), and trades it for an installation token that asks only for the given
   permissions. Tokens are masked and revoked at the end of the job.
@@ -337,7 +349,7 @@ namespace; only dotted names under a verified domain are reserved to their owner
 | KMS key ring and keys | `t49-<6 random>`; purpose in the label `tackler-role` (`app-<module>`, `state-<root>`, `state`); workflows find keys by label | can never be deleted or renamed |
 | Buckets | purpose plus a suffix, `t49-tackler-state-<6 random>`, label `tackler-role=state` | global, but easy to recreate if the purpose changes |
 | Folders | numeric IDs from Google; `foundation`, `units`, `weave` are display names | already opaque |
-| Kept meaningful | service accounts (`tackler-<root>-ro/-rw`), the identity pool `github` and provider `tackler`, the custom role `tacklerKeyImporter`, secrets `gandi-read/-write`, the log bucket and sink `audit-logs`, the dataset `billing_export` | deletable and recreatable, scoped to one project, and they name a role in Tackler's structure rather than a purpose that drifts |
+| Kept meaningful | service accounts (`tackler-<root>-ro/-rw`), the identity pool `github` and provider `tackler`, the custom roles `tacklerKeyImporter` and `tacklerImportJobs`, secrets `gandi-read/-write`, the log bucket and sink `audit-logs`, the dataset `billing_export` | deletable and recreatable, scoped to one project, and they name a role in Tackler's structure rather than a purpose that drifts |
 
 The `t49-` prefix stays on everything, so a name seen elsewhere is recognisably ours.
 
@@ -510,8 +522,11 @@ every root passes `fmt -check` and `validate`. Not run yet:
    for it by that name).
 6. Whether a token minted without `repositories:` covers a repo created later in the same
    apply (repos module creates, labels module labels it).
-7. Version pins: OpenTofu 1.12.6, `opentofu/setup-opentofu@v1`, `actions/upload-artifact@v5`,
-   `actions/download-artifact@v5`. Pin actions to commit SHAs once settled.
+7. Version pins: OpenTofu 1.12.6; every action pinned to a commit SHA (Dependabot proposes
+   bumps as PRs); the Google, random and Gandi providers pinned to exact versions. Lock files
+   stay out of git for now: the locally built provider's hash changes with every build.
+   Whether the pinned provider versions are published on the OpenTofu registry is checked by
+   ci's validate.
 8. Plan on PRs: the identity pool trusts only `main`, so a PR shows only validate.
 9. Key import: `gcloud kms keys versions import` with a GitHub App's PEM converted to PKCS#8
    DER (app-import), and the custom role's permissions being enough.

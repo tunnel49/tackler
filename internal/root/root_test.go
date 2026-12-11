@@ -167,6 +167,7 @@ func TestPlanFails(t *testing.T) {
 	f := &run.Fake{Responses: []run.Response{
 		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "ERROR: (gcloud.storage.objects.describe) gs://b/x/default.tfstate not found: 404."}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
 	}}
 	var e *root.Error
@@ -217,6 +218,7 @@ func TestApply(t *testing.T) {
 	f := &run.Fake{Responses: []run.Response{
 		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "ERROR: (gcloud.storage.objects.describe) gs://b/x/default.tfstate not found: 404."}},
 	}}
 	if err := root.Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
@@ -265,6 +267,7 @@ func TestPlanRefreshKinds(t *testing.T) {
 		f := &run.Fake{Responses: []run.Response{
 			{Prefix: keyList, Result: run.Result{Stdout: keyName}},
 			{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+			{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "ERROR: (gcloud.storage.objects.describe) gs://b/x/default.tfstate not found: 404."}},
 		}}
 		if err := root.Run(context.Background(), f, c); err != nil {
 			t.Fatal(err)
@@ -356,5 +359,25 @@ func TestDriftCheckFails(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(c.RepoDir, "tofu", "0-bootstrap", "drift.md")); err == nil {
 		t.Error("a failed check wrote a drift report")
+	}
+}
+
+// Only a missing state object means "no state yet"; any other failure stops the run, so apply
+// never runs over a state it couldn't read.
+func TestUnreadableStateStops(t *testing.T) {
+	c := cfg(t, "plan", "1-resman")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "ERROR: 403 permission denied"}},
+	}}
+	var e *root.Error
+	if err := root.Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "1-resman: can't read the state" {
+		t.Fatalf("got %v", err)
+	}
+	for _, l := range f.Lines() {
+		if strings.HasPrefix(l, "tofu plan") {
+			t.Errorf("planned without knowing the state: %s", l)
+		}
 	}
 }

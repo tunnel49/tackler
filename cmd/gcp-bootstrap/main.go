@@ -11,17 +11,20 @@
 //	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
 //	curl -fsSL '<Raw link>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 //
-// Safe to run again: what exists is left as it is. Tested in main_test.go against a fake gcloud.
+// Safe to run again: what exists is kept, and the identity provider's settings are set back to
+// these (the break-glass repair). Tested in tests/behaviour/gcp-bootstrap against a fake gcloud.
 //
 // Creates:
 //   - APIs in the seed project
 //   - Workload Identity pool `github` / provider `tackler`: GitHub OIDC tokens from
-//     tunnel49/tackler on main only. Roles go to GitHub environments, never to a key.
+//     tunnel49/tackler on main only. Roles go to that repository's GitHub environments
+//     (attribute.repo_env), never to a key. Root 0 then also pins the repository's ID.
 //   - a KMS key ring (europe-north1) with root 0's state key. Both can never be deleted or
 //     renamed, so their names are opaque (t49-<random>); the key's label tackler-role says
 //     what it is for. A run again finds them: the one ring in the project, the key by label.
 //   - the state bucket t49-tackler-state-<random> (versioned, no public access, label
-//     tackler-role=state; found again by that label) and its outputs/1-resman.json
+//     tackler-role=state; found again by that label) and its outputs/1-resman.json, without the
+//     default bindings that let every project viewer read it
 //   - folder `units` (where every unit's folder goes; root 1 may act only inside it)
 //   - root 0's service accounts tackler-bootstrap-ro / -rw: plan may act as -ro, apply as -rw;
 //     their state key, their state prefix, and the roles root 0 needs (config/gcp/org.yaml, roots)
@@ -147,8 +150,14 @@ func (b *bootstrap) sa(mode string) string {
 }
 
 func (b *bootstrap) env(name string) string {
-	return fmt.Sprintf("principalSet://iam.googleapis.com/%s/attribute.environment/%s", b.pool, name)
+	return fmt.Sprintf("principalSet://iam.googleapis.com/%s/attribute.repo_env/%s:%s", b.pool, b.c.Repo, name)
 }
+
+// The identity provider's settings, the same as tofu/0-bootstrap/seed.tf (which adds the
+// repository ID). Set on create and set back on every run.
+const attributeMapping = "google.subject=assertion.sub,attribute.repository=assertion.repository," +
+	"attribute.environment=assertion.environment,attribute.ref=assertion.ref," +
+	"attribute.repo_env=assertion.repository + ':' + assertion.environment"
 
 func (b *bootstrap) Run() (vars [][2]string, err error) {
 	c := b.c
@@ -174,13 +183,23 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 	step(b.ensure(
 		[]string{"iam", "workload-identity-pools", "describe", "github", "--location=global"},
 		[]string{"iam", "workload-identity-pools", "create", "github", "--location=global", "--display-name=GitHub Actions"}))
-	step(b.ensure(
-		[]string{"iam", "workload-identity-pools", "providers", "describe", "tackler", "--location=global", "--workload-identity-pool=github"},
-		[]string{"iam", "workload-identity-pools", "providers", "create-oidc", "tackler",
-			"--location=global", "--workload-identity-pool=github", "--display-name=tackler",
-			"--issuer-uri=https://token.actions.githubusercontent.com",
-			"--attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref",
-			fmt.Sprintf("--attribute-condition=assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", c.Repo)}))
+	// A provider that exists is set back to these settings (and undeleted if it was deleted in
+	// the last 30 days), so a run again repairs it.
+	oidc := []string{"tackler", "--location=global", "--workload-identity-pool=github", "--display-name=tackler",
+		"--issuer-uri=https://token.actions.githubusercontent.com",
+		"--attribute-mapping=" + attributeMapping,
+		fmt.Sprintf("--attribute-condition=assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", c.Repo)}
+	if state, e := b.run("iam", "workload-identity-pools", "providers", "describe", "tackler", "--location=global", "--workload-identity-pool=github", "--format=value(state)"); e != nil {
+		_, e = b.run(append([]string{"iam", "workload-identity-pools", "providers", "create-oidc"}, oidc...)...)
+		step(e)
+	} else {
+		if strings.TrimSpace(state) == "DELETED" {
+			_, e = b.run("iam", "workload-identity-pools", "providers", "undelete", "tackler", "--location=global", "--workload-identity-pool=github")
+			step(e)
+		}
+		_, e = b.run(append([]string{"iam", "workload-identity-pools", "providers", "update-oidc"}, oidc...)...)
+		step(e)
+	}
 
 	b.say("== KMS key ring and root 0's state key (%s)", location)
 	if err != nil {
@@ -237,6 +256,17 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 	b.say("== State bucket %s", bucket)
 	_, e = b.run("storage", "buckets", "update", bucket, "--versioning", "--update-labels=tackler-role=state")
 	step(e)
+	// A new bucket lets the project's viewers read every object (projectViewer: legacy reader
+	// roles), which would let any -ro account read every root's state. Only the per-prefix
+	// grants below and root 0's may.
+	for _, role := range []string{"roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader"} {
+		has, e := b.run("storage", "buckets", "get-iam-policy", bucket, "--flatten=bindings[].members",
+			"--filter=bindings.role="+role+" AND bindings.members=projectViewer:"+c.Project, "--format=value(bindings.role)")
+		if e == nil && strings.TrimSpace(has) != "" {
+			_, e = b.run("storage", "buckets", "remove-iam-policy-binding", bucket, "--member=projectViewer:"+c.Project, "--role="+role)
+		}
+		step(e)
+	}
 	// Root 2 reads unit folders from here; root 1 rewrites it on its first apply.
 	if _, e := b.run("storage", "objects", "describe", bucket+"/outputs/1-resman.json"); e != nil {
 		_, e = b.g(`{"units":{}}`, "storage", "cp", "-", bucket+"/outputs/1-resman.json", "--content-type=application/json")
@@ -314,8 +344,21 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 	if e != nil {
 		return nil, e
 	}
-	_, e = b.run("organizations", "add-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None")
-	step(e)
+	// Granted only for this step, and taken away again unless the operator had it already.
+	had, e := b.run("organizations", "get-iam-policy", c.Org, "--flatten=bindings[].members",
+		"--filter=bindings.role=roles/orgpolicy.policyAdmin AND bindings.members=user:"+me, "--format=value(bindings.role)")
+	if e != nil {
+		return nil, e
+	}
+	if strings.TrimSpace(had) == "" {
+		_, e = b.run("organizations", "add-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None")
+		step(e)
+		defer func() {
+			if _, e := b.run("organizations", "remove-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None"); e != nil && err == nil {
+				err = e
+			}
+		}()
+	}
 	for _, p := range []string{
 		fmt.Sprintf("name: organizations/%s/policies/iam.disableServiceAccountKeyCreation\nspec:\n  rules:\n    - enforce: true\n", c.Org),
 		fmt.Sprintf("name: organizations/%s/policies/gcp.resourceLocations\nspec:\n  rules:\n    - values:\n        allowedValues:\n          - in:eu-locations\n", c.Org),
@@ -360,7 +403,9 @@ func (b *bootstrap) folder(name string, create bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id = strings.TrimSpace(strings.SplitN(id, "\n", 2)[0])
+	if id, err = one("folder named "+name, id); err != nil {
+		return "", err
+	}
 	if id == "" && create {
 		id, err = b.run("resource-manager", "folders", "create", "--display-name="+name, "--organization="+b.c.Org, "--format=value(name)")
 		if err != nil {

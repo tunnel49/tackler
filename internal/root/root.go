@@ -218,18 +218,31 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 	}
 	// The state object's generation, "none" before the first apply, read as the root's own
 	// service account.
-	generation := func() string {
+	// generation is the state object's generation, "none" only when it doesn't exist yet (a root's
+	// first apply). Any other failure stops the run: "none" would let apply run over a state it
+	// couldn't see.
+	generation := func() (string, error) {
 		res, err := r.Run(ctx, "gcloud", []string{"storage", "objects", "describe",
 			fmt.Sprintf("gs://%s/%s/default.tfstate", c.Bucket, c.Root), "--format=value(generation)"},
 			run.Opts{Env: map[string]string{"CLOUDSDK_AUTH_ACCESS_TOKEN": token}})
-		if g := strings.TrimSpace(res.Stdout); err == nil && res.Code == 0 && g != "" {
-			return g
+		if err != nil {
+			return "", err
 		}
-		return "none"
+		if g := strings.TrimSpace(res.Stdout); res.Code == 0 && g != "" {
+			return g, nil
+		}
+		if e := strings.ToLower(res.Stderr); res.Code != 0 && (strings.Contains(e, "not found") || strings.Contains(e, "404")) {
+			return "none", nil
+		}
+		return "", fail(c.Root+": can't read the state", "gcloud storage objects describe failed: %s", strings.TrimSpace(res.Stderr))
 	}
 
 	if c.Mode == "apply" {
-		if now := generation(); now != c.PlannedGeneration {
+		now, err := generation()
+		if err != nil {
+			return err
+		}
+		if now != c.PlannedGeneration {
 			return fail(c.Root+": state changed", "the state is at generation %s, the plan was made at %s; run the workflow again", now, c.PlannedGeneration)
 		}
 		executable(dir)
@@ -304,7 +317,10 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 	if err := init(); err != nil {
 		return err
 	}
-	gen := generation()
+	gen, err := generation()
+	if err != nil {
+		return err
+	}
 	// No lock: plan may only read. The workflow's concurrency group keeps runs apart; apply locks.
 	args := append([]string{"plan", "-input=false", "-lock=false", "-detailed-exitcode", "-out=plan.tfplan"}, refreshArgs[c.Refresh]...)
 	code, err := tofu(args...)

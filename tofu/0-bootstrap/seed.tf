@@ -17,7 +17,10 @@ resource "google_project_service" "seed" {
 }
 
 # Workload Identity: GitHub's OIDC tokens from this repo's main branch only. Roles are granted
-# to GitHub environments (attribute.environment), never to a key.
+# to one repository's GitHub environments (attribute.repo_env, "<owner>/<repo>:<environment>"),
+# never to a key, so a second provider in the pool can't inherit them. The bootstrap program
+# matches the repository by name; this pins it by ID too, so a repository made later under the
+# same name is not trusted.
 resource "google_iam_workload_identity_pool" "github" {
   project                   = var.seed_project
   workload_identity_pool_id = "github"
@@ -36,8 +39,9 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
     "attribute.repository"  = "assertion.repository"
     "attribute.environment" = "assertion.environment"
     "attribute.ref"         = "assertion.ref"
+    "attribute.repo_env"    = "assertion.repository + ':' + assertion.environment"
   }
-  attribute_condition = "assertion.repository == '${var.repo}' && assertion.ref == 'refs/heads/main'"
+  attribute_condition = "assertion.repository == '${var.repo}' && assertion.repository_id == '${var.repo_id}' && assertion.ref == 'refs/heads/main'"
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -124,14 +128,24 @@ resource "google_service_account" "tackler" {
   description  = "Managed by Tackler (tunnel49/tackler, root 0-bootstrap)."
 }
 
+# Importing an App key takes two grants: import jobs live on the key ring, key versions on a
+# key. The ring role can't touch a key; the key role is granted on the App keys only, so
+# app-import can never add a version to a state key. Neither can sign, decrypt or destroy.
 resource "google_project_iam_custom_role" "key_importer" {
   project     = var.seed_project
   role_id     = "tacklerKeyImporter"
   title       = "tackler key importer"
-  description = "Import a GitHub App key into an import-only KMS key; cannot sign, decrypt or destroy"
+  description = "Add an imported version to a GitHub App key; cannot sign, decrypt or destroy"
   permissions = [
-    "cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport",
     "cloudkms.cryptoKeys.get", "cloudkms.cryptoKeyVersions.create", "cloudkms.cryptoKeyVersions.get",
     "cloudkms.cryptoKeyVersions.list",
   ]
+}
+
+resource "google_project_iam_custom_role" "import_jobs" {
+  project     = var.seed_project
+  role_id     = "tacklerImportJobs"
+  title       = "tackler import jobs"
+  description = "Create and use KMS import jobs on the key ring; no access to any key"
+  permissions = ["cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport"]
 }

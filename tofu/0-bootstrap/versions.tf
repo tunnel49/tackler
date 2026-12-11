@@ -13,7 +13,7 @@ terraform {
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {
       source  = "hashicorp/random"
-      version = "3.9.1"  # exact, as above
+      version = "3.9.1" # exact, as above
     }
   }
 

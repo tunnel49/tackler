@@ -46,6 +46,11 @@ variable "repo" {
   default     = "tunnel49/tackler"
 }
 
+variable "repo_id" {
+  description = "That repository's numeric ID (github.repository_id), so a repository made later under the same name is not trusted."
+  type        = string
+}
+
 variable "location" {
   description = "Region for everything regional. The org policy allows EU locations only."
   type        = string

@@ -15,7 +15,7 @@ terraform {
     # is only ever managed by ours (loom#137).
     gandi = {
       source  = "go-gandi/gandi"
-      version = "2.3.0"  # exact: providers run with org admin, so a new version comes in by PR
+      version = "2.3.0" # exact: providers run with org admin, so a new version comes in by PR
     }
     google = {
       source  = "hashicorp/google"
@@ -24,7 +24,7 @@ terraform {
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {
       source  = "hashicorp/random"
-      version = "3.9.1"  # exact, as above
+      version = "3.9.1" # exact, as above
     }
   }
 
@@ -35,7 +35,7 @@ terraform {
     prefix = "2-workloads"
   }
 
-  # Keys and methods come from TF_ENCRYPTION (.github/actions/encryption). `enforced` makes
+  # Keys and methods come from TF_ENCRYPTION, set by cmd/root (internal/root). `enforced` makes
   # OpenTofu stop rather than write an unencrypted state or plan when that is missing.
   encryption {
     state {

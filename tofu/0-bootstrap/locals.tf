@@ -18,8 +18,9 @@ locals {
   # GitHub App keys (import-only, KMS signs with them; .github/actions/app-token).
   app_keys = ["readonly", "repos", "labels", "planning"]
 
-  pool        = "projects/${data.google_project.seed.number}/locations/global/workloadIdentityPools/github"
-  environment = { for e in ["plan", "apply", "app-import"] : e => "principalSet://iam.googleapis.com/${local.pool}/attribute.environment/${e}" }
+  pool = "projects/${data.google_project.seed.number}/locations/global/workloadIdentityPools/github"
+  # This repository's GitHub environments (attribute.repo_env in seed.tf).
+  environment = { for e in ["plan", "apply", "app-import"] : e => "principalSet://iam.googleapis.com/${local.pool}/attribute.repo_env/${var.repo}:${e}" }
 }
 
 data "google_project" "seed" {
