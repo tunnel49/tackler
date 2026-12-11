@@ -11,9 +11,10 @@ previous implementation, which still owns the live state until the cut-over.
 ## Plan one stage
 
 ```
-STATE_BUCKET=<bucket> KEYRING=projects/<p>/locations/<l>/keyRings/<r> SEED_PROJECT=<seed> \
+STATE_BUCKET=<bucket> SEED_PROJECT=<seed> \
+  STATE_KEY=projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<stage key> \
   go run ./cmd/stage plan 2-workloads
 ```
 
-It needs gcloud signed in as an identity that may list the ring's keys and act as
-`tackler-workloads-ro`. Agents never run it against the real organization.
+It needs gcloud signed in as an identity that may act as `tackler-workloads-ro`, and a stage that
+already has a state. Agents never run it against the real organization.

@@ -25,11 +25,11 @@ var Names = map[string]string{
 
 // Config is one invocation. The GitHub file paths may be empty outside Actions.
 type Config struct {
-	Stage                        string // e.g. 2-workloads
-	Bucket, KeyRing, SeedProject string // STATE_BUCKET, KEYRING, SEED_PROJECT
-	RepoDir                      string
-	OutputFile, SummaryFile      string // GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
-	Mask                         func(string)
+	Stage                         string // e.g. 2-workloads
+	Bucket, StateKey, SeedProject string // STATE_BUCKET, STATE_KEY (full key name), SEED_PROJECT
+	RepoDir                       string
+	OutputFile, SummaryFile       string // GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
+	Mask                          func(string)
 }
 
 // Error carries a short title for the GitHub annotation.
@@ -39,7 +39,7 @@ func (e *Error) Error() string { return e.Title + ": " + e.Msg }
 
 func fail(title, format string, a ...any) error { return &Error{title, fmt.Sprintf(format, a...)} }
 
-var keyRing = regexp.MustCompile(`^projects/([a-z0-9-]+)/locations/([a-z0-9-]+)/keyRings/([A-Za-z0-9_-]+)$`)
+var cryptoKey = regexp.MustCompile(`^projects/[a-z0-9-]+/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]+/cryptoKeys/[A-Za-z0-9_-]+$`)
 
 // Validate checks the configuration before anything runs.
 func (c Config) Validate() error {
@@ -47,14 +47,14 @@ func (c Config) Validate() error {
 		return fail("stage", "unknown stage %q: use 0-bootstrap, 1-resman or 2-workloads", c.Stage)
 	}
 	for _, s := range []struct{ name, value string }{
-		{"STATE_BUCKET", c.Bucket}, {"KEYRING", c.KeyRing}, {"SEED_PROJECT", c.SeedProject},
+		{"STATE_BUCKET", c.Bucket}, {"STATE_KEY", c.StateKey}, {"SEED_PROJECT", c.SeedProject},
 	} {
 		if s.value == "" {
 			return fail("stage", "%s is not set", s.name)
 		}
 	}
-	if !keyRing.MatchString(c.KeyRing) {
-		return fail("stage", "KEYRING is not a key ring path (projects/<p>/locations/<l>/keyRings/<r>): %q", c.KeyRing)
+	if !cryptoKey.MatchString(c.StateKey) {
+		return fail("stage", "STATE_KEY is not a key (projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>): %q", c.StateKey)
 	}
 	return nil
 }
@@ -63,13 +63,10 @@ func (c Config) Validate() error {
 const maxShown = 300_000
 
 // Plan plans the stage against its state only, as its -ro service account, and reports the
-// result (openspec/specs/stage-plan).
+// result (openspec/specs/stage-plan). It reads the least it can: the -ro token and the stage's
+// state object, nothing else.
 func Plan(ctx context.Context, r run.Runner, c Config) error {
 	if err := c.Validate(); err != nil {
-		return err
-	}
-	key, err := stateKey(ctx, r, c)
-	if err != nil {
 		return err
 	}
 	sa := fmt.Sprintf("tackler-%s-ro@%s.iam.gserviceaccount.com", Names[c.Stage], c.SeedProject)
@@ -90,7 +87,7 @@ func Plan(ctx context.Context, r run.Runner, c Config) error {
 	// Only this stage's -ro token reaches OpenTofu: no inherited Google credential.
 	opts := run.Opts{Dir: dir, Drop: []string{"GOOGLE_"}, Env: map[string]string{
 		"GOOGLE_OAUTH_ACCESS_TOKEN": token,
-		"TF_ENCRYPTION":             Encryption(key),
+		"TF_ENCRYPTION":             Encryption(c.StateKey),
 	}}
 	tofu := func(stream bool, args ...string) (run.Result, error) {
 		o := opts
@@ -131,24 +128,9 @@ func Plan(ctx context.Context, r run.Runner, c Config) error {
 	return appendFile(c.SummaryFile, fmt.Sprintf("## Stage %s\n\n%s\n\n", c.Stage, text))
 }
 
-// stateKey finds the stage's state key (full resource name) by its label, as the job's own
-// identity.
-func stateKey(ctx context.Context, r run.Runner, c Config) (string, error) {
-	m := keyRing.FindStringSubmatch(c.KeyRing)
-	res, err := r.Run(ctx, "gcloud", []string{"kms", "keys", "list", "--project=" + m[1], "--location=" + m[2], "--keyring=" + m[3],
-		"--filter=labels.tackler-role=state-" + c.Stage, "--format=value(name)"}, run.Opts{})
-	if err != nil || res.Code != 0 {
-		return "", fail(c.Stage, "can't list the keys in %s: %s", c.KeyRing, strings.TrimSpace(res.Stderr))
-	}
-	names := strings.Fields(res.Stdout)
-	if len(names) != 1 {
-		return "", fail(c.Stage, "expected one key labelled tackler-role=state-%s in %s, found %d", c.Stage, c.KeyRing, len(names))
-	}
-	return names[0], nil
-}
-
-// generation is the state object's generation, "none" only when it doesn't exist yet. Any other
-// failure stops the plan.
+// generation is the state object's generation. Plan creates nothing, so a stage without a state
+// stops here: its first state comes from an approved adopt live plan. Any other failure stops
+// the plan too.
 func generation(ctx context.Context, r run.Runner, c Config, token string) (string, error) {
 	obj := fmt.Sprintf("gs://%s/%s/default.tfstate", c.Bucket, c.Stage)
 	res, err := r.Run(ctx, "gcloud", []string{"storage", "objects", "describe", obj, "--format=value(generation)"},
@@ -161,7 +143,7 @@ func generation(ctx context.Context, r run.Runner, c Config, token string) (stri
 		return "", fail(c.Stage+": can't read the state", "%s has no generation: %q", obj, g)
 	}
 	if e := strings.ToLower(res.Stderr); err == nil && (strings.Contains(e, "not found") || strings.Contains(e, "404")) {
-		return "none", nil
+		return "", fail(c.Stage+": no state", "%s doesn't exist. Plan creates nothing: a stage's first state comes from an approved live plan of kind adopt", obj)
 	}
 	return "", fail(c.Stage+": can't read the state", "%s: %s", obj, strings.TrimSpace(res.Stderr))
 }

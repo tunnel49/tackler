@@ -45,16 +45,16 @@
 
 ## 8. Minimum read (owner decision after the first build: key as a setting, no state stops Plan)
 
-- [ ] 8.1 Behaviour tests updated for the changed and new scenarios, failing where behaviour changes (separate subagent, from the updated spec and design)
-- [ ] 8.2 Scenario "The key comes from the setting" passes
-- [ ] 8.3 Scenario "The key setting is not a key" passes
-- [ ] 8.4 Scenario "The only gcloud calls" passes
-- [ ] 8.5 Scenario "The stage has no state yet" passes
-- [ ] 8.6 Scenarios "A setting is missing" and "The state can't be read" pass with the new wording
+- [x] 8.1 Behaviour tests updated for the changed and new scenarios, failing where behaviour changes (separate subagent, from the updated spec and design)
+- [x] 8.2 Scenario "The key comes from the setting" passes
+- [x] 8.3 Scenario "The key setting is not a key" passes
+- [x] 8.4 Scenario "The only gcloud calls" passes
+- [x] 8.5 Scenario "The stage has no state yet" passes
+- [x] 8.6 Scenarios "A setting is missing" and "The state can't be read" pass with the new wording
 
 ## 9. Documentation
 
-- [ ] 9.1 README.md and CLAUDE.md describe `stage plan` and the test support, and `docs/design.md` has a short "Planning a stage" section; verify each command they show runs as written
+- [x] 9.1 README.md and CLAUDE.md describe `stage plan` and the test support, and `docs/design.md` has a short "Planning a stage" section; verify each command they show runs as written
 
 ## Workflow follow-up
 

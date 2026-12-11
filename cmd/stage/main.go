@@ -3,7 +3,7 @@
 //
 //	go run ./cmd/stage plan 2-workloads   (from the repository root; workflows run a built binary)
 //
-// Environment: STATE_BUCKET, KEYRING, SEED_PROJECT; GITHUB_WORKSPACE, GITHUB_OUTPUT,
+// Environment: STATE_BUCKET, STATE_KEY (the stage's state key, full name), SEED_PROJECT; GITHUB_WORKSPACE, GITHUB_OUTPUT,
 // GITHUB_STEP_SUMMARY and GITHUB_ACTIONS in a workflow.
 package main
 
@@ -33,7 +33,7 @@ func cli(ctx context.Context, args []string, getenv func(string) string, r run.R
 	}
 	c := stage.Config{
 		Stage:  args[1],
-		Bucket: getenv("STATE_BUCKET"), KeyRing: getenv("KEYRING"), SeedProject: getenv("SEED_PROJECT"),
+		Bucket: getenv("STATE_BUCKET"), StateKey: getenv("STATE_KEY"), SeedProject: getenv("SEED_PROJECT"),
 		RepoDir:     repo,
 		OutputFile:  getenv("GITHUB_OUTPUT"),
 		SummaryFile: getenv("GITHUB_STEP_SUMMARY"),

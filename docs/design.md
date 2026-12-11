@@ -8,28 +8,30 @@ change.
 
 The setup is split into numbered stages, `tofu/<n>-<name>/`: `0-bootstrap`, `1-resman`,
 `2-workloads`. Each has its own state (`gs://<bucket>/<stage>/default.tfstate`), its own state key
-in Cloud KMS (found by the label `tackler-role=state-<stage>`, never by name, since key names are
-opaque and keys can't be deleted), and its own pair of service accounts,
+in Cloud KMS (labelled `tackler-role=state-<stage>`; key names are opaque and keys can't be
+deleted, so code never names them), and its own pair of service accounts,
 `tackler-<name>-ro` and `tackler-<name>-rw` in the seed project.
 
 ## Planning a stage (spec: `stage-plan`)
 
 `cmd/stage plan <stage>` (logic in `internal/stage`) plans one stage against its state only:
 
-1. Checks its arguments and settings (`STATE_BUCKET`, `KEYRING`, `SEED_PROJECT`) before calling
-   anything.
-2. Finds the stage's state key by label, as the job's own identity.
-3. Gets an access token for the stage's `-ro` account, masks it in the log, and reads the state
-   object's generation with it (`none` before the first apply), so a later Apply can refuse a
-   state that moved.
-4. Runs `tofu init` and `tofu plan -refresh=false -lock=false` in the stage directory. OpenTofu
+1. Checks its arguments and settings (`STATE_BUCKET`, `STATE_KEY` the stage's state key,
+   `SEED_PROJECT`) before calling anything.
+2. Gets an access token for the stage's `-ro` account, masks it in the log, and reads the state
+   object's generation with it, so a later Apply can refuse a state that moved. A stage with no
+   state stops here: Plan creates nothing, and a stage's first state comes from an approved live
+   plan of kind `adopt`.
+3. Runs `tofu init` and `tofu plan -refresh=false -lock=false` in the stage directory. OpenTofu
    gets only that token (`GOOGLE_OAUTH_ACCESS_TOKEN`; inherited `GOOGLE_*` credentials are
    dropped) and `TF_ENCRYPTION`, which encrypts state and plan with the stage key.
-5. Writes `changes`, `generation` and `modules` (top-level modules the plan changes) to the job
+4. Writes `changes`, `generation` and `modules` (top-level modules the plan changes) to the job
    outputs and the plan text to the run page.
 
 Why state only: the `-ro` identities must never read the objects under management, so a plan
-compares the code with what was last applied. Differences in the live objects are dealt with at
+compares the code with what was last applied. Plan reads the least it can: the token and the
+state object are its only Google calls; it doesn't list the key ring or read the bucket's
+settings, and assumes the bucket exists. Differences in the live objects are dealt with at
 Apply time (a later change). There is no setting that turns refresh on.
 
 ## Tests

@@ -10,7 +10,7 @@ import (
 func valid() stage.Config {
 	return stage.Config{
 		Stage: "2-workloads", Bucket: "b", SeedProject: "seed",
-		KeyRing: "projects/p/locations/europe-north1/keyRings/r",
+		StateKey: "projects/p/locations/europe-north1/keyRings/r/cryptoKeys/k",
 	}
 }
 
@@ -18,7 +18,7 @@ func valid() stage.Config {
 func TestValidateNamesAMissingSetting(t *testing.T) {
 	for name, clear := range map[string]func(*stage.Config){
 		"STATE_BUCKET": func(c *stage.Config) { c.Bucket = "" },
-		"KEYRING":      func(c *stage.Config) { c.KeyRing = "" },
+		"STATE_KEY":    func(c *stage.Config) { c.StateKey = "" },
 		"SEED_PROJECT": func(c *stage.Config) { c.SeedProject = "" },
 	} {
 		c := valid()
@@ -30,13 +30,14 @@ func TestValidateNamesAMissingSetting(t *testing.T) {
 	}
 }
 
-// Scenario: The key ring is not a key ring path
-func TestValidateRefusesABadKeyRing(t *testing.T) {
-	for _, ring := range []string{"r", "projects/p/keyRings/r", "projects/p/locations/l/keyRings/r/cryptoKeys/k", "projects//locations/l/keyRings/r"} {
+// Scenario: The key setting is not a key
+func TestValidateRefusesAStateKeyThatIsNotAKey(t *testing.T) {
+	for _, k := range []string{"k", "projects/p/locations/l/keyRings/r", "projects/p/locations/l/keyRings/r/cryptoKeys/",
+		"projects/p/keyRings/r/cryptoKeys/k", "projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1"} {
 		c := valid()
-		c.KeyRing = ring
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "key ring") {
-			t.Errorf("%q: %v", ring, err)
+		c.StateKey = k
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "STATE_KEY") {
+			t.Errorf("%q: %v", k, err)
 		}
 	}
 }

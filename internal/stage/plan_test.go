@@ -12,7 +12,7 @@ import (
 	"github.com/tunnel49/tackler/internal/stage"
 )
 
-const key = "projects/p/locations/europe-north1/keyRings/r/cryptoKeys/t49-k3y000"
+const key = "projects/p/locations/europe-north1/keyRings/r/cryptoKeys/k"
 
 type call struct {
 	line string
@@ -60,7 +60,6 @@ const planJSON = `{"resource_changes":[{"module_address":"module.unit[\"weave\"]
 
 func changes(more ...answer) *fake {
 	return &fake{answers: append(more,
-		answer{"gcloud kms keys list", run.Result{Stdout: key + "\n"}, nil},
 		answer{"gcloud auth print-access-token", run.Result{Stdout: "tok\n"}, nil},
 		answer{"gcloud storage objects describe", run.Result{Stdout: "41\n"}, nil},
 		answer{"tofu plan", run.Result{Code: 2}, nil},
@@ -97,17 +96,14 @@ func title(err error) string {
 	return ""
 }
 
-// Scenario: The key is found by label
-func TestKeyIsListedByLabelAndUsedForStateAndPlan(t *testing.T) {
+// Scenario: The key comes from the setting
+func TestKeyFromTheSettingIsUsedForStateAndPlan(t *testing.T) {
 	f, c := changes(), job(t)
 	if err := stage.Plan(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.calls[0].line; got != "gcloud kms keys list --project=p --location=europe-north1 --keyring=r --filter=labels.tackler-role=state-2-workloads --format=value(name)" {
-		t.Errorf("first call %q", got)
-	}
-	if len(f.calls[0].o.Env) != 0 {
-		t.Errorf("key lookup got %v; it runs as the job's identity", f.calls[0].o.Env)
+	if len(f.ran("gcloud kms")) != 0 {
+		t.Errorf("looked the key up: %v", f.calls)
 	}
 	for _, tc := range f.ran("tofu") {
 		enc := tc.o.Env["TF_ENCRYPTION"]
@@ -117,14 +113,22 @@ func TestKeyIsListedByLabelAndUsedForStateAndPlan(t *testing.T) {
 	}
 }
 
-// Scenario: No key or more than one
-func TestNotExactlyOneKeyStopsBeforeOpenTofu(t *testing.T) {
-	for n, out := range map[int]string{0: "", 2: key + "\n" + key + "2\n"} {
-		f := changes(answer{"gcloud kms keys list", run.Result{Stdout: out}, nil})
-		err := stage.Plan(context.Background(), f, job(t))
-		if err == nil || !strings.Contains(err.Error(), "found "+string(rune('0'+n))) || len(f.ran("tofu")) != 0 {
-			t.Errorf("%d keys: %v, ran %v", n, err, f.calls)
-		}
+// Scenario: The only gcloud calls
+func TestOnlyTheTokenAndTheStateObjectAreRead(t *testing.T) {
+	f, c := changes(), job(t)
+	if err := stage.Plan(context.Background(), f, c); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range f.ran("gcloud") {
+		got = append(got, g.line)
+	}
+	want := []string{
+		"gcloud auth print-access-token --impersonate-service-account=tackler-workloads-ro@seed.iam.gserviceaccount.com",
+		"gcloud storage objects describe gs://b/2-workloads/default.tfstate --format=value(generation)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("gcloud calls %q", got)
 	}
 }
 
@@ -219,12 +223,13 @@ func TestGenerationIsReadAsTheReadOnlyAccount(t *testing.T) {
 	}
 }
 
-// Scenario: No state yet
-func TestMissingStateIsGenerationNone(t *testing.T) {
+// Scenario: The stage has no state yet
+func TestMissingStateStopsAndPointsAtAdopt(t *testing.T) {
 	for _, stderr := range []string{"ERROR: gs://b/2-workloads/default.tfstate Not Found", "HTTPError 404: No such object"} {
 		f, c := changes(answer{"gcloud storage", run.Result{Code: 1, Stderr: stderr}, nil}), job(t)
-		if err := stage.Plan(context.Background(), f, c); err != nil || !strings.Contains(read(t, c.OutputFile), "generation=none\n") {
-			t.Errorf("%q: %v %q", stderr, err, read(t, c.OutputFile))
+		err := stage.Plan(context.Background(), f, c)
+		if title(err) != "2-workloads: no state" || !strings.Contains(err.Error(), "adopt") || len(f.ran("tofu")) != 0 || read(t, c.OutputFile) != "" {
+			t.Errorf("%q: %v, ran %v", stderr, err, f.calls)
 		}
 	}
 }
