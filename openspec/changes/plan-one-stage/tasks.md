@@ -54,7 +54,7 @@
 
 - [x] 10.1 Scenario "Encryption uses the stage's key and is enforced" passes
 - [x] 10.2 Scenario "A caller's encryption configuration is replaced" passes
-- [ ] 10.3 Scenario "No key, no run" passes
+- [x] 10.3 Scenario "No key, no run" passes
 
 ## 11. A stage with no state is not planned
 
