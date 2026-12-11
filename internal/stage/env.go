@@ -6,13 +6,18 @@ import (
 	"strings"
 )
 
-// dropped are the prefixes of variables OpenTofu must not see: other Google credentials, and the
-// runner's OIDC endpoint, through which it could mint one, and argument variables, through
-// which a caller could add -refresh=true.
+// dropped are the prefixes of variables OpenTofu must not see: other Google credentials, the
+// runner's OIDC endpoint, through which it could mint one, argument variables, through which a
+// caller could add -refresh=true, GitHub and Gandi credentials, and the run's state key settings.
 // set are the variables the command sets itself, replacing a caller's.
 var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
 
-var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS"}
+var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS",
+	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY"}
+
+// placeholders are the module and Gandi token variables: Plan holds no GitHub or Gandi
+// credential, so each is "none", whatever the caller's environment held.
+var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"}
 
 // TofuEnvironment is the environment every tofu call gets: env without other credentials or a
 // caller's encryption configuration, plus the stage's access token and encryption.
@@ -24,8 +29,12 @@ func TofuEnvironment(env []string, token, stateKey string) []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey),
+	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey),
 		"TF_IN_AUTOMATION=1", "TF_INPUT=0")
+	for _, p := range placeholders {
+		out = append(out, p+"=none")
+	}
+	return out
 }
 
 // encryption makes OpenTofu encrypt state and plan with the stage key, and refuse plaintext.
