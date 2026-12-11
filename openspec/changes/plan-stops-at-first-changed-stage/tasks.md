@@ -82,7 +82,7 @@ first during TDD in the task of the scenario they serve.
 - [ ] 13.1 Scenario "Bootstrapping, stage 0 has changes and the later stages don't exist yet" passes
 - [x] 13.2 Scenario "A reached stage has no key setting" passes
 - [x] 13.3 Scenario "A reached stage's key setting is malformed" passes
-- [ ] 13.4 Scenario "A reached stage's directory is missing" passes
+- [x] 13.4 Scenario "A reached stage's directory is missing" passes
 
 ## 14. A stage that can't be planned fails the run
 

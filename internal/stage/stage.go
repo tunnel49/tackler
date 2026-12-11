@@ -98,6 +98,9 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		if !stateKeyForm.MatchString(key) {
 			return stop(stderr, setting+" must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
 		}
+		if !known(stage) {
+			return stop(stderr, "unknown stage "+stage)
+		}
 		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
 		if msg != "" {
 			return stop(stderr, msg)
