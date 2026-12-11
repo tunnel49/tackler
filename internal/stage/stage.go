@@ -131,12 +131,14 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			break
 		}
 	}
+	var id planid.ID
 	if apply.changes {
 		modules := []string{}
 		if apply.modules != "" {
 			modules = strings.Split(apply.modules, ",")
 		}
-		_, err := planid.Seal(sealedDir, filepath.Join("tofu", apply.stage), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+		var err error
+		id, err = planid.Seal(sealedDir, filepath.Join("tofu", apply.stage), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
@@ -146,7 +148,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply))
+	page.WriteString(toApply(apply, id.String(), cfg.commit))
 	if err := appendTo(cfg.summary, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}

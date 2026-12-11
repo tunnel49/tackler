@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
@@ -100,5 +101,35 @@ func TestASealThatFailsStopsBeforeTheResults(t *testing.T) {
 	}
 	if res.Output != "" || res.Summary != "" || res.Exists("sealed-plan") {
 		t.Errorf("output %q, summary %q, sealed-plan/ %v", res.Output, res.Summary, res.Exists("sealed-plan"))
+	}
+}
+
+// Scenarios: The plan ID on the run page; The plan ID is shown once
+func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
+	res := sealRunOf(t, sealCase{changed: "2-workloads"})
+	if res.Code != 0 {
+		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+	}
+	hash, err := planid.HashDir(res.Path("sealed-plan"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "## Stage to apply: 2-workloads\n\nModules that need write access at Apply: none\n\n" +
+		"Plan ID: `555-" + hash + "`\n\n" +
+		"To apply it, start Setup · Apply with this plan ID. Starting that run is the approval.\n" +
+		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.\n"
+	if !strings.HasSuffix(res.Summary, want) {
+		t.Errorf("run page:\n%s\nwant it to end with:\n%s", res.Summary, want)
+	}
+	if strings.Count(res.Summary, "Plan ID:") != 1 || strings.Contains(res.Output, hash) {
+		t.Errorf("summary:\n%s\noutput:\n%s", res.Summary, res.Output)
+	}
+}
+
+// Scenario: No plan ID when nothing changed
+func TestNoPlanIDWithoutAStageToApply(t *testing.T) {
+	res := sealRunOf(t, sealCase{})
+	if res.Code != 0 || strings.Contains(res.Summary, "Plan ID") {
+		t.Errorf("exit %d, summary:\n%s", res.Code, res.Summary)
 	}
 }

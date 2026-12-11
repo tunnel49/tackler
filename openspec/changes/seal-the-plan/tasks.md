@@ -34,8 +34,8 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 5. plan-run: The run page shows the plan ID and how to apply it
 
-- [ ] 5.1 Scenario "The plan ID on the run page" passes (with unit test 2.1)
-- [ ] 5.2 Scenario "The plan ID is shown once" passes
+- [x] 5.1 Scenario "The plan ID on the run page" passes (with unit test 2.1)
+- [x] 5.2 Scenario "The plan ID is shown once" passes
 
 ## 6. plan-run: Nothing is kept for Apply when there is nothing to apply
 
@@ -44,8 +44,8 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 7. plan-run: The plan ID changes with anything sealed
 
-- [ ] 7.1 Scenario "The same seal gives the same plan ID" passes
-- [ ] 7.2 Scenario "A different seal gives a different plan ID" passes
+- [x] 7.1 Scenario "The same seal gives the same plan ID" passes
+- [x] 7.2 Scenario "A different seal gives a different plan ID" passes
 
 ## 8. plan-run: The Plan workflow only runs the command (modified)
 
