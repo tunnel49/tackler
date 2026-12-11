@@ -103,7 +103,7 @@ first during TDD in the task of the scenario they serve.
 - [x] 16.3 Scenario "The run page when stage 2 is to apply" passes
 - [x] 16.4 Scenario "The run page when stage 2 is to apply with changes outside any module" passes
 - [x] 16.5 Scenario "The run page when nothing changed" passes
-- [ ] 16.6 Scenario "No \"root\" on the run page" passes
+- [x] 16.6 Scenario "No \"root\" on the run page" passes
 
 ## 17. No setting changes which stages are planned or how
 
