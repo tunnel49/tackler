@@ -81,9 +81,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
-	if _, err := tofu("init", "-input=false", "-no-color", "-lock=false",
-		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil {
-		return stop(stderr, "tofu init failed: "+err.Error())
+	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
+		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil || res.Code != 0 {
+		return stop(stderr, "tofu init failed for stage "+stage)
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil {

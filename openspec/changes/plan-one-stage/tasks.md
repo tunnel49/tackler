@@ -73,7 +73,7 @@
 ## 13. A plan that can't be trusted stops with its cause and no result
 
 - [x] 13.1 Scenario "The state can't be read" passes
-- [ ] 13.2 Scenario "OpenTofu init fails" passes
+- [x] 13.2 Scenario "OpenTofu init fails" passes
 - [ ] 13.3 Scenario "OpenTofu plan fails" passes
 - [ ] 13.4 Scenario "Reading the saved plan fails" passes
 - [ ] 13.5 Scenario "A saved plan from an earlier run is not left behind" passes
