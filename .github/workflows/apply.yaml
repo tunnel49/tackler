@@ -16,16 +16,20 @@
 #           tap does GitHub issue this job an OIDC token that says `apply`, which is what lets
 #           it sign with the module keys. It mints a write token only for the modules the plan
 #           changes, each from that module's own App; the others get none. Tokens reach
-#           OpenTofu as ephemeral variables, never stored in the plan or the state. It commits
-#           the state to the orphan branch `state`, then revokes the tokens.
+#           OpenTofu as ephemeral variables, never stored in the plan or the state. OpenTofu
+#           writes the state to the bucket itself, then the job revokes the tokens.
 #
-# Locking: the workflow-level concurrency group holds one run at a time. Apply also refuses if
-# the `state` branch moved since Plan read it, and OpenTofu refuses a stale saved plan.
+# State: Cloud Storage bucket GCP_STATE_BUCKET in t49-seed, object tackler/default.tfstate,
+# encrypted with KMS key `state`, versioned. Plan may only read it, Apply may read and write.
+# Locking: the workflow-level concurrency group holds one run at a time; Apply takes OpenTofu's
+# lock in the bucket, refuses if the state object changed since Plan read it, and OpenTofu
+# refuses a stale saved plan.
 #
 # Gandi has no short-lived credentials: its tokens come from Secret Manager, gandi-read for
 # Plan and gandi-write for Apply, the latter read only when the plan changes the dns module.
 #
-# Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT. Client IDs:
+# Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT,
+# GCP_STATE_BUCKET. Client IDs:
 # apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
 name: "Setup · Plan and apply"
 run-name: "apply (${{ github.event_name }})"
@@ -50,6 +54,7 @@ env:
   TF_VAR_owner: ${{ github.repository_owner }}
   KEYS: ${{ vars.GCP_KMS_KEYRING }}/cryptoKeys
   SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+  STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
 
 jobs:
   plan:
@@ -63,7 +68,7 @@ jobs:
     outputs:
       changes: ${{ steps.plan.outputs.changes }}
       modules: ${{ steps.modules.outputs.modules }}
-      state_sha: ${{ steps.state.outputs.sha }}
+      state_generation: ${{ steps.state.outputs.generation }}
     steps:
       - name: Operator check
         uses: tunnel49/loom/.github/actions/operator@main
@@ -74,20 +79,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the state branch
-        uses: actions/checkout@v6
-        with:
-          ref: state
-          path: .state
-          persist-credentials: false
-
-      - id: state
-        run: echo "sha=$(git -C .state rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Google Cloud identity (environment plan)
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Which state Plan reads
+        id: state
+        run: |
+          # "none" on the first run, before any state exists. Apply compares this.
+          gen=$(gcloud storage objects describe "gs://$STATE_BUCKET/tackler/default.tfstate" \
+            --format='value(generation)' 2>/dev/null || true)
+          echo "generation=${gen:-none}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@v6
         with:
@@ -155,9 +158,11 @@ jobs:
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token }}
         run: |
-          tofu init -input=false
+          tofu init -input=false -backend-config="bucket=$STATE_BUCKET"
           rc=0
-          tofu plan -input=false -detailed-exitcode -out=plan.tfplan || rc=$?
+          # No lock: Plan may only read the bucket, and the concurrency group already keeps
+          # runs apart. Apply takes the lock.
+          tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan || rc=$?
           case "$rc" in
             0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
             2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
@@ -233,7 +238,7 @@ jobs:
     timeout-minutes: 30
     environment: apply
     permissions:
-      contents: write   # this repo only: the commit to the `state` branch
+      contents: read
       id-token: write   # OIDC token for Google Cloud (environment apply, issued after approval)
     steps:
       - name: Operator check
@@ -245,25 +250,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the state branch (the only push this run makes)
-        uses: actions/checkout@v6
-        with:
-          ref: state
-          path: .state
-
-      - name: Refuse if the state moved since Plan
-        env:
-          PLANNED: ${{ needs.plan.outputs.state_sha }}
-        run: |
-          now=$(git -C .state rev-parse HEAD)
-          [ "$now" = "$PLANNED" ] || {
-            echo "::error title=State moved::The state branch is at $now, the plan was made at $PLANNED. Run the workflow again."
-            exit 1; }
-
       - name: Google Cloud identity (environment apply)
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Refuse if the state changed since Plan
+        env:
+          PLANNED: ${{ needs.plan.outputs.state_generation }}
+        run: |
+          now=$(gcloud storage objects describe "gs://$STATE_BUCKET/tackler/default.tfstate" \
+            --format='value(generation)' 2>/dev/null || true)
+          [ "${now:-none}" = "$PLANNED" ] || {
+            echo "::error title=State changed::The state is at generation ${now:-none}, the plan was made at $PLANNED. Run the workflow again."
+            exit 1; }
 
       - uses: actions/download-artifact@v5
         with:
@@ -334,23 +334,11 @@ jobs:
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
+        # OpenTofu takes the lock in the bucket and writes the state there, after a failed
+        # apply too (a partial apply has changed GitHub, and the state says so).
         run: |
           chmod -R u+x .terraform/providers
           tofu apply -input=false plan.tfplan
-
-      # Runs after a failed apply too: a partial apply changed GitHub, and the state must say so.
-      - name: Commit the state
-        if: always() && hashFiles('.state/tackler.tfstate') != ''
-        working-directory: .state
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          git add tackler.tfstate
-          git diff --cached --quiet && { echo "State unchanged."; exit 0; }
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "state: $GITHUB_SHA" -m "$RUN_URL"
-          # Fast-forward only: a rejected push means another writer, which the checks above rule out.
-          git push origin HEAD:state
 
       - name: Revoke the write tokens
         if: always()

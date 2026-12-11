@@ -8,7 +8,7 @@ tunnel49's GitHub setup as code (OpenTofu + our own provider in `provider/`). Re
 - Tokens are ephemeral variables. Never make them non-ephemeral, never add a default provider.
 - No secrets in GitHub at all: App keys and the state key live in Cloud KMS, reached through
   Workload Identity (`scripts/gcp-bootstrap.sh`). Never add an App key or passphrase as a secret.
-- Never write secrets into config or state. Never touch the `state` branch by hand.
+- Never write secrets into config or state. Never edit the state object in the bucket by hand.
 - Only `apply.yaml`'s apply job may name the `apply` environment (one approval per run).
 - Provider: every resource reads first and writes only differences; add a fake-API test.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).

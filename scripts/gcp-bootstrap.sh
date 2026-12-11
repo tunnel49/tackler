@@ -21,14 +21,17 @@
 #     tunnel49/tackler on main only. Roles go to GitHub environments, never to a key.
 #   - KMS key ring `tackler` in europe-north1: import-only signing keys readonly, repos, labels,
 #     planning (GitHub App keys) and the symmetric key `state`
+#   - Cloud Storage bucket <project>-tackler-state (europe-north1, versioned, no public access)
+#     for OpenTofu's state, which is encrypted with KMS key `state` before it gets there
 #   - Secret Manager secrets gandi-read and gandi-write (europe-north1), empty: you add the Gandi
 #     tokens as their first versions in the Console
 #   - service accounts for Tackler's Google modules, a read-only (-ro) and a read-write (-rw) one
 #     each (seed, gcp-org), with no keys. Units (weave first) get theirs from Tackler when
 #     gcp-org creates their folder, scoped to that folder only
 #   - who may use what:
-#       environment plan        sign with readonly; state key; read gandi-read; impersonate every -ro
-#       environment apply       sign with the module keys; state key; read gandi-write; impersonate every -rw
+#       environment plan        sign with readonly; state key; read the state; read gandi-read; impersonate every -ro
+#       environment apply       sign with the module keys; state key; read and write the state; read gandi-write;
+#                               impersonate every -rw
 #       environment app-import  import App keys (role tacklerKeyImporter), nothing else
 #   - org policies, last: no service-account keys; resources only in EU locations
 # Prints the repository variables to set in GitHub.
@@ -41,6 +44,7 @@ set -euo pipefail
 REPO="${REPO:-tunnel49/tackler}"
 LOC=europe-north1
 RING=tackler
+BUCKET="${BUCKET:-$PROJECT-tackler-state}"
 APP_KEYS=(readonly repos labels planning)
 GCP_MODULES=(seed gcp-org)
 
@@ -55,7 +59,7 @@ quiet() { "$@" >/dev/null; }
 echo "== APIs"
 gcloud services enable cloudkms.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com secretmanager.googleapis.com cloudresourcemanager.googleapis.com \
-  cloudbilling.googleapis.com orgpolicy.googleapis.com serviceusage.googleapis.com
+  cloudbilling.googleapis.com orgpolicy.googleapis.com serviceusage.googleapis.com storage.googleapis.com
 
 echo "== Workload Identity: pool github, provider tackler (only $REPO, only main)"
 exists gcloud iam workload-identity-pools describe github --location=global ||
@@ -78,6 +82,13 @@ for k in "${APP_KEYS[@]}"; do
 done
 exists gcloud kms keys describe state --keyring="$RING" --location="$LOC" ||
   gcloud kms keys create state --keyring="$RING" --location="$LOC" --purpose=encryption --protection-level=software
+
+echo "== State bucket gs://$BUCKET ($LOC)"
+exists gcloud storage buckets describe "gs://$BUCKET" ||
+  gcloud storage buckets create "gs://$BUCKET" --location="$LOC" \
+    --uniform-bucket-level-access --public-access-prevention
+# Every state write keeps the previous version: rolling back is restoring an older generation.
+quiet gcloud storage buckets update "gs://$BUCKET" --versioning
 
 echo "== Secret Manager: gandi-read, gandi-write (no value yet)"
 for s in gandi-read gandi-write; do
@@ -103,6 +114,11 @@ bind_key readonly plan roles/cloudkms.signer
 for k in repos labels planning; do bind_key "$k" apply roles/cloudkms.signer; done
 bind_key state plan roles/cloudkms.cryptoKeyEncrypterDecrypter
 bind_key state apply roles/cloudkms.cryptoKeyEncrypterDecrypter
+
+# objectUser, not objectAdmin: read, write and delete objects (state and its lock), no IAM.
+quiet gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="$(env_principal plan)" --role=roles/storage.objectViewer
+quiet gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="$(env_principal apply)" --role=roles/storage.objectUser
+echo "  plan: read the state; apply: read and write the state"
 
 quiet gcloud secrets add-iam-policy-binding gandi-read --member="$(env_principal plan)" --role=roles/secretmanager.secretAccessor
 quiet gcloud secrets add-iam-policy-binding gandi-write --member="$(env_principal apply)" --role=roles/secretmanager.secretAccessor
@@ -139,6 +155,7 @@ grant_project seed-rw roles/iam.workloadIdentityPoolAdmin
 grant_project seed-rw roles/iam.serviceAccountAdmin
 grant_project seed-rw roles/secretmanager.admin
 grant_project seed-rw roles/iam.roleAdmin
+grant_project seed-rw roles/storage.admin
 
 grant_org gcp-org-ro roles/browser
 grant_org gcp-org-ro roles/orgpolicy.policyViewer
@@ -172,11 +189,12 @@ gcloud org-policies set-policy /tmp/eu-only.yaml >/dev/null && echo "  resources
 cat <<EOF
 
 Done. In GitHub: tunnel49/tackler → Settings → Secrets and variables → Actions → Variables →
-New repository variable, three times (none is secret):
+New repository variable, four times (none is secret):
 
   GCP_WIF_PROVIDER   $POOL/providers/tackler
   GCP_KMS_KEYRING    projects/$PROJECT/locations/$LOC/keyRings/$RING
   GCP_SEED_PROJECT   $PROJECT
+  GCP_STATE_BUCKET   $BUCKET
 
 Then add the Gandi tokens: Console → Security → Secret Manager → gandi-read and gandi-write →
 New version (docs/bootstrap.md, step 7).

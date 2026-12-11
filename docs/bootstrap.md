@@ -63,7 +63,8 @@ policies (no service-account keys, EU locations only). At the end it prints thre
 In tunnel49/tackler → **Settings**:
 
 1. **Secrets and variables → Actions → Variables**: add `GCP_WIF_PROVIDER`,
-   `GCP_KMS_KEYRING` and `GCP_SEED_PROJECT` with the values step 5 printed. None is secret.
+   `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT` and `GCP_STATE_BUCKET` with the values step 5
+   printed. None is secret.
 2. **Environments**, none holding a secret:
 
    | Environment | Deployment branches | Required reviewer |
@@ -75,7 +76,6 @@ In tunnel49/tackler → **Settings**:
 3. **Rules → Rulesets**:
    - `tackler-main`, target `main`: require a pull request, require status check `ci`, block
      force pushes and deletion.
-   - `tackler-state`, target `state`: block force pushes and deletion.
 
 ## 7. Gandi tokens
 
@@ -116,6 +116,8 @@ these manifests.)
 
 - **Tackler can't reach Google** (identity pool or bindings broken): sign in as the admin,
   run step 5 again, then run a seed plan to see what differs.
+- **A bad state written**: Cloud Console → Cloud Storage → the state bucket → `tackler/` →
+  `default.tfstate` → **Version history**, restore the last good version, then run a plan.
 - **A KMS key destroyed**: restorable for 30 days in the Console (KMS → key → versions).
   After that: rebuild state with import blocks; create a new App key and import it.
 - **Gandi token leaked**: revoke it at Gandi, create a new one, add it as a new secret version.

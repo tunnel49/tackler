@@ -16,10 +16,11 @@ terraform {
     }
   }
 
-  # State lives on the orphan branch `state` of this repo, checked out at ../.state by the
-  # workflow and committed back after apply. The workflow's concurrency group is the lock.
-  backend "local" {
-    path = "../.state/tackler.tfstate"
+  # State lives in a Cloud Storage bucket in t49-seed (docs/design.md, State). The workflow
+  # passes the bucket: tofu init -backend-config="bucket=$GCP_STATE_BUCKET". Credentials come
+  # from the job's Workload Identity login; nothing here is secret.
+  backend "gcs" {
+    prefix = "tackler"
   }
 
   # Keys and methods come from TF_ENCRYPTION (.github/actions/encryption). `enforced` makes

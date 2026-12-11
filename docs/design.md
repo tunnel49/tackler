@@ -13,8 +13,8 @@ separate component gets its own product name).
 |---|---|
 | Engine | OpenTofu 1.12 (saved plans, ephemeral variables, state and plan encryption) |
 | Provider | Our own, `tunnel49.local/tunnel49/tackler`, built from `provider/` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
-| State | `tackler.tfstate` on the orphan branch `state` of this repo, committed by the apply job |
-| Lock | The workflow's concurrency group, plus two refusals: the `state` branch moved since Plan, or OpenTofu's stale-plan check |
+| State | Cloud Storage bucket in `t49-seed` (europe-north1, versioned), object `tackler/default.tfstate`, written by OpenTofu in the apply job |
+| Lock | The workflow's concurrency group, OpenTofu's lock in the bucket during Apply, plus two refusals: the state object changed since Plan, or OpenTofu's stale-plan check |
 | Visibility | **Private repo, and encrypted state and plan anyway.** See below |
 | Approval | One per run: only the apply job names a protected environment |
 | Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module the plan changes, minted after the approval |
@@ -25,14 +25,14 @@ separate component gets its own product name).
 Recommendation: create `tunnel49/tackler` as a **private** repo and keep OpenTofu's state and
 plan encryption on (it is enforced in `tofu/versions.tf`).
 
-- Public is ruled out, not just discouraged. The state branch, the plan artifact (downloadable
+- Public is ruled out, not just discouraged. The plan artifact (downloadable
   by any signed-in user in a public repo) and the run logs would show the full setup, including
-  values the plan can't read with a read-only token. Encryption would cover the state and plan
-  files but not the plan text the run writes to its page, which is the point of the run page.
+  values the plan can't read with a read-only token. Encryption would cover the plan file but not the plan text the run writes to its page, which is the point of the run page.
 - Encryption still earns its place in a private repo. Loom's agent Apps (and the Claude GitHub
-  App) are typically installed on all repositories with contents access, so they can read and
-  push branches here. AES-GCM keeps the state unreadable to them, and it is authenticated: a
-  state or plan changed without the KMS key fails to decrypt instead of being applied.
+  App) are typically installed on all repositories with contents access, so they can read
+  the plan artifact here. AES-GCM keeps state and plan unreadable to anyone without the KMS key,
+  and it is authenticated: a state or plan changed without the key fails to decrypt instead of
+  being applied.
 - Cost: private repos use Actions minutes. A run is a few minutes (Go build, init, plan), well
   inside the free allowance.
 - This needs ADR 0002 to allow private repos for content that must not be public (#138
@@ -51,7 +51,7 @@ apps/<module>.json              App manifests, one per module + readonly (as loo
 apps/<module>.client-id         each App's client ID (not secret), added after app-import
 config/*.yaml                   what to manage, as data: repos, labels, dns (edit these)
 tofu/
-  versions.tf                   provider source, local backend → ../.state, enforced encryption
+  versions.tf                   provider source, gcs backend (bucket from the workflow), enforced encryption
   providers.tf                  one aliased provider configuration per module, no default one
   variables.tf                  owner + one ephemeral token variable per module
   main.tf                       reads config/, calls the modules with their own provider
@@ -61,7 +61,6 @@ provider/                       the Go provider (Plugin Framework + go-github)
 scripts/build-provider.sh       builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
 scripts/gcp-bootstrap.sh        one-time Google Cloud setup: identity pool, key ring, keys, bindings
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
-state (orphan branch)           tackler.tfstate, one commit per apply that changed it
 ```
 
 ## Modules and their Apps
@@ -76,7 +75,7 @@ token can do, and resources that need the same permission gain nothing from sepa
 | `planning` | org issue types, the Loom Project, repos linked to it | `tunnel49-tackler-planning` | org Issue types: write, org Projects: write | readonly App unnarrowed (all reads; see Open points) |
 | `org` (later, off) | org settings: repo creation by members, base permission, Actions policy | `tunnel49-tackler-org` | Organization administration: write | Organization administration: read |
 | `dns` | DNS records of tunnel49.net in Gandi LiveDNS (community provider `go-gandi/gandi`) | no App: Gandi tokens from Secret Manager, `gandi-read` (plan) and `gandi-write` (apply) | restricted to tunnel49.net's DNS, 90-day expiry | `gandi-read` |
-| state | the `state` branch of this repo | the job's `GITHUB_TOKEN` | `contents: write`, this repo only, apply job only | `contents: read` |
+| state | the state bucket in `t49-seed` | environment `apply` (Workload Identity) | Storage object user, that bucket only | environment `plan`: Storage object viewer |
 
 All Apps are installed on all repositories of `tunnel49` (repos the run creates must be covered
 too), have Metadata: read, no webhooks, and are owned by the org. Names fit ADR 0006's rule
@@ -103,7 +102,7 @@ reached. So "one approval" means exactly one such job. In `apply.yaml`:
    issue the job an OIDC token naming environment `apply`, which Google requires before it
    signs with a module key. The job mints a write token only for the modules the plan changes,
    each from that module's own App; the others get the value `none`. It runs
-   `tofu apply plan.tfplan`, always commits the state afterwards (failed applies included,
+   `tofu apply plan.tfplan`, which writes the state to the bucket (failed applies included,
    because a partial apply has changed GitHub), then revokes the tokens.
 
 How the tokens stay apart inside one job: each module has its own aliased provider
@@ -213,13 +212,23 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
 tunnel49's Google Cloud is an organization (Cloud Identity Free on tunnel49.net) in which weave
 is one isolated unit, the first of possibly several. All of it stays in EU locations.
 
+**Scope: one Tackler for all of tunnel49, for now.** This repo and its one state cover
+everything: GitHub, DNS at Gandi, the Google organization and folders, and the weave unit.
+It is split only if more units come and a split pays off. The boundaries are kept so that a
+split is moving state, not rewriting: one module per App or service account, one aliased
+provider per module, no references between modules except through config, and unit modules
+(`unit-<name>`) that touch only their own folder. Splitting a unit out is then a new root for
+its module plus `tofu state mv` (or `removed`/`import` blocks) for its resources. The one
+separate root from the start is `tofu/seed/`: it holds the identity pool, keys and bucket that
+Tackler itself runs on, so an ordinary run can't lock Tackler out.
+
 ```
 organization tunnel49.net        org policies: no service-account keys, EU locations only
 ├── foundation/                  shared by every unit; changed only through Tackler's seed root
 │   └── t49-seed                 identity pool for GitHub, KMS (europe-north1), Gandi secrets,
 │                                Tackler's service accounts
 └── weave/                       the first unit (Loom's cloud parts); its service accounts act only inside it
-    └── t49-weave-<name>         one project per need, e.g. t49-weave-jacquard
+    └── t49-weave-<name>         one project per need, created when one comes up (none yet)
 ```
 
 - **Foundation vs units.** Tackler manages the whole organization, so it lives in `foundation`,
@@ -234,8 +243,8 @@ organization tunnel49.net        org policies: no service-account keys, EU locat
 - **Bootstrap.** `scripts/gcp-bootstrap.sh` creates the root of trust by hand once; Tackler's
   seed root then imports it, and its first plan must show only imports. Procedure:
   docs/bootstrap.md. Compared with Google's FAST landing zone: same shape in small (seed ≈
-  FAST's IaC core project, unit folders ≈ its resource-management branches), without per-stage
-  state buckets and approvals.
+  FAST's IaC core project, unit folders ≈ its resource-management branches), with one state
+  bucket and one approval instead of FAST's per-stage buckets and approvals.
 - **Gandi** has no short-lived credentials. Its two personal access tokens, restricted to
   tunnel49.net's DNS and expiring after 90 days, are the one long-lived credential. They live
   in Secret Manager in `t49-seed`: `gandi-read` readable only by environment `plan`,
@@ -243,26 +252,30 @@ organization tunnel49.net        org policies: no service-account keys, EU locat
   If Gandi has no read-only DNS permission, the plan's token can also write; it stays limited
   to main, the domain's DNS and 90 days.
 
-## State on an orphan branch
+## State in a Cloud Storage bucket
 
-- The branch `state` has no shared history with `main`; it holds `tackler.tfstate` (encrypted)
-  and a README. Plan checks it out read-only at `.state/`; Apply checks it out with the job's
-  `GITHUB_TOKEN` (`contents: write`) and pushes one commit per changed apply. The commit message
-  links the run.
-- OpenTofu uses the `local` backend pointed at `../.state/tackler.tfstate`. No HTTP backend
-  helper and no bucket.
-- Locking, three layers:
+- Bucket `<seed project>-tackler-state` in `t49-seed`, europe-north1 (the org policy allows EU
+  locations only), created by `scripts/gcp-bootstrap.sh`: uniform access, public access
+  prevented, object versioning on. OpenTofu's `gcs` backend writes `tackler/default.tfstate`,
+  encrypted with KMS key `state` before it leaves the runner.
+- Who: environment `plan` may read objects (Storage object viewer), `apply` may read, write
+  and delete them (Storage object user, which covers the lock file). Both on that bucket only,
+  through Workload Identity, like the KMS keys. No GitHub token touches the state.
+- Why not the orphan branch it started on: real locking, versions kept by Google rather than
+  commits, per-environment access instead of `contents: write` on the repo, and the state out
+  of reach of every App installed on this repo. Cost: a few KB of Standard storage plus a few
+  hundred operations a month, a fraction of a cent.
+- Locking, four layers:
   1. `concurrency: tackler-state` at workflow level, so plan and apply of one run are never
      interleaved with another run's. GitHub keeps one run waiting and cancels an older waiting
      one, which is fine: a newer run plans from newer config.
-  2. Apply records the `state` commit Plan read and refuses if the branch moved.
-  3. OpenTofu refuses a saved plan whose state lineage or serial no longer match.
-  The push itself is fast-forward only, so a writer outside this workflow shows up as a failed
-  push, not a lost state.
-- Ruleset on `state` (bootstrap.md): block force pushes and deletion, so history stays and a
-  rollback can only be a new, visible commit.
-- Recovery: an old state is a `git revert` away on the `state` branch. A destroyed `state` KMS
-  key loses the state, not GitHub's settings: rebuild it with import blocks (`tofu/imports.tf`).
+  2. Apply takes OpenTofu's lock in the bucket (`tackler/default.tflock`). Plan runs with
+     `-lock=false`, because it may only read.
+  3. Apply records the state object's generation Plan read and refuses if it changed.
+  4. OpenTofu refuses a saved plan whose state lineage or serial no longer match.
+- Recovery: restore an older version of the object (Console → the bucket → Version history).
+  A destroyed `state` KMS key loses the state, not GitHub's settings: rebuild it with import
+  blocks (`tofu/imports.tf`).
 
 ## Encryption
 
@@ -293,7 +306,7 @@ organization tunnel49.net        org policies: no service-account keys, EU locat
 Nothing changes in loom until tackler proves itself.
 
 1. First apply: only `config/labels.yaml`'s smoke label on tackler itself. It exercises every
-   step (tokens, plan, approval, apply, state commit) without touching what repo-setup manages.
+   step (tokens, plan, approval, apply, state write) without touching what repo-setup manages.
 2. Per resource kind, as the provider gains it: add import blocks for what exists (plan shows
    only imports, no changes), apply, then remove that part from `scripts/repo-setup.sh` or
    `scripts/planning.sh` in a loom PR. One owner per object at any time.
@@ -328,3 +341,5 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     tackler's manifests and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
+13. The `gcs` backend with Workload Identity credentials from `google-github-actions/auth`, and
+    a saved plan applied after `tofu/.terraform` (holding the backend settings) moved jobs.
