@@ -25,11 +25,13 @@ type Rules struct {
 // Rule is one scripted answer.
 type Rule struct {
 	Prefix string `json:"prefix"`
-	Stdout string `json:"stdout"`
-	Stderr string `json:"stderr"`
-	Code   int    `json:"code"`
-	Once   bool   `json:"once"`
-	Used   bool   `json:"used"`
+	// Contains, if set, must also appear in the line: for a flag a real command refuses.
+	Contains string `json:"contains"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+	Code     int    `json:"code"`
+	Once     bool   `json:"once"`
+	Used     bool   `json:"used"`
 }
 
 // Call is one line of $FAKE_DIR/calls.jsonl.
@@ -85,7 +87,7 @@ func main() {
 
 	for i := range rules.Rules {
 		r := &rules.Rules[i]
-		if r.Used || !strings.HasPrefix(line, r.Prefix) {
+		if r.Used || !strings.HasPrefix(line, r.Prefix) || !strings.Contains(line, r.Contains) {
 			continue
 		}
 		if r.Once {

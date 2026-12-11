@@ -36,6 +36,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -259,10 +260,13 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 	// A new bucket lets the project's viewers read every object (projectViewer: legacy reader
 	// roles), which would let any -ro account read every root's state. Only the per-prefix
 	// grants below and root 0's may.
+	// The policy is read as JSON and checked here: `gcloud storage buckets get-iam-policy` takes
+	// no --filter.
+	policy, e := b.run("storage", "buckets", "get-iam-policy", bucket, "--format=json")
+	step(e)
 	for _, role := range []string{"roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader"} {
-		has, e := b.run("storage", "buckets", "get-iam-policy", bucket, "--flatten=bindings[].members",
-			"--filter=bindings.role="+role+" AND bindings.members=projectViewer:"+c.Project, "--format=value(bindings.role)")
-		if e == nil && strings.TrimSpace(has) != "" {
+		has, e := hasBinding(policy, role, "projectViewer:"+c.Project)
+		if e == nil && has {
 			// --condition=None: the policy holds conditional grants (below) on any re-run, and gcloud
 			// won't remove an unconditional binding from it without asking, which it can't here.
 			_, e = b.run("storage", "buckets", "remove-iam-policy-binding", bucket, "--member=projectViewer:"+c.Project, "--role="+role, "--condition=None")
@@ -347,12 +351,15 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 		return nil, e
 	}
 	// Granted only for this step, and taken away again unless the operator had it already.
-	had, e := b.run("organizations", "get-iam-policy", c.Org, "--flatten=bindings[].members",
-		"--filter=bindings.role=roles/orgpolicy.policyAdmin AND bindings.members=user:"+me, "--format=value(bindings.role)")
+	orgPolicy, e := b.run("organizations", "get-iam-policy", c.Org, "--format=json")
 	if e != nil {
 		return nil, e
 	}
-	if strings.TrimSpace(had) == "" {
+	had, e := hasBinding(orgPolicy, "roles/orgpolicy.policyAdmin", "user:"+me)
+	if e != nil {
+		return nil, e
+	}
+	if !had {
 		_, e = b.run("organizations", "add-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None")
 		step(e)
 		defer func() {
@@ -387,6 +394,32 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 		{"GCP_FOUNDATION_FOLDER", foundation},
 		{"GCP_UNITS_FOLDER", units},
 	}, nil
+}
+
+// hasBinding reports whether an IAM policy (gcloud's --format=json) grants role to member without
+// a condition.
+func hasBinding(policyJSON, role, member string) (bool, error) {
+	var p struct {
+		Bindings []struct {
+			Role      string          `json:"role"`
+			Members   []string        `json:"members"`
+			Condition json.RawMessage `json:"condition"`
+		} `json:"bindings"`
+	}
+	if err := json.Unmarshal([]byte(policyJSON), &p); err != nil {
+		return false, fmt.Errorf("reading an IAM policy: %w", err)
+	}
+	for _, bd := range p.Bindings {
+		if bd.Role != role || len(bd.Condition) > 0 {
+			continue
+		}
+		for _, m := range bd.Members {
+			if m == member {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func writeTemp(content string) (string, error) {
