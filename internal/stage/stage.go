@@ -75,7 +75,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if _, err := tofu("init"); err != nil {
 		return stop(stderr, "tofu init failed: "+err.Error())
 	}
-	if _, err := tofu("plan"); err != nil {
+	if _, err := tofu("plan", "-refresh=false"); err != nil {
 		return stop(stderr, "tofu plan failed: "+err.Error())
 	}
 	return 0
