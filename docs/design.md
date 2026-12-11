@@ -152,11 +152,11 @@ reads `outputs/1-resman.json`, root 0 the seed project), and **import blocks** r
 being imported. Both need only read access, which `-ro` has.
 
 **When the drift check finds something,** the Apply job fails, no root is applied, and the run
-page shows the drift. The run's `drift` input then decides:
-- `revert`: plan against the live objects (`tofu plan` with refresh). The plan sets drifted
+page shows the drift. Plan again; its input **Changes made outside Tackler** then decides:
+- `undo them`: plan against the live objects (`tofu plan` with refresh). The plan sets drifted
   objects back to the code; approve it like any other. No drift check, since the plan saw the
   live objects.
-- `accept`: a refresh-only plan. Applying it records the live objects in the state and changes
+- `keep them`: a refresh-only plan. Applying it records the live objects in the state and changes
   nothing else; the next normal run then shows the code's difference from them, so change the
   code to match or let it set them back.
 
@@ -173,7 +173,7 @@ Trade-offs:
   the plan, so a drifted attribute the plan touches is overwritten, and an object deleted or
   conflicting outside Tackler makes that resource fail. The state records what was done.
 - **Any drift in a root blocks that run,** even in objects the plan doesn't touch. Strict on
-  purpose; `revert` or `accept` clears it.
+  purpose; `undo them` or `keep them` clears it.
 - **The check doesn't see what the read-only GitHub token can't** (a repo's merge settings, a
   ruleset's bypass list; see The provider). Those keep the value in state and are rewritten
   whenever their resource is updated.
@@ -432,7 +432,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 - **Handing values on.** Root 1 writes unit folder IDs to `outputs/1-resman.json`; root 2
   reads it. A new unit therefore takes two runs: its folder, then its projects. Root 0's
   values reach roots 1 and 2 as repository variables (the folder IDs), not through state.
-- **Bootstrap order.** The workflow's **Last root to plan** input lets the first runs stop at
+- **Bootstrap order.** Setup · Plan's **Roots to plan** input lets the first runs stop at
   root 0, then root 1, until the Apps and Gandi tokens exist (docs/bootstrap.md).
 - **What FAST has that we skip:** networking and security stages, per-stage pipelines and
   approvals, generated provider files, VPC Service Controls, and Security Command Center.
@@ -610,7 +610,7 @@ every root passes `fmt -check` and `validate`. Not run yet:
     labels from `default_labels`, key settings) show as updates to review, not just imports.
 16. `-refresh=false` plans and `-refresh-only` checks behaving as described in Plan, drift
     and apply with our provider and with `go-gandi/gandi`, and a refresh-only plan
-    (`drift: accept`) applying with no write tokens.
+    (`keep them`) applying with no write tokens.
 17. The org policy baseline in config/gcp/org.yaml not blocking anything Tackler needs (each one
     is standard in FAST; `compute.requireOsLogin` and `sql.restrictPublicIp` matter only once
     a unit runs VMs or databases).

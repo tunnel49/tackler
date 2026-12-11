@@ -13,7 +13,7 @@
 # Drift — first: a -refresh-only plan of each root about to be applied, comparing the state
 #         with the live objects. It writes nothing; it runs as -rw with read tokens for GitHub
 #         and Gandi. Any drift stops the run before any root is applied, and the run page shows
-#         it. Plan again with drift=revert or drift=accept (plan.yaml).
+#         it. Plan again with "undo them" or "keep them" for changes made outside Tackler (plan.yaml).
 # Apply — the roots that changed, in order 0, 1, 2, stopping at the first failure. Root 2 gets
 #         a write token only for each GitHub module its plan changes.
 #
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       plan:
-        description: "Plan ID, from the Setup · Plan run's page (<run>-<16 hex digits>)"
+        description: Plan ID (bottom of the Setup · Plan run)
         type: string
         required: true
 

@@ -20,8 +20,8 @@
 # The saved plans (encrypted), the providers and the lock files are sealed (cmd/plan-id) and
 # kept as an artifact for 1 day; the run page shows the plan ID that Apply takes. No changes:
 # nothing to apply. Plans compare against the state unless drift says otherwise:
-# drift=revert plans against the live objects (drifted ones are set back to the code),
-# drift=accept records the live objects in the state.
+# drift "undo them" plans against the live objects (drifted ones are set back to the code),
+# "keep them" records the live objects in the state.
 #
 # Roots read only their own state. Root 1 hands unit folder IDs to root 2 through
 # outputs/1-resman.json in the bucket, so a new unit's projects land one run after its folder.
@@ -34,16 +34,19 @@ run-name: "plan (${{ github.event_name }})"
 on:
   workflow_dispatch:
     inputs:
-      up-to:
-        description: "Last root to plan. Lower only while bootstrapping (docs/bootstrap.md)."
+      # Fewer roots only while bootstrapping (docs/bootstrap.md).
+      roots:
+        description: Roots to plan
         type: choice
-        default: 2-workloads
-        options: [2-workloads, 1-resman, 0-bootstrap]
+        default: all
+        options: [all, 0-bootstrap and 1-resman, 0-bootstrap only]
+      # Objects changed outside Tackler (drift): Apply stops on them by default; "undo them"
+      # plans against the live objects, "keep them" records them in the state.
       drift:
-        description: "check: plan against the state; Apply stops on drift. revert: plan against the live objects. accept: record them in the state."
+        description: Changes made outside Tackler
         type: choice
-        default: check
-        options: [check, revert, accept]
+        default: stop the apply
+        options: [stop the apply, undo them, keep them]
   push:
     branches: [main]
     paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum"]
@@ -85,7 +88,7 @@ jobs:
       id-token: write   # OIDC token for Google Cloud (environment plan)
     env:
       # What the plans compare against (internal/root): the state only, unless asked.
-      REFRESH: ${{ inputs.drift == 'revert' && 'full' || inputs.drift == 'accept' && 'only' || 'state' }}
+      REFRESH: ${{ inputs.drift == 'undo them' && 'full' || inputs.drift == 'keep them' && 'only' || 'state' }}
     steps:
       # Checkout first: the operator check is a local action. Nothing else runs before it.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -116,13 +119,13 @@ jobs:
 
       - name: "Plan root 1-resman (tackler-resman-ro)"
         id: p1
-        if: inputs.up-to != '0-bootstrap'
+        if: inputs.roots != '0-bootstrap only'
         run: '"$RUNNER_TEMP/root" plan 1-resman'
 
       # One read-only token per GitHub module, from the readonly App, and gandi-read.
       - name: Mint read-only tokens for root 2
         id: read
-        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        if: inputs.roots != '0-bootstrap only' && inputs.roots != '0-bootstrap and 1-resman'
         uses: ./.github/actions/mint-read-only-tokens
         with:
           key-ring: ${{ env.KEYRING }}
@@ -132,7 +135,7 @@ jobs:
 
       - name: "Plan root 2-workloads (tackler-workloads-ro, read-only App tokens, gandi-read)"
         id: p2
-        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        if: inputs.roots != '0-bootstrap only' && inputs.roots != '0-bootstrap and 1-resman'
         env:
           TF_VAR_token_repos: ${{ steps.read.outputs.repos }}
           TF_VAR_token_labels: ${{ steps.read.outputs.labels }}
