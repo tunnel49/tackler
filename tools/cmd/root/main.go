@@ -5,7 +5,7 @@
 //	go run ./cmd/root apply 0-bootstrap
 //
 // Environment: STATE_BUCKET, KEYRING, SEED_PROJECT; REFRESH (state, full or only) for plan;
-// PLANNED_GENERATION for apply.
+// IDENTITY=rw for drift in Apply; PLANNED_GENERATION for apply.
 package main
 
 import (
@@ -33,6 +33,7 @@ func main() {
 		Mode: os.Args[1], Root: os.Args[2],
 		Bucket: os.Getenv("STATE_BUCKET"), KeyRing: os.Getenv("KEYRING"), SeedProject: os.Getenv("SEED_PROJECT"),
 		Refresh:           os.Getenv("REFRESH"),
+		Writer:            os.Getenv("IDENTITY") == "rw",
 		RepoDir:           repo,
 		PlannedGeneration: os.Getenv("PLANNED_GENERATION"),
 		OutputFile:        os.Getenv("GITHUB_OUTPUT"),

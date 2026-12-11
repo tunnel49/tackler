@@ -106,7 +106,7 @@ compared after approval, read-only, and any drift stops the run before anything 
 | Stage | When | Identity | Reads | Writes |
 |---|---|---|---|---|
 | 1. Plan (`tofu plan -refresh=false`) | before approval, job `plan` | each root's `-ro`; readonly App tokens; `gandi-read` | the state (and data sources, see below) | nothing; the saved plan goes to Apply |
-| 2. Drift (`tofu plan -refresh-only -detailed-exitcode`) | after approval, first in job `apply`, for every root about to be applied, before any is | the same read-only identities | the state and the live objects | nothing (no lock, the plan is thrown away) |
+| 2. Drift (`tofu plan -refresh-only -detailed-exitcode`) | after approval, first in job `apply`, for every root about to be applied, before any is | each root's `-rw`; readonly App tokens; `gandi-read` | the state and the live objects | nothing (no lock, the plan is thrown away) |
 | 3. Apply (`tofu apply plan.tfplan`) | only if no root drifted | each root's `-rw`; module App write tokens; `gandi-write` | the state | the objects in the plan, and the state |
 
 **Different roles for plan and apply, per provider.** OpenTofu stores most provider settings in
@@ -123,8 +123,10 @@ credential where the plan can't keep it:
 
 **Why plan against the state only.** The plan's question is "what does this code change", and
 the state answers it without reading the objects under management, so Plan needs no access
-to them beyond what the read-only identities have. Drift is a separate question, asked with
-the same read-only identities but only once the owner has approved, right before writing.
+to them beyond what the read-only identities have. Drift is a separate question, asked only once the owner has approved, right before writing.
+It runs as `-rw`: write access to Google in the same window the approval opened anyway, and one
+identity per root in Apply. GitHub and Gandi stay on read tokens for it, because write tokens
+exist only for the modules the plan changes, and the check reads every module.
 
 What `-refresh=false` does not cover: **data sources** are still read live during plan (root 2
 reads `outputs/1-resman.json`, root 0 the seed project), and **import blocks** read the object
@@ -140,7 +142,7 @@ page shows the drift. The run's `drift` input then decides:
   code to match or let it set them back.
 
 **Between runs,** `drift.yaml` runs the same check daily (05:17 UTC) with the read-only
-identities and keeps one issue labelled `tackler:drift`: opened or updated while any root
+identities (`-ro`) and keeps one issue labelled `tackler:drift`: opened or updated while any root
 drifts or can't be checked, closed when all are clean (`tools/cmd/drift-issue`).
 
 Trade-offs:
@@ -156,8 +158,9 @@ Trade-offs:
 - **The check doesn't see what the read-only GitHub token can't** (a repo's merge settings, a
   ruleset's bypass list; see The provider). Those keep the value in state and are rewritten
   whenever their resource is updated.
-- **Apply may now act as the `-ro` accounts too,** sign with the readonly App key and read
-  `gandi-read`, for the check. That adds read access to a job that already has write access.
+- **The check in Apply runs with Google write access.** A refresh-only plan writes nothing and
+  takes no lock, and Apply holds that access for these minutes anyway. Apply may also sign with
+  the readonly App key and read `gandi-read`, for the check.
 - **The scheduled check can overlap an apply** (its own concurrency group, so it never
   replaces a run waiting for approval). It takes no lock; a drift it reports mid-apply clears
   on the next run.

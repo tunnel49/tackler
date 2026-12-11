@@ -88,6 +88,14 @@ func TestServiceAccountAndEncryption(t *testing.T) {
 	if got := c.ServiceAccount(); got != "tackler-workloads-rw@seed.iam.gserviceaccount.com" {
 		t.Fatal(got)
 	}
+	c.Mode = "drift"
+	if got := c.ServiceAccount(); got != "tackler-workloads-ro@seed.iam.gserviceaccount.com" {
+		t.Fatal("daily drift check:", got)
+	}
+	c.Writer = true
+	if got := c.ServiceAccount(); got != "tackler-workloads-rw@seed.iam.gserviceaccount.com" {
+		t.Fatal("drift check in Apply:", got)
+	}
 	if e := Encryption("projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"); !strings.Contains(e, `kms_encryption_key = "projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"`) {
 		t.Fatal(e)
 	}

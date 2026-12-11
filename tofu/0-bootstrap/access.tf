@@ -1,21 +1,13 @@
 # Who may use what. Additive bindings (*_iam_member): a binding the bootstrap script already
 # made shows as a create in the first plan and changes nothing when applied.
 
-# GitHub environments → service accounts: plan may act as every -ro; apply as every -rw, and
-# as every -ro too, for the drift check it runs after approval and before it writes anything.
-locals {
-  impersonate = merge([
-    for k, sa in local.service_accounts : {
-      for env in(sa.mode == "ro" ? ["plan", "apply"] : ["apply"]) : "${k} ${env}" => { sa = k, member = local.environment[env] }
-    }
-  ]...)
-}
-
+# GitHub environments → service accounts: plan may act as every -ro, apply as every -rw (its
+# drift check too).
 resource "google_service_account_iam_member" "impersonate" {
-  for_each           = local.impersonate
-  service_account_id = google_service_account.tackler[each.value.sa].name
+  for_each           = local.service_accounts
+  service_account_id = google_service_account.tackler[each.key].name
   role               = "roles/iam.serviceAccountTokenCreator"
-  member             = each.value.member
+  member             = each.value.mode == "ro" ? local.environment.plan : local.environment.apply
 }
 
 # GitHub App keys: the readonly key to plan and apply (its drift check), the module keys to

@@ -21,8 +21,8 @@
 #           Writes every plan to the run page. The saved plans (encrypted), the provider binary
 #           and the lock files go to Apply as an artifact kept 1 day. No changes: no Apply.
 #   Drift — first in Apply, after the approval: a -refresh-only plan of each root about to be
-#           applied, still as -ro and with read tokens, comparing the state with the live
-#           objects. Any drift stops the run before any root is applied, and the run page shows
+#           applied, comparing the state with the live objects. It writes nothing; it runs as
+#           -rw (same window as the apply) with read tokens for GitHub and Gandi. Any drift stops the run before any root is applied, and the run page shows
 #           it. Run again with drift=revert (plan against the live objects, so drifted ones are
 #           set back to the code) or drift=accept (record the live objects in the state).
 #   Apply — environment `apply` (main only, required reviewer: the owner). The only job that
@@ -226,6 +226,8 @@ jobs:
     permissions:
       contents: read
       id-token: write   # OIDC token for Google Cloud (environment apply, issued after approval)
+    env:
+      IDENTITY: rw      # the drift check runs as -rw here (tools/internal/root)
     steps:
       - name: Operator check
         uses: tunnel49/loom/.github/actions/operator@main
@@ -260,14 +262,16 @@ jobs:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
 
-      # Drift: every root about to be applied, before any is, read-only (-ro, read tokens).
-      # Plans made against the live objects (revert) or refresh-only plans (accept) skip it.
-      - name: "Drift check root 0-bootstrap (tackler-bootstrap-ro)"
+      # Drift: every root about to be applied, before any is. Google as -rw (the window the
+      # approval opened anyway); GitHub and Gandi with read tokens, since write tokens exist only
+      # for the modules the plan changes. Plans against the live objects (revert) and
+      # refresh-only plans (accept) skip it.
+      - name: "Drift check root 0-bootstrap (tackler-bootstrap-rw, writes nothing)"
         id: d0
         if: needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_0 == 'true'
         run: '"$RUNNER_TEMP/root" drift 0-bootstrap'
 
-      - name: "Drift check root 1-resman (tackler-resman-ro)"
+      - name: "Drift check root 1-resman (tackler-resman-rw, writes nothing)"
         id: d1
         if: "!cancelled() && needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_1 == 'true'"
         run: '"$RUNNER_TEMP/root" drift 1-resman'
@@ -282,7 +286,7 @@ jobs:
           owner: ${{ github.repository_owner }}
           seed-project: ${{ env.SEED_PROJECT }}
 
-      - name: "Drift check root 2-workloads (tackler-workloads-ro, read tokens)"
+      - name: "Drift check root 2-workloads (tackler-workloads-rw, read tokens, writes nothing)"
         id: d2
         if: "!cancelled() && steps.read.outcome == 'success'"
         env:

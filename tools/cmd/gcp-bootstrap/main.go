@@ -262,12 +262,11 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 			[]string{"iam", "service-accounts", "describe", b.sa(mode)},
 			[]string{"iam", "service-accounts", "create", "tackler-bootstrap-" + mode, "--display-name=Tackler bootstrap (" + mode + ")"}))
 	}
-	// apply also acts as -ro, for the drift check it runs after approval (docs/design.md).
-	for _, g := range [][2]string{{"ro", "plan"}, {"ro", "apply"}, {"rw", "apply"}} {
-		_, e = b.run("iam", "service-accounts", "add-iam-policy-binding", b.sa(g[0]), "--member="+b.env(g[1]), "--role=roles/iam.serviceAccountTokenCreator")
+	for mode, env := range map[string]string{"ro": "plan", "rw": "apply"} {
+		_, e = b.run("iam", "service-accounts", "add-iam-policy-binding", b.sa(mode), "--member="+b.env(env), "--role=roles/iam.serviceAccountTokenCreator")
 		step(e)
 	}
-	b.say("  plan may act as tackler-bootstrap-ro, apply as tackler-bootstrap-rw and -ro")
+	b.say("  plan may act as tackler-bootstrap-ro, apply as tackler-bootstrap-rw")
 	// The workflow finds keys by label, so plan and apply may list the ring (no key material).
 	for _, env := range []string{"plan", "apply"} {
 		_, e = b.run("kms", "keyrings", "add-iam-policy-binding", b.ring, "--location="+location, "--member="+b.env(env), "--role=roles/cloudkms.viewer")

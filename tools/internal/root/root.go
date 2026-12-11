@@ -4,11 +4,14 @@
 // Three stages (docs/design.md, Plan, drift and apply):
 //   - plan: before approval, against the state only (-refresh=false), so the read-only
 //     identities need not read the objects under management to make it;
-//   - drift: after approval, a -refresh-only plan that compares the state with the live objects,
-//     still read-only; any difference stops the run before anything is applied;
+//   - drift: after approval, a -refresh-only plan that compares the state with the live objects;
+//     any difference stops the run before anything is applied. It writes nothing, but in Apply
+//     it runs as -rw (Writer), in the same short window the approval opened; the daily check
+//     runs as -ro;
 //   - apply: the saved plan, as the -rw identity.
 //
-// Per root it mints a one-hour access token for tackler-<name>-ro (plan, drift) or -rw (apply) and hands
+// Per root it mints a one-hour access token for tackler-<name>-ro (plan, daily drift) or -rw (apply,
+// drift in Apply) and hands
 // it to OpenTofu as GOOGLE_OAUTH_ACCESS_TOKEN, which the gcs backend, the gcp_kms key provider
 // and the google provider all use; and it sets TF_ENCRYPTION with the root's own KMS key. Key
 // names are opaque, so the key is found by its label tackler-role=state-<root>.
@@ -39,6 +42,7 @@ var Names = map[string]string{
 type Config struct {
 	Mode, Root                   string // plan|drift|apply, e.g. 0-bootstrap
 	Refresh                      string // plan only: state (default), full or only
+	Writer                       bool   // drift only: run as -rw (the check in Apply)
 	Bucket, KeyRing, SeedProject string // STATE_BUCKET, KEYRING, SEED_PROJECT
 	RepoDir                      string
 	PlannedGeneration            string // apply only
@@ -91,7 +95,7 @@ func (c Config) Validate() error {
 // ServiceAccount is the identity a mode of a root runs as.
 func (c Config) ServiceAccount() string {
 	m := "ro"
-	if c.Mode == "apply" {
+	if c.Mode == "apply" || (c.Mode == "drift" && c.Writer) {
 		m = "rw"
 	}
 	return fmt.Sprintf("tackler-%s-%s@%s.iam.gserviceaccount.com", Names[c.Root], m, c.SeedProject)
