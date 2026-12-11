@@ -13,20 +13,25 @@
 //	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
 //	GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 //
-// Safe to run again: what exists is kept, and the identity provider's settings are set back to
-// these (the break-glass repair). Tested in tests/behaviour/gcp-bootstrap against a fake gcloud.
+// Declarative: the end state is written out below as data (the lists of roles, APIs, settings,
+// bindings and org policies). Each run reads what exists, compares it with that, and changes
+// only the differences, printing each one (+ create, ~ update, - remove). A run on a converged
+// organization changes nothing and says so. PLAN=1 only reads and prints what a run would change.
+// It manages only what it names: other bindings and resources are left alone. Tested in
+// tests/behaviour/gcp-bootstrap against a fake gcloud.
 //
-// Creates:
-//   - APIs in the seed project
+// The end state:
+//   - APIs enabled in the seed project
 //   - Workload Identity pool `github` / provider `tackler`: GitHub OIDC tokens from
 //     tunnel49/tackler on main only. Roles go to that repository's GitHub environments
-//     (attribute.repo_env), never to a key. Root 0 then also pins the repository's ID.
+//     (attribute.repo_env), never to a key. Root 0 then also pins the repository's ID. A deleted
+//     pool or provider (within 30 days) is undeleted, and changed settings are set back.
 //   - a KMS key ring (europe-north1) with root 0's state key. Both can never be deleted or
 //     renamed, so their names are opaque (t49-<random>); the key's label tackler-role says
 //     what it is for. A run again finds them: the one ring in the project, the key by label.
-//   - the state bucket t49-tackler-state-<random> (versioned, no public access, label
-//     tackler-role=state; found again by that label) and its outputs/1-resman.json, without the
-//     default bindings that let every project viewer read it
+//   - the state bucket t49-tackler-state-<random> (versioned, uniform access, no public access,
+//     label tackler-role=state; found again by that label) and its outputs/1-resman.json,
+//     without the default bindings that let every project viewer read it
 //   - folder `units` (where every unit's folder goes; root 1 may act only inside it)
 //   - root 0's service accounts tackler-bootstrap-ro / -rw: plan may act as -ro, apply as -rw;
 //     their state key, their state prefix, and the roles root 0 needs (config/gcp/org.yaml, roots)
@@ -39,12 +44,14 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
+	"slices"
 	"strings"
+	"time"
 )
 
 const location = "europe-north1"
@@ -61,28 +68,53 @@ var (
 	apis      = []string{"cloudkms.googleapis.com", "iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "orgpolicy.googleapis.com", "serviceusage.googleapis.com", "storage.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"}
 )
 
+// The identity provider's settings, the same as tofu/0-bootstrap/seed.tf (which adds the
+// repository ID).
+const issuer = "https://token.actions.githubusercontent.com"
+
+var attributeMapping = [][2]string{
+	{"google.subject", "assertion.sub"},
+	{"attribute.repository", "assertion.repository"},
+	{"attribute.environment", "assertion.environment"},
+	{"attribute.ref", "assertion.ref"},
+	{"attribute.repo_env", "assertion.repository + ':' + assertion.environment"},
+}
+
+// The state bucket's settings, as `gcloud storage buckets describe --format=json` shows them.
+type bucketSettings struct {
+	Versioning    bool              `json:"versioning_enabled"`
+	Uniform       bool              `json:"uniform_bucket_level_access"`
+	PublicPrevent string            `json:"public_access_prevention"`
+	Labels        map[string]string `json:"labels"`
+}
+
 // gcloud runs one gcloud command. A non-zero exit is reported as an error.
 type gcloud func(stdin string, args ...string) (string, error)
 
-func realGcloud(stdin string, args ...string) (string, error) {
-	cmd := exec.Command("gcloud", args...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
+func realGcloud(project string) gcloud {
+	return func(stdin string, args ...string) (string, error) {
+		cmd := exec.Command("gcloud", args...)
+		// The project for this program's commands only; the operator's own gcloud config is left alone.
+		cmd.Env = append(os.Environ(), "CLOUDSDK_CORE_PROJECT="+project)
+		if stdin != "" {
+			cmd.Stdin = strings.NewReader(stdin)
+		}
+		var out, errb bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errb
+		if err := cmd.Run(); err != nil {
+			return "", fmt.Errorf("gcloud %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+		}
+		return strings.TrimSpace(out.String()), nil
 	}
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("gcloud %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
-	}
-	return strings.TrimSpace(out.String()), nil
 }
 
 type config struct {
 	Project, Org, Billing, Repo string
+	Plan                        bool
 }
 
 func configFromEnv(get func(string) string) (config, error) {
-	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO")}
+	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"}
 	var missing []string
 	if c.Project == "" {
 		missing = append(missing, "PROJECT=<seed project id>")
@@ -94,7 +126,7 @@ func configFromEnv(get func(string) string) (config, error) {
 		missing = append(missing, "BILLING=<billing account id> (Billing → Account management)")
 	}
 	if len(missing) > 0 {
-		return c, errors.New("set first: export " + strings.Join(missing, " "))
+		return c, fmt.Errorf("set first: export %s", strings.Join(missing, " "))
 	}
 	if c.Repo == "" {
 		c.Repo = "tunnel49/tackler"
@@ -107,8 +139,12 @@ type bootstrap struct {
 	g      gcloud
 	out    io.Writer
 	random func() string // 6 lowercase letters and digits
+	wait   time.Duration // between reads of something just made
 
-	pool, ring, bucket string
+	changes int
+	isNew   map[string]bool // made in this run (or, in a plan, would be): nothing to read yet
+
+	pool, ring, key, bucket, units, foundation string
 }
 
 func randomSuffix() string {
@@ -137,14 +173,43 @@ func one(what, out string) (string, error) {
 
 func (b *bootstrap) say(format string, a ...any) { fmt.Fprintf(b.out, format+"\n", a...) }
 
-func (b *bootstrap) run(args ...string) (string, error) { return b.g("", args...) }
+// read runs a command that changes nothing.
+func (b *bootstrap) read(args ...string) (string, error) { return b.g("", args...) }
 
-// ensure runs create unless describe succeeds.
-func (b *bootstrap) ensure(describe, create []string) error {
-	if _, err := b.run(describe...); err == nil {
-		return nil
+// describe reads one resource as JSON. A resource that doesn't exist is ("", false, nil); any
+// other failure (no permission, say) is an error, so nothing is created on a guess.
+func (b *bootstrap) describe(args ...string) (string, bool, error) {
+	out, err := b.read(append(args, "--format=json")...)
+	switch {
+	case err == nil && out == "":
+		return "{}", true, nil
+	case err == nil:
+		return out, true, nil
+	case notFound(err):
+		return "", false, nil
 	}
-	_, err := b.run(create...)
+	return "", false, err
+}
+
+func notFound(err error) bool {
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "not_found") || strings.Contains(s, "not found")
+}
+
+// change makes one change and prints it; in a plan it only prints it.
+func (b *bootstrap) change(sign, what, stdin string, args ...string) (string, error) {
+	b.changes++
+	b.say("  %s %s", sign, what)
+	if b.c.Plan {
+		return "", nil
+	}
+	return b.g(stdin, args...)
+}
+
+// create makes a resource named id and remembers it is new.
+func (b *bootstrap) create(id, what string, args ...string) error {
+	b.isNew[id] = true
+	_, err := b.change("+", what, "", args...)
 	return err
 }
 
@@ -156,236 +221,33 @@ func (b *bootstrap) env(name string) string {
 	return fmt.Sprintf("principalSet://iam.googleapis.com/%s/attribute.repo_env/%s:%s", b.pool, b.c.Repo, name)
 }
 
-// The identity provider's settings, the same as tofu/0-bootstrap/seed.tf (which adds the
-// repository ID). Set on create and set back on every run.
-const attributeMapping = "google.subject=assertion.sub,attribute.repository=assertion.repository," +
-	"attribute.environment=assertion.environment,attribute.ref=assertion.ref," +
-	"attribute.repo_env=assertion.repository + ':' + assertion.environment"
-
-func (b *bootstrap) Run() (vars [][2]string, err error) {
+func (b *bootstrap) Run() ([][2]string, error) {
 	c := b.c
-	step := func(e error) {
-		if err == nil && e != nil {
-			err = e
-		}
-	}
-	if _, e := b.run("config", "set", "project", c.Project); e != nil {
-		return nil, e
-	}
-	num, e := b.run("projects", "describe", c.Project, "--format=value(projectNumber)")
-	if e != nil {
-		return nil, e
+	b.isNew = map[string]bool{}
+	num, err := b.read("projects", "describe", c.Project, "--format=value(projectNumber)")
+	if err != nil {
+		return nil, err
 	}
 	b.pool = fmt.Sprintf("projects/%s/locations/global/workloadIdentityPools/github", num)
 
-	b.say("== APIs")
-	_, e = b.run(append([]string{"services", "enable"}, apis...)...)
-	step(e)
-
-	b.say("== Workload Identity: pool github, provider tackler (only %s, only main)", c.Repo)
-	step(b.ensure(
-		[]string{"iam", "workload-identity-pools", "describe", "github", "--location=global"},
-		[]string{"iam", "workload-identity-pools", "create", "github", "--location=global", "--display-name=GitHub Actions"}))
-	// A provider that exists is set back to these settings (and undeleted if it was deleted in
-	// the last 30 days), so a run again repairs it.
-	oidc := []string{"tackler", "--location=global", "--workload-identity-pool=github", "--display-name=tackler",
-		"--issuer-uri=https://token.actions.githubusercontent.com",
-		"--attribute-mapping=" + attributeMapping,
-		fmt.Sprintf("--attribute-condition=assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", c.Repo)}
-	if state, e := b.run("iam", "workload-identity-pools", "providers", "describe", "tackler", "--location=global", "--workload-identity-pool=github", "--format=value(state)"); e != nil {
-		_, e = b.run(append([]string{"iam", "workload-identity-pools", "providers", "create-oidc"}, oidc...)...)
-		step(e)
-	} else {
-		if strings.TrimSpace(state) == "DELETED" {
-			_, e = b.run("iam", "workload-identity-pools", "providers", "undelete", "tackler", "--location=global", "--workload-identity-pool=github")
-			step(e)
-		}
-		_, e = b.run(append([]string{"iam", "workload-identity-pools", "providers", "update-oidc"}, oidc...)...)
-		step(e)
-	}
-
-	b.say("== KMS key ring and root 0's state key (%s)", location)
-	if err != nil {
-		return nil, err
-	}
-	ring, e := b.run("kms", "keyrings", "list", "--location="+location, "--format=value(name.basename())")
-	if e == nil {
-		ring, e = one("key ring", ring)
-	}
-	if e != nil {
-		return nil, e
-	}
-	if ring == "" {
-		ring = "t49-" + b.random()
-		_, e = b.run("kms", "keyrings", "create", ring, "--location="+location)
-		if e != nil {
-			return nil, e
-		}
-	}
-	b.ring = ring
-	key, e := b.run("kms", "keys", "list", "--keyring="+ring, "--location="+location, "--filter=labels.tackler-role=state-0-bootstrap", "--format=value(name.basename())")
-	if e == nil {
-		key, e = one("state key", key)
-	}
-	if e != nil {
-		return nil, e
-	}
-	if key == "" {
-		key = "t49-" + b.random()
-		_, e = b.run("kms", "keys", "create", key, "--keyring="+ring, "--location="+location, "--purpose=encryption",
-			"--protection-level=software", "--labels=tackler-role=state-0-bootstrap")
-		if e != nil {
-			return nil, e
-		}
-	}
-	b.say("  key ring %s, key %s", ring, key)
-
-	name, e := b.run("storage", "buckets", "list", "--project="+c.Project, "--filter=labels.tackler-role=state", "--format=value(name)")
-	if e == nil {
-		name, e = one("state bucket", name)
-	}
-	if e != nil {
-		return nil, e
-	}
-	if name == "" {
-		name = "t49-tackler-state-" + b.random()
-		_, e = b.run("storage", "buckets", "create", "gs://"+name, "--location="+location, "--uniform-bucket-level-access", "--public-access-prevention")
-		if e != nil {
-			return nil, e
-		}
-	}
-	b.bucket = name
-	bucket := "gs://" + name
-	b.say("== State bucket %s", bucket)
-	_, e = b.run("storage", "buckets", "update", bucket, "--versioning", "--update-labels=tackler-role=state")
-	step(e)
-	// A new bucket lets the project's viewers read every object (projectViewer: legacy reader
-	// roles), which would let any -ro account read every root's state. Only the per-prefix
-	// grants below and root 0's may.
-	// The policy is read as JSON and checked here: `gcloud storage buckets get-iam-policy` takes
-	// no --filter.
-	policy, e := b.run("storage", "buckets", "get-iam-policy", bucket, "--format=json")
-	step(e)
-	for _, role := range []string{"roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader"} {
-		has, e := hasBinding(policy, role, "projectViewer:"+c.Project)
-		if e == nil && has {
-			// --condition=None: the policy holds conditional grants (below) on any re-run, and gcloud
-			// won't remove an unconditional binding from it without asking, which it can't here.
-			_, e = b.run("storage", "buckets", "remove-iam-policy-binding", bucket, "--member=projectViewer:"+c.Project, "--role="+role, "--condition=None")
-		}
-		step(e)
-	}
-	// Root 2 reads unit folders from here; root 1 rewrites it on its first apply.
-	if _, e := b.run("storage", "objects", "describe", bucket+"/outputs/1-resman.json"); e != nil {
-		_, e = b.g(`{"units":{}}`, "storage", "cp", "-", bucket+"/outputs/1-resman.json", "--content-type=application/json")
-		step(e)
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	b.say("== Folders")
-	units, e := b.folder("units", true)
-	if e != nil {
-		return nil, e
-	}
-	foundation, e := b.folder("foundation", false)
-	if e != nil {
-		return nil, e
-	}
-
-	b.say("== Root 0's service accounts (no keys)")
-	for _, mode := range []string{"ro", "rw"} {
-		step(b.ensure(
-			[]string{"iam", "service-accounts", "describe", b.sa(mode)},
-			[]string{"iam", "service-accounts", "create", "tackler-bootstrap-" + mode, "--display-name=Tackler bootstrap (" + mode + ")"}))
-	}
-	for mode, env := range map[string]string{"ro": "plan", "rw": "apply"} {
-		_, e = b.run("iam", "service-accounts", "add-iam-policy-binding", b.sa(mode), "--member="+b.env(env), "--role=roles/iam.serviceAccountTokenCreator")
-		step(e)
-	}
-	b.say("  plan may act as tackler-bootstrap-ro, apply as tackler-bootstrap-rw")
-	// The workflow finds keys by label, so plan and apply may list the ring (no key material).
-	for _, env := range []string{"plan", "apply"} {
-		_, e = b.run("kms", "keyrings", "add-iam-policy-binding", b.ring, "--location="+location, "--member="+b.env(env), "--role=roles/cloudkms.viewer")
-		step(e)
-	}
-	for _, mode := range []string{"ro", "rw"} {
-		_, e = b.run("kms", "keys", "add-iam-policy-binding", key, "--keyring="+b.ring, "--location="+location,
-			"--member=serviceAccount:"+b.sa(mode), "--role=roles/cloudkms.cryptoKeyEncrypterDecrypter")
-		step(e)
-	}
-	cond := fmt.Sprintf(`resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/%s/objects/0-bootstrap/")`, b.bucket)
-	for mode, role := range map[string]string{"ro": "roles/storage.objectViewer", "rw": "roles/storage.objectUser"} {
-		_, e = b.run("storage", "buckets", "add-iam-policy-binding", bucket, "--member=serviceAccount:"+b.sa(mode),
-			"--role="+role, "--condition=title=0-bootstrap only,expression="+cond)
-		step(e)
-	}
-	b.say("  their state: key %s, prefix 0-bootstrap/", key)
-
-	grant := func(kind, target, mode string, roles []string) {
-		for _, r := range roles {
-			args := []string{kind, "add-iam-policy-binding", target, "--member=serviceAccount:" + b.sa(mode), "--role=" + r}
-			switch kind {
-			case "projects", "organizations":
-				args = append(args, "--condition=None")
-			case "billing":
-				args = []string{"billing", "accounts", "add-iam-policy-binding", target, "--member=serviceAccount:" + b.sa(mode), "--role=" + r}
-			}
-			_, e := b.run(args...)
-			step(e)
-		}
-	}
-	grant("projects", c.Project, "ro", seedRO)
-	grant("projects", c.Project, "rw", seedRW)
-	grant("organizations", c.Org, "ro", orgRO)
-	grant("organizations", c.Org, "rw", orgRW)
-	grant("billing", c.Billing, "ro", billingRO)
-	grant("billing", c.Billing, "rw", billingRW)
-	b.say("  roles for root 0 on %s, the organization and the billing account", c.Project)
-	if err != nil {
-		return nil, err
-	}
-
-	b.say("== Org policies (last, so nothing above is blocked by them)")
-	me, e := b.run("config", "get-value", "account")
-	if e != nil {
-		return nil, e
-	}
-	// Granted only for this step, and taken away again unless the operator had it already.
-	orgPolicy, e := b.run("organizations", "get-iam-policy", c.Org, "--format=json")
-	if e != nil {
-		return nil, e
-	}
-	had, e := hasBinding(orgPolicy, "roles/orgpolicy.policyAdmin", "user:"+me)
-	if e != nil {
-		return nil, e
-	}
-	if !had {
-		_, e = b.run("organizations", "add-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None")
-		step(e)
-		defer func() {
-			if _, e := b.run("organizations", "remove-iam-policy-binding", c.Org, "--member=user:"+me, "--role=roles/orgpolicy.policyAdmin", "--condition=None"); e != nil && err == nil {
-				err = e
-			}
-		}()
-	}
-	for _, p := range []string{
-		fmt.Sprintf("name: organizations/%s/policies/iam.disableServiceAccountKeyCreation\nspec:\n  rules:\n    - enforce: true\n", c.Org),
-		fmt.Sprintf("name: organizations/%s/policies/gcp.resourceLocations\nspec:\n  rules:\n    - values:\n        allowedValues:\n          - in:eu-locations\n", c.Org),
+	for _, step := range []struct {
+		title string
+		run   func() error
+	}{
+		{"APIs", b.apis},
+		{"Workload Identity: pool github, provider tackler (only " + c.Repo + ", only main)", b.identity},
+		{"KMS key ring and root 0's state key (" + location + ")", b.kms},
+		{"State bucket", b.stateBucket},
+		{"Folders", b.folders},
+		{"Root 0's service accounts (no keys)", b.serviceAccounts},
+		{"Roles", b.roles},
+		{"Org policies (last, so nothing above is blocked by them)", b.orgPolicies},
 	} {
-		path, e := writeTemp(p)
-		if e == nil {
-			_, e = b.run("org-policies", "set-policy", path)
-			_ = os.Remove(path)
+		b.say("== %s", step.title)
+		if err := step.run(); err != nil {
+			return nil, err
 		}
-		step(e)
 	}
-	b.say("  no service-account keys; resources only in EU locations")
-	if err != nil {
-		return nil, err
-	}
-
 	return [][2]string{
 		{"GCP_WIF_PROVIDER", b.pool + "/providers/tackler"},
 		{"GCP_KMS_KEYRING", fmt.Sprintf("projects/%s/locations/%s/keyRings/%s", c.Project, location, b.ring)},
@@ -393,39 +255,471 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 		{"GCP_STATE_BUCKET", b.bucket},
 		{"GCP_ORG_ID", c.Org},
 		{"GCP_BILLING_ACCOUNT", c.Billing},
-		{"GCP_FOUNDATION_FOLDER", foundation},
-		{"GCP_UNITS_FOLDER", units},
+		{"GCP_FOUNDATION_FOLDER", b.foundation},
+		{"GCP_UNITS_FOLDER", b.units},
 	}, nil
 }
 
-// hasBinding reports whether an IAM policy (gcloud's --format=json) grants role to member without
-// a condition.
-func hasBinding(policyJSON, role, member string) (bool, error) {
-	var p struct {
-		Bindings []struct {
-			Role      string          `json:"role"`
-			Members   []string        `json:"members"`
-			Condition json.RawMessage `json:"condition"`
-		} `json:"bindings"`
+func (b *bootstrap) apis() error {
+	out, err := b.read("services", "list", "--enabled", "--format=value(config.name)")
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal([]byte(policyJSON), &p); err != nil {
-		return false, fmt.Errorf("reading an IAM policy: %w", err)
-	}
-	for _, bd := range p.Bindings {
-		if bd.Role != role || len(bd.Condition) > 0 {
-			continue
+	var missing []string
+	for _, a := range apis {
+		if !slices.Contains(strings.Fields(out), a) {
+			missing = append(missing, a)
 		}
-		for _, m := range bd.Members {
-			if m == member {
-				return true, nil
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	_, err = b.change("+", "enable "+strings.Join(missing, ", "), "", append([]string{"services", "enable"}, missing...)...)
+	return err
+}
+
+// identity converges the pool and the provider: created if missing, undeleted if deleted, and
+// the provider's settings set back if they differ.
+func (b *bootstrap) identity() error {
+	pool := []string{"iam", "workload-identity-pools"}
+	at := []string{"--location=global"}
+	out, ok, err := b.describe(append(append(pool, "describe", "github"), at...)...)
+	if err != nil {
+		return err
+	}
+	var p struct{ State string }
+	switch {
+	case !ok:
+		if err := b.create("pool", "pool github", append(append(pool, "create", "github"), append(at, "--display-name=GitHub Actions")...)...); err != nil {
+			return err
+		}
+	case json.Unmarshal([]byte(out), &p) != nil:
+		return fmt.Errorf("reading pool github: %s", out)
+	case p.State == "DELETED":
+		if _, err := b.change("~", "undelete pool github", "", append(append(pool, "undelete", "github"), at...)...); err != nil {
+			return err
+		}
+	}
+
+	prov := append(pool, "providers")
+	at = []string{"--location=global", "--workload-identity-pool=github"}
+	var pairs []string
+	want := map[string]string{}
+	for _, m := range attributeMapping {
+		pairs = append(pairs, m[0]+"="+m[1])
+		want[m[0]] = m[1]
+	}
+	cond := fmt.Sprintf("assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", b.c.Repo)
+	settings := []string{"--display-name=tackler", "--issuer-uri=" + issuer,
+		"--attribute-mapping=" + strings.Join(pairs, ","), "--attribute-condition=" + cond}
+
+	if !b.isNew["pool"] {
+		out, ok, err = b.describe(append(append(prov, "describe", "tackler"), at...)...)
+		if err != nil {
+			return err
+		}
+	}
+	if b.isNew["pool"] || !ok {
+		return b.create("provider", "provider tackler", append(append(append(prov, "create-oidc", "tackler"), at...), settings...)...)
+	}
+	var cur struct {
+		State              string
+		DisplayName        string
+		AttributeMapping   map[string]string
+		AttributeCondition string
+		OIDC               struct {
+			IssuerURI string `json:"issuerUri"`
+		} `json:"oidc"`
+	}
+	if err := json.Unmarshal([]byte(out), &cur); err != nil {
+		return fmt.Errorf("reading provider tackler: %w", err)
+	}
+	if cur.State == "DELETED" {
+		if _, err := b.change("~", "undelete provider tackler", "", append(append(prov, "undelete", "tackler"), at...)...); err != nil {
+			return err
+		}
+	}
+	var differ []string
+	if cur.DisplayName != "tackler" {
+		differ = append(differ, "display name")
+	}
+	if cur.OIDC.IssuerURI != issuer {
+		differ = append(differ, "issuer")
+	}
+	if !reflect.DeepEqual(cur.AttributeMapping, want) {
+		differ = append(differ, "attribute mapping")
+	}
+	if cur.AttributeCondition != cond {
+		differ = append(differ, "attribute condition")
+	}
+	if len(differ) == 0 {
+		return nil
+	}
+	_, err = b.change("~", "provider tackler: set back "+strings.Join(differ, ", "), "",
+		append(append(append(prov, "update-oidc", "tackler"), at...), settings...)...)
+	return err
+}
+
+func (b *bootstrap) kms() error {
+	out, err := b.read("kms", "keyrings", "list", "--location="+location, "--format=value(name.basename())")
+	if err != nil {
+		return err
+	}
+	if b.ring, err = one("key ring", out); err != nil {
+		return err
+	}
+	if b.ring == "" {
+		b.ring = "t49-" + b.random()
+		if err := b.create(b.ring, "key ring "+b.ring, "kms", "keyrings", "create", b.ring, "--location="+location); err != nil {
+			return err
+		}
+	}
+	if !b.isNew[b.ring] {
+		out, err = b.read("kms", "keys", "list", "--keyring="+b.ring, "--location="+location, "--filter=labels.tackler-role=state-0-bootstrap", "--format=value(name.basename())")
+		if err != nil {
+			return err
+		}
+		if b.key, err = one("state key", out); err != nil {
+			return err
+		}
+	}
+	if b.key == "" {
+		b.key = "t49-" + b.random()
+		return b.create(b.key, "state key "+b.key+" (label tackler-role=state-0-bootstrap)", "kms", "keys", "create", b.key, "--keyring="+b.ring,
+			"--location="+location, "--purpose=encryption", "--protection-level=software", "--labels=tackler-role=state-0-bootstrap")
+	}
+	return nil
+}
+
+func (b *bootstrap) stateBucket() error {
+	out, err := b.read("storage", "buckets", "list", "--project="+b.c.Project, "--filter=labels.tackler-role=state", "--format=value(name)")
+	if err != nil {
+		return err
+	}
+	if b.bucket, err = one("state bucket", out); err != nil {
+		return err
+	}
+	if b.bucket == "" {
+		b.bucket = "t49-tackler-state-" + b.random()
+		if err := b.create(b.bucket, "bucket gs://"+b.bucket, "storage", "buckets", "create", "gs://"+b.bucket,
+			"--location="+location, "--uniform-bucket-level-access", "--public-access-prevention"); err != nil {
+			return err
+		}
+	}
+	url := "gs://" + b.bucket
+	cur := bucketSettings{Uniform: true, PublicPrevent: "enforced"} // as a plan's new bucket would be made
+	if !b.isNew[b.bucket] || !b.c.Plan {
+		cur = bucketSettings{}
+		out, ok, err := b.describe("storage", "buckets", "describe", url)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("bucket %s was listed but can't be read", url)
+		}
+		if err := json.Unmarshal([]byte(out), &cur); err != nil {
+			return fmt.Errorf("reading bucket %s: %w", url, err)
+		}
+	}
+	var flags, differ []string
+	if !cur.Versioning {
+		flags, differ = append(flags, "--versioning"), append(differ, "versioning")
+	}
+	if !cur.Uniform {
+		flags, differ = append(flags, "--uniform-bucket-level-access"), append(differ, "uniform access")
+	}
+	if cur.PublicPrevent != "enforced" {
+		flags, differ = append(flags, "--public-access-prevention"), append(differ, "no public access")
+	}
+	if cur.Labels["tackler-role"] != "state" {
+		flags, differ = append(flags, "--update-labels=tackler-role=state"), append(differ, "label tackler-role=state")
+	}
+	if len(flags) > 0 {
+		if _, err := b.change("~", "bucket "+url+": "+strings.Join(differ, ", "), "", append([]string{"storage", "buckets", "update", url}, flags...)...); err != nil {
+			return err
+		}
+	}
+	// Root 2 reads unit folders from here; root 1 rewrites it on its first apply, so only its
+	// existence is managed here.
+	obj := url + "/outputs/1-resman.json"
+	if !b.isNew[b.bucket] {
+		_, ok, err := b.describe("storage", "objects", "describe", obj)
+		if err != nil || ok {
+			return err
+		}
+	}
+	_, err = b.change("+", obj, `{"units":{}}`, "storage", "cp", "-", obj, "--content-type=application/json")
+	return err
+}
+
+// folders finds the two top-level folders: `units` is created if missing, `foundation` must exist.
+func (b *bootstrap) folders() (err error) {
+	if b.units, err = b.folder("units", true); err != nil {
+		return err
+	}
+	b.foundation, err = b.folder("foundation", false)
+	return err
+}
+
+// folder returns the ID of a top-level folder, creating it if allowed.
+func (b *bootstrap) folder(name string, create bool) (string, error) {
+	out, err := b.read("resource-manager", "folders", "list", "--organization="+b.c.Org, "--filter=displayName="+name, "--format=value(name)")
+	if err != nil {
+		return "", err
+	}
+	id, err := one("folder named "+name, out)
+	if err != nil {
+		return "", err
+	}
+	if id == "" && create {
+		id, err = b.change("+", "folder "+name, "", "resource-manager", "folders", "create", "--display-name="+name, "--organization="+b.c.Org, "--format=value(name)")
+		if err != nil {
+			return "", err
+		}
+		if b.c.Plan {
+			id = "(new)"
+		}
+	}
+	if id == "" {
+		return "", fmt.Errorf("no folder %s: make it first (docs/bootstrap.md, step 4)", name)
+	}
+	return strings.TrimPrefix(id, "folders/"), nil
+}
+
+func (b *bootstrap) serviceAccounts() error {
+	for _, mode := range []string{"ro", "rw"} {
+		_, ok, err := b.describe("iam", "service-accounts", "describe", b.sa(mode))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if err := b.create(b.sa(mode), "service account tackler-bootstrap-"+mode,
+				"iam", "service-accounts", "create", "tackler-bootstrap-"+mode, "--display-name=Tackler bootstrap ("+mode+")"); err != nil {
+				return err
 			}
 		}
 	}
-	return false, nil
+	return nil
+}
+
+// A binding in an IAM policy. Condition nil means none.
+type binding struct {
+	Member, Role string
+	Condition    *condition
+}
+
+type condition struct {
+	Title      string `json:"title"`
+	Expression string `json:"expression"`
+}
+
+// iamTarget is one resource's IAM policy: the bindings that must be in it and the ones that must
+// not. Bindings it doesn't name are left alone.
+type iamTarget struct {
+	cmd     []string // gcloud's command group, e.g. kms keys
+	id      string
+	flags   []string // after the id, e.g. --keyring
+	none    bool     // pass --condition=None for unconditional bindings (gcloud asks otherwise once the policy holds a condition)
+	present []binding
+	absent  []binding
+}
+
+func grants(member string, roles ...string) []binding {
+	var bs []binding
+	for _, r := range roles {
+		bs = append(bs, binding{Member: member, Role: r})
+	}
+	return bs
+}
+
+// policies is root 0's access, as data.
+func (b *bootstrap) policies() []iamTarget {
+	c := b.c
+	ro, rw := "serviceAccount:"+b.sa("ro"), "serviceAccount:"+b.sa("rw")
+	state := &condition{"0-bootstrap only", fmt.Sprintf(`resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/%s/objects/0-bootstrap/")`, b.bucket)}
+	return []iamTarget{
+		// Plan may act as -ro, apply as -rw.
+		{cmd: []string{"iam", "service-accounts"}, id: b.sa("ro"), present: grants(b.env("plan"), "roles/iam.serviceAccountTokenCreator")},
+		{cmd: []string{"iam", "service-accounts"}, id: b.sa("rw"), present: grants(b.env("apply"), "roles/iam.serviceAccountTokenCreator")},
+		// The workflow finds keys by label, so plan and apply may list the ring (no key material).
+		{cmd: []string{"kms", "keyrings"}, id: b.ring, flags: []string{"--location=" + location},
+			present: append(grants(b.env("plan"), "roles/cloudkms.viewer"), grants(b.env("apply"), "roles/cloudkms.viewer")...)},
+		{cmd: []string{"kms", "keys"}, id: b.key, flags: []string{"--keyring=" + b.ring, "--location=" + location},
+			present: append(grants(ro, "roles/cloudkms.cryptoKeyEncrypterDecrypter"), grants(rw, "roles/cloudkms.cryptoKeyEncrypterDecrypter")...)},
+		// A new bucket lets the project's viewers read every object (legacy reader roles), which
+		// would let any -ro account read every root's state. Only the per-prefix grants may.
+		{cmd: []string{"storage", "buckets"}, id: "gs://" + b.bucket, none: true,
+			present: []binding{{ro, "roles/storage.objectViewer", state}, {rw, "roles/storage.objectUser", state}},
+			absent:  grants("projectViewer:"+c.Project, "roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader")},
+		{cmd: []string{"projects"}, id: c.Project, none: true, present: append(grants(ro, seedRO...), grants(rw, seedRW...)...)},
+		{cmd: []string{"organizations"}, id: c.Org, none: true, present: append(grants(ro, orgRO...), grants(rw, orgRW...)...)},
+		{cmd: []string{"billing", "accounts"}, id: c.Billing, present: append(grants(ro, billingRO...), grants(rw, billingRW...)...)},
+	}
+}
+
+func (b *bootstrap) roles() error {
+	for _, t := range b.policies() {
+		if err := b.converge(t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// converge reads one policy and adds and removes only the bindings that differ.
+func (b *bootstrap) converge(t iamTarget) error {
+	var p policy
+	isNew := b.isNew[t.id] || b.isNew[strings.TrimPrefix(t.id, "gs://")]
+	if !(b.c.Plan && isNew) {
+		out, err := b.read(slices.Concat(t.cmd, []string{"get-iam-policy", t.id}, t.flags, []string{"--format=json"})...)
+		// Something made a moment ago can take a few seconds to be found (service accounts do).
+		for try := 1; err != nil && isNew && notFound(err) && try < 6; try++ {
+			time.Sleep(b.wait)
+			out, err = b.read(slices.Concat(t.cmd, []string{"get-iam-policy", t.id}, t.flags, []string{"--format=json"})...)
+		}
+		if err != nil {
+			return err
+		}
+		if out == "" {
+			out = "{}"
+		}
+		if err := json.Unmarshal([]byte(out), &p); err != nil {
+			return fmt.Errorf("reading the IAM policy of %s: %w", t.id, err)
+		}
+	}
+	edit := func(verb, sign string, bd binding) error {
+		args := slices.Concat(t.cmd, []string{verb, t.id}, t.flags, []string{"--member=" + bd.Member, "--role=" + bd.Role})
+		show := fmt.Sprintf("%s on %s: %s", bd.Role, t.id, bd.Member)
+		switch {
+		case bd.Condition != nil:
+			args = append(args, "--condition=title="+bd.Condition.Title+",expression="+bd.Condition.Expression)
+			show += " (" + bd.Condition.Title + ")"
+		case t.none:
+			args = append(args, "--condition=None")
+		}
+		_, err := b.change(sign, show, "", args...)
+		return err
+	}
+	for _, bd := range t.present {
+		if !p.has(bd) {
+			if err := edit("add-iam-policy-binding", "+", bd); err != nil {
+				return err
+			}
+		}
+	}
+	for _, bd := range t.absent {
+		if p.has(bd) {
+			if err := edit("remove-iam-policy-binding", "-", bd); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// policy is an IAM policy as gcloud's --format=json shows it.
+type policy struct {
+	Bindings []struct {
+		Role      string     `json:"role"`
+		Members   []string   `json:"members"`
+		Condition *condition `json:"condition"`
+	} `json:"bindings"`
+}
+
+// has reports whether the policy grants bd, with the same condition (or none).
+func (p policy) has(bd binding) bool {
+	for _, x := range p.Bindings {
+		same := (x.Condition == nil) == (bd.Condition == nil)
+		if same && x.Condition != nil {
+			same = *x.Condition == *bd.Condition
+		}
+		if x.Role == bd.Role && same && slices.Contains(x.Members, bd.Member) {
+			return true
+		}
+	}
+	return false
+}
+
+// orgPolicies sets the org policies whose rules differ. The operator holds Org Policy
+// Administrator only while it does, unless they had it already.
+func (b *bootstrap) orgPolicies() (err error) {
+	want := []struct {
+		constraint, rules string
+	}{
+		{"iam.disableServiceAccountKeyCreation", `[{"enforce":true}]`},
+		{"gcp.resourceLocations", `[{"values":{"allowedValues":["in:eu-locations"]}}]`},
+	}
+	var differ []string
+	var files []string
+	for _, w := range want {
+		out, ok, err := b.describe("org-policies", "describe", w.constraint, "--organization="+b.c.Org)
+		if err != nil {
+			return err
+		}
+		var cur struct {
+			Spec struct{ Rules json.RawMessage } `json:"spec"`
+		}
+		if ok {
+			if err := json.Unmarshal([]byte(out), &cur); err != nil {
+				return fmt.Errorf("reading org policy %s: %w", w.constraint, err)
+			}
+		}
+		if ok && sameJSON(cur.Spec.Rules, w.rules) {
+			continue
+		}
+		differ = append(differ, w.constraint)
+		files = append(files, fmt.Sprintf(`{"name":"organizations/%s/policies/%s","spec":{"rules":%s}}`, b.c.Org, w.constraint, w.rules))
+	}
+	if len(differ) == 0 {
+		return nil
+	}
+	if !b.c.Plan {
+		me, err := b.read("config", "get-value", "account")
+		if err != nil {
+			return err
+		}
+		out, err := b.read("organizations", "get-iam-policy", b.c.Org, "--format=json")
+		if err != nil {
+			return err
+		}
+		var p policy
+		if err := json.Unmarshal([]byte(out), &p); err != nil {
+			return fmt.Errorf("reading the organization's IAM policy: %w", err)
+		}
+		admin := binding{Member: "user:" + me, Role: "roles/orgpolicy.policyAdmin"}
+		if !p.has(admin) {
+			b.say("  (you hold Org Policy Administrator for this step only)")
+			if _, err := b.g("", "organizations", "add-iam-policy-binding", b.c.Org, "--member="+admin.Member, "--role="+admin.Role, "--condition=None"); err != nil {
+				return err
+			}
+			defer func() {
+				if _, e := b.g("", "organizations", "remove-iam-policy-binding", b.c.Org, "--member="+admin.Member, "--role="+admin.Role, "--condition=None"); e != nil && err == nil {
+					err = e
+				}
+			}()
+		}
+	}
+	for i, f := range files {
+		path, err := writeTemp(f)
+		if err != nil {
+			return err
+		}
+		_, err = b.change("~", "org policy "+differ[i], "", "org-policies", "set-policy", path)
+		_ = os.Remove(path)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sameJSON(a json.RawMessage, b string) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal([]byte(b), &y) == nil && reflect.DeepEqual(x, y)
 }
 
 func writeTemp(content string) (string, error) {
-	f, err := os.CreateTemp("", "policy-*.yaml")
+	f, err := os.CreateTemp("", "policy-*.json")
 	if err != nil {
 		return "", err
 	}
@@ -434,42 +728,36 @@ func writeTemp(content string) (string, error) {
 	return f.Name(), err
 }
 
-// folder returns the ID of a top-level folder, creating it if allowed.
-func (b *bootstrap) folder(name string, create bool) (string, error) {
-	id, err := b.run("resource-manager", "folders", "list", "--organization="+b.c.Org, "--filter=displayName="+name, "--format=value(name)")
-	if err != nil {
-		return "", err
-	}
-	if id, err = one("folder named "+name, id); err != nil {
-		return "", err
-	}
-	if id == "" && create {
-		id, err = b.run("resource-manager", "folders", "create", "--display-name="+name, "--organization="+b.c.Org, "--format=value(name)")
-		if err != nil {
-			return "", err
-		}
-	}
-	if id == "" {
-		return "", fmt.Errorf("no folder %s: make it first (docs/bootstrap.md, step 4)", name)
-	}
-	b.say("  %s: %s", name, id)
-	return strings.TrimPrefix(id, "folders/"), nil
-}
-
 func main() {
 	c, err := configFromEnv(os.Getenv)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	b := &bootstrap{c: c, g: realGcloud, out: os.Stdout, random: randomSuffix}
+	b := &bootstrap{c: c, g: realGcloud(c.Project), out: os.Stdout, random: randomSuffix, wait: 3 * time.Second}
+	if c.Plan {
+		b.random = func() string { return "<new>" }
+		fmt.Println("PLAN=1: reading only; nothing will be changed.")
+	}
 	vars, err := b.Run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Stopped:", err)
-		fmt.Fprintln(os.Stderr, "Fix the cause and run it again; what exists is kept.")
+		fmt.Fprintln(os.Stderr, "Fix the cause and run it again; it picks up from what exists.")
 		os.Exit(1)
 	}
-	fmt.Println("\nDone. In GitHub: tunnel49/tackler → Settings → Secrets and variables → Actions →")
+	switch {
+	case c.Plan && b.changes == 0:
+		fmt.Println("\nNo changes: everything already matches.")
+		return
+	case c.Plan:
+		fmt.Printf("\n%d changes to make. Run it again without PLAN=1 to make them.\n", b.changes)
+		return
+	case b.changes == 0:
+		fmt.Println("\nNo changes: everything already matches.")
+	default:
+		fmt.Printf("\n%d changes made.\n", b.changes)
+	}
+	fmt.Println("\nIn GitHub: tunnel49/tackler → Settings → Secrets and variables → Actions →")
 	fmt.Println("Variables → New repository variable, once for each line (none is secret):")
 	fmt.Println()
 	for _, v := range vars {

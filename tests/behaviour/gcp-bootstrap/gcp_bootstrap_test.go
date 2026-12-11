@@ -5,7 +5,9 @@ package behaviour_test
 // the calls it made.
 
 import (
+	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,11 +23,37 @@ var noFilter = clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Con
 // A new bucket's policy: project viewers may read every object.
 const newBucketPolicy = `{"bindings":[{"role":"roles/storage.legacyBucketReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.legacyObjectReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.legacyBucketOwner","members":["projectOwner:t49-seed"]}]}`
 
+// A new bucket's settings: no versioning, no labels.
+const newBucket = `{"uniform_bucket_level_access":true,"public_access_prevention":"enforced"}`
+
+// The provider as it should be, as `describe --format=json` shows it.
+const goodProvider = `{"state":"ACTIVE","displayName":"tackler","oidc":{"issuerUri":"https://token.actions.githubusercontent.com"},` +
+	`"attributeMapping":{"google.subject":"assertion.sub","attribute.repository":"assertion.repository","attribute.environment":"assertion.environment","attribute.ref":"assertion.ref","attribute.repo_env":"assertion.repository + ':' + assertion.environment"},` +
+	`"attributeCondition":"assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'"}`
+
+// Commands that change something. A converged run makes none of them.
+var changing = []string{"create", "create-oidc", "update", "update-oidc", "undelete", "enable", "add-iam-policy-binding", "remove-iam-policy-binding", "set-policy", "cp"}
+
+func changes(f *clitest.Fake) []string {
+	var out []string
+	for _, l := range f.Lines() {
+		words := strings.Fields(l)
+		for _, w := range changing {
+			if len(words) > 4 && slices.Contains(words[:5], w) {
+				out = append(out, l)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // emptyOrg answers like gcloud on an organization with only the seed project and the
 // foundation folder: describes fail, lists are empty, creates succeed.
 func emptyOrg(more ...clitest.Rule) []clitest.Rule {
 	return append(append([]clitest.Rule{noFilter}, more...),
 		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Contains: "--format=json", Stdout: newBucketPolicy},
+		clitest.Rule{Prefix: "gcloud storage buckets describe", Stdout: newBucket},
 		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Contains: "--format=json", Stdout: `{"bindings":[]}`},
 		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
 		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation", Stdout: "folders/700\n"},
@@ -111,35 +139,133 @@ func TestFromEmptyOrganization(t *testing.T) {
 	}
 }
 
-func TestRunAgainCreatesNothing(t *testing.T) {
+// converged answers like gcloud once a run from an empty organization (first, as the calls it
+// made) has made everything: lists find what it created, policies hold what it granted.
+func converged(t *testing.T, first *clitest.Fake) []clitest.Rule {
+	t.Helper()
+	ring := find(t, first, `^gcloud kms keyrings create (\S+) `)[1]
+	key := find(t, first, `^gcloud kms keys create (\S+) `)[1]
+	bucket := find(t, first, `^gcloud storage buckets create gs://(\S+) `)[1]
+	apis := strings.TrimPrefix(find(t, first, `^gcloud services enable .*`)[0], "gcloud services enable ")
+	rules := []clitest.Rule{noFilter,
+		{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
+		{Prefix: "gcloud services list --enabled", Stdout: strings.ReplaceAll(apis, " ", "\n")},
+		{Prefix: "gcloud iam workload-identity-pools providers describe tackler", Stdout: goodProvider},
+		{Prefix: "gcloud iam workload-identity-pools describe github", Stdout: `{"state":"ACTIVE"}`},
+		{Prefix: "gcloud kms keyrings list", Stdout: ring + "\n"},
+		{Prefix: "gcloud kms keys list --keyring=" + ring, Stdout: key + "\n"},
+		{Prefix: "gcloud storage buckets list", Stdout: bucket + "\n"},
+		{Prefix: "gcloud storage buckets describe gs://" + bucket, Stdout: `{"versioning_enabled":true,"uniform_bucket_level_access":true,"public_access_prevention":"enforced","labels":{"tackler-role":"state"}}`},
+		{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
+		{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation", Stdout: "folders/700\n"},
+		{Prefix: "gcloud config get-value account", Stdout: "admin@tunnel49.net\n"},
+	}
+	// The org policies as they were set.
+	for _, c := range first.Calls() {
+		if !strings.HasPrefix(c.Line, "gcloud org-policies set-policy") {
+			continue
+		}
+		for _, content := range c.Files {
+			var p struct{ Name string }
+			if err := json.Unmarshal([]byte(content), &p); err != nil {
+				t.Fatal(err)
+			}
+			constraint := p.Name[strings.LastIndex(p.Name, "/")+1:]
+			rules = append(rules, clitest.Rule{Prefix: "gcloud org-policies describe " + constraint, Stdout: content})
+		}
+	}
+	// Each policy holds the bindings the first run added (and not those it removed).
+	type bd struct {
+		Role      string            `json:"role"`
+		Members   []string          `json:"members"`
+		Condition map[string]string `json:"condition,omitempty"`
+	}
+	policies := map[string][]bd{}
+	var order []string
+	re := regexp.MustCompile(`^(gcloud .*) add-iam-policy-binding (.*?) --member=(\S+) --role=(\S+)(?: --condition=(.*))?$`)
+	for _, l := range first.Lines() {
+		m := re.FindStringSubmatch(l)
+		if m == nil || strings.Contains(m[3], "user:") {
+			continue
+		}
+		target := m[1] + " get-iam-policy " + m[2]
+		b := bd{Role: m[4], Members: []string{m[3]}}
+		if m[5] != "" && m[5] != "None" {
+			title, expr, _ := strings.Cut(strings.TrimPrefix(m[5], "title="), ",expression=")
+			b.Condition = map[string]string{"title": title, "expression": expr}
+		}
+		if _, ok := policies[target]; !ok {
+			order = append(order, target)
+		}
+		policies[target] = append(policies[target], b)
+	}
+	if len(order) < 8 {
+		t.Fatalf("expected bindings on 8 policies, got %v", order)
+	}
+	for _, target := range order {
+		js, _ := json.Marshal(map[string]any{"bindings": policies[target]})
+		rules = append(rules, clitest.Rule{Prefix: target + " --format=json", Stdout: string(js)})
+	}
+	return rules
+}
+
+// A run on what a first run made reads everything and changes nothing.
+func TestConvergedRunChangesNothing(t *testing.T) {
 	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
-	f := clitest.NewFake(t, false, emptyOrg(
-		clitest.Rule{Prefix: "gcloud kms keyrings list", Stdout: "t49-abc123\n"},
-		clitest.Rule{Prefix: "gcloud kms keys list --keyring=t49-abc123", Stdout: "t49-def456\n"},
-		clitest.Rule{Prefix: "gcloud storage buckets list", Stdout: "t49-tackler-state-ghi789\n"},
-		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
-	)...)
-	if res := f.Run(bin, t.TempDir(), env); res.Code != 0 {
+	first := clitest.NewFake(t, true, emptyOrg()...)
+	if res := first.Run(bin, t.TempDir(), env); res.Code != 0 {
 		t.Fatalf("%+v", res)
 	}
-	for _, l := range f.Lines() {
-		if strings.Contains(l, " create") || strings.HasPrefix(l, "gcloud storage cp") {
-			t.Errorf("created on a second run: %s", l)
+	f := clitest.NewFake(t, false, converged(t, first)...)
+	res := f.Run(bin, t.TempDir(), env)
+	if res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if c := changes(f); len(c) > 0 {
+		t.Errorf("changed on a converged run:\n%s", strings.Join(c, "\n"))
+	}
+	if !strings.Contains(res.Output, "No changes") || !strings.Contains(res.Output, "GCP_STATE_BUCKET") {
+		t.Errorf("output: %s", res.Output)
+	}
+}
+
+// PLAN=1 reads and lists what a run would change, and changes nothing.
+func TestPlanChangesNothing(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg()...)
+	plan := map[string]string{"PLAN": "1"}
+	for k, v := range env {
+		plan[k] = v
+	}
+	res := f.Run(bin, t.TempDir(), plan)
+	if res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if c := changes(f); len(c) > 0 {
+		t.Errorf("changed in a plan:\n%s", strings.Join(c, "\n"))
+	}
+	for _, want := range []string{"+ pool github", "+ provider tackler", "+ key ring t49-<new>", "+ bucket gs://t49-tackler-state-<new>",
+		"+ folder units", "+ service account tackler-bootstrap-rw", "+ roles/billing.admin on AAA-BBB", "~ org policy gcp.resourceLocations", "changes to make"} {
+		if !strings.Contains(res.Output, want) {
+			t.Errorf("plan lacks %q:\n%s", want, res.Output)
 		}
 	}
 }
 
-// A run again repairs the identity provider (break-glass), strips the bucket's default reader
-// bindings if they are back, and leaves an operator's own policyAdmin alone.
+// A run again repairs only what differs: the identity provider (break-glass), the bucket's
+// default reader binding that came back. It leaves an operator's own policyAdmin alone.
 func TestRunAgainRepairs(t *testing.T) {
 	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	bad := strings.Replace(strings.Replace(goodProvider, `"ACTIVE"`, `"DELETED"`, 1), "refs/heads/main", "refs/heads/other", 1)
+	cond := `{"title":"0-bootstrap only","expression":"resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-s/objects/0-bootstrap/\")"}`
 	f := clitest.NewFake(t, false, emptyOrg(
-		clitest.Rule{Prefix: "gcloud iam workload-identity-pools providers describe tackler", Stdout: "DELETED\n"},
+		clitest.Rule{Prefix: "gcloud iam workload-identity-pools providers describe tackler", Stdout: bad},
 		clitest.Rule{Prefix: "gcloud kms keyrings list", Stdout: "t49-abc123\n"},
 		clitest.Rule{Prefix: "gcloud kms keys list --keyring=t49-abc123", Stdout: "t49-def456\n"},
 		clitest.Rule{Prefix: "gcloud storage buckets list", Stdout: "t49-s\n"},
 		// Only the object reader binding came back; it sits next to the conditional grants.
-		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy gs://t49-s", Contains: "--format=json", Stdout: `{"bindings":[{"role":"roles/storage.legacyObjectReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.objectViewer","members":["serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com"],"condition":{"title":"0-bootstrap only"}}]}`},
+		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy gs://t49-s", Contains: "--format=json", Stdout: `{"bindings":[{"role":"roles/storage.legacyObjectReader","members":["projectViewer:t49-seed"]},` +
+			`{"role":"roles/storage.objectViewer","members":["serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com"],"condition":` + cond + `}]}`},
 		// The policy already holds conditional grants: gcloud refuses, without a terminal, to
 		// remove a binding unless the condition is given.
 		clitest.Rule{Prefix: "gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None"},
@@ -147,7 +273,8 @@ func TestRunAgainRepairs(t *testing.T) {
 		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Contains: "--format=json", Stdout: `{"bindings":[{"role":"roles/orgpolicy.policyAdmin","members":["user:admin@tunnel49.net"]}]}`},
 		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
 	)...)
-	if res := f.Run(bin, t.TempDir(), env); res.Code != 0 {
+	res := f.Run(bin, t.TempDir(), env)
+	if res.Code != 0 {
 		t.Fatalf("%+v", res)
 	}
 	for _, want := range []string{
@@ -159,13 +286,31 @@ func TestRunAgainRepairs(t *testing.T) {
 			t.Errorf("missing call:\n  %s", want)
 		}
 	}
+	if !strings.Contains(res.Output, "~ provider tackler: set back attribute condition") {
+		t.Errorf("output doesn't say what differed: %s", res.Output)
+	}
 	for _, l := range f.Lines() {
 		if strings.Contains(l, "legacyBucketReader") && strings.Contains(l, "remove-iam-policy-binding") {
 			t.Errorf("removed a binding that wasn't there: %s", l)
 		}
+		if strings.Contains(l, "add-iam-policy-binding gs://t49-s --member=serviceAccount:tackler-bootstrap-ro") {
+			t.Errorf("added a binding that was there: %s", l)
+		}
 		if strings.Contains(l, "--member=user:") && strings.Contains(l, "-iam-policy-binding") {
 			t.Errorf("touched the operator's own policyAdmin: %s", l)
 		}
+	}
+}
+
+// A read that fails for any reason but "not found" stops the run: nothing is created on a guess.
+func TestStopsWhenItCantRead(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg(clitest.Rule{Prefix: "gcloud iam service-accounts describe", Code: 1, Stderr: "ERROR: PERMISSION_DENIED"})...)
+	if res := f.Run(bin, t.TempDir(), env); res.Code != 1 || !strings.Contains(res.Output, "PERMISSION_DENIED") {
+		t.Fatalf("%+v", res)
+	}
+	if f.HasPrefix("gcloud iam service-accounts create") {
+		t.Error("created a service account it couldn't read")
 	}
 }
 
@@ -181,11 +326,9 @@ func TestTwoFoldersWithOneNameStop(t *testing.T) {
 
 func TestStopsWithoutFoundation(t *testing.T) {
 	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
-	f := clitest.NewFake(t, true,
-		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
-		clitest.Rule{Prefix: "gcloud resource-manager folders create --display-name=units", Stdout: "folders/800\n"},
-		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Stdout: newBucketPolicy},
-	)
+	f := clitest.NewFake(t, true, emptyOrg(
+		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation"},
+	)...)
 	res := f.Run(bin, t.TempDir(), env)
 	if res.Code != 1 || !strings.Contains(res.Output, "no folder foundation") {
 		t.Fatalf("%+v", res)
