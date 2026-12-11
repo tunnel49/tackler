@@ -1,7 +1,7 @@
 # Plan: plans the stages in order, each with only its own read-only access, and stops at the
 # first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`;
 # this file only signs in once, as environment plan, and runs it. No inputs, no conditions, no
-# GitHub App or Gandi token, no secret.
+# App token or DNS token, no secret.
 name: "Setup · Plan"
 
 on:
