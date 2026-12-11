@@ -126,7 +126,7 @@ resource "google_billing_account_iam_member" "groups" {
 resource "google_essential_contacts_contact" "org" {
   for_each                            = local.org.contacts
   parent                              = "organizations/${var.org_id}"
-  email                               = each.key
+  email                               = each.key == "alerts" ? var.alert_email : each.key
   language_tag                        = "en"
   notification_category_subscriptions = each.value
 }

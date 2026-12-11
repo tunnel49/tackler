@@ -28,9 +28,10 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
    and a passkey on your phone) and turn off SMS. This account is break-glass only.
 2. Google Admin (admin.google.com) → **Directory** → **Groups** → **Create group**, twice:
    `gcp-organization-admins@tunnel49.net` and `gcp-billing-admins@tunnel49.net`, with the
-   admin account as member. Roles go to these groups, never to a person (root 0 grants them,
-   config/gcp/org.yaml), so a second admin later is one membership. Google's security and billing
-   mail goes to `gcp-organization-admins` (essential contacts).
+   admin account as the only member. Roles go to these groups, never to a person (root 0 grants
+   them, config/gcp/org.yaml), so a second admin later is one membership. Never add an everyday
+   account: a member gets the group's roles. Google's security and billing mail goes to your
+   everyday address instead, through essential contacts (`GCP_ALERT_EMAIL`, step 6).
 3. Give the admin group its roles. A new organization's super admin can grant roles but can't
    yet create folders (the Console says it lacks `resourcemanager.folders.create`). Cloud Console →
    **IAM & Admin** → **IAM**, at the organization `tunnel49.net` → **Grant access**: principal
@@ -66,8 +67,7 @@ fetch the program with the GitHub CLI, signed in for this one download. Paste th
 values:
 
 ```
-command -v gh >/dev/null || sudo apt-get install -y gh
-gh auth login --hostname github.com --git-protocol https --web
+gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --expiring
 gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 gh auth logout --hostname github.com
 export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
@@ -76,7 +76,10 @@ GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 
 `gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
 enter the code and authorize. The logout right after the download removes the token from Cloud
-Shell's home directory, which persists between sessions.
+Shell's home directory, which persists between sessions. `--expiring` (gh 2.103.0 or later; Cloud Shell's gh
+is) asks for a token that stops working within hours, in case the logout is skipped or the token
+is copied before it. `--git-protocol ssh --skip-ssh-key` keeps gh from asking to become git's
+credential helper or to upload an SSH key: only `gh api` uses the sign-in.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
@@ -100,8 +103,9 @@ In tunnel49/tackler → **Settings**:
 
 1. **Secrets and variables → Actions → Variables**: add the eight values step 5 printed
    (`GCP_WIF_PROVIDER`, `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
-   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`). None is
-   secret.
+   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`), and
+   `GCP_ALERT_EMAIL`: your everyday address, where Google's security, billing and outage mail
+   goes (essential contacts, set by root 0). None is secret.
 2. **Environments**, none holding a secret:
 
    | Environment | Deployment branches | Required reviewer |
