@@ -134,6 +134,46 @@ What the single job means: after approval, the apply job holds every module's ke
 same boundary as loom today (ADR 0006): a workflow on `main` that names the environment can use
 the keys once a run is approved. Approve only runs you started.
 
+## Acquiring write privileges (open decision)
+
+Today's skeleton keeps each module App's private key as a secret of environment `apply`.
+GitHub releases those only to an approved job on `main`, so the keys are already acquired at
+approval time. What it doesn't do: keep the keys out of GitHub, and keep them off the runner.
+Once a key reaches the runner, any code in the same job (an action, OpenTofu, a Go dependency
+of the provider) could copy it, and an App key never expires.
+
+Leak vectors on the runner, and what an action can do about each:
+
+| Vector | Can an action close it? |
+|---|---|
+| Logs | Yes: `::add-mask::` every value before use; never echo |
+| Environment | Yes: keep the key in the action's own process; never `GITHUB_ENV` or `env:` |
+| Files, artifacts, caches | Yes: never write the key to disk; nothing to upload |
+| Step outputs | Only tokens leave, by design; GitHub also drops outputs that contain masked values |
+| Other steps in the same job | **No.** Same user, passwordless sudo, shared process table: a background process started by an earlier step can read memory. Running the mint step first, before any other code executes, removes that window; later steps only ever see 1-hour tokens |
+| The runner and the action's own code | Hosted runners are fresh VMs; pin the action and its dependencies by SHA and keep it self-contained (no downloads at run time) |
+
+So a mint action can be made leak-proof for the key, given two rules: it is the first step that
+runs code in the apply job, and the key never leaves its process. What it hands on are 1-hour
+tokens, each requested with only its module's permissions (the access-token request names them).
+
+Options for where the keys live:
+
+| | Keys stored in GitHub | Key reaches the runner | Gate | Needs |
+|---|---|---|---|---|
+| A. Environment secrets (now) | yes | yes | environment approval | nothing |
+| B. 1Password service account | no, but the account's token is stored instead | yes | environment approval | 1Password |
+| C. 1Password Credential Broker (GitHub OIDC) | nothing stored | yes, briefly, in the mint step | approval; the broker's trust policy names repo `tunnel49/tackler` and environment `apply`, so an unapproved job can't get the keys | 1Password Business (public preview since July 2026) |
+| D. Cloud KMS + GitHub OIDC | nothing stored | **never**: KMS signs the App's JWT, the key can't be exported | approval; the cloud role's condition names environment `apply` | a cloud account, one KMS key per App (about $1 a month each) |
+| E. octo-sts | no App keys of ours at all | n/a | OIDC trust policy per module in the repo | a third-party App with broad org permissions, or hosting it ourselves |
+
+C fits "acquired at approval, nothing stored" with no cloud account; D is the only one where a
+compromised step can't take the key at all. Either way the change to the design is the same:
+the apply job's first step becomes `.github/actions/write-tokens`, which gets OIDC, acquires
+the module keys or signatures, mints one narrowed token per module, masks them, and outputs
+only tokens. The workflow stays one job and one approval. The readonly App's key can stay an
+environment secret (a leak only reads settings) or move the same way.
+
 ## State on an orphan branch
 
 - The branch `state` has no shared history with `main`; it holds `tackler.tfstate` (encrypted)
