@@ -50,10 +50,13 @@ plan encryption on (it is enforced in each root's `versions.tf`).
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
   actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
   actions/read-tokens/          root 2's read-only credentials (readonly App tokens, gandi-read)
-config/github-apps/             GitHub App manifests <module>.json, one per module + readonly (as
-                                loom's apps/), and <module>.client-id beside each (not secret),
-                                added after app-import
-config/*.yaml                   what to manage, as data: org, units, repos, labels, dns (edit these)
+config/                         what to manage, as data, by system (edit these)
+  github/repos.yaml, labels.yaml  repositories and their labels (root 2)
+  github/apps/<module>.json     GitHub App manifests, one per module + readonly (as loom's apps/),
+                                and <module>.client-id beside each (not secret), after app-import
+  gandi/dns.yaml                DNS records at Gandi (root 2)
+  gcp/org.yaml                  organization baseline: policies, roots' roles, groups, contacts (root 0)
+  gcp/units.yaml                units: a folder each (root 1) and their projects (root 2)
 tofu/
   0-bootstrap/                  root 0: t49-seed (identity pool, keys, bucket, secrets, every
                                 root's service accounts), t49-logs, org policies, groups, contacts
@@ -314,7 +317,7 @@ roots that hand each other values only through `outputs/` in the bucket, and a `
 that touches only its own folder.
 
 ```
-organization tunnel49.net        org policies (config/org.yaml), audit log sink, contacts
+organization tunnel49.net        org policies (config/gcp/org.yaml), audit log sink, contacts
 ├── foundation/                  shared by every unit; root 0 only
 │   ├── t49-seed                 identity pool for GitHub, KMS (europe-north1), state bucket,
 │   │                            Gandi secrets, every root's service accounts
@@ -345,7 +348,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 | Root | FAST | Manages | Identity (plan / apply) | Power |
 |---|---|---|---|---|
 | `0-bootstrap` | 0 bootstrap | t49-seed (identity pool, keys, bucket, secrets, all roots' service accounts and their grants), folders `foundation` and `units`, t49-logs with the org audit sink and billing dataset, org policies, group grants, essential contacts | `tackler-bootstrap-ro` / `-rw` | organization-wide: the only root that can change who may do what |
-| `1-resman` | 1 resman | one folder per unit under `units` (config/units.yaml), root 2's roles on each | `tackler-resman-ro` / `-rw` | folder admin on `units` only |
+| `1-resman` | 1 resman | one folder per unit under `units` (config/gcp/units.yaml), root 2's roles on each | `tackler-resman-ro` / `-rw` | folder admin on `units` only |
 | `2-workloads` | 2 and 3 | GitHub (our provider), DNS at Gandi, each unit's projects | `tackler-workloads-ro` / `-rw`, plus GitHub App tokens and Gandi tokens | project creation in unit folders; GitHub per module |
 
 - **Why split 0 and 1.** Most changes are in root 2, some in root 1, and root 0 rarely changes.
@@ -441,7 +444,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 
 Nothing changes in loom until tackler proves itself.
 
-1. First apply: only `config/labels.yaml`'s smoke label on tackler itself. It exercises every
+1. First apply: only `config/github/labels.yaml`'s smoke label on tackler itself. It exercises every
    step (tokens, plan, approval, apply, state write) without touching what repo-setup manages.
 2. Per resource kind, as the provider gains it: add import blocks for what exists (plan shows
    only imports, no changes), apply, then remove that part from `scripts/repo-setup.sh` or
@@ -474,7 +477,7 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
 10. Signing: `gcloud kms asymmetric-sign` with Workload Identity credentials and no service
     account (direct resource access), and GitHub accepting the client ID as the JWT's `iss`.
 11. The App bootstrap page is in loom (Pages can't serve a private repo): it needs to offer
-    tackler's manifests from `config/github-apps/` and send the code to tackler's app-import.
+    tackler's manifests from `config/github/apps/` and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
 13. One access token per root (`cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
@@ -488,7 +491,7 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
 16. `-refresh=false` plans and `-refresh-only` checks behaving as described in Plan, drift
     and apply with our provider and with `go-gandi/gandi`, and a refresh-only plan
     (`drift: accept`) applying with no write tokens.
-17. The org policy baseline in config/org.yaml not blocking anything Tackler needs (each one
+17. The org policy baseline in config/gcp/org.yaml not blocking anything Tackler needs (each one
     is standard in FAST; `compute.requireOsLogin` and `sql.restrictPublicIp` matter only once
     a unit runs VMs or databases).
 

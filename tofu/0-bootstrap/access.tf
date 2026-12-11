@@ -102,7 +102,7 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
   member    = each.value.member
 }
 
-# What each root's service accounts may do (config/org.yaml, roots). Roles for resman and
+# What each root's service accounts may do (config/gcp/org.yaml, roots). Roles for resman and
 # workloads on their own folders are granted where those folders are made.
 resource "google_project_iam_member" "seed" {
   for_each = merge([

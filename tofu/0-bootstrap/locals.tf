@@ -1,5 +1,5 @@
 locals {
-  org = yamldecode(file("${path.module}/../../config/org.yaml"))
+  org = yamldecode(file("${path.module}/../../config/gcp/org.yaml"))
 
   # The three roots, in apply order. Each has a read-only and a read-write service account in
   # t49-seed, its own state prefix and its own state key (docs/design.md, Roots).

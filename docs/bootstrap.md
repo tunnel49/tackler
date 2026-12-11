@@ -29,7 +29,7 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
 2. Google Admin (admin.google.com) → **Directory** → **Groups** → **Create group**, twice:
    `gcp-organization-admins@tunnel49.net` and `gcp-billing-admins@tunnel49.net`, with the
    admin account as member. Roles go to these groups, never to a person (root 0 grants them,
-   config/org.yaml), so a second admin later is one membership. Google's security and billing
+   config/gcp/org.yaml), so a second admin later is one membership. Google's security and billing
    mail goes to `gcp-organization-admins` (essential contacts).
 
 ## 3. Billing account
@@ -107,7 +107,7 @@ The one thing the API can't switch on. Cloud Console → **Billing** → **Billi
 ## 9. Root 1: the unit folders
 
 Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `1-resman`. The
-plan shows folder `weave` under `units` (from `config/units.yaml`) and root 2's roles on it.
+plan shows folder `weave` under `units` (from `config/gcp/units.yaml`) and root 2's roles on it.
 Approve **apply**.
 
 ## 10. Gandi tokens
@@ -125,10 +125,10 @@ credential. They live only in Secret Manager.
 
 ## 11. The GitHub Apps
 
-For each of `readonly`, `repos`, `labels`, `planning`: create the App from `config/github-apps/<module>.json`
+For each of `readonly`, `repos`, `labels`, `planning`: create the App from `config/github/apps/<module>.json`
 on the App bootstrap page, run **Setup · Import an App key** with the code and approve it
 within the hour, install the App on all repositories from the link in the run summary, and add
-`config/github-apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
+`config/github/apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
 these manifests.)
 
 ## 12. Root 2: Tackler runs everything
@@ -136,11 +136,11 @@ these manifests.)
 1. **First full run**: Actions → **Setup · Plan and apply** (all roots, the default; merges to
    main run it too). Roots 0 and 1 show no changes; root 2 shows one (the `tackler:smoke`
    label) and asks for write access to `labels` only. Approve **apply**.
-2. **Adopt DNS**: a PR copies tunnel49.net's current records into `config/dns.yaml`, with an
+2. **Adopt DNS**: a PR copies tunnel49.net's current records into `config/gandi/dns.yaml`, with an
    import block for each, including the verification TXT from step 1. Its plan must show only
    imports. Any change means the config doesn't match Gandi yet; fix that before approving.
 3. **weave's first project**, when one is needed: add it under `weave.projects` in
-   `config/units.yaml`. Root 2 makes `t49-weave-<name>` in folder `weave`, linked to billing.
+   `config/gcp/units.yaml`. Root 2 makes `t49-weave-<name>` in folder `weave`, linked to billing.
 
 From here on the bootstrap program is only for break-glass.
 
@@ -156,4 +156,4 @@ From here on the bootstrap program is only for break-glass.
   and import it.
 - **Gandi token leaked**: revoke it at Gandi, create a new one, add it as a new secret version.
 - **The domain verification TXT removed**: the organization stays, but Google may ask to
-  verify again; restore the record from `config/dns.yaml` with a Tackler run.
+  verify again; restore the record from `config/gandi/dns.yaml` with a Tackler run.

@@ -14,7 +14,7 @@ variable "state_bucket" {
 }
 
 locals {
-  units = yamldecode(file("${path.module}/../../config/units.yaml"))
+  units = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
   sa    = { for m in ["ro", "rw"] : m => "serviceAccount:tackler-workloads-${m}@${var.seed_project}.iam.gserviceaccount.com" }
 
   # Root 2's roles on each unit folder: read everything there, create projects and link them

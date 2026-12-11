@@ -1,11 +1,11 @@
 locals {
-  # What to manage, as data. Edit config/*.yaml, not this file.
-  repos  = yamldecode(file("${path.module}/../../config/repos.yaml"))
-  labels = yamldecode(file("${path.module}/../../config/labels.yaml"))
-  dns    = yamldecode(file("${path.module}/../../config/dns.yaml"))
-  units  = yamldecode(file("${path.module}/../../config/units.yaml"))
+  # What to manage, as data. Edit config/, not this file.
+  repos  = yamldecode(file("${path.module}/../../config/github/repos.yaml"))
+  labels = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
+  dns    = yamldecode(file("${path.module}/../../config/gandi/dns.yaml"))
+  units  = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
 
-  # Unit folders made by root 1. A unit added to config/units.yaml gets its folder from root 1
+  # Unit folders made by root 1. A unit added to config/gcp/units.yaml gets its folder from root 1
   # first; its projects follow in the next run (docs/design.md, Roots).
   unit_folders = jsondecode(data.google_storage_bucket_object_content.resman.content).units
 }

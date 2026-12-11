@@ -1,5 +1,5 @@
 # Organization baseline: top folders, logging, billing export, org policies, admin groups and
-# contacts (config/org.yaml). FAST stage 0's org setup, in small.
+# contacts (config/gcp/org.yaml). FAST stage 0's org setup, in small.
 
 # Made by hand in the bootstrap (steps 4 and 5), adopted here.
 resource "google_folder" "foundation" {
@@ -77,7 +77,7 @@ resource "google_bigquery_dataset" "billing" {
   depends_on    = [google_project_service.logs]
 }
 
-# Org policies (config/org.yaml, policies): boolean constraints and allowed-value lists.
+# Org policies (config/gcp/org.yaml, policies): boolean constraints and allowed-value lists.
 resource "google_org_policy_policy" "boolean" {
   for_each = toset(local.org.policies.enforce)
   name     = "organizations/${var.org_id}/policies/${each.key}"

@@ -9,7 +9,7 @@ before changing the workflow, the roots, the modules or the App map.
   root 0 only. Roots hand values on through `outputs/` in the bucket, never another's state.
 - One module per GitHub App; a module only uses its own aliased provider (`providers.tf`).
   New permission → new module and App, or a deliberate change to an existing App's manifest
-  (`config/github-apps/<module>.json`; its client ID in `<module>.client-id` beside it).
+  (`config/github/apps/<module>.json`; its client ID in `<module>.client-id` beside it).
 - Tokens are ephemeral variables. Never make them non-ephemeral, never add a default provider.
 - No secrets in GitHub at all: App keys and the state key live in Cloud KMS, reached through
   Workload Identity (`cmd/gcp-bootstrap`). Never add an App key or passphrase as a secret.

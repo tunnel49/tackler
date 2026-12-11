@@ -1,10 +1,10 @@
 # app-import — finish creating a tackler App: move its private key into Cloud KMS.
 #
-# Start on the App bootstrap page with one of config/github-apps/<module>.json; it creates the App and shows
+# Start on the App bootstrap page with one of config/github/apps/<module>.json; it creates the App and shows
 # a one-time code. Then Actions → "Setup · Import an App key" → Run workflow, paste the code,
 # and approve the run (environment `app-import`, required reviewer). The run:
 #   1. converts the code into the App's details and private key (GitHub's manifest flow),
-#   2. checks the App is tunnel49-tackler-<module> for a module in config/github-apps/,
+#   2. checks the App is tunnel49-tackler-<module> for a module in config/github/apps/,
 #   3. imports the key as a new version of the KMS key labelled tackler-role=app-<module>,
 #      then deletes it from the runner,
 #   4. writes the client ID, the key version and the install link to the run page.
@@ -84,8 +84,8 @@ jobs:
           client_id=$(jq -r .client_id "$work/app.json")
           owner=$(jq -r .owner.login "$work/app.json")
           module=${slug#tunnel49-tackler-}
-          [ "$owner" = "$ORG" ] && [ "$module" != "$slug" ] && [ -f "config/github-apps/$module.json" ] || {
-            echo "::error::App $slug (owner $owner) is not one of tackler's Apps (tunnel49-tackler-<module>, config/github-apps/<module>.json)."; exit 1; }
+          [ "$owner" = "$ORG" ] && [ "$module" != "$slug" ] && [ -f "config/github/apps/$module.json" ] || {
+            echo "::error::App $slug (owner $owner) is not one of tackler's Apps (tunnel49-tackler-<module>, config/github/apps/<module>.json)."; exit 1; }
 
           # Key names are opaque; the key for this App carries the label tackler-role=app-<module>.
           key=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \
@@ -115,7 +115,7 @@ jobs:
             echo "The private key is now version **$version** of KMS key **$key** (label tackler-role=app-$module). It was never stored in GitHub."
             echo
             echo "1. Install the App on all repositories: https://github.com/apps/$slug/installations/new"
-            echo "2. Add file \`config/github-apps/$module.client-id\` containing \`$client_id\` (in a PR)."
+            echo "2. Add file \`config/github/apps/$module.client-id\` containing \`$client_id\` (in a PR)."
             if [ "$version" != 1 ]; then
               echo "3. Set repository variable \`$(tr '[:lower:]-' '[:upper:]_' <<<"$module")_KEY_VERSION\` to \`$version\`, then disable the old version in KMS."
             fi

@@ -24,7 +24,7 @@
 //     tackler-role=state; found again by that label) and its outputs/1-resman.json
 //   - folder `units` (where every unit's folder goes; root 1 may act only inside it)
 //   - root 0's service accounts tackler-bootstrap-ro / -rw: plan may act as -ro, apply as -rw;
-//     their state key, their state prefix, and the roles root 0 needs (config/org.yaml, roots)
+//     their state key, their state prefix, and the roles root 0 needs (config/gcp/org.yaml, roots)
 //   - org policies, last: no service-account keys; resources only in EU locations
 //
 // It prints the repository variables to set in GitHub.
@@ -43,7 +43,7 @@ import (
 
 const location = "europe-north1"
 
-// The roles root 0's service accounts need, the same as config/org.yaml → roots. Root 0 grants
+// The roles root 0's service accounts need, the same as config/gcp/org.yaml → roots. Root 0 grants
 // every other root's roles itself.
 var (
 	seedRO    = []string{"roles/viewer", "roles/cloudkms.viewer", "roles/iam.workloadIdentityPoolViewer", "roles/secretmanager.viewer", "roles/iam.securityReviewer"}
