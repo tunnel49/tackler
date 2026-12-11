@@ -115,10 +115,12 @@ In tunnel49/tackler → **Settings**:
    (Write only, tunnel49/loom#107), never as you. Don't give any agent, CLI or token your
    account.
 
-3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
-   check `ci`, block force pushes and deletion, and **Restrict updates**, with **Repository
-   admin** on the bypass list set to *For pull requests only*. Code on `main` runs as org admin
-   at your next apply, so only admins may merge to it, and only through a PR.
+3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request with **1
+   approval**, **Dismiss stale approvals** and **Require approval of the most recent push**,
+   require status check `ci`, block force pushes and deletion, and **Restrict updates**, with
+   **Repository admin** on the bypass list set to *For pull requests only*. Code on `main` runs
+   as org admin at your next apply, so only admins may merge to it, only through a PR, and
+   what agents push (as `t49-wren`) needs your approval first.
 
 ## 7. Root 0: the rest of the foundation
 
