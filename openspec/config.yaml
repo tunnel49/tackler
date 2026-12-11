@@ -1,0 +1,49 @@
+schema: spec-driven
+# Skills live in this repository (.agents/skills, linked from .claude/skills), not per machine.
+skillsScope: project
+
+# Constraints an agent can't infer from the code. Behaviour itself belongs in openspec/specs/.
+context: |
+  Tackler is tunnel49's setup as code (Google Cloud organization, GitHub, Gandi DNS) with
+  OpenTofu and Tackler's own GitHub provider, in numbered stages (tofu/<n>-<name>/).
+  This branch is a spec-first rebuild: no behaviour without a spec scenario, and no code
+  without a failing test first. Every test names the spec scenario it covers.
+  Agents never run Plan or Apply and never call Google Cloud, GitHub or Gandi for real:
+  tests use fakes only.
+
+rules:
+  proposal:
+    - Name the spec requirements the change adds, modifies or removes
+  specs:
+    - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
+    - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
+  tasks:
+    - Group tasks by spec requirement, with one task per scenario ("Scenario <name> passes")
+    - Put a first task "Behaviour tests for every scenario written, failing" before any implementation task
+    - Don't add tasks for code that no scenario asks for
+    - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects the change
+
+operations:
+  apply:
+    guidance:
+      - >-
+        Behaviour tests first. Before implementing, spawn a subagent to write the behaviour tests
+        for every scenario in the change, from the change's specs and the test helpers in
+        internal/testsupport only, without reading the implementation. Each test names its
+        scenario. Run them and check that each fails for the expected reason, then commit them.
+      - >-
+        Then implement one scenario at a time with strict TDD from a test list. For the
+        scenario, write a test list: the cases (including edge and error cases) that will show
+        the behaviour works. Pick one case, write it as a concrete, runnable test, and watch it
+        fail (red). Write the least code that makes it and every earlier test pass (green).
+        Refactor while everything stays green, then pick the next case. Never write production
+        code without a failing test that needs it, and never refactor while a test is red.
+      - >-
+        When a new case comes up while working, add it to the test list instead of handling it
+        right away. When it is outside the spec, stop and propose a spec change rather than
+        implementing it.
+      - >-
+        A scenario's task is done when its test list is empty and its behaviour test passes
+        unchanged. Never edit a behaviour test to make it pass; if it is wrong, fix the spec
+        or the test in a separate, explained step.
+      - Run the whole suite (go test ./...) before marking a task done

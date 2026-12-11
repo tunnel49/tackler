@@ -1,0 +1,58 @@
+# ci — every PR and push to spec-first: Go tests (unit and behaviour), the OpenSpec specs and
+# changes, workflow lint. No secrets and no token beyond contents read.
+name: "Check · Lint and test"
+
+on:
+  pull_request:
+  push:
+    branches: [spec-first]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENSPEC_VERSION: "2.3.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: OpenSpec specs and changes are valid
+        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+
+      - name: YAML files end in .yaml
+        run: |
+          bad=$(git ls-files '*.yml')
+          [ -z "$bad" ] || { echo "$bad"; echo "::error::rename to .yaml"; exit 1; }
+
+      # go vet and go test fail when ./... matches nothing, so skip them until there is Go code.
+      - name: Unit tests (cmd/ and internal/)
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
+          mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
+          if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
+          go vet ./...
+          go test -cover "${pkgs[@]}"
+
+      # The built commands with fakes on PATH, and the provider under real OpenTofu against a
+      # fake GitHub API: OpenTofu is installed above. Skipped until tests/ exists.
+      - name: Behaviour tests (tests/behaviour)
+        run: if [ -d tests ]; then go test ./tests/...; else echo "no behaviour tests yet"; fi
+
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
