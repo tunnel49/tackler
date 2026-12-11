@@ -474,7 +474,9 @@ people, and nothing reads them back except the label lookups below.
   #85): the provider keeps the value from state during Plan instead of reporting drift, and
   writes them whenever it updates the resource. So the drift check can't see drift in those.
   A check with write tokens would need an approval; left as an open point.
-- Tests: Go tests against a fake API server (`httptest`), the counterpart of loom's fake `gh`.
+- Tests: behaviour tests in `tests/behaviour/terraform-provider-github` build the provider and run
+  it under real OpenTofu against a fake GitHub API (`internal/testsupport/githubapi`), the
+  counterpart of loom's fake `gh`. Each new resource adds its scenarios there.
 
 ## Migration from loom's repo-setup and planning
 
@@ -490,9 +492,10 @@ Nothing changes in loom until tackler proves itself.
 
 ## Open points for the first runs
 
-Verified: the provider builds and its tests pass (Go 1.25, Plugin Framework 1.19, go-github
-v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check` and
-`validate` on every root and passes. Not run yet:
+Verified in ci: unit tests and behaviour tests pass (Go 1.26.12, Plugin Framework 1.19,
+go-github v76, OpenTofu 1.12.6), including the provider under real OpenTofu and every command
+run as a built binary against fakes; the workflows pass actionlint 1.7.12 with shellcheck;
+every root passes `fmt -check` and `validate`. Not run yet:
 
 1. A plan and apply end to end (needs the Apps and Google Cloud).
 2. A saved plan applied with different values for its ephemeral token variables: shown for our
@@ -540,4 +543,9 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
 - **Make tackler public** (tunnel49/tackler#3): only after a security audit; prerequisites
   are listed in the issue (no secrets in logs, how much plan text run pages show, fork PRs
   never reaching plan, identity pool conditions pinning repo ID, ref and environment).
+- Tracked as issues: a test-first rewrite once the development style is set up (#4),
+  `tofu test` with mocked providers per root (#5), App drift against the manifests (#6),
+  integrity tiers driving rulesets and agent permissions (#7), policy as code with a shared
+  classes module and an independent plan gate (#8), and telling the owner which App steps a
+  run needs, with Tackler's own App bootstrap page (#9).
 - **Splitting Tackler** per unit, if more units come (Google Cloud and Gandi, Scope).

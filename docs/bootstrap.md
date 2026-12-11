@@ -47,7 +47,10 @@ resources**: **Create folder** `foundation` under the organization, then **Creat
 `t49-seed` in that folder, linked to the billing account.
 Give it the name `t49-seed`, then **Edit** the project ID to `t49-` plus six random lowercase
 letters and digits (for example `t49-k7q2xm`). A project ID can never change, so it says
-nothing about purpose; the name can change. This is the only project made by hand. Note the organization ID (IAM & Admin → Settings).
+nothing about purpose; the name can change. This is the only project made by hand, so label it
+by hand too (project → **Labels**): `managed-by: tackler`, `tackler-role: seed`,
+`integrity-tier: control`, `data-class: internal` (docs/design.md, Classes). Note the
+organization ID (IAM & Admin → Settings).
 
 ## 5. Start of trust: run the bootstrap script
 
@@ -135,12 +138,18 @@ these manifests.)
 
 1. **First full run**: Actions → **Setup · Plan and apply** (all roots, the default; merges to
    main run it too). Roots 0 and 1 show no changes; root 2 shows one (the `tackler:smoke`
-   label) and asks for write access to `labels` only. Approve **apply**.
+   label) and asks for write access to `labels` only. Approve **apply**. After the approval,
+   Apply first checks the roots it will change for drift and stops, applying nothing, if
+   anything changed outside Tackler (docs/design.md, Plan, drift and apply).
 2. **Adopt DNS**: a PR copies tunnel49.net's current records into `config/gandi/dns.yaml`, with an
    import block for each, including the verification TXT from step 1. Its plan must show only
    imports. Any change means the config doesn't match Gandi yet; fix that before approving.
 3. **weave's first project**, when one is needed: add it under `weave.projects` in
-   `config/gcp/units.yaml`. Root 2 makes `t49-weave-<name>` in folder `weave`, linked to billing.
+   `config/gcp/units.yaml`, with its `integrity_tier` and `data_class`. Root 2 makes
+   `t49-weave-<name>` in folder `weave`, linked to billing and labelled with both.
+4. **Drift between runs**: **Setup · Check for drift** runs daily with read-only credentials
+   and nothing to set up. While anything has drifted, an issue labelled `tackler:drift` stays
+   open; it closes itself once all roots are clean.
 
 From here on the bootstrap program is only for break-glass.
 
