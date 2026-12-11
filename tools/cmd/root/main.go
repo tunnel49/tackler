@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -20,37 +21,43 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: root plan|drift|apply <root>")
-		os.Exit(2)
+	os.Exit(cli(context.Background(), os.Args[1:], os.Getenv, run.Exec{}, os.Stdout))
+}
+
+// cli is the whole command, with its environment and commands passed in so tests can run it.
+func cli(ctx context.Context, args []string, getenv func(string) string, r run.Runner, out io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(out, "usage: root plan|drift|apply <root>")
+		return 2
 	}
-	repo := os.Getenv("GITHUB_WORKSPACE")
+	repo := getenv("GITHUB_WORKSPACE")
 	if repo == "" {
 		wd, _ := os.Getwd()
 		repo = filepath.Dir(wd) // run from tools/
 	}
 	c := root.Config{
-		Mode: os.Args[1], Root: os.Args[2],
-		Bucket: os.Getenv("STATE_BUCKET"), KeyRing: os.Getenv("KEYRING"), SeedProject: os.Getenv("SEED_PROJECT"),
-		Refresh:           os.Getenv("REFRESH"),
-		Writer:            os.Getenv("IDENTITY") == "rw",
+		Mode: args[0], Root: args[1],
+		Bucket: getenv("STATE_BUCKET"), KeyRing: getenv("KEYRING"), SeedProject: getenv("SEED_PROJECT"),
+		Refresh:           getenv("REFRESH"),
+		Writer:            getenv("IDENTITY") == "rw",
 		RepoDir:           repo,
-		PlannedGeneration: os.Getenv("PLANNED_GENERATION"),
-		OutputFile:        os.Getenv("GITHUB_OUTPUT"),
-		SummaryFile:       os.Getenv("GITHUB_STEP_SUMMARY"),
+		PlannedGeneration: getenv("PLANNED_GENERATION"),
+		OutputFile:        getenv("GITHUB_OUTPUT"),
+		SummaryFile:       getenv("GITHUB_STEP_SUMMARY"),
 		Mask: func(s string) {
-			if os.Getenv("GITHUB_ACTIONS") != "" {
-				fmt.Println("::add-mask::" + s)
+			if getenv("GITHUB_ACTIONS") != "" {
+				fmt.Fprintln(out, "::add-mask::"+s)
 			}
 		},
 	}
-	if err := root.Run(context.Background(), run.Exec{}, c); err != nil {
+	if err := root.Run(ctx, r, c); err != nil {
 		var e *root.Error
 		if errors.As(err, &e) {
-			fmt.Printf("::error title=%s::%s\n", e.Title, e.Msg)
+			fmt.Fprintf(out, "::error title=%s::%s\n", e.Title, e.Msg)
 		} else {
-			fmt.Printf("::error title=%s::%s\n", c.Root, err)
+			fmt.Fprintf(out, "::error title=%s::%s\n", c.Root, err)
 		}
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

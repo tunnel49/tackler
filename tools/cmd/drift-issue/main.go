@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -18,35 +19,38 @@ import (
 )
 
 func main() {
+	os.Exit(cli(context.Background(), os.Args[1:], os.Getenv, run.Exec{}, os.Stdout))
+}
+
+// cli is the whole command, with its environment and commands passed in so tests can run it.
+// It exits 1 while anything needs attention, so the run shows red; the issue says what.
+func cli(ctx context.Context, args []string, getenv func(string) string, r run.Runner, out io.Writer) int {
 	var roots []string
 	outcomes := map[string]string{}
-	for _, a := range os.Args[1:] {
+	for _, a := range args {
 		name, outcome, ok := strings.Cut(a, "=")
 		if !ok {
-			fmt.Fprintln(os.Stderr, "usage: drift-issue <root>=<outcome>...")
-			os.Exit(2)
+			fmt.Fprintln(out, "usage: drift-issue <root>=<outcome>...")
+			return 2
 		}
 		roots = append(roots, name)
 		outcomes[name] = outcome
 	}
-	repo := os.Getenv("GITHUB_REPOSITORY")
-	runURL := fmt.Sprintf("%s/%s/actions/runs/%s", os.Getenv("GITHUB_SERVER_URL"), repo, os.Getenv("GITHUB_RUN_ID"))
-	results := drift.Collect(os.Getenv("GITHUB_WORKSPACE"), roots, outcomes)
-	msg, err := drift.Sync(context.Background(), run.Exec{}, repo, results, runURL)
+	repo := getenv("GITHUB_REPOSITORY")
+	runURL := fmt.Sprintf("%s/%s/actions/runs/%s", getenv("GITHUB_SERVER_URL"), repo, getenv("GITHUB_RUN_ID"))
+	results := drift.Collect(getenv("GITHUB_WORKSPACE"), roots, outcomes)
+	msg, err := drift.Sync(ctx, r, repo, results, runURL)
 	if err != nil {
-		fmt.Printf("::error title=drift issue::%s\n", err)
-		os.Exit(1)
+		fmt.Fprintf(out, "::error title=drift issue::%s\n", err)
+		return 1
 	}
-	fmt.Println("Drift issue:", msg)
-	// The run shows red while anything needs attention; the issue says what.
-	attention := false
-	for _, r := range results {
-		if r.Status != drift.Clean {
-			fmt.Printf("::error title=%s: %s::see the tackler:drift issue\n", r.Name, r.Status)
-			attention = true
+	fmt.Fprintln(out, "Drift issue:", msg)
+	code := 0
+	for _, res := range results {
+		if res.Status != drift.Clean {
+			fmt.Fprintf(out, "::error title=%s: %s::see the tackler:drift issue\n", res.Name, res.Status)
+			code = 1
 		}
 	}
-	if attention {
-		os.Exit(1)
-	}
+	return code
 }

@@ -1,4 +1,4 @@
-# ci — every PR: provider tests, OpenTofu format and validate, workflow lint. No secrets and no
+# ci — every PR: Go tests (unit and behaviour), OpenTofu format and validate, workflow lint. No secrets and no
 # token beyond contents read: validate needs no state and no GitHub access.
 # (No plan on PRs: Google Cloud trusts only runs on main, docs/design.md.)
 name: "Check · Lint and test"
@@ -32,26 +32,27 @@ jobs:
           go-version-file: tools/go.mod   # Go pinned by its toolchain line
           cache-dependency-path: provider/go.sum
 
-      - name: Provider tests (fake GitHub API)
-        working-directory: provider
-        run: |
-          go vet ./...
-          go test ./...
-
-      - name: Tool tests (fake gcloud and tofu)
-        working-directory: tools
-        run: |
-          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
-          go vet ./...
-          go test ./...
-          # The bootstrap must stay one stdlib-only file that runs on its own in Cloud Shell.
-          mkdir -p "$RUNNER_TEMP/bootstrap" && cp cmd/gcp-bootstrap/main.go "$RUNNER_TEMP/bootstrap/bootstrap.go"
-          (cd "$RUNNER_TEMP/bootstrap" && go vet bootstrap.go)
-
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
+
+      # Behaviour tests run the built provider under real OpenTofu, so OpenTofu comes first.
+      - name: Provider tests (unit, and behaviour through OpenTofu against a fake GitHub API)
+        working-directory: provider
+        run: |
+          go vet ./...
+          go test -cover ./...
+
+      - name: Tool tests (unit, and behaviour per command with a fake gcloud, tofu and gh)
+        working-directory: tools
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
+          go vet ./...
+          go test -cover ./...
+          # The bootstrap must stay one stdlib-only file that runs on its own in Cloud Shell.
+          mkdir -p "$RUNNER_TEMP/bootstrap" && cp cmd/gcp-bootstrap/main.go "$RUNNER_TEMP/bootstrap/bootstrap.go"
+          (cd "$RUNNER_TEMP/bootstrap" && go vet bootstrap.go)
 
       # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
       - name: Build the provider into the filesystem mirror

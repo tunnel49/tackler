@@ -437,9 +437,9 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
 `validate` on every root and passes. Not run yet:
 
 1. A plan and apply end to end (needs the Apps and Google Cloud).
-2. A saved plan applied with different values for its ephemeral token variables. The OpenTofu
-   docs say ephemeral variables must be given again at apply; the first real run confirms the
-   provider is then configured with the apply token.
+2. A saved plan applied with different values for its ephemeral token variables: shown for our
+   provider by its behaviour tests (planned with one token, applied with another, the fake API
+   sees only the apply token write). The first real run confirms it for the Gandi provider.
 3. `encryption` blocks with only `enforced` in code and the rest from `TF_ENCRYPTION`.
 4. `tofu/.terraform` handed over as an artifact: file modes (the job runs `chmod`) and the
    lock file's hash for the locally built provider.

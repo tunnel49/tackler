@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -16,32 +17,38 @@ import (
 )
 
 func main() {
-	repo := os.Getenv("GITHUB_WORKSPACE")
+	os.Exit(cli(context.Background(), os.Getenv, run.Exec{}, os.Stdout))
+}
+
+// cli is the whole command, with its environment and commands passed in so tests can run it.
+func cli(ctx context.Context, getenv func(string) string, r run.Runner, out io.Writer) int {
+	repo := getenv("GITHUB_WORKSPACE")
 	if repo == "" {
 		wd, _ := os.Getwd()
 		repo = filepath.Dir(wd)
 	}
-	tmp := os.Getenv("RUNNER_TEMP")
+	tmp := getenv("RUNNER_TEMP")
 	if tmp == "" {
 		tmp = os.TempDir()
 	}
-	rc, err := provider.Build(context.Background(), run.Exec{}, repo, filepath.Join(tmp, "tackler-provider"))
+	rc, err := provider.Build(ctx, r, repo, filepath.Join(tmp, "tackler-provider"))
 	if err != nil {
-		fmt.Println("::error title=build-provider::" + err.Error())
-		os.Exit(1)
+		fmt.Fprintln(out, "::error title=build-provider::"+err.Error())
+		return 1
 	}
-	fmt.Println("Built the tackler provider into", filepath.Dir(rc))
-	if env := os.Getenv("GITHUB_ENV"); env != "" {
+	fmt.Fprintln(out, "Built the tackler provider into", filepath.Dir(rc))
+	if env := getenv("GITHUB_ENV"); env != "" {
 		f, err := os.OpenFile(env, os.O_APPEND|os.O_WRONLY, 0o644)
 		if err == nil {
 			_, err = fmt.Fprintf(f, "TF_CLI_CONFIG_FILE=%s\n", rc)
 			f.Close()
 		}
 		if err != nil {
-			fmt.Println("::error title=build-provider::" + err.Error())
-			os.Exit(1)
+			fmt.Fprintln(out, "::error title=build-provider::"+err.Error())
+			return 1
 		}
-		return
+		return 0
 	}
-	fmt.Println("export TF_CLI_CONFIG_FILE=" + rc)
+	fmt.Fprintln(out, "export TF_CLI_CONFIG_FILE="+rc)
+	return 0
 }
