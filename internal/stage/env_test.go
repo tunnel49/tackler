@@ -1,0 +1,32 @@
+package stage_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/stage"
+)
+
+func TestTofuEnvironmentDropsAmbientGoogleCredentials(t *testing.T) {
+	got := stage.TofuEnvironment([]string{
+		"PATH=/bin", "GOOGLE_APPLICATION_CREDENTIALS=/c.json", "GOOGLE_OAUTH_ACCESS_TOKEN=other",
+		"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=/o", "ACTIONS_ID_TOKEN_REQUEST_URL=u", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=t",
+	}, "tok", "key")
+	for _, kv := range got {
+		if kv != "GOOGLE_OAUTH_ACCESS_TOKEN=tok" && (slices.Contains([]string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_"}, prefix(kv))) {
+			t.Errorf("kept %s", kv)
+		}
+	}
+	if !slices.Contains(got, "PATH=/bin") || !slices.Contains(got, "GOOGLE_OAUTH_ACCESS_TOKEN=tok") {
+		t.Errorf("%v", got)
+	}
+}
+
+func prefix(kv string) string {
+	for _, p := range []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_"} {
+		if len(kv) >= len(p) && kv[:len(p)] == p {
+			return p
+		}
+	}
+	return ""
+}

@@ -67,7 +67,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return cantUse("no access token")
 	}
 	dir := filepath.Join("tofu", stage)
-	tofuEnv := append(append([]string{}, env...), "GOOGLE_OAUTH_ACCESS_TOKEN="+token)
+	tofuEnv := TofuEnvironment(env, token, cfg.key)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}

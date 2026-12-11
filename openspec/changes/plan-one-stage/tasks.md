@@ -28,7 +28,7 @@
 
 ## 5. OpenTofu gets no other Google credential
 
-- [ ] 5.1 Scenario "Ambient credentials are not passed on" passes
+- [x] 5.1 Scenario "Ambient credentials are not passed on" passes
 
 ## 6. The credential never shows in the log or the results
 
