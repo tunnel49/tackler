@@ -4,6 +4,7 @@ package stage_test
 // and what each gets. They run the command with the recording fakes.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -171,5 +172,68 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 				t.Errorf("%s sees %s", c.Line(), kv)
 			}
 		}
+	}
+}
+
+// runFake answers every stage's calls; changed is the stage whose plan has changes ("" for none).
+func runFake(t *testing.T, changed string) *fakecli.Fake {
+	f := fakecli.New(t)
+	for n, name := range []string{"bootstrap", "resman", "workloads"} {
+		stage := fmt.Sprintf("%d-%s", n, name)
+		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
+		exit := 0
+		if stage == changed {
+			exit = 2
+		}
+		f.Answer(t,
+			fakecli.Exact(fakecli.Answer{Stdout: "ya29." + name + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+ro),
+			fakecli.Exact(fakecli.Answer{Stdout: "7\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/"+stage+"/default.tfstate",
+				"--format=value(generation)", "--impersonate-service-account="+ro),
+			fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/"+stage),
+			fakecli.Prefix(fakecli.Answer{Exit: exit}, "tofu", "plan").In("tofu/"+stage),
+			fakecli.Prefix(fakecli.Answer{Stdout: `{"resource_changes":[]}`}, "tofu", "show").In("tofu/"+stage),
+		)
+	}
+	return f
+}
+
+func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
+	env := map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket}
+	for n, name := range []string{"0_BOOTSTRAP", "1_RESMAN", "2_WORKLOADS"} {
+		env["STATE_KEY_"+name] = fmt.Sprintf("projects/p/locations/l/keyRings/r/cryptoKeys/key-%d", n)
+	}
+	res := clitest.Run(t, runFake(t, "1-resman"), clitest.Options{Command: "stage", Args: []string{"plan-run"},
+		Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}})
+	if res.Code != 0 {
+		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+	}
+	// Each call belongs to one stage; the stages' calls come in order, none of stage 2.
+	marks := []struct{ stage, account, key string }{
+		{"0-bootstrap", "tackler-bootstrap-ro", "key-0"},
+		{"1-resman", "tackler-resman-ro", "key-1"},
+		{"2-workloads", "tackler-workloads-ro", "key-2"},
+	}
+	seen := -1
+	for _, c := range res.Calls {
+		text := strings.Join(append(append([]string{c.Dir}, c.Args...), c.Env...), " ")
+		owner := -1
+		for i, m := range marks {
+			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {
+				if owner != -1 {
+					t.Errorf("%s names stages %d and %d", c.Line(), owner, i)
+				}
+				owner = i
+			}
+		}
+		if owner < seen {
+			t.Errorf("%s goes back to stage %d after stage %d", c.Line(), owner, seen)
+		}
+		if owner == 2 {
+			t.Errorf("stage 2 used: %s", c.Line())
+		}
+		seen = max(seen, owner)
+	}
+	if len(res.Calls) != 9 { // 4 calls for stage 0, 5 for stage 1
+		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }
