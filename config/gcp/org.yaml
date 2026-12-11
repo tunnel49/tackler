@@ -65,6 +65,9 @@ roots:
   seed_project:
     bootstrap-ro:
       - roles/viewer
+      # Viewer can't read a bucket's settings once the bucket's legacy reader grant to the
+      # project's viewers is gone (step 5 takes it away), and root 0 reads the state bucket's.
+      - roles/storage.bucketViewer
       - roles/cloudkms.viewer
       - roles/iam.workloadIdentityPoolViewer
       - roles/secretmanager.viewer
