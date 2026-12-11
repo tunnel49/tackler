@@ -42,9 +42,15 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
+	cantUse := func(why string) int {
+		return stop(stderr, fmt.Sprintf("the stage's read-only identity %s can't be used: %s", account, why))
+	}
 	active, err := gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)")
 	if err != nil {
-		return stop(stderr, "the read-only identity can't be used: "+err.Error())
+		return cantUse(err.Error())
+	}
+	if active.Code != 0 {
+		return cantUse("gcloud auth list failed")
 	}
 	if got := strings.TrimSpace(active.Stdout); got != account {
 		return stop(stderr, fmt.Sprintf("signed in as %q, not as %s, the stage's read-only identity", got, account))
@@ -54,9 +60,12 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	tok, err := gcloud("auth", "print-access-token")
 	if err != nil {
-		return stop(stderr, "the read-only identity can't be used: "+err.Error())
+		return cantUse(err.Error())
 	}
 	token := strings.TrimSpace(tok.Stdout)
+	if tok.Code != 0 || token == "" {
+		return cantUse("no access token")
+	}
 	dir := filepath.Join("tofu", stage)
 	tofuEnv := append(append([]string{}, env...), "GOOGLE_OAUTH_ACCESS_TOKEN="+token)
 	tofu := func(args ...string) (run.Result, error) {
