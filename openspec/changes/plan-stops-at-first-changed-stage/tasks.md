@@ -98,7 +98,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 16. The run page says what was planned and what comes next
 
-- [ ] 16.1 Scenario "The run page of a run that stops at stage 1" passes
+- [x] 16.1 Scenario "The run page of a run that stops at stage 1" passes
 - [ ] 16.2 Scenario "The run page of a run that stops at stage 0" passes
 - [ ] 16.3 Scenario "The run page when stage 2 is to apply" passes
 - [ ] 16.4 Scenario "The run page when stage 2 is to apply with changes outside any module" passes

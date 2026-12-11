@@ -2,6 +2,7 @@ package stage
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -20,4 +21,12 @@ func summary(stage string, changes bool, modules, generation, planText string) s
 		planText += "\n"
 	}
 	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n````text\n%s````\n\n", stage, verdict, generation, planText)
+}
+
+// toApply is the run page's last section: the stage to apply and what the next run plans.
+func toApply(p planned) string {
+	at := slices.Index(stages, p.stage)
+	rest := stages[at+1:]
+	return fmt.Sprintf("## Stage to apply: %s\n\nNot planned: %s. The next Plan run plans them, after %s is applied.\n",
+		p.stage, strings.Join(rest, ", "), p.stage)
 }
