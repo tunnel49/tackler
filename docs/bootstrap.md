@@ -111,9 +111,9 @@ In tunnel49/tackler → **Settings**:
    reviewers need GitHub Enterprise on a private repository, and Tackler doesn't use them:
    the approval is your own run of **Setup · Apply** (or **Setup · Import an App key**), which
    Google checks on GitHub's signed token (docs/design.md, Approval). That is only as strong as
-   "no tool holds your GitHub token": until Claude sessions act as their own machine user
-   (tunnel49/loom#107), one of them could start an apply or merge to main as you. Don't ask a
-   session to apply.
+   "no tool holds your GitHub token": Claude sessions act as the machine user `t49-wren`
+   (Write only, tunnel49/loom#107), never as you. Don't give any agent, CLI or token your
+   account.
 
 3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
    check `ci`, block force pushes and deletion, and **Restrict updates**, with **Repository

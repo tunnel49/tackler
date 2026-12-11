@@ -227,11 +227,14 @@ through PRs (docs/bootstrap.md, step 6). A second approver is a second ID in the
 **Precondition: no tool holds the approver's GitHub token.** `actor_id` proves which account
 started the run, not that a person did. Anything with the approver's token and Actions write
 access can start `apply.yaml` (and read the plan ID from the run page), and the same token is a
-repository admin, so it can merge to main under the ruleset's bypass. Today the Claude sessions
-use the owner's own GitHub connection, so until they act as their own machine user
-(tunnel49/loom#107, chosen 2026-12-10) a session told to "apply the plan" could. After the
-switch, the approver account is held only by the owner, signed in with a passkey in a browser
-or GitHub Mobile; no agent, CLI or personal access token uses it. What follows
+repository admin, so it can merge to main under the ruleset's bypass. Met since 2026-12-11:
+Claude sessions act as the machine user `t49-wren` (tunnel49/loom#107), an org member with
+Write only on the repos agents work in, no Maintain or Admin, no bypass and no org roles, so it
+can neither start an approved apply nor merge to main alone (main requires one approving
+review, dismissed on new pushes, and approval of the last push). The approver account is held
+only by the owner, signed in with a passkey in a browser or GitHub Mobile; no agent, CLI or
+personal access token uses it. Keep it that way: giving any tool the approver's token undoes
+the approval. What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
