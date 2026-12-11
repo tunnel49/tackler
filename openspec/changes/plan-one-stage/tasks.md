@@ -2,7 +2,7 @@
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Test support the behaviour tests need, test code only (no production code): `internal/testsupport/fakecli` (fake `gcloud`/`tofu` that record argv, directory and environment, answer as scripted, fail with exit 99 on an unscripted call) and `internal/testsupport/clitest` (build `./cmd/<command>`, run it in a temp directory with only the fakes on PATH and temp `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`), as in design.md "Test support"; verified by their own unit tests passing with `go test ./internal/testsupport/...`
+- [x] 1.1 Test support the behaviour tests need, test code only (no production code): `internal/testsupport/fakecli` (fake `gcloud`/`tofu` that record argv, directory and environment, answer as scripted, fail with exit 99 on an unscripted call) and `internal/testsupport/clitest` (build `./cmd/<command>`, run it in a temp directory with only the fakes on PATH and temp `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`), as in design.md "Test support"; verified by their own unit tests passing with `go test ./internal/testsupport/...`
 - [ ] 1.2 Behaviour tests for every scenario written, failing: a separate subagent writes `tests/behaviour/stage/` from specs/stage-plan/spec.md, design.md and `internal/testsupport` only, one test per scenario, each naming its scenario; `go test -count=1 ./tests/...` fails for every test because `cmd/stage` does not exist or does not behave yet; commit them
 
 ## 2. Plan one stage with `stage plan <stage>`

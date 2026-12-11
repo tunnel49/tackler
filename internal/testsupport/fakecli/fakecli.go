@@ -1,0 +1,348 @@
+// Package fakecli provides fake command-line programs (gcloud, tofu) for tests.
+//
+// New builds one small Go program (./cmd/fakecli in this directory) and installs copies of it
+// under the names gcloud and tofu in a temporary bin directory. A test scripts each program's
+// answers with Fake.Answer; every call is recorded (program, argv, working directory, full
+// environment) and given back by Fake.Calls. A call that matches no scripted answer fails with
+// exit code 99, so unexpected calls show up as failures.
+//
+// The installed programs find their script and log next to their own bin directory, so they
+// work whatever environment the program under test gives them.
+package fakecli
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Programs are the names New installs.
+var Programs = []string{"gcloud", "tofu"}
+
+// UnscriptedExit is the exit code of a call that matches no scripted answer.
+const UnscriptedExit = 99
+
+const (
+	scriptFile = "script.json"
+	logFile    = "calls.jsonl"
+	binDir     = "bin"
+)
+
+// Answer is what a fake program does when a call matches.
+type Answer struct {
+	Stdout string `json:"stdout,omitempty"`
+	Stderr string `json:"stderr,omitempty"`
+	Exit   int    `json:"exit,omitempty"`
+	// Files are created before answering, relative to the call's working directory
+	// (name -> content).
+	Files map[string]string `json:"files,omitempty"`
+}
+
+// Rule matches calls of one program by argv and gives the answer.
+// Rules are tried in the order they were added; the first match wins.
+type Rule struct {
+	Program string   `json:"program"`
+	Args    []string `json:"args"`
+	// Prefix makes Args match any argv that starts with Args; otherwise argv must equal Args.
+	Prefix bool   `json:"prefix,omitempty"`
+	Answer Answer `json:"answer"`
+}
+
+// Matches reports whether the rule matches a call of program with args.
+func (r Rule) Matches(program string, args []string) bool {
+	if r.Program != program {
+		return false
+	}
+	if r.Prefix {
+		return hasPrefix(args, r.Args)
+	}
+	return equal(args, r.Args)
+}
+
+// Call is one recorded call of a fake program.
+type Call struct {
+	Program string   `json:"program"`
+	Args    []string `json:"args"`
+	Dir     string   `json:"dir"`
+	Env     []string `json:"env"`
+	// Unscripted is true when no rule matched and the call exited with UnscriptedExit.
+	Unscripted bool `json:"unscripted,omitempty"`
+}
+
+// Line is the call as a command line: the program and its arguments joined by spaces.
+func (c Call) Line() string {
+	return strings.Join(append([]string{c.Program}, c.Args...), " ")
+}
+
+// Is reports whether the call is of program and its argv starts with args.
+func (c Call) Is(program string, args ...string) bool {
+	return c.Program == program && hasPrefix(c.Args, args)
+}
+
+// Getenv returns the value of name in the call's environment (the last one if repeated).
+func (c Call) Getenv(name string) (string, bool) {
+	values := c.Lookup(name)
+	if len(values) == 0 {
+		return "", false
+	}
+	return values[len(values)-1], true
+}
+
+// Lookup returns every value of name in the call's environment, in order.
+func (c Call) Lookup(name string) []string {
+	var values []string
+	for _, kv := range c.Env {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == name {
+			values = append(values, v)
+		}
+	}
+	return values
+}
+
+// Fake is a set of installed fake programs with their script and call log.
+type Fake struct {
+	dir   string
+	mu    sync.Mutex
+	rules []Rule
+}
+
+// New builds the fake program (once per test binary) and installs it as gcloud and tofu in a
+// fresh temporary directory. It starts with no answers: every call exits 99 until scripted.
+func New(t testing.TB) *Fake {
+	t.Helper()
+	prog, err := build()
+	if err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	f := &Fake{dir: t.TempDir()}
+	bin := filepath.Join(f.dir, binDir)
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	data, err := os.ReadFile(prog)
+	if err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	for _, name := range Programs {
+		if err := os.WriteFile(filepath.Join(bin, name), data, 0o755); err != nil {
+			t.Fatalf("fakecli: %v", err)
+		}
+	}
+	if err := f.writeScript(); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	return f
+}
+
+// BinDir is the directory holding the fake programs; put it on PATH.
+func (f *Fake) BinDir() string { return filepath.Join(f.dir, binDir) }
+
+// Answer adds rules after the ones already added (earlier rules win).
+func (f *Fake) Answer(t testing.TB, rules ...Rule) {
+	t.Helper()
+	f.mu.Lock()
+	f.rules = append(f.rules, rules...)
+	f.mu.Unlock()
+	if err := f.writeScript(); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+}
+
+// Exact is a rule that matches exactly program with args.
+func Exact(answer Answer, program string, args ...string) Rule {
+	return Rule{Program: program, Args: args, Answer: answer}
+}
+
+// Prefix is a rule that matches program with any argv starting with args.
+func Prefix(answer Answer, program string, args ...string) Rule {
+	return Rule{Program: program, Args: args, Prefix: true, Answer: answer}
+}
+
+// Calls returns the recorded calls in the order they were made.
+func (f *Fake) Calls(t testing.TB) []Call {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(f.dir, logFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	var calls []Call
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
+	for sc.Scan() {
+		var c Call
+		if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
+			t.Fatalf("fakecli: call log: %v", err)
+		}
+		calls = append(calls, c)
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatalf("fakecli: call log: %v", err)
+	}
+	return calls
+}
+
+func (f *Fake) writeScript() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rules := f.rules
+	if rules == nil {
+		rules = []Rule{}
+	}
+	data, err := json.Marshal(rules)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(f.dir, scriptFile+".tmp")
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(f.dir, scriptFile))
+}
+
+// Main is the fake program itself: it records the call and answers as scripted.
+// It returns the exit code.
+func Main() int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+		return UnscriptedExit
+	}
+	program := filepath.Base(exe)
+	dir := filepath.Dir(filepath.Dir(exe))
+	args := os.Args[1:]
+	if args == nil {
+		args = []string{}
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+		return UnscriptedExit
+	}
+
+	var rules []Rule
+	data, err := os.ReadFile(filepath.Join(dir, scriptFile))
+	if err == nil {
+		err = json.Unmarshal(data, &rules)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fakecli: script: %v\n", err)
+	}
+
+	var match *Rule
+	for i := range rules {
+		if rules[i].Matches(program, args) {
+			match = &rules[i]
+			break
+		}
+	}
+
+	call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Unscripted: match == nil}
+	if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
+		fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+		return UnscriptedExit
+	}
+
+	if match == nil {
+		fmt.Fprintf(os.Stderr, "fakecli: no answer scripted for: %s\n", call.Line())
+		return UnscriptedExit
+	}
+	for name, content := range match.Answer.Files {
+		path := filepath.Join(cwd, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+			err = os.WriteFile(path, []byte(content), 0o644)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+			return UnscriptedExit
+		}
+	}
+	os.Stdout.WriteString(match.Answer.Stdout)
+	os.Stderr.WriteString(match.Answer.Stderr)
+	return match.Answer.Exit
+}
+
+func appendCall(path string, c Call) error {
+	line, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+var (
+	buildOnce sync.Once
+	buildPath string
+	buildErr  error
+)
+
+// build compiles ./cmd/fakecli once per test binary, with the test's own environment.
+func build() (string, error) {
+	buildOnce.Do(func() {
+		root, err := ModuleRoot()
+		if err != nil {
+			buildErr = err
+			return
+		}
+		out, err := os.MkdirTemp("", "fakecli-")
+		if err != nil {
+			buildErr = err
+			return
+		}
+		buildPath = filepath.Join(out, "fakecli")
+		cmd := exec.Command("go", "build", "-o", buildPath, "./internal/testsupport/fakecli/cmd/fakecli")
+		cmd.Dir = root
+		if msg, err := cmd.CombinedOutput(); err != nil {
+			buildErr = fmt.Errorf("building the fake program: %v\n%s", err, msg)
+		}
+	})
+	return buildPath, buildErr
+}
+
+// ModuleRoot is the directory of the main module's go.mod, as seen from the current directory.
+func ModuleRoot() (string, error) {
+	out, err := exec.Command("go", "env", "GOMOD").Output()
+	if err != nil {
+		return "", fmt.Errorf("go env GOMOD: %v", err)
+	}
+	gomod := strings.TrimSpace(string(out))
+	if gomod == "" || gomod == os.DevNull {
+		return "", errors.New("not inside a Go module")
+	}
+	return filepath.Dir(gomod), nil
+}
+
+func hasPrefix(args, prefix []string) bool {
+	return len(args) >= len(prefix) && equal(args[:len(prefix)], prefix)
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

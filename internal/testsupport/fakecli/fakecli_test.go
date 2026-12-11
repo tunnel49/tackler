@@ -1,0 +1,229 @@
+package fakecli_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+)
+
+// run runs program from the fake's bin directory in dir with env, and returns stdout, stderr
+// and the exit code.
+func run(t *testing.T, f *fakecli.Fake, dir string, env []string, program string, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(filepath.Join(f.BinDir(), program), args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			t.Fatalf("running %s: %v", program, err)
+		}
+		code = exit.ExitCode()
+	}
+	return stdout.String(), stderr.String(), code
+}
+
+func TestInstallsGcloudAndTofu(t *testing.T) {
+	f := fakecli.New(t)
+	for _, name := range []string{"gcloud", "tofu"} {
+		info, err := os.Stat(filepath.Join(f.BinDir(), name))
+		if err != nil {
+			t.Fatalf("%s not installed: %v", name, err)
+		}
+		if info.Mode()&0o111 == 0 {
+			t.Errorf("%s is not executable", name)
+		}
+	}
+	entries, err := os.ReadDir(f.BinDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("bin directory holds %d entries, want only gcloud and tofu", len(entries))
+	}
+}
+
+func TestUnscriptedCallExits99AndIsRecorded(t *testing.T) {
+	f := fakecli.New(t)
+	dir := t.TempDir()
+	stdout, stderr, code := run(t, f, dir, nil, "gcloud", "storage", "rm", "gs://x")
+	if code != fakecli.UnscriptedExit {
+		t.Errorf("exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want empty", stdout)
+	}
+	if !bytes.Contains([]byte(stderr), []byte("gcloud storage rm gs://x")) {
+		t.Errorf("stderr = %q, want it to name the call", stderr)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 1 || !calls[0].Unscripted || calls[0].Line() != "gcloud storage rm gs://x" {
+		t.Errorf("calls = %+v, want one unscripted gcloud storage rm gs://x", calls)
+	}
+}
+
+func TestExactRuleAnswers(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "out\n", Stderr: "err\n", Exit: 2}, "tofu", "plan", "-x"))
+	stdout, stderr, code := run(t, f, t.TempDir(), nil, "tofu", "plan", "-x")
+	if stdout != "out\n" || stderr != "err\n" || code != 2 {
+		t.Errorf("got (%q, %q, %d), want (\"out\\n\", \"err\\n\", 2)", stdout, stderr, code)
+	}
+}
+
+func TestExactRuleDoesNotMatchOtherArgv(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{}, "tofu", "plan"))
+	if _, _, code := run(t, f, t.TempDir(), nil, "tofu", "plan", "-extra"); code != fakecli.UnscriptedExit {
+		t.Errorf("longer argv: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+	if _, _, code := run(t, f, t.TempDir(), nil, "tofu"); code != fakecli.UnscriptedExit {
+		t.Errorf("shorter argv: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+	if _, _, code := run(t, f, t.TempDir(), nil, "gcloud", "plan"); code != fakecli.UnscriptedExit {
+		t.Errorf("other program: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+}
+
+func TestPrefixRuleMatchesLongerArgv(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "yes"}, "gcloud", "auth"))
+	stdout, _, code := run(t, f, t.TempDir(), nil, "gcloud", "auth", "list", "--x")
+	if stdout != "yes" || code != 0 {
+		t.Errorf("got (%q, %d), want (\"yes\", 0)", stdout, code)
+	}
+	if _, _, code := run(t, f, t.TempDir(), nil, "gcloud", "storage"); code != fakecli.UnscriptedExit {
+		t.Errorf("non-matching prefix: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+}
+
+func TestFirstMatchingRuleWins(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "first"}, "tofu", "init"))
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "second"}, "tofu"))
+	if stdout, _, _ := run(t, f, t.TempDir(), nil, "tofu", "init"); stdout != "first" {
+		t.Errorf("stdout = %q, want first", stdout)
+	}
+	if stdout, _, _ := run(t, f, t.TempDir(), nil, "tofu", "show"); stdout != "second" {
+		t.Errorf("stdout = %q, want second", stdout)
+	}
+}
+
+func TestAnswerCreatesFilesInTheCallsDirectory(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Files: map[string]string{"plan.tfplan": "saved", "sub/x": "y"}}, "tofu", "plan"))
+	dir := t.TempDir()
+	if _, _, code := run(t, f, dir, nil, "tofu", "plan"); code != 0 {
+		t.Fatalf("exit code = %d", code)
+	}
+	for name, want := range map[string]string{"plan.tfplan": "saved", "sub/x": "y"} {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestRecordsArgvDirectoryAndEnvironmentInOrder(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{}, "gcloud"), fakecli.Prefix(fakecli.Answer{}, "tofu"))
+	dir1, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir2, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, f, dir1, []string{"A=1", "B=two=2"}, "gcloud", "auth", "list")
+	run(t, f, dir2, []string{"C="}, "tofu", "init", "-input=false")
+
+	calls := f.Calls(t)
+	if len(calls) != 2 {
+		t.Fatalf("got %d calls, want 2", len(calls))
+	}
+	if calls[0].Program != "gcloud" || !reflect.DeepEqual(calls[0].Args, []string{"auth", "list"}) || calls[0].Dir != dir1 {
+		t.Errorf("first call = %+v", calls[0])
+	}
+	if !reflect.DeepEqual(calls[0].Env, []string{"A=1", "B=two=2"}) {
+		t.Errorf("first call env = %q", calls[0].Env)
+	}
+	if v, ok := calls[0].Getenv("B"); !ok || v != "two=2" {
+		t.Errorf("Getenv(B) = %q, %v", v, ok)
+	}
+	if _, ok := calls[0].Getenv("C"); ok {
+		t.Error("Getenv(C) found a variable that was not set")
+	}
+	if calls[1].Line() != "tofu init -input=false" || calls[1].Dir != dir2 || calls[1].Unscripted {
+		t.Errorf("second call = %+v", calls[1])
+	}
+	if v, ok := calls[1].Getenv("C"); !ok || v != "" {
+		t.Errorf("Getenv(C) = %q, %v; want empty and set", v, ok)
+	}
+	if !calls[1].Is("tofu", "init") || calls[1].Is("tofu", "plan") || calls[1].Is("gcloud") {
+		t.Error("Is does not match on program and argv prefix")
+	}
+}
+
+func TestNoArgumentsRecordedAsEmpty(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{}, "tofu"))
+	if _, _, code := run(t, f, t.TempDir(), nil, "tofu"); code != 0 {
+		t.Fatalf("exit code = %d", code)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 1 || len(calls[0].Args) != 0 || calls[0].Line() != "tofu" {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestLookupReturnsRepeatedValues(t *testing.T) {
+	c := fakecli.Call{Env: []string{"X=1", "Y=2", "X=3"}}
+	if got := c.Lookup("X"); !reflect.DeepEqual(got, []string{"1", "3"}) {
+		t.Errorf("Lookup(X) = %q", got)
+	}
+	if v, _ := c.Getenv("X"); v != "3" {
+		t.Errorf("Getenv(X) = %q, want the last value", v)
+	}
+}
+
+func TestNoCallsGivesNothing(t *testing.T) {
+	f := fakecli.New(t)
+	if calls := f.Calls(t); len(calls) != 0 {
+		t.Errorf("calls = %+v, want none", calls)
+	}
+}
+
+func TestFakesAreIndependent(t *testing.T) {
+	a := fakecli.New(t)
+	b := fakecli.New(t)
+	a.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "a"}, "tofu"))
+	if _, _, code := run(t, b, t.TempDir(), nil, "tofu"); code != fakecli.UnscriptedExit {
+		t.Errorf("b answered with a's script: exit code %d", code)
+	}
+	if len(a.Calls(t)) != 0 || len(b.Calls(t)) != 1 {
+		t.Error("calls recorded in the wrong fake")
+	}
+}
+
+func TestRuleMatches(t *testing.T) {
+	r := fakecli.Rule{Program: "tofu", Args: []string{"plan"}, Prefix: true}
+	if !r.Matches("tofu", []string{"plan", "-x"}) || r.Matches("tofu", []string{"show"}) || r.Matches("gcloud", []string{"plan"}) {
+		t.Error("prefix rule matches wrongly")
+	}
+	r.Prefix = false
+	if !r.Matches("tofu", []string{"plan"}) || r.Matches("tofu", []string{"plan", "-x"}) {
+		t.Error("exact rule matches wrongly")
+	}
+}
