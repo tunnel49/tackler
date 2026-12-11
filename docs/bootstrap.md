@@ -63,16 +63,24 @@ organization ID (IAM & Admin → Settings).
 ## 5. Start of trust: run the bootstrap script
 
 Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. The repo is private, so
-fetch the program with the GitHub CLI, signed in for this one download. Paste this with your
-values:
+fetch the program with the GitHub CLI, signed in for this one download. Paste this as it is:
 
 ```
 gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --expiring
 gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 gh auth logout --hostname github.com
-export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
+export PROJECT=$(gcloud config get-value project)
+export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
+export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
+echo "project $PROJECT, organization $ORG, billing $BILLING"
 GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
+
+The three `export` lines read the values from Google instead of you typing them: the project
+Cloud Shell is open in (`t49-seed`), the organization at the top of its ancestry, and the
+billing account it is linked to (step 4). The `echo` line shows what they found. If one is
+empty, the program stops before it reads or changes anything: Cloud Shell isn't open in
+`t49-seed`, so pick it in the project selector and paste again.
 
 `gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
 enter the code and authorize. The logout right after the download removes the token from Cloud
