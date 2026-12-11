@@ -13,8 +13,9 @@ separate component gets its own product name).
 |---|---|
 | Engine | OpenTofu 1.12 (saved plans, ephemeral variables, state and plan encryption) |
 | Provider | Our own, `tunnel49.local/tunnel49/tackler`, built from `provider/` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
-| State | Cloud Storage bucket in `t49-seed` (europe-north1, versioned), object `tackler/default.tfstate`, written by OpenTofu in the apply job |
-| Lock | The workflow's concurrency group, OpenTofu's lock in the bucket during Apply, plus two refusals: the state object changed since Plan, or OpenTofu's stale-plan check |
+| Roots | Three, FAST's stages in small: `0-bootstrap` (root of trust, org baseline), `1-resman` (unit folders), `2-workloads` (GitHub, Gandi, unit projects). Planned together, applied in order after one approval |
+| State | One Cloud Storage bucket in `t49-seed` (europe-north1, versioned), one prefix and one KMS key per root, written by OpenTofu in the apply job |
+| Lock | The workflow's concurrency group, OpenTofu's lock per root during Apply, plus two refusals: a root's state changed since Plan, or OpenTofu's stale-plan check |
 | Visibility | **Private repo, and encrypted state and plan anyway.** See below |
 | Approval | One per run: only the apply job names a protected environment |
 | Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module the plan changes, minted after the approval |
@@ -23,7 +24,7 @@ separate component gets its own product name).
 ## Visibility: private, and encrypted anyway
 
 Recommendation: create `tunnel49/tackler` as a **private** repo and keep OpenTofu's state and
-plan encryption on (it is enforced in `tofu/versions.tf`).
+plan encryption on (it is enforced in each root's `versions.tf`).
 
 - Public is ruled out, not just discouraged. The plan artifact (downloadable
   by any signed-in user in a public repo) and the run logs would show the full setup, including
@@ -45,21 +46,25 @@ plan encryption on (it is enforced in `tofu/versions.tf`).
   workflows/apply.yaml          Plan → one approval → Apply (the only privileged workflow)
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
-  actions/encryption/           sets TF_ENCRYPTION with KMS key `state` (gcp_kms key provider)
   actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
 apps/<module>.json              App manifests, one per module + readonly (as loom's apps/)
 apps/<module>.client-id         each App's client ID (not secret), added after app-import
-config/*.yaml                   what to manage, as data: repos, labels, dns (edit these)
+config/*.yaml                   what to manage, as data: org, units, repos, labels, dns (edit these)
 tofu/
-  versions.tf                   provider source, gcs backend (bucket from the workflow), enforced encryption
-  providers.tf                  one aliased provider configuration per module, no default one
-  variables.tf                  owner + one ephemeral token variable per module
-  main.tf                       reads config/, calls the modules with their own provider
-  imports.tf                    import blocks to adopt what exists (first apply changes nothing)
-  modules/<module>/             one module per App: repos, labels, planning
+  0-bootstrap/                  root 0: t49-seed (identity pool, keys, bucket, secrets, every
+                                root's service accounts), t49-logs, org policies, groups, contacts
+  1-resman/                     root 1: a folder per unit under `units`, root 2's roles there
+  2-workloads/                  root 2: GitHub and Gandi modules, unit projects
+    versions.tf                 provider sources, gcs backend, enforced encryption
+    providers.tf                one aliased provider configuration per GitHub module, no default one
+    variables.tf                owner + one ephemeral token variable per module
+    main.tf                     reads config/, calls the modules with their own provider
+    imports.tf                  import blocks to adopt what exists (first apply changes nothing)
+    modules/<module>/           repos, labels, planning (one per App), dns, unit
 provider/                       the Go provider (Plugin Framework + go-github)
+scripts/root.sh                 plans or applies one root as that root's own service account
 scripts/build-provider.sh       builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
-scripts/gcp-bootstrap.sh        one-time Google Cloud setup: identity pool, key ring, keys, bindings
+scripts/gcp-bootstrap.sh        one-time Google Cloud start: what root 0 needs to run at all
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
 ```
 
@@ -75,7 +80,7 @@ token can do, and resources that need the same permission gain nothing from sepa
 | `planning` | org issue types, the Loom Project, repos linked to it | `tunnel49-tackler-planning` | org Issue types: write, org Projects: write | readonly App unnarrowed (all reads; see Open points) |
 | `org` (later, off) | org settings: repo creation by members, base permission, Actions policy | `tunnel49-tackler-org` | Organization administration: write | Organization administration: read |
 | `dns` | DNS records of tunnel49.net in Gandi LiveDNS (community provider `go-gandi/gandi`) | no App: Gandi tokens from Secret Manager, `gandi-read` (plan) and `gandi-write` (apply) | restricted to tunnel49.net's DNS, 90-day expiry | `gandi-read` |
-| state | the state bucket in `t49-seed` | environment `apply` (Workload Identity) | Storage object user, that bucket only | environment `plan`: Storage object viewer |
+| state | the state bucket in `t49-seed` | each root's `-rw` service account | Storage object user, its own prefix only | the root's `-ro`: Storage object viewer, its own prefix |
 
 All Apps are installed on all repositories of `tunnel49` (repos the run creates must be covered
 too), have Metadata: read, no webhooks, and are owned by the org. Names fit ADR 0006's rule
@@ -89,7 +94,10 @@ clear.
 ## One approval, tokens per module
 
 GitHub asks for approval per job that names a protected environment, at the time that job is
-reached. So "one approval" means exactly one such job. In `apply.yaml`:
+reached. So "one approval" means exactly one such job, for all three roots. In `apply.yaml`,
+Plan plans root 0, 1 and 2 (each as its `-ro` service account), and Apply applies the roots
+that changed, in that order, each as its `-rw` service account (scripts/root.sh). What follows
+is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with KMS key `readonly`).
    Mints one read-only token per module from `tunnel49-tackler-readonly`, each asking only for
@@ -192,59 +200,74 @@ the only way to sign in to the GitHub account that approves.
 D was chosen because it is the only option where a compromised step can't take a key at all;
 the worst case is one run's narrowed tokens for an hour. How it is built:
 
-- `scripts/gcp-bootstrap.sh` (once, in Cloud Shell): Workload Identity pool `github` with
-  provider `tackler`, which accepts only `tunnel49/tackler` on `main`; key ring `tackler` with
-  import-only signing keys `readonly`, `repos`, `labels`, `planning` and the symmetric key
-  `state`; bindings straight to environments, no service account: `plan` may sign with
-  `readonly`, `apply` with the module keys, both may use `state`, and `app-import` may only
-  import keys (custom role `tacklerKeyImporter`).
+- Root 0 (`tofu/0-bootstrap`, started by `scripts/gcp-bootstrap.sh`): Workload Identity pool
+  `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; key ring
+  `tackler` with import-only signing keys `readonly`, `repos`, `labels`, `planning` and one
+  state key per root; App-key bindings straight to environments, no service account: `plan`
+  may sign with `readonly`, `apply` with the module keys, and `app-import` may only import
+  keys (custom role `tacklerKeyImporter`).
 - `.github/actions/app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
   asymmetric-sign`), and trades it for an installation token that asks only for the given
   permissions. Tokens are masked and revoked at the end of the job.
 - `.github/workflows/app-import.yaml`: converts the one-time code from the App bootstrap page,
   imports the key into KMS and deletes it from the runner. The key is never stored in GitHub.
-- Cost: about $0.30 a month for five software keys at $0.06 each
+- Cost: about $0.42 a month for seven software keys at $0.06 each
   ([Cloud KMS pricing](https://cloud.google.com/kms/pricing)); signing is $0.03 per 10,000.
-- A YubiKey tap over the plan (option G) can be added later as a second check before signing.
+- A YubiKey tap over the plan (option G) can be added later as a second check before signing
+  (tunnel49/tackler#2, Future considerations).
 
 ## Google Cloud and Gandi
 
 tunnel49's Google Cloud is an organization (Cloud Identity Free on tunnel49.net) in which weave
 is one isolated unit, the first of possibly several. All of it stays in EU locations.
 
-**Scope: one Tackler for all of tunnel49, for now.** This repo and its one state cover
-everything: GitHub, DNS at Gandi, the Google organization and folders, and the weave unit.
-It is split only if more units come and a split pays off. The boundaries are kept so that a
-split is moving state, not rewriting: one module per App or service account, one aliased
-provider per module, no references between modules except through config, and unit modules
-(`unit-<name>`) that touch only their own folder. Splitting a unit out is then a new root for
-its module plus `tofu state mv` (or `removed`/`import` blocks) for its resources. The one
-separate root from the start is `tofu/seed/`: it holds the identity pool, keys and bucket that
-Tackler itself runs on, so an ordinary run can't lock Tackler out.
+**Scope: one Tackler for all of tunnel49, for now.** This repo covers everything: GitHub, DNS
+at Gandi, the Google organization, and the weave unit. It is split into more repos only if more
+units come and a split pays off. The boundaries are kept so that a split is moving state, not
+rewriting: one module per App or service account, one aliased provider per GitHub module,
+roots that hand each other values only through `outputs/` in the bucket, and a `unit` module
+that touches only its own folder.
 
 ```
-organization tunnel49.net        org policies: no service-account keys, EU locations only
-├── foundation/                  shared by every unit; changed only through Tackler's seed root
-│   └── t49-seed                 identity pool for GitHub, KMS (europe-north1), Gandi secrets,
-│                                Tackler's service accounts
-└── weave/                       the first unit (Loom's cloud parts); its service accounts act only inside it
-    └── t49-weave-<name>         one project per need, created when one comes up (none yet)
+organization tunnel49.net        org policies (config/org.yaml), audit log sink, contacts
+├── foundation/                  shared by every unit; root 0 only
+│   ├── t49-seed                 identity pool for GitHub, KMS (europe-north1), state bucket,
+│   │                            Gandi secrets, every root's service accounts
+│   └── t49-logs                 audit log bucket (all projects), billing export dataset
+└── units/                       root 1 may act only in here
+    └── weave/                   the first unit (Loom's cloud parts); root 2 makes projects here
+        └── t49-weave-<name>     one project per need, created when one comes up (none yet)
 ```
 
-- **Foundation vs units.** Tackler manages the whole organization, so it lives in `foundation`,
-  not in `weave`. A unit's service accounts (`tackler-<unit>-ro` / `-rw`) get roles only on their
-  unit's folder; a unit can't see or change `foundation` or another unit. Projects are named
-  `t49-<unit>-<name>`. Every unit shares the one billing account, with a budget per project.
-- **Google modules.** Like the GitHub ones, one identity per module: a read-only service account
-  that environment `plan` may impersonate and a read-write one for `apply`, never a key.
-  `seed` (the root of trust, its own OpenTofu root so an ordinary run can't touch it), `gcp-org`
-  (unit folders, org policies), then one module per unit. Google uses the standard `google`
-  provider; GitHub stays with ours (loom#137).
-- **Bootstrap.** `scripts/gcp-bootstrap.sh` creates the root of trust by hand once; Tackler's
-  seed root then imports it, and its first plan must show only imports. Procedure:
-  docs/bootstrap.md. Compared with Google's FAST landing zone: same shape in small (seed ≈
-  FAST's IaC core project, unit folders ≈ its resource-management branches), with one state
-  bucket and one approval instead of FAST's per-stage buckets and approvals.
+## Roots
+
+FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
+
+| Root | FAST | Manages | Identity (plan / apply) | Power |
+|---|---|---|---|---|
+| `0-bootstrap` | 0 bootstrap | t49-seed (identity pool, keys, bucket, secrets, all roots' service accounts and their grants), folders `foundation` and `units`, t49-logs with the org audit sink and billing dataset, org policies, group grants, essential contacts | `tackler-bootstrap-ro` / `-rw` | organization-wide: the only root that can change who may do what |
+| `1-resman` | 1 resman | one folder per unit under `units` (config/units.yaml), root 2's roles on each | `tackler-resman-ro` / `-rw` | folder admin on `units` only |
+| `2-workloads` | 2 and 3 | GitHub (our provider), DNS at Gandi, each unit's projects | `tackler-workloads-ro` / `-rw`, plus GitHub App tokens and Gandi tokens | project creation in unit folders; GitHub per module |
+
+- **Why split 0 and 1.** Most changes are in root 2, some in root 1, and root 0 rarely changes.
+  The everyday identities can't change org IAM or the keys Tackler runs on, so a mistake in a
+  unit or a GitHub module can't lock Tackler out. A plan that touches root 0 says so in its own
+  section of the run page.
+- **One approval.** Plan plans every root; Apply applies the changed ones in order 0, 1, 2 and
+  stops at the first failure. Roots read only their own state.
+- **Handing values on.** Root 1 writes unit folder IDs to `outputs/1-resman.json`; root 2
+  reads it. A new unit therefore takes two runs: its folder, then its projects. Root 0's
+  values reach roots 1 and 2 as repository variables (the folder IDs), not through state.
+- **Bootstrap order.** The workflow's **Last root to plan** input lets the first runs stop at
+  root 0, then root 1, until the Apps and Gandi tokens exist (docs/bootstrap.md).
+- **What FAST has that we skip:** networking and security stages, per-stage pipelines and
+  approvals, generated provider files, VPC Service Controls, and Security Command Center.
+  Domain-restricted sharing is left out of the policy baseline until it is checked against
+  Workload Identity principals.
+- **Bootstrap.** `scripts/gcp-bootstrap.sh` creates only what root 0 needs to run; root 0's
+  first apply imports that and makes the rest (docs/bootstrap.md).
+- **Groups.** Roles for people go to Cloud Identity groups (`gcp-organization-admins`,
+  `gcp-billing-admins`), made by hand; root 0 grants their roles.
 - **Gandi** has no short-lived credentials. Its two personal access tokens, restricted to
   tunnel49.net's DNS and expiring after 90 days, are the one long-lived credential. They live
   in Secret Manager in `t49-seed`: `gandi-read` readable only by environment `plan`,
@@ -255,35 +278,37 @@ organization tunnel49.net        org policies: no service-account keys, EU locat
 ## State in a Cloud Storage bucket
 
 - Bucket `<seed project>-tackler-state` in `t49-seed`, europe-north1 (the org policy allows EU
-  locations only), created by `scripts/gcp-bootstrap.sh`: uniform access, public access
-  prevented, object versioning on. OpenTofu's `gcs` backend writes `tackler/default.tfstate`,
-  encrypted with KMS key `state` before it leaves the runner.
-- Who: environment `plan` may read objects (Storage object viewer), `apply` may read, write
-  and delete them (Storage object user, which covers the lock file). Both on that bucket only,
-  through Workload Identity, like the KMS keys. No GitHub token touches the state.
+  locations only): uniform access, public access prevented, object versioning on. Each root's
+  `gcs` backend writes `<root>/default.tfstate`, encrypted with that root's KMS key
+  (`state-<root>`) before it leaves the runner.
+- Who: each root's `-ro` service account may read objects under its prefix, its `-rw` may read,
+  write and delete them (Storage object user, which covers the lock file). IAM conditions on
+  the object name do this; listing is allowed bucket-wide because conditions can't narrow it,
+  and object names are not secret. `outputs/` is written by root 1 and read by root 2. No
+  GitHub token touches the state.
 - Why not the orphan branch it started on: real locking, versions kept by Google rather than
-  commits, per-environment access instead of `contents: write` on the repo, and the state out
-  of reach of every App installed on this repo. Cost: a few KB of Standard storage plus a few
-  hundred operations a month, a fraction of a cent.
+  commits, per-root access instead of `contents: write` on the repo, and the state out of reach
+  of every App installed on this repo. Cost: a fraction of a cent a month.
 - Locking, four layers:
   1. `concurrency: tackler-state` at workflow level, so plan and apply of one run are never
      interleaved with another run's. GitHub keeps one run waiting and cancels an older waiting
      one, which is fine: a newer run plans from newer config.
-  2. Apply takes OpenTofu's lock in the bucket (`tackler/default.tflock`). Plan runs with
+  2. Apply takes OpenTofu's lock per root (`<root>/default.tflock`). Plan runs with
      `-lock=false`, because it may only read.
-  3. Apply records the state object's generation Plan read and refuses if it changed.
+  3. Apply records the generation of each root's state object that Plan read and refuses if
+     it changed.
   4. OpenTofu refuses a saved plan whose state lineage or serial no longer match.
 - Recovery: restore an older version of the object (Console → the bucket → Version history).
-  A destroyed `state` KMS key loses the state, not GitHub's settings: rebuild it with import
-  blocks (`tofu/imports.tf`).
+  A destroyed state key loses that root's state, not what it manages: rebuild it with import
+  blocks.
 
 ## Encryption
 
-- Method AES-GCM; the data key comes from KMS key `state` through OpenTofu's `gcp_kms` key
-  provider. Only environments `plan` and `apply` may use that key. No passphrase exists.
-- `TF_ENCRYPTION` is set by `.github/actions/encryption`; the code sets `enforced = true` for
+- Method AES-GCM; the data key comes from the root's KMS key through OpenTofu's `gcp_kms` key
+  provider. Only that root's two service accounts may use it. No passphrase exists.
+- `TF_ENCRYPTION` is set per root by `scripts/root.sh`; the code sets `enforced = true` for
   state and plan, so a run without KMS access stops instead of writing plaintext.
-- Rotation: KMS rotates `state` itself (add a rotation period); old versions stay to decrypt.
+- Rotation: KMS rotates state keys itself (add a rotation period); old versions stay to decrypt.
 
 ## The provider
 
@@ -317,7 +342,7 @@ Nothing changes in loom until tackler proves itself.
 
 Verified: the provider builds and its tests pass (Go 1.25, Plugin Framework 1.19, go-github
 v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check` and
-`validate` on `tofu/` and passes. Not run yet:
+`validate` on every root and passes. Not run yet:
 
 1. A plan and apply end to end (needs the Apps and Google Cloud).
 2. A saved plan applied with different values for its ephemeral token variables. The OpenTofu
@@ -341,5 +366,25 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     tackler's manifests and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
-13. The `gcs` backend with Workload Identity credentials from `google-github-actions/auth`, and
-    a saved plan applied after `tofu/.terraform` (holding the backend settings) moved jobs.
+13. One access token per root (`scripts/root.sh`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
+    `gcloud auth print-access-token --impersonate-service-account`) being used by the `gcs`
+    backend, the `gcp_kms` key provider and the `google` provider alike; and a saved plan
+    applied after `.terraform` (holding the backend settings) moved jobs.
+14. Bucket IAM conditions on object-name prefixes being enough for the `gcs` backend (state
+    read, write and lock) and for `gcloud storage objects describe`.
+15. Root 0's first plan against what the script made: attribute differences (display names,
+    labels from `default_labels`, key settings) show as updates to review, not just imports.
+16. The org policy baseline in config/org.yaml not blocking anything Tackler needs (each one
+    is standard in FAST; `compute.requireOsLogin` and `sql.restrictPublicIp` matter only once
+    a unit runs VMs or databases).
+
+## Future considerations
+
+- **A YubiKey tap to approve a run** (tunnel49/tackler#2): first, a YubiKey passkey as the
+  only second factor on the approving GitHub account (no code); later, a small broker (Cloud
+  Run) that the apply job must pass before it may sign, asking for a WebAuthn tap over the
+  plan's hash (option G above).
+- **Make tackler public** (tunnel49/tackler#3): only after a security audit; prerequisites
+  are listed in the issue (no secrets in logs, how much plan text run pages show, fork PRs
+  never reaching plan, identity pool conditions pinning repo ID, ref and environment).
+- **Splitting Tackler** per unit, if more units come (Google Cloud and Gandi, Scope).

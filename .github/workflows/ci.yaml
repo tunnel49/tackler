@@ -21,7 +21,7 @@ env:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -47,12 +47,14 @@ jobs:
       - name: Build the provider into the filesystem mirror
         run: scripts/build-provider.sh
 
-      - name: OpenTofu format and validate
+      - name: OpenTofu format and validate (every root)
         run: |
           tofu fmt -check -recursive tofu
-          cd tofu
-          tofu init -backend=false -input=false
-          tofu validate
+          for root in tofu/[0-9]-*/; do
+            echo "::group::$root"
+            (cd "$root" && tofu init -backend=false -input=false && tofu validate)
+            echo "::endgroup::"
+          done
 
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color

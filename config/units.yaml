@@ -1,0 +1,7 @@
+# Units: isolated parts of tunnel49's Google Cloud, one folder each under `units`. Root 1
+# (tofu/1-resman) makes the folder and gives root 2's service accounts their roles on it;
+# root 2 (tofu/2-workloads) makes the unit's projects, t49-<unit>-<name>.
+weave:
+  # Projects in this unit: name → { apis }. None yet; add one when a need comes up, e.g.
+  # example: { apis: [run.googleapis.com] }   → project t49-weave-example
+  projects: {}

@@ -1,0 +1,43 @@
+# All set by the workflow from repository variables (docs/bootstrap.md, step 6). None is secret.
+
+variable "org_id" {
+  description = "Organization ID (GCP_ORG_ID)."
+  type        = string
+}
+
+variable "billing_account" {
+  description = "Billing account ID (GCP_BILLING_ACCOUNT)."
+  type        = string
+}
+
+variable "seed_project" {
+  description = "Project ID of t49-seed (GCP_SEED_PROJECT)."
+  type        = string
+}
+
+variable "foundation_folder" {
+  description = "Folder ID of foundation, without folders/ (GCP_FOUNDATION_FOLDER)."
+  type        = string
+}
+
+variable "units_folder" {
+  description = "Folder ID of units, without folders/ (GCP_UNITS_FOLDER)."
+  type        = string
+}
+
+variable "state_bucket" {
+  description = "State bucket name (GCP_STATE_BUCKET)."
+  type        = string
+}
+
+variable "repo" {
+  description = "The only repository whose runs Google trusts."
+  type        = string
+  default     = "tunnel49/tackler"
+}
+
+variable "location" {
+  description = "Region for everything regional. The org policy allows EU locations only."
+  type        = string
+  default     = "europe-north1"
+}

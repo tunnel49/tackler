@@ -25,3 +25,8 @@ provider "gandi" {
   alias                 = "dns"
   personal_access_token = var.token_gandi
 }
+
+# Google: one configuration, credentials from GOOGLE_OAUTH_ACCESS_TOKEN (tackler-workloads-*).
+provider "google" {
+  default_labels = { managed-by = "tackler" }
+}

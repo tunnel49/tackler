@@ -1,3 +1,6 @@
+# Root 2, workloads: GitHub (our provider), DNS at Gandi and each unit's projects (FAST
+# stages 2 and 3, merged). Google calls run as tackler-workloads-ro / -rw, which have roles only
+# on unit folders. docs/design.md, Roots.
 terraform {
   required_version = "~> 1.12"
 
@@ -14,13 +17,17 @@ terraform {
       source  = "go-gandi/gandi"
       version = "~> 2.3"
     }
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 7.0"
+    }
   }
 
-  # State lives in a Cloud Storage bucket in t49-seed (docs/design.md, State). The workflow
-  # passes the bucket: tofu init -backend-config="bucket=$GCP_STATE_BUCKET". Credentials come
-  # from the job's Workload Identity login; nothing here is secret.
+  # State in the Cloud Storage bucket in t49-seed, under this root's prefix (docs/design.md,
+  # State). The workflow passes the bucket (-backend-config); credentials are this root's
+  # access token in GOOGLE_OAUTH_ACCESS_TOKEN (scripts/root.sh). Nothing here is secret.
   backend "gcs" {
-    prefix = "tackler"
+    prefix = "2-workloads"
   }
 
   # Keys and methods come from TF_ENCRYPTION (.github/actions/encryption). `enforced` makes

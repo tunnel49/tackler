@@ -1,3 +1,13 @@
+variable "state_bucket" {
+  description = "State bucket name (GCP_STATE_BUCKET); root 1 leaves outputs/1-resman.json there."
+  type        = string
+}
+
+variable "billing_account" {
+  description = "Billing account ID for unit projects (GCP_BILLING_ACCOUNT)."
+  type        = string
+}
+
 variable "owner" {
   description = "The GitHub organization (set by the workflow from github.repository_owner)."
   type        = string

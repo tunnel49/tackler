@@ -1,0 +1,96 @@
+# The Google Cloud organization tunnel49.net: what root 0 (tofu/0-bootstrap) manages beyond the
+# seed itself. Edit here, not in the .tf files. docs/design.md, Google Cloud.
+
+logs:
+  # Project IDs are unique across all of Google: pick a free one, keep the t49- prefix.
+  project: t49-logs
+  retention_days: 365
+
+policies:
+  # Boolean constraints, enforced organization-wide (FAST's baseline, minus what needs a
+  # decision first, such as domain-restricted sharing).
+  enforce:
+    - iam.disableServiceAccountKeyCreation
+    - iam.disableServiceAccountKeyUpload
+    - iam.automaticIamGrantsForDefaultServiceAccounts
+    - compute.skipDefaultNetworkCreation
+    - compute.requireOsLogin
+    - compute.disableSerialPortAccess
+    - storage.uniformBucketLevelAccess
+    - storage.publicAccessPrevention
+    - sql.restrictPublicIp
+  # The ones scripts/gcp-bootstrap.sh sets by hand (imported, not created).
+  bootstrap:
+    - iam.disableServiceAccountKeyCreation
+  # List constraints: constraint → allowed values.
+  allow:
+    gcp.resourceLocations:
+      - in:eu-locations
+
+# Cloud Identity groups, made by hand (docs/bootstrap.md, step 2). Roles go to groups only.
+groups:
+  organization:
+    gcp-organization-admins@tunnel49.net:
+      - roles/resourcemanager.organizationAdmin
+      - roles/orgpolicy.policyAdmin
+      - roles/resourcemanager.folderAdmin
+      - roles/iam.securityAdmin
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.viewer
+  billing_account:
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.admin
+
+# Essential contacts: Google's security, billing and outage mail goes to the admin group.
+contacts:
+  gcp-organization-admins@tunnel49.net: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
+
+# What each root's service accounts may do, beyond their state (tofu/0-bootstrap/access.tf).
+# Root 0 is the only one with organization-wide power; root 1 is confined to folder `units`;
+# root 2 gets its roles on each unit folder from root 1 (tofu/1-resman).
+roots:
+  seed_project:
+    bootstrap-ro:
+      - roles/viewer
+      - roles/cloudkms.viewer
+      - roles/iam.workloadIdentityPoolViewer
+      - roles/secretmanager.viewer
+      - roles/iam.securityReviewer
+    bootstrap-rw:
+      - roles/cloudkms.admin
+      - roles/iam.workloadIdentityPoolAdmin
+      - roles/iam.serviceAccountAdmin
+      - roles/secretmanager.admin
+      - roles/iam.roleAdmin
+      - roles/storage.admin
+      - roles/serviceusage.serviceUsageAdmin
+  organization:
+    bootstrap-ro:
+      - roles/browser
+      - roles/iam.securityReviewer
+      - roles/orgpolicy.policyViewer
+      - roles/logging.viewer
+      - roles/essentialcontacts.viewer
+      - roles/bigquery.metadataViewer
+    bootstrap-rw:
+      - roles/resourcemanager.organizationAdmin
+      - roles/resourcemanager.folderAdmin
+      - roles/resourcemanager.projectCreator
+      - roles/orgpolicy.policyAdmin
+      - roles/logging.admin
+      - roles/essentialcontacts.admin
+      - roles/bigquery.admin
+      - roles/serviceusage.serviceUsageAdmin
+  units_folder:
+    resman-ro:
+      - roles/browser
+      - roles/iam.securityReviewer
+    resman-rw:
+      - roles/resourcemanager.folderAdmin
+  billing_account:
+    bootstrap-ro:
+      - roles/billing.viewer
+    bootstrap-rw:
+      - roles/billing.admin
+    workloads-rw:
+      - roles/billing.user   # link unit projects to billing

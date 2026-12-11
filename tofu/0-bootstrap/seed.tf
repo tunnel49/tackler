@@ -1,0 +1,121 @@
+# t49-seed: identity pool, keys, state bucket, Gandi secrets and every root's service accounts.
+
+locals {
+  seed_apis = toset([
+    "cloudkms.googleapis.com", "iam.googleapis.com", "iamcredentials.googleapis.com",
+    "sts.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com",
+    "cloudbilling.googleapis.com", "orgpolicy.googleapis.com", "serviceusage.googleapis.com",
+    "storage.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com",
+  ])
+}
+
+resource "google_project_service" "seed" {
+  for_each           = local.seed_apis
+  project            = var.seed_project
+  service            = each.key
+  disable_on_destroy = false
+}
+
+# Workload Identity: GitHub's OIDC tokens from this repo's main branch only. Roles are granted
+# to GitHub environments (attribute.environment), never to a key.
+resource "google_iam_workload_identity_pool" "github" {
+  project                   = var.seed_project
+  workload_identity_pool_id = "github"
+  display_name              = "GitHub Actions"
+}
+
+resource "google_iam_workload_identity_pool_provider" "tackler" {
+  project                            = var.seed_project
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
+  workload_identity_pool_provider_id = "tackler"
+  display_name                       = "tackler"
+  attribute_mapping = {
+    "google.subject"        = "assertion.sub"
+    "attribute.repository"  = "assertion.repository"
+    "attribute.environment" = "assertion.environment"
+    "attribute.ref"         = "assertion.ref"
+  }
+  attribute_condition = "assertion.repository == '${var.repo}' && assertion.ref == 'refs/heads/main'"
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+}
+
+resource "google_kms_key_ring" "tackler" {
+  project  = var.seed_project
+  name     = "tackler"
+  location = var.location
+}
+
+resource "google_kms_crypto_key" "app" {
+  for_each                      = toset(local.app_keys)
+  name                          = each.key
+  key_ring                      = google_kms_key_ring.tackler.id
+  purpose                       = "ASYMMETRIC_SIGN"
+  import_only                   = true
+  skip_initial_version_creation = true
+  version_template {
+    algorithm        = "RSA_SIGN_PKCS1_2048_SHA256"
+    protection_level = "SOFTWARE"
+  }
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# One state key per root: a root's service accounts can decrypt only their own state.
+resource "google_kms_crypto_key" "state" {
+  for_each = local.roots
+  name     = "state-${each.value}"
+  key_ring = google_kms_key_ring.tackler.id
+  purpose  = "ENCRYPT_DECRYPT"
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_storage_bucket" "state" {
+  project                     = var.seed_project
+  name                        = var.state_bucket
+  location                    = upper(var.location)
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  versioning {
+    enabled = true
+  }
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_secret_manager_secret" "gandi" {
+  for_each  = toset(["gandi-read", "gandi-write"])
+  project   = var.seed_project
+  secret_id = each.key
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+}
+
+resource "google_service_account" "tackler" {
+  for_each     = local.service_accounts
+  project      = var.seed_project
+  account_id   = "tackler-${each.key}"
+  display_name = "Tackler ${each.value.root} (${each.value.mode})"
+}
+
+resource "google_project_iam_custom_role" "key_importer" {
+  project     = var.seed_project
+  role_id     = "tacklerKeyImporter"
+  title       = "tackler key importer"
+  description = "Import a GitHub App key into an import-only KMS key; cannot sign, decrypt or destroy"
+  permissions = [
+    "cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport",
+    "cloudkms.cryptoKeys.get", "cloudkms.cryptoKeyVersions.create", "cloudkms.cryptoKeyVersions.get",
+    "cloudkms.cryptoKeyVersions.list",
+  ]
+}

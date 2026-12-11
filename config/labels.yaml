@@ -1,7 +1,7 @@
 # Labels per repo: name → color (hex, no #) and description.
 # Start with one harmless label on this repo itself: it proves the whole path (tokens, plan,
-# approval, apply, state commit) without touching anything loom's repo-setup manages.
-# Adopt loom's labels later with import blocks (tofu/imports.tf, docs/design.md).
+# approval, apply, state write) without touching anything loom's repo-setup manages.
+# Adopt loom's labels later with import blocks (tofu/2-workloads/imports.tf, docs/design.md).
 tackler:
   "tackler:smoke":
     color: "c5def5"

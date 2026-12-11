@@ -1,41 +1,53 @@
-# apply — plan the GitHub setup, wait for ONE approval, then apply exactly that plan.
+# apply — plan every root, wait for ONE approval, then apply exactly those plans, in order.
 #
 # Actions → "Setup · Plan and apply" → Run workflow (or merge a change under tofu/ or config/).
 #
-# No secrets are stored anywhere in GitHub. The App keys and the state key live in Cloud KMS
-# (docs/design.md); each job proves who it is with GitHub's OIDC token, and Google lets it use
-# only the keys bound to its environment (scripts/gcp-bootstrap.sh).
+# Three OpenTofu roots (docs/design.md, Roots), FAST's stages in small:
+#   0-bootstrap  the root of trust and the organization baseline   tackler-bootstrap-ro / -rw
+#   1-resman     unit folders and what root 2 may do in them        tackler-resman-ro / -rw
+#   2-workloads  GitHub, DNS at Gandi, unit projects                tackler-workloads-ro / -rw
+#                                                                   + GitHub App tokens, Gandi
+# Each root has its own state (prefix in the bucket), state key and service accounts;
+# scripts/root.sh runs one root as its own identity.
 #
-#   Plan  — environment `plan` (main only, no reviewer). Signs with the readonly App's key and
-#           mints one read-only token per module, each with only the read half of that module's
-#           permissions. Runs `tofu plan -out`, writes the plan to the run page, and works out
-#           which modules have changes. The saved plan (encrypted), the provider binary and the
-#           lock file go to Apply as an artifact kept 1 day. No changes: Apply is skipped.
+# No secrets are stored anywhere in GitHub. App keys and state keys live in Cloud KMS; each job
+# proves who it is with GitHub's OIDC token, and Google lets it act only as the service
+# accounts and keys bound to its environment (tofu/0-bootstrap/access.tf).
+#
+#   Plan  — environment `plan` (main only, no reviewer). Plans each root as that root's -ro
+#           service account; root 2 also gets read-only App tokens and the Gandi read token.
+#           Writes every plan to the run page. The saved plans (encrypted), the provider binary
+#           and the lock files go to Apply as an artifact kept 1 day. No changes: no Apply.
 #   Apply — environment `apply` (main only, required reviewer: the owner). The only job that
-#           names a protected environment, so the run asks for approval once. Only after the
-#           tap does GitHub issue this job an OIDC token that says `apply`, which is what lets
-#           it sign with the module keys. It mints a write token only for the modules the plan
-#           changes, each from that module's own App; the others get none. Tokens reach
-#           OpenTofu as ephemeral variables, never stored in the plan or the state. OpenTofu
-#           writes the state to the bucket itself, then the job revokes the tokens.
+#           names a protected environment, so the run asks for approval once, for all roots.
+#           Only after the tap does GitHub issue this job an OIDC token that says `apply`,
+#           which is what lets it act as the -rw service accounts and sign with the App keys.
+#           It applies the roots that changed, in order 0, 1, 2, stopping at the first failure.
+#           Root 2 gets a write token only for each GitHub module its plan changes.
 #
-# State: Cloud Storage bucket GCP_STATE_BUCKET in t49-seed, object tackler/default.tfstate,
-# encrypted with KMS key `state`, versioned. Plan may only read it, Apply may read and write.
+# Roots read only their own state. Root 1 hands unit folder IDs to root 2 through
+# outputs/1-resman.json in the bucket, so a new unit's projects land one run after its folder.
+#
 # Locking: the workflow-level concurrency group holds one run at a time; Apply takes OpenTofu's
-# lock in the bucket, refuses if the state object changed since Plan read it, and OpenTofu
-# refuses a stale saved plan.
+# lock per root, refuses if a root's state changed since Plan, and OpenTofu refuses a stale plan.
 #
 # Gandi has no short-lived credentials: its tokens come from Secret Manager, gandi-read for
 # Plan and gandi-write for Apply, the latter read only when the plan changes the dns module.
 #
 # Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT,
-# GCP_STATE_BUCKET. Client IDs:
-# apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
+# GCP_STATE_BUCKET, GCP_ORG_ID, GCP_BILLING_ACCOUNT, GCP_FOUNDATION_FOLDER, GCP_UNITS_FOLDER.
+# Client IDs: apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
 name: "Setup · Plan and apply"
 run-name: "apply (${{ github.event_name }})"
 
 on:
   workflow_dispatch:
+    inputs:
+      up-to:
+        description: "Last root to plan. Lower only while bootstrapping (docs/bootstrap.md)."
+        type: choice
+        default: 2-workloads
+        options: [2-workloads, 1-resman, 0-bootstrap]
   push:
     branches: [main]
     paths: ["tofu/**", "config/**", "provider/**", "apps/*.client-id"]
@@ -51,24 +63,36 @@ env:
   TOFU_VERSION: 1.12.6   # check https://github.com/opentofu/opentofu/releases when setting up
   TF_IN_AUTOMATION: "1"
   TF_INPUT: "0"
-  TF_VAR_owner: ${{ github.repository_owner }}
   KEYS: ${{ vars.GCP_KMS_KEYRING }}/cryptoKeys
   SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
   STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+  # Inputs for the roots (each root reads the ones it declares). None is secret.
+  TF_VAR_owner: ${{ github.repository_owner }}
+  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}
+  TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
+  TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
+  TF_VAR_state_bucket: ${{ vars.GCP_STATE_BUCKET }}
 
 jobs:
   plan:
     name: "Plan: what this run will change"
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: plan
     permissions:
       contents: read
       id-token: write   # OIDC token for Google Cloud (environment plan)
     outputs:
-      changes: ${{ steps.plan.outputs.changes }}
-      modules: ${{ steps.modules.outputs.modules }}
-      state_generation: ${{ steps.state.outputs.generation }}
+      changes: ${{ steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true' }}
+      changes_0: ${{ steps.p0.outputs.changes }}
+      changes_1: ${{ steps.p1.outputs.changes }}
+      changes_2: ${{ steps.p2.outputs.changes }}
+      generation_0: ${{ steps.p0.outputs.generation }}
+      generation_1: ${{ steps.p1.outputs.generation }}
+      generation_2: ${{ steps.p2.outputs.generation }}
+      modules: ${{ steps.p2.outputs.modules }}
     steps:
       - name: Operator check
         uses: tunnel49/loom/.github/actions/operator@main
@@ -84,14 +108,6 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
-      - name: Which state Plan reads
-        id: state
-        run: |
-          # "none" on the first run, before any state exists. Apply compares this.
-          gen=$(gcloud storage objects describe "gs://$STATE_BUCKET/tackler/default.tfstate" \
-            --format='value(generation)' 2>/dev/null || true)
-          echo "generation=${gen:-none}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/setup-go@v6
         with:
           go-version-file: provider/go.mod
@@ -105,18 +121,24 @@ jobs:
       - name: Build the provider into the filesystem mirror
         run: scripts/build-provider.sh
 
-      - name: Encryption settings (KMS key state)
-        uses: ./.github/actions/encryption
-        with:
-          kms-key: ${{ env.KEYS }}/state
+      - name: "Plan root 0-bootstrap (tackler-bootstrap-ro)"
+        id: p0
+        run: scripts/root.sh plan 0-bootstrap
+
+      - name: "Plan root 1-resman (tackler-resman-ro)"
+        id: p1
+        if: inputs.up-to != '0-bootstrap'
+        run: scripts/root.sh plan 1-resman
 
       - name: Client ID of the readonly App
         id: ids
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         run: echo "readonly=$(cat apps/readonly.client-id 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
 
       # One read-only token per module: the read half of that module's App (docs/design.md).
       - name: "Read token: repos"
         id: t_repos
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
@@ -126,6 +148,7 @@ jobs:
 
       - name: "Read token: labels"
         id: t_labels
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
@@ -135,6 +158,7 @@ jobs:
 
       - name: "Read token: planning"
         id: t_planning
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
@@ -144,75 +168,49 @@ jobs:
 
       - name: "Read token: dns (Gandi, gandi-read)"
         id: t_dns
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         uses: ./.github/actions/gandi-token
         with:
           secret: gandi-read
           project: ${{ env.SEED_PROJECT }}
 
-      - name: Plan
-        id: plan
-        working-directory: tofu
+      - name: "Plan root 2-workloads (tackler-workloads-ro, read-only App tokens, gandi-read)"
+        id: p2
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
         env:
           TF_VAR_token_repos: ${{ steps.t_repos.outputs.token }}
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token }}
-        run: |
-          tofu init -input=false -backend-config="bucket=$STATE_BUCKET"
-          rc=0
-          # No lock: Plan may only read the bucket, and the concurrency group already keeps
-          # runs apart. Apply takes the lock.
-          tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan || rc=$?
-          case "$rc" in
-            0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
-            2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error title=Plan failed::See this step's log."; exit "$rc" ;;
-          esac
+        run: scripts/root.sh plan 2-workloads
 
-      - name: Which modules change (only these get write tokens)
-        id: modules
-        working-directory: tofu
-        run: |
-          modules=$(tofu show -json plan.tfplan | jq -c '
-            [.resource_changes[]?
-             | select(.change.actions != ["no-op"] and .change.actions != ["read"])
-             | (.module_address // "") | select(startswith("module."))
-             | ltrimstr("module.") | split(".")[0] | split("[")[0]] | unique')
-          echo "modules=$modules" >> "$GITHUB_OUTPUT"
-          echo "Modules with changes: $modules"
-
-      - name: Show the plan on the run page
-        working-directory: tofu
+      - name: What happens next
         env:
-          CHANGES: ${{ steps.plan.outputs.changes }}
-          MODULES: ${{ steps.modules.outputs.modules }}
+          CHANGES: ${{ steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true' }}
+          MODULES: ${{ steps.p2.outputs.modules }}
         run: |
           {
-            echo "## What this run will change"
-            echo
-            echo '```'
-            tofu show -no-color plan.tfplan | head -c 900000
-            echo '```'
+            echo "## What happens next"
             echo
             if [ "$CHANGES" = true ]; then
-              echo "Write access asked for: $(jq -r 'join(", ")' <<<"$MODULES") (one token each, nothing else)."
+              echo "GitHub write access asked for: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"$MODULES") (one token each, nothing else)."
               echo
               echo "To make these changes, open **Review deployments** at the top of this page and approve **apply**."
-              echo "Apply runs exactly this plan, and refuses if anything changed since."
+              echo "Apply runs exactly these plans, roots in order, and refuses if anything changed since."
             else
-              echo "No changes: **Apply** is skipped."
+              echo "No changes in any root: **Apply** is skipped."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Hand the plan to Apply
-        if: steps.plan.outputs.changes == 'true'
+        if: steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true'
         uses: actions/upload-artifact@v5
         with:
           name: plan
           path: |
-            tofu/plan.tfplan
-            tofu/.terraform.lock.hcl
-            tofu/.terraform/
+            tofu/*/plan.tfplan
+            tofu/*/.terraform.lock.hcl
+            tofu/*/.terraform/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -255,16 +253,6 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
-      - name: Refuse if the state changed since Plan
-        env:
-          PLANNED: ${{ needs.plan.outputs.state_generation }}
-        run: |
-          now=$(gcloud storage objects describe "gs://$STATE_BUCKET/tackler/default.tfstate" \
-            --format='value(generation)' 2>/dev/null || true)
-          [ "${now:-none}" = "$PLANNED" ] || {
-            echo "::error title=State changed::The state is at generation ${now:-none}, the plan was made at $PLANNED. Run the workflow again."
-            exit 1; }
-
       - uses: actions/download-artifact@v5
         with:
           name: plan
@@ -275,12 +263,20 @@ jobs:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
 
-      - name: Encryption settings (KMS key state)
-        uses: ./.github/actions/encryption
-        with:
-          kms-key: ${{ env.KEYS }}/state
+      - name: "Apply root 0-bootstrap (tackler-bootstrap-rw)"
+        if: needs.plan.outputs.changes_0 == 'true'
+        env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_0 }}
+        run: scripts/root.sh apply 0-bootstrap
+
+      - name: "Apply root 1-resman (tackler-resman-rw)"
+        if: needs.plan.outputs.changes_1 == 'true'
+        env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_1 }}
+        run: scripts/root.sh apply 1-resman
 
       - name: Client IDs of the module Apps
+        if: needs.plan.outputs.changes_2 == 'true'
         id: ids
         run: |
           for m in repos labels planning; do
@@ -290,7 +286,7 @@ jobs:
       # One write token per module the plan changes, each from that module's own App.
       - name: "Write token: repos (tunnel49-tackler-repos)"
         id: t_repos
-        if: contains(fromJSON(needs.plan.outputs.modules), 'repos')
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'repos')
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.repos }}
@@ -300,7 +296,7 @@ jobs:
 
       - name: "Write token: labels (tunnel49-tackler-labels)"
         id: t_labels
-        if: contains(fromJSON(needs.plan.outputs.modules), 'labels')
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'labels')
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.labels }}
@@ -310,7 +306,7 @@ jobs:
 
       - name: "Write token: planning (tunnel49-tackler-planning)"
         id: t_planning
-        if: contains(fromJSON(needs.plan.outputs.modules), 'planning')
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'planning')
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.planning }}
@@ -320,25 +316,22 @@ jobs:
 
       - name: "Write token: dns (Gandi, gandi-write)"
         id: t_dns
-        if: contains(fromJSON(needs.plan.outputs.modules), 'dns')
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'dns')
         uses: ./.github/actions/gandi-token
         with:
           secret: gandi-write
           project: ${{ env.SEED_PROJECT }}
 
-      - name: Apply the saved plan
-        working-directory: tofu
+      - name: "Apply root 2-workloads (tackler-workloads-rw, write tokens)"
+        if: needs.plan.outputs.changes_2 == 'true'
         env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_2 }}
           # A module the plan doesn't change gets no token: "none" makes any call it tried fail.
           TF_VAR_token_repos: ${{ steps.t_repos.outputs.token || 'none' }}
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
-        # OpenTofu takes the lock in the bucket and writes the state there, after a failed
-        # apply too (a partial apply has changed GitHub, and the state says so).
-        run: |
-          chmod -R u+x .terraform/providers
-          tofu apply -input=false plan.tfplan
+        run: scripts/root.sh apply 2-workloads
 
       - name: Revoke the write tokens
         if: always()

@@ -1,8 +1,12 @@
 # tackler
 
-tunnel49's GitHub setup as code (OpenTofu + our own provider in `provider/`). Read
-`docs/design.md` before changing the workflow, the modules or the App map.
+tunnel49's setup as code: Google Cloud organization, GitHub and Gandi DNS (OpenTofu + our own
+GitHub provider in `provider/`). Three roots, `tofu/0-bootstrap`, `tofu/1-resman`,
+`tofu/2-workloads`, each with its own state and service accounts. Read `docs/design.md`
+before changing the workflow, the roots, the modules or the App map.
 
+- A root changes only what its service account may; org IAM and Tackler's own keys belong in
+  root 0 only. Roots hand values on through `outputs/` in the bucket, never another's state.
 - One module per GitHub App; a module only uses its own aliased provider (`providers.tf`).
   New permission → new module and App, or a deliberate change to an existing App's manifest.
 - Tokens are ephemeral variables. Never make them non-ephemeral, never add a default provider.

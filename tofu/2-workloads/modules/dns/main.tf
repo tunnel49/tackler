@@ -3,7 +3,7 @@
 # released from Secret Manager only to the job that needs it (docs/design.md, Gandi).
 #
 # Adopting a zone: list every rrset that exists (an apex TXT often holds SPF and verification
-# values together), add import blocks (tofu/imports.tf), and check the plan shows only imports.
+# values together), add import blocks (tofu/2-workloads/imports.tf), and check the plan shows only imports.
 
 terraform {
   required_providers {

@@ -3,7 +3,7 @@
 # No registry for ours: OpenTofu installs tunnel49.local/tunnel49/tackler only from this mirror.
 # Providers for other systems (Gandi) come from the OpenTofu registry.
 #
-# Packed layout (a zip), so `tofu init` copies the binary into tofu/.terraform rather than
+# Packed layout (a zip), so `tofu init` copies the binary into tofu/2-workloads/.terraform rather than
 # linking to the mirror: Plan hands that directory to Apply, which then runs the same binary.
 # Writes TF_CLI_CONFIG_FILE to $GITHUB_ENV when run in Actions; locally, export it yourself.
 set -euo pipefail
@@ -25,8 +25,8 @@ provider_installation {
     path    = "$tmp/mirror"
     include = ["tunnel49.local/*/*"]
   }
-  # Providers for systems other than GitHub (Gandi, later Google) come from the registry,
-  # pinned by tofu/.terraform.lock.hcl hashes. Ours never does.
+  # Providers for systems other than GitHub (Gandi, Google) come from the registry,
+  # pinned by each root's .terraform.lock.hcl. Ours never does.
   direct {
     exclude = ["tunnel49.local/*/*"]
   }

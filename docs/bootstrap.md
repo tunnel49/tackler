@@ -1,12 +1,12 @@
 # Bootstrap: from nothing to Tackler running
 
-The hand-run root of trust, then Tackler takes over. Every step is done in a browser (Gandi,
-Google Admin, Google Cloud Console and its Cloud Shell, GitHub) or by running a workflow. Steps
-1 to 7 are done once; after that every change goes through a Tackler PR. The layout behind
-this is in design.md and the proposal "Google Cloud structure and bootstrap".
+The hand-run start of trust, then Tackler takes over, root by root (design.md, Roots). Every
+step is done in a browser (Gandi, Google Admin, Google Cloud Console and its Cloud Shell,
+GitHub) or by running a workflow. After step 12 every change goes through a Tackler PR.
 
-Cost once running: about $0.45 a month (five KMS keys and two Secret Manager secrets). Cloud
-Identity Free, the organization, folders, projects and Workload Identity cost nothing.
+Cost once running: about $0.60 a month (seven KMS keys and two Secret Manager secrets), plus
+cents for the state bucket, the audit log bucket and the billing dataset. Cloud Identity Free,
+the organization, folders, projects, groups and Workload Identity cost nothing.
 
 ## 1. Organization: Cloud Identity Free on tunnel49.net
 
@@ -20,13 +20,17 @@ Identity Free, the organization, folders, projects and Workload Identity cost no
 3. Accept the Cloud Identity agreement when the Cloud Console asks. The organization
    `tunnel49.net` now exists. Mail for the domain is not touched (no MX change).
 
-This TXT record is adopted by Tackler in step 9 and must stay as long as the organization does.
+This TXT record is adopted by Tackler in step 12 and must stay as long as the organization does.
 
-## 2. Protect the admin account
+## 2. Protect the admin account, make the admin groups
 
-At myaccount.google.com, signed in as the admin: add two security keys (or a security key and
-a passkey on your phone) and turn off SMS. This account is break-glass only; it holds
-Organization Administrator and owns billing.
+1. At myaccount.google.com, signed in as the admin: add two security keys (or a security key
+   and a passkey on your phone) and turn off SMS. This account is break-glass only.
+2. Google Admin (admin.google.com) → **Directory** → **Groups** → **Create group**, twice:
+   `gcp-organization-admins@tunnel49.net` and `gcp-billing-admins@tunnel49.net`, with the
+   admin account as member. Roles go to these groups, never to a person (root 0 grants them,
+   config/org.yaml), so a second admin later is one membership. Google's security and billing
+   mail goes to `gcp-organization-admins` (essential contacts).
 
 ## 3. Billing account
 
@@ -38,13 +42,13 @@ everyday address. Note the billing account ID (`XXXXXX-XXXXXX-XXXXXX`).
 ## 4. Folder `foundation` and project `t49-seed`
 
 The organization is tunnel49's, not weave's: `foundation` holds what every unit shares, and weave
-gets its own isolated folder later (step 9). Cloud Console → **IAM & Admin** → **Manage
+gets its own isolated folder under `units` later (step 9). Cloud Console → **IAM & Admin** → **Manage
 resources**: **Create folder** `foundation` under the organization, then **Create project**
 `t49-seed` in that folder, linked to the billing account.
 If the ID `t49-seed` is taken, accept what Google suggests and use that ID below. This is the
 only project made by hand. Note the organization ID (IAM & Admin → Settings).
 
-## 5. Root of trust: run the bootstrap script
+## 5. Start of trust: run the bootstrap script
 
 Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed` and type, with your values:
 
@@ -53,18 +57,20 @@ export PROJECT=t49-seed ORG=<organization id> BILLING=<billing account id>
 ```
 
 Then open [`scripts/gcp-bootstrap.sh`](../scripts/gcp-bootstrap.sh) on GitHub, choose **Raw**,
-copy all of it, and paste it into Cloud Shell. It is safe to run again. It creates, in
-`europe-north1`: the GitHub identity pool (only tunnel49/tackler on main), the KMS keys, the
-empty Gandi secrets, Tackler's Google service accounts and who may use what; last, the org
-policies (no service-account keys, EU locations only). At the end it prints three values.
+copy all of it, and paste it into Cloud Shell. It is safe to run again. It creates only what
+root 0 needs to run: the GitHub identity pool (only tunnel49/tackler on main), key ring
+`tackler` with root 0's state key, the state bucket, folder `units`, root 0's service accounts
+and their roles; last, two org policies (no service-account keys, EU locations only). At the
+end it prints eight values.
 
 ## 6. GitHub: variables, environments, rulesets
 
 In tunnel49/tackler → **Settings**:
 
-1. **Secrets and variables → Actions → Variables**: add `GCP_WIF_PROVIDER`,
-   `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT` and `GCP_STATE_BUCKET` with the values step 5
-   printed. None is secret.
+1. **Secrets and variables → Actions → Variables**: add the eight values step 5 printed
+   (`GCP_WIF_PROVIDER`, `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
+   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`). None is
+   secret.
 2. **Environments**, none holding a secret:
 
    | Environment | Deployment branches | Required reviewer |
@@ -73,11 +79,34 @@ In tunnel49/tackler → **Settings**:
    | `apply` | `main` only | you |
    | `app-import` | `main` only | you |
 
-3. **Rules → Rulesets**:
-   - `tackler-main`, target `main`: require a pull request, require status check `ci`, block
-     force pushes and deletion.
+3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
+   check `ci`, block force pushes and deletion.
 
-## 7. Gandi tokens
+## 7. Root 0: the rest of the foundation
+
+First check `config/org.yaml`: `logs.project` must be a free project ID (change it in a PR if
+`t49-logs` is taken).
+
+Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `0-bootstrap`.
+The plan shows imports of what step 5 made and creates for the rest: the App signing keys, the
+other roots' state keys and service accounts, the Gandi secrets (empty), project `t49-logs`
+with the audit log bucket, the org log sink and the billing dataset, the full org policy
+baseline, the group grants and essential contacts. Read it on the run page, then approve
+**apply**.
+
+## 8. Billing export
+
+The one thing the API can't switch on. Cloud Console → **Billing** → **Billing export** →
+**BigQuery export** → **Standard usage cost** → **Edit settings**: project `t49-logs`, dataset
+`billing_export` → **Save**. It records from today on.
+
+## 9. Root 1: the unit folders
+
+Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `1-resman`. The
+plan shows folder `weave` under `units` (from `config/units.yaml`) and root 2's roles on it.
+Approve **apply**.
+
+## 10. Gandi tokens
 
 Gandi has no short-lived credentials, so two personal access tokens are the one long-lived
 credential. They live only in Secret Manager.
@@ -90,7 +119,7 @@ credential. They live only in Secret Manager.
    read token. The same for `gandi-write` with the write token.
 3. Set a reminder for day 80: create new tokens and add them as new versions.
 
-## 8. The GitHub Apps
+## 11. The GitHub Apps
 
 For each of `readonly`, `repos`, `labels`, `planning`: create the App from `apps/<module>.json`
 on the App bootstrap page, run **Setup · Import an App key** with the code and approve it
@@ -98,28 +127,29 @@ within the hour, install the App on all repositories from the link in the run su
 `apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
 these manifests.)
 
-## 9. Tackler takes over
+## 12. Root 2: Tackler runs everything
 
-1. **First run**: Actions → **Setup · Plan and apply**. The plan shows one change (the
-   `tackler:smoke` label) and asks for write access to `labels` only. Approve **apply**.
+1. **First full run**: Actions → **Setup · Plan and apply** (all roots, the default; merges to
+   main run it too). Roots 0 and 1 show no changes; root 2 shows one (the `tackler:smoke`
+   label) and asks for write access to `labels` only. Approve **apply**.
 2. **Adopt DNS**: a PR copies tunnel49.net's current records into `config/dns.yaml`, with an
    import block for each, including the verification TXT from step 1. Its plan must show only
    imports. Any change means the config doesn't match Gandi yet; fix that before approving.
-3. **Adopt the seed**: the seed root (`tofu/seed/`, to be written) imports what step 5 created.
-   Same rule: only imports. From then on `scripts/gcp-bootstrap.sh` is only for break-glass.
-4. **First Google change**: module `gcp-org` creates folder `weave` (the first unit, where Loom's cloud parts run), and in
-   the seed root the unit's service accounts `tackler-weave-ro` / `-rw`, which may act only
-   inside folder `weave` (create projects there, link them to billing). weave's projects are
-   named `t49-weave-<name>`; nothing in `weave` can reach `foundation` or a later unit.
+3. **weave's first project**, when one is needed: add it under `weave.projects` in
+   `config/units.yaml`. Root 2 makes `t49-weave-<name>` in folder `weave`, linked to billing.
+
+From here on `scripts/gcp-bootstrap.sh` is only for break-glass.
 
 ## Break-glass
 
 - **Tackler can't reach Google** (identity pool or bindings broken): sign in as the admin,
-  run step 5 again, then run a seed plan to see what differs.
-- **A bad state written**: Cloud Console → Cloud Storage → the state bucket → `tackler/` →
-  `default.tfstate` → **Version history**, restore the last good version, then run a plan.
+  run step 5 again, then run root 0's plan to see what differs.
+- **A bad state written**: Cloud Console → Cloud Storage → the state bucket → the root's
+  prefix (for example `2-workloads/`) → `default.tfstate` → **Version history**, restore the
+  last good version, then run a plan.
 - **A KMS key destroyed**: restorable for 30 days in the Console (KMS → key → versions).
-  After that: rebuild state with import blocks; create a new App key and import it.
+  After that: rebuild that root's state with import blocks; for an App key, create a new key
+  and import it.
 - **Gandi token leaked**: revoke it at Gandi, create a new one, add it as a new secret version.
 - **The domain verification TXT removed**: the organization stays, but Google may ask to
   verify again; restore the record from `config/dns.yaml` with a Tackler run.
