@@ -22,7 +22,7 @@
 ## 4. The plan runs as the stage's read-only identity
 
 - [x] 4.1 Scenario "Signed in as the stage's read-only identity" passes
-- [ ] 4.2 Scenario "The account follows the stage" passes
+- [x] 4.2 Scenario "The account follows the stage" passes
 - [ ] 4.3 Scenario "Signed in as another identity" passes
 - [ ] 4.4 Scenario "The identity can't be used" passes
 
