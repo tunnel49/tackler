@@ -101,9 +101,8 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	changes, modules := plan.Code == 2, ""
 	if !changes {
-		_ = os.Remove(saved)
-	}
-	if changes {
+		_ = os.Remove(saved) // a plan without changes leaves no saved plan behind
+	} else {
 		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
 		res, err := show.Run()
 		if err == nil && res.Code == 0 {
