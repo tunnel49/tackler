@@ -36,7 +36,7 @@ variable "kms_key_ring" {
 }
 
 variable "bootstrap_state_key" {
-  description = "Name of this root's own state key, made by the bootstrap program; tools/cmd/root finds it by label and passes it in."
+  description = "Name of this root's own state key, made by the bootstrap program; cmd/root finds it by label and passes it in."
   type        = string
 }
 

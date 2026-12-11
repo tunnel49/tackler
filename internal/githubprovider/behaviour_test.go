@@ -1,4 +1,4 @@
-package provider
+package githubprovider
 
 // Behaviour tests: the provider built as the workflows build it and run by real OpenTofu,
 // against a fake GitHub API in this process. They cover the paths Tackler uses: a saved plan
@@ -138,8 +138,8 @@ func newRoot(t *testing.T, apiURL, config string) *tofuRoot {
 		if buildErr != nil {
 			return
 		}
-		bin := filepath.Join(mirror, "tunnel49.local", "tunnel49", "tackler", "0.0.1", runtime.GOOS+"_"+runtime.GOARCH, "terraform-provider-tackler_v0.0.1")
-		out, err := exec.Command("go", "build", "-o", bin, "../..").CombinedOutput()
+		bin := filepath.Join(mirror, "tunnel49.local", "tackler", "github", "0.0.1", runtime.GOOS+"_"+runtime.GOARCH, "terraform-provider-github_v0.0.1")
+		out, err := exec.Command("go", "build", "-o", bin, "../../cmd/terraform-provider-github").CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
 		}
@@ -152,7 +152,7 @@ func newRoot(t *testing.T, apiURL, config string) *tofuRoot {
 	_ = os.WriteFile(rc, []byte(fmt.Sprintf("provider_installation {\n  filesystem_mirror {\n    path = %q\n  }\n}\n", mirror)), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "main.tf"), []byte(`terraform {
   required_providers {
-    tackler = { source = "tunnel49.local/tunnel49/tackler" }
+    github = { source = "tunnel49.local/tackler/github" }
   }
 }
 
@@ -161,7 +161,7 @@ variable "token" {
   ephemeral = true
 }
 
-provider "tackler" {
+provider "github" {
   owner = "tunnel49"
   token = var.token
 }
@@ -202,7 +202,7 @@ func (r *tofuRoot) setConfig(config string) {
 }
 
 const label = `# resources
-resource "tackler_label" "queued" {
+resource "github_label" "queued" {
   repository  = "loom"
   name        = "loom:queued"
   color       = "0e8a16"
@@ -255,7 +255,7 @@ func TestLabelLifecycle(t *testing.T) {
 	if w := g.takeWrites(); w != nil {
 		t.Fatalf("accept wrote: %v", w)
 	}
-	if out := r.must(0, "state", "show", "tackler_label.queued"); !strings.Contains(out, `"123456"`) {
+	if out := r.must(0, "state", "show", "github_label.queued"); !strings.Contains(out, `"123456"`) {
 		t.Errorf("state after accept:\n%s", out)
 	}
 	// The code still says 0e8a16, so the next state-only plan changes it back.
@@ -281,7 +281,7 @@ func TestImportBlockAdoptsExistingLabel(t *testing.T) {
 	g.set("loom:queued", "0e8a16")
 	r := newRoot(t, url, label+`
 import {
-  to = tackler_label.queued
+  to = github_label.queued
   id = "loom/loom:queued"
 }
 `)

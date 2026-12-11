@@ -1,4 +1,4 @@
-package provider
+package githubprovider
 
 import (
 	"context"
@@ -45,8 +45,8 @@ func TestLabelSchemaAndCreate(t *testing.T) {
 	r := &labelResource{c: c}
 
 	var meta resource.MetadataResponse
-	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "tackler"}, &meta)
-	if meta.TypeName != "tackler_label" {
+	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "github"}, &meta)
+	if meta.TypeName != "github_label" {
 		t.Fatalf("type name %q", meta.TypeName)
 	}
 

@@ -1,4 +1,4 @@
-package provider
+package githubprovider
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// tackler_label: one issue label on one repo. The pattern for every resource: read the live
+// github_label: one issue label on one repo. The pattern for every resource: read the live
 // object, write only differences, and treat a 404 on read as "gone" so OpenTofu plans a create.
 type labelResource struct{ c *client }
 

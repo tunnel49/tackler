@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 const stateKey = "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000"

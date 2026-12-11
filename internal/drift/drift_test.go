@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 var roots = []string{"0-bootstrap", "1-resman", "2-workloads"}

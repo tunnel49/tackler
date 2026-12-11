@@ -52,7 +52,7 @@ nothing about purpose; the name can change. This is the only project made by han
 ## 5. Start of trust: run the bootstrap script
 
 Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. On GitHub, open
-[`tools/cmd/gcp-bootstrap/main.go`](../tools/cmd/gcp-bootstrap/main.go), tap **Raw**, and copy
+[`cmd/gcp-bootstrap/main.go`](../cmd/gcp-bootstrap/main.go), tap **Raw**, and copy
 the page's address (it carries a short-lived token, because the repo is private). In Cloud
 Shell, paste this with your values and that address:
 

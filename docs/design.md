@@ -12,7 +12,7 @@ separate component gets its own product name).
 | Question | Answer |
 |---|---|
 | Engine | OpenTofu 1.12 (saved plans, ephemeral variables, state and plan encryption) |
-| Provider | Our own, `tunnel49.local/tunnel49/tackler`, built from `provider/` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
+| Provider | Our own, `tunnel49.local/tackler/github`, built from `cmd/terraform-provider-github` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
 | Roots | Three, FAST's stages in small: `0-bootstrap` (root of trust, org baseline), `1-resman` (unit folders), `2-workloads` (GitHub, Gandi, unit projects). Planned together, applied in order after one approval |
 | State | One Cloud Storage bucket in `t49-seed` (europe-north1, versioned), one prefix and one KMS key per root, written by OpenTofu in the apply job |
 | Plan, drift, apply | Plan against the state only before approval; after approval, a read-only refresh-only check stops the run on any drift; then apply the saved plan. Daily drift check between runs |
@@ -64,14 +64,19 @@ tofu/
     main.tf                     reads config/, calls the modules with their own provider
     imports.tf                  import blocks to adopt what exists (first apply changes nothing)
     modules/<module>/           repos, labels, planning (one per App), dns, unit
-provider/                       the Go provider (Plugin Framework + go-github)
-tools/                          Tackler's scripts, in Go (Go pinned by go.mod's toolchain line),
-                                tested with go test against a fake gcloud and tofu
-  cmd/root/                     plans, checks for drift or applies one root as its own service account
-  cmd/drift-issue/              opens, updates or closes the tackler:drift issue
-  cmd/build-provider/           builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
-  cmd/gcp-bootstrap/            one-time Google Cloud start, one stdlib-only file for Cloud Shell
-  internal/                     the logic behind them, and the command runner with its fake
+go.mod                          one Go module; Go pinned by its toolchain line
+cmd/                            Tackler's Go commands (no bash), tested with go test
+  terraform-provider-github/    the GitHub provider, tunnel49.local/tackler/github (only code with dependencies)
+  root/                         plans, checks for drift or applies one root as its own service account
+  drift-issue/                  opens, updates or closes the tackler:drift issue
+  build-provider/               builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
+  gcp-bootstrap/                one-time Google Cloud start, one stdlib-only file for Cloud Shell
+internal/
+  githubprovider/               the provider's resources (Plugin Framework + go-github); behaviour
+                                tests run it under OpenTofu against a fake GitHub API
+  root/ drift/ providerbuild/   the logic behind the commands, standard library only
+  run/                          the command runner, and its fake gcloud/tofu/gh
+  stdlib/                       checks that the tools import only the standard library
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
 ```
 
@@ -113,7 +118,7 @@ compared after approval, read-only, and any drift stops the run before anything 
 a saved plan, which is why using another role at apply is usually hard. Tackler passes every
 credential where the plan can't keep it:
 - Google (the `google` provider, the `gcs` backend, `gcp_kms` for encryption): an access token
-  in the environment variable `GOOGLE_OAUTH_ACCESS_TOKEN`, which `tools/cmd/root` mints per
+  in the environment variable `GOOGLE_OAUTH_ACCESS_TOKEN`, which `cmd/root` mints per
   stage by impersonating `-ro` or `-rw`. Environment variables are never saved in a plan, and
   the provider blocks carry no credentials, so Apply configures the providers with its own token.
 - GitHub (our provider, one aliased configuration per module) and Gandi: ephemeral variables
@@ -143,7 +148,7 @@ page shows the drift. The run's `drift` input then decides:
 
 **Between runs,** `drift.yaml` runs the same check daily (05:17 UTC) with the read-only
 identities (`-ro`) and keeps one issue labelled `tackler:drift`: opened or updated while any root
-drifts or can't be checked, closed when all are clean (`tools/cmd/drift-issue`).
+drifts or can't be checked, closed when all are clean (`cmd/drift-issue`).
 
 Trade-offs:
 - **The check is the safety net, the schedule an early warning.** GitHub can delay or drop
@@ -170,7 +175,7 @@ Trade-offs:
 GitHub asks for approval per job that names a protected environment, at the time that job is
 reached. So "one approval" means exactly one such job, for all three roots. In `apply.yaml`,
 Plan plans root 0, 1 and 2 (each as its `-ro` service account), and Apply applies the roots
-that changed, in that order, each as its `-rw` service account (tools/cmd/root). What follows
+that changed, in that order, each as its `-rw` service account (cmd/root). What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
@@ -275,7 +280,7 @@ the only way to sign in to the GitHub account that approves.
 D was chosen because it is the only option where a compromised step can't take a key at all;
 the worst case is one run's narrowed tokens for an hour. How it is built:
 
-- Root 0 (`tofu/0-bootstrap`, started by `tools/cmd/gcp-bootstrap`): Workload Identity pool
+- Root 0 (`tofu/0-bootstrap`, started by `cmd/gcp-bootstrap`): Workload Identity pool
   `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; a key ring
   with an import-only signing key per App (label `tackler-role=app-<module>`) and one state key
   per root (`tackler-role=state-<root>`), all with opaque names, found by label; App-key
@@ -354,7 +359,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   approvals, generated provider files, VPC Service Controls, and Security Command Center.
   Domain-restricted sharing is left out of the policy baseline until it is checked against
   Workload Identity principals.
-- **Bootstrap.** `tools/cmd/gcp-bootstrap` creates only what root 0 needs to run; root 0's
+- **Bootstrap.** `cmd/gcp-bootstrap` creates only what root 0 needs to run; root 0's
   first apply imports that and makes the rest (docs/bootstrap.md).
 - **Groups.** Roles for people go to Cloud Identity groups (`gcp-organization-admins`,
   `gcp-billing-admins`), made by hand; root 0 grants their roles.
@@ -371,7 +376,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 - Bucket `t49-tackler-state-<random>` in `t49-seed`, europe-north1 (the org policy allows EU
   locations only): uniform access, public access prevented, object versioning on. Each root's
   `gcs` backend writes `<root>/default.tfstate`, encrypted with that root's KMS key (label
-  `tackler-role=state-<root>`, found by `tools/cmd/root`) before it leaves the runner.
+  `tackler-role=state-<root>`, found by `cmd/root`) before it leaves the runner.
 - Who: each root's `-ro` service account may read objects under its prefix, its `-rw` may read,
   write and delete them (Storage object user, which covers the lock file). IAM conditions on
   the object name do this; listing is allowed bucket-wide because conditions can't narrow it,
@@ -398,19 +403,19 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 
 - Method AES-GCM; the data key comes from the root's KMS key through OpenTofu's `gcp_kms` key
   provider. Only that root's two service accounts may use it. No passphrase exists.
-- `TF_ENCRYPTION` is set per root by `tools/cmd/root`; the code sets `enforced = true` for
+- `TF_ENCRYPTION` is set per root by `cmd/root`; the code sets `enforced = true` for
   state and plan, so a run without KMS access stops instead of writing plaintext.
 - Rotation: KMS rotates state keys itself (add a rotation period); old versions stay to decrypt.
 
 ## The provider
 
-- Opinionated resources for what tunnel49 uses, not a mirror of the API: `tackler_label` (done,
-  the pattern), then `tackler_repo` (settings, merge settings, topics, template flag, GraphQL
-  issue-creation policy), `tackler_ruleset`, `tackler_environment`, `tackler_issue_type`,
-  `tackler_project` (with linked repos).
+- Opinionated resources for what tunnel49 uses, not a mirror of the API: `github_label` (done,
+  the pattern), then `github_repo` (settings, merge settings, topics, template flag, GraphQL
+  issue-creation policy), `github_ruleset`, `github_environment`, `github_issue_type`,
+  `github_project` (with linked repos).
 - Direct API calls: go-github for REST, githubv4 for GraphQL, with the token of the provider
   configuration it was given.
-- Built in every run (`tools/cmd/build-provider`) into a packed filesystem mirror; Plan hands
+- Built in every run (`cmd/build-provider`) into a packed filesystem mirror; Plan hands
   the installed binary to Apply in the artifact, so Apply runs the binary that made the plan.
 - Values the read-only token can't see (a repo's merge settings, a ruleset's bypass list; loom
   #85): the provider keeps the value from state during Plan instead of reporting drift, and
@@ -428,7 +433,7 @@ Nothing changes in loom until tackler proves itself.
    only imports, no changes), apply, then remove that part from `scripts/repo-setup.sh` or
    `scripts/planning.sh` in a loom PR. One owner per object at any time.
 3. When nothing is left, retire the repo-setup and planning flows and their Apps (repo-create
-   stays until `tackler_repo` creates repos).
+   stays until `github_repo` creates repos).
 
 ## Open points for the first runs
 
@@ -458,7 +463,7 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     tackler's manifests and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
-13. One access token per root (`tools/cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
+13. One access token per root (`cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
     `gcloud auth print-access-token --impersonate-service-account`) being used by the `gcs`
     backend, the `gcp_kms` key provider and the `google` provider alike; and a saved plan
     applied after `.terraform` (holding the backend settings) moved jobs.

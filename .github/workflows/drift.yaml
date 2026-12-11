@@ -4,7 +4,7 @@
 #
 # Read-only throughout: environment `plan`, each root as its -ro service account, root 2 with
 # the readonly App's tokens and gandi-read. A -refresh-only plan per root, never applied and
-# without the state lock (tools/internal/root, drift). tools/cmd/drift-issue then opens the
+# without the state lock (internal/root, drift). cmd/drift-issue then opens the
 # issue (or updates the open one) while any root drifts or can't be checked, and closes it once
 # all are clean. The run is red while the issue is open.
 #
@@ -68,8 +68,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: tools/go.mod
-          cache-dependency-path: provider/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - uses: opentofu/setup-opentofu@v1
         with:
@@ -77,7 +77,6 @@ jobs:
           tofu_wrapper: false
 
       - name: Build the provider into the filesystem mirror, and Tackler's tools
-        working-directory: tools
         run: |
           go run ./cmd/build-provider
           go build -o "$RUNNER_TEMP/root" ./cmd/root

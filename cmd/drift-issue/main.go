@@ -1,5 +1,5 @@
 // drift-issue — open, update or close the tackler:drift issue after the scheduled drift check
-// (tools/internal/drift).
+// (internal/drift).
 //
 //	drift-issue 0-bootstrap=success 1-resman=failure 2-workloads=skipped
 //
@@ -14,8 +14,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/tunnel49/tackler/tools/internal/drift"
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/drift"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func main() {

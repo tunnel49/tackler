@@ -2,7 +2,7 @@
 #
 # Gandi has no short-lived credentials, so its tokens are the one long-lived credential in
 # tackler. They are kept out of GitHub: each is a Secret Manager secret in the seed project,
-# and Google lets only one environment read it (tools/cmd/gcp-bootstrap):
+# and Google lets only one environment read it (cmd/gcp-bootstrap):
 #   gandi-read   environment plan   (a token that can read the DNS records)
 #   gandi-write  environment apply  (a token that can change them; read only after approval,
 #                                    and only when the plan changes the dns module)

@@ -29,8 +29,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: tools/go.mod   # Go pinned by its toolchain line
-          cache-dependency-path: provider/go.sum
+          go-version-file: go.mod   # Go pinned by its toolchain line
+          cache-dependency-path: go.sum
 
       - uses: opentofu/setup-opentofu@v1
         with:
@@ -38,14 +38,7 @@ jobs:
           tofu_wrapper: false
 
       # Behaviour tests run the built provider under real OpenTofu, so OpenTofu comes first.
-      - name: Provider tests (unit, and behaviour through OpenTofu against a fake GitHub API)
-        working-directory: provider
-        run: |
-          go vet ./...
-          go test -cover ./...
-
-      - name: Tool tests (unit, and behaviour per command with a fake gcloud, tofu and gh)
-        working-directory: tools
+      - name: Go tests (unit, and behaviour per command and through OpenTofu, with fakes)
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
           go vet ./...
@@ -56,7 +49,6 @@ jobs:
 
       # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
       - name: Build the provider into the filesystem mirror
-        working-directory: tools
         run: go run ./cmd/build-provider
 
       - name: OpenTofu format and validate (every root)

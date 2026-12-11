@@ -34,7 +34,7 @@ module "dns" {
 
 module "labels" {
   source    = "./modules/labels"
-  providers = { tackler = tackler.labels }
+  providers = { github = github.labels }
 
   labels = local.labels
 }
@@ -43,12 +43,12 @@ module "labels" {
 #
 # module "repos" {
 #   source    = "./modules/repos"
-#   providers = { tackler = tackler.repos }
+#   providers = { github = github.repos }
 #   repos     = local.repos
 # }
 #
 # module "planning" {
 #   source    = "./modules/planning"
-#   providers = { tackler = tackler.planning }
+#   providers = { github = github.planning }
 #   repos     = local.repos
 # }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func env(ws string) func(string) string {

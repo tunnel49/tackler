@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Label marks the drift issue.

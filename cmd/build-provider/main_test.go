@@ -1,6 +1,6 @@
 package main
 
-// Behaviour test: builds the real provider from ../../provider with the real Go toolchain, and,
+// Behaviour test: builds the real provider from cmd/terraform-provider-github with the real Go toolchain, and,
 // when tofu is on PATH, has `tofu init` install it from the mirror the way the workflows do.
 // Skipped with -short.
 
@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func TestBuildsAndTofuInstallsIt(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the provider")
 	}
-	repo, _ := filepath.Abs("../../..")
+	repo, _ := filepath.Abs("../..")
 	tmp := t.TempDir()
 	githubEnv := filepath.Join(tmp, "github_env")
 	_ = os.WriteFile(githubEnv, nil, 0o644)
@@ -46,14 +46,14 @@ func TestBuildsAndTofuInstallsIt(t *testing.T) {
 	_ = os.MkdirAll(dir, 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "main.tf"), []byte(`terraform {
   required_providers {
-    tackler = { source = "tunnel49.local/tunnel49/tackler" }
+    github = { source = "tunnel49.local/tackler/github" }
   }
 }
 `), 0o644)
 	cmd := exec.Command(tofu, "init", "-input=false", "-no-color")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TF_CLI_CONFIG_FILE="+rc)
-	if b, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(b), "Installed tunnel49.local/tunnel49/tackler") {
+	if b, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(b), "Installed tunnel49.local/tackler/github") {
 		t.Fatalf("tofu init: %v\n%s", err, b)
 	}
 }

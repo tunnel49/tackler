@@ -1,6 +1,6 @@
-// root — plan, check for drift or apply one OpenTofu root (tools/internal/root).
+// root — plan, check for drift or apply one OpenTofu root (internal/root).
 //
-//	go run ./cmd/root plan  0-bootstrap   (from tools/; the workflows run a built binary)
+//	go run ./cmd/root plan  0-bootstrap   (from the repository root; the workflows run a built binary)
 //	go run ./cmd/root drift 0-bootstrap
 //	go run ./cmd/root apply 0-bootstrap
 //
@@ -14,10 +14,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
-	"github.com/tunnel49/tackler/tools/internal/root"
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/root"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func main() {
@@ -32,8 +31,7 @@ func cli(ctx context.Context, args []string, getenv func(string) string, r run.R
 	}
 	repo := getenv("GITHUB_WORKSPACE")
 	if repo == "" {
-		wd, _ := os.Getwd()
-		repo = filepath.Dir(wd) // run from tools/
+		repo, _ = os.Getwd() // run from the repository root
 	}
 	c := root.Config{
 		Mode: args[0], Root: args[1],

@@ -1,5 +1,5 @@
-// Package provider implements the tackler provider.
-package provider
+// Package githubprovider is Tackler's GitHub provider (tunnel49.local/tackler/github).
+package githubprovider
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func New(version string) func() provider.Provider {
 }
 
 func (p *tacklerProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
-	resp.TypeName = "tackler"
+	resp.TypeName = "github"
 	resp.Version = p.version
 }
 

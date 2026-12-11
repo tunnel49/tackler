@@ -28,7 +28,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tunnel49/tackler/tools/internal/run"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Names maps each root to the name in its service accounts, in apply order.

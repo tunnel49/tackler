@@ -1,4 +1,4 @@
-module github.com/tunnel49/tackler/provider
+module github.com/tunnel49/tackler
 
 go 1.25.0
 

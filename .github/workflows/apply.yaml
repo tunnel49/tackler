@@ -8,7 +8,7 @@
 #   2-workloads  GitHub, DNS at Gandi, unit projects                tackler-workloads-ro / -rw
 #                                                                   + GitHub App tokens, Gandi
 # Each root has its own state (prefix in the bucket), state key and service accounts;
-# tools/cmd/root runs one root as its own identity.
+# cmd/root runs one root as its own identity.
 #
 # No secrets are stored anywhere in GitHub. App keys and state keys live in Cloud KMS; each job
 # proves who it is with GitHub's OIDC token, and Google lets it act only as the service
@@ -64,7 +64,7 @@ on:
         options: [check, revert, accept]
   push:
     branches: [main]
-    paths: ["tofu/**", "config/**", "provider/**", "apps/*.client-id"]
+    paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum", "apps/*.client-id"]
 
 permissions:
   contents: read
@@ -100,7 +100,7 @@ jobs:
       contents: read
       id-token: write   # OIDC token for Google Cloud (environment plan)
     env:
-      # What the plans compare against (tools/internal/root): the state only, unless asked.
+      # What the plans compare against (internal/root): the state only, unless asked.
       REFRESH: ${{ inputs.drift == 'revert' && 'full' || inputs.drift == 'accept' && 'only' || 'state' }}
     outputs:
       refresh: ${{ env.REFRESH }}
@@ -129,8 +129,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: tools/go.mod   # Go pinned by its toolchain line
-          cache-dependency-path: provider/go.sum
+          go-version-file: go.mod   # Go pinned by its toolchain line
+          cache-dependency-path: go.sum
 
       - uses: opentofu/setup-opentofu@v1
         with:
@@ -138,7 +138,6 @@ jobs:
           tofu_wrapper: false
 
       - name: Build the provider into the filesystem mirror, and Tackler's root runner
-        working-directory: tools
         run: |
           go run ./cmd/build-provider
           go build -o "$RUNNER_TEMP/root" ./cmd/root
@@ -227,7 +226,7 @@ jobs:
       contents: read
       id-token: write   # OIDC token for Google Cloud (environment apply, issued after approval)
     env:
-      IDENTITY: rw      # the drift check runs as -rw here (tools/internal/root)
+      IDENTITY: rw      # the drift check runs as -rw here (internal/root)
     steps:
       - name: Operator check
         uses: tunnel49/loom/.github/actions/operator@main
@@ -250,11 +249,10 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: tools/go.mod
+          go-version-file: go.mod
           cache: false
 
       - name: Build Tackler's root runner
-        working-directory: tools
         run: go build -o "$RUNNER_TEMP/root" ./cmd/root
 
       - uses: opentofu/setup-opentofu@v1

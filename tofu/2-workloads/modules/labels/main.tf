@@ -2,8 +2,8 @@
 
 terraform {
   required_providers {
-    tackler = {
-      source = "tunnel49.local/tunnel49/tackler"
+    github = {
+      source = "tunnel49.local/tackler/github"
     }
   }
 }
@@ -24,7 +24,7 @@ locals {
   ]...)
 }
 
-resource "tackler_label" "this" {
+resource "github_label" "this" {
   for_each = local.flat
 
   repository  = each.value.repo

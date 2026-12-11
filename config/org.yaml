@@ -19,7 +19,7 @@ policies:
     - storage.uniformBucketLevelAccess
     - storage.publicAccessPrevention
     - sql.restrictPublicIp
-  # The ones tools/cmd/gcp-bootstrap sets by hand (imported, not created).
+  # The ones cmd/gcp-bootstrap sets by hand (imported, not created).
   bootstrap:
     - iam.disableServiceAccountKeyCreation
   # List constraints: constraint → allowed values.

@@ -5,10 +5,10 @@ terraform {
   required_version = "~> 1.12"
 
   required_providers {
-    # Our own provider, built from provider/ and loaded from a filesystem mirror (no registry).
+    # Our own provider, built from cmd/terraform-provider-github and loaded from a filesystem mirror (no registry).
     # It is the only provider that talks to GitHub here (docs/design.md).
-    tackler = {
-      source  = "tunnel49.local/tunnel49/tackler"
+    github = {
+      source  = "tunnel49.local/tackler/github"
       version = "0.0.1"
     }
     # Gandi LiveDNS (community provider). Other systems may use their own providers; GitHub
@@ -30,7 +30,7 @@ terraform {
 
   # State in the Cloud Storage bucket in t49-seed, under this root's prefix (docs/design.md,
   # State). The workflow passes the bucket (-backend-config); credentials are this root's
-  # access token in GOOGLE_OAUTH_ACCESS_TOKEN (tools/cmd/root). Nothing here is secret.
+  # access token in GOOGLE_OAUTH_ACCESS_TOKEN (cmd/root). Nothing here is secret.
   backend "gcs" {
     prefix = "2-workloads"
   }

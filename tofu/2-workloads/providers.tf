@@ -3,19 +3,19 @@
 # The default (unaliased) configuration is deliberately absent: a resource that forgets its
 # module's provider fails validation instead of borrowing a token.
 
-provider "tackler" {
+provider "github" {
   alias = "repos"
   owner = var.owner
   token = var.token_repos
 }
 
-provider "tackler" {
+provider "github" {
   alias = "labels"
   owner = var.owner
   token = var.token_labels
 }
 
-provider "tackler" {
+provider "github" {
   alias = "planning"
   owner = var.owner
   token = var.token_planning
