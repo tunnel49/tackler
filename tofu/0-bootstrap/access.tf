@@ -85,6 +85,25 @@ resource "google_storage_bucket_iam_member" "state" {
   }
 }
 
+# A root's first plan: OpenTofu's gcs backend writes an empty state, under a lock, when a root
+# has none yet, even for a plan. So each -ro may create its root's state object (not replace it:
+# that needs delete as well) and use its lock object, and nothing else under the prefix.
+resource "google_storage_bucket_iam_member" "first_state" {
+  for_each = merge([
+    for k, sa in local.service_accounts : {
+      "${k} state" = { sa = k, role = "roles/storage.objectCreator", title = "${sa.prefix} first state", object = "${sa.prefix}/default.tfstate" }
+      "${k} lock"  = { sa = k, role = "roles/storage.objectUser", title = "${sa.prefix} lock", object = "${sa.prefix}/default.tflock" }
+    } if sa.mode == "ro"
+  ]...)
+  bucket = google_storage_bucket.state.name
+  role   = each.value.role
+  member = "serviceAccount:${google_service_account.tackler[each.value.sa].email}"
+  condition {
+    title      = each.value.title
+    expression = "resource.name == \"${local.bucket_object}${each.value.object}\""
+  }
+}
+
 # Everyone after root 1 reads what it hands on.
 resource "google_storage_bucket_iam_member" "outputs" {
   for_each = { for k, sa in local.service_accounts : k => sa if sa.root == "workloads" || (sa.root == "resman" && sa.mode == "ro") }

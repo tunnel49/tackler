@@ -283,6 +283,10 @@ func TestRunAgainRepairs(t *testing.T) {
 		"gcloud iam workload-identity-pools providers undelete tackler --location=global --workload-identity-pool=github",
 		"gcloud iam workload-identity-pools providers update-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment,attribute.approved=assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' && assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none' --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'",
 		"gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None",
+		// OpenTofu writes a root's first, empty state under a lock even in a plan, so -ro may
+		// create the state object and use the lock object, and nothing else.
+		`gcloud storage buckets add-iam-policy-binding gs://t49-s --member=serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --role=roles/storage.objectCreator --condition=title=0-bootstrap first state,expression=resource.name == "projects/_/buckets/t49-s/objects/0-bootstrap/default.tfstate"`,
+		`gcloud storage buckets add-iam-policy-binding gs://t49-s --member=serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --role=roles/storage.objectUser --condition=title=0-bootstrap lock,expression=resource.name == "projects/_/buckets/t49-s/objects/0-bootstrap/default.tflock"`,
 	} {
 		if !f.Has(want) {
 			t.Errorf("missing call:\n  %s", want)
@@ -295,7 +299,7 @@ func TestRunAgainRepairs(t *testing.T) {
 		if strings.Contains(l, "legacyBucketReader") && strings.Contains(l, "remove-iam-policy-binding") {
 			t.Errorf("removed a binding that wasn't there: %s", l)
 		}
-		if strings.Contains(l, "add-iam-policy-binding gs://t49-s --member=serviceAccount:tackler-bootstrap-ro") {
+		if strings.Contains(l, "add-iam-policy-binding gs://t49-s --member=serviceAccount:tackler-bootstrap-ro") && strings.Contains(l, "objectViewer") {
 			t.Errorf("added a binding that was there: %s", l)
 		}
 		if strings.Contains(l, "--member=user:") && strings.Contains(l, "-iam-policy-binding") {
