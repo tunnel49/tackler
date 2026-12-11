@@ -138,7 +138,7 @@ func TestDriftInApplyStopsAsWriter(t *testing.T) {
 	env, ws := job(t, map[string]string{"IDENTITY": "rw"})
 	f := fake(t,
 		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
-		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[{"change":{"actions":["update"]}}]}`},
+		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[{"address":"google_folder.units","change":{"actions":["update"],"before":{"display_name":"units"},"after":{"display_name":"renamed"}}}]}`},
 		clitest.Rule{Prefix: "tofu show -no-color drift.tfplan", Stdout: "~ folder renamed"},
 	)
 	res := f.Run(bin, ws, env, "drift", "1-resman")
@@ -162,6 +162,32 @@ func TestChangedOutputIsNotDrift(t *testing.T) {
 	f := fake(t,
 		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
 		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[],"output_changes":{"x":{"actions":["update"]}}}`},
+	)
+	if res := f.Run(bin, ws, env, "drift", "0-bootstrap"); res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if read(env["GITHUB_OUTPUT"]) != "drift=false\n" {
+		t.Errorf("outputs %q", read(env["GITHUB_OUTPUT"]))
+	}
+}
+
+// What root 0's first apply left behind looks like drift to a bare refresh-only plan but isn't:
+// policy etags that moved as Tackler added more bindings to the same policies, a bucket's
+// updated time, and maps the API returns as empty where the state had none.
+func TestNoiseIsNotDrift(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/root")
+	env, ws := job(t, map[string]string{"IDENTITY": "rw"})
+	f := fake(t,
+		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
+		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[` +
+			`{"address":"google_project_iam_member.seed[\"bootstrap-ro roles/viewer\"]","change":{"actions":["update"],` +
+			`"before":{"etag":"BwZiYTB9kt0=","member":"serviceAccount:ro","role":"roles/viewer","condition":[]},` +
+			`"after":{"etag":"BwZiYTD7S7g=","member":"serviceAccount:ro","role":"roles/viewer","condition":[]}}},` +
+			`{"address":"google_storage_bucket.state","change":{"actions":["update"],` +
+			`"before":{"name":"b","updated":"2026-12-11T18:35:39.739Z"},"after":{"name":"b","updated":"2026-12-11T20:05:11.533Z"}}},` +
+			`{"address":"google_secret_manager_secret.gandi[\"gandi-read\"]","change":{"actions":["update"],` +
+			`"before":{"secret_id":"gandi-read","labels":null,"annotations":null},"after":{"secret_id":"gandi-read","labels":{},"annotations":{}}}}` +
+			`]}`},
 	)
 	if res := f.Run(bin, ws, env, "drift", "0-bootstrap"); res.Code != 0 {
 		t.Fatalf("%+v", res)

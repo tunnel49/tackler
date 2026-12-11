@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -151,21 +152,78 @@ type PlanJSON struct {
 // DriftJSON is the part of `tofu show -json` of a refresh-only plan that Drifted reads.
 type DriftJSON struct {
 	ResourceDrift []struct {
-		Change struct {
+		Address string `json:"address"`
+		Change  struct {
 			Actions []string `json:"actions"`
+			Before  any      `json:"before"`
+			After   any      `json:"after"`
 		} `json:"change"`
 	} `json:"resource_drift"`
 }
 
-// Drifted reports whether a live object differs from the state. Output values that differ
-// (code changed an output since the last apply) are not drift.
-func (p DriftJSON) Drifted() bool {
+// noise is what changes on a live object without anyone changing it. An *_iam_member's etag is
+// the whole policy's, so it moves whenever any other binding on that resource changes (Tackler's
+// own apply adds many to the same policy); a bucket's updated time moves with any update.
+var noise = map[string]bool{"etag": true, "updated": true}
+
+// Drifted lists the resources whose live object differs from the state. Output values that
+// differ (code changed an output since the last apply) are not drift, and neither is an
+// update that changes only noise or turns an absent map or list into an empty one.
+func (p DriftJSON) Drifted() []string {
+	var drifted []string
 	for _, d := range p.ResourceDrift {
-		if a := strings.Join(d.Change.Actions, ","); a != "no-op" && a != "read" {
-			return true
+		switch strings.Join(d.Change.Actions, ",") {
+		case "no-op", "read":
+			continue
+		case "update":
+			if sameObject(d.Change.Before, d.Change.After) {
+				continue
+			}
 		}
+		drifted = append(drifted, d.Address)
 	}
-	return false
+	return drifted
+}
+
+func sameObject(before, after any) bool {
+	b, okB := before.(map[string]any)
+	a, okA := after.(map[string]any)
+	if !okB || !okA {
+		return reflect.DeepEqual(normal(before), normal(after))
+	}
+	for k := range noise {
+		delete(b, k)
+		delete(a, k)
+	}
+	return reflect.DeepEqual(normal(b), normal(a))
+}
+
+// normal drops empty maps and lists (and the keys that hold them), so absent and empty compare
+// equal.
+func normal(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range t {
+			if n := normal(e); n != nil {
+				out[k] = n
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case []any:
+		if len(t) == 0 {
+			return nil
+		}
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = normal(e)
+		}
+		return out
+	}
+	return v
 }
 
 // ChangedModules lists the top-level modules a plan changes, sorted, each once.
@@ -285,7 +343,7 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 			if err := json.Unmarshal([]byte(js), &p); err != nil {
 				return fmt.Errorf("reading the drift check: %w", err)
 			}
-			if !p.Drifted() {
+			if len(p.Drifted()) == 0 {
 				code = 0
 			}
 		}

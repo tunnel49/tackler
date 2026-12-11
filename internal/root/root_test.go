@@ -4,6 +4,7 @@ import (
 	"github.com/tunnel49/tackler/internal/root"
 
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -311,7 +312,7 @@ func TestDriftFound(t *testing.T) {
 		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 2}},
-		{Prefix: "tofu show -json drift.tfplan", Result: run.Result{Stdout: `{"resource_drift":[{"change":{"actions":["update"]}}]}`}},
+		{Prefix: "tofu show -json drift.tfplan", Result: run.Result{Stdout: `{"resource_drift":[{"address":"google_folder.units","change":{"actions":["update"],"before":{"display_name":"units"},"after":{"display_name":"renamed"}}}]}`}},
 		{Prefix: "tofu show -no-color drift.tfplan", Result: run.Result{Stdout: "~ description changed"}},
 	}}
 	f.OnRun = func(call run.Call) {
@@ -379,5 +380,23 @@ func TestUnreadableStateStops(t *testing.T) {
 		if strings.HasPrefix(l, "tofu plan") {
 			t.Errorf("planned without knowing the state: %s", l)
 		}
+	}
+}
+
+func TestDrifted(t *testing.T) {
+	var p root.DriftJSON
+	js := `{"resource_drift":[
+		{"address":"a.etag","change":{"actions":["update"],"before":{"etag":"1","role":"r"},"after":{"etag":"2","role":"r"}}},
+		{"address":"a.empty","change":{"actions":["update"],"before":{"labels":null,"tags":[]},"after":{"labels":{},"tags":null}}},
+		{"address":"a.real","change":{"actions":["update"],"before":{"etag":"1","description":"x"},"after":{"etag":"2","description":"y"}}},
+		{"address":"a.nested","change":{"actions":["update"],"before":{"versioning":[{"enabled":true}]},"after":{"versioning":[{"enabled":false}]}}},
+		{"address":"a.gone","change":{"actions":["delete"],"before":{"role":"r"},"after":null}},
+		{"address":"a.read","change":{"actions":["read"]}}
+	]}`
+	if err := json.Unmarshal([]byte(js), &p); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := p.Drifted(), []string{"a.real", "a.nested", "a.gone"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("drifted %v, want %v", got, want)
 	}
 }
