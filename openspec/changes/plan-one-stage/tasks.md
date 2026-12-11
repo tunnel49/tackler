@@ -3,7 +3,7 @@
 ## 1. Test support and behaviour tests
 
 - [x] 1.1 Fake gcloud/tofu and clitest helpers in `internal/testsupport`, with their own unit tests passing (`go test ./internal/testsupport/...`)
-- [ ] 1.2 Behaviour tests for every scenario written, failing (written by a separate subagent from specs/stage-plan/spec.md and design.md; `go test ./tests/...` fails because `cmd/stage` doesn't exist or doesn't behave yet)
+- [x] 1.2 Behaviour tests for every scenario written, failing (written by a separate subagent from specs/stage-plan/spec.md and design.md; `go test ./tests/...` fails because `cmd/stage` doesn't exist or doesn't behave yet)
 
 ## 2. Settings are checked before anything runs
 
