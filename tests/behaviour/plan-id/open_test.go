@@ -1,0 +1,346 @@
+package planid_test
+
+// Scenarios of `plan-id open <dir>`.
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// in is the path of a sealed file in the copy fetched/ of the working directory dir.
+func in(dir, rel string) string {
+	return filepath.Join(dir, "fetched", filepath.FromSlash(rel))
+}
+
+// changeByte changes one byte of a sealed file in fetched/.
+func changeByte(rel string) func(t testing.TB, dir string) {
+	return func(t testing.TB, dir string) {
+		t.Helper()
+		data, err := os.ReadFile(in(dir, rel))
+		if err != nil {
+			t.Fatalf("the sealed plan has no %s: %v", rel, err)
+		}
+		if len(data) == 0 {
+			t.Fatalf("%s is empty", rel)
+		}
+		data[0] ^= 0x01
+		if err := os.WriteFile(in(dir, rel), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// changeRecord changes one byte of the record, keeping it a valid record of stage 1-resman: a
+// digit of its state generation (design.md Decision 2 writes the generation in the record).
+func changeRecord(t testing.TB, dir string) {
+	t.Helper()
+	path := in(dir, "plan-meta.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the sealed plan has no plan-meta.json: %v", err)
+	}
+	if bytes.Count(data, []byte("1700000000000002")) != 1 {
+		t.Fatalf("the record does not hold the state generation 1700000000000002 once:\n%s", data)
+	}
+	data = bytes.Replace(data, []byte("1700000000000002"), []byte("1700000000000009"), 1)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// remove removes a sealed file from fetched/, and the directories it leaves empty, as a
+// download of the artifact without that file would have them.
+func remove(rel string) func(t testing.TB, dir string) {
+	return func(t testing.TB, dir string) {
+		t.Helper()
+		if err := os.Remove(in(dir, rel)); err != nil {
+			t.Fatalf("the sealed plan has no %s: %v", rel, err)
+		}
+		for d := filepath.Dir(in(dir, rel)); d != filepath.Join(dir, "fetched"); d = filepath.Dir(d) {
+			if entries, err := os.ReadDir(d); err != nil || len(entries) != 0 {
+				break
+			}
+			if err := os.Remove(d); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// add adds a file to fetched/.
+func add(rel string) func(t testing.TB, dir string) {
+	return func(t testing.TB, dir string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(in(dir, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(in(dir, rel), []byte("added\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// --- Requirement: Check a plan ID with `plan-id check-run` and `plan-id open <dir>` ---
+
+// Scenario: A sealed plan is opened
+func TestASealedPlanIsOpened(t *testing.T) {
+	o := runOpen(t, open{})
+	succeeded(t, o.Result)
+}
+
+// --- Requirement: A plan ID is read as people type it ---
+
+// Scenario: A pasted plan ID with spaces and upper case is opened
+func TestAPastedPlanIDWithSpacesAndUpperCaseIsOpened(t *testing.T) {
+	o := runOpen(t, open{planID: func(id string) string { return "  " + strings.ToUpper(id) + " " }})
+	succeeded(t, o.Result)
+}
+
+// --- Requirement: Something that is not a plan ID is refused ---
+
+// Scenario: Not a plan ID when opening
+func TestNotAPlanIDWhenOpening(t *testing.T) {
+	o := runOpen(t, open{planID: func(string) string { return "yes please" }})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "is not a plan ID")
+}
+
+// --- Requirement: The fetched files are opened only if they are exactly what the plan ID names ---
+
+// Scenario: A changed sealed file is refused
+func TestAChangedSealedFileIsRefused(t *testing.T) {
+	cases := map[string]func(t testing.TB, dir string){
+		"the saved plan":      changeByte("1-resman/plan.tfplan"),
+		"the dependency lock": changeByte("1-resman/" + lockFile),
+		"a provider binary":   changeByte("1-resman/" + provider),
+		"the record":          changeRecord,
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			o := runOpen(t, open{change: change})
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "don't match plan ID")
+		})
+	}
+}
+
+// Scenario: A removed sealed file is refused
+func TestARemovedSealedFileIsRefused(t *testing.T) {
+	for name, rel := range map[string]string{
+		"the dependency lock": "1-resman/" + lockFile,
+		"a provider binary":   "1-resman/" + provider,
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := runOpen(t, open{change: remove(rel)})
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "don't match plan ID")
+		})
+	}
+}
+
+// Scenario: An added file is refused
+func TestAnAddedFileIsRefused(t *testing.T) {
+	o := runOpen(t, open{change: add("1-resman/.terraform/providers/extra")})
+	refused(t, o.Result, "", o.before)
+}
+
+// Scenario: Another hash is refused
+func TestAnotherHashIsRefused(t *testing.T) {
+	o := runOpen(t, open{planID: func(id string) string {
+		last := id[len(id)-1]
+		if last == '0' {
+			return id[:len(id)-1] + "1"
+		}
+		return id[:len(id)-1] + "0"
+	}})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "don't match plan ID")
+}
+
+// Scenario: An empty or missing directory is refused
+func TestAnEmptyOrMissingDirectoryIsRefused(t *testing.T) {
+	for name, o := range map[string]open{
+		"empty":   {emptyFetched: true},
+		"missing": {noFetched: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runOpen(t, o)
+			msg := refused(t, res.Result, "", res.before)
+			mentions(t, msg, "fetched")
+		})
+	}
+}
+
+// --- Requirement: Nothing outside the seal is accepted ---
+
+// Scenario: A file outside the seal is refused
+func TestAFileOutsideTheSealIsRefused(t *testing.T) {
+	for _, rel := range []string{"1-resman/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
+		t.Run(rel, func(t *testing.T) {
+			o := runOpen(t, open{change: add(rel)})
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "not part of the sealed plan", rel)
+		})
+	}
+}
+
+// Scenario: A symbolic link is refused
+func TestASymbolicLinkIsRefused(t *testing.T) {
+	o := runOpen(t, open{change: func(t testing.TB, dir string) {
+		t.Helper()
+		plan := in(dir, "1-resman/plan.tfplan")
+		data, err := os.ReadFile(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The target lies outside fetched/, so the link is the only thing outside the seal.
+		target := filepath.Join(dir, "elsewhere", "plan.tfplan")
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, plan); err != nil {
+			t.Fatal(err)
+		}
+	}})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "not part of the sealed plan", "1-resman/plan.tfplan")
+}
+
+// --- Requirement: The record must belong to the plan ID's run and Apply's commit ---
+
+// Scenario: The files of another run
+func TestTheFilesOfAnotherRun(t *testing.T) {
+	o := runOpen(t, open{planID: func(id string) string {
+		if !strings.HasPrefix(id, "555-") {
+			t.Fatalf("the sealed plan's ID %s is not of run 555", id)
+		}
+		return "556-" + strings.TrimPrefix(id, "555-")
+	}})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "sealed plan is of run 555, not 556")
+}
+
+// Scenario: Apply runs at another commit
+func TestApplyRunsAtAnotherCommit(t *testing.T) {
+	o := runOpen(t, open{env: map[string]string{"GITHUB_SHA": otherCommit}})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "planned at aaaabbbbcccc", "main is now at 111122223333", "run Setup · Plan again")
+}
+
+// --- Requirement: An opened plan tells Apply its stage, state generation and modules and is
+// laid over the checkout ---
+
+// Scenario: Outputs of an opened plan
+func TestOutputsOfAnOpenedPlan(t *testing.T) {
+	o := runOpen(t, open{})
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos")
+}
+
+// Scenario: The sealed files are laid over the checkout
+func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
+	o := runOpen(t, open{})
+	succeeded(t, o.Result)
+
+	// What the sealed plan holds for the stage: every file under 1-resman/ in it.
+	want := map[string]string{"1-resman/main.tf": mainTF}
+	for _, f := range listFiles(t, o.sealed) {
+		rel, ok := strings.CutPrefix(f, "1-resman/")
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(o.sealed, filepath.FromSlash(f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want["1-resman/"+rel] = string(data)
+	}
+	for _, f := range []string{"1-resman/plan.tfplan", "1-resman/" + lockFile, "1-resman/" + provider} {
+		if _, ok := want[f]; !ok {
+			t.Fatalf("the sealed plan holds no %s; it holds %q", f, listFiles(t, o.sealed))
+		}
+	}
+
+	got := listFiles(t, o.Path("tofu"))
+	for _, f := range got {
+		content, ok := want[f]
+		if !ok {
+			t.Errorf("tofu/%s was created, and is not a file of the sealed plan's stage", f)
+			continue
+		}
+		data, err := os.ReadFile(o.Path("tofu/" + f))
+		if err != nil {
+			t.Errorf("reading tofu/%s: %v", f, err)
+			continue
+		}
+		if string(data) != content {
+			t.Errorf("tofu/%s holds %q, want %q", f, data, content)
+		}
+	}
+	have := map[string]bool{}
+	for _, f := range got {
+		have[f] = true
+	}
+	for f := range want {
+		if !have[f] {
+			t.Errorf("tofu/%s does not exist", f)
+		}
+	}
+
+	providers := 0
+	for _, f := range got {
+		if !strings.HasPrefix(f, "1-resman/.terraform/providers/") {
+			continue
+		}
+		providers++
+		info, err := os.Stat(o.Path("tofu/" + f))
+		if err != nil {
+			t.Errorf("tofu/%s: %v", f, err)
+			continue
+		}
+		if info.Mode().Perm()&0o100 == 0 {
+			t.Errorf("tofu/%s is not executable (mode %v)", f, info.Mode().Perm())
+		}
+	}
+	if providers == 0 {
+		t.Errorf("no provider binary under tofu/1-resman/.terraform/providers/")
+	}
+}
+
+// Scenario: A stage 2 plan's modules
+func TestAStage2PlansModules(t *testing.T) {
+	o := runOpen(t, open{
+		seal:  seal{stage: "2-workloads", changes: []moduleChange{{"", "update"}}},
+		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
+	})
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=")
+}
+
+// --- Requirement: A refused plan tells Apply nothing ---
+
+// Scenario: A refused open reports and places nothing
+func TestARefusedOpenReportsAndPlacesNothing(t *testing.T) {
+	earlier := "earlier=kept\n"
+	o := runOpen(t, open{output: earlier, change: changeByte("1-resman/plan.tfplan")})
+	refused(t, o.Result, earlier, o.before)
+	if got := listFiles(t, o.Path("tofu/1-resman")); len(got) != 1 || got[0] != "main.tf" {
+		t.Errorf("tofu/1-resman/ holds %q, want only main.tf", got)
+	}
+	for what, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
+		for _, s := range []string{"1700000000000002", "labels"} {
+			if strings.Contains(text, s) {
+				t.Errorf("%s contains %q:\n%s", what, s, text)
+			}
+		}
+	}
+}

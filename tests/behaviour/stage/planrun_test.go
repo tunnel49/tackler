@@ -1,7 +1,8 @@
 // Behaviour tests for `stage plan-run`, one per scenario of the plan-run spec
-// (openspec/changes/plan-stops-at-first-changed-stage/specs/plan-run/spec.md). They run only the
-// built binary, with fake gcloud and tofu on PATH, and check outcomes: which stages were planned,
-// with whose access (access_test.go), the exit status, messages, results and saved plans.
+// (openspec/specs/plan-run/spec.md; the scenarios of openspec/changes/seal-the-plan are in
+// seal_test.go). They run only the built binary, with fake gcloud and tofu on PATH, and check
+// outcomes: which stages were planned, with whose access (access_test.go), the exit status,
+// messages, results and saved plans.
 package behaviour_test
 
 import (
@@ -11,6 +12,12 @@ import (
 
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+)
+
+// The run's number and commit in a valid run, from change seal-the-plan on.
+const (
+	runID  = "555"
+	commit = "aaaabbbbccccddddeeeeffff0000111122223333"
 )
 
 // runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>.
@@ -28,6 +35,9 @@ type planRun struct {
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
+	// init, when set, makes `tofu init` leave a dependency lock and a provider binary in each
+	// stage, and the saved plan name its stage (seal_test.go).
+	init *initFiles
 }
 
 // runShow is the default show output of a stage with changes: modules labels and repos.
@@ -40,13 +50,18 @@ func runRules(r planRun) []fakecli.Rule {
 	}
 	var rules []fakecli.Rule
 	for _, s := range roStages {
-		plan := fakecli.Answer{Stdout: noChangesOut, Files: map[string]string{"plan.tfplan": "saved"}}
+		saved := map[string]string{"plan.tfplan": "saved"}
+		var left map[string]string
+		if r.init != nil {
+			saved, left = r.init.files(s)
+		}
+		plan := fakecli.Answer{Stdout: noChangesOut, Files: saved}
 		if s.name == r.changes {
-			plan = fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}
+			plan = fakecli.Answer{Stdout: planStdout, Exit: 2, Files: saved}
 		}
 		rules = append(rules,
 			fakecli.Prefix(fakecli.Answer{Stdout: runGeneration(s) + "\n"}, "gcloud", "storage", "objects", "describe", s.object()),
-			fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(s.dir()),
+			fakecli.Prefix(fakecli.Answer{Stdout: initStdout, Files: left}, "tofu", "init").In(s.dir()),
 			fakecli.Prefix(plan, "tofu", "plan").In(s.dir()),
 			fakecli.Prefix(fakecli.Answer{Stdout: show}, "tofu", "show").In(s.dir()),
 		)
@@ -55,7 +70,12 @@ func runRules(r planRun) []fakecli.Rule {
 }
 
 func runEnv() map[string]string {
-	env := map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket}
+	env := map[string]string{
+		"SEED_PROJECT":  seed,
+		"STATE_BUCKET":  bucket,
+		"GITHUB_RUN_ID": runID,
+		"GITHUB_SHA":    commit,
+	}
 	for _, s := range roStages {
 		env[s.setting] = s.key
 	}

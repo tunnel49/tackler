@@ -311,7 +311,9 @@ func (s scratch) env(env map[string]string) map[string]string {
 
 // noFileWritten checks that the run wrote no file but the saved plans (and the results, which
 // live outside the working directory): nothing in its home or temporary directory and nothing
-// new in its working directory but tofu/<stage>/plan.tfplan.
+// new in its working directory but tofu/<stage>/plan.tfplan and, from change seal-the-plan on,
+// what a run with a stage to apply seals under sealed-plan/ (whose contents seal_test.go
+// checks).
 func (s scratch) noFileWritten(t *testing.T, res clitest.Result, before []string) {
 	t.Helper()
 	for what, dir := range map[string]string{"home": s.home, "temporary directory": s.tmp} {
@@ -328,6 +330,9 @@ func (s scratch) noFileWritten(t *testing.T, res clitest.Result, before []string
 			continue
 		}
 		if strings.HasPrefix(f, "tofu/") && strings.HasSuffix(f, "/plan.tfplan") && strings.Count(f, "/") == 2 {
+			continue
+		}
+		if strings.HasPrefix(f, "sealed-plan/") {
 			continue
 		}
 		t.Errorf("file written in the working directory: %s", f)
