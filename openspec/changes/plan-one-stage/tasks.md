@@ -15,7 +15,7 @@
 
 - [x] 3.1 Scenario "A setting is missing" passes
 - [x] 3.2 Scenario "Several settings are missing" passes
-- [ ] 3.3 Scenario "The state key is malformed" passes
+- [x] 3.3 Scenario "The state key is malformed" passes
 - [ ] 3.4 Scenario "The seed project or bucket is malformed" passes
 - [ ] 3.5 Scenario "Unknown stage" passes
 

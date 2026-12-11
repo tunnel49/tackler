@@ -4,8 +4,11 @@ package stage
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 )
+
+var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
 const usage = "usage: stage plan <stage>"
 
@@ -42,10 +45,14 @@ func settings(env []string) (config, []string) {
 			missing = append(missing, s.name)
 		}
 	}
+	var problems []string
 	if len(missing) > 0 {
-		return c, []string{"missing settings: " + strings.Join(missing, ", ")}
+		problems = append(problems, "missing settings: "+strings.Join(missing, ", "))
 	}
-	return c, nil
+	if c.key != "" && !stateKeyForm.MatchString(c.key) {
+		problems = append(problems, "STATE_KEY must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
+	}
+	return c, problems
 }
 
 // lookup returns the value of a variable in env, the last one winning as in exec.
