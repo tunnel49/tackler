@@ -8,6 +8,11 @@ import (
 	"strings"
 )
 
+var (
+	seedForm   = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	bucketForm = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{1,61}[a-z0-9]$`)
+)
+
 var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
 const usage = "usage: stage plan <stage>"
@@ -48,6 +53,12 @@ func settings(env []string) (config, []string) {
 	var problems []string
 	if len(missing) > 0 {
 		problems = append(problems, "missing settings: "+strings.Join(missing, ", "))
+	}
+	if c.seed != "" && !seedForm.MatchString(c.seed) {
+		problems = append(problems, fmt.Sprintf("SEED_PROJECT is not a project ID: %q", c.seed))
+	}
+	if c.bucket != "" && !bucketForm.MatchString(c.bucket) {
+		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
 	}
 	if c.key != "" && !stateKeyForm.MatchString(c.key) {
 		problems = append(problems, "STATE_KEY must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")

@@ -16,7 +16,7 @@
 - [x] 3.1 Scenario "A setting is missing" passes
 - [x] 3.2 Scenario "Several settings are missing" passes
 - [x] 3.3 Scenario "The state key is malformed" passes
-- [ ] 3.4 Scenario "The seed project or bucket is malformed" passes
+- [x] 3.4 Scenario "The seed project or bucket is malformed" passes
 - [ ] 3.5 Scenario "Unknown stage" passes
 
 ## 4. The plan runs as the stage's read-only identity
