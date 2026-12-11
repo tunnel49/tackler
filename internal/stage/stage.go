@@ -18,6 +18,11 @@ var (
 	bucketForm = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{1,61}[a-z0-9]$`)
 )
 
+var (
+	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
 const keyFormMessage = " must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>"
@@ -242,12 +247,18 @@ func settings(env []string, withKey bool) (config, []string) {
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", get("STATE_KEY")},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
+		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
 	} {
-		if s.name == "STATE_KEY" {
+		switch s.name {
+		case "STATE_KEY":
 			if !withKey {
 				continue
 			}
 			c.key = s.value
+		case "GITHUB_RUN_ID", "GITHUB_SHA":
+			if withKey {
+				continue
+			}
 		}
 		if s.value == "" {
 			missing = append(missing, s.name)
@@ -265,6 +276,12 @@ func settings(env []string, withKey bool) (config, []string) {
 	}
 	if c.key != "" && !stateKeyForm.MatchString(c.key) {
 		problems = append(problems, "STATE_KEY"+keyFormMessage)
+	}
+	if !withKey && c.runID != "" && !runIDForm.MatchString(c.runID) {
+		problems = append(problems, fmt.Sprintf("GITHUB_RUN_ID is not a run number: %q", c.runID))
+	}
+	if !withKey && c.commit != "" && !commitForm.MatchString(c.commit) {
+		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
 	}
 	return c, problems
 }

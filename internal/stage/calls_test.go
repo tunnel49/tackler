@@ -205,12 +205,8 @@ func runRules(changed string) []fakecli.Rule {
 }
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
-	env := map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket}
-	for n, name := range []string{"0_BOOTSTRAP", "1_RESMAN", "2_WORKLOADS"} {
-		env["STATE_KEY_"+name] = fmt.Sprintf("projects/p/locations/l/keyRings/r/cryptoKeys/key-%d", n)
-	}
 	res := clitest.Run(t, runFake(t, "1-resman"), clitest.Options{Command: "stage", Args: []string{"plan-run"},
-		Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}})
+		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

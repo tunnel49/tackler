@@ -24,13 +24,13 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 3. plan-run: The run's settings are checked before anything is called (modified)
 
-- [ ] 3.1 Scenario "The run's number or commit is missing or malformed" passes, and "Run settings are missing" and "A run setting is malformed" still pass
+- [x] 3.1 Scenario "The run's number or commit is missing or malformed" passes, and "Run settings are missing" and "A run setting is malformed" still pass
 
 ## 4. plan-run: A run with a stage to apply seals it for Apply
 
-- [ ] 4.1 Scenario "The stage to apply is sealed" passes (with unit tests 2.3, 2.6)
+- [x] 4.1 Scenario "The stage to apply is sealed" passes (with unit tests 2.3, 2.6)
 - [ ] 4.2 Scenario "The record tells Apply what was planned" passes (needs `plan-id open`, 9.4)
-- [ ] 4.3 Scenario "A stale sealed plan is replaced" passes
+- [x] 4.3 Scenario "A stale sealed plan is replaced" passes
 
 ## 5. plan-run: The run page shows the plan ID and how to apply it
 
@@ -39,8 +39,8 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 6. plan-run: Nothing is kept for Apply when there is nothing to apply
 
-- [ ] 6.1 Scenario "No plan ID when nothing changed" passes
-- [ ] 6.2 Scenario "No plan ID when the run stops" passes
+- [x] 6.1 Scenario "No plan ID when nothing changed" passes
+- [x] 6.2 Scenario "No plan ID when the run stops" passes
 
 ## 7. plan-run: The plan ID changes with anything sealed
 
