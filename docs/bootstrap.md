@@ -28,9 +28,10 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
    and a passkey on your phone) and turn off SMS. This account is break-glass only.
 2. Google Admin (admin.google.com) → **Directory** → **Groups** → **Create group**, twice:
    `gcp-organization-admins@tunnel49.net` and `gcp-billing-admins@tunnel49.net`, with the
-   admin account as member. Roles go to these groups, never to a person (root 0 grants them,
-   config/gcp/org.yaml), so a second admin later is one membership. Google's security and billing
-   mail goes to `gcp-organization-admins` (essential contacts).
+   admin account as the only member. Roles go to these groups, never to a person (root 0 grants
+   them, config/gcp/org.yaml), so a second admin later is one membership. Never add an everyday
+   account: a member gets the group's roles. Google's security and billing mail goes to your
+   everyday address instead, through essential contacts (`GCP_ALERT_EMAIL`, step 6).
 3. Give the admin group its roles. A new organization's super admin can grant roles but can't
    yet create folders (the Console says it lacks `resourcemanager.folders.create`). Cloud Console →
    **IAM & Admin** → **IAM**, at the organization `tunnel49.net` → **Grant access**: principal
@@ -95,8 +96,9 @@ In tunnel49/tackler → **Settings**:
 
 1. **Secrets and variables → Actions → Variables**: add the eight values step 5 printed
    (`GCP_WIF_PROVIDER`, `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
-   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`). None is
-   secret.
+   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`), and
+   `GCP_ALERT_EMAIL`: your everyday address, where Google's security, billing and outage mail
+   goes (essential contacts, set by root 0). None is secret.
 2. **Environments**, none holding a secret:
 
    | Environment | Deployment branches | Required reviewer |

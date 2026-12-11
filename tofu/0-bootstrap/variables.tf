@@ -46,6 +46,15 @@ variable "repo" {
   default     = "tunnel49/tackler"
 }
 
+variable "alert_email" {
+  description = "Where Google's security, billing and outage mail goes (repository variable GCP_ALERT_EMAIL; config/gcp/org.yaml, contacts)."
+  type        = string
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
+    error_message = "Set repository variable GCP_ALERT_EMAIL to an email address (docs/bootstrap.md, step 6)."
+  }
+}
+
 variable "repo_id" {
   description = "That repository's numeric ID (github.repository_id), so a repository made later under the same name is not trusted."
   type        = string
