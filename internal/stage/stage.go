@@ -103,6 +103,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
 		return stop(stderr, "can't write GITHUB_OUTPUT: "+err.Error())
 	}
+	if err := appendTo(cfg.summary, summary(stage, changes, modules, generation, plan.Stdout)); err != nil {
+		return stop(stderr, "can't write GITHUB_STEP_SUMMARY: "+err.Error())
+	}
 	return 0
 }
 
