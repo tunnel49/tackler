@@ -66,8 +66,12 @@ fetch the program with the GitHub CLI, signed in for this one download. Paste th
 values:
 
 ```
-command -v gh >/dev/null || sudo apt-get install -y gh
-gh auth login --hostname github.com --git-protocol https --web
+gh auth login --help 2>/dev/null | grep -q -- --expiring || {
+  curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg status=none
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+  sudo apt-get update -qq && sudo apt-get install -y gh
+}
+gh auth login --hostname github.com --git-protocol https --web --expiring
 gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 gh auth logout --hostname github.com
 export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
@@ -76,7 +80,10 @@ GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 
 `gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
 enter the code and authorize. The logout right after the download removes the token from Cloud
-Shell's home directory, which persists between sessions.
+Shell's home directory, which persists between sessions. `--expiring` (gh 2.103.0 or later; the
+first lines install the current gh from GitHub's own package repository if Cloud Shell's is
+older) asks for a token that stops working within hours, in case the logout is skipped or the
+token is copied before it.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
