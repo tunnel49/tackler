@@ -65,7 +65,7 @@ first during TDD in the task of the scenario they serve.
 
 - [x] 11.1 Scenario "Planning stops at the first stage with changes" passes (with unit test 2.6)
 - [x] 11.2 Scenario "All stages are planned when none has changes" passes
-- [ ] 11.3 Scenario "Each stage is planned with its own key" passes
+- [x] 11.3 Scenario "Each stage is planned with its own key" passes
 - [ ] 11.4 Scenario "The stopping stage keeps its saved plan and no other does" passes
 - [ ] 11.5 Scenario "Stage 2 is planned from its state alone" passes
 
