@@ -8,7 +8,7 @@ import (
 
 // The tools and everything they import. A new tool goes here.
 var tools = []string{
-	"./cmd/root", "./cmd/drift-issue", "./cmd/build-provider", "./cmd/gcp-bootstrap", "./cmd/build-site",
+	"./cmd/root", "./cmd/drift-issue", "./cmd/plan-id", "./cmd/build-provider", "./cmd/gcp-bootstrap", "./cmd/build-site",
 }
 
 func TestToolsUseOnlyTheStandardLibrary(t *testing.T) {

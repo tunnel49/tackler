@@ -68,9 +68,9 @@ func Body(results []Root, runURL string) string {
 	for _, r := range results {
 		fmt.Fprintf(&b, "| %s | %s |\n", r.Name, r.Status)
 	}
-	b.WriteString("\nWhat to do (docs/design.md, Plan, drift and apply): run **Setup · Plan and apply** with " +
+	b.WriteString("\nWhat to do (docs/design.md, Plan, drift and apply): run **Setup · Plan** with " +
 		"`drift: revert` to set the objects back to the code, or `drift: accept` to record them in the state " +
-		"and then change the code to match. Until then a normal run stops after approval without applying the drifted roots.\n\n")
+		"and then change the code to match, and apply its plan ID with **Setup · Apply**. Until then Apply stops at its drift check without applying the drifted roots.\n\n")
 	for _, r := range results {
 		if r.Status == Drift {
 			b.WriteString(r.Report)

@@ -15,7 +15,9 @@ before changing the workflow, the roots, the modules or the App map.
 - No secrets in GitHub at all: App keys and the state key live in Cloud KMS, reached through
   Workload Identity (`cmd/gcp-bootstrap`). Never add an App key or passphrase as a secret.
 - Never write secrets into config or state. Never edit the state object in the bucket by hand.
-- Only `apply.yaml`'s apply job may name the `apply` environment (one approval per run).
+- Only `apply.yaml`'s apply job may name the `apply` environment. The approval is the approver's
+  own manual run of it, checked by Google (`attribute.approved`): never grant -rw, App keys or
+  `gandi-write` to `attribute.repo_env/…:apply`, and never re-run an apply (a re-run gets no -rw).
 - Provider: every resource reads first and writes only differences; add a fake-API test.
 - Scripts are Go commands in `cmd/` (no bash scripts): logic in `internal/`. `cmd/gcp-bootstrap`
   stays one stdlib-only file. Go is pinned by the `toolchain` line in the one `go.mod`. Tools

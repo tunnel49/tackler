@@ -1,8 +1,8 @@
 # Who may use what. Additive bindings (*_iam_member): a binding the bootstrap script already
 # made shows as a create in the first plan and changes nothing when applied.
 
-# GitHub environments → service accounts: plan may act as every -ro, apply as every -rw (its
-# drift check too).
+# GitHub environments → service accounts: any plan run may act as every -ro; only the
+# approver's own run of apply.yaml as every -rw (its drift check too; locals.tf, environment).
 resource "google_service_account_iam_member" "impersonate" {
   for_each           = local.service_accounts
   service_account_id = google_service_account.tackler[each.key].name
