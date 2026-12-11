@@ -125,10 +125,10 @@ credential. They live only in Secret Manager.
 
 ## 11. The GitHub Apps
 
-For each of `readonly`, `repos`, `labels`, `planning`: create the App from `apps/<module>.json`
+For each of `readonly`, `repos`, `labels`, `planning`: create the App from `config/github-apps/<module>.json`
 on the App bootstrap page, run **Setup · Import an App key** with the code and approve it
 within the hour, install the App on all repositories from the link in the run summary, and add
-`apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
+`config/github-apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
 these manifests.)
 
 ## 12. Root 2: Tackler runs everything

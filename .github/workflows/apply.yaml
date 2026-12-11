@@ -45,7 +45,7 @@
 #
 # Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT,
 # GCP_STATE_BUCKET, GCP_ORG_ID, GCP_BILLING_ACCOUNT, GCP_FOUNDATION_FOLDER, GCP_UNITS_FOLDER.
-# Client IDs: apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
+# Client IDs: config/github-apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
 name: "Setup · Plan and apply"
 run-name: "apply (${{ github.event_name }})"
 
@@ -64,7 +64,7 @@ on:
         options: [check, revert, accept]
   push:
     branches: [main]
-    paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum", "apps/*.client-id"]
+    paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum"]
 
 permissions:
   contents: read
@@ -311,7 +311,7 @@ jobs:
         id: ids
         run: |
           for m in repos labels planning; do
-            echo "$m=$(cat "apps/$m.client-id" 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+            echo "$m=$(cat "config/github-apps/$m.client-id" 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
           done
 
       # One write token per module the plan changes, each from that module's own App.

@@ -17,7 +17,7 @@ description: Mint an installation token for an App whose key is in Cloud KMS
 
 inputs:
   client-id:
-    description: The App's client ID (apps/<module>.client-id)
+    description: The App's client ID (config/github-apps/<module>.client-id)
     required: true
   key-ring:
     description: The KMS key ring, projects/…/locations/…/keyRings/… (GCP_KMS_KEYRING)
@@ -64,7 +64,7 @@ runs:
           echo "::error title=app-token::Not a KMS key ring: '$KEY_RING'. Set GCP_KMS_KEYRING."; exit 1; }
         project=${BASH_REMATCH[1]} loc=${BASH_REMATCH[2]} ring=${BASH_REMATCH[3]} ver=$KEY_VERSION
         [[ "$KEY_ROLE" =~ ^[a-z0-9_-]+$ && "$ver" =~ ^[0-9]+$ ]] || { echo "::error title=app-token::Bad key role or version"; exit 1; }
-        [ -n "$CLIENT_ID" ] || { echo "::error title=app-token::No client ID for $KEY_ROLE (apps/<module>.client-id)"; exit 1; }
+        [ -n "$CLIENT_ID" ] || { echo "::error title=app-token::No client ID for $KEY_ROLE (config/github-apps/<module>.client-id)"; exit 1; }
         keys=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \
           --filter="labels.tackler-role=$KEY_ROLE" --format='value(name.basename())')
         [ "$(wc -w <<<"$keys")" = 1 ] || {

@@ -50,8 +50,9 @@ plan encryption on (it is enforced in each root's `versions.tf`).
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
   actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
   actions/read-tokens/          root 2's read-only credentials (readonly App tokens, gandi-read)
-apps/<module>.json              App manifests, one per module + readonly (as loom's apps/)
-apps/<module>.client-id         each App's client ID (not secret), added after app-import
+config/github-apps/             GitHub App manifests <module>.json, one per module + readonly (as
+                                loom's apps/), and <module>.client-id beside each (not secret),
+                                added after app-import
 config/*.yaml                   what to manage, as data: org, units, repos, labels, dns (edit these)
 tofu/
   0-bootstrap/                  root 0: t49-seed (identity pool, keys, bucket, secrets, every
@@ -473,7 +474,7 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
 10. Signing: `gcloud kms asymmetric-sign` with Workload Identity credentials and no service
     account (direct resource access), and GitHub accepting the client ID as the JWT's `iss`.
 11. The App bootstrap page is in loom (Pages can't serve a private repo): it needs to offer
-    tackler's manifests and send the code to tackler's app-import.
+    tackler's manifests from `config/github-apps/` and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
 13. One access token per root (`cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from

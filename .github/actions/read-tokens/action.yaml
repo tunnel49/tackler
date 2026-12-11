@@ -40,7 +40,7 @@ runs:
   steps:
     - id: ids
       shell: bash
-      run: echo "readonly=$(cat apps/readonly.client-id 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+      run: echo "readonly=$(cat config/github-apps/readonly.client-id 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
 
     - id: repos
       uses: ./.github/actions/app-token
