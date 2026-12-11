@@ -17,14 +17,21 @@ variable "billing_account" {
 }
 
 variable "projects" {
-  description = "name → { apis }."
+  description = "name → { apis, integrity_tier, data_class } (docs/design.md, Classes)."
   type = map(object({
-    apis = optional(list(string), [])
+    apis           = optional(list(string), [])
+    integrity_tier = string
+    data_class     = string
   }))
   validation {
     # Display names: 4 to 30 characters.
     condition     = alltrue([for p, _ in var.projects : length("t49-${var.unit}-${p}") <= 30 && can(regex("^[a-z][a-z0-9-]*$", p))])
     error_message = "Project names: lowercase letters, digits and dashes, and t49-<unit>-<name> at most 30 characters."
+  }
+  validation {
+    condition = alltrue([for p in values(var.projects) : contains(["control", "product", "sandbox"], p.integrity_tier)
+    && contains(["public", "internal", "confidential", "restricted"], p.data_class)])
+    error_message = "Every project needs integrity_tier (control, product or sandbox) and data_class (public, internal, confidential or restricted)."
   }
 }
 
@@ -36,10 +43,15 @@ resource "random_string" "project" {
 }
 
 resource "google_project" "this" {
-  for_each        = var.projects
-  project_id      = "t49-${random_string.project[each.key].result}"
-  name            = "t49-${var.unit}-${each.key}"
-  labels          = { tackler-unit = var.unit, tackler-role = each.key }
+  for_each   = var.projects
+  project_id = "t49-${random_string.project[each.key].result}"
+  name       = "t49-${var.unit}-${each.key}"
+  labels = {
+    tackler-unit   = var.unit
+    tackler-role   = each.key
+    integrity-tier = each.value.integrity_tier
+    data-class     = each.value.data_class
+  }
   folder_id       = var.folder_id
   billing_account = var.billing_account
   deletion_policy = "PREVENT"

@@ -2,6 +2,8 @@
 # (tofu/1-resman) makes the folder and gives root 2's service accounts their roles on it;
 # root 2 (tofu/2-workloads) makes the unit's projects, t49-<unit>-<name>.
 weave:
-  # Projects in this unit: name → { apis }. None yet; add one when a need comes up, e.g.
-  # example: { apis: [run.googleapis.com] }   → project named t49-weave-example, ID t49-<random>
+  # Projects in this unit: name → { apis, integrity_tier, data_class } (docs/design.md, Classes).
+  # None yet; add one when a need comes up, e.g.
+  # example: { apis: [run.googleapis.com], integrity_tier: product, data_class: internal }
+  #   → project named t49-weave-example, ID t49-<random>, labelled with both classes
   projects: {}

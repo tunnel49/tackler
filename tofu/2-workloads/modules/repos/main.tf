@@ -14,15 +14,29 @@ terraform {
 
 variable "repos" {
   type = map(any)
+  validation {
+    condition = alltrue([for r in values(var.repos) : contains(["control", "product", "sandbox"], try(r.integrity_tier, ""))
+    && contains(["public", "internal", "confidential", "restricted"], try(r.data_class, ""))])
+    error_message = "Every repo needs integrity_tier (control, product or sandbox) and data_class (public, internal, confidential or restricted); docs/design.md, Classes."
+  }
 }
 
 resource "github_repo" "this" {
   for_each = var.repos
 
-  name         = each.key
-  description  = try(each.value.description, "")
-  visibility   = try(each.value.visibility, "public")
-  topics       = try(each.value.topics, [])
+  name        = each.key
+  description = try(each.value.description, "")
+  visibility  = try(each.value.visibility, "public")
+  # Marking (docs/design.md, Marking what Tackler manages): the classes as custom properties,
+  # and as topics too, which anyone can see and search, until every reader uses properties.
+  properties = {
+    managed-by     = "tackler"
+    integrity-tier = each.value.integrity_tier
+    data-class     = each.value.data_class
+  }
+  topics = distinct(concat(try(each.value.topics, []), [
+    "tackler", "integrity-${each.value.integrity_tier}", "data-${each.value.data_class}",
+  ]))
   is_template  = try(each.value.is_template, false)
   issue_policy = try(each.value.issue_policy, "collaborators") # GraphQL issue-creation policy
 

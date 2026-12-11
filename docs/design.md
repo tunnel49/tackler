@@ -414,6 +414,26 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   state and plan, so a run without KMS access stops instead of writing plaintext.
 - Rotation: KMS rotates state keys itself (add a rotation period); old versions stay to decrypt.
 
+## Classes: integrity tier and data class
+
+Two independent classes for every repo and unit project, because a public repo can still be
+governance-critical:
+
+- **`integrity-tier`**: how much an agent may change unreviewed. This drives the rulesets and
+  Loom's agent permissions (#7).
+  - `control`: tackler, temple, loom. Agents propose, never merge; the owner approves every
+    change; strictest rulesets.
+  - `product`: the normal Loom flow. Agents implement, and merge after review and checks.
+  - `sandbox`: e2e and experiments. Agents may merge on green.
+- **`data-class`**: who may see the content. These are the usual classification levels:
+  `public`, `internal`, `confidential` or `restricted`. Repo visibility must not be wider than
+  the class allows.
+
+Set per repo in `config/github/repos.yaml` and per project in `config/gcp/units.yaml`; the
+modules refuse an entry without both. Tackler's own projects: t49-logs is
+`control`/`confidential`. t49-seed is made by hand and not managed as a project, so it is
+labelled by hand for now.
+
 ## Marking what Tackler manages
 
 Policy: every object Tackler manages says so where its system allows, in the place people look
@@ -422,10 +442,10 @@ people, and nothing reads them back except the label lookups below.
 
 | System | Object | Marking |
 |---|---|---|
-| Google Cloud | everything that takes labels (projects, buckets, KMS keys, log buckets, datasets, …) | `managed-by=tackler`, `tackler-root=<root>` from each root's provider `default_labels`; plus `tackler-role` (what it is for, which workflows look keys up by) and `tackler-unit` on unit projects |
+| Google Cloud | everything that takes labels (projects, buckets, KMS keys, log buckets, datasets, …) | `managed-by=tackler`, `tackler-root=<root>` from each root's provider `default_labels`; plus `tackler-role` (what it is for, which workflows look keys up by), and on projects `tackler-unit`, `integrity-tier` and `data-class` |
 | | service accounts, the identity pool and its provider | description "Managed by Tackler (tunnel49/tackler, root …)" |
 | | folders, key rings, IAM bindings, org policies | nothing: no labels or descriptions. Folders could take resource-manager tags (a `tackler` tag key in root 0) — not done yet |
-| GitHub | repos (`github_repo`, planned) | topic `tackler`, and the org custom property `managed-by=tackler` once the repos App may set custom properties |
+| GitHub | repos (`github_repo`, planned) | org custom properties `managed-by=tackler`, `integrity-tier`, `data-class` (the repos App needs custom-properties permission), and topics `tackler`, `integrity-<tier>`, `data-<class>` that anyone can see and search |
 | | rulesets, issue types, Project (planned) | name prefix `tackler: ` for rulesets; description ending "Managed by Tackler." for issue types and the Project |
 | | labels | nothing: a label has only a name, colour and a description people read on every issue. The state lists them; the drift check reports changes |
 | Gandi | DNS records | nothing per record (LiveDNS has no labels or comments). Each managed zone gets one public marker: `_tackler TXT "managed-by=tackler repo=tunnel49/tackler"` |

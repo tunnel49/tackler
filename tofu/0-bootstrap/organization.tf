@@ -28,9 +28,10 @@ resource "random_string" "logs" {
 }
 
 resource "google_project" "logs" {
-  project_id      = "t49-${random_string.logs.result}"
-  name            = local.org.logs.project
-  labels          = { tackler-role = "audit-logs" }
+  project_id = "t49-${random_string.logs.result}"
+  name       = local.org.logs.project
+  # Classes (docs/design.md): Tackler's own, audit logs name people and principals.
+  labels          = { tackler-role = "audit-logs", integrity-tier = "control", data-class = "confidential" }
   folder_id       = google_folder.foundation.folder_id
   billing_account = var.billing_account
   deletion_policy = "PREVENT"
