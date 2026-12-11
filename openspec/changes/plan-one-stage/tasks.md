@@ -62,7 +62,7 @@
 
 ## 12. The result is reported for the workflow and the person
 
-- [ ] 12.1 Scenario "Outputs of a plan with changes" passes
+- [x] 12.1 Scenario "Outputs of a plan with changes" passes
 - [ ] 12.2 Scenario "Changes outside any module" passes
 - [ ] 12.3 Scenario "Outputs of a plan without changes" passes
 - [ ] 12.4 Scenario "The plan's text is shown under the stage's name" passes

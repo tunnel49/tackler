@@ -88,11 +88,20 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, "tofu plan failed: "+err.Error())
 	}
-	if plan.Code == 2 {
+	changes, modules := plan.Code == 2, ""
+	if changes {
 		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
-		if _, err := show.Run(); err != nil {
+		res, err := show.Run()
+		if err != nil {
 			return stop(stderr, "can't read the saved plan: "+err.Error())
 		}
+		if modules, err = Modules([]byte(res.Stdout)); err != nil {
+			return stop(stderr, "can't read the saved plan: "+err.Error())
+		}
+	}
+	generation := strings.TrimSpace(state.Stdout)
+	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
+		return stop(stderr, "can't write GITHUB_OUTPUT: "+err.Error())
 	}
 	return 0
 }
@@ -149,6 +158,19 @@ func lookup(env []string) func(string) string {
 		m[k] = v
 	}
 	return func(k string) string { return m[k] }
+}
+
+// appendTo appends text to a file.
+func appendTo(path, text string) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // stop reports why the command stopped and returns exit code 1.
