@@ -2,8 +2,7 @@
 # seed itself. Edit here, not in the .tf files. docs/design.md, Google Cloud.
 
 logs:
-  # Project name; the ID gets a random 4-character suffix (t49-logs-1a2b), since project IDs
-  # are unique across all of Google.
+  # Display name (can change). The ID is opaque: t49-<random>.
   project: t49-logs
   retention_days: 365
 

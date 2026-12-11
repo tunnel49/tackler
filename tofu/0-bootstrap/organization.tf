@@ -18,15 +18,19 @@ resource "google_folder" "units" {
   }
 }
 
-# t49-logs: the organization's audit logs and the billing export, in foundation. Project IDs are
-# unique across all of Google, so the ID gets a random suffix; the name stays t49-logs.
-resource "random_id" "logs" {
-  byte_length = 2
+# t49-logs: the organization's audit logs and the billing export, in foundation. A project ID
+# can't change and is unique across all of Google, so it is opaque (t49-<random>); the name and
+# labels say what the project is for, and can change.
+resource "random_string" "logs" {
+  length  = 6
+  upper   = false
+  special = false
 }
 
 resource "google_project" "logs" {
-  project_id      = "${local.org.logs.project}-${random_id.logs.hex}"
+  project_id      = "t49-${random_string.logs.result}"
   name            = local.org.logs.project
+  labels          = { tackler-role = "audit-logs" }
   folder_id       = google_folder.foundation.folder_id
   billing_account = var.billing_account
   deletion_policy = "PREVENT"

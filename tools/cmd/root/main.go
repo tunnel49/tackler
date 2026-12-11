@@ -3,7 +3,7 @@
 //	go run ./cmd/root plan  0-bootstrap   (from tools/; apply.yaml runs a built binary)
 //	go run ./cmd/root apply 0-bootstrap
 //
-// Environment: STATE_BUCKET, KEYS, SEED_PROJECT; PLANNED_GENERATION for apply.
+// Environment: STATE_BUCKET, KEYRING, SEED_PROJECT; PLANNED_GENERATION for apply.
 package main
 
 import (
@@ -29,7 +29,7 @@ func main() {
 	}
 	c := root.Config{
 		Mode: os.Args[1], Root: os.Args[2],
-		Bucket: os.Getenv("STATE_BUCKET"), Keys: os.Getenv("KEYS"), SeedProject: os.Getenv("SEED_PROJECT"),
+		Bucket: os.Getenv("STATE_BUCKET"), KeyRing: os.Getenv("KEYRING"), SeedProject: os.Getenv("SEED_PROJECT"),
 		RepoDir:           repo,
 		PlannedGeneration: os.Getenv("PLANNED_GENERATION"),
 		OutputFile:        os.Getenv("GITHUB_OUTPUT"),

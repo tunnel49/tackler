@@ -3,5 +3,5 @@
 # root 2 (tofu/2-workloads) makes the unit's projects, t49-<unit>-<name>.
 weave:
   # Projects in this unit: name → { apis }. None yet; add one when a need comes up, e.g.
-  # example: { apis: [run.googleapis.com] }   → project t49-weave-example, ID t49-weave-example-1a2b
+  # example: { apis: [run.googleapis.com] }   → project named t49-weave-example, ID t49-<random>
   projects: {}

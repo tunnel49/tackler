@@ -45,10 +45,9 @@ The organization is tunnel49's, not weave's: `foundation` holds what every unit 
 gets its own isolated folder under `units` later (step 9). Cloud Console → **IAM & Admin** → **Manage
 resources**: **Create folder** `foundation` under the organization, then **Create project**
 `t49-seed` in that folder, linked to the billing account.
-Give it the name `t49-seed` and keep the ID Google suggests with a random suffix (for example
-`t49-seed-482913`): project IDs and bucket names are unique across all of Google, and the state
-bucket's name is derived from this ID. Use that ID below. This is the
-only project made by hand. Note the organization ID (IAM & Admin → Settings).
+Give it the name `t49-seed`, then **Edit** the project ID to `t49-` plus six random lowercase
+letters and digits (for example `t49-k7q2xm`). A project ID can never change, so it says
+nothing about purpose; the name can change. This is the only project made by hand. Note the organization ID (IAM & Admin → Settings).
 
 ## 5. Start of trust: run the bootstrap script
 
@@ -58,15 +57,16 @@ the page's address (it carries a short-lived token, because the repo is private)
 Shell, paste this with your values and that address:
 
 ```
-export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
+export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
 curl -fsSL '<Raw address>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (its tests
 are next to it in the repo) and is safe to run again. It creates only what root 0 needs to
-run: the GitHub identity pool (only tunnel49/tackler on main), key ring `tackler` with root
-0's state key, the state bucket, folder `units`, root 0's service accounts and their roles;
+run: the GitHub identity pool (only tunnel49/tackler on main), a KMS key ring with root 0's
+state key (opaque `t49-<random>` names, purpose in labels), the state bucket
+`t49-tackler-state-<random>`, folder `units`, root 0's service accounts and their roles;
 last, two org policies (no service-account keys, EU locations only). At the end it prints
 eight values.
 

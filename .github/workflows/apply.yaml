@@ -63,7 +63,7 @@ env:
   TOFU_VERSION: 1.12.6   # check https://github.com/opentofu/opentofu/releases when setting up
   TF_IN_AUTOMATION: "1"
   TF_INPUT: "0"
-  KEYS: ${{ vars.GCP_KMS_KEYRING }}/cryptoKeys
+  KEYRING: ${{ vars.GCP_KMS_KEYRING }}
   SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
   STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
   # Inputs for the roots (each root reads the ones it declares). None is secret.
@@ -74,6 +74,7 @@ env:
   TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
   TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
   TF_VAR_state_bucket: ${{ vars.GCP_STATE_BUCKET }}
+  TF_VAR_kms_key_ring: ${{ vars.GCP_KMS_KEYRING }}
 
 jobs:
   plan:
@@ -145,7 +146,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
-          kms-key: ${{ env.KEYS }}/readonly/cryptoKeyVersions/${{ vars.READONLY_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-readonly
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"administration":"read","metadata":"read"}'
 
@@ -155,7 +158,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
-          kms-key: ${{ env.KEYS }}/readonly/cryptoKeyVersions/${{ vars.READONLY_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-readonly
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"issues":"read","metadata":"read"}'
 
@@ -165,7 +170,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.readonly }}
-          kms-key: ${{ env.KEYS }}/readonly/cryptoKeyVersions/${{ vars.READONLY_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-readonly
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"issue_types":"read","organization_projects":"read","metadata":"read"}'
 
@@ -302,7 +309,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.repos }}
-          kms-key: ${{ env.KEYS }}/repos/cryptoKeyVersions/${{ vars.REPOS_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-repos
+          key-version: ${{ vars.REPOS_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"administration":"write","metadata":"read"}'
 
@@ -312,7 +321,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.labels }}
-          kms-key: ${{ env.KEYS }}/labels/cryptoKeyVersions/${{ vars.LABELS_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-labels
+          key-version: ${{ vars.LABELS_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"issues":"write","metadata":"read"}'
 
@@ -322,7 +333,9 @@ jobs:
         uses: ./.github/actions/app-token
         with:
           client-id: ${{ steps.ids.outputs.planning }}
-          kms-key: ${{ env.KEYS }}/planning/cryptoKeyVersions/${{ vars.PLANNING_KEY_VERSION || '1' }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-planning
+          key-version: ${{ vars.PLANNING_KEY_VERSION || '1' }}
           owner: ${{ github.repository_owner }}
           permissions: '{"issue_types":"write","organization_projects":"write","metadata":"read"}'
 

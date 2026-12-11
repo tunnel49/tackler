@@ -20,7 +20,7 @@ func cfg(t *testing.T, mode, root string) Config {
 	}
 	return Config{
 		Mode: mode, Root: root,
-		Bucket: "seed-tackler-state", Keys: "projects/seed/locations/europe-north1/keyRings/tackler/cryptoKeys", SeedProject: "seed",
+		Bucket: "t49-st4te1", KeyRing: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00", SeedProject: "seed",
 		RepoDir:     dir,
 		OutputFile:  filepath.Join(dir, "out"),
 		SummaryFile: filepath.Join(dir, "summary"),
@@ -71,7 +71,7 @@ func TestValidate(t *testing.T) {
 		"mode":       func(c *Config) { c.Mode = "destroy" },
 		"root":       func(c *Config) { c.Root = "3-extra" },
 		"bucket":     func(c *Config) { c.Bucket = "" },
-		"keys":       func(c *Config) { c.Keys = "projects/seed/keyRings/tackler" },
+		"keyring":    func(c *Config) { c.KeyRing = "projects/seed/keyRings/tackler" },
 		"generation": func(c *Config) { c.Mode = "apply" },
 	} {
 		c := good
@@ -87,7 +87,7 @@ func TestServiceAccountAndEncryption(t *testing.T) {
 	if got := c.ServiceAccount(); got != "tackler-workloads-rw@seed.iam.gserviceaccount.com" {
 		t.Fatal(got)
 	}
-	if e := Encryption(c.Keys, "1-resman"); !strings.Contains(e, `cryptoKeys/state-1-resman"`) {
+	if e := Encryption("projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"); !strings.Contains(e, `kms_encryption_key = "projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"`) {
 		t.Fatal(e)
 	}
 }
@@ -95,6 +95,7 @@ func TestServiceAccountAndEncryption(t *testing.T) {
 func TestPlanWithChanges(t *testing.T) {
 	c := cfg(t, "plan", "2-workloads")
 	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok\n"}},
 		{Prefix: "gcloud storage objects describe", Result: run.Result{Stdout: "17\n"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 2}},
@@ -110,17 +111,17 @@ func TestPlanWithChanges(t *testing.T) {
 		t.Errorf("token not masked: %q", masked)
 	}
 	lines := f.Lines()
-	if lines[0] != "gcloud auth print-access-token --impersonate-service-account=tackler-workloads-ro@seed.iam.gserviceaccount.com" {
-		t.Errorf("identity: %s", lines[0])
+	if lines[1] != "gcloud auth print-access-token --impersonate-service-account=tackler-workloads-ro@seed.iam.gserviceaccount.com" {
+		t.Errorf("identity: %s", lines[1])
 	}
-	if !slicesContain(lines, "tofu init -input=false -backend-config=bucket=seed-tackler-state") {
+	if !slicesContain(lines, "tofu init -input=false -backend-config=bucket=t49-st4te1") {
 		t.Errorf("init: %v", lines)
 	}
 	if !slicesContain(lines, "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan") {
 		t.Errorf("plan: %v", lines)
 	}
 	for _, call := range f.Calls {
-		if call.Name == "tofu" && (call.Opts.Env["GOOGLE_OAUTH_ACCESS_TOKEN"] != "tok" || !strings.Contains(call.Opts.Env["TF_ENCRYPTION"], "state-2-workloads")) {
+		if call.Name == "tofu" && (call.Opts.Env["GOOGLE_OAUTH_ACCESS_TOKEN"] != "tok" || !strings.Contains(call.Opts.Env["TF_ENCRYPTION"], "cryptoKeys/t49-k3y000")) {
 			t.Errorf("tofu without the root's credentials: %s", call.Line())
 		}
 		if call.Name == "tofu" && call.Opts.Dir != filepath.Join(c.RepoDir, "tofu", "2-workloads") {
@@ -138,6 +139,7 @@ func TestPlanWithChanges(t *testing.T) {
 func TestPlanNoChangesFirstRun(t *testing.T) {
 	c := cfg(t, "plan", "0-bootstrap")
 	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "not found"}},
 	}}
@@ -152,6 +154,7 @@ func TestPlanNoChangesFirstRun(t *testing.T) {
 func TestPlanFails(t *testing.T) {
 	c := cfg(t, "plan", "1-resman")
 	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
 	}}
@@ -163,11 +166,14 @@ func TestPlanFails(t *testing.T) {
 
 func TestNoIdentity(t *testing.T) {
 	c := cfg(t, "plan", "1-resman")
-	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud auth", Result: run.Result{Code: 1}}}}
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
+		{Prefix: "gcloud auth", Result: run.Result{Code: 1}},
+	}}
 	if err := Run(context.Background(), f, c); err == nil || !strings.Contains(err.Error(), "tackler-resman-ro@seed") {
 		t.Fatalf("got %v", err)
 	}
-	if len(f.Calls) != 1 {
+	if len(f.Calls) != 2 {
 		t.Errorf("ran more after failing to get an identity: %v", f.Lines())
 	}
 }
@@ -176,6 +182,7 @@ func TestApplyRefusesMovedState(t *testing.T) {
 	c := cfg(t, "apply", "2-workloads")
 	c.PlannedGeneration = "17"
 	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "gcloud storage objects describe", Result: run.Result{Stdout: "18"}},
 	}}
@@ -196,12 +203,18 @@ func TestApply(t *testing.T) {
 	bin := filepath.Join(c.RepoDir, "tofu", "0-bootstrap", ".terraform", "providers", "x", "provider")
 	_ = os.MkdirAll(filepath.Dir(bin), 0o755)
 	_ = os.WriteFile(bin, nil, 0o644)
-	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}}}}
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+	}}
 	if err := Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
-	if lines := f.Lines(); lines[0] != "gcloud auth print-access-token --impersonate-service-account=tackler-bootstrap-rw@seed.iam.gserviceaccount.com" || lines[len(lines)-1] != "tofu apply -input=false plan.tfplan" {
+	if lines := f.Lines(); lines[1] != "gcloud auth print-access-token --impersonate-service-account=tackler-bootstrap-rw@seed.iam.gserviceaccount.com" || lines[len(lines)-1] != "tofu apply -input=false plan.tfplan" {
 		t.Errorf("calls: %v", lines)
+	}
+	if got := f.Calls[len(f.Calls)-1].Opts.Env["TF_VAR_bootstrap_state_key"]; got != "t49-k3y000" {
+		t.Errorf("root 0 not told its state key: %q", got)
 	}
 	if st, _ := os.Stat(bin); st.Mode().Perm()&0o100 == 0 {
 		t.Error("provider binary not made executable")
@@ -215,4 +228,15 @@ func slicesContain(s []string, v string) bool {
 		}
 	}
 	return false
+}
+
+func TestStateKeyMustBeUnique(t *testing.T) {
+	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud kms keys list", Result: run.Result{Stdout: "a\nb\n"}}}}
+	if _, err := StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 2") {
+		t.Fatalf("got %v", err)
+	}
+	f = &run.Fake{}
+	if _, err := StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 0") {
+		t.Fatalf("got %v", err)
+	}
 }

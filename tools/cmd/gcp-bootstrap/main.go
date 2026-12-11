@@ -17,8 +17,11 @@
 //   - APIs in the seed project
 //   - Workload Identity pool `github` / provider `tackler`: GitHub OIDC tokens from
 //     tunnel49/tackler on main only. Roles go to GitHub environments, never to a key.
-//   - KMS key ring `tackler` (europe-north1) with root 0's state key, state-0-bootstrap
-//   - state bucket <project>-tackler-state (versioned, no public access) and outputs/1-resman.json
+//   - a KMS key ring (europe-north1) with root 0's state key. Both can never be deleted or
+//     renamed, so their names are opaque (t49-<random>); the key's label tackler-role says
+//     what it is for. A run again finds them: the one ring in the project, the key by label.
+//   - the state bucket t49-tackler-state-<random> (versioned, no public access, label
+//     tackler-role=state; found again by that label) and its outputs/1-resman.json
 //   - folder `units` (where every unit's folder goes; root 1 may act only inside it)
 //   - root 0's service accounts tackler-bootstrap-ro / -rw: plan may act as -ro, apply as -rw;
 //     their state key, their state prefix, and the roles root 0 needs (config/org.yaml, roots)
@@ -29,6 +32,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -37,10 +41,7 @@ import (
 	"strings"
 )
 
-const (
-	location = "europe-north1"
-	ring     = "tackler"
-)
+const location = "europe-north1"
 
 // The roles root 0's service accounts need, the same as config/org.yaml → roots. Root 0 grants
 // every other root's roles itself.
@@ -71,11 +72,11 @@ func realGcloud(stdin string, args ...string) (string, error) {
 }
 
 type config struct {
-	Project, Org, Billing, Repo, Bucket string
+	Project, Org, Billing, Repo string
 }
 
 func configFromEnv(get func(string) string) (config, error) {
-	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Bucket: get("BUCKET")}
+	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO")}
 	var missing []string
 	if c.Project == "" {
 		missing = append(missing, "PROJECT=<seed project id>")
@@ -92,18 +93,40 @@ func configFromEnv(get func(string) string) (config, error) {
 	if c.Repo == "" {
 		c.Repo = "tunnel49/tackler"
 	}
-	if c.Bucket == "" {
-		c.Bucket = c.Project + "-tackler-state"
-	}
 	return c, nil
 }
 
 type bootstrap struct {
-	c   config
-	g   gcloud
-	out io.Writer
+	c      config
+	g      gcloud
+	out    io.Writer
+	random func() string // 6 lowercase letters and digits
 
-	pool string
+	pool, ring, bucket string
+}
+
+func randomSuffix() string {
+	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = chars[int(b[i])%len(chars)]
+	}
+	return string(b)
+}
+
+// one returns the single line of out, "" for none, or an error for more than one.
+func one(what, out string) (string, error) {
+	lines := strings.Fields(out)
+	switch len(lines) {
+	case 0:
+		return "", nil
+	case 1:
+		return lines[0], nil
+	}
+	return "", fmt.Errorf("more than one %s found (%s); remove the extra or ask for help", what, strings.Join(lines, ", "))
 }
 
 func (b *bootstrap) say(format string, a ...any) { fmt.Fprintf(b.out, format+"\n", a...) }
@@ -159,20 +182,60 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 			"--attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref",
 			fmt.Sprintf("--attribute-condition=assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", c.Repo)}))
 
-	b.say("== KMS key ring %s (%s), key state-0-bootstrap", ring, location)
-	step(b.ensure(
-		[]string{"kms", "keyrings", "describe", ring, "--location=" + location},
-		[]string{"kms", "keyrings", "create", ring, "--location=" + location}))
-	step(b.ensure(
-		[]string{"kms", "keys", "describe", "state-0-bootstrap", "--keyring=" + ring, "--location=" + location},
-		[]string{"kms", "keys", "create", "state-0-bootstrap", "--keyring=" + ring, "--location=" + location, "--purpose=encryption", "--protection-level=software"}))
+	b.say("== KMS key ring and root 0's state key (%s)", location)
+	if err != nil {
+		return nil, err
+	}
+	ring, e := b.run("kms", "keyrings", "list", "--location="+location, "--format=value(name.basename())")
+	if e == nil {
+		ring, e = one("key ring", ring)
+	}
+	if e != nil {
+		return nil, e
+	}
+	if ring == "" {
+		ring = "t49-" + b.random()
+		_, e = b.run("kms", "keyrings", "create", ring, "--location="+location)
+		if e != nil {
+			return nil, e
+		}
+	}
+	b.ring = ring
+	key, e := b.run("kms", "keys", "list", "--keyring="+ring, "--location="+location, "--filter=labels.tackler-role=state-0-bootstrap", "--format=value(name.basename())")
+	if e == nil {
+		key, e = one("state key", key)
+	}
+	if e != nil {
+		return nil, e
+	}
+	if key == "" {
+		key = "t49-" + b.random()
+		_, e = b.run("kms", "keys", "create", key, "--keyring="+ring, "--location="+location, "--purpose=encryption",
+			"--protection-level=software", "--labels=tackler-role=state-0-bootstrap")
+		if e != nil {
+			return nil, e
+		}
+	}
+	b.say("  key ring %s, key %s", ring, key)
 
-	bucket := "gs://" + c.Bucket
-	b.say("== State bucket %s (%s)", bucket, location)
-	step(b.ensure(
-		[]string{"storage", "buckets", "describe", bucket},
-		[]string{"storage", "buckets", "create", bucket, "--location=" + location, "--uniform-bucket-level-access", "--public-access-prevention"}))
-	_, e = b.run("storage", "buckets", "update", bucket, "--versioning")
+	name, e := b.run("storage", "buckets", "list", "--project="+c.Project, "--filter=labels.tackler-role=state", "--format=value(name)")
+	if e == nil {
+		name, e = one("state bucket", name)
+	}
+	if e != nil {
+		return nil, e
+	}
+	if name == "" {
+		name = "t49-tackler-state-" + b.random()
+		_, e = b.run("storage", "buckets", "create", "gs://"+name, "--location="+location, "--uniform-bucket-level-access", "--public-access-prevention")
+		if e != nil {
+			return nil, e
+		}
+	}
+	b.bucket = name
+	bucket := "gs://" + name
+	b.say("== State bucket %s", bucket)
+	_, e = b.run("storage", "buckets", "update", bucket, "--versioning", "--update-labels=tackler-role=state")
 	step(e)
 	// Root 2 reads unit folders from here; root 1 rewrites it on its first apply.
 	if _, e := b.run("storage", "objects", "describe", bucket+"/outputs/1-resman.json"); e != nil {
@@ -204,18 +267,23 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 		step(e)
 	}
 	b.say("  plan may act as tackler-bootstrap-ro, apply as tackler-bootstrap-rw")
+	// The workflow finds keys by label, so plan and apply may list the ring (no key material).
+	for _, env := range []string{"plan", "apply"} {
+		_, e = b.run("kms", "keyrings", "add-iam-policy-binding", b.ring, "--location="+location, "--member="+b.env(env), "--role=roles/cloudkms.viewer")
+		step(e)
+	}
 	for _, mode := range []string{"ro", "rw"} {
-		_, e = b.run("kms", "keys", "add-iam-policy-binding", "state-0-bootstrap", "--keyring="+ring, "--location="+location,
+		_, e = b.run("kms", "keys", "add-iam-policy-binding", key, "--keyring="+b.ring, "--location="+location,
 			"--member=serviceAccount:"+b.sa(mode), "--role=roles/cloudkms.cryptoKeyEncrypterDecrypter")
 		step(e)
 	}
-	cond := fmt.Sprintf(`resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/%s/objects/0-bootstrap/")`, c.Bucket)
+	cond := fmt.Sprintf(`resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/%s/objects/0-bootstrap/")`, b.bucket)
 	for mode, role := range map[string]string{"ro": "roles/storage.objectViewer", "rw": "roles/storage.objectUser"} {
 		_, e = b.run("storage", "buckets", "add-iam-policy-binding", bucket, "--member=serviceAccount:"+b.sa(mode),
 			"--role="+role, "--condition=title=0-bootstrap only,expression="+cond)
 		step(e)
 	}
-	b.say("  their state: key state-0-bootstrap, prefix 0-bootstrap/")
+	b.say("  their state: key %s, prefix 0-bootstrap/", key)
 
 	grant := func(kind, target, mode string, roles []string) {
 		for _, r := range roles {
@@ -266,9 +334,9 @@ func (b *bootstrap) Run() (vars [][2]string, err error) {
 
 	return [][2]string{
 		{"GCP_WIF_PROVIDER", b.pool + "/providers/tackler"},
-		{"GCP_KMS_KEYRING", fmt.Sprintf("projects/%s/locations/%s/keyRings/%s", c.Project, location, ring)},
+		{"GCP_KMS_KEYRING", fmt.Sprintf("projects/%s/locations/%s/keyRings/%s", c.Project, location, b.ring)},
 		{"GCP_SEED_PROJECT", c.Project},
-		{"GCP_STATE_BUCKET", c.Bucket},
+		{"GCP_STATE_BUCKET", b.bucket},
 		{"GCP_ORG_ID", c.Org},
 		{"GCP_BILLING_ACCOUNT", c.Billing},
 		{"GCP_FOUNDATION_FOLDER", foundation},
@@ -312,7 +380,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	b := &bootstrap{c: c, g: realGcloud, out: os.Stdout}
+	b := &bootstrap{c: c, g: realGcloud, out: os.Stdout, random: randomSuffix}
 	vars, err := b.Run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Stopped:", err)

@@ -32,12 +32,12 @@ import {
 
 import {
   to = google_kms_key_ring.tackler
-  id = "projects/${var.seed_project}/locations/${var.location}/keyRings/tackler"
+  id = var.kms_key_ring
 }
 
 import {
   to = google_kms_crypto_key.state["bootstrap"]
-  id = "projects/${var.seed_project}/locations/${var.location}/keyRings/tackler/cryptoKeys/state-0-bootstrap"
+  id = "${var.kms_key_ring}/cryptoKeys/${var.bootstrap_state_key}"
 }
 
 import {

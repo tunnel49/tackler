@@ -102,7 +102,7 @@ Plan plans root 0, 1 and 2 (each as its `-ro` service account), and Apply applie
 that changed, in that order, each as its `-rw` service account (tools/cmd/root). What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
-1. **Plan** (environment `plan`: main only, no reviewer; may sign with KMS key `readonly`).
+1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
    Mints one read-only token per module from `tunnel49-tackler-readonly`, each asking only for
    the read half of that module's App. Runs `tofu plan -out`, writes `tofu show` to the run
    page, lists the modules with changes, and uploads the saved plan, the lock file and
@@ -128,7 +128,7 @@ How Plan and Apply tokens differ:
 |---|---|---|
 | App | `tunnel49-tackler-readonly`, one App | one App per module |
 | Permissions | read only, narrowed per module | that module's write permissions, only for modules the plan changes |
-| Minted | before any approval; KMS key `readonly` signs | after the approval; KMS key `<module>` signs |
+| Minted | before any approval; the readonly App's KMS key signs | after the approval; the module App's KMS key signs |
 | Environment | `plan`, no reviewer | `apply`, required reviewer |
 | How OpenTofu gets it | ephemeral variable `token_<module>` | the same variables, new values |
 | In the saved plan or state | never (ephemeral) | never (ephemeral) |
@@ -204,9 +204,10 @@ D was chosen because it is the only option where a compromised step can't take a
 the worst case is one run's narrowed tokens for an hour. How it is built:
 
 - Root 0 (`tofu/0-bootstrap`, started by `tools/cmd/gcp-bootstrap`): Workload Identity pool
-  `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; key ring
-  `tackler` with import-only signing keys `readonly`, `repos`, `labels`, `planning` and one
-  state key per root; App-key bindings straight to environments, no service account: `plan`
+  `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; a key ring
+  with an import-only signing key per App (label `tackler-role=app-<module>`) and one state key
+  per root (`tackler-role=state-<root>`), all with opaque names, found by label; App-key
+  bindings straight to environments, no service account: `plan`
   may sign with `readonly`, `apply` with the module keys, and `app-import` may only import
   keys (custom role `tacklerKeyImporter`).
 - `.github/actions/app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
@@ -242,14 +243,19 @@ organization tunnel49.net        org policies (config/org.yaml), audit log sink,
         └── t49-weave-<name>     one project per need, created when one comes up (none yet)
 ```
 
-**Names.** Project IDs and bucket names are global across all of Google (Cloud Storage still
-has one shared bucket namespace; only names with dots, under a verified domain, are reserved
-to their owner). So every project ID carries a random suffix and keeps the readable name as
-its display name: `t49-seed-482913` (made by hand, the suffix Google suggests),
-`t49-logs-1a2b` and `t49-<unit>-<name>-<4 hex>` (from `random_id`). The state bucket is named
-after the seed project's ID (`t49-seed-482913-tackler-state`), so it is unique too. Domain
-buckets (`state.tackler.tunnel49.net`) would also work but need Search Console verification
-for every identity that creates one; not worth it for one bucket.
+**Names.** Purpose shifts; IDs that can't change shouldn't carry it. And project IDs and
+bucket names are global across all of Google (Cloud Storage still has one shared bucket
+namespace; only dotted names under a verified domain are reserved to their owner). So:
+
+| Kind | Name | Why |
+|---|---|---|
+| Projects | `t49-<6 random>`; purpose in the display name (`t49-seed`, `t49-logs`, `t49-weave-<name>`) and labels | IDs never change, are global, and stay taken 30 days after deletion |
+| KMS key ring and keys | `t49-<6 random>`; purpose in the label `tackler-role` (`app-<module>`, `state-<root>`, `state`); workflows find keys by label | can never be deleted or renamed |
+| Buckets | purpose plus a suffix, `t49-tackler-state-<6 random>`, label `tackler-role=state` | global, but easy to recreate if the purpose changes |
+| Folders | numeric IDs from Google; `foundation`, `units`, `weave` are display names | already opaque |
+| Kept meaningful | service accounts (`tackler-<root>-ro/-rw`), the identity pool `github` and provider `tackler`, the custom role `tacklerKeyImporter`, secrets `gandi-read/-write`, the log bucket and sink `audit-logs`, the dataset `billing_export` | deletable and recreatable, scoped to one project, and they name a role in Tackler's structure rather than a purpose that drifts |
+
+The `t49-` prefix stays on everything, so a name seen elsewhere is recognisably ours.
 
 ## Roots
 
@@ -289,10 +295,10 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 
 ## State in a Cloud Storage bucket
 
-- Bucket `<seed project>-tackler-state` in `t49-seed`, europe-north1 (the org policy allows EU
+- Bucket `t49-tackler-state-<random>` in `t49-seed`, europe-north1 (the org policy allows EU
   locations only): uniform access, public access prevented, object versioning on. Each root's
-  `gcs` backend writes `<root>/default.tfstate`, encrypted with that root's KMS key
-  (`state-<root>`) before it leaves the runner.
+  `gcs` backend writes `<root>/default.tfstate`, encrypted with that root's KMS key (label
+  `tackler-role=state-<root>`, found by `tools/cmd/root`) before it leaves the runner.
 - Who: each root's `-ro` service account may read objects under its prefix, its `-rw` may read,
   write and delete them (Storage object user, which covers the lock file). IAM conditions on
   the object name do this; listing is allowed bucket-wide because conditions can't narrow it,

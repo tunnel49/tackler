@@ -5,7 +5,8 @@
 # and approve the run (environment `app-import`, required reviewer). The run:
 #   1. converts the code into the App's details and private key (GitHub's manifest flow),
 #   2. checks the App is tunnel49-tackler-<module> for a module in apps/,
-#   3. imports the key into KMS key <module> as a new version, then deletes it from the runner,
+#   3. imports the key as a new version of the KMS key labelled tackler-role=app-<module>,
+#      then deletes it from the runner,
 #   4. writes the client ID, the key version and the install link to the run page.
 # The key exists only inside this job and in KMS; it is never stored in GitHub or printed.
 # The environment may only import (role tacklerKeyImporter): it can't sign, decrypt or destroy.
@@ -86,6 +87,12 @@ jobs:
           [ "$owner" = "$ORG" ] && [ "$module" != "$slug" ] && [ -f "apps/$module.json" ] || {
             echo "::error::App $slug (owner $owner) is not one of tackler's Apps (tunnel49-tackler-<module>, apps/<module>.json)."; exit 1; }
 
+          # Key names are opaque; the key for this App carries the label tackler-role=app-<module>.
+          key=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \
+            --filter="labels.tackler-role=app-$module" --format='value(name.basename())')
+          [ "$(wc -w <<<"$key")" = 1 ] || {
+            echo "::error::Expected one KMS key labelled tackler-role=app-$module, found: ${key:-none}. Run root 0 first."; exit 1; }
+
           jq -r .pem "$work/app.json" | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$work/key.der"
           shred -u "$work/app.json"
 
@@ -97,7 +104,7 @@ jobs:
             sleep 5
           done
           gcloud kms keys versions import --project="$project" --location="$loc" --keyring="$ring" \
-            --key="$module" --import-job="$job" --algorithm=rsa-sign-pkcs1-2048-sha256 \
+            --key="$key" --import-job="$job" --algorithm=rsa-sign-pkcs1-2048-sha256 \
             --target-key-file="$work/key.der" --format='value(name)' > "$work/version"
           version=$(basename "$(cat "$work/version")")
           shred -u "$work/key.der"
@@ -105,7 +112,7 @@ jobs:
           {
             echo "## $slug: key imported"
             echo
-            echo "The private key is now KMS key **$module**, version **$version**. It was never stored in GitHub."
+            echo "The private key is now version **$version** of KMS key **$key** (label tackler-role=app-$module). It was never stored in GitHub."
             echo
             echo "1. Install the App on all repositories: https://github.com/apps/$slug/installations/new"
             echo "2. Add file \`apps/$module.client-id\` containing \`$client_id\` (in a PR)."

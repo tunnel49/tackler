@@ -17,6 +17,15 @@ resource "google_kms_crypto_key_iam_member" "app_sign" {
   member        = each.key == "readonly" ? local.environment.plan : local.environment.apply
 }
 
+# Plan, apply and app-import find keys by label, so they may list the ring (names, labels and
+# versions; no key material).
+resource "google_kms_key_ring_iam_member" "find_keys" {
+  for_each    = local.environment
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = "roles/cloudkms.viewer"
+  member      = each.value
+}
+
 resource "google_kms_key_ring_iam_member" "app_import" {
   key_ring_id = google_kms_key_ring.tackler.id
   role        = google_project_iam_custom_role.key_importer.name

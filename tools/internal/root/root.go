@@ -2,8 +2,9 @@
 //
 // Per root it mints a one-hour access token for tackler-<name>-ro (plan) or -rw (apply) and hands
 // it to OpenTofu as GOOGLE_OAUTH_ACCESS_TOKEN, which the gcs backend, the gcp_kms key provider
-// and the google provider all use; and it sets TF_ENCRYPTION with the root's own KMS key,
-// state-<root>. docs/design.md, Roots.
+// and the google provider all use; and it sets TF_ENCRYPTION with the root's own KMS key. Key
+// names are opaque, so the key is found by its label tackler-role=state-<root>.
+// docs/design.md, Roots.
 package root
 
 import (
@@ -28,15 +29,15 @@ var Names = map[string]string{
 
 // Config is one invocation. GitHub's file paths may be empty outside Actions.
 type Config struct {
-	Mode, Root                string // plan|apply, e.g. 0-bootstrap
-	Bucket, Keys, SeedProject string // STATE_BUCKET, KEYS, SEED_PROJECT
-	RepoDir                   string
-	PlannedGeneration         string // apply only
-	OutputFile, SummaryFile   string // GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
-	Mask                      func(string)
+	Mode, Root                   string // plan|apply, e.g. 0-bootstrap
+	Bucket, KeyRing, SeedProject string // STATE_BUCKET, KEYRING, SEED_PROJECT
+	RepoDir                      string
+	PlannedGeneration            string // apply only
+	OutputFile, SummaryFile      string // GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
+	Mask                         func(string)
 }
 
-var keyRing = regexp.MustCompile(`^projects/[a-z0-9-]+/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]+/cryptoKeys$`)
+var keyRing = regexp.MustCompile(`^projects/([a-z0-9-]+)/locations/([a-z0-9-]+)/keyRings/([A-Za-z0-9_-]+)$`)
 
 // Error carries a short title for the GitHub annotation.
 type Error struct{ Title, Msg string }
@@ -53,13 +54,13 @@ func (c Config) Validate() error {
 	if _, ok := Names[c.Root]; !ok {
 		return fail("root", "unknown root %q", c.Root)
 	}
-	for name, v := range map[string]string{"STATE_BUCKET": c.Bucket, "KEYS": c.Keys, "SEED_PROJECT": c.SeedProject} {
+	for name, v := range map[string]string{"STATE_BUCKET": c.Bucket, "KEYRING": c.KeyRing, "SEED_PROJECT": c.SeedProject} {
 		if v == "" {
 			return fail("root", "%s is not set (docs/bootstrap.md, step 6)", name)
 		}
 	}
-	if !keyRing.MatchString(c.Keys) {
-		return fail("root", "not a KMS key ring path: %q; set GCP_KMS_KEYRING", c.Keys)
+	if !keyRing.MatchString(c.KeyRing) {
+		return fail("root", "not a KMS key ring path: %q; set GCP_KMS_KEYRING", c.KeyRing)
 	}
 	if c.Mode == "apply" && c.PlannedGeneration == "" {
 		return fail("root", "PLANNED_GENERATION is not set")
@@ -76,10 +77,29 @@ func (c Config) ServiceAccount() string {
 	return fmt.Sprintf("tackler-%s-%s@%s.iam.gserviceaccount.com", Names[c.Root], m, c.SeedProject)
 }
 
-// Encryption is the TF_ENCRYPTION value for a root.
-func Encryption(keys, root string) string {
+// StateKey finds the root's state key (full resource name) by its label, as the job's own
+// identity (the environment may list the ring).
+func StateKey(ctx context.Context, r run.Runner, ring, root string) (string, error) {
+	m := keyRing.FindStringSubmatch(ring)
+	if m == nil {
+		return "", fail("root", "not a KMS key ring path: %q", ring)
+	}
+	out, err := run.Output(ctx, r, "gcloud", []string{"kms", "keys", "list", "--project=" + m[1], "--location=" + m[2], "--keyring=" + m[3],
+		"--filter=labels.tackler-role=state-" + root, "--format=value(name)"}, run.Opts{})
+	if err != nil {
+		return "", fail(root, "could not list keys in %s: %v", ring, err)
+	}
+	names := strings.Fields(out)
+	if len(names) != 1 {
+		return "", fail(root, "expected one KMS key labelled tackler-role=state-%s in %s, found %d", root, ring, len(names))
+	}
+	return names[0], nil
+}
+
+// Encryption is the TF_ENCRYPTION value for a state key (full resource name).
+func Encryption(key string) string {
 	return fmt.Sprintf(`key_provider "gcp_kms" "main" {
-  kms_encryption_key = "%s/state-%s"
+  kms_encryption_key = "%s"
   key_length         = 32
 }
 method "aes_gcm" "main" {
@@ -91,7 +111,7 @@ state {
 plan {
   method = method.aes_gcm.main
 }
-`, keys, root)
+`, key)
 }
 
 // PlanJSON is the part of `tofu show -json` that ChangedModules reads.
@@ -131,6 +151,10 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 		return err
 	}
 	dir := filepath.Join(c.RepoDir, "tofu", c.Root)
+	key, err := StateKey(ctx, r, c.KeyRing, c.Root)
+	if err != nil {
+		return err
+	}
 	sa := c.ServiceAccount()
 	token, err := run.Output(ctx, r, "gcloud", []string{"auth", "print-access-token", "--impersonate-service-account=" + sa}, run.Opts{})
 	if err != nil || token == "" {
@@ -139,7 +163,11 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 	if c.Mask != nil {
 		c.Mask(token)
 	}
-	env := map[string]string{"GOOGLE_OAUTH_ACCESS_TOKEN": token, "TF_ENCRYPTION": Encryption(c.Keys, c.Root)}
+	env := map[string]string{"GOOGLE_OAUTH_ACCESS_TOKEN": token, "TF_ENCRYPTION": Encryption(key)}
+	if c.Root == "0-bootstrap" {
+		// Root 0 manages its own state key, which the bootstrap program named.
+		env["TF_VAR_bootstrap_state_key"] = key[strings.LastIndex(key, "/")+1:]
+	}
 	tofu := func(args ...string) (int, error) {
 		res, err := r.Run(ctx, "tofu", args, run.Opts{Dir: dir, Env: env, Stream: true})
 		return res.Code, err

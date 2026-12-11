@@ -30,6 +30,16 @@ variable "state_bucket" {
   type        = string
 }
 
+variable "kms_key_ring" {
+  description = "The KMS key ring, projects/…/locations/…/keyRings/<opaque name> (GCP_KMS_KEYRING)."
+  type        = string
+}
+
+variable "bootstrap_state_key" {
+  description = "Name of this root's own state key, made by the bootstrap program; tools/cmd/root finds it by label and passes it in."
+  type        = string
+}
+
 variable "repo" {
   description = "The only repository whose runs Google trusts."
   type        = string

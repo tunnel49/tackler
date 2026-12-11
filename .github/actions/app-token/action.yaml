@@ -5,9 +5,13 @@
 # the permissions asked for here (and only the repositories, if named). The JWT lasts 9
 # minutes; the token 1 hour, and the workflow revokes it when the job ends.
 #
+# Keys have opaque names (t49-<random>); the key is found by its label tackler-role=app-<module>
+# (labels can change, names can't: tofu/0-bootstrap/seed.tf).
+#
 # Needs: google-github-actions/auth earlier in the job (Workload Identity, no key), so gcloud
-# can sign with the key; the job's environment must be bound to roles/cloudkms.signer on it
-# (tools/cmd/gcp-bootstrap). gcloud, curl, jq and openssl are on GitHub's Ubuntu runners.
+# can find the key (cloudkms.viewer on the ring) and sign with it (roles/cloudkms.signer on
+# the key, bound to the job's environment by root 0). gcloud, curl, jq and openssl are on
+# GitHub's Ubuntu runners.
 name: app-token
 description: Mint an installation token for an App whose key is in Cloud KMS
 
@@ -15,9 +19,16 @@ inputs:
   client-id:
     description: The App's client ID (apps/<module>.client-id)
     required: true
-  kms-key:
-    description: The key version, projects/…/keyRings/…/cryptoKeys/<key>/cryptoKeyVersions/<n>
+  key-ring:
+    description: The KMS key ring, projects/…/locations/…/keyRings/… (GCP_KMS_KEYRING)
     required: true
+  key-role:
+    description: The key's tackler-role label, app-<module>
+    required: true
+  key-version:
+    description: The key version to sign with (app-import's run page names it)
+    required: false
+    default: "1"
   owner:
     description: Organization the App is installed on
     required: true
@@ -41,23 +52,31 @@ runs:
       shell: bash
       env:
         CLIENT_ID: ${{ inputs.client-id }}
-        KMS_KEY: ${{ inputs.kms-key }}
+        KEY_RING: ${{ inputs.key-ring }}
+        KEY_ROLE: ${{ inputs.key-role }}
+        KEY_VERSION: ${{ inputs.key-version }}
         OWNER: ${{ inputs.owner }}
         PERMISSIONS: ${{ inputs.permissions }}
         REPOSITORIES: ${{ inputs.repositories }}
       run: |
         set -euo pipefail
-        [[ "$KMS_KEY" =~ ^projects/[^/]+/locations/([^/]+)/keyRings/([^/]+)/cryptoKeys/([^/]+)/cryptoKeyVersions/([0-9]+)$ ]] || {
-          echo "::error title=app-token::Not a KMS key version: $KMS_KEY"; exit 1; }
-        loc=${BASH_REMATCH[1]} ring=${BASH_REMATCH[2]} key=${BASH_REMATCH[3]} ver=${BASH_REMATCH[4]}
-        [ -n "$CLIENT_ID" ] || { echo "::error title=app-token::No client ID for key $key (apps/$key.client-id)"; exit 1; }
+        [[ "$KEY_RING" =~ ^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$ ]] || {
+          echo "::error title=app-token::Not a KMS key ring: '$KEY_RING'. Set GCP_KMS_KEYRING."; exit 1; }
+        project=${BASH_REMATCH[1]} loc=${BASH_REMATCH[2]} ring=${BASH_REMATCH[3]} ver=$KEY_VERSION
+        [[ "$KEY_ROLE" =~ ^[a-z0-9_-]+$ && "$ver" =~ ^[0-9]+$ ]] || { echo "::error title=app-token::Bad key role or version"; exit 1; }
+        [ -n "$CLIENT_ID" ] || { echo "::error title=app-token::No client ID for $KEY_ROLE (apps/<module>.client-id)"; exit 1; }
+        keys=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \
+          --filter="labels.tackler-role=$KEY_ROLE" --format='value(name.basename())')
+        [ "$(wc -w <<<"$keys")" = 1 ] || {
+          echo "::error title=app-token::Expected one key labelled tackler-role=$KEY_ROLE, found: ${keys:-none}"; exit 1; }
+        key=$keys
         b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
         work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
         now=$(date +%s)
         header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
         payload=$(jq -cn --arg iss "$CLIENT_ID" --argjson now "$now" '{iat: ($now - 60), exp: ($now + 540), iss: $iss}' | b64url)
         printf '%s.%s' "$header" "$payload" > "$work/input"
-        gcloud kms asymmetric-sign --location="$loc" --keyring="$ring" --key="$key" --version="$ver" \
+        gcloud kms asymmetric-sign --project="$project" --location="$loc" --keyring="$ring" --key="$key" --version="$ver" \
           --digest-algorithm=sha256 --input-file="$work/input" --signature-file="$work/sig" >/dev/null
         jwt="$header.$payload.$(b64url < "$work/sig")"
         echo "::add-mask::$jwt"
