@@ -67,7 +67,7 @@
 - [x] 12.3 Scenario "Outputs of a plan without changes" passes
 - [x] 12.4 Scenario "The plan's text is shown under the stage's name" passes
 - [x] 12.5 Scenario "The summary of a plan without changes" passes
-- [ ] 12.6 Scenario "The summary of changes outside any module" passes
+- [x] 12.6 Scenario "The summary of changes outside any module" passes
 - [ ] 12.7 Scenario "Results are appended, not overwritten" passes
 
 ## 13. A plan that can't be trusted stops with its cause and no result
