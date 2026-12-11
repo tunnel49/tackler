@@ -35,8 +35,10 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
+tests/behaviour/workflows/  workflow tests that read the workflow files as text
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
-docs/                design.md (how it fits together), bootstrap.md
+docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
+                     made without the owner, to review)
 site/                the App bootstrap page
 ```
 
@@ -51,9 +53,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
-- Commands so far: `cmd/stage` (`stage plan <stage>`), logic in `internal/stage`; `internal/run`
-  runs an external command. Test support: `internal/testsupport/fakecli` (fake gcloud/tofu that
-  record calls) and `internal/testsupport/clitest` (build a command and run it with the fakes).
+- Commands so far: `cmd/stage` (`stage plan <stage>`, and `stage plan-run`, the whole Plan run,
+  run by `.github/workflows/plan.yaml`), logic in `internal/stage`; `internal/run` runs an
+  external command. Test support: `internal/testsupport/fakecli` (fake gcloud/tofu that record
+  calls; `Rule.Dir` matches a working directory) and `internal/testsupport/clitest` (build a
+  command and run it with the fakes). Workflow tests read `.github/workflows/` as text in
+  `tests/behaviour/workflows/`.
+- Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
+  the change's design.md and get unit tests next to the code.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`, except the OpenSpec files it names itself.

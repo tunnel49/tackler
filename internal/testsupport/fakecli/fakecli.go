@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -46,25 +47,45 @@ type Answer struct {
 	Files map[string]string `json:"files,omitempty"`
 }
 
-// Rule matches calls of one program by argv and gives the answer.
-// Rules are tried in the order they were added; the first match wins.
+// Rule matches calls of one program by argv (and optionally working directory) and gives the
+// answer. Rules are tried in the order they were added; the first match wins.
 type Rule struct {
 	Program string   `json:"program"`
 	Args    []string `json:"args"`
 	// Prefix makes Args match any argv that starts with Args; otherwise argv must equal Args.
-	Prefix bool   `json:"prefix,omitempty"`
+	Prefix bool `json:"prefix,omitempty"`
+	// Dir, when set, makes the rule match only calls whose working directory ends with this
+	// slash-separated path, compared by whole path elements ("tofu/1-resman" matches
+	// /w/tofu/1-resman, not /w/tofu/11-resman). Empty matches any directory.
+	Dir    string `json:"dir,omitempty"`
 	Answer Answer `json:"answer"`
 }
 
-// Matches reports whether the rule matches a call of program with args.
-func (r Rule) Matches(program string, args []string) bool {
+// In returns a copy of the rule that matches only in a working directory ending with dir.
+func (r Rule) In(dir string) Rule {
+	r.Dir = dir
+	return r
+}
+
+// Matches reports whether the rule matches a call of program with args, made in dir.
+func (r Rule) Matches(program string, args []string, dir string) bool {
 	if r.Program != program {
+		return false
+	}
+	if r.Dir != "" && !dirEndsWith(dir, r.Dir) {
 		return false
 	}
 	if r.Prefix {
 		return hasPrefix(args, r.Args)
 	}
 	return equal(args, r.Args)
+}
+
+// dirEndsWith reports whether dir ends with the path elements of suffix.
+func dirEndsWith(dir, suffix string) bool {
+	d := path.Clean(filepath.ToSlash(dir))
+	s := path.Clean(filepath.ToSlash(suffix))
+	return d == s || strings.HasSuffix(d, "/"+s)
 }
 
 // Call is one recorded call of a fake program.
@@ -242,7 +263,7 @@ func Main() int {
 
 	var match *Rule
 	for i := range rules {
-		if rules[i].Matches(program, args) {
+		if rules[i].Matches(program, args, cwd) {
 			match = &rules[i]
 			break
 		}

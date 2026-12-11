@@ -1,6 +1,12 @@
 // Behaviour tests for `stage plan <stage>`, one per scenario of the stage-plan spec
-// (openspec/changes/plan-one-stage/specs/stage-plan/spec.md). They run only the built binary,
-// with fake gcloud and tofu on PATH.
+// (openspec/specs/stage-plan/spec.md, as changed by
+// openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md). They run only
+// the built binary, with fake gcloud and tofu on PATH.
+//
+// Tests of the requirements that change kept their scenarios run with readOnly set: the job is
+// signed in as the plan environment and the fakes give each stage's read-only access as
+// access_test.go describes. The other tests run with the fakes of the first change, which
+// answer every gcloud call whatever account it names.
 package behaviour_test
 
 import (
@@ -31,16 +37,6 @@ const (
 	planStdout   = "Plan: 1 to add, 0 to change, 0 to destroy.\n"
 	noChangesOut = "No changes. Your infrastructure matches the configuration.\n"
 	stateMissing = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/1-resman/default.tfstate\n"
-)
-
-// The exact external calls (design.md "Steps and external calls").
-var (
-	authList   = []string{"auth", "list", "--filter=status:ACTIVE", "--format=value(account)"}
-	describe   = []string{"storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate", "--format=value(generation)"}
-	printToken = []string{"auth", "print-access-token"}
-	tofuInit   = []string{"init", "-input=false", "-no-color", "-lock=false", "-backend-config=bucket=example-state", "-backend-config=prefix=1-resman"}
-	tofuPlan   = []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
-	tofuShow   = []string{"show", "-json", "plan.tfplan"}
 )
 
 // encryption is TF_ENCRYPTION exactly as design.md (Decision "Encryption") gives it.
@@ -128,6 +124,22 @@ func defaults(acct string) []fakecli.Rule {
 	}
 }
 
+// readOnlyDefaults answer as in a valid run of the changed spec: every stage's state has the
+// generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
+// access only when the command acts as it (access_test.go).
+func readOnlyDefaults() []fakecli.Rule {
+	var rules []fakecli.Rule
+	for _, s := range roStages {
+		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
+	}
+	rules = append(rules,
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
+		fakecli.Prefix(fakecli.Answer{Stdout: showJSON(moduleChanges, false)}, "tofu", "show"),
+	)
+	return append(rules, accessRules()...)
+}
+
 func validEnv() map[string]string {
 	return map[string]string{
 		"SEED_PROJECT": seed,
@@ -147,6 +159,8 @@ type run struct {
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
+	// readOnly uses readOnlyDefaults: the job is not signed in as the stage's account.
+	readOnly bool
 }
 
 func start(t *testing.T, r run) clitest.Result {
@@ -166,7 +180,11 @@ func start(t *testing.T, r run) clitest.Result {
 	}
 	fake := fakecli.New(t)
 	fake.Answer(t, r.answers...)
-	fake.Answer(t, defaults(r.account)...)
+	if r.readOnly {
+		fake.Answer(t, readOnlyDefaults()...)
+	} else {
+		fake.Answer(t, defaults(r.account)...)
+	}
 	return clitest.Run(t, fake, clitest.Options{
 		Command: "stage",
 		Args:    r.args,
@@ -177,6 +195,13 @@ func start(t *testing.T, r run) clitest.Result {
 		Output:  r.output,
 		Summary: r.summary,
 	})
+}
+
+// startRO starts r with readOnly set.
+func startRO(t *testing.T, r run) clitest.Result {
+	t.Helper()
+	r.readOnly = true
+	return start(t, r)
 }
 
 // errorLines are the stderr lines that start with ::error::.
@@ -249,21 +274,6 @@ func noTofu(t *testing.T, res clitest.Result) {
 	}
 }
 
-// one returns the single call of program with exactly args, failing the test if there isn't one.
-func one(t *testing.T, res clitest.Result, program string, args []string) fakecli.Call {
-	t.Helper()
-	var found []fakecli.Call
-	for _, c := range res.Calls {
-		if c.Program == program && reflect.DeepEqual(c.Args, args) {
-			found = append(found, c)
-		}
-	}
-	if len(found) != 1 {
-		t.Fatalf("want one call %q, got %d; calls:\n%s", strings.Join(append([]string{program}, args...), " "), len(found), callList(res))
-	}
-	return found[0]
-}
-
 // tofuCalls are all tofu calls, failing the test if there are none (so checks on every call
 // can't pass by making none).
 func tofuCalls(t *testing.T, res clitest.Result) []fakecli.Call {
@@ -326,11 +336,11 @@ func section(summary, stage string) string {
 	return ""
 }
 
-// --- Requirement: Plan one stage with `stage plan <stage>` ---
+// --- Requirement: Plan one stage with `stage plan <stage>` (modified) ---
 
 // Scenario: A stage with changes is planned
 func TestAStageWithChangesIsPlanned(t *testing.T) {
-	res := start(t, run{})
+	res := startRO(t, run{})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
@@ -341,7 +351,7 @@ func TestAStageWithChangesIsPlanned(t *testing.T) {
 
 // Scenario: A stage without changes is planned
 func TestAStageWithoutChangesIsPlanned(t *testing.T) {
-	res := start(t, run{answers: []fakecli.Rule{planNoChanges}})
+	res := startRO(t, run{answers: []fakecli.Rule{planNoChanges}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
@@ -353,17 +363,20 @@ func TestAStageWithoutChangesIsPlanned(t *testing.T) {
 // Scenario: Wrong arguments
 func TestWrongArguments(t *testing.T) {
 	for name, args := range map[string][]string{
-		"no arguments":          {},
-		"only plan":             {"plan"},
-		"first not plan":        {"apply", stage},
-		"more than two":         {"plan", stage, "extra"},
-		"flag as stage":         {"plan", "-refresh=true"},
-		"flag after the stage":  {"plan", stage, "-refresh-only"},
-		"flag before plan":      {"-h", "plan"},
-		"double-dash flag only": {"--help"},
+		"no arguments":                 {},
+		"only plan":                    {"plan"},
+		"first not plan or plan-run":   {"apply", stage},
+		"first a near miss":            {"plans", stage},
+		"plan and two further":         {"plan", stage, "extra"},
+		"plan and three further":       {"plan", stage, "2-workloads", "extra"},
+		"flag as stage":                {"plan", "-refresh=true"},
+		"flag after the stage":         {"plan", stage, "-refresh-only"},
+		"flag before plan":             {"-h", "plan"},
+		"double-dash flag only":        {"--help"},
+		"double-dash flag after stage": {"plan", stage, "--all"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := start(t, run{args: args})
+			res := startRO(t, run{args: args})
 			if res.Code != 2 {
 				t.Errorf("exit code = %d, want 2", res.Code)
 			}
@@ -449,72 +462,197 @@ func TestUnknownStage(t *testing.T) {
 	}
 }
 
-// --- Requirement: The plan runs as the stage's read-only identity ---
+// --- Requirement: The plan uses only the stage's read-only access (added) ---
 
-// Scenario: Signed in as the stage's read-only identity
-func TestSignedInAsTheStagesReadOnlyIdentity(t *testing.T) {
-	res := start(t, run{})
-	if len(res.Calls) == 0 {
-		t.Fatalf("no external call made\nstderr:\n%s", res.Stderr)
+// Scenario: A stage is planned with its read-only access
+func TestAStageIsPlannedWithItsReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	first := res.Calls[0]
-	if first.Program != "gcloud" || !reflect.DeepEqual(first.Args, authList) {
-		t.Errorf("first external call = %q, want %q", first.Line(), "gcloud "+strings.Join(authList, " "))
+	plannedWithOnly(t, res, stageNamed(stage))
+}
+
+// Scenario: The read-only access follows the stage
+func TestTheReadOnlyAccessFollowsTheStage(t *testing.T) {
+	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	one(t, res, "gcloud", printToken)
-	for _, c := range tofuCalls(t, res) {
-		if v, ok := c.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN"); !ok || v != token {
-			t.Errorf("%s: GOOGLE_OAUTH_ACCESS_TOKEN = %q (set %v), want %q", c.Line(), v, ok, token)
+	workloads := stageNamed("2-workloads")
+	plannedWithOnly(t, res, workloads)
+	for _, s := range roStages {
+		if s.name == workloads.name {
+			continue
+		}
+		if i := obtainedAt(res, s); i >= 0 {
+			t.Errorf("%s's access is obtained: %s", s.account, res.Calls[i].Line())
 		}
 	}
 }
 
-// Scenario: The account follows the stage
-func TestTheAccountFollowsTheStage(t *testing.T) {
-	res := start(t, run{
-		args:    []string{"plan", "2-workloads"},
-		dirs:    []string{"tofu/2-workloads"},
-		account: "tackler-workloads-ro@example-seed.iam.gserviceaccount.com",
-	})
+// Scenario: The job need not be signed in as the read-only account
+func TestTheJobNeedNotBeSignedInAsTheReadOnlyAccount(t *testing.T) {
+	// The fakes' job is signed in as the plan environment (jobIdentity), which may act as the
+	// read-only account but is not it.
+	res := startRO(t, run{})
 	if res.Code != 0 {
-		t.Errorf("exit code = %d, want 0 (not stopped)\nstderr:\n%s", res.Code, res.Stderr)
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	one(t, res, "gcloud", []string{"storage", "objects", "describe", "gs://example-state/2-workloads/default.tfstate", "--format=value(generation)"})
+	wantPlanned(t, res, stage)
 }
 
-// Scenario: Signed in as another identity
-func TestSignedInAsAnotherIdentity(t *testing.T) {
-	for name, acct := range map[string]string{
-		"read-write account": "tackler-resman-rw@example-seed.iam.gserviceaccount.com",
-		"no active account":  "",
-	} {
-		t.Run(name, func(t *testing.T) {
-			res := start(t, run{answers: []fakecli.Rule{
-				fakecli.Prefix(fakecli.Answer{Stdout: acct}, "gcloud", "auth", "list"),
-			}})
-			msg := stopped(t, res, savedPlan)
-			mentions(t, msg, account)
-			if len(res.Calls) != 1 || res.Calls[0].Program != "gcloud" || !reflect.DeepEqual(res.Calls[0].Args, authList) {
-				t.Errorf("want only the gcloud auth list call; calls:\n%s", callList(res))
-			}
-		})
-	}
-}
-
-// Scenario: The identity can't be used
-func TestTheIdentityCantBeUsed(t *testing.T) {
+// Scenario: The read-only access can't be obtained
+func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 	for name, rule := range map[string]fakecli.Rule{
-		"auth list fails":           fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: (gcloud.auth.list) failed\n", Exit: 1}, "gcloud", "auth", "list"),
-		"print-access-token fails":  fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: (gcloud.auth.print-access-token) failed\n", Exit: 1}, "gcloud", "auth", "print-access-token"),
-		"print-access-token empty":  fakecli.Prefix(fakecli.Answer{Stdout: ""}, "gcloud", "auth", "print-access-token"),
-		"print-access-token blanks": fakecli.Prefix(fakecli.Answer{Stdout: "\n"}, "gcloud", "auth", "print-access-token"),
+		"refused":       refuse(account, false),
+		"no credential": refuse(account, true),
+		"empty output":  fakecli.Prefix(fakecli.Answer{}, "gcloud", impersonate(account)...),
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := start(t, run{answers: []fakecli.Rule{rule}})
+			res := startRO(t, run{answers: []fakecli.Rule{rule}})
 			msg := stopped(t, res, savedPlan)
-			mentions(t, msg, "read-only identity", "can't be used")
+			mentions(t, msg, "can't act as "+account)
+			if reads := stateReads(res, stageNamed(stage)); len(reads) != 0 {
+				t.Errorf("the stage's state is read: %s", reads[0].Line())
+			}
 			noTofu(t, res)
 		})
+	}
+}
+
+// --- Requirement: The plan reads nothing but its own stage's state (added) ---
+
+// keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
+var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
+
+// onlyStateRead checks that every object a gcloud call names is s's state object, and that at
+// least one call read it.
+func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
+	t.Helper()
+	if len(stateReads(res, s)) == 0 {
+		t.Errorf("%s was not read; calls:\n%s", s.object(), callList(res))
+	}
+	for _, c := range calls(res, "gcloud") {
+		for _, a := range c.Args {
+			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() {
+				t.Errorf("another object is read: %s", c.Line())
+			}
+		}
+	}
+}
+
+// Scenario: Only the stage's own state is read
+func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
+	res := startRO(t, run{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	onlyStateRead(t, res, stageNamed(stage))
+	for _, c := range tofuCalls(t, res) {
+		if rel := res.Rel(c.Dir); rel != stageDir {
+			t.Errorf("OpenTofu is run in %s: %s", rel, c.Line())
+		}
+	}
+	inits := calls(res, "tofu", "init")
+	if len(inits) == 0 {
+		t.Errorf("OpenTofu is not initialised; calls:\n%s", callList(res))
+	}
+	for _, c := range inits {
+		for _, a := range []string{"-backend-config=bucket=" + bucket, "-backend-config=prefix=" + stage} {
+			if !names(c, a) {
+				t.Errorf("%s: the backend is not given %s", c.Line(), a)
+			}
+		}
+	}
+	for _, c := range res.Calls {
+		for _, w := range keyOrBucketReads {
+			if names(c, w) {
+				t.Errorf("%s names a key ring, key or the bucket's settings (%s)", c.Line(), w)
+			}
+		}
+		for _, o := range roStages {
+			if o.name != stage && (names(c, o.name) || names(c, o.short)) {
+				t.Errorf("%s names another stage, %s", c.Line(), o.name)
+			}
+		}
+	}
+}
+
+// Scenario: Another stage's state is not read
+func TestAnotherStagesStateIsNotRead(t *testing.T) {
+	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	onlyStateRead(t, res, stageNamed("2-workloads"))
+	for _, c := range res.Calls {
+		if names(c, "1-resman") || strings.Contains(res.Rel(c.Dir), "1-resman") {
+			t.Errorf("%s names 1-resman", c.Line())
+		}
+	}
+}
+
+// --- Requirement: OpenTofu gets no GitHub or Gandi credential (added) ---
+
+// placeholders are the variables through which OpenTofu gets each module's GitHub token and the
+// Gandi token (design.md, Decision 5).
+var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"}
+
+func placeholdersSet(t *testing.T, c fakecli.Call) {
+	t.Helper()
+	for _, name := range placeholders {
+		if got := c.Lookup(name); len(got) != 1 || got[0] != "none" {
+			t.Errorf("%s: %s = %q, want only \"none\"", c.Line(), name, got)
+		}
+	}
+	for _, a := range c.Args {
+		if strings.Contains(a, "token_") {
+			t.Errorf("%s: a token is given on the command line: %s", c.Line(), a)
+		}
+	}
+}
+
+// reachesTofu reports where secret shows in a tofu call (an argument or a variable), or "".
+func reachesTofu(c fakecli.Call, secret string) string {
+	if names(c, secret) {
+		return "an argument"
+	}
+	for _, kv := range c.Env {
+		if strings.Contains(kv, secret) {
+			name, _, _ := strings.Cut(kv, "=")
+			return name
+		}
+	}
+	return ""
+}
+
+// Scenario: The token placeholders are set
+func TestTheTokenPlaceholdersAreSet(t *testing.T) {
+	res := startRO(t, run{})
+	for _, c := range tofuCalls(t, res) {
+		placeholdersSet(t, c)
+	}
+}
+
+// Scenario: The environment can't replace a placeholder
+func TestTheEnvironmentCantReplaceAPlaceholder(t *testing.T) {
+	ambient := map[string]string{
+		"TF_VAR_token_repos":          "ghs_example",
+		"TF_VAR_token_gandi":          "example-gandi",
+		"TF_VAR_token_org":            "ghs_org",
+		"GITHUB_TOKEN":                "ghs_ambient",
+		"GH_TOKEN":                    "gho_ambient",
+		"GANDI_PERSONAL_ACCESS_TOKEN": "example-pat",
+	}
+	res := startRO(t, run{env: ambient})
+	for _, c := range tofuCalls(t, res) {
+		placeholdersSet(t, c)
+		for _, secret := range ambient {
+			if where := reachesTofu(c, secret); where != "" {
+				t.Errorf("%s: %s reaches OpenTofu (in %s)", c.Line(), secret, where)
+			}
+		}
 	}
 }
 
@@ -638,64 +776,11 @@ func TestMainsRefreshSettingsHaveNoEffect(t *testing.T) {
 	}
 }
 
-// --- Requirement: Plan reads only its own stage's state, with the key it is given ---
-
-type wantCall struct {
-	program string
-	args    []string
-	dir     string // relative to the working directory; "" when not pinned (gcloud)
-}
-
-func exactCalls(t *testing.T, res clitest.Result, want []wantCall) {
-	t.Helper()
-	ok := len(res.Calls) == len(want)
-	for i := 0; ok && i < len(want); i++ {
-		c := res.Calls[i]
-		if c.Program != want[i].program || !reflect.DeepEqual(c.Args, want[i].args) {
-			ok = false
-		}
-		if want[i].dir != "" && res.Rel(c.Dir) != want[i].dir {
-			ok = false
-		}
-	}
-	if !ok {
-		var w strings.Builder
-		for _, c := range want {
-			fmt.Fprintf(&w, "  [%s] %s\n", c.dir, strings.Join(append([]string{c.program}, c.args...), " "))
-		}
-		t.Errorf("external calls are not exactly the expected ones\ngot:\n%swant:\n%s", callList(res), w.String())
-	}
-}
-
-var callsWithChanges = []wantCall{
-	{"gcloud", authList, ""},
-	{"gcloud", describe, ""},
-	{"gcloud", printToken, ""},
-	{"tofu", tofuInit, stageDir},
-	{"tofu", tofuPlan, stageDir},
-	{"tofu", tofuShow, stageDir},
-}
-
-// Scenario: Exact external calls of a plan with changes
-func TestExactExternalCallsOfAPlanWithChanges(t *testing.T) {
-	res := start(t, run{})
-	exactCalls(t, res, callsWithChanges)
-}
-
-// Scenario: Exact external calls of a plan without changes
-func TestExactExternalCallsOfAPlanWithoutChanges(t *testing.T) {
-	res := start(t, run{answers: []fakecli.Rule{planNoChanges}})
-	exactCalls(t, res, callsWithChanges[:5])
-	if shows := calls(res, "tofu", "show"); len(shows) != 0 {
-		t.Errorf("tofu show called %d times", len(shows))
-	}
-}
-
-// --- Requirement: Plan creates and changes nothing ---
+// --- Requirement: Plan creates and changes nothing (modified) ---
 
 // Scenario: No lock is taken
 func TestNoLockIsTaken(t *testing.T) {
-	res := start(t, run{})
+	res := startRO(t, run{})
 	for _, sub := range []string{"init", "plan"} {
 		cs := calls(res, "tofu", sub)
 		if len(cs) == 0 {
@@ -713,7 +798,8 @@ func TestNoLockIsTaken(t *testing.T) {
 	}
 }
 
-// stopCauses are runs that stop at each step, for the scenarios about "any run".
+// stopCauses are runs with the first change's fakes that stop at each step, for the scenario
+// about "any run" in "People read "stage", never "root"".
 var stopCauses = map[string]run{
 	"missing setting":   {unset: []string{"STATE_KEY"}},
 	"another identity":  {account: "tackler-resman-rw@example-seed.iam.gserviceaccount.com"},
@@ -725,31 +811,54 @@ var stopCauses = map[string]run{
 	"show fails":        {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}},
 }
 
+// stop is a run that stops, with the message it stops with.
+type stop struct {
+	run
+	cause string
+}
+
+// readOnlyStops are runs that stop at each step with the changed spec's fakes.
+var readOnlyStops = map[string]stop{
+	"missing setting":  {run{unset: []string{"STATE_KEY"}}, "STATE_KEY"},
+	"access refused":   {run{answers: []fakecli.Rule{refuse(account, false)}}, "can't act as " + account},
+	"no credential":    {run{answers: []fakecli.Rule{refuse(account, true)}}, "can't act as " + account},
+	"no state":         {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
+	"state unreadable": {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "can't read the state of stage 1-resman"},
+	"init fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}}, "tofu init failed for stage 1-resman"},
+	"plan fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan")}}, "tofu plan failed for stage 1-resman"},
+	"show fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}}, "can't read the plan of stage 1-resman"},
+}
+
 // Scenario: No writing command is called
 func TestNoWritingCommandIsCalled(t *testing.T) {
-	runs := map[string]run{
-		"with changes":    {},
-		"without changes": {answers: []fakecli.Rule{planNoChanges}},
+	type tc struct {
+		r     run
+		cause string // "" for a valid run
 	}
-	for name, r := range stopCauses {
-		runs["stopped: "+name] = r
+	runs := map[string]tc{
+		"with changes":    {run{}, ""},
+		"without changes": {run{answers: []fakecli.Rule{planNoChanges}}, ""},
 	}
-	allowed := map[string][][]string{
-		"gcloud": {{"auth", "list"}, {"storage", "objects", "describe"}, {"auth", "print-access-token"}},
-		"tofu":   {{"init"}, {"plan"}, {"show"}},
+	for name, s := range readOnlyStops {
+		runs["stopped: "+name] = tc{s.run, s.cause}
 	}
-	for name, r := range runs {
+	for name, c := range runs {
 		t.Run(name, func(t *testing.T) {
-			res := start(t, r)
-			for _, c := range res.Calls {
-				ok := false
-				for _, prefix := range allowed[c.Program] {
-					ok = ok || c.Is(c.Program, prefix...)
+			sc := newScratch(t)
+			r := c.r
+			r.env = sc.env(r.env)
+			res := startRO(t, r)
+			if c.cause == "" {
+				// A valid run must get as far as OpenTofu, or the checks below prove nothing.
+				if res.Code != 0 {
+					t.Errorf("exit code = %d, want 0 (a valid run)\nstderr:\n%s", res.Code, res.Stderr)
 				}
-				if !ok {
-					t.Errorf("call not allowed: %s", c.Line())
-				}
+				tofuCalls(t, res)
+			} else {
+				mentions(t, stopped(t, res, savedPlan), c.cause)
 			}
+			onlyReads(t, res)
+			sc.noFileWritten(t, res, nil)
 		})
 	}
 }
@@ -819,18 +928,15 @@ func TestNoKeyNoRun(t *testing.T) {
 	noExternalCalls(t, res)
 }
 
-// --- Requirement: A stage with no state is not planned ---
+// --- Requirement: A stage with no state is not planned (modified) ---
 
 // Scenario: The stage has no state yet
 func TestTheStageHasNoStateYet(t *testing.T) {
-	res := start(t, run{answers: []fakecli.Rule{
-		fakecli.Exact(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", describe...),
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate"),
 	}})
 	msg := stopped(t, res, savedPlan)
 	mentions(t, msg, "stage 1-resman has no state yet", "needs an approved run that reads the live objects")
-	if n := len(calls(res, "gcloud", printToken...)); n != 0 {
-		t.Errorf("gcloud auth print-access-token called %d times", n)
-	}
 	noTofu(t, res)
 }
 
@@ -943,7 +1049,7 @@ func TestResultsAreAppendedNotOverwritten(t *testing.T) {
 	}
 }
 
-// --- Requirement: A plan that can't be trusted stops with its cause and no result ---
+// --- Requirement: A plan that can't be trusted stops with its cause and no result (modified) ---
 
 // Scenario: The state can't be read
 func TestTheStateCantBeRead(t *testing.T) {
@@ -953,12 +1059,9 @@ func TestTheStateCantBeRead(t *testing.T) {
 		"empty":      {Stdout: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := start(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe")}})
+			res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe")}})
 			msg := stopped(t, res, savedPlan)
 			mentions(t, msg, "can't read the state of stage 1-resman")
-			if n := len(calls(res, "gcloud", printToken...)); n != 0 {
-				t.Errorf("gcloud auth print-access-token called %d times", n)
-			}
 			noTofu(t, res)
 		})
 	}
@@ -966,7 +1069,7 @@ func TestTheStateCantBeRead(t *testing.T) {
 
 // Scenario: OpenTofu init fails
 func TestOpenTofuInitFails(t *testing.T) {
-	res := start(t, run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}})
+	res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}})
 	msg := stopped(t, res, savedPlan)
 	mentions(t, msg, "tofu init failed for stage 1-resman")
 	if n := len(calls(res, "tofu", "plan")); n != 0 {
@@ -978,7 +1081,7 @@ func TestOpenTofuInitFails(t *testing.T) {
 func TestOpenTofuPlanFails(t *testing.T) {
 	for _, code := range []int{1, 3} {
 		t.Run(fmt.Sprintf("exit %d", code), func(t *testing.T) {
-			res := start(t, run{answers: []fakecli.Rule{
+			res := startRO(t, run{answers: []fakecli.Rule{
 				fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: code, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
 			}})
 			msg := stopped(t, res, savedPlan)
@@ -997,7 +1100,7 @@ func TestReadingTheSavedPlanFails(t *testing.T) {
 		"not JSON": {Stdout: "this is not JSON\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := start(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "tofu", "show")}})
+			res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "tofu", "show")}})
 			msg := stopped(t, res, savedPlan)
 			mentions(t, msg, "can't read the plan of stage 1-resman")
 			if res.Exists(savedPlan) {
@@ -1009,18 +1112,21 @@ func TestReadingTheSavedPlanFails(t *testing.T) {
 
 // Scenario: A saved plan from an earlier run is not left behind
 func TestASavedPlanFromAnEarlierRunIsNotLeftBehind(t *testing.T) {
-	for name, r := range stopCauses {
+	for name, s := range readOnlyStops {
 		t.Run(name, func(t *testing.T) {
 			// The earlier plan is there before the run; tofu plan here writes none of its own.
+			r := s.run
 			r.files = map[string]string{savedPlan: "earlier"}
 			r.answers = append([]fakecli.Rule(nil), r.answers...)
 			if name != "plan fails" {
 				r.answers = append(r.answers, fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2}, "tofu", "plan"))
 			}
-			res := start(t, r)
+			res := startRO(t, r)
 			if res.Code != 1 {
 				t.Errorf("exit code = %d, want 1 (stopped)", res.Code)
 			}
+			// The run must stop for the cause named, or it doesn't test that cause.
+			mentions(t, strings.Join(errorLines(res.Stderr), "\n"), s.cause)
 			if res.Exists(savedPlan) {
 				t.Errorf("%s exists afterwards", savedPlan)
 			}

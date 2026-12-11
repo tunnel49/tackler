@@ -2,6 +2,7 @@ package stage_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/stage"
@@ -71,5 +72,35 @@ func TestTofuEnvironmentRunsOpenTofuNonInteractively(t *testing.T) {
 	got := stage.TofuEnvironment([]string{"TF_INPUT=1"}, "tok", "key")
 	if !slices.Contains(got, "TF_IN_AUTOMATION=1") || !slices.Contains(got, "TF_INPUT=0") || slices.Contains(got, "TF_INPUT=1") {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestTofuEnvironmentSetsTokenPlaceholdersOverAnyInherited(t *testing.T) {
+	got := stage.TofuEnvironment([]string{
+		"TF_VAR_token_repos=real", "TF_VAR_token_org=real", "GANDI_PERSONAL_ACCESS_TOKEN=real",
+		"GITHUB_TOKEN=real", "GH_TOKEN=real", "TF_VAR_token_gandi=real", "TF_VAR_token_repos=dup",
+		"STATE_KEY=k", "STATE_KEY_2_WORKLOADS=k2", "HOME=/h",
+	}, "tok", "key")
+	for _, kv := range got {
+		if strings.Contains(kv, "real") || strings.Contains(kv, "dup") || strings.HasPrefix(kv, "STATE_KEY") {
+			t.Errorf("kept %s", kv)
+		}
+	}
+	for _, v := range []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"} {
+		n := 0
+		for _, kv := range got {
+			if strings.HasPrefix(kv, v+"=") {
+				n++
+				if kv != v+"=none" {
+					t.Errorf("%s", kv)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s set %d times", v, n)
+		}
+	}
+	if !slices.Contains(got, "HOME=/h") {
+		t.Errorf("dropped HOME: %v", got)
 	}
 }
