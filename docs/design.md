@@ -167,8 +167,17 @@ Options for where the keys live:
 | D. Cloud KMS + GitHub OIDC | nothing stored | **never**: KMS signs the App's JWT, the key can't be exported | approval; the cloud role's condition names environment `apply` | a cloud account, one KMS key per App (about $1 a month each) |
 | E. octo-sts | no App keys of ours at all | n/a | OIDC trust policy per module in the repo | a third-party App with broad org permissions, or hosting it ourselves |
 
+| F. YubiKey holds the App keys (PIV) | nothing stored | never: the YubiKey signs | the signing itself | a computer: a cloud runner can't reach the key, and a phone browser can't sign an App's JWT with it (WebAuthn signs only its own challenge format) |
+| G. YubiKey approves, keys in KMS (D plus a hardware tap) | nothing stored | never | a WebAuthn tap over a hash of the exact plan, checked by a small broker together with OIDC | D, plus a broker (for example a serverless function) and an approval page |
+
+YubiKey on a phone: a YubiKey 5 NFC (tap on the back of the phone) or 5C (USB-C) works for
+WebAuthn in the phone's browser, so G's approval would be: open the link on the run page, tap
+the key, and Apply continues. That approval is bound to the plan, which GitHub's Approve button
+is not. Without building G, a YubiKey still strengthens A to D cheaply: make it (or a passkey)
+the only way to sign in to the GitHub account that approves.
+
 C fits "acquired at approval, nothing stored" with no cloud account; D is the only one where a
-compromised step can't take the key at all. Either way the change to the design is the same:
+compromised step can't take the key at all. For C and D the change to the design is the same:
 the apply job's first step becomes `.github/actions/write-tokens`, which gets OIDC, acquires
 the module keys or signatures, mints one narrowed token per module, masks them, and outputs
 only tokens. The workflow stays one job and one approval. The readonly App's key can stay an
