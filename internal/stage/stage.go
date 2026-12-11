@@ -60,25 +60,8 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	cantUse := func(why string) int {
 		return stop(stderr, fmt.Sprintf("the stage's read-only identity %s can't be used: %s", account, why))
 	}
-	active, err := gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)")
-	if err != nil {
-		return cantUse(err.Error())
-	}
-	if active.Code != 0 {
-		return cantUse("gcloud auth list failed")
-	}
-	if got := strings.TrimSpace(active.Stdout); got != account {
-		return stop(stderr, fmt.Sprintf("signed in as %q, not as %s, the stage's read-only identity", got, account))
-	}
-	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)")
-	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
-		return stop(stderr, "stage "+stage+" has no state yet; it needs an approved run that reads the live objects (not built yet)")
-	}
-	generation := strings.TrimSpace(state.Stdout)
-	if err != nil || state.Code != 0 || !isNumber(generation) {
-		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
-	}
-	tok, err := gcloud("auth", "print-access-token")
+	as := "--impersonate-service-account=" + account
+	tok, err := gcloud("auth", "print-access-token", as)
 	if err != nil {
 		return cantUse(err.Error())
 	}
@@ -87,6 +70,14 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return cantUse("no access token")
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
+	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
+	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+		return stop(stderr, "stage "+stage+" has no state yet; it needs an approved run that reads the live objects (not built yet)")
+	}
+	generation := strings.TrimSpace(state.Stdout)
+	if err != nil || state.Code != 0 || !isNumber(generation) {
+		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
+	}
 	tofuEnv := TofuEnvironment(env, token, cfg.key)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
