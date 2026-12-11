@@ -146,11 +146,27 @@ credential. They live only in Secret Manager.
 
 ## 11. The GitHub Apps
 
-For each of `readonly`, `repos`, `labels`, `planning`: create the App from `config/github/apps/<module>.json`
-on the App bootstrap page, run **Setup · Import an App key** with the code and approve it
-within the hour, install the App on all repositories from the link in the run summary, and add
-`config/github/apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
-these manifests.)
+First, once: publish the App bootstrap page. A private repo can't publish Pages on the free
+plan, so the page is served from a public mirror that holds only that file:
+
+1. GitHub → **+** → **New repository**: owner `tunnel49`, name `tackler-pages`, **Public**,
+   description "Tackler's App bootstrap page (mirror of tunnel49/tackler site/, no secrets)",
+   **Add a README**. Create.
+2. In it: **Add file** → **Create new file**, name `apps/index.html`, paste the content of
+   tackler's [`site/apps/index.html`](../site/apps/index.html) (open it → **Raw** → select all,
+   copy) → **Commit changes**.
+3. **Settings** → **Pages** → **Deploy from a branch**: `main`, `/ (root)` → **Save**. A minute
+   later https://tunnel49.github.io/tackler-pages/apps/ shows the Apps.
+
+When a manifest changes, `go run ./cmd/build-site` updates `site/apps/index.html` in the same
+PR (ci checks it), and after the merge ci warns until the mirror has the new copy: repeat step 2
+as an edit.
+
+Then for each of `readonly` (first), `repos`, `labels`, `planning`: on the page, tap **Create**
+on the App and confirm on GitHub; the page shows a one-time code. Run **Setup · Import an App
+key** with the code and approve it within the hour. It refuses an App whose permissions differ
+from its manifest. Install the App on all repositories from the link in the run summary, and
+add `config/github/apps/<module>.client-id` in a PR.
 
 ## 12. Root 2: Tackler runs everything
 
