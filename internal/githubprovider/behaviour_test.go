@@ -34,7 +34,15 @@ type githubFake struct {
 func newGitHubFake(t *testing.T) (*githubFake, string) {
 	g := &githubFake{labels: map[string]*github.Label{}}
 	mux := http.NewServeMux()
-	base := "/api/v3/repos/tunnel49/loom/labels"
+	base := "/api/v3/repos/tunnel49/{repo}/labels"
+	// Labels are kept as <repo>/<name>; writes are recorded as <name>, or <repo>/<name> outside loom.
+	key := func(r *http.Request, name string) string { return r.PathValue("repo") + "/" + name }
+	shown := func(r *http.Request, name string) string {
+		if r.PathValue("repo") == "loom" {
+			return name
+		}
+		return r.PathValue("repo") + "/" + name
+	}
 	token := func(r *http.Request) string { return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ") }
 	guard := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +56,7 @@ func newGitHubFake(t *testing.T) (*githubFake, string) {
 		}
 	}
 	mux.HandleFunc("GET "+base+"/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
-		l, ok := g.labels[r.PathValue("name")]
+		l, ok := g.labels[key(r, r.PathValue("name"))]
 		if !ok {
 			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 			return
@@ -58,13 +66,13 @@ func newGitHubFake(t *testing.T) (*githubFake, string) {
 	mux.HandleFunc("POST "+base, guard(func(w http.ResponseWriter, r *http.Request) {
 		var l github.Label
 		_ = json.NewDecoder(r.Body).Decode(&l)
-		g.labels[l.GetName()] = &l
-		g.writes = append(g.writes, "POST "+l.GetName()+" "+token(r))
+		g.labels[key(r, l.GetName())] = &l
+		g.writes = append(g.writes, "POST "+shown(r, l.GetName())+" "+token(r))
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(l)
 	}))
 	mux.HandleFunc("PATCH "+base+"/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
-		l, ok := g.labels[r.PathValue("name")]
+		l, ok := g.labels[key(r, r.PathValue("name"))]
 		if !ok {
 			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 			return
@@ -76,17 +84,17 @@ func newGitHubFake(t *testing.T) (*githubFake, string) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		l.Color, l.Description = in.Color, in.Description
-		g.writes = append(g.writes, "PATCH "+l.GetName()+" "+token(r))
+		g.writes = append(g.writes, "PATCH "+shown(r, l.GetName())+" "+token(r))
 		if in.NewName != nil && *in.NewName != l.GetName() {
-			delete(g.labels, l.GetName())
+			delete(g.labels, key(r, l.GetName()))
 			l.Name = in.NewName
-			g.labels[*in.NewName] = l
+			g.labels[key(r, *in.NewName)] = l
 		}
 		_ = json.NewEncoder(w).Encode(l)
 	}))
 	mux.HandleFunc("DELETE "+base+"/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
-		delete(g.labels, r.PathValue("name"))
-		g.writes = append(g.writes, "DELETE "+r.PathValue("name")+" "+token(r))
+		delete(g.labels, key(r, r.PathValue("name")))
+		g.writes = append(g.writes, "DELETE "+shown(r, r.PathValue("name"))+" "+token(r))
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	srv := httptest.NewServer(mux)
@@ -94,20 +102,30 @@ func newGitHubFake(t *testing.T) (*githubFake, string) {
 	return g, srv.URL
 }
 
-func (g *githubFake) set(name, color string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if color == "" {
-		delete(g.labels, name)
-		return
+// repoName is "<repo>/<name>" for a name given as either that or a plain name in loom.
+func repoName(name string) (string, string) {
+	if repo, n, ok := strings.Cut(name, "/"); ok {
+		return repo + "/" + n, n
 	}
-	g.labels[name] = &github.Label{Name: github.Ptr(name), Color: github.Ptr(color), Description: github.Ptr("")}
+	return "loom/" + name, name
 }
 
-func (g *githubFake) color(name string) string {
+func (g *githubFake) set(label, color string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.labels[name].GetColor()
+	k, name := repoName(label)
+	if color == "" {
+		delete(g.labels, k)
+		return
+	}
+	g.labels[k] = &github.Label{Name: github.Ptr(name), Color: github.Ptr(color), Description: github.Ptr("")}
+}
+
+func (g *githubFake) color(label string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	k, _ := repoName(label)
+	return g.labels[k].GetColor()
 }
 
 func (g *githubFake) takeWrites() []string {
@@ -270,28 +288,6 @@ func TestLabelLifecycle(t *testing.T) {
 	// The code still says 0e8a16, so the next state-only plan changes it back.
 	r.must(2, "plan", plan, "-refresh=false", "-detailed-exitcode", "-var=token=read-token")
 
-	// Renamed in the code: renamed in place, so issues keep it (no delete and create).
-	r.must(0, "apply", plan, "-refresh=false", "-auto-approve", "-var=token=write-token") // back to 0e8a16
-	g.takeWrites()
-	r.setConfig(strings.Replace(label, `name        = "loom:queued"`, `name        = "loom:ready"`, 1))
-	out = r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
-	if !strings.Contains(out, "updated in-place") || strings.Contains(out, "must be replaced") {
-		t.Errorf("rename not planned in place:\n%s", out)
-	}
-	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
-	if w := g.takeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" || g.color("loom:ready") != "0e8a16" {
-		t.Fatalf("rename: writes %v", w)
-	}
-	r.must(0, "plan", plan, "-detailed-exitcode", "-var=token=read-token")
-	if out := r.must(0, "state", "show", "github_label.queued"); !strings.Contains(out, `"loom/loom:ready"`) {
-		t.Errorf("id after rename:\n%s", out)
-	}
-	g.set("loom:ready", "")
-	g.set("loom:queued", "0e8a16")
-	r.setConfig(label)
-	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
-	g.takeWrites()
-
 	// Deleted outside Tackler: a full plan creates it again.
 	g.set("loom:queued", "")
 	if out := r.must(2, "plan", plan, "-detailed-exitcode", "-var=token=read-token"); !strings.Contains(out, "will be created") {
@@ -305,6 +301,56 @@ func TestLabelLifecycle(t *testing.T) {
 	if w := g.takeWrites(); len(w) != 1 || w[0] != "DELETE loom:queued write-token" {
 		t.Fatalf("destroy: %v", w)
 	}
+}
+
+// A new name renames the label in place: issues keep it. A delete and create would strip it
+// from every issue.
+func TestLabelRenamedInPlace(t *testing.T) {
+	g, url := newGitHubFake(t)
+	r := newRoot(t, url, label)
+	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
+	g.takeWrites()
+
+	r.setConfig(strings.Replace(label, `name        = "loom:queued"`, `name        = "loom:ready"`, 1))
+	out := r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
+	if !strings.Contains(out, "updated in-place") || strings.Contains(out, "must be replaced") {
+		t.Errorf("rename not planned in place:\n%s", out)
+	}
+	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
+	if w := g.takeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" {
+		t.Fatalf("writes: %v, want one PATCH and no DELETE", w)
+	}
+	if g.color("loom:ready") != "0e8a16" || g.color("loom:queued") != "" {
+		t.Fatal("label not renamed in the API")
+	}
+	if out := r.must(0, "state", "show", "github_label.queued"); !strings.Contains(out, `"loom/loom:ready"`) {
+		t.Errorf("id after rename:\n%s", out)
+	}
+	r.must(0, "plan", plan, "-detailed-exitcode", "-var=token=read-token")
+}
+
+// GitHub can't move a label between repositories, so a new repository replaces it: a create
+// in the new repo and a delete in the old one.
+func TestLabelMovedToAnotherRepoIsReplaced(t *testing.T) {
+	g, url := newGitHubFake(t)
+	r := newRoot(t, url, label)
+	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
+	g.takeWrites()
+
+	r.setConfig(strings.Replace(label, `repository  = "loom"`, `repository  = "temple"`, 1))
+	out := r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
+	if !strings.Contains(out, "must be replaced") || !strings.Contains(out, "# forces replacement") {
+		t.Errorf("move not planned as a replace:\n%s", out)
+	}
+	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
+	w := strings.Join(g.takeWrites(), "|")
+	if w != "DELETE loom:queued write-token|POST temple/loom:queued write-token" {
+		t.Fatalf("writes: %s", w)
+	}
+	if g.color("temple/loom:queued") != "0e8a16" || g.color("loom:queued") != "" {
+		t.Fatal("label not moved in the API")
+	}
+	r.must(0, "plan", plan, "-detailed-exitcode", "-var=token=read-token")
 }
 
 func TestImportBlockAdoptsExistingLabel(t *testing.T) {
