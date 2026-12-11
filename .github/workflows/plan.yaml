@@ -1,0 +1,46 @@
+# Plan: plans the stages in order, each with only its own read-only access, and stops at the
+# first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`;
+# this file only signs in once, as environment plan, and runs it. No inputs, no conditions, no
+# GitHub App or Gandi token, no secret.
+name: "Setup · Plan"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Google Cloud (environment plan)
+
+concurrency:
+  group: tackler-state
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: plan
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      # As no stage's account: the command acts as each stage's read-only account in turn.
+      - name: Sign in to Google Cloud (environment plan)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Plan the stages, stopping at the first with changes
+        env:
+          SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+          STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+          STATE_KEY_0_BOOTSTRAP: ${{ vars.GCP_STATE_KEY_0_BOOTSTRAP }}
+          STATE_KEY_1_RESMAN: ${{ vars.GCP_STATE_KEY_1_RESMAN }}
+          STATE_KEY_2_WORKLOADS: ${{ vars.GCP_STATE_KEY_2_WORKLOADS }}
+        run: go run ./cmd/stage plan-run
