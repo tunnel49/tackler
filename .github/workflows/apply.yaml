@@ -84,6 +84,7 @@ env:
   TF_VAR_repo_id: ${{ github.repository_id }}
   TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
   TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_alert_email: ${{ vars.GCP_ALERT_EMAIL }}
   TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}
   TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
   TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
