@@ -1,4 +1,4 @@
-// Behaviour tests for `stage plan <stage>` (openspec/changes/plan-one-stage/specs/stage-plan).
+// Behaviour tests for `stage plan <stage>` (openspec/specs/stage-plan).
 // They run only the built binary, with gcloud and tofu replaced by the fake on PATH.
 package behaviour_test
 

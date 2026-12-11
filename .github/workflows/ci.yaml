@@ -47,12 +47,22 @@ jobs:
           mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
           if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
           go vet ./...
-          go test -cover "${pkgs[@]}"
+          go test -count=1 -cover "${pkgs[@]}"
 
       # The built commands with fakes on PATH, and the provider under real OpenTofu against a
       # fake GitHub API: OpenTofu is installed above. Skipped until tests/ exists.
       - name: Behaviour tests (tests/behaviour)
-        run: if [ -d tests ]; then go test ./tests/...; else echo "no behaviour tests yet"; fi
+        run: if [ -d tests ]; then go test -count=1 ./tests/...; else echo "no behaviour tests yet"; fi
+
+      # Every scenario in the specs (and in changes in progress) names a behaviour test.
+      - name: Every spec scenario has a behaviour test
+        run: |
+          missing=0
+          while IFS= read -r s; do
+            grep -rqF -- "// Scenario: $s" tests/ 2>/dev/null || { echo "::error title=Scenario without a test::$s"; missing=1; }
+          done < <(find openspec/specs openspec/changes -path openspec/changes/archive -prune -o -name spec.md -exec sed -n "s/^#### Scenario: //p" {} + \
+            | sort -u)
+          exit "$missing"
 
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
