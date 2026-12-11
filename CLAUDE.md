@@ -9,8 +9,9 @@ old implementation, which still owns the live state until the cut-over.
 - Behaviour is defined in `openspec/specs/`, the only source of truth. Work goes through
   OpenSpec changes in `openspec/changes/`, using the OpenSpec skills in `.claude/skills/`:
   `openspec-explore` to think a change through, `openspec-propose` for proposal, specs, design
-  and tasks, `openspec-apply-change` to implement it, `openspec-archive-change` when it's done
-  (merges its specs into `openspec/specs/`). Don't change behaviour outside a change.
+  and tasks, `openspec-apply-change` to implement it, `openspec-verify-change` to check the code against
+  the change's specs, design and tasks, then `openspec-archive-change` when it's done (merges its
+  specs into `openspec/specs/`). Don't change behaviour outside a change.
 - Changes are suggested from `main`'s specs (by comparing them with this branch's
   `openspec/specs/`, without reading this branch's code). Turn each suggestion into a change here.
 - Apply uses strict TDD from a test list, as written in `openspec/config.yaml`
@@ -18,6 +19,9 @@ old implementation, which still owns the live state until the cut-over.
   specs, then red, green, refactor one test at a time. Every test names the spec scenario it covers.
 - OpenSpec CLI: `npx -y @fission-ai/openspec@2.3.0 <command>` (Node 22.20 or later). Set
   `OPENSPEC_TELEMETRY=0` outside CI. `openspec validate --all --strict` before a PR (ci runs it too).
+  The skills are generated: to regenerate them, set `profile custom` and workflows `propose,
+  explore, apply, update, sync, archive, verify` with `openspec config set`, then run
+  `OPENSPEC_SKILLS_SCOPE=project openspec update`.
 
 ## Layout (kept from main; created as changes need it)
 
