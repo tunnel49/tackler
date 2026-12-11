@@ -3,8 +3,9 @@ package stage
 import "strings"
 
 // dropped are the prefixes of variables OpenTofu must not see: other Google credentials, and the
-// runner's OIDC endpoint, through which it could mint one.
-var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_"}
+// runner's OIDC endpoint, through which it could mint one, and argument variables, through
+// which a caller could add -refresh=true.
+var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS"}
 
 // TofuEnvironment is the environment every tofu call gets: env without other credentials, plus
 // the stage's access token.

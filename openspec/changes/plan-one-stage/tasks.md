@@ -37,7 +37,7 @@
 ## 7. The plan never reads the objects Tackler manages
 
 - [x] 7.1 Scenario "Refresh is always off" passes
-- [ ] 7.2 Scenario "OpenTofu's argument variables are not passed on" passes
+- [x] 7.2 Scenario "OpenTofu's argument variables are not passed on" passes
 - [ ] 7.3 Scenario "Main's refresh settings have no effect" passes
 
 ## 8. Plan reads only its own stage's state, with the key it is given

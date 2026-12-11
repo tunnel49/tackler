@@ -30,3 +30,11 @@ func prefix(kv string) string {
 	}
 	return ""
 }
+
+func TestTofuEnvironmentDropsArgumentVariables(t *testing.T) {
+	for _, kv := range stage.TofuEnvironment([]string{"TF_CLI_ARGS=-refresh=true", "TF_CLI_ARGS_plan=-refresh-only", "TF_LOG=x"}, "tok", "key") {
+		if len(kv) >= 11 && kv[:11] == "TF_CLI_ARGS" {
+			t.Errorf("kept %s", kv)
+		}
+	}
+}
