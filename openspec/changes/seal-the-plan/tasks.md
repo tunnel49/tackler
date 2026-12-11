@@ -118,10 +118,10 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 19. Whole suite and documentation
 
-- [ ] 19.1 `go vet ./...`, `gofmt -l .` (empty), `go test ./cmd/... ./internal/...`, `go test -count=1 ./tests/...` and actionlint all pass, and `openspec validate --all --strict` passes
-- [ ] 19.2 `docs/design.md` gets a "Seal and plan ID" section (what `stage plan-run` seals and when, `sealed-plan/` and the artifact `plan` kept one day, the plan ID's form, `plan-id check-run` and `plan-id open` and what each refuses, nothing outside the seal accepted as a correction to main, how Apply is meant to wire them, what is not carried over from main), and its "Plan run" section names the two new settings and the plan ID on the run page; verified by reading it against specs/plan-id/spec.md, specs/plan-run/spec.md and design.md
-- [ ] 19.3 CLAUDE.md lists `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`) with logic in `internal/planid`, `internal/testsupport/githubapi` (the fake GitHub API) and `clitest.Options.Prepare`; README.md lists `plan-id` under commands and says `stage plan-run` seals the stage to apply; verified by reading them
-- [ ] 19.4 `docs/owner-review.md` gets a "Change 3: seal the plan (`seal-the-plan`)" heading with design.md's Open Questions 1 to 9, each as one short entry (what was decided, the alternative, what changing it touches); verified by reading it against design.md Open Questions
+- [x] 19.1 `go vet ./...`, `gofmt -l .` (empty), `go test ./cmd/... ./internal/...`, `go test -count=1 ./tests/...` and actionlint all pass, and `openspec validate --all --strict` passes
+- [x] 19.2 `docs/design.md` gets a "Seal and plan ID" section (what `stage plan-run` seals and when, `sealed-plan/` and the artifact `plan` kept one day, the plan ID's form, `plan-id check-run` and `plan-id open` and what each refuses, nothing outside the seal accepted as a correction to main, how Apply is meant to wire them, what is not carried over from main), and its "Plan run" section names the two new settings and the plan ID on the run page; verified by reading it against specs/plan-id/spec.md, specs/plan-run/spec.md and design.md
+- [x] 19.3 CLAUDE.md lists `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`) with logic in `internal/planid`, `internal/testsupport/githubapi` (the fake GitHub API) and `clitest.Options.Prepare`; README.md lists `plan-id` under commands and says `stage plan-run` seals the stage to apply; verified by reading them
+- [x] 19.4 `docs/owner-review.md` gets a "Change 3: seal the plan (`seal-the-plan`)" heading with design.md's Open Questions 1 to 9, each as one short entry (what was decided, the alternative, what changing it touches); verified by reading it against design.md Open Questions
 
 ## Workflow follow-up
 
