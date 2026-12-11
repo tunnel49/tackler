@@ -38,3 +38,31 @@ func TestTofuEnvironmentDropsArgumentVariables(t *testing.T) {
 		}
 	}
 }
+
+func TestTofuEnvironmentSetsEnforcedEncryptionWithTheStageKey(t *testing.T) {
+	want := `key_provider "gcp_kms" "stage" {
+  kms_encryption_key = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
+  key_length         = 32
+}
+method "aes_gcm" "stage" {
+  keys = key_provider.gcp_kms.stage
+}
+state {
+  method   = method.aes_gcm.stage
+  enforced = true
+}
+plan {
+  method   = method.aes_gcm.stage
+  enforced = true
+}
+`
+	var enc []string
+	for _, kv := range stage.TofuEnvironment([]string{"TF_ENCRYPTION=caller's"}, "tok", "projects/p/locations/l/keyRings/r/cryptoKeys/k") {
+		if len(kv) > 14 && kv[:14] == "TF_ENCRYPTION=" {
+			enc = append(enc, kv[14:])
+		}
+	}
+	if len(enc) != 1 || enc[0] != want {
+		t.Errorf("%q", enc)
+	}
+}

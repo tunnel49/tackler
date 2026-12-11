@@ -52,7 +52,7 @@
 
 ## 10. The state and the saved plan are encrypted with the stage's key
 
-- [ ] 10.1 Scenario "Encryption uses the stage's key and is enforced" passes
+- [x] 10.1 Scenario "Encryption uses the stage's key and is enforced" passes
 - [ ] 10.2 Scenario "A caller's encryption configuration is replaced" passes
 - [ ] 10.3 Scenario "No key, no run" passes
 
