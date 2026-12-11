@@ -75,6 +75,7 @@ resource "google_bigquery_dataset" "billing" {
   dataset_id    = "billing_export"
   location      = "EU"
   friendly_name = "Billing export"
+  labels        = { tackler-role = "billing-export" }
   depends_on    = [google_project_service.logs]
 }
 

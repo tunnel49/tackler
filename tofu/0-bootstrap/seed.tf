@@ -118,6 +118,7 @@ resource "google_secret_manager_secret" "gandi" {
   for_each  = toset(["gandi-read", "gandi-write"])
   project   = var.seed_project
   secret_id = each.key
+  labels    = { tackler-role = each.key }
   replication {
     user_managed {
       replicas {

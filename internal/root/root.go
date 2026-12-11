@@ -207,7 +207,10 @@ func sameObject(noise string, before, after any) bool {
 }
 
 // normal drops empty maps and lists (and the keys that hold them), so absent and empty compare
-// equal.
+// equal. terraform-plugin-sdk, which the google provider is built on, stores an optional map or
+// list that the config leaves unset or sets to {} as null on apply, but a read returns the API's
+// empty value, so every such field differs in a refresh until a refresh is saved, which Tackler
+// never does (plans are made from the state only).
 func normal(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
