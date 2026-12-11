@@ -54,7 +54,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		_ = os.Remove(saved)
 		return stop(stderr, msg)
 	}
-	cfg, problems := settings(env)
+	cfg, problems := settings(env, true)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
@@ -79,7 +79,10 @@ var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
 
 // planRun plans the stages in order and stops at the first with changes.
 func planRun(env []string, stdout, stderr io.Writer) int {
-	cfg, _ := settings(env)
+	cfg, problems := settings(env, false)
+	if len(problems) > 0 {
+		return stop(stderr, strings.Join(problems, "; "))
+	}
 	get := lookup(env)
 	for _, stage := range stages {
 		key := get("STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_")))
@@ -173,16 +176,23 @@ type config struct {
 	seed, bucket, key, output, summary string
 }
 
-// settings reads the settings and lists every one that is missing.
-func settings(env []string) (config, []string) {
+// settings reads the settings and lists every one that is missing or malformed. STATE_KEY is
+// a setting of stage plan only (withKey); the Plan run reads each stage's key on reaching it.
+func settings(env []string, withKey bool) (config, []string) {
 	get := lookup(env)
-	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), key: get("STATE_KEY"),
+	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
-		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", c.key},
+		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", get("STATE_KEY")},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
 	} {
+		if s.name == "STATE_KEY" {
+			if !withKey {
+				continue
+			}
+			c.key = s.value
+		}
 		if s.value == "" {
 			missing = append(missing, s.name)
 		}

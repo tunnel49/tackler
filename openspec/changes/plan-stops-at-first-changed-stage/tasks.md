@@ -58,7 +58,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 10. The run's settings are checked before anything is called
 
-- [ ] 10.1 Scenario "Run settings are missing" passes
+- [x] 10.1 Scenario "Run settings are missing" passes
 - [ ] 10.2 Scenario "A run setting is malformed" passes
 
 ## 11. Stages are planned in order and the run stops at the first with changes
