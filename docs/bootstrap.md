@@ -67,8 +67,7 @@ fetch the program with the GitHub CLI, signed in for this one download. Paste th
 values:
 
 ```
-command -v gh >/dev/null || sudo apt-get install -y gh
-gh auth login --hostname github.com --git-protocol https --web
+gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --expiring
 gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 gh auth logout --hostname github.com
 export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
@@ -77,7 +76,10 @@ GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 
 `gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
 enter the code and authorize. The logout right after the download removes the token from Cloud
-Shell's home directory, which persists between sessions.
+Shell's home directory, which persists between sessions. `--expiring` (gh 2.103.0 or later; Cloud Shell's gh
+is) asks for a token that stops working within hours, in case the logout is skipped or the token
+is copied before it. `--git-protocol ssh --skip-ssh-key` keeps gh from asking to become git's
+credential helper or to upload an SSH key: only `gh api` uses the sign-in.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
