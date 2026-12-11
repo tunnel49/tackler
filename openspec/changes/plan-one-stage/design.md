@@ -72,7 +72,9 @@ with a fake runner; behaviour tests only use the binary. Exact Go names are the 
 
 Order, for stage `S` = `<n>-<name>`, bucket `B`:
 
-1. Check arguments, settings, stage (no external call). Remove a stale `tofu/S/plan.tfplan`.
+1. Check arguments. Remove a stale `tofu/S/plan.tfplan` as soon as the stage directory is known
+   (before the settings check, so no stop leaves one behind). Check settings and stage (no
+   external call).
 2. `gcloud auth list --filter=status:ACTIVE --format=value(account)` - must print exactly the
    `-ro` account (trimmed). The job is signed in as that account by the later workflow (the
    identity provider grants it directly); Plan does not impersonate, so the job holds no
@@ -184,6 +186,8 @@ before any call (settings check), so OpenTofu never runs without this block.
   the plan was left out to keep the calls minimal.
 - [A wrong but well-formed `STATE_KEY` (another stage's key)] -> decryption fails and the plan
   stops as "tofu init/plan failed"; Plan can't check the key's label without a lookup.
+- [If writing `GITHUB_STEP_SUMMARY` fails after `GITHUB_OUTPUT` was written, the outputs stay]
+  -> the run still exits 1 and removes the saved plan, so nothing downstream can use it.
 - [Plan's stdout in the summary could be large] -> GitHub caps a summary at 1 MiB per step;
   accepted for now.
 - [Stages using the GitHub or Gandi providers need tokens this command doesn't supply] -> the
