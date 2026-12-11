@@ -42,7 +42,7 @@
 
 ## 8. Plan reads only its own stage's state, with the key it is given
 
-- [ ] 8.1 Scenario "Exact external calls of a plan with changes" passes
+- [x] 8.1 Scenario "Exact external calls of a plan with changes" passes
 - [ ] 8.2 Scenario "Exact external calls of a plan without changes" passes
 
 ## 9. Plan creates and changes nothing

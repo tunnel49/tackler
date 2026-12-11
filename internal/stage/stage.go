@@ -72,11 +72,19 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
-	if _, err := tofu("init"); err != nil {
+	if _, err := tofu("init", "-input=false", "-no-color", "-lock=false",
+		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil {
 		return stop(stderr, "tofu init failed: "+err.Error())
 	}
-	if _, err := tofu("plan", "-refresh=false"); err != nil {
+	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
+	if err != nil {
 		return stop(stderr, "tofu plan failed: "+err.Error())
+	}
+	if plan.Code == 2 {
+		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
+		if _, err := show.Run(); err != nil {
+			return stop(stderr, "can't read the saved plan: "+err.Error())
+		}
 	}
 	return 0
 }
