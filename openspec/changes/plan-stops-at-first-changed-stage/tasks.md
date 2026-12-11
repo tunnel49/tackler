@@ -94,7 +94,7 @@ first during TDD in the task of the scenario they serve.
 
 - [x] 15.1 Scenario "Outputs of a run that stops at a stage" passes
 - [x] 15.2 Scenario "Outputs of a run with nothing to apply" passes
-- [ ] 15.3 Scenario "Run outputs are appended, not overwritten" passes
+- [x] 15.3 Scenario "Run outputs are appended, not overwritten" passes
 
 ## 16. The run page says what was planned and what comes next
 
