@@ -1,6 +1,13 @@
 # The Google Cloud organization tunnel49.net: what root 0 (tofu/0-bootstrap) manages beyond the
 # seed itself. Edit here, not in the .tf files. docs/design.md, Google Cloud.
 
+# Who may approve: the one GitHub user whose own manual run of apply.yaml (or app-import.yaml)
+# Google lets act as the -rw service accounts (or import App keys). GitHub's environment
+# reviewers need GitHub Enterprise for a private repository, so the approval is the run itself,
+# checked by Google on GitHub's signed token (docs/design.md, Approval). A GitHub user ID, not a
+# name: names can be renamed and reused. cmd/gcp-bootstrap has the same value (approverID).
+approver_github_id: "97741965"
+
 logs:
   # Display name (can change). The ID is opaque: t49-<random>.
   project: t49-logs

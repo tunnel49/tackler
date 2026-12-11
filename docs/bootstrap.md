@@ -106,27 +106,33 @@ In tunnel49/tackler → **Settings**:
    `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`), and
    `GCP_ALERT_EMAIL`: your everyday address, where Google's security, billing and outage mail
    goes (essential contacts, set by root 0). None is secret.
-2. **Environments**, none holding a secret:
+2. **Environments** `plan`, `apply` and `app-import`, each with **Deployment branches and
+   tags** → *Selected branches and tags* → `main`, no reviewers and no secrets. Required
+   reviewers need GitHub Enterprise on a private repository, and Tackler doesn't use them:
+   the approval is your own run of **Setup · Apply** (or **Setup · Import an App key**), which
+   Google checks on GitHub's signed token (docs/design.md, Approval). That is only as strong as
+   "no tool holds your GitHub token": Claude sessions act as the machine user `t49-wren`
+   (Write only, tunnel49/loom#107), never as you. Don't give any agent, CLI or token your
+   account.
 
-   | Environment | Deployment branches | Required reviewer |
-   |---|---|---|
-   | `plan` | `main` only | none |
-   | `apply` | `main` only | you |
-   | `app-import` | `main` only | you |
-
-3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
-   check `ci`, block force pushes and deletion, and **Restrict updates**, with **Repository
-   admin** on the bypass list set to *For pull requests only*. Code on `main` runs as org admin
-   after the next approval, so only admins may merge to it, and only through a PR.
+3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request with **1
+   approval**, **Dismiss stale approvals** and **Require approval of the most recent push**,
+   require status check `ci`, block force pushes and deletion, and **Restrict updates**, with
+   **Repository admin** on the bypass list set to *For pull requests only*. Code on `main` runs
+   as org admin at your next apply, so only admins may merge to it, only through a PR, and
+   what agents push (as `t49-wren`) needs your approval first.
 
 ## 7. Root 0: the rest of the foundation
 
-Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `0-bootstrap`.
+Actions → **Setup · Plan** → **Run workflow**, **Last root to plan**: `0-bootstrap`.
 The plan shows imports of what step 5 made and creates for the rest: the App signing keys, the
 other roots' state keys and service accounts, the Gandi secrets (empty), project `t49-logs`
 with the audit log bucket, the org log sink and the billing dataset, the full org policy
-baseline, the group grants and essential contacts. Read it on the run page, then approve
-**apply**.
+baseline, the group grants and essential contacts. Read it on the run page; at the bottom it
+shows the **plan ID**. Then Actions → **Setup · Apply** → **Run workflow**, paste the plan ID,
+**Run workflow**. Starting that run is the approval: Google lets only your own first attempt
+of it act as the -rw service accounts. If it fails, fix the cause and start a new run (a
+re-run gets no access), or plan again if main has moved.
 
 ## 8. Billing export
 
@@ -136,9 +142,9 @@ The one thing the API can't switch on. Cloud Console → **Billing** → **Billi
 
 ## 9. Root 1: the unit folders
 
-Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `1-resman`. The
+Actions → **Setup · Plan** → **Run workflow**, **Last root to plan**: `1-resman`. The
 plan shows folder `weave` under `units` (from `config/gcp/units.yaml`) and root 2's roles on it.
-Approve **apply**.
+Apply its plan ID with **Setup · Apply**.
 
 ## 10. Gandi tokens
 
@@ -173,20 +179,20 @@ as an edit.
 
 Then for each of `readonly` (first), `repos`, `labels`, `planning`: on the page, tap **Create**
 on the App and confirm on GitHub; the page shows a one-time code. Run **Setup · Import an App
-key** with the code and approve it within the hour. It refuses an App whose permissions differ
+key** with the code within the hour (your run is the approval). It refuses an App whose permissions differ
 from its manifest. Install the App on all repositories from the link in the run summary, and
 add `config/github/apps/<module>.client-id` in a PR.
 
 ## 12. Root 2: Tackler runs everything
 
-1. **First full run**: Actions → **Setup · Plan and apply** (all roots, the default; merges to
+1. **First full run**: Actions → **Setup · Plan** (all roots, the default; merges to
    main run it too). Roots 0 and 1 show no changes; root 2 shows one (the `tackler:smoke`
-   label) and asks for write access to `labels` only. Approve **apply**. After the approval,
+   label) and asks for write access to `labels` only. Apply its plan ID with **Setup · Apply**.
    Apply first checks the roots it will change for drift and stops, applying nothing, if
    anything changed outside Tackler (docs/design.md, Plan, drift and apply).
 2. **Adopt DNS**: a PR copies tunnel49.net's current records into `config/gandi/dns.yaml`, with an
    import block for each, including the verification TXT from step 1. Its plan must show only
-   imports. Any change means the config doesn't match Gandi yet; fix that before approving.
+   imports. Any change means the config doesn't match Gandi yet; fix that before applying.
 3. **weave's first project**, when one is needed: add it under `weave.projects` in
    `config/gcp/units.yaml`, with its `integrity_tier` and `data_class`. Root 2 makes
    `t49-weave-<name>` in folder `weave`, linked to billing and labelled with both.
@@ -201,6 +207,15 @@ From here on the bootstrap program is only for break-glass.
 - **Tackler can't reach Google** (identity pool or bindings broken): sign in as the admin,
   run step 5 again (it repairs the identity provider and root 0's grants), then run root 0's
   plan to see what differs.
+- **Moving from the environment-based approval** (a root 0 applied before `attribute.approved`;
+  not the case for a first setup): re-running step 5 removes `repo_env/…:apply` from
+  `tackler-bootstrap-rw` and the ring, but root 0's state still holds them, and the old grants
+  on roots 1 and 2's `-rw`, the App keys and `gandi-write` stay until root 0 applies. So right
+  after step 5, run **Setup · Plan** up to `0-bootstrap` with `drift=revert` and apply it at
+  once (its drift check is skipped for a revert plan); only then plan roots 1 and 2.
+- **The approver changes** (a new GitHub account): set `approver_github_id` in
+  `config/gcp/org.yaml` and `approverID` in `cmd/gcp-bootstrap` in a PR; the old account
+  applies it. If the old account is gone, run step 5 with the new ID (break-glass).
 - **A bad state written**: Cloud Console → Cloud Storage → the state bucket → the root's
   prefix (for example `2-workloads/`) → `default.tfstate` → **Version history**, restore the
   last good version, then run a plan.

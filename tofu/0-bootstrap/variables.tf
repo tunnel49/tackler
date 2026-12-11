@@ -60,6 +60,11 @@ variable "repo_id" {
   type        = string
 }
 
+variable "owner_id" {
+  description = "The repository owner's numeric ID (github.repository_owner_id), so the repository moved to another owner is not trusted."
+  type        = string
+}
+
 variable "location" {
   description = "Region for everything regional. The org policy allows EU locations only."
   type        = string

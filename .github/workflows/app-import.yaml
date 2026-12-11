@@ -1,8 +1,10 @@
 # app-import — finish creating a tackler App: move its private key into Cloud KMS.
 #
 # Start on the App bootstrap page with one of config/github/apps/<module>.json; it creates the App and shows
-# a one-time code. Then Actions → "Setup · Import an App key" → Run workflow, paste the code,
-# and approve the run (environment `app-import`, required reviewer). The run:
+# a one-time code. Then Actions → "Setup · Import an App key" → Run workflow, paste the code.
+# Starting the run yourself is the approval: Google lets environment `app-import` import keys
+# only for the approver's own first attempt of a manual run of this workflow on main
+# (attribute.approved, tofu/0-bootstrap/seed.tf; docs/design.md, Approval). The run:
 #   1. converts the code into the App's details and private key (GitHub's manifest flow),
 #   2. checks the App is tunnel49-tackler-<module> for a module in config/github/apps/,
 #   3. imports the key as a new version of the KMS key labelled tackler-role=app-<module>,
@@ -11,7 +13,7 @@
 # The key exists only inside this job and in KMS; it is never stored in GitHub or printed.
 # The environment may only import (role tacklerKeyImporter): it can't sign, decrypt or destroy.
 #
-# The code is single-use and expires an hour after the App is created, so approve promptly.
+# The code is single-use and expires an hour after the App is created, so run this promptly.
 name: "Setup · Import an App key"
 run-name: app-import
 
@@ -47,7 +49,7 @@ jobs:
       - name: Require an operator (Admin or Maintain)
         uses: ./.github/actions/require-operator
         with:
-          user: ${{ github.actor }}
+          user: ${{ github.triggering_actor }}
 
       # gcloud wraps the key locally before upload, which needs pyca/cryptography. It comes from
       # Ubuntu's signed archive, not PyPI, and is installed before any credential is in the job.

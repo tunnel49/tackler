@@ -1,0 +1,199 @@
+# plan — plan every root and seal the plans for Apply (apply.yaml), which the approver starts.
+#
+# Actions → "Setup · Plan" → Run workflow, or merge a change under tofu/ or config/.
+#
+# Three OpenTofu roots (docs/design.md, Roots), FAST's stages in small:
+#   0-bootstrap  the root of trust and the organization baseline   tackler-bootstrap-ro / -rw
+#   1-resman     unit folders and what root 2 may do in them        tackler-resman-ro / -rw
+#   2-workloads  GitHub, DNS at Gandi, unit projects                tackler-workloads-ro / -rw
+#                                                                   + GitHub App tokens, Gandi
+# Each root has its own state (prefix in the bucket), state key and service accounts;
+# cmd/root runs one root as its own identity.
+#
+# No secrets are stored anywhere in GitHub. App keys and state keys live in Cloud KMS; each job
+# proves who it is with GitHub's OIDC token, and Google lets it act only as the service
+# accounts and keys bound to its environment (tofu/0-bootstrap/access.tf).
+#
+# Plan — environment `plan` (main only). Plans each root as that root's -ro service account
+# against its state only (-refresh=false): what the code changes since the last apply. Root 2
+# also gets read-only App tokens and the Gandi read token. Writes every plan to the run page.
+# The saved plans (encrypted), the providers and the lock files are sealed (cmd/plan-id) and
+# kept as an artifact for 1 day; the run page shows the plan ID that Apply takes. No changes:
+# nothing to apply. Plans compare against the state unless drift says otherwise:
+# drift=revert plans against the live objects (drifted ones are set back to the code),
+# drift=accept records the live objects in the state.
+#
+# Roots read only their own state. Root 1 hands unit folder IDs to root 2 through
+# outputs/1-resman.json in the bucket, so a new unit's projects land one run after its folder.
+#
+# Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT,
+# GCP_STATE_BUCKET, GCP_ORG_ID, GCP_BILLING_ACCOUNT, GCP_FOUNDATION_FOLDER, GCP_UNITS_FOLDER.
+name: "Setup · Plan"
+run-name: "plan (${{ github.event_name }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      up-to:
+        description: "Last root to plan. Lower only while bootstrapping (docs/bootstrap.md)."
+        type: choice
+        default: 2-workloads
+        options: [2-workloads, 1-resman, 0-bootstrap]
+      drift:
+        description: "check: plan against the state; Apply stops on drift. revert: plan against the live objects. accept: record them in the state."
+        type: choice
+        default: check
+        options: [check, revert, accept]
+  push:
+    branches: [main]
+    paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tackler-state
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+  SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+  STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+  # Inputs for the roots (each root reads the ones it declares). None is secret.
+  TF_VAR_owner: ${{ github.repository_owner }}
+  TF_VAR_repo_id: ${{ github.repository_id }}
+  TF_VAR_owner_id: ${{ github.repository_owner_id }}
+  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_alert_email: ${{ vars.GCP_ALERT_EMAIL }}
+  TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}
+  TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
+  TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
+  TF_VAR_state_bucket: ${{ vars.GCP_STATE_BUCKET }}
+  TF_VAR_kms_key_ring: ${{ vars.GCP_KMS_KEYRING }}
+
+jobs:
+  plan:
+    name: "Plan: what Apply would change"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: plan
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Google Cloud (environment plan)
+    env:
+      # What the plans compare against (internal/root): the state only, unless asked.
+      REFRESH: ${{ inputs.drift == 'revert' && 'full' || inputs.drift == 'accept' && 'only' || 'state' }}
+    steps:
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
+        with:
+          user: ${{ github.actor }}
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Sign in to Google Cloud (environment plan)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Build the provider into the filesystem mirror, and Tackler's root runner
+        run: |
+          go run ./cmd/build-provider
+          go build -o "$RUNNER_TEMP/root" ./cmd/root
+
+      - name: "Plan root 0-bootstrap (tackler-bootstrap-ro)"
+        id: p0
+        run: '"$RUNNER_TEMP/root" plan 0-bootstrap'
+
+      - name: "Plan root 1-resman (tackler-resman-ro)"
+        id: p1
+        if: inputs.up-to != '0-bootstrap'
+        run: '"$RUNNER_TEMP/root" plan 1-resman'
+
+      # One read-only token per GitHub module, from the readonly App, and gandi-read.
+      - name: Mint read-only tokens for root 2
+        id: read
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        uses: ./.github/actions/mint-read-only-tokens
+        with:
+          key-ring: ${{ env.KEYRING }}
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          seed-project: ${{ env.SEED_PROJECT }}
+
+      - name: "Plan root 2-workloads (tackler-workloads-ro, read-only App tokens, gandi-read)"
+        id: p2
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        env:
+          TF_VAR_token_repos: ${{ steps.read.outputs.repos }}
+          TF_VAR_token_labels: ${{ steps.read.outputs.labels }}
+          TF_VAR_token_planning: ${{ steps.read.outputs.planning }}
+          TF_VAR_token_gandi: ${{ steps.read.outputs.gandi }}
+        run: '"$RUNNER_TEMP/root" plan 2-workloads'
+
+      # The plan ID names this run and a hash of exactly what Apply will use (cmd/plan-id).
+      - name: Seal the plans for Apply
+        id: seal
+        if: steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true'
+        env:
+          CHANGES_0: ${{ steps.p0.outputs.changes }}
+          CHANGES_1: ${{ steps.p1.outputs.changes }}
+          CHANGES_2: ${{ steps.p2.outputs.changes }}
+          GENERATION_0: ${{ steps.p0.outputs.generation }}
+          GENERATION_1: ${{ steps.p1.outputs.generation }}
+          GENERATION_2: ${{ steps.p2.outputs.generation }}
+          MODULES: ${{ steps.p2.outputs.modules }}
+        run: go run ./cmd/plan-id seal tofu
+
+      - name: What happens next
+        env:
+          SEALED: ${{ steps.seal.outcome == 'success' }}
+          MODULES: ${{ steps.p2.outputs.modules }}
+        run: |
+          {
+            echo "## What happens next"
+            echo
+            if [ "$SEALED" = true ]; then
+              echo "GitHub write access Apply will ask for: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${MODULES:-[]}") (one token each, nothing else)."
+              echo
+              if [ "$REFRESH" = state ]; then
+                echo "These plans compare the code with the state. Apply first checks the live objects of these roots against the state and stops, applying nothing, if any drifted."
+              fi
+              echo "Apply runs exactly these plans, roots in order, and refuses if anything changed since."
+            else
+              echo "No changes in any root: nothing to apply."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the sealed plans for Apply
+        if: steps.seal.outcome == 'success'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: plan
+          path: |
+            tofu/plan-meta.json
+            tofu/*/plan.tfplan
+            tofu/*/.terraform.lock.hcl
+            tofu/*/.terraform/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Revoke the read-only tokens
+        if: always()
+        uses: ./.github/actions/revoke-app-tokens
+        with:
+          tokens: |
+            ${{ steps.read.outputs.repos }}
+            ${{ steps.read.outputs.labels }}
+            ${{ steps.read.outputs.planning }}
+

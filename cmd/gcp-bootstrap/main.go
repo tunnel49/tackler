@@ -24,7 +24,8 @@
 //   - APIs enabled in the seed project
 //   - Workload Identity pool `github` / provider `tackler`: GitHub OIDC tokens from
 //     tunnel49/tackler on main only. Roles go to that repository's GitHub environments
-//     (attribute.repo_env), never to a key. Root 0 then also pins the repository's ID. A deleted
+//     (attribute.repo_env: plan), or to the approver's own manual run of apply.yaml
+//     (attribute.approved: apply), never to a key. Root 0 then also pins the repository's ID. A deleted
 //     pool or provider (within 30 days) is undeleted, and changed settings are set back.
 //   - a KMS key ring (europe-north1) with root 0's state key. Both can never be deleted or
 //     renamed, so their names are opaque (t49-<random>); the key's label tackler-role says
@@ -78,7 +79,23 @@ var attributeMapping = [][2]string{
 	{"attribute.environment", "assertion.environment"},
 	{"attribute.ref", "assertion.ref"},
 	{"attribute.repo_env", "assertion.repository + ':' + assertion.environment"},
+	{"attribute.approved", "assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '" + approverID + "'" +
+		" && assertion.run_attempt == '1'" +
+		" && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main'" +
+		" && assertion.job_workflow_ref == assertion.workflow_ref" +
+		" ? assertion.repository + ':' + assertion.environment : 'none'"},
 }
+
+// The approver: the one GitHub user (by ID) whose own manual run of apply.yaml Google lets act
+// as the -rw service accounts. GitHub's environment reviewers need GitHub Enterprise for a
+// private repository, so the run itself is the approval, checked by Google on GitHub's signed
+// token (attribute.approved above; the same as config/gcp/org.yaml, approver_github_id).
+const approverID = "97741965"
+
+// ownerID is the numeric ID of the organization tunnel49 (github.repository_owner_id), pinned
+// in the provider's condition so the repository moved to another owner isn't trusted. Root 0
+// pins the repository's own ID too.
+const ownerID = "4225280"
 
 // The state bucket's settings, as `gcloud storage buckets describe --format=json` shows them.
 type bucketSettings struct {
@@ -217,8 +234,14 @@ func (b *bootstrap) sa(mode string) string {
 	return fmt.Sprintf("tackler-bootstrap-%s@%s.iam.gserviceaccount.com", mode, b.c.Project)
 }
 
+// env is every run of a GitHub environment on main; approved only the approver's own manual run
+// of the workflow of that name (attribute.approved).
 func (b *bootstrap) env(name string) string {
 	return fmt.Sprintf("principalSet://iam.googleapis.com/%s/attribute.repo_env/%s:%s", b.pool, b.c.Repo, name)
+}
+
+func (b *bootstrap) approved(name string) string {
+	return fmt.Sprintf("principalSet://iam.googleapis.com/%s/attribute.approved/%s:%s", b.pool, b.c.Repo, name)
 }
 
 func (b *bootstrap) Run() ([][2]string, error) {
@@ -309,7 +332,7 @@ func (b *bootstrap) identity() error {
 		pairs = append(pairs, m[0]+"="+m[1])
 		want[m[0]] = m[1]
 	}
-	cond := fmt.Sprintf("assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", b.c.Repo)
+	cond := fmt.Sprintf("assertion.repository == '%s' && assertion.repository_owner_id == '%s' && assertion.ref == 'refs/heads/main'", b.c.Repo, ownerID)
 	settings := []string{"--display-name=tackler", "--issuer-uri=" + issuer,
 		"--attribute-mapping=" + strings.Join(pairs, ","), "--attribute-condition=" + cond}
 
@@ -540,10 +563,14 @@ func (b *bootstrap) policies() []iamTarget {
 	return []iamTarget{
 		// Plan may act as -ro, apply as -rw.
 		{cmd: []string{"iam", "service-accounts"}, id: b.sa("ro"), present: grants(b.env("plan"), "roles/iam.serviceAccountTokenCreator")},
-		{cmd: []string{"iam", "service-accounts"}, id: b.sa("rw"), present: grants(b.env("apply"), "roles/iam.serviceAccountTokenCreator")},
+		// The grant to every run of environment apply was the approval gate's while GitHub's
+		// reviewers held it; it is taken away.
+		{cmd: []string{"iam", "service-accounts"}, id: b.sa("rw"), present: grants(b.approved("apply"), "roles/iam.serviceAccountTokenCreator"),
+			absent: grants(b.env("apply"), "roles/iam.serviceAccountTokenCreator")},
 		// The workflow finds keys by label, so plan and apply may list the ring (no key material).
 		{cmd: []string{"kms", "keyrings"}, id: b.ring, flags: []string{"--location=" + location},
-			present: append(grants(b.env("plan"), "roles/cloudkms.viewer"), grants(b.env("apply"), "roles/cloudkms.viewer")...)},
+			present: append(grants(b.env("plan"), "roles/cloudkms.viewer"), grants(b.approved("apply"), "roles/cloudkms.viewer")...),
+			absent:  grants(b.env("apply"), "roles/cloudkms.viewer")},
 		{cmd: []string{"kms", "keys"}, id: b.key, flags: []string{"--keyring=" + b.ring, "--location=" + location},
 			present: append(grants(ro, "roles/cloudkms.cryptoKeyEncrypterDecrypter"), grants(rw, "roles/cloudkms.cryptoKeyEncrypterDecrypter")...)},
 		// A new bucket lets the project's viewers read every object (legacy reader roles), which
@@ -763,5 +790,5 @@ func main() {
 	for _, v := range vars {
 		fmt.Printf("  %-22s %s\n", v[0], v[1])
 	}
-	fmt.Println("\nThen run Setup · Plan and apply up to root 0-bootstrap (docs/bootstrap.md, step 7).")
+	fmt.Println("\nThen run Setup · Plan up to root 0-bootstrap, and Setup · Apply with its plan ID (docs/bootstrap.md, step 7).")
 }

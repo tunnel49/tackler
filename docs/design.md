@@ -13,13 +13,13 @@ separate component gets its own product name).
 |---|---|
 | Engine | OpenTofu 1.12 (saved plans, ephemeral variables, state and plan encryption) |
 | Provider | Our own, `tunnel49.local/tackler/github`, built from `cmd/terraform-provider-github` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
-| Roots | Three, FAST's stages in small: `0-bootstrap` (root of trust, org baseline), `1-resman` (unit folders), `2-workloads` (GitHub, Gandi, unit projects). Planned together, applied in order after one approval |
+| Roots | Three, FAST's stages in small: `0-bootstrap` (root of trust, org baseline), `1-resman` (unit folders), `2-workloads` (GitHub, Gandi, unit projects). Planned together, applied in order by one approved run |
 | State | One Cloud Storage bucket in `t49-seed` (europe-north1, versioned), one prefix and one KMS key per root, written by OpenTofu in the apply job |
-| Plan, drift, apply | Plan against the state only before approval; after approval, a read-only refresh-only check stops the run on any drift; then apply the saved plan. Daily drift check between runs |
+| Plan, drift, apply | Plan against the state only and seal the plans (plan ID); the approver's own Apply run with that ID first runs a refresh-only check that stops on any drift, then applies exactly the sealed plans. Daily drift check between runs |
 | Lock | The workflow's concurrency group, OpenTofu's lock per root during Apply, plus two refusals: a root's state changed since Plan, or OpenTofu's stale-plan check |
 | Visibility | **Private repo, and encrypted state and plan anyway.** See below |
 | Approval | One per run: only the apply job names a protected environment |
-| Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module the plan changes, minted after the approval |
+| Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module the plan changes, minted in the approved run |
 | Keys | In Google Cloud KMS, never in GitHub and never on a runner: KMS signs each App's login JWT. Jobs reach KMS with GitHub's OIDC token (Workload Identity Federation), bound to their environment. No stored secrets |
 
 ## Visibility: private, and encrypted anyway
@@ -44,10 +44,11 @@ plan encryption on (it is enforced in each root's `versions.tf`).
 
 ```
 .github/
-  workflows/apply.yaml          Plan (state only) → one approval → drift check → Apply (the only privileged workflow)
+  workflows/plan.yaml           Plan (state only), sealed with a plan ID; on merge or by hand
+  workflows/apply.yaml          the approver starts it with a plan ID → drift check → Apply (the only privileged workflow)
   workflows/drift.yaml          daily read-only drift check, keeps the tackler:drift issue
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
-  workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
+  workflows/app-import.yaml     moves a new App's key into KMS (the approver's own run; nothing stored)
   actions/install-toolchain/    Go and OpenTofu at pinned versions, checked against pinned SHA-256s
   actions/require-operator/     stops the job unless the actor is Admin or Maintain (vendored from loom)
   actions/mint-app-token/       KMS signs the App JWT, GitHub returns a narrowed installation token
@@ -119,12 +120,12 @@ clear.
 ## Plan, drift and apply
 
 Decided (2026-12-11): three stages by default. Plan reads only the state; the live objects are
-compared after approval, read-only, and any drift stops the run before anything is written.
+compared at the start of Apply, read-only, and any drift stops the run before anything is written.
 
 | Stage | When | Identity | Reads | Writes |
 |---|---|---|---|---|
-| 1. Plan (`tofu plan -refresh=false`) | before approval, job `plan` | each root's `-ro`; readonly App tokens; `gandi-read` | the state (and data sources, see below) | nothing; the saved plan goes to Apply |
-| 2. Drift (`tofu plan -refresh-only -detailed-exitcode`) | after approval, first in job `apply`, for every root about to be applied, before any is | each root's `-rw`; readonly App tokens; `gandi-read` | the state and the live objects | nothing (no lock, the plan is thrown away) |
+| 1. Plan (`tofu plan -refresh=false`) | `plan.yaml` | each root's `-ro`; readonly App tokens; `gandi-read` | the state (and data sources, see below) | nothing; the saved plan goes to Apply |
+| 2. Drift (`tofu plan -refresh-only -detailed-exitcode`) | first in `apply.yaml`, for every root about to be applied, before any is | each root's `-rw`; readonly App tokens; `gandi-read` | the state and the live objects | nothing (no lock, the plan is thrown away) |
 | 3. Apply (`tofu apply plan.tfplan`) | only if no root drifted | each root's `-rw`; module App write tokens; `gandi-write` | the state | the objects in the plan, and the state |
 
 **Different roles for plan and apply, per provider.** OpenTofu stores most provider settings in
@@ -141,8 +142,8 @@ credential where the plan can't keep it:
 
 **Why plan against the state only.** The plan's question is "what does this code change", and
 the state answers it without reading the objects under management, so Plan needs no access
-to them beyond what the read-only identities have. Drift is a separate question, asked only once the owner has approved, right before writing.
-It runs as `-rw`: write access to Google in the same window the approval opened anyway, and one
+to them beyond what the read-only identities have. Drift is a separate question, asked only in the approver's Apply run, right before writing.
+It runs as `-rw`: write access to Google in the same run the approver started anyway, and one
 identity per root in Apply. GitHub and Gandi stay on read tokens for it, because write tokens
 exist only for the modules the plan changes, and the check reads every module.
 
@@ -185,10 +186,55 @@ Trade-offs:
 
 ## One approval, tokens per module
 
-GitHub asks for approval per job that names a protected environment, at the time that job is
-reached. So "one approval" means exactly one such job, for all three roots. In `apply.yaml`,
-Plan plans root 0, 1 and 2 (each as its `-ro` service account), and Apply applies the roots
-that changed, in that order, each as its `-rw` service account (cmd/root). What follows
+### Approval
+
+Decided (2026-12-11): the approval is the approver's own run of `apply.yaml`, and Google checks
+it, not GitHub. GitHub's environment reviewers (and wait timers and custom protection rules)
+are available on private repositories only with GitHub Enterprise; on Team, environments only
+restrict branches. So:
+
+- `plan.yaml` plans root 0, 1 and 2 (each as its `-ro` service account), writes the plans to
+  the run page and seals them (`cmd/plan-id`): the saved plans, lock files and `.terraform`
+  directories, plus a record of the run (changes per root, state generations, modules), are
+  hashed, and the run page shows the **plan ID** `<run id>-<16 hex digits of that hash>`.
+- `apply.yaml` is `workflow_dispatch` only, with the plan ID as its input. Before any
+  credential, it checks the run (a finished `plan.yaml` run on main, at the very commit Apply
+  checked out, so main can't have moved), downloads that run's artifact and opens it only if
+  it hashes to the ID. Then it signs in and applies, each root as its `-rw` service account.
+- The identity provider maps GitHub's signed token to `attribute.approved =
+  "<repo>:<environment>"` only when `event_name` is `workflow_dispatch`, `actor_id` is the
+  approver (`config/gcp/org.yaml`, `approver_github_id`; an ID, since names can be reused),
+  `run_attempt` is 1, `workflow_ref` is the workflow named after the environment on main
+  (`apply.yaml` for `apply`, `app-import.yaml` for `app-import`), and `job_workflow_ref` equals
+  it (the job is in that file, not in a reusable workflow it calls); otherwise `none`
+  (`tofu/0-bootstrap/seed.tf`). Every grant for environments `apply` and `app-import` (the -rw
+  service accounts, the App keys, `gandi-write`, key import) names `attribute.approved`, so:
+  a run on push or schedule, another workflow that names `apply`, a run someone else started,
+  and a re-run (GitHub keeps the original actor on a re-run, so `run_attempt` is what stops
+  it) all get nothing. `plan` keeps `attribute.repo_env` (any run of it on main).
+
+  The provider's condition also pins the repository's ID and its owner's ID
+  (`repository_owner_id`), so a repository recreated under the name, or moved, isn't trusted.
+
+What this costs against a reviewer's tap: the approval is the same single act (start one run,
+having read the plan), bound to the exact plan by its hash, which GitHub's Approve button never
+was. It is enforced in Google's token exchange from claims GitHub signs, so changing a workflow
+on main can't add who may approve. What runs when the approver starts `apply.yaml` is whatever
+main holds: `apply.yaml` itself and everything it runs (`cmd/root`, the local actions, the
+providers) runs as org admin at the next apply. That is why only admins may merge to main,
+through PRs (docs/bootstrap.md, step 6). A second approver is a second ID in the mapping.
+
+**Precondition: no tool holds the approver's GitHub token.** `actor_id` proves which account
+started the run, not that a person did. Anything with the approver's token and Actions write
+access can start `apply.yaml` (and read the plan ID from the run page), and the same token is a
+repository admin, so it can merge to main under the ruleset's bypass. Met since 2026-12-11:
+Claude sessions act as the machine user `t49-wren` (tunnel49/loom#107), an org member with
+Write only on the repos agents work in, no Maintain or Admin, no bypass and no org roles, so it
+can neither start an approved apply nor merge to main alone (main requires one approving
+review, dismissed on new pushes, and approval of the last push). The approver account is held
+only by the owner, signed in with a passkey in a browser or GitHub Mobile; no agent, CLI or
+personal access token uses it. Keep it that way: giving any tool the approver's token undoes
+the approval. What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
@@ -196,11 +242,10 @@ is about root 2's GitHub tokens; Google access works the same way through servic
    the read half of that module's App. Runs `tofu plan -refresh=false -out`, writes `tofu show` to the run
    page, lists the modules with changes, and uploads the saved plan, the lock file and
    `tofu/.terraform` (which holds the provider binary it planned with) as a one-day artifact.
-   No changes: Apply is skipped and nothing asks for approval.
-2. **Apply** (environment `apply`: main only, required reviewer; may sign with the module
-   keys). Waits for the owner's single tap while the plan is on the page. Only then does GitHub
-   issue the job an OIDC token naming environment `apply`, which Google requires before it
-   signs with a module key. It first runs the drift check with read tokens (Plan, drift and
+   No changes: no plan ID, nothing to apply.
+2. **Apply** (`apply.yaml`, environment `apply`: main only; may sign with the module keys only
+   as the approver's own first attempt, Approval above). Started by the approver with the plan
+   ID, after reading the plan. It first runs the drift check with read tokens (Plan, drift and
    apply), then mints a write token only for the modules the plan changes,
    each from that module's own App; the others get the value `none`. It runs
    `tofu apply plan.tfplan`, which writes the state to the bucket (failed applies included,
@@ -218,8 +263,8 @@ How Plan and Apply tokens differ:
 |---|---|---|
 | App | `tunnel49-tackler-readonly`, one App | one App per module |
 | Permissions | read only, narrowed per module | that module's write permissions, only for modules the plan changes |
-| Minted | before any approval; the readonly App's KMS key signs | after the approval; the module App's KMS key signs |
-| Environment | `plan`, no reviewer | `apply`, required reviewer |
+| Minted | in the plan run; the readonly App's KMS key signs | in the approver's apply run; the module App's KMS key signs |
+| Environment | `plan`, any run on main | `apply`, only the approver's own first attempt of `apply.yaml` |
 | How OpenTofu gets it | ephemeral variable `token_<module>` | the same variables, new values |
 | In the saved plan or state | never (ephemeral) | never (ephemeral) |
 | Lifetime | 1 hour, revoked at job end | 1 hour, revoked at job end |
@@ -238,17 +283,16 @@ Alternatives considered:
 - **One App with all permissions, narrowed tokens per module**: one key to set up, but a leaked
   key has every permission. Per-module Apps keep a leak to that module.
 
-What the single job means: after approval, the apply job may sign with every module's key for
-the rest of the job, though it never holds a key. A workflow on `main` that names the
-environment can do the same once a run is approved, the boundary loom has today (ADR 0006).
-Approve only runs you started.
+What the single job means: the apply job may sign with every module's key for the rest of the
+job, though it never holds a key. No other workflow can, even one that names the environment:
+Google's mapping names `apply.yaml` itself.
 
 ## Acquiring write privileges: keys in Cloud KMS
 
 Decided (2026-12-11): option D, Google Cloud KMS with Workload Identity Federation. Each App's
 private key is imported into its own KMS key, which can sign but never be read out. A job
 reaches KMS with GitHub's OIDC token, and Google's bindings name the job's environment, so the
-`apply` keys can be used only by a job that has been approved. Nothing secret is stored in
+`apply` keys can be used only by the approver's own run of `apply.yaml` (Approval). Nothing secret is stored in
 GitHub. The alternatives below were weighed first.
 
 The question was: environment secrets are already released only at approval, but they don't
@@ -272,7 +316,7 @@ a commit SHA, Go and OpenTofu are checked against SHA-256 hashes committed here 
 before the Google sign-in, the operator check is vendored from loom (`.github/actions/require-operator`) rather than
 following loom's `main`, and app-import installs pyca/cryptography from Ubuntu's signed archive,
 before any credential reaches the job. The same holds for `main` itself: whatever lands there
-runs as org admin after the next approval, so only admins may merge to it (docs/bootstrap.md,
+runs as org admin at the next apply, so only admins may merge to it (docs/bootstrap.md,
 step 6, the ruleset).
 
 So a mint action can be made leak-proof for the key, given two rules: it is the first step that
@@ -383,8 +427,8 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   The everyday identities can't change org IAM or the keys Tackler runs on, so a mistake in a
   unit or a GitHub module can't lock Tackler out. A plan that touches root 0 says so in its own
   section of the run page.
-- **One approval.** Plan plans every root; Apply applies the changed ones in order 0, 1, 2 and
-  stops at the first failure. Roots read only their own state.
+- **One approval.** Plan plans every root; the approver's one Apply run applies the changed ones
+  in order 0, 1, 2 and stops at the first failure. Roots read only their own state.
 - **Handing values on.** Root 1 writes unit folder IDs to `outputs/1-resman.json`; root 2
   reads it. A new unit therefore takes two runs: its folder, then its projects. Root 0's
   values reach roots 1 and 2 as repository variables (the folder IDs), not through state.
@@ -423,10 +467,11 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   commits, per-root access instead of `contents: write` on the repo, and the state out of reach
   of every App installed on this repo. Cost: a fraction of a cent a month.
 - Locking, four layers:
-  1. `concurrency: tackler-state` at workflow level, so plan and apply of one run are never
-     interleaved with another run's. GitHub keeps one run waiting and cancels an older waiting
-     one, which is fine: a newer run plans from newer config. The scheduled drift check has
-     its own group, so it never cancels a run waiting for approval.
+  1. `concurrency: tackler-state` on both `plan.yaml` and `apply.yaml`, so a plan never reads
+     a state an apply is writing. GitHub keeps one run waiting and cancels an older waiting
+     one, which is fine: a newer plan comes from newer config, and an Apply waiting behind it
+     would refuse anyway once main has moved (start it again with the new plan ID). The
+     scheduled drift check has its own group.
   2. Apply takes OpenTofu's lock per root (`<root>/default.tflock`). Plan runs with
      `-lock=false`, because it may only read.
   3. Apply records the generation of each root's state object that Plan read and refuses if

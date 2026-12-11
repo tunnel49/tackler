@@ -10,7 +10,7 @@
 #
 # This is the early warning, not the safety net: GitHub may delay or drop scheduled runs (and
 # turns schedules off after 60 days without repository activity). What keeps a drifted object
-# from being overwritten unseen is the same check after approval in apply.yaml.
+# from being overwritten unseen is the same check at the start of every apply (apply.yaml).
 #
 # Its own concurrency group: in tackler-state, a queued check would replace a run that waits
 # for approval. It takes no lock, so it can overlap an apply; a drift it reports mid-apply
@@ -38,6 +38,7 @@ env:
   STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
   TF_VAR_owner: ${{ github.repository_owner }}
   TF_VAR_repo_id: ${{ github.repository_id }}
+  TF_VAR_owner_id: ${{ github.repository_owner_id }}
   TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
   TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
   TF_VAR_alert_email: ${{ vars.GCP_ALERT_EMAIL }}

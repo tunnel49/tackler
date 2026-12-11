@@ -7,7 +7,8 @@ and the Loom Project come as the provider gains those resources (their modules a
 `tofu/2-workloads`, switched off until then; docs/design.md).
 
 - Change something: edit `config/` (or `tofu/`) in a PR. After it merges, the
-  **Setup · Plan and apply** run shows the plan and waits for one approval.
+  **Setup · Plan** run shows the plan and its plan ID; start **Setup · Apply** with that ID to
+  apply it (your own run is the approval).
 - How it works: [docs/design.md](docs/design.md). Setting it up: [docs/bootstrap.md](docs/bootstrap.md).
 - Go: one module. The tools in `cmd/` (logic in `internal/`) and the GitHub provider (`cmd/terraform-provider-github`). Tests: `go test ./...` from the repository root, with `tofu` on PATH for the behaviour tests.
 - State: encrypted, one per root, in a Cloud Storage bucket in Google project t49-seed. Don't edit it by hand.

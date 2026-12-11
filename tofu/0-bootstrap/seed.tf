@@ -40,8 +40,15 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
     "attribute.environment" = "assertion.environment"
     "attribute.ref"         = "assertion.ref"
     "attribute.repo_env"    = "assertion.repository + ':' + assertion.environment"
+    # "<owner>/<repo>:<environment>" only for a first attempt of a manual run, started by the
+    # approver, of the workflow named after the environment (apply.yaml for apply, app-import.yaml
+    # for app-import) on main; "none" for anything else. This is the approval: GitHub signs these
+    # claims, so a scheduled or pushed run, another workflow naming the environment, a job of a
+    # reusable workflow it calls (job_workflow_ref), someone else's run, or a re-run (which keeps
+    # the original actor) gets nothing (docs/design.md).
+    "attribute.approved" = local.approved_mapping
   }
-  attribute_condition = "assertion.repository == '${var.repo}' && assertion.repository_id == '${var.repo_id}' && assertion.ref == 'refs/heads/main'"
+  attribute_condition = "assertion.repository == '${var.repo}' && assertion.repository_id == '${var.repo_id}' && assertion.repository_owner_id == '${var.owner_id}' && assertion.ref == 'refs/heads/main'"
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
