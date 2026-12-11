@@ -1,0 +1,169 @@
+// Package githubapi is a fake GitHub REST API for tests: an httptest.Server, started per test,
+// that serves the workflow runs a test sets and records every request it gets. It never
+// forwards anything.
+//
+// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun and
+// answers 404 for an unknown run and for any other path (405 for another method), so a stray
+// request shows up in Requests. Fail makes it answer every request with one status and body.
+package githubapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Run is one workflow run as GitHub returns it, reduced to the fields Tackler reads.
+type Run struct {
+	ID         int64
+	Path       string // .github/workflows/plan.yaml
+	HeadBranch string
+	HeadSHA    string
+	Event      string // push, workflow_dispatch, …
+	Status     string // queued, in_progress, completed
+	Conclusion string // success, failure, …; empty is JSON null
+	// Repository is repository.full_name; empty means the repository the run is set for.
+	Repository string
+	// JSON, when set, is served as the whole body instead of the fields above.
+	JSON string
+}
+
+// Request is one request the server got.
+type Request struct {
+	Method string
+	Path   string
+	Query  string
+	// Authorization is the Authorization header as sent; Token is its bearer token, or ""
+	// when it is not "Bearer <token>".
+	Authorization string
+	Token         string
+}
+
+// Server is a running fake.
+type Server struct {
+	srv *httptest.Server
+
+	mu       sync.Mutex
+	runs     map[string]Run // "<owner>/<repo>/<id>" -> run
+	requests []Request
+	failCode int
+	failBody string
+}
+
+var runPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/runs/([0-9]+)$`)
+
+// New starts a fake with no runs; it is closed when the test ends.
+func New(t testing.TB) *Server {
+	t.Helper()
+	s := &Server{runs: map[string]Run{}}
+	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+// URL is the API's address, to give as GITHUB_API_URL (no trailing slash).
+func (s *Server) URL() string { return s.srv.URL }
+
+// SetRun serves run r as run r.ID of repo ("<owner>/<name>"), replacing any earlier one.
+func (s *Server) SetRun(repo string, r Run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runs[repo+"/"+strconv.FormatInt(r.ID, 10)] = r
+}
+
+// Fail makes every later request get status and body, whatever it asks for.
+func (s *Server) Fail(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failCode, s.failBody = status, body
+}
+
+// Requests are the requests received so far, in order.
+func (s *Server) Requests() []Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Request(nil), s.requests...)
+}
+
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	auth := r.Header.Get("Authorization")
+	token := ""
+	if rest, ok := strings.CutPrefix(auth, "Bearer "); ok {
+		token = rest
+	}
+	s.mu.Lock()
+	s.requests = append(s.requests, Request{
+		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
+		Authorization: auth, Token: token,
+	})
+	failCode, failBody := s.failCode, s.failBody
+	s.mu.Unlock()
+
+	if failCode != 0 {
+		w.WriteHeader(failCode)
+		_, _ = w.Write([]byte(failBody))
+		return
+	}
+	m := runPath.FindStringSubmatch(r.URL.Path)
+	if m == nil {
+		notFound(w)
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	run, ok := s.runs[m[1]+"/"+m[2]]
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	body := run.JSON
+	if body == "" {
+		body = runJSON(m[1], run)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write([]byte(body))
+}
+
+func notFound(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}`))
+}
+
+func runJSON(repo string, r Run) string {
+	full := r.Repository
+	if full == "" {
+		full = repo
+	}
+	var conclusion *string
+	if r.Conclusion != "" {
+		conclusion = &r.Conclusion
+	}
+	type repository struct {
+		FullName string `json:"full_name"`
+	}
+	data, err := json.Marshal(struct {
+		ID         int64      `json:"id"`
+		Path       string     `json:"path"`
+		HeadBranch string     `json:"head_branch"`
+		HeadSHA    string     `json:"head_sha"`
+		Event      string     `json:"event"`
+		Status     string     `json:"status"`
+		Conclusion *string    `json:"conclusion"`
+		Repository repository `json:"repository"`
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}})
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
