@@ -27,7 +27,8 @@ policies:
     gcp.resourceLocations:
       - in:eu-locations
 
-# Cloud Identity groups, made by hand (docs/bootstrap.md, step 2). Roles go to groups only.
+# Cloud Identity groups, made by hand (docs/bootstrap.md, step 2). Roles go to groups only, and
+# only admin accounts are members: any member gets the group's roles.
 groups:
   organization:
     gcp-organization-admins@tunnel49.net:
@@ -41,9 +42,12 @@ groups:
     gcp-billing-admins@tunnel49.net:
       - roles/billing.admin
 
-# Essential contacts: Google's security, billing and outage mail goes to the admin group.
+# Essential contacts: who gets Google's security, billing and outage mail. Cloud Identity Free has
+# no mailboxes, so it goes to an outside address, not a group (a group member would get the
+# group's roles). `alerts` stands for the address in repository variable GCP_ALERT_EMAIL, which
+# keeps a personal address out of the repository.
 contacts:
-  gcp-organization-admins@tunnel49.net: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
+  alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
 
 # What each root's service accounts may do, beyond their state (tofu/0-bootstrap/access.tf).
 # Root 0 is the only one with organization-wide power; root 1 is confined to folder `units`;
