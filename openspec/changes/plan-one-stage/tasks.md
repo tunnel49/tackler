@@ -80,7 +80,7 @@
 
 ## 14. People read "stage", never "root"
 
-- [ ] 14.1 Scenario "No \"root\" in Tackler's own text" passes
+- [x] 14.1 Scenario "No \"root\" in Tackler's own text" passes
 
 ## 15. Whole suite and documentation
 
