@@ -2,7 +2,8 @@
 # seed itself. Edit here, not in the .tf files. docs/design.md, Google Cloud.
 
 logs:
-  # Project IDs are unique across all of Google: pick a free one, keep the t49- prefix.
+  # Project name; the ID gets a random 4-character suffix (t49-logs-1a2b), since project IDs
+  # are unique across all of Google.
   project: t49-logs
   retention_days: 365
 
@@ -19,7 +20,7 @@ policies:
     - storage.uniformBucketLevelAccess
     - storage.publicAccessPrevention
     - sql.restrictPublicIp
-  # The ones scripts/gcp-bootstrap.sh sets by hand (imported, not created).
+  # The ones tools/cmd/gcp-bootstrap sets by hand (imported, not created).
   bootstrap:
     - iam.disableServiceAccountKeyCreation
   # List constraints: constraint → allowed values.

@@ -21,11 +21,16 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 7.0"
     }
+    # Random suffixes for project IDs, which are unique across all of Google.
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
   }
 
   # State in the Cloud Storage bucket in t49-seed, under this root's prefix (docs/design.md,
   # State). The workflow passes the bucket (-backend-config); credentials are this root's
-  # access token in GOOGLE_OAUTH_ACCESS_TOKEN (scripts/root.sh). Nothing here is secret.
+  # access token in GOOGLE_OAUTH_ACCESS_TOKEN (tools/cmd/root). Nothing here is secret.
   backend "gcs" {
     prefix = "2-workloads"
   }

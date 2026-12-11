@@ -1,6 +1,6 @@
 # Root 0, bootstrap: the root of trust and the organization baseline (FAST stage 0).
 # Runs as tackler-bootstrap-ro (plan) / tackler-bootstrap-rw (apply), the only identity with
-# organization-wide power. scripts/gcp-bootstrap.sh creates the minimum by hand once; this root
+# organization-wide power. tools/cmd/gcp-bootstrap creates the minimum by hand once; this root
 # adopts it (imports.tf) and owns it from then on. docs/design.md, Roots.
 terraform {
   required_version = "~> 1.12"
@@ -10,10 +10,15 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 7.0"
     }
+    # Random suffixes for project IDs, which are unique across all of Google.
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
   }
 
   # Bucket from the workflow (-backend-config). Credentials: the root's access token in
-  # GOOGLE_OAUTH_ACCESS_TOKEN (scripts/root.sh).
+  # GOOGLE_OAUTH_ACCESS_TOKEN (tools/cmd/root).
   backend "gcs" {
     prefix = "0-bootstrap"
   }
@@ -29,7 +34,7 @@ terraform {
 }
 
 # No credentials here: the provider reads GOOGLE_OAUTH_ACCESS_TOKEN, minted for this root's
-# service account by scripts/root.sh.
+# service account by tools/cmd/root.
 provider "google" {
   default_labels = { managed-by = "tackler" }
 }

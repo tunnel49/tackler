@@ -62,9 +62,12 @@ tofu/
     imports.tf                  import blocks to adopt what exists (first apply changes nothing)
     modules/<module>/           repos, labels, planning (one per App), dns, unit
 provider/                       the Go provider (Plugin Framework + go-github)
-scripts/root.sh                 plans or applies one root as that root's own service account
-scripts/build-provider.sh       builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
-scripts/gcp-bootstrap.sh        one-time Google Cloud start: what root 0 needs to run at all
+tools/                          Tackler's scripts, in Go (Go pinned by go.mod's toolchain line),
+                                tested with go test against a fake gcloud and tofu
+  cmd/root/                     plans or applies one root as that root's own service account
+  cmd/build-provider/           builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
+  cmd/gcp-bootstrap/            one-time Google Cloud start, one stdlib-only file for Cloud Shell
+  internal/                     the logic behind them, and the command runner with its fake
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
 ```
 
@@ -96,7 +99,7 @@ clear.
 GitHub asks for approval per job that names a protected environment, at the time that job is
 reached. So "one approval" means exactly one such job, for all three roots. In `apply.yaml`,
 Plan plans root 0, 1 and 2 (each as its `-ro` service account), and Apply applies the roots
-that changed, in that order, each as its `-rw` service account (scripts/root.sh). What follows
+that changed, in that order, each as its `-rw` service account (tools/cmd/root). What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with KMS key `readonly`).
@@ -200,7 +203,7 @@ the only way to sign in to the GitHub account that approves.
 D was chosen because it is the only option where a compromised step can't take a key at all;
 the worst case is one run's narrowed tokens for an hour. How it is built:
 
-- Root 0 (`tofu/0-bootstrap`, started by `scripts/gcp-bootstrap.sh`): Workload Identity pool
+- Root 0 (`tofu/0-bootstrap`, started by `tools/cmd/gcp-bootstrap`): Workload Identity pool
   `github` with provider `tackler`, which accepts only `tunnel49/tackler` on `main`; key ring
   `tackler` with import-only signing keys `readonly`, `repos`, `labels`, `planning` and one
   state key per root; App-key bindings straight to environments, no service account: `plan`
@@ -239,6 +242,15 @@ organization tunnel49.net        org policies (config/org.yaml), audit log sink,
         └── t49-weave-<name>     one project per need, created when one comes up (none yet)
 ```
 
+**Names.** Project IDs and bucket names are global across all of Google (Cloud Storage still
+has one shared bucket namespace; only names with dots, under a verified domain, are reserved
+to their owner). So every project ID carries a random suffix and keeps the readable name as
+its display name: `t49-seed-482913` (made by hand, the suffix Google suggests),
+`t49-logs-1a2b` and `t49-<unit>-<name>-<4 hex>` (from `random_id`). The state bucket is named
+after the seed project's ID (`t49-seed-482913-tackler-state`), so it is unique too. Domain
+buckets (`state.tackler.tunnel49.net`) would also work but need Search Console verification
+for every identity that creates one; not worth it for one bucket.
+
 ## Roots
 
 FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
@@ -264,7 +276,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   approvals, generated provider files, VPC Service Controls, and Security Command Center.
   Domain-restricted sharing is left out of the policy baseline until it is checked against
   Workload Identity principals.
-- **Bootstrap.** `scripts/gcp-bootstrap.sh` creates only what root 0 needs to run; root 0's
+- **Bootstrap.** `tools/cmd/gcp-bootstrap` creates only what root 0 needs to run; root 0's
   first apply imports that and makes the rest (docs/bootstrap.md).
 - **Groups.** Roles for people go to Cloud Identity groups (`gcp-organization-admins`,
   `gcp-billing-admins`), made by hand; root 0 grants their roles.
@@ -306,7 +318,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 
 - Method AES-GCM; the data key comes from the root's KMS key through OpenTofu's `gcp_kms` key
   provider. Only that root's two service accounts may use it. No passphrase exists.
-- `TF_ENCRYPTION` is set per root by `scripts/root.sh`; the code sets `enforced = true` for
+- `TF_ENCRYPTION` is set per root by `tools/cmd/root`; the code sets `enforced = true` for
   state and plan, so a run without KMS access stops instead of writing plaintext.
 - Rotation: KMS rotates state keys itself (add a rotation period); old versions stay to decrypt.
 
@@ -318,7 +330,7 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   `tackler_project` (with linked repos).
 - Direct API calls: go-github for REST, githubv4 for GraphQL, with the token of the provider
   configuration it was given.
-- Built in every run (`scripts/build-provider.sh`) into a packed filesystem mirror; Plan hands
+- Built in every run (`tools/cmd/build-provider`) into a packed filesystem mirror; Plan hands
   the installed binary to Apply in the artifact, so Apply runs the binary that made the plan.
 - Values the read-only token can't see (a repo's merge settings, a ruleset's bypass list; loom
   #85): the provider keeps the value from state during Plan instead of reporting drift, and
@@ -366,7 +378,7 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     tackler's manifests and send the code to tackler's app-import.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
-13. One access token per root (`scripts/root.sh`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
+13. One access token per root (`tools/cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
     `gcloud auth print-access-token --impersonate-service-account`) being used by the `gcs`
     backend, the `gcp_kms` key provider and the `google` provider alike; and a saved plan
     applied after `.terraform` (holding the backend settings) moved jobs.

@@ -1,4 +1,4 @@
-# Adopt what scripts/gcp-bootstrap.sh made by hand. In the first plan of this root, these show
+# Adopt what tools/cmd/gcp-bootstrap made by hand. In the first plan of this root, these show
 # as imports, and everything else as creates: the other keys and secrets, the other roots'
 # service accounts and grants, t49-logs, the rest of the org policies. Bindings the script
 # already made show as creates too (*_iam_member is additive; applying them changes nothing).

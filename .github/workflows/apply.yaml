@@ -8,7 +8,7 @@
 #   2-workloads  GitHub, DNS at Gandi, unit projects                tackler-workloads-ro / -rw
 #                                                                   + GitHub App tokens, Gandi
 # Each root has its own state (prefix in the bucket), state key and service accounts;
-# scripts/root.sh runs one root as its own identity.
+# tools/cmd/root runs one root as its own identity.
 #
 # No secrets are stored anywhere in GitHub. App keys and state keys live in Cloud KMS; each job
 # proves who it is with GitHub's OIDC token, and Google lets it act only as the service
@@ -110,7 +110,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: provider/go.mod
+          go-version-file: tools/go.mod   # Go pinned by its toolchain line
           cache-dependency-path: provider/go.sum
 
       - uses: opentofu/setup-opentofu@v1
@@ -118,17 +118,20 @@ jobs:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
 
-      - name: Build the provider into the filesystem mirror
-        run: scripts/build-provider.sh
+      - name: Build the provider into the filesystem mirror, and Tackler's root runner
+        working-directory: tools
+        run: |
+          go run ./cmd/build-provider
+          go build -o "$RUNNER_TEMP/root" ./cmd/root
 
       - name: "Plan root 0-bootstrap (tackler-bootstrap-ro)"
         id: p0
-        run: scripts/root.sh plan 0-bootstrap
+        run: $RUNNER_TEMP/root plan 0-bootstrap
 
       - name: "Plan root 1-resman (tackler-resman-ro)"
         id: p1
         if: inputs.up-to != '0-bootstrap'
-        run: scripts/root.sh plan 1-resman
+        run: $RUNNER_TEMP/root plan 1-resman
 
       - name: Client ID of the readonly App
         id: ids
@@ -182,7 +185,7 @@ jobs:
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token }}
-        run: scripts/root.sh plan 2-workloads
+        run: $RUNNER_TEMP/root plan 2-workloads
 
       - name: What happens next
         env:
@@ -258,6 +261,15 @@ jobs:
           name: plan
           path: tofu
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+
+      - name: Build Tackler's root runner
+        working-directory: tools
+        run: go build -o "$RUNNER_TEMP/root" ./cmd/root
+
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
@@ -267,13 +279,13 @@ jobs:
         if: needs.plan.outputs.changes_0 == 'true'
         env:
           PLANNED_GENERATION: ${{ needs.plan.outputs.generation_0 }}
-        run: scripts/root.sh apply 0-bootstrap
+        run: $RUNNER_TEMP/root apply 0-bootstrap
 
       - name: "Apply root 1-resman (tackler-resman-rw)"
         if: needs.plan.outputs.changes_1 == 'true'
         env:
           PLANNED_GENERATION: ${{ needs.plan.outputs.generation_1 }}
-        run: scripts/root.sh apply 1-resman
+        run: $RUNNER_TEMP/root apply 1-resman
 
       - name: Client IDs of the module Apps
         if: needs.plan.outputs.changes_2 == 'true'
@@ -331,7 +343,7 @@ jobs:
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
-        run: scripts/root.sh apply 2-workloads
+        run: $RUNNER_TEMP/root apply 2-workloads
 
       - name: Revoke the write tokens
         if: always()

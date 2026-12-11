@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: provider/go.mod
+          go-version-file: tools/go.mod   # Go pinned by its toolchain line
           cache-dependency-path: provider/go.sum
 
       - name: Provider tests (fake GitHub API)
@@ -38,6 +38,16 @@ jobs:
           go vet ./...
           go test ./...
 
+      - name: Tool tests (fake gcloud and tofu)
+        working-directory: tools
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
+          go vet ./...
+          go test ./...
+          # The bootstrap must stay one stdlib-only file that runs on its own in Cloud Shell.
+          mkdir -p "$RUNNER_TEMP/bootstrap" && cp cmd/gcp-bootstrap/main.go "$RUNNER_TEMP/bootstrap/bootstrap.go"
+          (cd "$RUNNER_TEMP/bootstrap" && go vet bootstrap.go)
+
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
@@ -45,7 +55,8 @@ jobs:
 
       # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
       - name: Build the provider into the filesystem mirror
-        run: scripts/build-provider.sh
+        working-directory: tools
+        run: go run ./cmd/build-provider
 
       - name: OpenTofu format and validate (every root)
         run: |

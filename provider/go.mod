@@ -2,6 +2,8 @@ module github.com/tunnel49/tackler/provider
 
 go 1.25.0
 
+toolchain go1.26.12
+
 require (
 	github.com/google/go-github/v76 v76.0.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0

@@ -45,23 +45,30 @@ The organization is tunnel49's, not weave's: `foundation` holds what every unit 
 gets its own isolated folder under `units` later (step 9). Cloud Console → **IAM & Admin** → **Manage
 resources**: **Create folder** `foundation` under the organization, then **Create project**
 `t49-seed` in that folder, linked to the billing account.
-If the ID `t49-seed` is taken, accept what Google suggests and use that ID below. This is the
+Give it the name `t49-seed` and keep the ID Google suggests with a random suffix (for example
+`t49-seed-482913`): project IDs and bucket names are unique across all of Google, and the state
+bucket's name is derived from this ID. Use that ID below. This is the
 only project made by hand. Note the organization ID (IAM & Admin → Settings).
 
 ## 5. Start of trust: run the bootstrap script
 
-Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed` and type, with your values:
+Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. On GitHub, open
+[`tools/cmd/gcp-bootstrap/main.go`](../tools/cmd/gcp-bootstrap/main.go), tap **Raw**, and copy
+the page's address (it carries a short-lived token, because the repo is private). In Cloud
+Shell, paste this with your values and that address:
 
 ```
-export PROJECT=t49-seed ORG=<organization id> BILLING=<billing account id>
+export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
+curl -fsSL '<Raw address>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
 
-Then open [`scripts/gcp-bootstrap.sh`](../scripts/gcp-bootstrap.sh) on GitHub, choose **Raw**,
-copy all of it, and paste it into Cloud Shell. It is safe to run again. It creates only what
-root 0 needs to run: the GitHub identity pool (only tunnel49/tackler on main), key ring
-`tackler` with root 0's state key, the state bucket, folder `units`, root 0's service accounts
-and their roles; last, two org policies (no service-account keys, EU locations only). At the
-end it prints eight values.
+`GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
+verified against Go's checksum database. The program is one standard-library file (its tests
+are next to it in the repo) and is safe to run again. It creates only what root 0 needs to
+run: the GitHub identity pool (only tunnel49/tackler on main), key ring `tackler` with root
+0's state key, the state bucket, folder `units`, root 0's service accounts and their roles;
+last, two org policies (no service-account keys, EU locations only). At the end it prints
+eight values.
 
 ## 6. GitHub: variables, environments, rulesets
 
@@ -83,9 +90,6 @@ In tunnel49/tackler → **Settings**:
    check `ci`, block force pushes and deletion.
 
 ## 7. Root 0: the rest of the foundation
-
-First check `config/org.yaml`: `logs.project` must be a free project ID (change it in a PR if
-`t49-logs` is taken).
 
 Actions → **Setup · Plan and apply** → **Run workflow**, **Last root to plan**: `0-bootstrap`.
 The plan shows imports of what step 5 made and creates for the rest: the App signing keys, the
@@ -138,7 +142,7 @@ these manifests.)
 3. **weave's first project**, when one is needed: add it under `weave.projects` in
    `config/units.yaml`. Root 2 makes `t49-weave-<name>` in folder `weave`, linked to billing.
 
-From here on `scripts/gcp-bootstrap.sh` is only for break-glass.
+From here on the bootstrap program is only for break-glass.
 
 ## Break-glass
 

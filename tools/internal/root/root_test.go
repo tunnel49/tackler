@@ -1,0 +1,218 @@
+package root
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/tools/internal/run"
+)
+
+func cfg(t *testing.T, mode, root string) Config {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "tofu", root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return Config{
+		Mode: mode, Root: root,
+		Bucket: "seed-tackler-state", Keys: "projects/seed/locations/europe-north1/keyRings/tackler/cryptoKeys", SeedProject: "seed",
+		RepoDir:     dir,
+		OutputFile:  filepath.Join(dir, "out"),
+		SummaryFile: filepath.Join(dir, "summary"),
+	}
+}
+
+func read(t *testing.T, p string) string {
+	t.Helper()
+	b, _ := os.ReadFile(p)
+	return string(b)
+}
+
+func TestChangedModules(t *testing.T) {
+	var p PlanJSON
+	for _, rc := range []struct {
+		addr    string
+		actions []string
+	}{
+		{"module.labels", []string{"create"}},
+		{`module.labels.module.inner["x"]`, []string{"update"}},
+		{`module.unit["weave"]`, []string{"delete", "create"}},
+		{"module.dns", []string{"no-op"}},
+		{"module.repos", []string{"read"}},
+		{"", []string{"create"}},
+	} {
+		p.ResourceChanges = append(p.ResourceChanges, struct {
+			ModuleAddress string `json:"module_address"`
+			Change        struct {
+				Actions []string `json:"actions"`
+			} `json:"change"`
+		}{ModuleAddress: rc.addr})
+		p.ResourceChanges[len(p.ResourceChanges)-1].Change.Actions = rc.actions
+	}
+	if got := ChangedModules(p); !reflect.DeepEqual(got, []string{"labels", "unit"}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := ChangedModules(PlanJSON{}); len(got) != 0 {
+		t.Fatalf("empty plan: got %v", got)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	good := cfg(t, "plan", "1-resman")
+	if err := good.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(*Config){
+		"mode":       func(c *Config) { c.Mode = "destroy" },
+		"root":       func(c *Config) { c.Root = "3-extra" },
+		"bucket":     func(c *Config) { c.Bucket = "" },
+		"keys":       func(c *Config) { c.Keys = "projects/seed/keyRings/tackler" },
+		"generation": func(c *Config) { c.Mode = "apply" },
+	} {
+		c := good
+		mut(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
+func TestServiceAccountAndEncryption(t *testing.T) {
+	c := cfg(t, "apply", "2-workloads")
+	if got := c.ServiceAccount(); got != "tackler-workloads-rw@seed.iam.gserviceaccount.com" {
+		t.Fatal(got)
+	}
+	if e := Encryption(c.Keys, "1-resman"); !strings.Contains(e, `cryptoKeys/state-1-resman"`) {
+		t.Fatal(e)
+	}
+}
+
+func TestPlanWithChanges(t *testing.T) {
+	c := cfg(t, "plan", "2-workloads")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok\n"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Stdout: "17\n"}},
+		{Prefix: "tofu plan", Result: run.Result{Code: 2}},
+		{Prefix: "tofu show -json", Result: run.Result{Stdout: `{"resource_changes":[{"module_address":"module.labels","change":{"actions":["create"]}}]}`}},
+		{Prefix: "tofu show -no-color", Result: run.Result{Stdout: "+ label"}},
+	}}
+	var masked string
+	c.Mask = func(s string) { masked = s }
+	if err := Run(context.Background(), f, c); err != nil {
+		t.Fatal(err)
+	}
+	if masked != "tok" {
+		t.Errorf("token not masked: %q", masked)
+	}
+	lines := f.Lines()
+	if lines[0] != "gcloud auth print-access-token --impersonate-service-account=tackler-workloads-ro@seed.iam.gserviceaccount.com" {
+		t.Errorf("identity: %s", lines[0])
+	}
+	if !slicesContain(lines, "tofu init -input=false -backend-config=bucket=seed-tackler-state") {
+		t.Errorf("init: %v", lines)
+	}
+	if !slicesContain(lines, "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan") {
+		t.Errorf("plan: %v", lines)
+	}
+	for _, call := range f.Calls {
+		if call.Name == "tofu" && (call.Opts.Env["GOOGLE_OAUTH_ACCESS_TOKEN"] != "tok" || !strings.Contains(call.Opts.Env["TF_ENCRYPTION"], "state-2-workloads")) {
+			t.Errorf("tofu without the root's credentials: %s", call.Line())
+		}
+		if call.Name == "tofu" && call.Opts.Dir != filepath.Join(c.RepoDir, "tofu", "2-workloads") {
+			t.Errorf("tofu in %s", call.Opts.Dir)
+		}
+	}
+	if got := read(t, c.OutputFile); got != "changes=true\ngeneration=17\nmodules=[\"labels\"]\n" {
+		t.Errorf("outputs: %q", got)
+	}
+	if !strings.Contains(read(t, c.SummaryFile), "## Root 2-workloads\n\n```\n+ label\n```") {
+		t.Errorf("summary: %q", read(t, c.SummaryFile))
+	}
+}
+
+func TestPlanNoChangesFirstRun(t *testing.T) {
+	c := cfg(t, "plan", "0-bootstrap")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "not found"}},
+	}}
+	if err := Run(context.Background(), f, c); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, c.OutputFile); got != "changes=false\ngeneration=none\nmodules=[]\n" {
+		t.Errorf("outputs: %q", got)
+	}
+}
+
+func TestPlanFails(t *testing.T) {
+	c := cfg(t, "plan", "1-resman")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
+	}}
+	var e *Error
+	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "1-resman: plan failed" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNoIdentity(t *testing.T) {
+	c := cfg(t, "plan", "1-resman")
+	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud auth", Result: run.Result{Code: 1}}}}
+	if err := Run(context.Background(), f, c); err == nil || !strings.Contains(err.Error(), "tackler-resman-ro@seed") {
+		t.Fatalf("got %v", err)
+	}
+	if len(f.Calls) != 1 {
+		t.Errorf("ran more after failing to get an identity: %v", f.Lines())
+	}
+}
+
+func TestApplyRefusesMovedState(t *testing.T) {
+	c := cfg(t, "apply", "2-workloads")
+	c.PlannedGeneration = "17"
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "gcloud storage objects describe", Result: run.Result{Stdout: "18"}},
+	}}
+	var e *Error
+	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: state changed" {
+		t.Fatalf("got %v", err)
+	}
+	for _, l := range f.Lines() {
+		if strings.HasPrefix(l, "tofu") {
+			t.Errorf("ran %s after the state moved", l)
+		}
+	}
+}
+
+func TestApply(t *testing.T) {
+	c := cfg(t, "apply", "0-bootstrap")
+	c.PlannedGeneration = "none"
+	bin := filepath.Join(c.RepoDir, "tofu", "0-bootstrap", ".terraform", "providers", "x", "provider")
+	_ = os.MkdirAll(filepath.Dir(bin), 0o755)
+	_ = os.WriteFile(bin, nil, 0o644)
+	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}}}}
+	if err := Run(context.Background(), f, c); err != nil {
+		t.Fatal(err)
+	}
+	if lines := f.Lines(); lines[0] != "gcloud auth print-access-token --impersonate-service-account=tackler-bootstrap-rw@seed.iam.gserviceaccount.com" || lines[len(lines)-1] != "tofu apply -input=false plan.tfplan" {
+		t.Errorf("calls: %v", lines)
+	}
+	if st, _ := os.Stat(bin); st.Mode().Perm()&0o100 == 0 {
+		t.Error("provider binary not made executable")
+	}
+}
+
+func slicesContain(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

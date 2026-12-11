@@ -7,7 +7,7 @@
 #
 # Needs: google-github-actions/auth earlier in the job (Workload Identity, no key), so gcloud
 # can sign with the key; the job's environment must be bound to roles/cloudkms.signer on it
-# (scripts/gcp-bootstrap.sh). gcloud, curl, jq and openssl are on GitHub's Ubuntu runners.
+# (tools/cmd/gcp-bootstrap). gcloud, curl, jq and openssl are on GitHub's Ubuntu runners.
 name: app-token
 description: Mint an installation token for an App whose key is in Cloud KMS
 
