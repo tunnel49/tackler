@@ -86,8 +86,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, "tofu init failed for stage "+stage)
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
-	if err != nil {
-		return stop(stderr, "tofu plan failed: "+err.Error())
+	if err != nil || (plan.Code != 0 && plan.Code != 2) {
+		_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
+		return stop(stderr, "tofu plan failed for stage "+stage)
 	}
 	changes, modules := plan.Code == 2, ""
 	if !changes {

@@ -74,7 +74,7 @@
 
 - [x] 13.1 Scenario "The state can't be read" passes
 - [x] 13.2 Scenario "OpenTofu init fails" passes
-- [ ] 13.3 Scenario "OpenTofu plan fails" passes
+- [x] 13.3 Scenario "OpenTofu plan fails" passes
 - [ ] 13.4 Scenario "Reading the saved plan fails" passes
 - [ ] 13.5 Scenario "A saved plan from an earlier run is not left behind" passes
 
