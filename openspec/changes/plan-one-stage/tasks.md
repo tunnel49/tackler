@@ -84,5 +84,5 @@
 
 ## 15. Whole suite and documentation
 
-- [ ] 15.1 `go vet ./...`, `gofmt -l .` (empty), `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` all pass, and `openspec validate --all --strict` passes
-- [ ] 15.2 Documentation reflects the change: `docs/design.md` gets a Plan section (command, settings, external calls, results, what Plan never does); CLAUDE.md lists `cmd/stage` (`stage plan <stage>`), `internal/stage`, `internal/run` and the test support `internal/testsupport/fakecli` and `clitest`; README.md says how to run the tests; verified by reading them against specs/stage-plan/spec.md
+- [x] 15.1 `go vet ./...`, `gofmt -l .` (empty), `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` all pass, and `openspec validate --all --strict` passes
+- [x] 15.2 Documentation reflects the change: `docs/design.md` gets a Plan section (command, settings, external calls, results, what Plan never does); CLAUDE.md lists `cmd/stage` (`stage plan <stage>`), `internal/stage`, `internal/run` and the test support `internal/testsupport/fakecli` and `clitest`; README.md says how to run the tests; verified by reading them against specs/stage-plan/spec.md
