@@ -1,0 +1,74 @@
+# app-token — mint a GitHub App installation token whose App key lives in Cloud KMS.
+#
+# The App's private key never reaches the runner: KMS signs the App's login JWT (RS256), and
+# only the signature comes back. The JWT is traded for an installation token that carries only
+# the permissions asked for here (and only the repositories, if named). The JWT lasts 9
+# minutes; the token 1 hour, and the workflow revokes it when the job ends.
+#
+# Needs: google-github-actions/auth earlier in the job (Workload Identity, no key), so gcloud
+# can sign with the key; the job's environment must be bound to roles/cloudkms.signer on it
+# (scripts/gcp-bootstrap.sh). gcloud, curl, jq and openssl are on GitHub's Ubuntu runners.
+name: app-token
+description: Mint an installation token for an App whose key is in Cloud KMS
+
+inputs:
+  client-id:
+    description: The App's client ID (apps/<module>.client-id)
+    required: true
+  kms-key:
+    description: The key version, projects/…/keyRings/…/cryptoKeys/<key>/cryptoKeyVersions/<n>
+    required: true
+  owner:
+    description: Organization the App is installed on
+    required: true
+  permissions:
+    description: JSON object of permissions for the token, e.g. {"issues":"write"}
+    required: true
+  repositories:
+    description: Optional JSON array of repository names to narrow the token to
+    required: false
+    default: ""
+
+outputs:
+  token:
+    description: The installation token (masked)
+    value: ${{ steps.mint.outputs.token }}
+
+runs:
+  using: composite
+  steps:
+    - id: mint
+      shell: bash
+      env:
+        CLIENT_ID: ${{ inputs.client-id }}
+        KMS_KEY: ${{ inputs.kms-key }}
+        OWNER: ${{ inputs.owner }}
+        PERMISSIONS: ${{ inputs.permissions }}
+        REPOSITORIES: ${{ inputs.repositories }}
+      run: |
+        set -euo pipefail
+        [[ "$KMS_KEY" =~ ^projects/[^/]+/locations/([^/]+)/keyRings/([^/]+)/cryptoKeys/([^/]+)/cryptoKeyVersions/([0-9]+)$ ]] || {
+          echo "::error title=app-token::Not a KMS key version: $KMS_KEY"; exit 1; }
+        loc=${BASH_REMATCH[1]} ring=${BASH_REMATCH[2]} key=${BASH_REMATCH[3]} ver=${BASH_REMATCH[4]}
+        [ -n "$CLIENT_ID" ] || { echo "::error title=app-token::No client ID for key $key (apps/$key.client-id)"; exit 1; }
+        b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+        work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+        now=$(date +%s)
+        header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+        payload=$(jq -cn --arg iss "$CLIENT_ID" --argjson now "$now" '{iat: ($now - 60), exp: ($now + 540), iss: $iss}' | b64url)
+        printf '%s.%s' "$header" "$payload" > "$work/input"
+        gcloud kms asymmetric-sign --location="$loc" --keyring="$ring" --key="$key" --version="$ver" \
+          --digest-algorithm=sha256 --input-file="$work/input" --signature-file="$work/sig" >/dev/null
+        jwt="$header.$payload.$(b64url < "$work/sig")"
+        echo "::add-mask::$jwt"
+
+        api() { curl -fsS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
+                     -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
+        inst=$(api "https://api.github.com/orgs/$OWNER/installation" | jq -r .id)
+        body=$(jq -cn --argjson p "$PERMISSIONS" --arg r "$REPOSITORIES" \
+          '{permissions: $p} + (if $r == "" then {} else {repositories: ($r | fromjson)} end)')
+        token=$(api -X POST "https://api.github.com/app/installations/$inst/access_tokens" -d "$body" | jq -r .token)
+        [ -n "$token" ] && [ "$token" != null ] || { echo "::error title=app-token::GitHub returned no token for key $key"; exit 1; }
+        echo "::add-mask::$token"
+        echo "token=$token" >> "$GITHUB_OUTPUT"
+        echo "Minted a token for key $key with $(jq -r 'to_entries|map("\(.key): \(.value)")|join(", ")' <<<"$PERMISSIONS")"

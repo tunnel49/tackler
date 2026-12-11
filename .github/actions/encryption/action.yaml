@@ -2,19 +2,19 @@
 # rest of the job. tofu/versions.tf sets `enforced = true`, so without this nothing is written
 # unencrypted: OpenTofu stops instead.
 #
-# AES-GCM is authenticated, so it also catches tampering: a state or plan file changed by
-# anyone without the passphrase fails to decrypt.
+# The data key comes from Cloud KMS key `state` (key provider gcp_kms): there is no passphrase
+# to store. OpenTofu reaches KMS with the job's Workload Identity credentials, so
+# google-github-actions/auth must run earlier in the job. Only environments `plan` and `apply`
+# may use the key (scripts/gcp-bootstrap.sh).
 #
-# The passphrase is the environment secret STATE_PASSPHRASE (in both `plan` and `apply`). It
-# must be at least 32 characters of letters, digits, `-` or `_`, so it can sit in HCL as is.
-# Losing it loses the state, not GitHub's settings: import blocks rebuild the state
-# (docs/design.md, Recovery).
+# AES-GCM is authenticated, so it also catches tampering: a state or plan file changed by
+# anyone without access to the key fails to decrypt.
 name: encryption
-description: Set TF_ENCRYPTION for state and plan encryption
+description: Set TF_ENCRYPTION for state and plan encryption with a Cloud KMS key
 
 inputs:
-  passphrase:
-    description: The STATE_PASSPHRASE secret
+  kms-key:
+    description: The KMS key, projects/…/keyRings/…/cryptoKeys/state
     required: true
 
 runs:
@@ -22,20 +22,20 @@ runs:
   steps:
     - shell: bash
       env:
-        PASSPHRASE: ${{ inputs.passphrase }}
+        KMS_KEY: ${{ inputs.kms-key }}
       run: |
-        [[ "$PASSPHRASE" =~ ^[A-Za-z0-9_-]{32,}$ ]] || {
-          echo "::error title=STATE_PASSPHRASE::Missing or not 32+ characters of letters, digits, - or _ (docs/setup.md)."
+        [[ "$KMS_KEY" =~ ^projects/[a-z0-9-]+/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]+/cryptoKeys/[A-Za-z0-9_-]+$ ]] || {
+          echo "::error title=encryption::Not a KMS key: '$KMS_KEY'. Set the repository variable GCP_KMS_KEYRING (docs/setup.md)."
           exit 1; }
-        delim="EOF_$(openssl rand -hex 8)"
         {
-          echo "TF_ENCRYPTION<<$delim"
+          echo "TF_ENCRYPTION<<EOF_TF_ENCRYPTION"
           cat <<HCL
-        key_provider "pbkdf2" "main" {
-          passphrase = "$PASSPHRASE"
+        key_provider "gcp_kms" "main" {
+          kms_encryption_key = "$KMS_KEY"
+          key_length         = 32
         }
         method "aes_gcm" "main" {
-          keys = key_provider.pbkdf2.main
+          keys = key_provider.gcp_kms.main
         }
         state {
           method = method.aes_gcm.main
@@ -44,5 +44,5 @@ runs:
           method = method.aes_gcm.main
         }
         HCL
-          echo "$delim"
+          echo "EOF_TF_ENCRYPTION"
         } >> "$GITHUB_ENV"

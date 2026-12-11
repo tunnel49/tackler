@@ -17,7 +17,8 @@ separate component gets its own product name).
 | Lock | The workflow's concurrency group, plus two refusals: the `state` branch moved since Plan, or OpenTofu's stale-plan check |
 | Visibility | **Private repo, and encrypted state and plan anyway.** See below |
 | Approval | One per run: only the apply job names a protected environment |
-| Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module, minted after the approval |
+| Privilege | One App per module; Plan uses read-only tokens, Apply one write token per module the plan changes, minted after the approval |
+| Keys | In Google Cloud KMS, never in GitHub and never on a runner: KMS signs each App's login JWT. Jobs reach KMS with GitHub's OIDC token (Workload Identity Federation), bound to their environment. No stored secrets |
 
 ## Visibility: private, and encrypted anyway
 
@@ -31,7 +32,7 @@ plan encryption on (it is enforced in `tofu/versions.tf`).
 - Encryption still earns its place in a private repo. Loom's agent Apps (and the Claude GitHub
   App) are typically installed on all repositories with contents access, so they can read and
   push branches here. AES-GCM keeps the state unreadable to them, and it is authenticated: a
-  state or plan changed without the passphrase fails to decrypt instead of being applied.
+  state or plan changed without the KMS key fails to decrypt instead of being applied.
 - Cost: private repos use Actions minutes. A run is a few minutes (Go build, init, plan), well
   inside the free allowance.
 - This needs ADR 0002 to allow private repos for content that must not be public (#138
@@ -43,8 +44,11 @@ plan encryption on (it is enforced in `tofu/versions.tf`).
 .github/
   workflows/apply.yaml          Plan → one approval → Apply (the only privileged workflow)
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
-  actions/encryption/           sets TF_ENCRYPTION from the STATE_PASSPHRASE secret
+  workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
+  actions/encryption/           sets TF_ENCRYPTION with KMS key `state` (gcp_kms key provider)
+  actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
 apps/<module>.json              App manifests, one per module + readonly (as loom's apps/)
+apps/<module>.client-id         each App's client ID (not secret), added after app-import
 config/*.yaml                   what to manage, as data: repos, labels (edit these)
 tofu/
   versions.tf                   provider source, local backend → ../.state, enforced encryption
@@ -55,6 +59,7 @@ tofu/
   modules/<module>/             one module per App: repos, labels, planning
 provider/                       the Go provider (Plugin Framework + go-github)
 scripts/build-provider.sh       builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
+scripts/gcp-bootstrap.sh        one-time Google Cloud setup: identity pool, key ring, keys, bindings
 docs/                           this file, setup.md
 state (orphan branch)           tackler.tfstate, one commit per apply that changed it
 ```
@@ -86,17 +91,19 @@ clear.
 GitHub asks for approval per job that names a protected environment, at the time that job is
 reached. So "one approval" means exactly one such job. In `apply.yaml`:
 
-1. **Plan** (environment `plan`: main only, no reviewer; holds the readonly App's key and the
-   passphrase). Mints one read-only token per module from `tunnel49-tackler-readonly`, each
-   narrowed with `permission-<name>: read` to the read half of that module's App. Runs
-   `tofu plan -out`, writes `tofu show` to the run page, and uploads the saved plan, the lock
-   file and `tofu/.terraform` (which holds the provider binary it planned with) as a one-day
-   artifact. No changes: Apply is skipped and nothing asks for approval.
-2. **Apply** (environment `apply`: main only, required reviewer; holds every module App's key
-   and the passphrase). Waits for the owner's single tap while the plan is on the page. Then,
-   and only then, it mints one installation token per module, each from that module's own App,
-   and runs `tofu apply plan.tfplan`. It always commits the state afterwards, failed applies
-   included, because a partial apply has changed GitHub.
+1. **Plan** (environment `plan`: main only, no reviewer; may sign with KMS key `readonly`).
+   Mints one read-only token per module from `tunnel49-tackler-readonly`, each asking only for
+   the read half of that module's App. Runs `tofu plan -out`, writes `tofu show` to the run
+   page, lists the modules with changes, and uploads the saved plan, the lock file and
+   `tofu/.terraform` (which holds the provider binary it planned with) as a one-day artifact.
+   No changes: Apply is skipped and nothing asks for approval.
+2. **Apply** (environment `apply`: main only, required reviewer; may sign with the module
+   keys). Waits for the owner's single tap while the plan is on the page. Only then does GitHub
+   issue the job an OIDC token naming environment `apply`, which Google requires before it
+   signs with a module key. The job mints a write token only for the modules the plan changes,
+   each from that module's own App; the others get the value `none`. It runs
+   `tofu apply plan.tfplan`, always commits the state afterwards (failed applies included,
+   because a partial apply has changed GitHub), then revokes the tokens.
 
 How the tokens stay apart inside one job: each module has its own aliased provider
 configuration (`providers.tf`) fed by its own variable (`token_<module>`). OpenTofu starts each
@@ -109,8 +116,8 @@ How Plan and Apply tokens differ:
 | | Plan | Apply |
 |---|---|---|
 | App | `tunnel49-tackler-readonly`, one App | one App per module |
-| Permissions | read only, narrowed per module | that module's write permissions |
-| Minted | before any approval | after the approval, in the apply job |
+| Permissions | read only, narrowed per module | that module's write permissions, only for modules the plan changes |
+| Minted | before any approval; KMS key `readonly` signs | after the approval; KMS key `<module>` signs |
 | Environment | `plan`, no reviewer | `apply`, required reviewer |
 | How OpenTofu gets it | ephemeral variable `token_<module>` | the same variables, new values |
 | In the saved plan or state | never (ephemeral) | never (ephemeral) |
@@ -130,15 +137,21 @@ Alternatives considered:
 - **One App with all permissions, narrowed tokens per module**: one key to set up, but a leaked
   key has every permission. Per-module Apps keep a leak to that module.
 
-What the single job means: after approval, the apply job holds every module's key. That is the
-same boundary as loom today (ADR 0006): a workflow on `main` that names the environment can use
-the keys once a run is approved. Approve only runs you started.
+What the single job means: after approval, the apply job may sign with every module's key for
+the rest of the job, though it never holds a key. A workflow on `main` that names the
+environment can do the same once a run is approved, the boundary loom has today (ADR 0006).
+Approve only runs you started.
 
-## Acquiring write privileges (open decision)
+## Acquiring write privileges: keys in Cloud KMS
 
-Today's skeleton keeps each module App's private key as a secret of environment `apply`.
-GitHub releases those only to an approved job on `main`, so the keys are already acquired at
-approval time. What it doesn't do: keep the keys out of GitHub, and keep them off the runner.
+Decided (2026-12-11): option D, Google Cloud KMS with Workload Identity Federation. Each App's
+private key is imported into its own KMS key, which can sign but never be read out. A job
+reaches KMS with GitHub's OIDC token, and Google's bindings name the job's environment, so the
+`apply` keys can be used only by a job that has been approved. Nothing secret is stored in
+GitHub. The alternatives below were weighed first.
+
+The question was: environment secrets are already released only at approval, but they don't
+keep the keys out of GitHub or off the runner.
 Once a key reaches the runner, any code in the same job (an action, OpenTofu, a Go dependency
 of the provider) could copy it, and an App key never expires.
 
@@ -176,12 +189,23 @@ the key, and Apply continues. That approval is bound to the plan, which GitHub's
 is not. Without building G, a YubiKey still strengthens A to D cheaply: make it (or a passkey)
 the only way to sign in to the GitHub account that approves.
 
-C fits "acquired at approval, nothing stored" with no cloud account; D is the only one where a
-compromised step can't take the key at all. For C and D the change to the design is the same:
-the apply job's first step becomes `.github/actions/write-tokens`, which gets OIDC, acquires
-the module keys or signatures, mints one narrowed token per module, masks them, and outputs
-only tokens. The workflow stays one job and one approval. The readonly App's key can stay an
-environment secret (a leak only reads settings) or move the same way.
+D was chosen because it is the only option where a compromised step can't take a key at all;
+the worst case is one run's narrowed tokens for an hour. How it is built:
+
+- `scripts/gcp-bootstrap.sh` (once, in Cloud Shell): Workload Identity pool `github` with
+  provider `tackler`, which accepts only `tunnel49/tackler` on `main`; key ring `tackler` with
+  import-only signing keys `readonly`, `repos`, `labels`, `planning` and the symmetric key
+  `state`; bindings straight to environments, no service account: `plan` may sign with
+  `readonly`, `apply` with the module keys, both may use `state`, and `app-import` may only
+  import keys (custom role `tacklerKeyImporter`).
+- `.github/actions/app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
+  asymmetric-sign`), and trades it for an installation token that asks only for the given
+  permissions. Tokens are masked and revoked at the end of the job.
+- `.github/workflows/app-import.yaml`: converts the one-time code from the App bootstrap page,
+  imports the key into KMS and deletes it from the runner. The key is never stored in GitHub.
+- Cost: about $0.30 a month for five software keys at $0.06 each
+  ([Cloud KMS pricing](https://cloud.google.com/kms/pricing)); signing is $0.03 per 10,000.
+- A YubiKey tap over the plan (option G) can be added later as a second check before signing.
 
 ## State on an orphan branch
 
@@ -201,18 +225,16 @@ environment secret (a leak only reads settings) or move the same way.
   push, not a lost state.
 - Ruleset on `state` (setup.md): block force pushes and deletion, so history stays and a
   rollback can only be a new, visible commit.
-- Recovery: an old state is a `git revert` away on the `state` branch. A lost passphrase loses
-  the state, not GitHub's settings: rebuild it with import blocks (`tofu/imports.tf`).
+- Recovery: an old state is a `git revert` away on the `state` branch. A destroyed `state` KMS
+  key loses the state, not GitHub's settings: rebuild it with import blocks (`tofu/imports.tf`).
 
 ## Encryption
 
-- Method AES-GCM, key from PBKDF2 over `STATE_PASSPHRASE` (32+ characters of letters, digits,
-  `-`, `_`), a secret in both environments. No cloud KMS needed.
-- The key settings come from `TF_ENCRYPTION`, set by `.github/actions/encryption`; the code sets
-  `enforced = true` for state and plan, so a run without the passphrase stops instead of
-  writing plaintext.
-- Rotation: add a `fallback` block with the old key for one run, then remove it (OpenTofu docs,
-  state encryption).
+- Method AES-GCM; the data key comes from KMS key `state` through OpenTofu's `gcp_kms` key
+  provider. Only environments `plan` and `apply` may use that key. No passphrase exists.
+- `TF_ENCRYPTION` is set by `.github/actions/encryption`; the code sets `enforced = true` for
+  state and plan, so a run without KMS access stops instead of writing plaintext.
+- Rotation: KMS rotates `state` itself (add a rotation period); old versions stay to decrypt.
 
 ## The provider
 
@@ -244,22 +266,27 @@ Nothing changes in loom until tackler proves itself.
 
 ## Open points for the first runs
 
-Verified tonight: the provider builds and its tests pass (Go 1.25, Plugin Framework 1.19,
-go-github v76); `apply.yaml` and `ci.yaml` pass actionlint 1.7.12. OpenTofu itself couldn't be
-downloaded here, so nothing below has run yet:
+Verified: the provider builds and its tests pass (Go 1.25, Plugin Framework 1.19, go-github
+v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check` and
+`validate` on `tofu/` and passes. Not run yet:
 
-1. `tofu validate` and `fmt` on `tofu/` (ci does it on the first PR).
+1. A plan and apply end to end (needs the Apps and Google Cloud).
 2. A saved plan applied with different values for its ephemeral token variables. The OpenTofu
    docs say ephemeral variables must be given again at apply; the first real run confirms the
    provider is then configured with the apply token.
 3. `encryption` blocks with only `enforced` in code and the rest from `TF_ENCRYPTION`.
 4. `tofu/.terraform` handed over as an artifact: file modes (the job runs `chmod`) and the
    lock file's hash for the locally built provider.
-5. `actions/create-github-app-token@v3` and the org `issue_types` permission as a
-   `permission-*` input; until confirmed, the planning plan token is not narrowed.
+5. The org `issue_types` permission name in the access-token request (the planning tokens ask
+   for it by that name).
 6. Whether a token minted without `repositories:` covers a repo created later in the same
    apply (repos module creates, labels module labels it).
 7. Version pins: OpenTofu 1.12.6, `opentofu/setup-opentofu@v1`, `actions/upload-artifact@v5`,
    `actions/download-artifact@v5`. Pin actions to commit SHAs once settled.
-8. Plan on PRs: needs the passphrase on PR branches (the `plan` environment is main-only). Not
-   done; a PR shows only validate.
+8. Plan on PRs: the identity pool trusts only `main`, so a PR shows only validate.
+9. Key import: `gcloud kms keys versions import` with a GitHub App's PEM converted to PKCS#8
+   DER (app-import), and the custom role's permissions being enough.
+10. Signing: `gcloud kms asymmetric-sign` with Workload Identity credentials and no service
+    account (direct resource access), and GitHub accepting the client ID as the JWT's `iss`.
+11. The App bootstrap page is in loom (Pages can't serve a private repo): it needs to offer
+    tackler's manifests and send the code to tackler's app-import.

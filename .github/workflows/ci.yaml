@@ -1,6 +1,6 @@
 # ci — every PR: provider tests, OpenTofu format and validate, workflow lint. No secrets and no
 # token beyond contents read: validate needs no state and no GitHub access.
-# (A plan on PRs would need the state passphrase on PR branches; not done, docs/design.md.)
+# (No plan on PRs: Google Cloud trusts only runs on main, docs/design.md.)
 name: "Check · Lint and test"
 
 on:
