@@ -5,11 +5,13 @@
 // imports what this made (tofu/0-bootstrap/imports.tf). After that, changes go through Tackler;
 // this stays as the way to rebuild trust from scratch (Break-glass).
 //
-// One file, standard library only, so Cloud Shell can run it straight from its Raw link with a
-// pinned Go (Cloud Shell's own Go moves with its image):
+// One file, standard library only, so Cloud Shell can run it as downloaded, with a pinned Go
+// (Cloud Shell's own Go moves with its image). The repo is private, so it is fetched with the
+// GitHub CLI (docs/bootstrap.md, step 5):
 //
+//	gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 //	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
-//	curl -fsSL '<Raw link>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
+//	GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 //
 // Safe to run again: what exists is kept, and the identity provider's settings are set back to
 // these (the break-glass repair). Tested in tests/behaviour/gcp-bootstrap against a fake gcloud.
