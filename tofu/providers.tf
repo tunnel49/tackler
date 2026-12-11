@@ -20,3 +20,8 @@ provider "tackler" {
   owner = var.owner
   token = var.token_planning
 }
+
+provider "gandi" {
+  alias                 = "dns"
+  personal_access_token = var.token_gandi
+}

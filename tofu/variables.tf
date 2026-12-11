@@ -26,3 +26,10 @@ variable "token_planning" {
   sensitive   = true
   ephemeral   = true
 }
+
+variable "token_gandi" {
+  description = "Gandi personal access token for the dns module: the read token (plan) or the write token (apply), from Secret Manager."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}

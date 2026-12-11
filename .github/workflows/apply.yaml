@@ -22,7 +22,10 @@
 # Locking: the workflow-level concurrency group holds one run at a time. Apply also refuses if
 # the `state` branch moved since Plan read it, and OpenTofu refuses a stale saved plan.
 #
-# Repository variables (docs/setup.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING. Client IDs:
+# Gandi has no short-lived credentials: its tokens come from Secret Manager, gandi-read for
+# Plan and gandi-write for Apply, the latter read only when the plan changes the dns module.
+#
+# Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT. Client IDs:
 # apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
 name: "Setup · Plan and apply"
 run-name: "apply (${{ github.event_name }})"
@@ -46,6 +49,7 @@ env:
   TF_INPUT: "0"
   TF_VAR_owner: ${{ github.repository_owner }}
   KEYS: ${{ vars.GCP_KMS_KEYRING }}/cryptoKeys
+  SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
 
 jobs:
   plan:
@@ -135,6 +139,13 @@ jobs:
           owner: ${{ github.repository_owner }}
           permissions: '{"issue_types":"read","organization_projects":"read","metadata":"read"}'
 
+      - name: "Read token: dns (Gandi, gandi-read)"
+        id: t_dns
+        uses: ./.github/actions/gandi-token
+        with:
+          secret: gandi-read
+          project: ${{ env.SEED_PROJECT }}
+
       - name: Plan
         id: plan
         working-directory: tofu
@@ -142,6 +153,7 @@ jobs:
           TF_VAR_token_repos: ${{ steps.t_repos.outputs.token }}
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
+          TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token }}
         run: |
           tofu init -input=false
           rc=0
@@ -306,6 +318,14 @@ jobs:
           owner: ${{ github.repository_owner }}
           permissions: '{"issue_types":"write","organization_projects":"write","metadata":"read"}'
 
+      - name: "Write token: dns (Gandi, gandi-write)"
+        id: t_dns
+        if: contains(fromJSON(needs.plan.outputs.modules), 'dns')
+        uses: ./.github/actions/gandi-token
+        with:
+          secret: gandi-write
+          project: ${{ env.SEED_PROJECT }}
+
       - name: Apply the saved plan
         working-directory: tofu
         env:
@@ -313,6 +333,7 @@ jobs:
           TF_VAR_token_repos: ${{ steps.t_repos.outputs.token || 'none' }}
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
+          TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
         run: |
           chmod -R u+x .terraform/providers
           tofu apply -input=false plan.tfplan

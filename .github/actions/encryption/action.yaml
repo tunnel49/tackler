@@ -25,7 +25,7 @@ runs:
         KMS_KEY: ${{ inputs.kms-key }}
       run: |
         [[ "$KMS_KEY" =~ ^projects/[a-z0-9-]+/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]+/cryptoKeys/[A-Za-z0-9_-]+$ ]] || {
-          echo "::error title=encryption::Not a KMS key: '$KMS_KEY'. Set the repository variable GCP_KMS_KEYRING (docs/setup.md)."
+          echo "::error title=encryption::Not a KMS key: '$KMS_KEY'. Set the repository variable GCP_KMS_KEYRING (docs/bootstrap.md)."
           exit 1; }
         {
           echo "TF_ENCRYPTION<<EOF_TF_ENCRYPTION"

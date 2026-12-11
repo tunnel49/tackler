@@ -49,7 +49,7 @@ plan encryption on (it is enforced in `tofu/versions.tf`).
   actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
 apps/<module>.json              App manifests, one per module + readonly (as loom's apps/)
 apps/<module>.client-id         each App's client ID (not secret), added after app-import
-config/*.yaml                   what to manage, as data: repos, labels (edit these)
+config/*.yaml                   what to manage, as data: repos, labels, dns (edit these)
 tofu/
   versions.tf                   provider source, local backend → ../.state, enforced encryption
   providers.tf                  one aliased provider configuration per module, no default one
@@ -60,7 +60,7 @@ tofu/
 provider/                       the Go provider (Plugin Framework + go-github)
 scripts/build-provider.sh       builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
 scripts/gcp-bootstrap.sh        one-time Google Cloud setup: identity pool, key ring, keys, bindings
-docs/                           this file, setup.md
+docs/                           this file, bootstrap.md (from nothing to Tackler running)
 state (orphan branch)           tackler.tfstate, one commit per apply that changed it
 ```
 
@@ -75,6 +75,7 @@ token can do, and resources that need the same permission gain nothing from sepa
 | `labels` | issue labels | `tunnel49-tackler-labels` | Issues: write | narrowed to Issues: read |
 | `planning` | org issue types, the Loom Project, repos linked to it | `tunnel49-tackler-planning` | org Issue types: write, org Projects: write | readonly App unnarrowed (all reads; see Open points) |
 | `org` (later, off) | org settings: repo creation by members, base permission, Actions policy | `tunnel49-tackler-org` | Organization administration: write | Organization administration: read |
+| `dns` | DNS records of tunnel49.net in Gandi LiveDNS (community provider `go-gandi/gandi`) | no App: Gandi tokens from Secret Manager, `gandi-read` (plan) and `gandi-write` (apply) | restricted to tunnel49.net's DNS, 90-day expiry | `gandi-read` |
 | state | the `state` branch of this repo | the job's `GITHUB_TOKEN` | `contents: write`, this repo only, apply job only | `contents: read` |
 
 All Apps are installed on all repositories of `tunnel49` (repos the run creates must be covered
@@ -207,6 +208,41 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
   ([Cloud KMS pricing](https://cloud.google.com/kms/pricing)); signing is $0.03 per 10,000.
 - A YubiKey tap over the plan (option G) can be added later as a second check before signing.
 
+## Google Cloud and Gandi
+
+tunnel49's Google Cloud is an organization (Cloud Identity Free on tunnel49.net) in which loom
+is one isolated unit, the first of possibly several. All of it stays in EU locations.
+
+```
+organization tunnel49.net        org policies: no service-account keys, EU locations only
+├── foundation/                  shared by every unit; changed only through Tackler's seed root
+│   └── t49-seed                 identity pool for GitHub, KMS (europe-north1), Gandi secrets,
+│                                Tackler's service accounts
+└── loom/                        the first unit; its service accounts act only inside it
+    └── t49-loom-<name>          one project per need, e.g. t49-loom-jacquard
+```
+
+- **Foundation vs units.** Tackler manages the whole organization, so it lives in `foundation`,
+  not in `loom`. A unit's service accounts (`tackler-<unit>-ro` / `-rw`) get roles only on their
+  unit's folder; a unit can't see or change `foundation` or another unit. Projects are named
+  `t49-<unit>-<name>`. Every unit shares the one billing account, with a budget per project.
+- **Google modules.** Like the GitHub ones, one identity per module: a read-only service account
+  that environment `plan` may impersonate and a read-write one for `apply`, never a key.
+  `seed` (the root of trust, its own OpenTofu root so an ordinary run can't touch it), `gcp-org`
+  (unit folders, org policies), then one module per unit. Google uses the standard `google`
+  provider; GitHub stays with ours (loom#137).
+- **Bootstrap.** `scripts/gcp-bootstrap.sh` creates the root of trust by hand once; Tackler's
+  seed root then imports it, and its first plan must show only imports. Procedure:
+  docs/bootstrap.md. Compared with Google's FAST landing zone: same shape in small (seed ≈
+  FAST's IaC core project, unit folders ≈ its resource-management branches), without per-stage
+  state buckets and approvals.
+- **Gandi** has no short-lived credentials. Its two personal access tokens, restricted to
+  tunnel49.net's DNS and expiring after 90 days, are the one long-lived credential. They live
+  in Secret Manager in `t49-seed`: `gandi-read` readable only by environment `plan`,
+  `gandi-write` only by `apply`, and Apply reads it only when the plan changes the `dns` module.
+  If Gandi has no read-only DNS permission, the plan's token can also write; it stays limited
+  to main, the domain's DNS and 90 days.
+
 ## State on an orphan branch
 
 - The branch `state` has no shared history with `main`; it holds `tackler.tfstate` (encrypted)
@@ -223,7 +259,7 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
   3. OpenTofu refuses a saved plan whose state lineage or serial no longer match.
   The push itself is fast-forward only, so a writer outside this workflow shows up as a failed
   push, not a lost state.
-- Ruleset on `state` (setup.md): block force pushes and deletion, so history stays and a
+- Ruleset on `state` (bootstrap.md): block force pushes and deletion, so history stays and a
   rollback can only be a new, visible commit.
 - Recovery: an old state is a `git revert` away on the `state` branch. A destroyed `state` KMS
   key loses the state, not GitHub's settings: rebuild it with import blocks (`tofu/imports.tf`).
@@ -290,3 +326,5 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     account (direct resource access), and GitHub accepting the client ID as the JWT's `iss`.
 11. The App bootstrap page is in loom (Pages can't serve a private repo): it needs to offer
     tackler's manifests and send the code to tackler's app-import.
+12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
+    registry serving `go-gandi/gandi`.

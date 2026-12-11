@@ -8,6 +8,12 @@ terraform {
       source  = "tunnel49.local/tunnel49/tackler"
       version = "0.0.1"
     }
+    # Gandi LiveDNS (community provider). Other systems may use their own providers; GitHub
+    # is only ever managed by ours (loom#137).
+    gandi = {
+      source  = "go-gandi/gandi"
+      version = "~> 2.3"
+    }
   }
 
   # State lives on the orphan branch `state` of this repo, checked out at ../.state by the

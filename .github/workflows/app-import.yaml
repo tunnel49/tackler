@@ -67,7 +67,7 @@ jobs:
           code=$(jq -r '.inputs.code' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
           [[ "$code" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::That doesn't look like a code from the bootstrap page."; exit 1; }
           [[ "$KEYRING" =~ ^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$ ]] || {
-            echo "::error::Set the repository variable GCP_KMS_KEYRING (docs/setup.md)."; exit 1; }
+            echo "::error::Set the repository variable GCP_KMS_KEYRING (docs/bootstrap.md)."; exit 1; }
           project=${BASH_REMATCH[1]} loc=${BASH_REMATCH[2]} ring=${BASH_REMATCH[3]}
 
           work=$(mktemp -d); trap 'shred -u "$work"/* 2>/dev/null || true; rm -rf "$work"' EXIT

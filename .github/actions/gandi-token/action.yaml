@@ -1,0 +1,43 @@
+# gandi-token — read a Gandi personal access token from Google Secret Manager.
+#
+# Gandi has no short-lived credentials, so its tokens are the one long-lived credential in
+# tackler. They are kept out of GitHub: each is a Secret Manager secret in the seed project,
+# and Google lets only one environment read it (scripts/gcp-bootstrap.sh):
+#   gandi-read   environment plan   (a token that can read the DNS records)
+#   gandi-write  environment apply  (a token that can change them; read only after approval,
+#                                    and only when the plan changes the dns module)
+# Both are restricted in Gandi to the managed domains' DNS and expire (90 days recommended).
+#
+# Needs google-github-actions/auth earlier in the job.
+name: gandi-token
+description: Read a Gandi token from Secret Manager
+
+inputs:
+  secret:
+    description: Secret name, gandi-read or gandi-write
+    required: true
+  project:
+    description: Google Cloud project that holds the secret (the seed project)
+    required: true
+
+outputs:
+  token:
+    description: The token (masked)
+    value: ${{ steps.read.outputs.token }}
+
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      env:
+        SECRET: ${{ inputs.secret }}
+        PROJECT: ${{ inputs.project }}
+      run: |
+        set -euo pipefail
+        [[ "$SECRET" =~ ^gandi-(read|write)$ ]] || { echo "::error title=gandi-token::Unknown secret '$SECRET'"; exit 1; }
+        token=$(gcloud secrets versions access latest --secret="$SECRET" --project="$PROJECT")
+        [ -n "$token" ] || { echo "::error title=gandi-token::Secret $SECRET is empty: add the Gandi token as its first version (docs/bootstrap.md)."; exit 1; }
+        echo "::add-mask::$token"
+        echo "token=$token" >> "$GITHUB_OUTPUT"
+        echo "Read $SECRET (version latest)."
