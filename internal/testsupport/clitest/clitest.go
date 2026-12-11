@@ -19,10 +19,12 @@ import (
 // Rule scripts one answer of the fake: the first command whose line starts with Prefix.
 type Rule struct {
 	Prefix string `json:"prefix"`
-	Stdout string `json:"stdout,omitempty"`
-	Stderr string `json:"stderr,omitempty"`
-	Code   int    `json:"code,omitempty"`
-	Once   bool   `json:"once,omitempty"`
+	// Contains, if set, must also appear in the line: for a flag a real command refuses.
+	Contains string `json:"contains,omitempty"`
+	Stdout   string `json:"stdout,omitempty"`
+	Stderr   string `json:"stderr,omitempty"`
+	Code     int    `json:"code,omitempty"`
+	Once     bool   `json:"once,omitempty"`
 }
 
 // Call is one command the fake was asked to run.

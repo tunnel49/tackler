@@ -32,6 +32,13 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
    them, config/gcp/org.yaml), so a second admin later is one membership. Never add an everyday
    account: a member gets the group's roles. Google's security and billing mail goes to your
    everyday address instead, through essential contacts (`GCP_ALERT_EMAIL`, step 6).
+3. Give the admin group its roles. A new organization's super admin can grant roles but can't
+   yet create folders (the Console says it lacks `resourcemanager.folders.create`). Cloud Console →
+   **IAM & Admin** → **IAM**, at the organization `tunnel49.net` → **Grant access**: principal
+   `gcp-organization-admins@tunnel49.net`, roles **Folder Admin**, **Project Creator** and
+   **Billing Account User** → **Save**. These are the same grants root 0 makes from
+   config/gcp/org.yaml (step 7): its first plan lists them as creates, which change nothing,
+   since the bindings are additive. IAM changes can take a few minutes to apply.
 
 ## 3. Billing account
 
@@ -55,15 +62,22 @@ organization ID (IAM & Admin → Settings).
 
 ## 5. Start of trust: run the bootstrap script
 
-Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. On GitHub, open
-[`cmd/gcp-bootstrap/main.go`](../cmd/gcp-bootstrap/main.go), tap **Raw**, and copy
-the page's address (it carries a short-lived token, because the repo is private). In Cloud
-Shell, paste this with your values and that address:
+Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. The repo is private, so
+fetch the program with the GitHub CLI, signed in for this one download. Paste this with your
+values:
 
 ```
+command -v gh >/dev/null || sudo apt-get install -y gh
+gh auth login --hostname github.com --git-protocol https --web
+gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
+gh auth logout --hostname github.com
 export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
-curl -fsSL '<Raw address>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
+GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
+
+`gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
+enter the code and authorize. The logout right after the download removes the token from Cloud
+Shell's home directory, which persists between sessions.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
@@ -134,11 +148,27 @@ credential. They live only in Secret Manager.
 
 ## 11. The GitHub Apps
 
-For each of `readonly`, `repos`, `labels`, `planning`: create the App from `config/github/apps/<module>.json`
-on the App bootstrap page, run **Setup · Import an App key** with the code and approve it
-within the hour, install the App on all repositories from the link in the run summary, and add
-`config/github/apps/<module>.client-id` in a PR. (The bootstrap page lives in loom and needs a change to offer
-these manifests.)
+First, once: publish the App bootstrap page. A private repo can't publish Pages on the free
+plan, so the page is served from a public mirror that holds only that file:
+
+1. GitHub → **+** → **New repository**: owner `tunnel49`, name `tackler-pages`, **Public**,
+   description "Tackler's App bootstrap page (mirror of tunnel49/tackler site/, no secrets)",
+   **Add a README**. Create.
+2. In it: **Add file** → **Create new file**, name `apps/index.html`, paste the content of
+   tackler's [`site/apps/index.html`](../site/apps/index.html) (open it → **Raw** → select all,
+   copy) → **Commit changes**.
+3. **Settings** → **Pages** → **Deploy from a branch**: `main`, `/ (root)` → **Save**. A minute
+   later https://tunnel49.github.io/tackler-pages/apps/ shows the Apps.
+
+When a manifest changes, `go run ./cmd/build-site` updates `site/apps/index.html` in the same
+PR (ci checks it), and after the merge ci warns until the mirror has the new copy: repeat step 2
+as an edit.
+
+Then for each of `readonly` (first), `repos`, `labels`, `planning`: on the page, tap **Create**
+on the App and confirm on GitHub; the page shows a one-time code. Run **Setup · Import an App
+key** with the code and approve it within the hour. It refuses an App whose permissions differ
+from its manifest. Install the App on all repositories from the link in the run summary, and
+add `config/github/apps/<module>.client-id` in a PR.
 
 ## 12. Root 2: Tackler runs everything
 

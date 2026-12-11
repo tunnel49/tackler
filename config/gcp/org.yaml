@@ -35,6 +35,8 @@ groups:
       - roles/resourcemanager.organizationAdmin
       - roles/orgpolicy.policyAdmin
       - roles/resourcemanager.folderAdmin
+      - roles/resourcemanager.projectCreator   # bootstrap step 2 grants these three by hand,
+      - roles/billing.user                     # to make the seed folder and project (step 4)
       - roles/iam.securityAdmin
     gcp-billing-admins@tunnel49.net:
       - roles/billing.viewer

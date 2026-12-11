@@ -54,5 +54,16 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The App bootstrap page is served from the public mirror tunnel49/tackler-pages. After a
+      # merge, say when the mirror still serves an older page (a warning: the mirror is updated
+      # by hand, docs/bootstrap.md, step 11).
+      - name: App bootstrap page matches its public mirror
+        if: github.event_name == 'push'
+        run: |
+          live=$(curl -fsSL --retry 2 https://tunnel49.github.io/tackler-pages/apps/ || true)
+          if [ "$live" != "$(cat site/apps/index.html)" ]; then
+            echo "::warning title=App bootstrap page::https://tunnel49.github.io/tackler-pages/apps/ differs from site/apps/index.html: copy it to tunnel49/tackler-pages (apps/index.html)."
+          fi
+
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
