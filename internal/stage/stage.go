@@ -89,6 +89,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, "tofu plan failed: "+err.Error())
 	}
 	changes, modules := plan.Code == 2, ""
+	if !changes {
+		_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
+	}
 	if changes {
 		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
 		res, err := show.Run()
