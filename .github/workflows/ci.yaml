@@ -44,9 +44,10 @@ jobs:
       - name: Unit tests (cmd/ and internal/)
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
-          if [ -z "$(go list ./... | grep -v "/tests/")" ]; then echo "no Go packages yet"; exit 0; fi
+          mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
+          if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
           go vet ./...
-          go test -cover $(go list ./... | grep -v "/tests/")
+          go test -cover "${pkgs[@]}"
 
       # The built commands with fakes on PATH, and the provider under real OpenTofu against a
       # fake GitHub API: OpenTofu is installed above. Skipped until tests/ exists.
