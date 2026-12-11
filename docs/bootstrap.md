@@ -54,15 +54,22 @@ organization ID (IAM & Admin → Settings).
 
 ## 5. Start of trust: run the bootstrap script
 
-Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. On GitHub, open
-[`cmd/gcp-bootstrap/main.go`](../cmd/gcp-bootstrap/main.go), tap **Raw**, and copy
-the page's address (it carries a short-lived token, because the repo is private). In Cloud
-Shell, paste this with your values and that address:
+Open **Cloud Shell** (the `>_` icon top right) in project `t49-seed`. The repo is private, so
+fetch the program with the GitHub CLI, signed in for this one download. Paste this with your
+values:
 
 ```
+command -v gh >/dev/null || sudo apt-get install -y gh
+gh auth login --hostname github.com --git-protocol https --web
+gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
+gh auth logout --hostname github.com
 export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
-curl -fsSL '<Raw address>' -o bootstrap.go && GOTOOLCHAIN=go1.26.12 go run bootstrap.go
+GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
+
+`gh auth login --web` prints a one-time code and a link (github.com/login/device): open it,
+enter the code and authorize. The logout right after the download removes the token from Cloud
+Shell's home directory, which persists between sessions.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
