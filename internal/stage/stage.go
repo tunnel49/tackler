@@ -52,8 +52,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if !known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
+	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
-		return run.Command{Name: "gcloud", Args: args, Env: env}.Run()
+		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"

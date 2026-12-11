@@ -37,6 +37,18 @@ func TofuEnvironment(env []string, token, stateKey string) []string {
 	return out
 }
 
+// GcloudEnvironment is the environment every gcloud call gets: the job's, with its sign-in, but
+// without any state key setting.
+func GcloudEnvironment(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "STATE_KEY") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 // encryption makes OpenTofu encrypt state and plan with the stage key, and refuse plaintext.
 func encryption(stateKey string) string {
 	return fmt.Sprintf(`key_provider "gcp_kms" "stage" {

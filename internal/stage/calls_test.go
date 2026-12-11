@@ -152,3 +152,24 @@ func TestTokenIsMaskedFirstAndShownNowhere(t *testing.T) {
 		}
 	}
 }
+
+func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
+	env := planSettings()
+	env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = "/creds.json"
+	env["STATE_KEY_2_WORKLOADS"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
+	res := clitest.Run(t, resmanFake(t, 2), clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
+		Env: env, Dirs: []string{"tofu/1-resman"}})
+	for _, c := range res.Calls {
+		if c.Program != "gcloud" {
+			continue
+		}
+		if v, _ := c.Getenv("CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"); v != "/creds.json" {
+			t.Errorf("%s lost the job's sign-in", c.Line())
+		}
+		for _, kv := range c.Env {
+			if strings.HasPrefix(kv, "STATE_KEY") {
+				t.Errorf("%s sees %s", c.Line(), kv)
+			}
+		}
+	}
+}
