@@ -83,6 +83,11 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
+	// No saved plan from an earlier run survives: it would pass for this run's. Removing a file
+	// in a later stage's directory is not using that stage.
+	for _, stage := range stages {
+		_ = os.Remove(savedPlan(stage))
+	}
 	get := lookup(env)
 	for _, stage := range stages {
 		key := get("STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_")))
