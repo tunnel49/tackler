@@ -34,6 +34,17 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	stage := args[1]
+	dir := filepath.Join("tofu", stage)
+	saved := filepath.Join(dir, "plan.tfplan")
+	// No saved plan from an earlier run survives a stop: it would pass for this run's.
+	if known(stage) {
+		_ = os.Remove(saved)
+	}
+	// discard stops after tofu plan may have saved a plan, removing it.
+	discard := func(msg string) int {
+		_ = os.Remove(saved)
+		return stop(stderr, msg)
+	}
 	cfg, problems := settings(env)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
@@ -76,7 +87,6 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return cantUse("no access token")
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
-	dir := filepath.Join("tofu", stage)
 	tofuEnv := TofuEnvironment(env, token, cfg.key)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
@@ -87,12 +97,11 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
-		return stop(stderr, "tofu plan failed for stage "+stage)
+		return discard("tofu plan failed for stage " + stage)
 	}
 	changes, modules := plan.Code == 2, ""
 	if !changes {
-		_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
+		_ = os.Remove(saved)
 	}
 	if changes {
 		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
@@ -101,15 +110,14 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 			modules, err = Modules([]byte(res.Stdout))
 		}
 		if err != nil || res.Code != 0 {
-			_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
-			return stop(stderr, "can't read the plan of stage "+stage)
+			return discard("can't read the plan of stage " + stage)
 		}
 	}
 	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
-		return stop(stderr, "can't write GITHUB_OUTPUT: "+err.Error())
+		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
 	if err := appendTo(cfg.summary, summary(stage, changes, modules, generation, plan.Stdout)); err != nil {
-		return stop(stderr, "can't write GITHUB_STEP_SUMMARY: "+err.Error())
+		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
 }
