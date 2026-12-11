@@ -69,10 +69,19 @@ func newGitHubFake(t *testing.T) (*githubFake, string) {
 			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 			return
 		}
-		var in github.Label
+		var in struct {
+			NewName     *string `json:"new_name"`
+			Color       *string `json:"color"`
+			Description *string `json:"description"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		l.Color, l.Description = in.Color, in.Description
 		g.writes = append(g.writes, "PATCH "+l.GetName()+" "+token(r))
+		if in.NewName != nil && *in.NewName != l.GetName() {
+			delete(g.labels, l.GetName())
+			l.Name = in.NewName
+			g.labels[*in.NewName] = l
+		}
 		_ = json.NewEncoder(w).Encode(l)
 	}))
 	mux.HandleFunc("DELETE "+base+"/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
@@ -260,6 +269,28 @@ func TestLabelLifecycle(t *testing.T) {
 	}
 	// The code still says 0e8a16, so the next state-only plan changes it back.
 	r.must(2, "plan", plan, "-refresh=false", "-detailed-exitcode", "-var=token=read-token")
+
+	// Renamed in the code: renamed in place, so issues keep it (no delete and create).
+	r.must(0, "apply", plan, "-refresh=false", "-auto-approve", "-var=token=write-token") // back to 0e8a16
+	g.takeWrites()
+	r.setConfig(strings.Replace(label, `name        = "loom:queued"`, `name        = "loom:ready"`, 1))
+	out = r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
+	if !strings.Contains(out, "updated in-place") || strings.Contains(out, "must be replaced") {
+		t.Errorf("rename not planned in place:\n%s", out)
+	}
+	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
+	if w := g.takeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" || g.color("loom:ready") != "0e8a16" {
+		t.Fatalf("rename: writes %v", w)
+	}
+	r.must(0, "plan", plan, "-detailed-exitcode", "-var=token=read-token")
+	if out := r.must(0, "state", "show", "github_label.queued"); !strings.Contains(out, `"loom/loom:ready"`) {
+		t.Errorf("id after rename:\n%s", out)
+	}
+	g.set("loom:ready", "")
+	g.set("loom:queued", "0e8a16")
+	r.setConfig(label)
+	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
+	g.takeWrites()
 
 	// Deleted outside Tackler: a full plan creates it again.
 	g.set("loom:queued", "")

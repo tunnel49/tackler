@@ -413,6 +413,16 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   the pattern), then `github_repo` (settings, merge settings, topics, template flag, GraphQL
   issue-creation policy), `github_ruleset`, `github_environment`, `github_issue_type`,
   `github_project` (with linked repos).
+- Replacement (delete and create) only where GitHub can't change something in place, and
+  never where it loses data:
+  - `github_label`: renamed in place (issues keep it); only a new repository replaces it.
+  - `github_repo`: never replaced or deleted by a plan. Renames are in place (GitHub
+    redirects); what can't change in place is a plan error to resolve by hand, and the module
+    sets `prevent_destroy`. Deleting a repo loses its issues, PRs and history.
+  - `github_ruleset`, `github_environment`: updated in place; replacing them loses nothing
+    Tackler keeps (no environment secrets), so replace is allowed where the API needs it.
+  - `github_issue_type`, `github_project`: renamed in place; never replaced (issues lose their
+    type, a project its items), and `prevent_destroy` in the planning module.
 - Direct API calls: go-github for REST, githubv4 for GraphQL, with the token of the provider
   configuration it was given.
 - Built in every run (`cmd/build-provider`) into a packed filesystem mirror; Plan hands

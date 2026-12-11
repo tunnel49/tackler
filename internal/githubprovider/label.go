@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/google/go-github/v76/github"
@@ -19,6 +20,10 @@ import (
 
 // github_label: one issue label on one repo. The pattern for every resource: read the live
 // object, write only differences, and treat a 404 on read as "gone" so OpenTofu plans a create.
+//
+// Replace only what GitHub can't change in place. A label can be renamed in place (issues keep
+// it), so a new name is an update; deleting and recreating it would strip it from every issue.
+// Only moving it to another repository replaces it.
 type labelResource struct{ c *client }
 
 type labelModel struct {
@@ -40,12 +45,9 @@ func (r *labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	resp.Schema = schema.Schema{
 		Description: "An issue label on a repository.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-			},
+			"id":          schema.StringAttribute{Computed: true, Description: "<repository>/<name>; changes on rename."},
 			"repository":  schema.StringAttribute{Required: true, PlanModifiers: replace},
-			"name":        schema.StringAttribute{Required: true, PlanModifiers: replace},
+			"name":        schema.StringAttribute{Required: true, Description: "Renamed in place when changed."},
 			"color":       schema.StringAttribute{Required: true, Description: "Hex, no #."},
 			"description": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("")},
 		},
@@ -107,19 +109,42 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
+// ModifyPlan keeps the id known when the name doesn't change, so an update shows only what
+// changes.
+func (r *labelResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !plan.Name.Equal(state.Name) || !plan.Repository.Equal(state.Repository) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("id"), state.ID)...)
+}
+
 func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var m labelModel
+	var m, old labelModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &old)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, _, err := r.c.gh.Issues.EditLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString(), &github.Label{
-		Color: github.Ptr(m.Color.ValueString()), Description: github.Ptr(m.Description.ValueString()),
-	})
+	body := map[string]string{"color": m.Color.ValueString(), "description": m.Description.ValueString()}
+	if m.Name.ValueString() != old.Name.ValueString() {
+		body["new_name"] = m.Name.ValueString() // renames in place, so issues keep the label
+	}
+	u := fmt.Sprintf("repos/%s/%s/labels/%s", r.c.owner, m.Repository.ValueString(), url.PathEscape(old.Name.ValueString()))
+	ghReq, err := r.c.gh.NewRequest(http.MethodPatch, u, body)
+	if err == nil {
+		_, err = r.c.gh.Do(ctx, ghReq, nil)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Updating label", explain(err))
 		return
 	}
+	m.ID = types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
