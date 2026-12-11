@@ -14,10 +14,19 @@ import (
 
 var env = map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB"}
 
+// gcloud's own refusal: `gcloud storage buckets get-iam-policy` takes no --filter.
+var noFilter = clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Contains: "--filter", Code: 2,
+	Stderr: "ERROR: (gcloud.storage.buckets.get-iam-policy) unrecognized arguments: --filter"}
+
+// A new bucket's policy: project viewers may read every object.
+const newBucketPolicy = `{"bindings":[{"role":"roles/storage.legacyBucketReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.legacyObjectReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.legacyBucketOwner","members":["projectOwner:t49-seed"]}]}`
+
 // emptyOrg answers like gcloud on an organization with only the seed project and the
 // foundation folder: describes fail, lists are empty, creates succeed.
 func emptyOrg(more ...clitest.Rule) []clitest.Rule {
-	return append(more,
+	return append(append([]clitest.Rule{noFilter}, more...),
+		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Contains: "--format=json", Stdout: newBucketPolicy},
+		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Contains: "--format=json", Stdout: `{"bindings":[]}`},
 		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
 		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation", Stdout: "folders/700\n"},
 		clitest.Rule{Prefix: "gcloud resource-manager folders create --display-name=units", Stdout: "folders/800\n"},
@@ -53,6 +62,9 @@ func TestFromEmptyOrganization(t *testing.T) {
 	bucket := find(t, f, `^gcloud storage buckets create gs://(t49-tackler-state-[a-z0-9]{6}) --location=europe-north1 --uniform-bucket-level-access --public-access-prevention$`)[1]
 	for _, want := range []string{
 		"gcloud storage buckets update gs://" + bucket + " --versioning --update-labels=tackler-role=state",
+		"gcloud storage buckets remove-iam-policy-binding gs://" + bucket + " --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None",
+		"gcloud storage buckets remove-iam-policy-binding gs://" + bucket + " --member=projectViewer:t49-seed --role=roles/storage.legacyBucketReader --condition=None",
+		"gcloud organizations add-iam-policy-binding 42 --member=user:admin@tunnel49.net --role=roles/orgpolicy.policyAdmin --condition=None",
 		"gcloud iam service-accounts add-iam-policy-binding tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.repo_env/tunnel49/tackler:plan --role=roles/iam.serviceAccountTokenCreator",
 		"gcloud iam service-accounts add-iam-policy-binding tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.repo_env/tunnel49/tackler:apply --role=roles/iam.serviceAccountTokenCreator",
 		"gcloud organizations add-iam-policy-binding 42 --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/resourcemanager.organizationAdmin --condition=None",
@@ -126,12 +138,13 @@ func TestRunAgainRepairs(t *testing.T) {
 		clitest.Rule{Prefix: "gcloud kms keyrings list", Stdout: "t49-abc123\n"},
 		clitest.Rule{Prefix: "gcloud kms keys list --keyring=t49-abc123", Stdout: "t49-def456\n"},
 		clitest.Rule{Prefix: "gcloud storage buckets list", Stdout: "t49-s\n"},
-		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy gs://t49-s --flatten=bindings[].members --filter=bindings.role=roles/storage.legacyObjectReader", Stdout: "roles/storage.legacyObjectReader\n"},
+		// Only the object reader binding came back; it sits next to the conditional grants.
+		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy gs://t49-s", Contains: "--format=json", Stdout: `{"bindings":[{"role":"roles/storage.legacyObjectReader","members":["projectViewer:t49-seed"]},{"role":"roles/storage.objectViewer","members":["serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com"],"condition":{"title":"0-bootstrap only"}}]}`},
 		// The policy already holds conditional grants: gcloud refuses, without a terminal, to
 		// remove a binding unless the condition is given.
 		clitest.Rule{Prefix: "gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None"},
 		clitest.Rule{Prefix: "gcloud storage buckets remove-iam-policy-binding", Code: 1, Stderr: "ERROR: Removing a binding without specifying a condition from a policy containing conditions is prohibited in non-interactive mode."},
-		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Stdout: "roles/orgpolicy.policyAdmin\n"},
+		clitest.Rule{Prefix: "gcloud organizations get-iam-policy 42", Contains: "--format=json", Stdout: `{"bindings":[{"role":"roles/orgpolicy.policyAdmin","members":["user:admin@tunnel49.net"]}]}`},
 		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
 	)...)
 	if res := f.Run(bin, t.TempDir(), env); res.Code != 0 {
@@ -171,6 +184,7 @@ func TestStopsWithoutFoundation(t *testing.T) {
 	f := clitest.NewFake(t, true,
 		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
 		clitest.Rule{Prefix: "gcloud resource-manager folders create --display-name=units", Stdout: "folders/800\n"},
+		clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Stdout: newBucketPolicy},
 	)
 	res := f.Run(bin, t.TempDir(), env)
 	if res.Code != 1 || !strings.Contains(res.Output, "no folder foundation") {
