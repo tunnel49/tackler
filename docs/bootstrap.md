@@ -31,6 +31,13 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
    admin account as member. Roles go to these groups, never to a person (root 0 grants them,
    config/gcp/org.yaml), so a second admin later is one membership. Google's security and billing
    mail goes to `gcp-organization-admins` (essential contacts).
+3. Give the admin group its roles. A new organization's super admin can grant roles but can't
+   yet create folders (the Console says it lacks `resourcemanager.folders.create`). Cloud Console →
+   **IAM & Admin** → **IAM**, at the organization `tunnel49.net` → **Grant access**: principal
+   `gcp-organization-admins@tunnel49.net`, roles **Folder Admin**, **Project Creator** and
+   **Billing Account User** → **Save**. These are the same grants root 0 makes from
+   config/gcp/org.yaml (step 7): its first plan lists them as creates, which change nothing,
+   since the bindings are additive. IAM changes can take a few minutes to apply.
 
 ## 3. Billing account
 
