@@ -127,12 +127,12 @@ jobs:
 
       - name: "Plan root 0-bootstrap (tackler-bootstrap-ro)"
         id: p0
-        run: $RUNNER_TEMP/root plan 0-bootstrap
+        run: '"$RUNNER_TEMP/root" plan 0-bootstrap'
 
       - name: "Plan root 1-resman (tackler-resman-ro)"
         id: p1
         if: inputs.up-to != '0-bootstrap'
-        run: $RUNNER_TEMP/root plan 1-resman
+        run: '"$RUNNER_TEMP/root" plan 1-resman'
 
       - name: Client ID of the readonly App
         id: ids
@@ -192,7 +192,7 @@ jobs:
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token }}
-        run: $RUNNER_TEMP/root plan 2-workloads
+        run: '"$RUNNER_TEMP/root" plan 2-workloads'
 
       - name: What happens next
         env:
@@ -286,13 +286,13 @@ jobs:
         if: needs.plan.outputs.changes_0 == 'true'
         env:
           PLANNED_GENERATION: ${{ needs.plan.outputs.generation_0 }}
-        run: $RUNNER_TEMP/root apply 0-bootstrap
+        run: '"$RUNNER_TEMP/root" apply 0-bootstrap'
 
       - name: "Apply root 1-resman (tackler-resman-rw)"
         if: needs.plan.outputs.changes_1 == 'true'
         env:
           PLANNED_GENERATION: ${{ needs.plan.outputs.generation_1 }}
-        run: $RUNNER_TEMP/root apply 1-resman
+        run: '"$RUNNER_TEMP/root" apply 1-resman'
 
       - name: Client IDs of the module Apps
         if: needs.plan.outputs.changes_2 == 'true'
@@ -356,7 +356,7 @@ jobs:
           TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
           TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
           TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
-        run: $RUNNER_TEMP/root apply 2-workloads
+        run: '"$RUNNER_TEMP/root" apply 2-workloads'
 
       - name: Revoke the write tokens
         if: always()
