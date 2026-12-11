@@ -80,8 +80,13 @@ Shell's home directory, which persists between sessions.
 
 `GOTOOLCHAIN` pins Go: whatever Go the Cloud Shell image has, it fetches exactly 1.26.12,
 verified against Go's checksum database. The program is one standard-library file (tested in
-`tests/behaviour/gcp-bootstrap`) and is safe to run again: what exists is kept, and the
-identity provider's settings are set back (undeleted too, within 30 days of a delete).
+`tests/behaviour/gcp-bootstrap`) and declarative: the end state is written out in it as data,
+and each run reads what exists and changes only what differs, printing each change (`+` create,
+`~` update, `-` remove). A run on a finished setup prints "No changes", so it is safe to run
+again after a failure; a deleted identity pool or provider (within 30 days) is undeleted and its
+settings set back. To see first what it would change, run it with `PLAN=1` in front of
+`GOTOOLCHAIN=…`: it only reads. It stops at the first read it can't make (a missing permission,
+say) rather than guess.
 You hold `orgpolicy.policyAdmin` only while it sets the org policies, unless you had it before. It creates only what root 0 needs to
 run: the GitHub identity pool (only tunnel49/tackler on main), a KMS key ring with root 0's
 state key (opaque `t49-<random>` names, purpose in labels), the state bucket

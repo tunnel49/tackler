@@ -395,7 +395,9 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   Domain-restricted sharing is left out of the policy baseline until it is checked against
   Workload Identity principals.
 - **Bootstrap.** `cmd/gcp-bootstrap` creates only what root 0 needs to run; root 0's
-  first apply imports that and makes the rest (docs/bootstrap.md).
+  first apply imports that and makes the rest (docs/bootstrap.md). Like the provider, it is
+  declarative: its end state is data, each run reads first and changes only differences, and
+  `PLAN=1` shows them without changing anything.
 - **Groups.** Roles for people go to Cloud Identity groups (`gcp-organization-admins`,
   `gcp-billing-admins`), made by hand; root 0 grants their roles.
 - **Gandi** has no short-lived credentials. Its two personal access tokens, restricted to
