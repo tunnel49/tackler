@@ -21,6 +21,7 @@ rules:
     - Group tasks by spec requirement, with one task per scenario ("Scenario <name> passes")
     - Put a first task "Behaviour tests for every scenario written, failing" before any implementation task
     - Don't add tasks for code that no scenario asks for
+    - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects the change
 
 operations:
   apply:

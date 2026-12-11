@@ -17,7 +17,7 @@ old implementation, which still owns the live state until the cut-over.
   (`operations.apply.guidance`): behaviour tests first, written by a separate subagent from the
   specs, then red, green, refactor one test at a time. Every test names the spec scenario it covers.
 - OpenSpec CLI: `npx -y @fission-ai/openspec@2.3.0 <command>` (Node 22.20 or later). Set
-  `OPENSPEC_TELEMETRY=0` outside CI. `openspec validate --all --strict` before a PR.
+  `OPENSPEC_TELEMETRY=0` outside CI. `openspec validate --all --strict` before a PR (ci runs it too).
 
 ## Layout (kept from main; created as changes need it)
 
