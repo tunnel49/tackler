@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 var (
@@ -35,6 +37,28 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	_ = cfg
 	if !known(stage) {
 		return stop(stderr, "unknown stage "+stage)
+	}
+	gcloud := func(args ...string) (run.Result, error) {
+		return run.Command{Name: "gcloud", Args: args, Env: env}.Run()
+	}
+	if _, err := gcloud("auth", "list", "--filter=status:ACTIVE", "--format=value(account)"); err != nil {
+		return stop(stderr, "the read-only identity can't be used: "+err.Error())
+	}
+	tok, err := gcloud("auth", "print-access-token")
+	if err != nil {
+		return stop(stderr, "the read-only identity can't be used: "+err.Error())
+	}
+	token := strings.TrimSpace(tok.Stdout)
+	dir := filepath.Join("tofu", stage)
+	tofuEnv := append(append([]string{}, env...), "GOOGLE_OAUTH_ACCESS_TOKEN="+token)
+	tofu := func(args ...string) (run.Result, error) {
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
+	}
+	if _, err := tofu("init"); err != nil {
+		return stop(stderr, "tofu init failed: "+err.Error())
+	}
+	if _, err := tofu("plan"); err != nil {
+		return stop(stderr, "tofu plan failed: "+err.Error())
 	}
 	return 0
 }
