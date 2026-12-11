@@ -99,6 +99,9 @@ func TestFromEmptyOrganization(t *testing.T) {
 		"gcloud iam service-accounts add-iam-policy-binding tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.approved/tunnel49/tackler:apply --role=roles/iam.serviceAccountTokenCreator",
 		"gcloud organizations add-iam-policy-binding 42 --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/resourcemanager.organizationAdmin --condition=None",
 		"gcloud billing accounts add-iam-policy-binding AAA-BBB --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/billing.admin",
+		// The bucket's legacy reader grant is gone (above), so -ro needs this to read the bucket
+		// that root 0 imports.
+		"gcloud projects add-iam-policy-binding t49-seed --member=serviceAccount:tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --role=roles/storage.bucketViewer --condition=None",
 	} {
 		if !f.Has(want) {
 			t.Errorf("missing call:\n  %s", want)

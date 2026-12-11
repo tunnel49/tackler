@@ -60,7 +60,7 @@ const location = "europe-north1"
 // The roles root 0's service accounts need, the same as config/gcp/org.yaml → roots. Root 0 grants
 // every other root's roles itself.
 var (
-	seedRO    = []string{"roles/viewer", "roles/cloudkms.viewer", "roles/iam.workloadIdentityPoolViewer", "roles/secretmanager.viewer", "roles/iam.securityReviewer"}
+	seedRO    = []string{"roles/viewer", "roles/storage.bucketViewer", "roles/cloudkms.viewer", "roles/iam.workloadIdentityPoolViewer", "roles/secretmanager.viewer", "roles/iam.securityReviewer"}
 	seedRW    = []string{"roles/cloudkms.admin", "roles/iam.workloadIdentityPoolAdmin", "roles/iam.serviceAccountAdmin", "roles/secretmanager.admin", "roles/iam.roleAdmin", "roles/storage.admin", "roles/serviceusage.serviceUsageAdmin"}
 	orgRO     = []string{"roles/browser", "roles/iam.securityReviewer", "roles/orgpolicy.policyViewer", "roles/logging.viewer", "roles/essentialcontacts.viewer", "roles/bigquery.metadataViewer"}
 	orgRW     = []string{"roles/resourcemanager.organizationAdmin", "roles/resourcemanager.folderAdmin", "roles/resourcemanager.projectCreator", "roles/orgpolicy.policyAdmin", "roles/logging.admin", "roles/essentialcontacts.admin", "roles/bigquery.admin", "roles/serviceusage.serviceUsageAdmin"}
