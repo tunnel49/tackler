@@ -49,7 +49,7 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 8. plan-run: The Plan workflow only runs the command (modified)
 
-- [ ] 8.1 Scenario "The workflow keeps the sealed plan for a day" passes (upload step as in design.md Decision 5, `actions/upload-artifact` pinned by commit hash of a release checked against its releases page, not memory), the four existing workflow scenarios still pass, and actionlint passes on `plan.yaml`
+- [x] 8.1 Scenario "The workflow keeps the sealed plan for a day" passes (upload step as in design.md Decision 5, `actions/upload-artifact` pinned by commit hash of a release checked against its releases page, not memory), the four existing workflow scenarios still pass, and actionlint passes on `plan.yaml`
 
 ## 9. plan-id: Check a plan ID with `plan-id check-run` and `plan-id open <dir>`
 
