@@ -13,8 +13,8 @@ code with the state only, as the stage's `-ro` identity.
   as that stage's `-ro` service account, with refresh off and no state lock.
 - State and plan are encrypted with the stage's own KMS key, given as the setting `STATE_KEY`.
 - Plan reads the least it can: the `-ro` token and the stage's state object, nothing else. It
-  creates nothing; a stage with no state yet stops Plan (its first state comes from an approved
-  `adopt` live plan, change 6).
+  creates nothing; a stage with no state yet stops Plan (its first state needs an approved run
+  that reads the live objects, not built yet).
 - The plan's result goes to the job outputs (`changes`, `generation`, `modules`) and the run page.
 - Not carried over from main: the `REFRESH` setting and `refresh=` output, the `drift` mode and
   `IDENTITY=rw`, finding the key by listing the ring, `-ro` writing a first empty state, and the

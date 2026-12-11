@@ -129,7 +129,7 @@ func Plan(ctx context.Context, r run.Runner, c Config) error {
 }
 
 // generation is the state object's generation. Plan creates nothing, so a stage without a state
-// stops here: its first state comes from an approved adopt live plan. Any other failure stops
+// stops here: its first state needs an approved run that reads the live objects. Any other failure stops
 // the plan too.
 func generation(ctx context.Context, r run.Runner, c Config, token string) (string, error) {
 	obj := fmt.Sprintf("gs://%s/%s/default.tfstate", c.Bucket, c.Stage)
@@ -143,7 +143,7 @@ func generation(ctx context.Context, r run.Runner, c Config, token string) (stri
 		return "", fail(c.Stage+": can't read the state", "%s has no generation: %q", obj, g)
 	}
 	if e := strings.ToLower(res.Stderr); err == nil && (strings.Contains(e, "not found") || strings.Contains(e, "404")) {
-		return "", fail(c.Stage+": no state", "%s doesn't exist. Plan creates nothing: a stage's first state comes from an approved live plan of kind adopt", obj)
+		return "", fail(c.Stage+": no state", "%s doesn't exist. Plan creates nothing: the stage needs an approved run that reads the live objects (not built yet)", obj)
 	}
 	return "", fail(c.Stage+": can't read the state", "%s: %s", obj, strings.TrimSpace(res.Stderr))
 }

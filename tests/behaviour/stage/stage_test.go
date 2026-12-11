@@ -452,8 +452,8 @@ func TestTheStageHasNoStateYet(t *testing.T) {
 			r, f := run(t, j, append([]clitest.Rule{rule}, happy("2-workloads")...), "plan", "2-workloads")
 			wantCode(t, r, 1)
 			a := annotation(t, r, "2-workloads: no state")
-			if !strings.Contains(a, "adopt") {
-				t.Errorf("annotation %q does not point at an approved live plan of kind adopt", a)
+			if !strings.Contains(a, "an approved run that reads the live objects") {
+				t.Errorf("annotation %q does not say the stage needs an approved run that reads the live objects", a)
 			}
 			wantNoTofu(t, f)
 			wantNoOutputs(t, j)

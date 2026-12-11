@@ -20,8 +20,8 @@ deleted, so code never names them), and its own pair of service accounts,
    `SEED_PROJECT`) before calling anything.
 2. Gets an access token for the stage's `-ro` account, masks it in the log, and reads the state
    object's generation with it, so a later Apply can refuse a state that moved. A stage with no
-   state stops here: Plan creates nothing, and a stage's first state comes from an approved live
-   plan of kind `adopt`.
+   state stops here: Plan creates nothing, and a stage's first state needs an approved run that
+   reads the live objects (not built yet).
 3. Runs `tofu init` and `tofu plan -refresh=false -lock=false` in the stage directory. OpenTofu
    gets only that token (`GOOGLE_OAUTH_ACCESS_TOKEN`; inherited `GOOGLE_*` credentials are
    dropped) and `TF_ENCRYPTION`, which encrypts state and plan with the stage key.

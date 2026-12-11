@@ -69,7 +69,7 @@ SHALL assume the state bucket exists, and SHALL NOT create or change anything in
 #### Scenario: The stage has no state yet
 - **WHEN** the state object does not exist
 - **THEN** the command exits 1 without running OpenTofu and writes no outputs
-- **AND** its annotation says the stage's first state is made by an approved live plan of kind `adopt`
+- **AND** its annotation says the stage needs an approved run that reads the live objects (not built yet)
 
 ### Requirement: The plan's result is reported to the job and the run page
 The command SHALL write `changes`, `generation` and `modules` to the job outputs (`GITHUB_OUTPUT`)

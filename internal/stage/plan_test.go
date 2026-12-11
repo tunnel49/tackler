@@ -224,11 +224,11 @@ func TestGenerationIsReadAsTheReadOnlyAccount(t *testing.T) {
 }
 
 // Scenario: The stage has no state yet
-func TestMissingStateStopsAndPointsAtAdopt(t *testing.T) {
+func TestMissingStateStopsBeforeOpenTofu(t *testing.T) {
 	for _, stderr := range []string{"ERROR: gs://b/2-workloads/default.tfstate Not Found", "HTTPError 404: No such object"} {
 		f, c := changes(answer{"gcloud storage", run.Result{Code: 1, Stderr: stderr}, nil}), job(t)
 		err := stage.Plan(context.Background(), f, c)
-		if title(err) != "2-workloads: no state" || !strings.Contains(err.Error(), "adopt") || len(f.ran("tofu")) != 0 || read(t, c.OutputFile) != "" {
+		if title(err) != "2-workloads: no state" || !strings.Contains(err.Error(), "an approved run that reads the live objects") || len(f.ran("tofu")) != 0 || read(t, c.OutputFile) != "" {
 			t.Errorf("%q: %v, ran %v", stderr, err, f.calls)
 		}
 	}

@@ -38,7 +38,7 @@ In this order, stopping at the first failure:
 4. Generation: `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate --format=value(generation)`
    with `CLOUDSDK_AUTH_ACCESS_TOKEN=<token>`. Exit 0 with a number → that number. Non-zero exit
    with "not found" or "404" in stderr (any case) → no state yet: exit 1, title
-   "<stage>: no state", message pointing at an approved live plan of kind `adopt`. Anything else →
+   "<stage>: no state", message saying the stage needs an approved run that reads the live objects (not built yet). Anything else →
    exit 1, title "<stage>: can't read the state". Read before init, so a failure runs no OpenTofu.
 5. `tofu init -input=false -backend-config=bucket=<bucket>` in `tofu/<stage>`.
 6. `tofu plan -input=false -lock=false -refresh=false -detailed-exitcode -out=plan.tfplan`.
@@ -55,7 +55,7 @@ workflow (change 2) passes each stage's key from a repository variable; the vari
 the owner's to choose.
 
 Why a stage without state stops: Plan creates nothing, not even a first, empty state object. A
-stage's first state is written by Apply after an approved live plan of kind `adopt` (change 6).
+stage's first state needs an approved run that reads the live objects; that run is not designed yet (change 6 is deferred).
 
 ### Encryption configuration
 `TF_ENCRYPTION` is HCL: `key_provider "gcp_kms" "main"` with `kms_encryption_key = "<key>"` and
