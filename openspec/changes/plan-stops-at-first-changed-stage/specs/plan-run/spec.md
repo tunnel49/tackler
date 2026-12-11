@@ -3,28 +3,24 @@
 ## Purpose
 
 The Plan run: plan the stages in order, each as the `stage-plan` capability plans one stage and
-as that stage's read-only identity, and stop at the first stage with changes, so at most one stage
-is reported to apply and no later stage is touched before the run reaches it.
+acting as that stage's read-only account, and stop at the first stage with changes, so at most one
+stage is reported to apply and no later stage is touched before the run reaches it.
 
 Conventions used in the scenarios below. "The stages" are `0-bootstrap`, `1-resman`,
-`2-workloads`, in that order. "A valid run" is `stage plan-run`, started in a directory that
-holds `tofu/0-bootstrap/`, `tofu/1-resman/` and `tofu/2-workloads/`, with the settings
-`SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`WIF_PROVIDER=projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`,
+`2-workloads`, in that order; stage `<n>-<name>`'s read-only account is
+`tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is `stage plan-run`,
+started in a directory that holds `tofu/0-bootstrap/`, `tofu/1-resman/` and `tofu/2-workloads/`,
+with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
 `STATE_KEY_0_BOOTSTRAP`, `STATE_KEY_1_RESMAN`, `STATE_KEY_2_WORKLOADS` set to
 `projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-0`, `…/key-1`
-and `…/key-2`, `ACTIONS_ID_TOKEN_REQUEST_URL=https://token.example/request?api-version=2.0`,
-`ACTIONS_ID_TOKEN_REQUEST_TOKEN=example-request-token`, and `GITHUB_OUTPUT` and
-`GITHUB_STEP_SUMMARY` naming writable files. `gcloud auth login` succeeds; after the run signs in
-for stage `<n>-<name>`, `gcloud` answers `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`
-as the active account, `170000000000000<n+1>` as that stage's state generation and
-`ya29.token-<n>` as the access token; `tofu` succeeds, and each stage's `tofu plan` exits 0 (no
-changes) unless the scenario says it exits 2 (changes). "The calls of stage S" are
-`gcloud auth login --cred-file=<file> --quiet` followed by the external calls `stage plan S` makes
-(spec `stage-plan`, "Exact external calls"). "Stops" means: exit code 1, one line on stderr that
-starts with `::error::` and names the cause, nothing written to `GITHUB_OUTPUT` or
-`GITHUB_STEP_SUMMARY`, no `tofu/<stage>/plan.tfplan` left in any stage and no credential file
-left.
+and `…/key-2`, and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. For stage
+`<n>-<name>`, `gcloud auth print-access-token --impersonate-service-account=<its read-only account>`
+prints `ya29.token-<n>` and `gcloud storage objects describe` of its state object prints
+`170000000000000<n+1>` (its state generation); `tofu` succeeds, and each stage's `tofu plan` exits
+0 (no changes) unless the scenario says it exits 2 (changes). "The calls of stage S" are the
+external calls `stage plan S` makes (spec `stage-plan`, "Exact external calls"). "Stops" means:
+exit code 1, one line on stderr that starts with `::error::` and names the cause, nothing written
+to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left in any stage.
 
 ## ADDED Requirements
 
@@ -48,18 +44,17 @@ no further argument and no flag.
 
 ### Requirement: The run's settings are checked before anything is called
 Before calling any external command the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`,
-`WIF_PROVIDER`, `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
 `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY`, and SHALL stop naming every one that is missing or
 malformed.
 
 #### Scenario: Run settings are missing
-- **WHEN** a valid run is made with both `WIF_PROVIDER` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` unset
+- **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
 - **THEN** it stops with one message that names both settings
 - **AND** it calls neither `gcloud` nor `tofu`
 
-#### Scenario: The identity provider is malformed
-- **WHEN** a valid run is made with `WIF_PROVIDER=github/tackler` (not of the form `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`)
-- **THEN** it stops with a message that names `WIF_PROVIDER` and the expected form
+#### Scenario: A run setting is malformed
+- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`
+- **THEN** it stops with a message that names `STATE_BUCKET`
 - **AND** it calls neither `gcloud` nor `tofu`
 
 ### Requirement: Stages are planned in order and the run stops at the first with changes
@@ -70,7 +65,7 @@ whose plan has changes.
 #### Scenario: Exact external calls of a run that stops at stage 1
 - **WHEN** a valid run is made and `tofu plan` exits 0 in `tofu/0-bootstrap/` and 2 in `tofu/1-resman/`
 - **THEN** the external calls are exactly the calls of stage `0-bootstrap` followed by the calls of stage `1-resman`, in order
-- **AND** no call names `2-workloads`, `workloads` or `key-2` in its arguments, its environment, its directory or a file it was given
+- **AND** no call names `2-workloads`, `workloads` or `key-2` in its arguments, its environment or its directory
 
 #### Scenario: All stages are planned when none has changes
 - **WHEN** a valid run is made and `tofu plan` exits 0 in every stage
@@ -90,39 +85,42 @@ whose plan has changes.
 - **THEN** every `tofu` call in `tofu/2-workloads/` has `TF_VAR_token_repos`, `TF_VAR_token_labels`, `TF_VAR_token_planning` and `TF_VAR_token_gandi` equal to `none` and no `GITHUB_TOKEN`
 - **AND** `ghs_example`, `example-gandi` and `ghs_ambient` appear in no `tofu` call's environment
 
-### Requirement: The run becomes each stage's read-only identity only on reaching it
-On reaching stage `<n>-<name>`, and not before, the run SHALL write a credential configuration for
-`tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com` through the identity provider
-`WIF_PROVIDER` to a file outside the working directory, sign `gcloud` in with it, and remove the
-file before it exits.
+### Requirement: The run acts as each stage's read-only account only on reaching it
+On reaching stage `<n>-<name>`, and not before, the run SHALL act as
+`tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com` by impersonating it in every `gcloud`
+call of that stage, and SHALL give OpenTofu in that stage only the access token minted by that
+impersonation. It SHALL NOT sign `gcloud` in, change `gcloud`'s configuration, or write a
+credential file.
 
-#### Scenario: The sign-in for a stage
+#### Scenario: Each stage's calls impersonate its read-only account
 - **WHEN** a valid run is made and `tofu plan` exits 2 in `tofu/1-resman/`
-- **THEN** the run's first external call is `gcloud auth login --cred-file=<file> --quiet` with `<file>` an absolute path outside the working directory
-- **AND** the second `gcloud auth login` call comes right after the last call of stage `0-bootstrap` and before any other call of stage `1-resman`
+- **THEN** the run's first external call is `gcloud auth print-access-token --impersonate-service-account=tackler-bootstrap-ro@example-seed.iam.gserviceaccount.com`
+- **AND** the call right after the last call of stage `0-bootstrap` is `gcloud auth print-access-token --impersonate-service-account=tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **AND** every `gcloud` call has exactly one `--impersonate-service-account=` argument, which names `tackler-bootstrap-ro@example-seed.iam.gserviceaccount.com` for the calls of stage `0-bootstrap` and `tackler-resman-ro@example-seed.iam.gserviceaccount.com` for those of stage `1-resman`
 
-#### Scenario: The credential configuration names the stage's read-only account
-- **WHEN** a valid run is made and `tofu plan` exits 2 in `tofu/1-resman/`
-- **THEN** the file given to the second `gcloud auth login`, read when that call is made, is JSON with `type` `external_account`, `audience` `//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`, `subject_token_type` `urn:ietf:params:oauth:token-type:jwt`, `token_url` `https://sts.googleapis.com/v1/token` and `service_account_impersonation_url` `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/tackler-resman-ro@example-seed.iam.gserviceaccount.com:generateAccessToken`
-- **AND** its `credential_source` has `url` `https://token.example/request?api-version=2.0&audience=https%3A%2F%2Fiam.googleapis.com%2Fprojects%2F123456789012%2Flocations%2Fglobal%2FworkloadIdentityPools%2Fgithub%2Fproviders%2Ftackler`, `headers` `{"Authorization": "Bearer example-request-token"}` and `format` `{"type": "json", "subject_token_field_name": "value"}`
+#### Scenario: OpenTofu gets the token of the stage it plans
+- **WHEN** a valid run is made and `tofu plan` exits 0 in every stage
+- **THEN** every `tofu` call in `tofu/<n>-<name>/` has `GOOGLE_OAUTH_ACCESS_TOKEN=ya29.token-<n>`
+- **AND** stdout holds `::add-mask::ya29.token-<n>` before the first `tofu` call in `tofu/<n>-<name>/`
 
-#### Scenario: No credential file is left behind
+#### Scenario: The run only mints tokens and reads state
 - **WHEN** any run is made, valid or stopped
-- **THEN** no file given to a `gcloud auth login` call exists after the command exits
+- **THEN** every `gcloud` call is `gcloud auth print-access-token` or `gcloud storage objects describe`, so none is `auth login`, `auth activate-service-account`, `config set` or any other
 
-#### Scenario: The request token is not shown or passed on
-- **WHEN** a valid run is made
-- **THEN** `example-request-token` appears nowhere in stdout, stderr, `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, in no argument of any call, and in the environment of no `tofu` call
+#### Scenario: The job's sign-in is not passed to OpenTofu
+- **WHEN** a valid run is made with `GOOGLE_APPLICATION_CREDENTIALS=/tmp/job-creds.json`, `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=/tmp/job-creds.json`, `GOOGLE_GHA_CREDS_PATH=/tmp/job-creds.json`, `ACTIONS_ID_TOKEN_REQUEST_URL=https://token.example/request` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN=example-request-token` set in its environment
+- **THEN** no `tofu` call has any of these variables in its environment, and `job-creds.json` and `example-request-token` appear in no `tofu` call's environment
+- **AND** every `gcloud` call has `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=/tmp/job-creds.json` in its environment
 
-#### Scenario: The sign-in fails
-- **WHEN** a valid run is made but `gcloud auth login` exits 1 for the file of stage `1-resman`
-- **THEN** it stops with a message that contains `can't sign in as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
-- **AND** no call of stage `1-resman` other than that `gcloud auth login` is made, and no call of stage `2-workloads`
+#### Scenario: The impersonation fails
+- **WHEN** a valid run is made, `tofu plan` exits 0 in `tofu/0-bootstrap/`, but `gcloud auth print-access-token --impersonate-service-account=tackler-resman-ro@example-seed.iam.gserviceaccount.com` exits 1
+- **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **AND** no call of stage `1-resman` other than that one is made, and no call of stage `2-workloads`
 
-#### Scenario: The sign-in does not give the stage's identity
-- **WHEN** a valid run is made but after signing in for stage `1-resman` the active account is `tackler-bootstrap-ro@example-seed.iam.gserviceaccount.com`
-- **THEN** it stops with a message that names the expected account `tackler-resman-ro@example-seed.iam.gserviceaccount.com`
-- **AND** it calls no `tofu` in `tofu/1-resman/` and makes no call of stage `2-workloads`
+#### Scenario: The impersonation gives no token
+- **WHEN** a valid run is made, `tofu plan` exits 0 in `tofu/0-bootstrap/`, but `gcloud auth print-access-token --impersonate-service-account=tackler-resman-ro@example-seed.iam.gserviceaccount.com` exits 0 and prints nothing
+- **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **AND** no `tofu` call is made in `tofu/1-resman/` and no call of stage `2-workloads` is made
 
 ### Requirement: A later stage needs nothing before it is reached
 A stage's state key setting `STATE_KEY_<N>_<NAME>` and its directory SHALL be checked only when
@@ -132,7 +130,7 @@ directory, and no `STATE_KEY_*` setting SHALL be passed to any external command.
 #### Scenario: Bootstrapping, stage 0 has changes and the later stages don't exist yet
 - **WHEN** a valid run is made with `STATE_KEY_1_RESMAN` and `STATE_KEY_2_WORKLOADS` unset and `tofu/1-resman/` and `tofu/2-workloads/` missing, and `tofu plan` exits 2 in `tofu/0-bootstrap/`
 - **THEN** the command exits 0 and the external calls are exactly the calls of stage `0-bootstrap`
-- **AND** no call names `resman`, `workloads`, `key-1` or `key-2` in its arguments, its environment, its directory or a file it was given
+- **AND** no call names `resman`, `workloads`, `key-1` or `key-2` in its arguments, its environment or its directory
 
 #### Scenario: The key settings are not passed on
 - **WHEN** a valid run is made and `tofu plan` exits 0 in every stage
@@ -230,8 +228,10 @@ stage, or changes how a stage is planned; main's settings for this have no effec
 
 ### Requirement: The Plan workflow only runs the command
 `.github/workflows/plan.yaml` SHALL start by hand or on a push to `main`, with no inputs, no
-`if:` condition, no GitHub App or Gandi token and no secret, and SHALL plan only by running
-`stage plan-run` once, in environment `plan` and concurrency group `tackler-state`.
+`if:` condition, no GitHub App or Gandi token and no secret. It SHALL sign in to Google Cloud
+once, with `google-github-actions/auth` and the identity provider in `vars.GCP_WIF_PROVIDER` and
+no service account, and SHALL plan only by running `stage plan-run` once after that, in
+environment `plan` and concurrency group `tackler-state`.
 
 #### Scenario: The workflow has no inputs and no conditions
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -244,3 +244,7 @@ stage, or changes how a stage is planned; main's settings for this have no effec
 #### Scenario: The workflow runs the command once
 - **WHEN** `.github/workflows/plan.yaml` is read as text
 - **THEN** exactly one step's `run:` contains `stage plan-run`, no step's `run:` contains `stage plan ` followed by a stage name, and the job has `environment: plan` and concurrency group `tackler-state`
+
+#### Scenario: The workflow signs in once, as the plan environment
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** exactly one step uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`, and it comes before the step that runs `stage plan-run`
