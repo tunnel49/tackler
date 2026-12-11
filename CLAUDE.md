@@ -50,10 +50,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   only the provider has dependencies. Check versions against their registries, not memory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
-  needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
-- Commands so far: `cmd/stage` (`stage plan <stage>`), logic in `internal/stage`; `internal/run`
-  runs gcloud and tofu. Test support: `internal/testsupport/fakecli` (fake gcloud/tofu) and
-  `internal/testsupport/clitest` (build and run a command with the fake).
+  needs `tofu` on PATH). Both run in CI.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`, except the OpenSpec files it names itself.
