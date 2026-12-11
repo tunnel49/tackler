@@ -178,6 +178,13 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 // runFake answers every stage's calls; changed is the stage whose plan has changes ("" for none).
 func runFake(t *testing.T, changed string) *fakecli.Fake {
 	f := fakecli.New(t)
+	f.Answer(t, runRules(changed)...)
+	return f
+}
+
+// runRules are runFake's answers.
+func runRules(changed string) []fakecli.Rule {
+	var rules []fakecli.Rule
 	for n, name := range []string{"bootstrap", "resman", "workloads"} {
 		stage := fmt.Sprintf("%d-%s", n, name)
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
@@ -185,16 +192,16 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 		if stage == changed {
 			exit = 2
 		}
-		f.Answer(t,
+		rules = append(rules,
 			fakecli.Exact(fakecli.Answer{Stdout: "ya29." + name + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+ro),
 			fakecli.Exact(fakecli.Answer{Stdout: "7\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/"+stage+"/default.tfstate",
 				"--format=value(generation)", "--impersonate-service-account="+ro),
 			fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/"+stage),
-			fakecli.Prefix(fakecli.Answer{Exit: exit}, "tofu", "plan").In("tofu/"+stage),
+			fakecli.Prefix(fakecli.Answer{Exit: exit, Files: map[string]string{"plan.tfplan": "plan of " + stage}}, "tofu", "plan").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Stdout: `{"resource_changes":[]}`}, "tofu", "show").In("tofu/"+stage),
 		)
 	}
-	return f
+	return rules
 }
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {

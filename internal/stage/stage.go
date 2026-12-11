@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -81,6 +82,8 @@ var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
 
 // planRun plans the stages in order and stops at the first with changes.
 func planRun(env []string, stdout, stderr io.Writer) int {
+	// No seal of an earlier run survives: it would pass for this run's.
+	_ = os.RemoveAll(sealedDir)
 	cfg, problems := settings(env, false)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
@@ -91,6 +94,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		for _, stage := range stages {
 			_ = os.Remove(savedPlan(stage))
 		}
+		_ = os.RemoveAll(sealedDir)
 	}
 	removeSaved()
 	discard := func(msg string) int {
@@ -122,6 +126,17 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			break
 		}
 	}
+	if apply.changes {
+		modules := []string{}
+		if apply.modules != "" {
+			modules = strings.Split(apply.modules, ",")
+		}
+		_, err := planid.Seal(sealedDir, filepath.Join("tofu", apply.stage), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+		if err != nil {
+			return discard("can't seal stage " + apply.stage + ": " + err.Error())
+		}
+	}
 	if err := appendTo(cfg.output, fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
@@ -142,6 +157,9 @@ type planned struct {
 func (p planned) section() string {
 	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
 }
+
+// sealedDir is where the run seals the stage to apply for Apply.
+const sealedDir = "sealed-plan"
 
 func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.tfplan") }
 
@@ -210,6 +228,7 @@ func known(stage string) bool {
 // config holds the checked settings.
 type config struct {
 	seed, bucket, key, output, summary string
+	runID, commit                      string // the Plan run's only
 }
 
 // settings reads the settings and lists every one that is missing or malformed. STATE_KEY is
@@ -217,7 +236,8 @@ type config struct {
 func settings(env []string, withKey bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"),
-		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY")}
+		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
+		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", get("STATE_KEY")},

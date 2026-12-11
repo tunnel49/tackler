@@ -20,7 +20,7 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 - [x] 2.3 Unit tests for the seal: sealed paths rule; only the stage's `plan.tfplan` (required), `.terraform.lock.hcl` and `.terraform/**` (optional) copied, links followed; the record's exact JSON (field names, two-space indent, final newline, `[]` for no modules)
 - [x] 2.4 Unit tests for the run check given a decoded run: the order and message of each check in design.md Decision 6's table; and for the request against an `httptest.Server`: method, path, the three headers, no redirect followed, timeout, 404 versus other statuses, a body that isn't JSON or names another run
 - [x] 2.5 Unit tests for `open`: the order of its nine steps; the `Lstat` walk refusing links, other files and directories outside the stage directory, and ignoring empty directories inside it; the strict record reading; files placed with mode 0644 and 0755 under `.terraform/providers/`; nothing placed or written when any step before the last fails
-- [ ] 2.6 Unit tests in `internal/stage` for the run's part: `sealed-plan/` removed at the start and on every stop, written only when a stage has changes, after the last stage is planned and before the results; a failure writing the results removes it
+- [x] 2.6 Unit tests in `internal/stage` for the run's part: `sealed-plan/` removed at the start and on every stop, written only when a stage has changes, after the last stage is planned and before the results; a failure writing the results removes it
 
 ## 3. plan-run: The run's settings are checked before anything is called (modified)
 
