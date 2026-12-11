@@ -34,7 +34,9 @@ Other names kept from main: environment `plan`, "Setup · Plan", concurrency gro
 
 **Goals:**
 - One command, `stage plan-run`, holds every decision of the Plan run: which stage is next, when
-  to act as its account, where to stop, what is reported. Behaviour tests reach all of it.
+  to act as its account, where to stop, what is reported. Behaviour tests reach every outcome
+  (which stages were planned, with whose access, what is reported); unit tests in
+  `internal/stage` reach the mechanics (Decision 9).
 - No later stage's account, key, state or directory is touched before the run reaches it.
 - `plan.yaml` stays a thin caller with no conditions.
 
@@ -57,16 +59,17 @@ early.
 account in each Google call. On reaching stage `<n>-<name>` it:
 
 1. checks `STATE_KEY_<N>_<NAME>` (stage directory upper-cased, `-` as `_`) and `tofu/<stage>/`;
-2. plans the stage exactly as `stage plan` does (same code, same calls, Decision 2), with
+2. plans the stage exactly as `stage plan` does (same code, same calls, Decisions 2 and 9), with
    `STATE_KEY` set to that stage's key: every `gcloud` call impersonates
    `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, and OpenTofu gets the token minted
    that way;
 3. stops there if the stage has changes, or goes on to the next stage.
 
-Why: the identity switch is the impersonation target in a recorded `gcloud` argument, so the
-fakes see it and behaviour tests can assert the order "act as S's `-ro`, plan S, stop or go on",
-and that no call before stage S names S's account. The workflow has no per-stage steps and no
-`if:`. The command writes no credential file and never changes `gcloud`'s sign-in or
+Why: the identity switch is the impersonation target in a recorded `gcloud` argument, so it is
+in tested code: unit tests assert the order "act as S's `-ro`, plan S, stop or go on" and that no
+call before stage S names S's account (Decision 9), and behaviour tests see the outcome, each
+stage planned with its own access and a later stage's access never obtained early. The workflow
+has no per-stage steps and no `if:`. The command writes no credential file and never changes `gcloud`'s sign-in or
 configuration; the job's own identity (the `plan` principal set) can do nothing in the stages but
 mint `-ro` tokens.
 
@@ -76,9 +79,11 @@ workflow calling `stage plan <stage>` per stage. Rejected: GitHub Actions has no
 workflow would need three fixed blocks gated by `if:` on the previous output, which is the
 untested wiring main got wrong; the stage order (point 1, 4) would again live only in YAML.
 
-### 2. Impersonation, as main does (change 1, Open Question 4) — pending the owner
+### 2. Impersonation, as main does (change 1, Open Question 4) — decided
 
-Recommended and specified here; **awaiting the owner's confirmation**.
+The owner decided: stages act as their read-only account by impersonation, as main does. The
+specs say only that each stage is planned with that stage's read-only access; how is here, and
+the exact calls are listed in Decision 9 and checked by unit tests.
 
 The job signs in once, before the command runs, with `google-github-actions/auth` and
 `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}`, no `service_account` (main's step).
@@ -105,19 +110,21 @@ For stage `<n>-<name>` with account `<ro>` =
 The `gcloud` calls keep the job's environment (that is how `gcloud` finds the job's sign-in from
 `google-github-actions/auth`), minus every `STATE_KEY*` variable (Decision 3).
 
-In the `stage-plan` delta this is a new requirement, "The plan acts as the stage's read-only
-account by impersonation", replacing the removed "The plan runs as the stage's read-only
-identity" (its scenarios are about the active account, which a MODIFIED block could not drop).
+In the `stage-plan` delta this is a new outcome requirement, "The plan uses only the stage's
+read-only access", replacing the removed "The plan runs as the stage's read-only identity" (its
+scenarios are about the active account, which a MODIFIED block could not drop). The removed "Plan
+reads only its own stage's state, with the key it is given" listed the exact calls; its outcome is
+the added "The plan reads nothing but its own stage's state", and the calls are in Decision 9.
 
 Order change from change 1: the token now comes before the state read (the state read needs the
 impersonation to work, and a failed impersonation should say so rather than look like an
-unreadable state). So the no-state and unreadable-state stops come after the token and only
-promise that no `tofu` is called.
+unreadable state). So the no-state and unreadable-state stops come after the token and their
+scenarios only promise that no `tofu` is called.
 
-**Alternative: direct sign-in per stage** (this change's earlier draft). The command would write
-a workload identity federation credential configuration for each `-ro` account and call
-`gcloud auth login --cred-file=<file>` on reaching the stage, then check the active account as
-change 1 does. Not chosen:
+**Alternative rejected: direct sign-in per stage** (this change's earlier draft). The command
+would write a workload identity federation credential configuration for each `-ro` account and
+call `gcloud auth login --cred-file=<file>` on reaching the stage, then check the active account
+as change 1 does. Rejected:
 - it needs new direct bindings of the `plan` principal set as `roles/iam.workloadIdentityUser`
   on each `-ro` account, a change to Google Cloud's IAM structure that main's stage 0 doesn't
   make;
@@ -126,13 +133,14 @@ change 1 does. Not chosen:
   `google-github-actions/auth`.
 What impersonation gives up: for the whole job, `gcloud` holds the `plan` identity, which may
 mint a token for every `-ro` account; the "not before reaching the stage" rule is kept by the
-command (and tested on the recorded calls), not by what the job's credential can do.
+command (unit tests on the recorded calls; behaviour tests on whose access each stage got), not
+by what the job's credential can do.
 
 ### 3. Subcommand and settings
 
 - `stage plan-run`, no further arguments (`usage: stage plan-run`). A subcommand of `stage`
   because it is made of `stage plan`; `stage plan <stage>` stays for single stages and tests.
-  Name proposed (Open Questions 4).
+  Name proposed (Open Questions 3).
 - The stage list is fixed in code: `0-bootstrap`, `1-resman`, `2-workloads`. Not read from
   `tofu/` (a missing directory is a failure when reached, not a silent skip) and not from any
   setting (request point 5).
@@ -164,8 +172,9 @@ named `TF_VAR_token_*`, `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN`, then sets
 in the list. Set for every stage, not only `2-workloads`: OpenTofu ignores `TF_VAR_` for
 variables a stage doesn't declare, and one rule is easier to test than a per-stage one. The list
 is the modules with an App (`repos`, `labels`, `planning`) plus Gandi; a new module adds its name
-here (and to the spec). `-var` on the command line would win over `*.auto.tfvars` too, but would
-change `stage-plan`'s exact calls; the stages are not to set tokens in tfvars (Risks).
+here (and to the spec, which names the modules but not the variables). `-var` on the command line
+would win over `*.auto.tfvars` too, but would change the exact `tofu` calls (Decision 9); the
+stages are not to set tokens in tfvars (Risks).
 
 ### 6. Results
 
@@ -231,10 +240,53 @@ tests:
 - `Rule.Dir`: match only when the call's working directory ends with this path
   (`tofu/1-resman`).
 
+How behaviour tests see "with whose access" without the specs naming the mechanism: the fake
+`gcloud` answers `print-access-token` with a distinct token per impersonated account
+(`ya29.token-<n>`) and answers no other account; a stage was planned with S's access when its
+state read named S's account and every `tofu` call in its directory got S's token and no other.
+A refused access is the fake failing that one call, or printing nothing.
+
+### 9. Mechanics left to the design, covered by unit tests
+
+The owner ruled that the specs state observable outcomes only. What follows is how those outcomes
+are produced; it is not in any scenario, and each point gets unit tests next to the code in
+`internal/stage` (`package stage_test`, on the exposed API, using `fakecli` where a test needs
+recorded calls). Behaviour tests don't assert these call shapes; they check outcomes.
+
+- **Calls of one stage**, for stage `<n>-<name>` with `<ro>` =
+  `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, exactly and in this order:
+  1. `gcloud auth print-access-token --impersonate-service-account=<ro>`
+  2. `gcloud storage objects describe gs://<STATE_BUCKET>/<stage>/default.tfstate --format=value(generation) --impersonate-service-account=<ro>`
+  3. in `tofu/<stage>/`: `tofu init -input=false -no-color -lock=false -backend-config=bucket=<STATE_BUCKET> -backend-config=prefix=<stage>`
+  4. in `tofu/<stage>/`: `tofu plan -input=false -no-color -lock=false -refresh=false -detailed-exitcode -out=plan.tfplan`
+  5. in `tofu/<stage>/`, only when `tofu plan` exits 2: `tofu show -json plan.tfplan`
+
+  No `gcloud auth list`, `auth login`, `auth activate-service-account`, `config set` or any other
+  `gcloud` call; every `gcloud` call has exactly one `--impersonate-service-account=`, naming
+  `<ro>`. A stop after the token makes none of the later calls; no state and an unreadable state
+  stop after call 2.
+- **Calls of a run**: the calls of each reached stage, one stage after the other; no call before
+  stage S's first call names S's account, state object, key or directory.
+- **Impersonation failure**: call 1 exiting non-zero or printing an empty token stops with
+  `can't act as <ro>; check that the job is signed in and that stage 0-bootstrap lets it impersonate <ro>`.
+- **Masking**: the token is masked (`::add-mask::<token>` on stdout) right after call 1, before
+  anything could print it, and appears in no argument, output or summary.
+- **Environment of `gcloud` calls**: the job's environment (so `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`
+  and the rest of the sign-in from `google-github-actions/auth` reach `gcloud`), minus every
+  `STATE_KEY*` variable.
+- **Environment of `tofu` calls** (`TofuEnvironment`): `GOOGLE_OAUTH_ACCESS_TOKEN` = the stage's
+  token; every other `GOOGLE_*`, `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*` and `TF_CLI_ARGS*`
+  removed; `TF_ENCRYPTION` with the stage's key; every `TF_VAR_token_*`, `GANDI_*`,
+  `GITHUB_TOKEN` and `GH_TOKEN` removed, then `TF_VAR_token_repos`, `TF_VAR_token_labels`,
+  `TF_VAR_token_planning` and `TF_VAR_token_gandi` set to `none` once each (Decision 5); no
+  `STATE_KEY*` variable.
+- **Credential files**: the command writes none and changes no `gcloud` configuration.
+
 ## Risks / Trade-offs
 
 - [The job's identity may impersonate every `-ro` account for the whole job] → the command names
-  only the reached stage's account (tested on the recorded calls); the job's identity has no
+  only the reached stage's account (unit tests on the recorded calls, behaviour tests on whose
+  access each stage got); the job's identity has no
   access of its own in the stages, and `-ro` accounts can only read their own state. Direct
   sign-in would narrow this (Decision 2) at the cost of new IAM structure.
 - [`google-github-actions/auth` writes its credential configuration into the workspace] → as on
@@ -251,7 +303,10 @@ tests:
   behaviour.
 - [The `stage-plan` spec's Purpose still describes `gcloud` answering an active account] →
   deltas can't change a Purpose; when this change is archived, its conventions sentence is updated
-  to the impersonated token (tasks.md, 15.3).
+  to say that the stage's read-only access can be obtained (tasks.md, last task).
+- [Outcome-level scenarios leave room: a scenario says "with stage 1's read-only access", not
+  which call proves it] → Decision 9 lists the calls, unit tests pin them, and Decision 8 says how
+  behaviour tests observe the outcome; a behaviour test that needs a call shape takes it from here.
 
 ## Migration Plan
 
@@ -265,6 +320,7 @@ needs a sign-in that may impersonate the `-ro` account.
 ## Open Questions
 
 For the owner. The design holds either way; each answer changes one setting name or one call.
+(Impersonation or direct sign-in, the earlier question 3, is decided: Decision 2.)
 
 1. **Where the three state key names are kept and what the settings are called** (new naming,
    not confirmed). Proposal: repository variables `GCP_STATE_KEY_0_BOOTSTRAP`,
@@ -276,14 +332,9 @@ For the owner. The design holds either way; each answer changes one setting name
 2. **Whether anything starts the next Plan run after Apply**, or the owner starts it by hand.
    This change starts nothing: the run page says the next run plans the remaining stages. If
    Apply should dispatch `plan.yaml`, that belongs to the Apply change (it needs `actions: write`).
-3. **Impersonation or direct sign-in as `-ro`** (change 1's Open Question 4). Specified with
-   impersonation, as main does (Decision 2), pending the owner's confirmation. Direct sign-in
-   would change the `gcloud` calls of each stage, add the identity provider and OIDC request
-   settings to the command, and need new IAM bindings; the stage order, the stop, the key
-   handling, the results and the workflow's shape stay.
-4. **New names in this change:** subcommand `plan-run`, the summary wording ("Stage to apply",
+3. **New names in this change:** subcommand `plan-run`, the summary wording ("Stage to apply",
    "Not planned", "Nothing to apply"), the impersonation failure message, and
    `tests/behaviour/workflows/`.
-5. **Trigger branch.** "On a merge to main" is `push: branches: [main]`; on this branch the
+4. **Trigger branch.** "On a merge to main" is `push: branches: [main]`; on this branch the
    workflow runs only by hand until the cut-over. Should it also run on pushes to `spec-first`
    before then?

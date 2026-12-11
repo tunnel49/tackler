@@ -15,19 +15,22 @@ stage; this change makes the Plan run out of it.
   plans `0-bootstrap`, `1-resman`, `2-workloads` in that order, each exactly as `stage plan`
   does, and stops at the first stage with changes. It takes no arguments and reads no setting
   that changes which stages are planned or how.
-- The command itself acts as each stage's read-only account when it reaches that stage, by
-  impersonation as on main: the job signs in once (`google-github-actions/auth` with the `plan`
-  environment's workload identity, no service account), and every Google call the command makes
-  for stage `<n>-<name>` impersonates `tackler-<name>-ro@<seed>.iam.gserviceaccount.com`
-  (`gcloud ... --impersonate-service-account=<account>` for the access token and the state read;
-  OpenTofu gets only the access token minted that way). A later stage's account, state key
-  setting, state and directory are never used before the run reaches it. This puts the "which
-  stage next, where to stop" decision in the binary, where behaviour tests reach it through the
-  fakes' recorded calls, and out of workflow `if:` conditions. The command writes no credential
-  file and changes no `gcloud` sign-in. Impersonation is the recommended choice, pending the
-  owner's confirmation (design.md, Decision 2).
-- `stage plan` impersonates its stage's `-ro` account the same way, in place of change 1's check
+- Each stage is planned with only that stage's read-only access, obtained by the command itself
+  when it reaches the stage. Decided by the owner: by impersonation, as on main. The job signs in
+  once (`google-github-actions/auth` with the `plan` environment's workload identity, no service
+  account), and the command impersonates `tackler-<name>-ro@<seed>.iam.gserviceaccount.com` for
+  stage `<n>-<name>` (design.md, Decisions 2 and 9). A later stage's access, state key setting,
+  state and directory are never used before the run reaches it. This puts the "which stage next,
+  where to stop" decision in the binary, out of workflow `if:` conditions. The command writes no
+  credential file and changes no `gcloud` sign-in.
+- `stage plan` obtains its stage's read-only access the same way, in place of change 1's check
   that `gcloud` is already signed in as it.
+- The specs state observable outcomes only (which stages are planned, with whose access, what the
+  run reports, its exit status, run page and outputs). The mechanics (the exact `gcloud` and
+  `tofu` calls and their order, the impersonation flag, token masking, the variables given to
+  OpenTofu) are in design.md (Decision 9) and are covered by unit tests in `internal/stage`;
+  behaviour tests check the outcomes. The `stage-plan` requirements that listed exact calls or
+  the active-account check are restated at outcome level.
 - Each stage's state key comes from its own setting (`STATE_KEY_0_BOOTSTRAP`,
   `STATE_KEY_1_RESMAN`, `STATE_KEY_2_WORKLOADS`; names proposed), checked only when the stage is
   reached, so a run during bootstrap succeeds without the later stages' keys.
@@ -36,8 +39,8 @@ stage; this change makes the Plan run out of it.
   the next run plans them after the stopping stage is applied, the modules that need write access
   when the stage to apply is `2-workloads`, or "nothing to apply". A stage that can't be planned
   fails the run with no stage reported.
-- Every `tofu` call (of `stage plan` and of `stage plan-run`) gets the placeholder `none` for every
-  module token and the Gandi token, and no GitHub or Gandi credential from the environment, so
+- OpenTofu (in `stage plan` and in `stage plan-run`) gets the placeholder `none` for every module
+  token and the Gandi token, and no GitHub or Gandi credential from the environment, so
   `2-workloads` is planned from its state alone.
 - New workflow `.github/workflows/plan.yaml` ("Setup · Plan", environment `plan`, concurrency
   `tackler-state`): started by hand or on a push to main, no inputs, no `if:`, no App or Gandi
@@ -56,7 +59,7 @@ stage; this change makes the Plan run out of it.
   - Run the Plan with `stage plan-run`
   - The run's settings are checked before anything is called
   - Stages are planned in order and the run stops at the first with changes
-  - The run acts as each stage's read-only account only on reaching it
+  - Each stage is planned with only its own read-only access
   - A later stage needs nothing before it is reached
   - A stage that can't be planned fails the run
   - The run reports at most one stage to apply
@@ -68,25 +71,31 @@ stage; this change makes the Plan run out of it.
 - `stage-plan`:
   - Modified: "Plan one stage with `stage plan <stage>`" (the scenario "Wrong arguments" no
     longer treats `plan-run` as a wrong first argument).
-  - Modified: "Plan reads only its own stage's state, with the key it is given" (new exact calls:
-    the impersonated access token first, then the impersonated state read, then `tofu`).
-  - Modified: "Plan creates and changes nothing" (the `gcloud` calls allowed, each impersonating
-    the stage's `-ro`).
+  - Modified: "Plan creates and changes nothing" (outcome: nothing it runs writes in Google Cloud
+    or changes the job's sign-in, and no credential file is written; no list of allowed `gcloud`
+    calls).
   - Modified: "A stage with no state is not planned" and "A plan that can't be trusted stops with
-    its cause and no result" (the access token now comes before the state read, so these stops
-    only say no `tofu` is called).
+    its cause and no result" (the access is now obtained before the state is read, so these stops
+    only say no `tofu` is called; the state read is described as an outcome, not as a call).
+  - Added: "The plan reads nothing but its own stage's state" (outcome of the removed exact-calls
+    requirement below).
   - Added: "OpenTofu gets no GitHub or Gandi credential" (placeholders `none` for the module and
     Gandi tokens, winning over the environment).
-  - Added: "The plan acts as the stage's read-only account by impersonation" (every `gcloud` call
-    names the stage's `-ro` account with `--impersonate-service-account`, OpenTofu gets the token
-    minted that way, a failed impersonation stops).
+  - Added: "The plan uses only the stage's read-only access" (the state read and the plan use only
+    the stage's `-ro` access, which the job need not be signed in as; when it can't be obtained
+    the run stops naming the account).
   - Removed: "The plan runs as the stage's read-only identity" (the check of `gcloud`'s active
-    account; replaced by the requirement above, since its scenarios about the active account no
-    longer hold).
+    account, which no longer happens; replaced by the requirement above).
+  - Removed: "Plan reads only its own stage's state, with the key it is given" (its scenarios
+    list exact calls, which impersonation changes and which are mechanics: they move to
+    design.md, Decision 9, with unit tests).
+  - Not touched: "OpenTofu gets no other Google credential" and "The credential never shows in
+    the log or the results" stay as they are; they are still true with impersonation.
 
 ## Impact
 
-- Code: `internal/stage` (impersonation in the plan of one stage; that plan becomes callable from
+- Code: `internal/stage` (impersonation in the plan of one stage, with unit tests for the calls,
+  masking and the environment given to `tofu`; that plan becomes callable from
   the run with its results collected; the run; the placeholder variables), `cmd/stage` unchanged
   apart from the dispatch `internal/stage` does. Standard library only.
 - Test support: `internal/testsupport/fakecli` (rule option `Dir`), `clitest` unchanged. New behaviour tests in `tests/behaviour/stage/` (plan-run) and
