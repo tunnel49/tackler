@@ -21,7 +21,10 @@ var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
 var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
-const usage = "usage: stage plan <stage>"
+const (
+	usage    = "usage: stage plan <stage>"
+	runUsage = "usage: stage plan-run"
+)
 
 // noObject is how gcloud says the state object doesn't exist. Plan creates nothing, so a stage
 // without state stops (it runs before tofu init, whose gcs backend would write an empty state).
@@ -29,6 +32,10 @@ const noObject = "matched no objects"
 
 // Main runs the command with its arguments and environment and returns the exit code.
 func Main(args, env []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "plan-run" {
+		fmt.Fprintln(stderr, runUsage)
+		return 2
+	}
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usage)
 		return 2

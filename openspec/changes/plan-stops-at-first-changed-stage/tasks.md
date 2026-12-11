@@ -52,7 +52,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 9. Run the Plan with `stage plan-run`
 
-- [ ] 9.1 Scenario "Wrong arguments to plan-run" passes
+- [x] 9.1 Scenario "Wrong arguments to plan-run" passes
 - [ ] 9.2 Scenario "A run that finds no changes succeeds" passes
 - [ ] 9.3 Scenario "A run that finds changes succeeds" passes
 
