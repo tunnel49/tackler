@@ -8,12 +8,12 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 7.0"
+      version = "7.46.2" # exact: providers run with org admin, so a new version comes in by PR
     }
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {
       source  = "hashicorp/random"
-      version = "~> 3.7"
+      version = "3.9.1"  # exact, as above
     }
   }
 

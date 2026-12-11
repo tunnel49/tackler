@@ -459,6 +459,8 @@ people, and nothing reads them back except the label lookups below.
 - Replacement (delete and create) only where GitHub can't change something in place, and
   never where it loses data:
   - `github_label`: renamed in place (issues keep it); only a new repository replaces it.
+    Labels are keyed by `<repo>/<name>`, so a rename in `labels.yaml` needs a `moved` block
+    (`tofu/2-workloads/moved.tf`); without one OpenTofu sees a new label and deletes the old.
   - `github_repo`: never replaced or deleted by a plan. Renames are in place (GitHub
     redirects); what can't change in place is a plan error to resolve by hand, and the module
     sets `prevent_destroy`. Deleting a repo loses its issues, PRs and history.

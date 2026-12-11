@@ -211,6 +211,9 @@ func TestLabelRenamedInPlace(t *testing.T) {
 	if w := g.TakeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" {
 		t.Fatalf("writes: %v, want one PATCH and no DELETE", w)
 	}
+	if p := g.TakePatches(); len(p) != 1 || p[0] != "new_name" {
+		t.Errorf("PATCH sent %v, want only the new name", p)
+	}
 	if g.Color("loom:ready") != "0e8a16" || g.Color("loom:queued") != "" {
 		t.Fatal("label not renamed in the API")
 	}
@@ -222,6 +225,66 @@ func TestLabelRenamedInPlace(t *testing.T) {
 
 // GitHub can't move a label between repositories, so a new repository replaces it: a create
 // in the new repo and a delete in the old one.
+// Labels in config/github/labels.yaml are keyed by "<repo>/<name>", as the labels module keys
+// them, so a rename changes the key. With a moved block from the old key it is still one PATCH.
+const keyed = `# resources
+locals {
+  labels = { "loom/NAME" = { repo = "loom", name = "NAME" } }
+}
+resource "github_label" "this" {
+  for_each    = local.labels
+  repository  = each.value.repo
+  name        = each.value.name
+  color       = "0e8a16"
+  description = "Ready for the implement agent"
+}
+`
+
+func TestLabelRenamedInConfigWithMovedBlock(t *testing.T) {
+	g, url := githubapi.New(t)
+	r := newRoot(t, url, strings.ReplaceAll(keyed, "NAME", "loom:queued"))
+	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
+	g.TakeWrites()
+
+	renamed := strings.ReplaceAll(keyed, "NAME", "loom:ready")
+	r.setConfig(renamed)
+	if out := r.must(2, "plan", plan, "-detailed-exitcode", "-var=token=read-token"); !strings.Contains(out, "will be destroyed") {
+		t.Errorf("without a moved block a new key is a new label; plan:\n%s", out)
+	}
+
+	r.setConfig(renamed + `
+moved {
+  from = github_label.this["loom/loom:queued"]
+  to   = github_label.this["loom/loom:ready"]
+}
+`)
+	out := r.must(2, "plan", plan, "-detailed-exitcode", "-out=plan.tfplan", "-var=token=read-token")
+	if !strings.Contains(out, "updated in-place") || !strings.Contains(out, "0 to destroy") {
+		t.Errorf("rename with a moved block not planned in place:\n%s", out)
+	}
+	r.must(0, "apply", plan, "-var=token=write-token", "plan.tfplan")
+	if w := g.TakeWrites(); len(w) != 1 || w[0] != "PATCH loom:queued write-token" {
+		t.Fatalf("writes: %v, want one PATCH and no DELETE", w)
+	}
+}
+
+// A 404 also comes from a repository the App can't see. Then the drift check must fail, not
+// report the labels as deleted (which drift=accept would drop from the state).
+func TestHiddenRepositoryIsNotTakenAsDeletedLabels(t *testing.T) {
+	g, url := githubapi.New(t)
+	r := newRoot(t, url, label)
+	r.must(0, "apply", plan, "-auto-approve", "-var=token=write-token")
+
+	g.Hide("loom")
+	code, out := r.run("plan", plan, "-refresh-only", "-detailed-exitcode", "-var=token=read-token")
+	if code != 1 || !strings.Contains(out, "Repository not visible") {
+		t.Fatalf("exit %d, want the refresh to fail:\n%s", code, out)
+	}
+	if out := r.must(0, "state", "list"); !strings.Contains(out, "github_label.queued") {
+		t.Errorf("label left the state:\n%s", out)
+	}
+}
+
 func TestLabelMovedToAnotherRepoIsReplaced(t *testing.T) {
 	g, url := githubapi.New(t)
 	r := newRoot(t, url, label)

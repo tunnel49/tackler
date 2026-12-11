@@ -113,26 +113,27 @@ jobs:
       generation_2: ${{ steps.p2.outputs.generation }}
       modules: ${{ steps.p2.outputs.modules }}
     steps:
-      - name: Operator check
-        uses: tunnel49/loom/.github/actions/operator@main
-        with:
-          user: ${{ github.actor }}
-
-      - uses: actions/checkout@v6
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
+      - name: Operator check
+        uses: ./.github/actions/operator
+        with:
+          user: ${{ github.actor }}
+
       - name: Google Cloud identity (environment plan)
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod   # Go pinned by its toolchain line
           cache-dependency-path: go.sum
 
-      - uses: opentofu/setup-opentofu@v1
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
@@ -195,7 +196,7 @@ jobs:
 
       - name: Hand the plan to Apply
         if: steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: plan
           path: |
@@ -228,26 +229,27 @@ jobs:
     env:
       IDENTITY: rw      # the drift check runs as -rw here (internal/root)
     steps:
-      - name: Operator check
-        uses: tunnel49/loom/.github/actions/operator@main
-        with:
-          user: ${{ github.actor }}
-
-      - uses: actions/checkout@v6
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
+      - name: Operator check
+        uses: ./.github/actions/operator
+        with:
+          user: ${{ github.actor }}
+
       - name: Google Cloud identity (environment apply)
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: plan
           path: tofu
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache: false
@@ -255,7 +257,7 @@ jobs:
       - name: Build Tackler's root runner
         run: go build -o "$RUNNER_TEMP/root" ./cmd/root
 
-      - uses: opentofu/setup-opentofu@v1
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false

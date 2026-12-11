@@ -39,26 +39,31 @@ jobs:
       contents: read
       id-token: write   # OIDC token for Google Cloud (environment app-import)
     steps:
-      - name: Operator check
-        uses: tunnel49/loom/.github/actions/operator@main
-        with:
-          user: ${{ github.actor }}
-
-      - uses: actions/checkout@v6
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
+      - name: Operator check
+        uses: ./.github/actions/operator
+        with:
+          user: ${{ github.actor }}
+
+      # gcloud wraps the key locally before upload, which needs pyca/cryptography. It comes from
+      # Ubuntu's signed archive, not PyPI, and is installed before any credential is in the job.
+      - name: Let gcloud wrap keys
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-cryptography
+
       - name: Google Cloud identity (environment app-import)
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
-      # gcloud wraps the key locally before upload, which needs pyca/cryptography.
-      - name: Let gcloud wrap keys
-        run: python3 -m pip install --user --quiet cryptography
-
       - name: Import the key into KMS
         env:
+          CLOUDSDK_PYTHON: /usr/bin/python3   # the interpreter that has python3-cryptography
           CLOUDSDK_PYTHON_SITEPACKAGES: "1"
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           ORG: ${{ github.repository_owner }}

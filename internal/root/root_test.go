@@ -308,6 +308,7 @@ func TestDriftFound(t *testing.T) {
 		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 2}},
+		{Prefix: "tofu show -json drift.tfplan", Result: run.Result{Stdout: `{"resource_drift":[{"change":{"actions":["update"]}}]}`}},
 		{Prefix: "tofu show -no-color drift.tfplan", Result: run.Result{Stdout: "~ description changed"}},
 	}}
 	f.OnRun = func(call run.Call) {

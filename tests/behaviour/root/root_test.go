@@ -138,6 +138,7 @@ func TestDriftInApplyStopsAsWriter(t *testing.T) {
 	env, ws := job(t, map[string]string{"IDENTITY": "rw"})
 	f := fake(t,
 		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
+		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[{"change":{"actions":["update"]}}]}`},
 		clitest.Rule{Prefix: "tofu show -no-color drift.tfplan", Stdout: "~ folder renamed"},
 	)
 	res := f.Run(bin, ws, env, "drift", "1-resman")
@@ -152,6 +153,21 @@ func TestDriftInApplyStopsAsWriter(t *testing.T) {
 	}
 	if !strings.Contains(read(env["GITHUB_STEP_SUMMARY"]), "~ folder renamed") || read(env["GITHUB_OUTPUT"]) != "drift=true\n" {
 		t.Errorf("summary %q, outputs %q", read(env["GITHUB_STEP_SUMMARY"]), read(env["GITHUB_OUTPUT"]))
+	}
+}
+
+func TestChangedOutputIsNotDrift(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/root")
+	env, ws := job(t, map[string]string{"IDENTITY": "rw"})
+	f := fake(t,
+		clitest.Rule{Prefix: "tofu plan -refresh-only", Code: 2},
+		clitest.Rule{Prefix: "tofu show -json drift.tfplan", Stdout: `{"resource_drift":[],"output_changes":{"x":{"actions":["update"]}}}`},
+	)
+	if res := f.Run(bin, ws, env, "drift", "0-bootstrap"); res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if read(env["GITHUB_OUTPUT"]) != "drift=false\n" {
+		t.Errorf("outputs %q", read(env["GITHUB_OUTPUT"]))
 	}
 }
 

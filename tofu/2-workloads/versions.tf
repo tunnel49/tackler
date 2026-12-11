@@ -15,16 +15,16 @@ terraform {
     # is only ever managed by ours (loom#137).
     gandi = {
       source  = "go-gandi/gandi"
-      version = "~> 2.3"
+      version = "2.3.0"  # exact: providers run with org admin, so a new version comes in by PR
     }
     google = {
       source  = "hashicorp/google"
-      version = "~> 7.0"
+      version = "7.46.2" # exact, as in 0-bootstrap
     }
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {
       source  = "hashicorp/random"
-      version = "~> 3.7"
+      version = "3.9.1"  # exact, as above
     }
   }
 

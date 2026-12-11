@@ -1,5 +1,5 @@
-// Package githubapi is a fake GitHub REST API for tests: issue labels per repository, kept in
-// memory, with every write recorded with the token that made it. Tests see only what reaches
+// Package githubapi is a fake GitHub REST API for tests: repositories and their issue labels,
+// kept in memory, with every write recorded with the token that made it. Tests see only what reaches
 // it over HTTP.
 package githubapi
 
@@ -19,12 +19,14 @@ type Server struct {
 	mu        sync.Mutex
 	labels    map[string]*github.Label
 	writes    []string // "METHOD name token"
+	bodies    []string // fields each PATCH sent, e.g. "color,new_name"
 	forbidden bool
+	hidden    map[string]bool // repos the token can't see: every call on them is a 404
 }
 
 // New starts the fake API for the test; its URL goes in TACKLER_API_URL.
 func New(t *testing.T) (*Server, string) {
-	g := &Server{labels: map[string]*github.Label{}}
+	g := &Server{labels: map[string]*github.Label{}, hidden: map[string]bool{}}
 	mux := http.NewServeMux()
 	base := "/api/v3/repos/tunnel49/{repo}/labels"
 	// Labels are kept as <repo>/<name>; writes are recorded as <name>, or <repo>/<name> outside loom.
@@ -44,9 +46,16 @@ func New(t *testing.T) (*Server, string) {
 				http.Error(w, `{"message":"Resource not accessible by integration"}`, http.StatusForbidden)
 				return
 			}
+			if g.hidden[r.PathValue("repo")] {
+				http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+				return
+			}
 			h(w, r)
 		}
 	}
+	mux.HandleFunc("GET /api/v3/repos/tunnel49/{repo}", guard(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"name": r.PathValue("repo")})
+	}))
 	mux.HandleFunc("GET "+base+"/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
 		l, ok := g.labels[key(r, r.PathValue("name"))]
 		if !ok {
@@ -75,8 +84,14 @@ func New(t *testing.T) (*Server, string) {
 			Description *string `json:"description"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		l.Color, l.Description = in.Color, in.Description
+		if in.Color != nil {
+			l.Color = in.Color
+		}
+		if in.Description != nil {
+			l.Description = in.Description
+		}
 		g.writes = append(g.writes, "PATCH "+shown(r, l.GetName())+" "+token(r))
+		g.bodies = append(g.bodies, fields(in.NewName != nil, in.Color != nil, in.Description != nil))
 		if in.NewName != nil && *in.NewName != l.GetName() {
 			delete(g.labels, key(r, l.GetName()))
 			l.Name = in.NewName
@@ -137,4 +152,35 @@ func (g *Server) Forbid() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.forbidden = true
+}
+
+func fields(name, color, desc bool) string {
+	var f []string
+	if color {
+		f = append(f, "color")
+	}
+	if desc {
+		f = append(f, "description")
+	}
+	if name {
+		f = append(f, "new_name")
+	}
+	return strings.Join(f, ",")
+}
+
+// TakePatches returns the fields each PATCH since the last call sent, e.g. "color,new_name".
+func (g *Server) TakePatches() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	b := g.bodies
+	g.bodies = nil
+	return b
+}
+
+// Hide makes a repository invisible, as when the App isn't installed on it or it was renamed:
+// the repository and its labels answer 404.
+func (g *Server) Hide(repo string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.hidden[repo] = true
 }

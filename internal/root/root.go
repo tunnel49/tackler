@@ -148,6 +148,26 @@ type PlanJSON struct {
 	} `json:"resource_changes"`
 }
 
+// DriftJSON is the part of `tofu show -json` of a refresh-only plan that Drifted reads.
+type DriftJSON struct {
+	ResourceDrift []struct {
+		Change struct {
+			Actions []string `json:"actions"`
+		} `json:"change"`
+	} `json:"resource_drift"`
+}
+
+// Drifted reports whether a live object differs from the state. Output values that differ
+// (code changed an output since the last apply) are not drift.
+func (p DriftJSON) Drifted() bool {
+	for _, d := range p.ResourceDrift {
+		if a := strings.Join(d.Change.Actions, ","); a != "no-op" && a != "read" {
+			return true
+		}
+	}
+	return false
+}
+
 // ChangedModules lists the top-level modules a plan changes, sorted, each once.
 func ChangedModules(p PlanJSON) []string {
 	seen := map[string]bool{}
@@ -240,6 +260,21 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 		defer os.Remove(filepath.Join(dir, "drift.tfplan"))
 		if err != nil || (code != 0 && code != 2) {
 			return fail(c.Root+": drift check failed", "see this step's log")
+		}
+		// Exit 2 also comes from output values alone (a PR that changes an output), so only
+		// objects in resource_drift count as drift.
+		if code == 2 {
+			js, err := run.Output(ctx, r, "tofu", []string{"show", "-json", "drift.tfplan"}, run.Opts{Dir: dir, Env: env})
+			if err != nil {
+				return err
+			}
+			var p DriftJSON
+			if err := json.Unmarshal([]byte(js), &p); err != nil {
+				return fmt.Errorf("reading the drift check: %w", err)
+			}
+			if !p.Drifted() {
+				code = 0
+			}
 		}
 		if code == 0 {
 			_ = os.Remove(filepath.Join(dir, "drift.md"))

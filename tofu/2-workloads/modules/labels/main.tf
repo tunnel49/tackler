@@ -1,4 +1,5 @@
 # labels — issue labels per repo. App tunnel49-tackler-labels: Issues write, nothing else.
+# Keyed by "<repo>/<name>": a rename needs a moved block (tofu/2-workloads/moved.tf).
 
 terraform {
   required_providers {

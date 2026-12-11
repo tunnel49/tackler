@@ -19,7 +19,9 @@ import (
 )
 
 // github_label: one issue label on one repo. The pattern for every resource: read the live
-// object, write only differences, and treat a 404 on read as "gone" so OpenTofu plans a create.
+// object, write only differences, and treat a 404 on read as "gone" so OpenTofu plans a create,
+// but only once the repository itself answers: a 404 also comes from a repository the App can't
+// see (not installed, renamed), and then nothing may be dropped from the state.
 //
 // Replace only what GitHub can't change in place. A label can be renamed in place (issues keep
 // it), so a new name is an update; deleting and recreating it would strip it from every issue.
@@ -79,6 +81,17 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 	l, res, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
 	if res != nil && res.StatusCode == http.StatusNotFound {
+		if _, rres, rerr := r.c.gh.Repositories.Get(ctx, r.c.owner, m.Repository.ValueString()); rerr != nil {
+			if rres != nil && rres.StatusCode == http.StatusNotFound {
+				resp.Diagnostics.AddError("Repository not visible", fmt.Sprintf(
+					"%s/%s answers 404, so the label can't be read: the module's App isn't installed on it, "+
+						"or it was renamed or deleted. Nothing was taken out of the state; fix the install or the "+
+						"repository name in the config.", r.c.owner, m.Repository.ValueString()))
+			} else {
+				resp.Diagnostics.AddError("Reading repository", explain(rerr))
+			}
+			return
+		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -86,6 +99,7 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		resp.Diagnostics.AddError("Reading label", explain(err))
 		return
 	}
+	m.Name = types.StringValue(l.GetName())
 	m.Color = types.StringValue(l.GetColor())
 	m.Description = types.StringValue(l.GetDescription())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
@@ -131,7 +145,13 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body := map[string]string{"color": m.Color.ValueString(), "description": m.Description.ValueString()}
+	body := map[string]string{}
+	if !m.Color.Equal(old.Color) {
+		body["color"] = m.Color.ValueString()
+	}
+	if !m.Description.Equal(old.Description) {
+		body["description"] = m.Description.ValueString()
+	}
 	if m.Name.ValueString() != old.Name.ValueString() {
 		body["new_name"] = m.Name.ValueString() // renames in place, so issues keep the label
 	}
