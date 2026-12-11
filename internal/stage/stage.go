@@ -19,6 +19,8 @@ var (
 
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
+const keyFormMessage = " must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>"
+
 var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
 const (
@@ -83,16 +85,16 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	// No saved plan from an earlier run survives: it would pass for this run's. Removing a file
-	// in a later stage's directory is not using that stage.
-	for _, stage := range stages {
-		_ = os.Remove(savedPlan(stage))
-	}
-	// A stop leaves no saved plan in any stage.
-	discard := func(msg string) int {
+	// No saved plan from an earlier run survives, and a stop leaves none in any stage: it would
+	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
+	removeSaved := func() {
 		for _, stage := range stages {
 			_ = os.Remove(savedPlan(stage))
 		}
+	}
+	removeSaved()
+	discard := func(msg string) int {
+		removeSaved()
 		return stop(stderr, msg)
 	}
 	get := lookup(env)
@@ -105,7 +107,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "missing setting "+setting+" for stage "+stage)
 		}
 		if !stateKeyForm.MatchString(key) {
-			return stop(stderr, setting+" must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
+			return stop(stderr, setting+keyFormMessage)
 		}
 		if !known(stage) {
 			return stop(stderr, "unknown stage "+stage)
@@ -242,7 +244,7 @@ func settings(env []string, withKey bool) (config, []string) {
 		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
 	}
 	if c.key != "" && !stateKeyForm.MatchString(c.key) {
-		problems = append(problems, "STATE_KEY must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
+		problems = append(problems, "STATE_KEY"+keyFormMessage)
 	}
 	return c, problems
 }
