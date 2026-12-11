@@ -48,6 +48,7 @@ plan encryption on (it is enforced in each root's `versions.tf`).
   workflows/drift.yaml          daily read-only drift check, keeps the tackler:drift issue
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
+  actions/install-toolchain/    Go and OpenTofu at pinned versions, checked against pinned SHA-256s
   actions/require-operator/     stops the job unless the actor is Admin or Maintain (vendored from loom)
   actions/mint-app-token/       KMS signs the App JWT, GitHub returns a narrowed installation token
   actions/mint-read-only-tokens/  root 2's read-only credentials (readonly App tokens, gandi-read)
@@ -265,7 +266,8 @@ Leak vectors on the runner, and what an action can do about each:
 | The runner and the action's own code | Hosted runners are fresh VMs; pin the action and its dependencies by SHA and keep it self-contained (no downloads at run time) |
 
 What runs in these jobs is therefore fixed by this repository alone: every action is pinned to
-a commit SHA, the operator check is vendored from loom (`.github/actions/require-operator`) rather than
+a commit SHA, Go and OpenTofu are checked against SHA-256 hashes committed here and installed
+before the Google sign-in, the operator check is vendored from loom (`.github/actions/require-operator`) rather than
 following loom's `main`, and app-import installs pyca/cryptography from Ubuntu's signed archive,
 before any credential reaches the job. The same holds for `main` itself: whatever lands there
 runs as org admin after the next approval, so only admins may merge to it (docs/bootstrap.md,
@@ -525,8 +527,9 @@ every root passes `fmt -check` and `validate`. Not run yet:
    for it by that name).
 6. Whether a token minted without `repositories:` covers a repo created later in the same
    apply (repos module creates, labels module labels it).
-7. Version pins: OpenTofu 1.12.6; every action pinned to a commit SHA (Dependabot proposes
-   bumps as PRs); the Google, random and Gandi providers pinned to exact versions. Lock files
+7. Version pins: Go 1.26.12 and OpenTofu 1.12.6, installed by `install-toolchain` and checked
+   against SHA-256 hashes committed there, before the Google sign-in; every action pinned to a
+   commit SHA (Dependabot proposes bumps as PRs); the Google, random and Gandi providers pinned to exact versions. Lock files
    stay out of git for now: the locally built provider's hash changes with every build.
    Whether the pinned provider versions are published on the OpenTofu registry is checked by
    ci's validate.
