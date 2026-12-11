@@ -66,6 +66,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if tok.Code != 0 || token == "" {
 		return cantUse("no access token")
 	}
+	fmt.Fprintln(stdout, "::add-mask::"+token)
 	dir := filepath.Join("tofu", stage)
 	tofuEnv := TofuEnvironment(env, token, cfg.key)
 	tofu := func(args ...string) (run.Result, error) {

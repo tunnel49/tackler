@@ -32,7 +32,7 @@
 
 ## 6. The credential never shows in the log or the results
 
-- [ ] 6.1 Scenario "The token is masked and not printed" passes
+- [x] 6.1 Scenario "The token is masked and not printed" passes
 
 ## 7. The plan never reads the objects Tackler manages
 
