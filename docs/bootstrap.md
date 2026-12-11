@@ -110,7 +110,10 @@ In tunnel49/tackler → **Settings**:
    tags** → *Selected branches and tags* → `main`, no reviewers and no secrets. Required
    reviewers need GitHub Enterprise on a private repository, and Tackler doesn't use them:
    the approval is your own run of **Setup · Apply** (or **Setup · Import an App key**), which
-   Google checks on GitHub's signed token (docs/design.md, Approval).
+   Google checks on GitHub's signed token (docs/design.md, Approval). That is only as strong as
+   "no tool holds your GitHub token": until Claude sessions act as their own machine user
+   (tunnel49/loom#107), one of them could start an apply or merge to main as you. Don't ask a
+   session to apply.
 
 3. **Rules → Rulesets**: `tackler-main`, target `main`: require a pull request, require status
    check `ci`, block force pushes and deletion, and **Restrict updates**, with **Repository
@@ -202,6 +205,12 @@ From here on the bootstrap program is only for break-glass.
 - **Tackler can't reach Google** (identity pool or bindings broken): sign in as the admin,
   run step 5 again (it repairs the identity provider and root 0's grants), then run root 0's
   plan to see what differs.
+- **Moving from the environment-based approval** (a root 0 applied before `attribute.approved`;
+  not the case for a first setup): re-running step 5 removes `repo_env/…:apply` from
+  `tackler-bootstrap-rw` and the ring, but root 0's state still holds them, and the old grants
+  on roots 1 and 2's `-rw`, the App keys and `gandi-write` stay until root 0 applies. So right
+  after step 5, run **Setup · Plan** up to `0-bootstrap` with `drift=revert` and apply it at
+  once (its drift check is skipped for a revert plan); only then plan roots 1 and 2.
 - **The approver changes** (a new GitHub account): set `approver_github_id` in
   `config/gcp/org.yaml` and `approverID` in `cmd/gcp-bootstrap` in a PR; the old account
   applies it. If the old account is gone, run step 5 with the new ID (break-glass).

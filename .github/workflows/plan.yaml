@@ -64,6 +64,7 @@ env:
   # Inputs for the roots (each root reads the ones it declares). None is secret.
   TF_VAR_owner: ${{ github.repository_owner }}
   TF_VAR_repo_id: ${{ github.repository_id }}
+  TF_VAR_owner_id: ${{ github.repository_owner_id }}
   TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
   TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
   TF_VAR_alert_email: ${{ vars.GCP_ALERT_EMAIL }}

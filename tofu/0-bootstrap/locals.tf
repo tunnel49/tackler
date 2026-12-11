@@ -32,6 +32,7 @@ locals {
     "&& assertion.actor_id == '${local.org.approver_github_id}'",
     "&& assertion.run_attempt == '1'",
     "&& assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main'",
+    "&& assertion.job_workflow_ref == assertion.workflow_ref",
     "? assertion.repository + ':' + assertion.environment : 'none'",
   ])
 }

@@ -6,6 +6,7 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,8 +30,8 @@ const newBucket = `{"uniform_bucket_level_access":true,"public_access_prevention
 // The provider as it should be, as `describe --format=json` shows it.
 const goodProvider = `{"state":"ACTIVE","displayName":"tackler","oidc":{"issuerUri":"https://token.actions.githubusercontent.com"},` +
 	`"attributeMapping":{"google.subject":"assertion.sub","attribute.repository":"assertion.repository","attribute.environment":"assertion.environment","attribute.ref":"assertion.ref","attribute.repo_env":"assertion.repository + ':' + assertion.environment",` +
-	`"attribute.approved":"assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' ? assertion.repository + ':' + assertion.environment : 'none'"},` +
-	`"attributeCondition":"assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'"}`
+	`"attribute.approved":"assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' && assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none'"},` +
+	`"attributeCondition":"assertion.repository == 'tunnel49/tackler' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'"}`
 
 // Commands that change something. A converged run makes none of them.
 var changing = []string{"create", "create-oidc", "update", "update-oidc", "undelete", "enable", "add-iam-policy-binding", "remove-iam-policy-binding", "set-policy", "cp"}
@@ -82,7 +83,7 @@ func TestFromEmptyOrganization(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("%+v", res)
 	}
-	if !f.Has("gcloud iam workload-identity-pools providers create-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment,attribute.approved=assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' ? assertion.repository + ':' + assertion.environment : 'none' --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'") {
+	if !f.Has("gcloud iam workload-identity-pools providers create-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment,attribute.approved=assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' && assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none' --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'") {
 		t.Error("identity pool provider not limited to tunnel49/tackler on main")
 	}
 	// Names that can't change are opaque; purpose is in labels. Buckets keep purpose + suffix.
@@ -280,7 +281,7 @@ func TestRunAgainRepairs(t *testing.T) {
 	}
 	for _, want := range []string{
 		"gcloud iam workload-identity-pools providers undelete tackler --location=global --workload-identity-pool=github",
-		"gcloud iam workload-identity-pools providers update-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment,attribute.approved=assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' ? assertion.repository + ':' + assertion.environment : 'none' --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'",
+		"gcloud iam workload-identity-pools providers update-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref,attribute.repo_env=assertion.repository + ':' + assertion.environment,attribute.approved=assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '97741965' && assertion.run_attempt == '1' && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' && assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none' --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'",
 		"gcloud storage buckets remove-iam-policy-binding gs://t49-s --member=projectViewer:t49-seed --role=roles/storage.legacyObjectReader --condition=None",
 	} {
 		if !f.Has(want) {
@@ -325,6 +326,44 @@ func TestMovesApplyToTheApprover(t *testing.T) {
 		if !f.Has(want) {
 			t.Errorf("missing call:\n  %s", want)
 		}
+	}
+}
+
+// The bootstrap program and root 0 must give the identity provider the same approver mapping,
+// with config/gcp/org.yaml's approver: otherwise a break-glass run of step 5 and root 0's next
+// apply would keep resetting it to each other's.
+func TestApproverMatchesRoot0(t *testing.T) {
+	read := func(rel string) string {
+		b, err := os.ReadFile("../../../" + rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	m := regexp.MustCompile(`(?m)^approver_github_id: "(\d+)"`).FindStringSubmatch(read("config/gcp/org.yaml"))
+	if m == nil {
+		t.Fatal("no approver_github_id in config/gcp/org.yaml")
+	}
+	locals := read("tofu/0-bootstrap/locals.tf")
+	i := strings.Index(locals, "approved_mapping = join(\" \", [")
+	j := strings.Index(locals[i:], "])")
+	if i < 0 || j < 0 {
+		t.Fatal("no approved_mapping in tofu/0-bootstrap/locals.tf")
+	}
+	var parts []string
+	for _, q := range regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(locals[i:i+j], -1)[1:] {
+		parts = append(parts, strings.ReplaceAll(q[1], "${local.org.approver_github_id}", m[1]))
+	}
+	root0 := strings.Join(parts, " ")
+
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg()...)
+	if res := f.Run(bin, t.TempDir(), env); res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	sent := find(t, f, `--attribute-mapping=.*attribute\.approved=(.*) --attribute-condition=`)[1]
+	if sent != root0 {
+		t.Errorf("approver mapping differs:\n bootstrap: %s\n root 0:    %s", sent, root0)
 	}
 }
 

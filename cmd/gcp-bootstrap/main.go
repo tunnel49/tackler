@@ -82,6 +82,7 @@ var attributeMapping = [][2]string{
 	{"attribute.approved", "assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '" + approverID + "'" +
 		" && assertion.run_attempt == '1'" +
 		" && assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main'" +
+		" && assertion.job_workflow_ref == assertion.workflow_ref" +
 		" ? assertion.repository + ':' + assertion.environment : 'none'"},
 }
 
@@ -90,6 +91,11 @@ var attributeMapping = [][2]string{
 // private repository, so the run itself is the approval, checked by Google on GitHub's signed
 // token (attribute.approved above; the same as config/gcp/org.yaml, approver_github_id).
 const approverID = "97741965"
+
+// ownerID is the numeric ID of the organization tunnel49 (github.repository_owner_id), pinned
+// in the provider's condition so the repository moved to another owner isn't trusted. Root 0
+// pins the repository's own ID too.
+const ownerID = "4225280"
 
 // The state bucket's settings, as `gcloud storage buckets describe --format=json` shows them.
 type bucketSettings struct {
@@ -326,7 +332,7 @@ func (b *bootstrap) identity() error {
 		pairs = append(pairs, m[0]+"="+m[1])
 		want[m[0]] = m[1]
 	}
-	cond := fmt.Sprintf("assertion.repository == '%s' && assertion.ref == 'refs/heads/main'", b.c.Repo)
+	cond := fmt.Sprintf("assertion.repository == '%s' && assertion.repository_owner_id == '%s' && assertion.ref == 'refs/heads/main'", b.c.Repo, ownerID)
 	settings := []string{"--display-name=tackler", "--issuer-uri=" + issuer,
 		"--attribute-mapping=" + strings.Join(pairs, ","), "--attribute-condition=" + cond}
 

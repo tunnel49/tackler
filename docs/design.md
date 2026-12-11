@@ -204,20 +204,34 @@ restrict branches. So:
 - The identity provider maps GitHub's signed token to `attribute.approved =
   "<repo>:<environment>"` only when `event_name` is `workflow_dispatch`, `actor_id` is the
   approver (`config/gcp/org.yaml`, `approver_github_id`; an ID, since names can be reused),
-  `run_attempt` is 1, and `workflow_ref` is the workflow named after the environment on main
-  (`apply.yaml` for `apply`, `app-import.yaml` for `app-import`); otherwise `none`
+  `run_attempt` is 1, `workflow_ref` is the workflow named after the environment on main
+  (`apply.yaml` for `apply`, `app-import.yaml` for `app-import`), and `job_workflow_ref` equals
+  it (the job is in that file, not in a reusable workflow it calls); otherwise `none`
   (`tofu/0-bootstrap/seed.tf`). Every grant for environments `apply` and `app-import` (the -rw
   service accounts, the App keys, `gandi-write`, key import) names `attribute.approved`, so:
   a run on push or schedule, another workflow that names `apply`, a run someone else started,
   and a re-run (GitHub keeps the original actor on a re-run, so `run_attempt` is what stops
   it) all get nothing. `plan` keeps `attribute.repo_env` (any run of it on main).
 
+  The provider's condition also pins the repository's ID and its owner's ID
+  (`repository_owner_id`), so a repository recreated under the name, or moved, isn't trusted.
+
 What this costs against a reviewer's tap: the approval is the same single act (start one run,
 having read the plan), bound to the exact plan by its hash, which GitHub's Approve button never
 was. It is enforced in Google's token exchange from claims GitHub signs, so changing a workflow
-on main can't widen it. What it can't stop: code on `main` that `apply.yaml` runs when the
-approver starts it; that is why only admins may merge to main, through PRs (docs/bootstrap.md,
-step 6). A second approver is a second ID in the mapping. What follows
+on main can't add who may approve. What runs when the approver starts `apply.yaml` is whatever
+main holds: `apply.yaml` itself and everything it runs (`cmd/root`, the local actions, the
+providers) runs as org admin at the next apply. That is why only admins may merge to main,
+through PRs (docs/bootstrap.md, step 6). A second approver is a second ID in the mapping.
+
+**Precondition: no tool holds the approver's GitHub token.** `actor_id` proves which account
+started the run, not that a person did. Anything with the approver's token and Actions write
+access can start `apply.yaml` (and read the plan ID from the run page), and the same token is a
+repository admin, so it can merge to main under the ruleset's bypass. Today the Claude sessions
+use the owner's own GitHub connection, so until they act as their own machine user
+(tunnel49/loom#107, chosen 2026-12-10) a session told to "apply the plan" could. After the
+switch, the approver account is held only by the owner, signed in with a passkey in a browser
+or GitHub Mobile; no agent, CLI or personal access token uses it. What follows
 is about root 2's GitHub tokens; Google access works the same way through service accounts.
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
