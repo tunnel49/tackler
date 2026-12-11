@@ -66,3 +66,10 @@ plan {
 		t.Errorf("%q", enc)
 	}
 }
+
+func TestTofuEnvironmentRunsOpenTofuNonInteractively(t *testing.T) {
+	got := stage.TofuEnvironment([]string{"TF_INPUT=1"}, "tok", "key")
+	if !slices.Contains(got, "TF_IN_AUTOMATION=1") || !slices.Contains(got, "TF_INPUT=0") || slices.Contains(got, "TF_INPUT=1") {
+		t.Errorf("%v", got)
+	}
+}

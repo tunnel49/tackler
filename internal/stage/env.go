@@ -2,12 +2,16 @@ package stage
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // dropped are the prefixes of variables OpenTofu must not see: other Google credentials, and the
 // runner's OIDC endpoint, through which it could mint one, and argument variables, through
 // which a caller could add -refresh=true.
+// set are the variables the command sets itself, replacing a caller's.
+var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
+
 var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS"}
 
 // TofuEnvironment is the environment every tofu call gets: env without other credentials or a
@@ -16,11 +20,12 @@ func TofuEnvironment(env []string, token, stateKey string) []string {
 	var out []string
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if !hasAnyPrefix(name, dropped) && name != "TF_ENCRYPTION" {
+		if !hasAnyPrefix(name, dropped) && !slices.Contains(set, name) {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey))
+	return append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey),
+		"TF_IN_AUTOMATION=1", "TF_INPUT=0")
 }
 
 // encryption makes OpenTofu encrypt state and plan with the stage key, and refuse plaintext.
