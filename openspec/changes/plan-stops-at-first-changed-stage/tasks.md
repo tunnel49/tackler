@@ -71,15 +71,15 @@ first during TDD in the task of the scenario they serve.
 
 ## 12. Each stage is planned with only its own read-only access
 
-- [ ] 12.1 Scenario "Each stage is planned with only that stage's read-only access" passes
-- [ ] 12.2 Scenario "A later stage's access is not used before that stage is reached" passes (with unit test 2.6)
-- [ ] 12.3 Scenario "The job's sign-in is left as it was" passes
-- [ ] 12.4 Scenario "The job's own credentials don't reach OpenTofu" passes (with unit tests 2.4, 2.5)
-- [ ] 12.5 Scenario "A stage's read-only access can't be obtained" passes
+- [x] 12.1 Scenario "Each stage is planned with only that stage's read-only access" passes
+- [x] 12.2 Scenario "A later stage's access is not used before that stage is reached" passes (with unit test 2.6)
+- [x] 12.3 Scenario "The job's sign-in is left as it was" passes
+- [x] 12.4 Scenario "The job's own credentials don't reach OpenTofu" passes (with unit tests 2.4, 2.5)
+- [x] 12.5 Scenario "A stage's read-only access can't be obtained" passes
 
 ## 13. A later stage needs nothing before it is reached
 
-- [ ] 13.1 Scenario "Bootstrapping, stage 0 has changes and the later stages don't exist yet" passes
+- [x] 13.1 Scenario "Bootstrapping, stage 0 has changes and the later stages don't exist yet" passes
 - [x] 13.2 Scenario "A reached stage has no key setting" passes
 - [x] 13.3 Scenario "A reached stage's key setting is malformed" passes
 - [x] 13.4 Scenario "A reached stage's directory is missing" passes
@@ -87,8 +87,8 @@ first during TDD in the task of the scenario they serve.
 ## 14. A stage that can't be planned fails the run
 
 - [ ] 14.1 Scenario "A stage's plan fails" passes
-- [ ] 14.2 Scenario "A reached stage has no state" passes
-- [ ] 14.3 Scenario "The first stage can't be planned" passes
+- [x] 14.2 Scenario "A reached stage has no state" passes
+- [x] 14.3 Scenario "The first stage can't be planned" passes
 
 ## 15. The run reports at most one stage to apply
 
@@ -107,7 +107,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 17. No setting changes which stages are planned or how
 
-- [ ] 17.1 Scenario "Main's selection and refresh settings have no effect" passes
+- [x] 17.1 Scenario "Main's selection and refresh settings have no effect" passes
 
 ## 18. The Plan workflow only runs the command
 
