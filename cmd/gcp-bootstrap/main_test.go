@@ -1,7 +1,7 @@
 package main_test
 
 // Behaviour tests: the built program as it runs in Cloud Shell, with a fake gcloud on PATH
-// (internal/run/clitest). Names it creates end in a random suffix, so tests read them from
+// (internal/testsupport/clitest). Names it creates end in a random suffix, so tests read them from
 // the calls it made.
 
 import (
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/run/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
 var env = map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB"}

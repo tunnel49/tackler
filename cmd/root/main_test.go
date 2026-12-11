@@ -1,7 +1,7 @@
 package main_test
 
 // Behaviour tests: the built command as the workflows run it, with GitHub's environment and
-// a fake gcloud and tofu on PATH (internal/run/clitest).
+// a fake gcloud and tofu on PATH (internal/testsupport/clitest).
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/run/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
 const stateKey = "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000"

@@ -1,5 +1,5 @@
 // Package clitest runs Tackler's commands in tests the way the workflows run them: as built
-// binaries, with gcloud, tofu and gh replaced on PATH by the fake in internal/run/fakecli.
+// binaries, with gcloud, tofu and gh replaced on PATH by the fake in internal/testsupport/fakecli.
 // Tests see only the command's exposed surface: arguments, environment, output, exit code,
 // the files it writes and the commands it ran.
 package clitest
@@ -85,7 +85,7 @@ type Fake struct {
 // fail like gcloud's NOT_FOUND.
 func NewFake(t *testing.T, describeMissing bool, rules ...Rule) *Fake {
 	t.Helper()
-	cli := Build(t, "./internal/run/fakecli")
+	cli := Build(t, "./internal/testsupport/fakecli")
 	f := &Fake{t: t, dir: t.TempDir(), bin: t.TempDir()}
 	for _, name := range []string{"gcloud", "tofu", "gh"} {
 		if err := os.Symlink(cli, filepath.Join(f.bin, name)); err != nil {

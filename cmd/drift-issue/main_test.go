@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/run/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
 func env(ws string) map[string]string {

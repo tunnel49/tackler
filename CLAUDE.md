@@ -17,7 +17,7 @@ before changing the workflow, the roots, the modules or the App map.
 - Provider: every resource reads first and writes only differences; add a fake-API test.
 - Scripts are Go commands in `cmd/` (no bash scripts): logic in `internal/`. Tests are external
   test packages (`package x_test`) on the exposed API only: commands run as built binaries with
-  a fake gcloud/tofu/gh on PATH (`internal/run/clitest`), the provider under real OpenTofu
+  a fake gcloud/tofu/gh on PATH (`internal/testsupport/clitest`), the provider under real OpenTofu
   against a fake GitHub API. `cmd/gcp-bootstrap` stays one stdlib-only file. Go is pinned by
   the `toolchain` line in the one `go.mod`. Tools stay standard library only (`internal/stdlib`
   checks it); only the provider has dependencies.
