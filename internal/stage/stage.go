@@ -57,17 +57,14 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
-	cantUse := func(why string) int {
-		return stop(stderr, fmt.Sprintf("the stage's read-only identity %s can't be used: %s", account, why))
+	cantAct := func() int {
+		return stop(stderr, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s", account, account))
 	}
 	as := "--impersonate-service-account=" + account
 	tok, err := gcloud("auth", "print-access-token", as)
-	if err != nil {
-		return cantUse(err.Error())
-	}
 	token := strings.TrimSpace(tok.Stdout)
-	if tok.Code != 0 || token == "" {
-		return cantUse("no access token")
+	if err != nil || tok.Code != 0 || token == "" {
+		return cantAct()
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)

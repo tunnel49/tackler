@@ -119,3 +119,19 @@ func TestEveryGcloudCallImpersonatesOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
+	want := "::error::can't act as " + resmanRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + resmanRO
+	for name, answer := range map[string]fakecli.Answer{
+		"refused":  {Stderr: "PERMISSION_DENIED\n", Exit: 1},
+		"no token": {Stdout: "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := planResman(t, resmanFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
+			wantCalls(t, res, tokenCall)
+			if res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
+				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
+			}
+		})
+	}
+}
