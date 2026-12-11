@@ -15,10 +15,9 @@ import (
 
 const (
 	bucket   = "tackler-state"
-	keyring  = "projects/kms-proj/locations/europe-west1/keyRings/tackler"
 	seed     = "seed-proj"
 	token    = "ya29.fake-ro-token"
-	stateKey = "projects/kms-proj/locations/europe-west1/keyRings/tackler/cryptoKeys/state-key-1"
+	stateKey = "projects/p/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000"
 	planText = "OpenTofu will perform the following actions:\n  # module.unit[\"weave\"].google_project.this will be created\nPlan: 1 to add, 0 to change, 0 to destroy."
 	initText = "Initializing the backend... FAKE-INIT-OUTPUT"
 )
@@ -58,7 +57,7 @@ func newJob(t *testing.T) *job {
 		"GITHUB_OUTPUT":       j.output,
 		"GITHUB_STEP_SUMMARY": j.summary,
 		"STATE_BUCKET":        bucket,
-		"KEYRING":             keyring,
+		"STATE_KEY":           stateKey,
 		"SEED_PROJECT":        seed,
 	}
 	return j
@@ -76,10 +75,6 @@ func realPath(t *testing.T, p string) string {
 func roAccount(stage string) string {
 	name := map[string]string{"0-bootstrap": "bootstrap", "1-resman": "resman", "2-workloads": "workloads"}[stage]
 	return "tackler-" + name + "-ro@" + seed + ".iam.gserviceaccount.com"
-}
-
-func keysListLine(stage string) string {
-	return "gcloud kms keys list --project=kms-proj --location=europe-west1 --keyring=tackler --filter=labels.tackler-role=state-" + stage + " --format=value(name)"
 }
 
 func tokenLine(stage string) string {
@@ -117,7 +112,6 @@ func showJSONFor(changes ...[2]any) string {
 // happy are the rules of a plan with changes in module.unit["weave"]; tests prepend overrides.
 func happy(stage string) []clitest.Rule {
 	return []clitest.Rule{
-		{Prefix: "gcloud kms keys list", Stdout: stateKey + "\n"},
 		{Prefix: "gcloud auth print-access-token", Stdout: token + "\n"},
 		{Prefix: "gcloud storage objects describe", Stdout: "41\n"},
 		{Prefix: "tofu init", Stdout: initText + "\n"},
@@ -153,6 +147,17 @@ func outputs(t *testing.T, j *job) map[string]string {
 		}
 	}
 	return m
+}
+
+// gcloudLines are the gcloud command lines run so far, in order.
+func gcloudLines(f *clitest.Fake) []string {
+	var out []string
+	for _, l := range f.Lines() {
+		if strings.HasPrefix(l, "gcloud ") {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func tofuCalls(f *clitest.Fake) []clitest.Call {
@@ -367,14 +372,13 @@ func TestOnlyPlanIsOffered(t *testing.T) {
 	}
 }
 
-// Scenario: The key is found by label
-func TestTheKeyIsFoundByLabel(t *testing.T) {
+// Scenario: The key comes from the setting
+func TestTheKeyComesFromTheSetting(t *testing.T) {
 	j := newJob(t)
 	r, f := run(t, j, happy("2-workloads"), "plan", "2-workloads")
 	wantCode(t, r, 0)
-	kc := findCall(t, f, keysListLine("2-workloads"))
-	if _, ok := kc.Env["CLOUDSDK_AUTH_ACCESS_TOKEN"]; ok {
-		t.Error("key lookup was given a token; it runs as the job's own identity")
+	if f.HasPrefix("gcloud kms") {
+		t.Errorf("a gcloud kms command was run; calls:\n%s", strings.Join(f.Lines(), "\n"))
 	}
 	keyRe := regexp.MustCompile(`kms_encryption_key\s*=\s*"` + regexp.QuoteMeta(stateKey) + `"`)
 	calls := tofuCalls(f)
@@ -401,26 +405,62 @@ func TestTheKeyIsFoundByLabel(t *testing.T) {
 	}
 }
 
-// Scenario: No key or more than one
-func TestNoKeyOrMoreThanOne(t *testing.T) {
-	for name, tc := range map[string]struct {
-		stdout string
-		found  string
-	}{
-		"zero": {"", "found 0"},
-		"two":  {stateKey + "\n" + stateKey + "-other\n", "found 2"},
+// Scenario: The key setting is not a key
+func TestTheKeySettingIsNotAKey(t *testing.T) {
+	for _, v := range []string{
+		"t49-k3y000",
+		"projects/p/locations/europe-north1/keyRings/t49-r1ng00",
+		"projects/p/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/",
+		"projects/p/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000",
+		"projects/p/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000/cryptoKeyVersions/1",
+	} {
+		t.Run(v, func(t *testing.T) {
+			j := newJob(t)
+			j.env["STATE_KEY"] = v
+			r, f := run(t, j, happy("2-workloads"), "plan", "2-workloads")
+			wantCode(t, r, 1)
+			a := annotation(t, r, "stage")
+			if !strings.Contains(a, "STATE_KEY") {
+				t.Errorf("annotation %q does not name STATE_KEY", a)
+			}
+			wantNoCalls(t, f)
+		})
+	}
+}
+
+// Scenario: The only gcloud calls
+func TestTheOnlyGcloudCalls(t *testing.T) {
+	j := newJob(t)
+	r, f := run(t, j, happy("1-resman"), "plan", "1-resman")
+	wantCode(t, r, 0)
+	want := []string{tokenLine("1-resman"), generationLine("1-resman")}
+	if got := gcloudLines(f); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("gcloud calls:\n%s\nwant exactly:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Scenario: The stage has no state yet
+func TestTheStageHasNoStateYet(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"not found": "ERROR: (gcloud.storage.objects.describe) gs://tackler-state/2-workloads/default.tfstate Not Found\n",
+		"NOT FOUND": "ERROR: NOT FOUND\n",
+		"404":       "ERROR: HTTPError 404: No such object\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			j := newJob(t)
-			rule := clitest.Rule{Prefix: "gcloud kms keys list", Stdout: tc.stdout}
+			rule := clitest.Rule{Prefix: "gcloud storage objects describe", Code: 1, Stderr: stderr}
 			r, f := run(t, j, append([]clitest.Rule{rule}, happy("2-workloads")...), "plan", "2-workloads")
 			wantCode(t, r, 1)
-			a := annotation(t, r, "2-workloads")
-			if !strings.Contains(a, tc.found) {
-				t.Errorf("annotation %q does not say %q", a, tc.found)
+			a := annotation(t, r, "2-workloads: no state")
+			if !strings.Contains(a, "adopt") {
+				t.Errorf("annotation %q does not point at an approved live plan of kind adopt", a)
 			}
 			wantNoTofu(t, f)
 			wantNoOutputs(t, j)
+			want := []string{tokenLine("2-workloads"), generationLine("2-workloads")}
+			if got := gcloudLines(f); strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("gcloud calls:\n%s\nwant only:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
 		})
 	}
 }
@@ -557,29 +597,11 @@ func TestAStateExists(t *testing.T) {
 	}
 }
 
-// Scenario: No state yet
-func TestNoStateYet(t *testing.T) {
-	for name, stderr := range map[string]string{
-		"not found": "ERROR: (gcloud.storage.objects.describe) gs://tackler-state/2-workloads/default.tfstate Not Found\n",
-		"NOT FOUND": "ERROR: NOT FOUND\n",
-		"404":       "ERROR: HTTPError 404: No such object\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			j := newJob(t)
-			rule := clitest.Rule{Prefix: "gcloud storage objects describe", Code: 1, Stderr: stderr}
-			r, _ := run(t, j, append([]clitest.Rule{rule}, happy("2-workloads")...), "plan", "2-workloads")
-			wantCode(t, r, 0)
-			if got := outputs(t, j)["generation"]; got != "none" {
-				t.Errorf("generation = %q, want none", got)
-			}
-		})
-	}
-}
-
 // Scenario: The state can't be read
 func TestTheStateCantBeRead(t *testing.T) {
 	for name, rule := range map[string]clitest.Rule{
 		"permission denied": {Prefix: "gcloud storage objects describe", Code: 1, Stderr: "ERROR: HTTPError 403: permission denied\n"},
+		"bucket unreadable": {Prefix: "gcloud storage objects describe", Code: 1, Stderr: "ERROR: HTTPError 403: tackler-ro does not have storage.objects.get access to the Google Cloud Storage bucket.\n"},
 		"not a number":      {Prefix: "gcloud storage objects describe", Stdout: "abc\n"},
 		"no output":         {Prefix: "gcloud storage objects describe", Stdout: ""},
 	} {
@@ -590,13 +612,18 @@ func TestTheStateCantBeRead(t *testing.T) {
 			annotation(t, r, "2-workloads: can't read the state")
 			wantNoTofu(t, f)
 			wantNoOutputs(t, j)
+			// Nothing is created: no gcloud call after the failed read.
+			want := []string{tokenLine("2-workloads"), generationLine("2-workloads")}
+			if got := gcloudLines(f); strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("gcloud calls:\n%s\nwant only:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
 		})
 	}
 }
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, setting := range []string{"KEYRING", "STATE_BUCKET", "SEED_PROJECT"} {
+	for _, setting := range []string{"STATE_KEY", "STATE_BUCKET", "SEED_PROJECT"} {
 		t.Run(setting, func(t *testing.T) {
 			j := newJob(t)
 			j.env[setting] = ""
@@ -606,25 +633,6 @@ func TestASettingIsMissing(t *testing.T) {
 			if !strings.Contains(a, setting) {
 				t.Errorf("annotation %q does not name %s", a, setting)
 			}
-			wantNoCalls(t, f)
-		})
-	}
-}
-
-// Scenario: The key ring is not a key ring path
-func TestTheKeyRingIsNotAKeyRingPath(t *testing.T) {
-	for _, v := range []string{
-		"tackler",
-		"projects/kms-proj/keyRings/tackler",
-		"projects/kms-proj/locations/europe-west1/keyRings/",
-		"projects/kms-proj/locations/europe-west1/keyRings/tackler/cryptoKeys/k",
-	} {
-		t.Run(v, func(t *testing.T) {
-			j := newJob(t)
-			j.env["KEYRING"] = v
-			r, f := run(t, j, happy("2-workloads"), "plan", "2-workloads")
-			wantCode(t, r, 1)
-			annotation(t, r, "stage")
 			wantNoCalls(t, f)
 		})
 	}
