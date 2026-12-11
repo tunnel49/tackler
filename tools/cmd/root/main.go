@@ -1,9 +1,11 @@
-// root — plan or apply one OpenTofu root (tools/internal/root).
+// root — plan, check for drift or apply one OpenTofu root (tools/internal/root).
 //
-//	go run ./cmd/root plan  0-bootstrap   (from tools/; apply.yaml runs a built binary)
+//	go run ./cmd/root plan  0-bootstrap   (from tools/; the workflows run a built binary)
+//	go run ./cmd/root drift 0-bootstrap
 //	go run ./cmd/root apply 0-bootstrap
 //
-// Environment: STATE_BUCKET, KEYRING, SEED_PROJECT; PLANNED_GENERATION for apply.
+// Environment: STATE_BUCKET, KEYRING, SEED_PROJECT; REFRESH (state, full or only) for plan;
+// PLANNED_GENERATION for apply.
 package main
 
 import (
@@ -19,7 +21,7 @@ import (
 
 func main() {
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: root plan|apply <root>")
+		fmt.Fprintln(os.Stderr, "usage: root plan|drift|apply <root>")
 		os.Exit(2)
 	}
 	repo := os.Getenv("GITHUB_WORKSPACE")
@@ -30,6 +32,7 @@ func main() {
 	c := root.Config{
 		Mode: os.Args[1], Root: os.Args[2],
 		Bucket: os.Getenv("STATE_BUCKET"), KeyRing: os.Getenv("KEYRING"), SeedProject: os.Getenv("SEED_PROJECT"),
+		Refresh:           os.Getenv("REFRESH"),
 		RepoDir:           repo,
 		PlannedGeneration: os.Getenv("PLANNED_GENERATION"),
 		OutputFile:        os.Getenv("GITHUB_OUTPUT"),

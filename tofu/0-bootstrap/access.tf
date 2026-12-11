@@ -1,20 +1,34 @@
 # Who may use what. Additive bindings (*_iam_member): a binding the bootstrap script already
 # made shows as a create in the first plan and changes nothing when applied.
 
-# GitHub environments → service accounts: plan may act as every -ro, apply as every -rw.
-resource "google_service_account_iam_member" "impersonate" {
-  for_each           = local.service_accounts
-  service_account_id = google_service_account.tackler[each.key].name
-  role               = "roles/iam.serviceAccountTokenCreator"
-  member             = local.impersonator[each.value.mode]
+# GitHub environments → service accounts: plan may act as every -ro; apply as every -rw, and
+# as every -ro too, for the drift check it runs after approval and before it writes anything.
+locals {
+  impersonate = merge([
+    for k, sa in local.service_accounts : {
+      for env in(sa.mode == "ro" ? ["plan", "apply"] : ["apply"]) : "${k} ${env}" => { sa = k, member = local.environment[env] }
+    }
+  ]...)
 }
 
-# GitHub App keys: plan signs with readonly, apply with the module keys.
+resource "google_service_account_iam_member" "impersonate" {
+  for_each           = local.impersonate
+  service_account_id = google_service_account.tackler[each.value.sa].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = each.value.member
+}
+
+# GitHub App keys: the readonly key to plan and apply (its drift check), the module keys to
+# apply only.
 resource "google_kms_crypto_key_iam_member" "app_sign" {
-  for_each      = toset(local.app_keys)
-  crypto_key_id = google_kms_crypto_key.app[each.key].id
+  for_each = merge([
+    for k in local.app_keys : {
+      for env in(k == "readonly" ? ["plan", "apply"] : ["apply"]) : "${k} ${env}" => { key = k, member = local.environment[env] }
+    }
+  ]...)
+  crypto_key_id = google_kms_crypto_key.app[each.value.key].id
   role          = "roles/cloudkms.signer"
-  member        = each.key == "readonly" ? local.environment.plan : local.environment.apply
+  member        = each.value.member
 }
 
 # Plan, apply and app-import find keys by label, so they may list the ring (names, labels and
@@ -83,12 +97,17 @@ resource "google_storage_bucket_iam_member" "outputs" {
   }
 }
 
+# gandi-read to plan and apply (its drift check), gandi-write to apply only.
 resource "google_secret_manager_secret_iam_member" "gandi" {
-  for_each  = { "gandi-read" = local.environment.plan, "gandi-write" = local.environment.apply }
+  for_each = {
+    "gandi-read plan"   = { secret = "gandi-read", member = local.environment.plan }
+    "gandi-read apply"  = { secret = "gandi-read", member = local.environment.apply }
+    "gandi-write apply" = { secret = "gandi-write", member = local.environment.apply }
+  }
   project   = var.seed_project
-  secret_id = google_secret_manager_secret.gandi[each.key].secret_id
+  secret_id = google_secret_manager_secret.gandi[each.value.secret].secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
+  member    = each.value.member
 }
 
 # What each root's service accounts may do (config/org.yaml, roots). Roles for resman and

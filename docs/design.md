@@ -15,6 +15,7 @@ separate component gets its own product name).
 | Provider | Our own, `tunnel49.local/tunnel49/tackler`, built from `provider/` in each run and loaded from a filesystem mirror. The only provider that talks to GitHub; no `gh` binary, no community GitHub provider |
 | Roots | Three, FAST's stages in small: `0-bootstrap` (root of trust, org baseline), `1-resman` (unit folders), `2-workloads` (GitHub, Gandi, unit projects). Planned together, applied in order after one approval |
 | State | One Cloud Storage bucket in `t49-seed` (europe-north1, versioned), one prefix and one KMS key per root, written by OpenTofu in the apply job |
+| Plan, drift, apply | Plan against the state only before approval; after approval, a read-only refresh-only check stops the run on any drift; then apply the saved plan. Daily drift check between runs |
 | Lock | The workflow's concurrency group, OpenTofu's lock per root during Apply, plus two refusals: a root's state changed since Plan, or OpenTofu's stale-plan check |
 | Visibility | **Private repo, and encrypted state and plan anyway.** See below |
 | Approval | One per run: only the apply job names a protected environment |
@@ -43,10 +44,12 @@ plan encryption on (it is enforced in each root's `versions.tf`).
 
 ```
 .github/
-  workflows/apply.yaml          Plan → one approval → Apply (the only privileged workflow)
+  workflows/apply.yaml          Plan (state only) → one approval → drift check → Apply (the only privileged workflow)
+  workflows/drift.yaml          daily read-only drift check, keeps the tackler:drift issue
   workflows/ci.yaml             provider tests, tofu fmt + validate, actionlint (no secrets)
   workflows/app-import.yaml     moves a new App's key into KMS (approval, then nothing stored)
   actions/app-token/            KMS signs the App JWT, GitHub returns a narrowed installation token
+  actions/read-tokens/          root 2's read-only credentials (readonly App tokens, gandi-read)
 apps/<module>.json              App manifests, one per module + readonly (as loom's apps/)
 apps/<module>.client-id         each App's client ID (not secret), added after app-import
 config/*.yaml                   what to manage, as data: org, units, repos, labels, dns (edit these)
@@ -64,7 +67,8 @@ tofu/
 provider/                       the Go provider (Plugin Framework + go-github)
 tools/                          Tackler's scripts, in Go (Go pinned by go.mod's toolchain line),
                                 tested with go test against a fake gcloud and tofu
-  cmd/root/                     plans or applies one root as that root's own service account
+  cmd/root/                     plans, checks for drift or applies one root as its own service account
+  cmd/drift-issue/              opens, updates or closes the tackler:drift issue
   cmd/build-provider/           builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
   cmd/gcp-bootstrap/            one-time Google Cloud start, one stdlib-only file for Cloud Shell
   internal/                     the logic behind them, and the command runner with its fake
@@ -94,6 +98,70 @@ too), have Metadata: read, no webhooks, and are owned by the org. Names fit ADR 
 Organization administration is the most powerful thing here. It is listed so the shape is
 clear.
 
+## Plan, drift and apply
+
+Decided (2026-12-11): three stages by default. Plan reads only the state; the live objects are
+compared after approval, read-only, and any drift stops the run before anything is written.
+
+| Stage | When | Identity | Reads | Writes |
+|---|---|---|---|---|
+| 1. Plan (`tofu plan -refresh=false`) | before approval, job `plan` | each root's `-ro`; readonly App tokens; `gandi-read` | the state (and data sources, see below) | nothing; the saved plan goes to Apply |
+| 2. Drift (`tofu plan -refresh-only -detailed-exitcode`) | after approval, first in job `apply`, for every root about to be applied, before any is | the same read-only identities | the state and the live objects | nothing (no lock, the plan is thrown away) |
+| 3. Apply (`tofu apply plan.tfplan`) | only if no root drifted | each root's `-rw`; module App write tokens; `gandi-write` | the state | the objects in the plan, and the state |
+
+**Different roles for plan and apply, per provider.** OpenTofu stores most provider settings in
+a saved plan, which is why using another role at apply is usually hard. Tackler passes every
+credential where the plan can't keep it:
+- Google (the `google` provider, the `gcs` backend, `gcp_kms` for encryption): an access token
+  in the environment variable `GOOGLE_OAUTH_ACCESS_TOKEN`, which `tools/cmd/root` mints per
+  stage by impersonating `-ro` or `-rw`. Environment variables are never saved in a plan, and
+  the provider blocks carry no credentials, so Apply configures the providers with its own token.
+- GitHub (our provider, one aliased configuration per module) and Gandi: ephemeral variables
+  `token_<module>` and `token_gandi`. OpenTofu doesn't save ephemeral values in the plan and
+  asks for them again at apply (open point 2 confirms it on the first run).
+- The state key is the same for both: each root's `-ro` and `-rw` may use it.
+
+**Why plan against the state only.** The plan's question is "what does this code change", and
+the state answers it without reading the objects under management, so Plan needs no access
+to them beyond what the read-only identities have. Drift is a separate question, asked with
+the same read-only identities but only once the owner has approved, right before writing.
+
+What `-refresh=false` does not cover: **data sources** are still read live during plan (root 2
+reads `outputs/1-resman.json`, root 0 the seed project), and **import blocks** read the object
+being imported. Both need only read access, which `-ro` has.
+
+**When the drift check finds something,** the Apply job fails, no root is applied, and the run
+page shows the drift. The run's `drift` input then decides:
+- `revert`: plan against the live objects (`tofu plan` with refresh). The plan sets drifted
+  objects back to the code; approve it like any other. No drift check, since the plan saw the
+  live objects.
+- `accept`: a refresh-only plan. Applying it records the live objects in the state and changes
+  nothing else; the next normal run then shows the code's difference from them, so change the
+  code to match or let it set them back.
+
+**Between runs,** `drift.yaml` runs the same check daily (05:17 UTC) with the read-only
+identities and keeps one issue labelled `tackler:drift`: opened or updated while any root
+drifts or can't be checked, closed when all are clean (`tools/cmd/drift-issue`).
+
+Trade-offs:
+- **The check is the safety net, the schedule an early warning.** GitHub can delay or drop
+  scheduled runs and disables them after 60 days without repository activity. Nothing relies
+  on the schedule: Apply always checks the roots it writes.
+- **Drift between the check and the apply** (seconds) is not caught. Then apply behaves as a
+  plan-and-apply would: our provider reads before it writes and changes only the attributes in
+  the plan, so a drifted attribute the plan touches is overwritten, and an object deleted or
+  conflicting outside Tackler makes that resource fail. The state records what was done.
+- **Any drift in a root blocks that run,** even in objects the plan doesn't touch. Strict on
+  purpose; `revert` or `accept` clears it.
+- **The check doesn't see what the read-only GitHub token can't** (a repo's merge settings, a
+  ruleset's bypass list; see The provider). Those keep the value in state and are rewritten
+  whenever their resource is updated.
+- **Apply may now act as the `-ro` accounts too,** sign with the readonly App key and read
+  `gandi-read`, for the check. That adds read access to a job that already has write access.
+- **The scheduled check can overlap an apply** (its own concurrency group, so it never
+  replaces a run waiting for approval). It takes no lock; a drift it reports mid-apply clears
+  on the next run.
+
 ## One approval, tokens per module
 
 GitHub asks for approval per job that names a protected environment, at the time that job is
@@ -104,14 +172,15 @@ is about root 2's GitHub tokens; Google access works the same way through servic
 
 1. **Plan** (environment `plan`: main only, no reviewer; may sign with the readonly App's KMS key).
    Mints one read-only token per module from `tunnel49-tackler-readonly`, each asking only for
-   the read half of that module's App. Runs `tofu plan -out`, writes `tofu show` to the run
+   the read half of that module's App. Runs `tofu plan -refresh=false -out`, writes `tofu show` to the run
    page, lists the modules with changes, and uploads the saved plan, the lock file and
    `tofu/.terraform` (which holds the provider binary it planned with) as a one-day artifact.
    No changes: Apply is skipped and nothing asks for approval.
 2. **Apply** (environment `apply`: main only, required reviewer; may sign with the module
    keys). Waits for the owner's single tap while the plan is on the page. Only then does GitHub
    issue the job an OIDC token naming environment `apply`, which Google requires before it
-   signs with a module key. The job mints a write token only for the modules the plan changes,
+   signs with a module key. It first runs the drift check with read tokens (Plan, drift and
+   apply), then mints a write token only for the modules the plan changes,
    each from that module's own App; the others get the value `none`. It runs
    `tofu apply plan.tfplan`, which writes the state to the bucket (failed applies included,
    because a partial apply has changed GitHub), then revokes the tokens.
@@ -288,8 +357,9 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   `gcp-billing-admins`), made by hand; root 0 grants their roles.
 - **Gandi** has no short-lived credentials. Its two personal access tokens, restricted to
   tunnel49.net's DNS and expiring after 90 days, are the one long-lived credential. They live
-  in Secret Manager in `t49-seed`: `gandi-read` readable only by environment `plan`,
-  `gandi-write` only by `apply`, and Apply reads it only when the plan changes the `dns` module.
+  in Secret Manager in `t49-seed`: `gandi-read` readable by environments `plan` and `apply`
+  (for its drift check), `gandi-write` only by `apply`, and Apply reads it only when the plan
+  changes the `dns` module.
   If Gandi has no read-only DNS permission, the plan's token can also write; it stays limited
   to main, the domain's DNS and 90 days.
 
@@ -310,7 +380,8 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
 - Locking, four layers:
   1. `concurrency: tackler-state` at workflow level, so plan and apply of one run are never
      interleaved with another run's. GitHub keeps one run waiting and cancels an older waiting
-     one, which is fine: a newer run plans from newer config.
+     one, which is fine: a newer run plans from newer config. The scheduled drift check has
+     its own group, so it never cancels a run waiting for approval.
   2. Apply takes OpenTofu's lock per root (`<root>/default.tflock`). Plan runs with
      `-lock=false`, because it may only read.
   3. Apply records the generation of each root's state object that Plan read and refuses if
@@ -340,8 +411,8 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   the installed binary to Apply in the artifact, so Apply runs the binary that made the plan.
 - Values the read-only token can't see (a repo's merge settings, a ruleset's bypass list; loom
   #85): the provider keeps the value from state during Plan instead of reporting drift, and
-  writes them whenever it updates the resource. So Plan compares those against state, not live
-  GitHub. A drift check with write tokens would need an approval; left as an open point.
+  writes them whenever it updates the resource. So the drift check can't see drift in those.
+  A check with write tokens would need an approval; left as an open point.
 - Tests: Go tests against a fake API server (`httptest`), the counterpart of loom's fake `gh`.
 
 ## Migration from loom's repo-setup and planning
@@ -392,7 +463,10 @@ v76); the workflows pass actionlint 1.7.12; ci runs OpenTofu 1.12.6 `fmt -check`
     read, write and lock) and for `gcloud storage objects describe`.
 15. Root 0's first plan against what the script made: attribute differences (display names,
     labels from `default_labels`, key settings) show as updates to review, not just imports.
-16. The org policy baseline in config/org.yaml not blocking anything Tackler needs (each one
+16. `-refresh=false` plans and `-refresh-only` checks behaving as described in Plan, drift
+    and apply with our provider and with `go-gandi/gandi`, and a refresh-only plan
+    (`drift: accept`) applying with no write tokens.
+17. The org policy baseline in config/org.yaml not blocking anything Tackler needs (each one
     is standard in FAST; `compute.requireOsLogin` and `sql.restrictPublicIp` matter only once
     a unit runs VMs or databases).
 

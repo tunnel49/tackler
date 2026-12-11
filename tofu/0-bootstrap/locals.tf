@@ -18,9 +18,8 @@ locals {
   # GitHub App keys (import-only, KMS signs with them; .github/actions/app-token).
   app_keys = ["readonly", "repos", "labels", "planning"]
 
-  pool         = "projects/${data.google_project.seed.number}/locations/global/workloadIdentityPools/github"
-  environment  = { for e in ["plan", "apply", "app-import"] : e => "principalSet://iam.googleapis.com/${local.pool}/attribute.environment/${e}" }
-  impersonator = { ro = local.environment.plan, rw = local.environment.apply }
+  pool        = "projects/${data.google_project.seed.number}/locations/global/workloadIdentityPools/github"
+  environment = { for e in ["plan", "apply", "app-import"] : e => "principalSet://iam.googleapis.com/${local.pool}/attribute.environment/${e}" }
 }
 
 data "google_project" "seed" {

@@ -1,6 +1,14 @@
-// Package root plans or applies one OpenTofu root as that root's own Google identity.
+// Package root plans, checks for drift or applies one OpenTofu root as that root's own Google
+// identity.
 //
-// Per root it mints a one-hour access token for tackler-<name>-ro (plan) or -rw (apply) and hands
+// Three stages (docs/design.md, Plan, drift and apply):
+//   - plan: before approval, against the state only (-refresh=false), so the read-only
+//     identities need not read the objects under management to make it;
+//   - drift: after approval, a -refresh-only plan that compares the state with the live objects,
+//     still read-only; any difference stops the run before anything is applied;
+//   - apply: the saved plan, as the -rw identity.
+//
+// Per root it mints a one-hour access token for tackler-<name>-ro (plan, drift) or -rw (apply) and hands
 // it to OpenTofu as GOOGLE_OAUTH_ACCESS_TOKEN, which the gcs backend, the gcp_kms key provider
 // and the google provider all use; and it sets TF_ENCRYPTION with the root's own KMS key. Key
 // names are opaque, so the key is found by its label tackler-role=state-<root>.
@@ -29,12 +37,21 @@ var Names = map[string]string{
 
 // Config is one invocation. GitHub's file paths may be empty outside Actions.
 type Config struct {
-	Mode, Root                   string // plan|apply, e.g. 0-bootstrap
+	Mode, Root                   string // plan|drift|apply, e.g. 0-bootstrap
+	Refresh                      string // plan only: state (default), full or only
 	Bucket, KeyRing, SeedProject string // STATE_BUCKET, KEYRING, SEED_PROJECT
 	RepoDir                      string
 	PlannedGeneration            string // apply only
 	OutputFile, SummaryFile      string // GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
 	Mask                         func(string)
+}
+
+// refreshArgs is how each kind of plan treats the live objects. "" is state.
+var refreshArgs = map[string][]string{
+	"":      {"-refresh=false"}, // state only: what the code changes against what was applied
+	"state": {"-refresh=false"},
+	"full":  nil,               // reads the live objects: the plan sets drifted ones back to code
+	"only":  {"-refresh-only"}, // records the live objects in the state, changes nothing else
 }
 
 var keyRing = regexp.MustCompile(`^projects/([a-z0-9-]+)/locations/([a-z0-9-]+)/keyRings/([A-Za-z0-9_-]+)$`)
@@ -48,8 +65,11 @@ func fail(title, format string, a ...any) error { return &Error{title, fmt.Sprin
 
 // Validate checks the configuration before anything runs.
 func (c Config) Validate() error {
-	if c.Mode != "plan" && c.Mode != "apply" {
-		return fail("root", "mode must be plan or apply, not %q", c.Mode)
+	if c.Mode != "plan" && c.Mode != "drift" && c.Mode != "apply" {
+		return fail("root", "mode must be plan, drift or apply, not %q", c.Mode)
+	}
+	if _, ok := refreshArgs[c.Refresh]; !ok {
+		return fail("root", "refresh must be state, full or only, not %q", c.Refresh)
 	}
 	if _, ok := Names[c.Root]; !ok {
 		return fail("root", "unknown root %q", c.Root)
@@ -188,13 +208,7 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 		if now := generation(); now != c.PlannedGeneration {
 			return fail(c.Root+": state changed", "the state is at generation %s, the plan was made at %s; run the workflow again", now, c.PlannedGeneration)
 		}
-		// Artifacts lose the executable bit.
-		_ = filepath.WalkDir(filepath.Join(dir, ".terraform", "providers"), func(p string, d os.DirEntry, err error) error {
-			if err == nil && !d.IsDir() {
-				_ = os.Chmod(p, 0o755)
-			}
-			return nil
-		})
+		executable(dir)
 		// Takes the lock in the bucket and writes the state there, after a failed apply too.
 		if code, err := tofu("apply", "-input=false", "plan.tfplan"); err != nil || code != 0 {
 			return fail(c.Root+": apply failed", "see this step's log; the state records what was done")
@@ -202,12 +216,59 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 		return nil
 	}
 
-	if code, err := tofu("init", "-input=false", "-backend-config=bucket="+c.Bucket); err != nil || code != 0 {
-		return fail(c.Root+": init failed", "see this step's log")
+	init := func() error {
+		if code, err := tofu("init", "-input=false", "-backend-config=bucket="+c.Bucket); err != nil || code != 0 {
+			return fail(c.Root+": init failed", "see this step's log")
+		}
+		return nil
+	}
+
+	if c.Mode == "drift" {
+		// In Apply the root comes initialised in the artifact, with the binaries that made the
+		// plan; the scheduled check starts from a checkout.
+		if _, err := os.Stat(filepath.Join(dir, ".terraform")); err == nil {
+			executable(dir)
+		} else if err := init(); err != nil {
+			return err
+		}
+		// No lock and no state written: a refresh-only plan is only looked at, never applied.
+		code, err := tofu("plan", "-refresh-only", "-input=false", "-lock=false", "-detailed-exitcode", "-out=drift.tfplan")
+		defer os.Remove(filepath.Join(dir, "drift.tfplan"))
+		if err != nil || (code != 0 && code != 2) {
+			return fail(c.Root+": drift check failed", "see this step's log")
+		}
+		if code == 0 {
+			_ = os.Remove(filepath.Join(dir, "drift.md"))
+			if err := appendFile(c.OutputFile, "drift=false\n"); err != nil {
+				return err
+			}
+			return appendFile(c.SummaryFile, fmt.Sprintf("## Root %s: no drift\n\nThe live objects match the state.\n\n", c.Root))
+		}
+		shown, err := show(ctx, r, dir, env, "drift.tfplan")
+		if err != nil {
+			return err
+		}
+		report := fmt.Sprintf("## Root %s: drift\n\nThese objects were changed outside Tackler since they were last applied:\n\n%s\n\n", c.Root, shown)
+		if err := os.WriteFile(filepath.Join(dir, "drift.md"), []byte(report), 0o644); err != nil {
+			return err
+		}
+		if err := appendFile(c.OutputFile, "drift=true\n"); err != nil {
+			return err
+		}
+		if err := appendFile(c.SummaryFile, report); err != nil {
+			return err
+		}
+		return fail(c.Root+": drift", "live objects differ from the state, so nothing in this root was applied. "+
+			"Run the workflow with drift=revert to set them back to the code, or drift=accept to record them in the state (docs/design.md, Plan, drift and apply)")
+	}
+
+	if err := init(); err != nil {
+		return err
 	}
 	gen := generation()
 	// No lock: plan may only read. The workflow's concurrency group keeps runs apart; apply locks.
-	code, err := tofu("plan", "-input=false", "-lock=false", "-detailed-exitcode", "-out=plan.tfplan")
+	args := append([]string{"plan", "-input=false", "-lock=false", "-detailed-exitcode", "-out=plan.tfplan"}, refreshArgs[c.Refresh]...)
+	code, err := tofu(args...)
 	if err != nil || (code != 0 && code != 2) {
 		return fail(c.Root+": plan failed", "see this step's log")
 	}
@@ -224,22 +285,49 @@ func Run(ctx context.Context, r run.Runner, c Config) error {
 			return fmt.Errorf("reading the plan: %w", err)
 		}
 		modules = ChangedModules(p)
-		shown, err := run.Output(ctx, r, "tofu", []string{"show", "-no-color", "plan.tfplan"}, run.Opts{Dir: dir, Env: env})
-		if err != nil {
+		if text, err = show(ctx, r, dir, env, "plan.tfplan"); err != nil {
 			return err
 		}
-		if len(shown) > 300_000 {
-			shown = shown[:300_000] + "\n… (cut)"
-		}
-		text = "```\n" + shown + "\n```"
 	} else {
 		_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
 	}
 	mods, _ := json.Marshal(modules)
-	if err := appendFile(c.OutputFile, fmt.Sprintf("changes=%t\ngeneration=%s\nmodules=%s\n", changes, gen, mods)); err != nil {
+	refresh := c.Refresh
+	if refresh == "" {
+		refresh = "state"
+	}
+	if err := appendFile(c.OutputFile, fmt.Sprintf("changes=%t\ngeneration=%s\nmodules=%s\nrefresh=%s\n", changes, gen, mods, refresh)); err != nil {
 		return err
 	}
-	return appendFile(c.SummaryFile, fmt.Sprintf("## Root %s\n\n%s\n\n", c.Root, text))
+	return appendFile(c.SummaryFile, fmt.Sprintf("## Root %s\n\n_%s_\n\n%s\n\n", c.Root, planKind[refresh], text))
+}
+
+var planKind = map[string]string{
+	"state": "Planned against the state only; live objects are compared after approval.",
+	"full":  "Planned against the live objects (drift=revert): drifted objects are set back to the code.",
+	"only":  "Refresh-only plan (drift=accept): records the live objects in the state and changes nothing else.",
+}
+
+// show renders a saved plan for the run page, cut to fit.
+func show(ctx context.Context, r run.Runner, dir string, env map[string]string, file string) (string, error) {
+	shown, err := run.Output(ctx, r, "tofu", []string{"show", "-no-color", file}, run.Opts{Dir: dir, Env: env})
+	if err != nil {
+		return "", err
+	}
+	if len(shown) > 300_000 {
+		shown = shown[:300_000] + "\n… (cut)"
+	}
+	return "```\n" + shown + "\n```", nil
+}
+
+// executable restores the providers' executable bit, which artifacts lose.
+func executable(dir string) {
+	_ = filepath.WalkDir(filepath.Join(dir, ".terraform", "providers"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			_ = os.Chmod(p, 0o755)
+		}
+		return nil
+	})
 }
 
 func appendFile(path, text string) error {

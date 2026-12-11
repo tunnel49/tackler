@@ -73,6 +73,7 @@ func TestValidate(t *testing.T) {
 		"bucket":     func(c *Config) { c.Bucket = "" },
 		"keyring":    func(c *Config) { c.KeyRing = "projects/seed/keyRings/tackler" },
 		"generation": func(c *Config) { c.Mode = "apply" },
+		"refresh":    func(c *Config) { c.Refresh = "partial" },
 	} {
 		c := good
 		mut(&c)
@@ -117,7 +118,7 @@ func TestPlanWithChanges(t *testing.T) {
 	if !slicesContain(lines, "tofu init -input=false -backend-config=bucket=t49-st4te1") {
 		t.Errorf("init: %v", lines)
 	}
-	if !slicesContain(lines, "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan") {
+	if !slicesContain(lines, "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan -refresh=false") {
 		t.Errorf("plan: %v", lines)
 	}
 	for _, call := range f.Calls {
@@ -128,10 +129,10 @@ func TestPlanWithChanges(t *testing.T) {
 			t.Errorf("tofu in %s", call.Opts.Dir)
 		}
 	}
-	if got := read(t, c.OutputFile); got != "changes=true\ngeneration=17\nmodules=[\"labels\"]\n" {
+	if got := read(t, c.OutputFile); got != "changes=true\ngeneration=17\nmodules=[\"labels\"]\nrefresh=state\n" {
 		t.Errorf("outputs: %q", got)
 	}
-	if !strings.Contains(read(t, c.SummaryFile), "## Root 2-workloads\n\n```\n+ label\n```") {
+	if !strings.Contains(read(t, c.SummaryFile), "## Root 2-workloads\n\n_Planned against the state only; live objects are compared after approval._\n\n```\n+ label\n```") {
 		t.Errorf("summary: %q", read(t, c.SummaryFile))
 	}
 }
@@ -146,7 +147,7 @@ func TestPlanNoChangesFirstRun(t *testing.T) {
 	if err := Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, c.OutputFile); got != "changes=false\ngeneration=none\nmodules=[]\n" {
+	if got := read(t, c.OutputFile); got != "changes=false\ngeneration=none\nmodules=[]\nrefresh=state\n" {
 		t.Errorf("outputs: %q", got)
 	}
 }
@@ -238,5 +239,111 @@ func TestStateKeyMustBeUnique(t *testing.T) {
 	f = &run.Fake{}
 	if _, err := StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 0") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+const keyList = "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-"
+const keyName = "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"
+
+func TestPlanRefreshKinds(t *testing.T) {
+	for refresh, want := range map[string]string{
+		"full": "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan",
+		"only": "tofu plan -input=false -lock=false -detailed-exitcode -out=plan.tfplan -refresh-only",
+	} {
+		c := cfg(t, "plan", "1-resman")
+		c.Refresh = refresh
+		f := &run.Fake{Responses: []run.Response{
+			{Prefix: keyList, Result: run.Result{Stdout: keyName}},
+			{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		}}
+		if err := Run(context.Background(), f, c); err != nil {
+			t.Fatal(err)
+		}
+		if !slicesContain(f.Lines(), want) {
+			t.Errorf("%s: %v", refresh, f.Lines())
+		}
+		if !strings.HasSuffix(read(t, c.OutputFile), "refresh="+refresh+"\n") {
+			t.Errorf("%s: outputs %q", refresh, read(t, c.OutputFile))
+		}
+	}
+}
+
+// In Apply the root arrives initialised: the drift check runs read-only, without init.
+func TestDriftNone(t *testing.T) {
+	c := cfg(t, "drift", "1-resman")
+	_ = os.MkdirAll(filepath.Join(c.RepoDir, "tofu", "1-resman", ".terraform"), 0o755)
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+	}}
+	if err := Run(context.Background(), f, c); err != nil {
+		t.Fatal(err)
+	}
+	lines := f.Lines()
+	if lines[1] != "gcloud auth print-access-token --impersonate-service-account=tackler-resman-ro@seed.iam.gserviceaccount.com" {
+		t.Errorf("identity: %s", lines[1])
+	}
+	if want := []string{"tofu plan -refresh-only -input=false -lock=false -detailed-exitcode -out=drift.tfplan"}; !reflect.DeepEqual(lines[2:], want) {
+		t.Errorf("calls: %v", lines[2:])
+	}
+	if got := read(t, c.OutputFile); got != "drift=false\n" {
+		t.Errorf("outputs: %q", got)
+	}
+}
+
+func TestDriftFound(t *testing.T) {
+	c := cfg(t, "drift", "2-workloads")
+	dir := filepath.Join(c.RepoDir, "tofu", "2-workloads")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "tofu plan", Result: run.Result{Code: 2}},
+		{Prefix: "tofu show -no-color drift.tfplan", Result: run.Result{Stdout: "~ description changed"}},
+	}}
+	f.OnRun = func(call run.Call) {
+		if call.Name == "tofu" && call.Args[0] == "plan" {
+			_ = os.WriteFile(filepath.Join(dir, "drift.tfplan"), nil, 0o644)
+		}
+	}
+	var e *Error
+	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: drift" {
+		t.Fatalf("got %v", err)
+	}
+	if !slicesContain(f.Lines(), "tofu init -input=false -backend-config=bucket=t49-st4te1") {
+		t.Errorf("a checkout must be initialised: %v", f.Lines())
+	}
+	for _, l := range f.Lines() {
+		if strings.HasPrefix(l, "tofu apply") {
+			t.Errorf("drift check applied: %s", l)
+		}
+	}
+	if got := read(t, c.OutputFile); got != "drift=true\n" {
+		t.Errorf("outputs: %q", got)
+	}
+	report := read(t, filepath.Join(dir, "drift.md"))
+	if !strings.Contains(report, "## Root 2-workloads: drift") || !strings.Contains(report, "~ description changed") {
+		t.Errorf("drift.md: %q", report)
+	}
+	if read(t, c.SummaryFile) != report {
+		t.Error("summary differs from drift.md")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "drift.tfplan")); err == nil {
+		t.Error("the refresh-only plan was left behind")
+	}
+}
+
+func TestDriftCheckFails(t *testing.T) {
+	c := cfg(t, "drift", "0-bootstrap")
+	f := &run.Fake{Responses: []run.Response{
+		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
+		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
+		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
+	}}
+	var e *Error
+	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "0-bootstrap: drift check failed" {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.RepoDir, "tofu", "0-bootstrap", "drift.md")); err == nil {
+		t.Error("a failed check wrote a drift report")
 	}
 }

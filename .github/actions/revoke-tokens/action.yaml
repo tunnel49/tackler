@@ -1,0 +1,22 @@
+# revoke-tokens — revoke GitHub installation tokens when a job ends (they'd expire in an hour).
+# Empty entries are skipped, so callers can pass the outputs of steps that didn't run.
+name: revoke-tokens
+description: Revoke GitHub installation tokens
+
+inputs:
+  tokens:
+    description: Tokens, one per line
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TOKENS: ${{ inputs.tokens }}
+      run: |
+        while IFS= read -r t; do
+          [ -n "$t" ] || continue
+          curl -fsS -X DELETE -H "Authorization: Bearer $t" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/installation/token || echo "::warning::A token could not be revoked; it expires within the hour."
+        done <<<"$TOKENS"
