@@ -27,6 +27,13 @@ func summary(stage string, changes bool, modules, generation, planText string) s
 func toApply(p planned) string {
 	at := slices.Index(stages, p.stage)
 	rest := stages[at+1:]
+	if len(rest) == 0 {
+		modules := strings.ReplaceAll(p.modules, ",", ", ")
+		if modules == "" {
+			modules = "none"
+		}
+		return fmt.Sprintf("## Stage to apply: %s\n\nModules that need write access at Apply: %s\n", p.stage, modules)
+	}
 	return fmt.Sprintf("## Stage to apply: %s\n\nNot planned: %s. The next Plan run plans them, after %s is applied.\n",
 		p.stage, strings.Join(rest, ", "), p.stage)
 }
