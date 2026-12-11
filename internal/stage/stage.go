@@ -33,8 +33,11 @@ const noObject = "matched no objects"
 // Main runs the command with its arguments and environment and returns the exit code.
 func Main(args, env []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "plan-run" {
-		fmt.Fprintln(stderr, runUsage)
-		return 2
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, runUsage)
+			return 2
+		}
+		return planRun(env, stdout, stderr)
 	}
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usage)
@@ -67,6 +70,26 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	}
 	if err := appendTo(cfg.summary, p.section()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
+	}
+	return 0
+}
+
+// stages are the stages the Plan run plans, in order.
+var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+
+// planRun plans the stages in order and stops at the first with changes.
+func planRun(env []string, stdout, stderr io.Writer) int {
+	cfg, _ := settings(env)
+	get := lookup(env)
+	for _, stage := range stages {
+		key := get("STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_")))
+		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
+		if msg != "" {
+			return stop(stderr, msg)
+		}
+		if p.changes {
+			break
+		}
 	}
 	return 0
 }
