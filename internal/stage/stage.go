@@ -4,6 +4,8 @@ package stage
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -12,6 +14,8 @@ var (
 	seedForm   = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	bucketForm = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{1,61}[a-z0-9]$`)
 )
+
+var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
 var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
@@ -23,12 +27,25 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
+	stage := args[1]
 	cfg, problems := settings(env)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
 	_ = cfg
+	if !known(stage) {
+		return stop(stderr, "unknown stage "+stage)
+	}
 	return 0
+}
+
+// known reports whether stage names a stage directory under tofu/.
+func known(stage string) bool {
+	if !stageForm.MatchString(stage) {
+		return false
+	}
+	st, err := os.Stat(filepath.Join("tofu", stage))
+	return err == nil && st.IsDir()
 }
 
 // config holds the checked settings.
