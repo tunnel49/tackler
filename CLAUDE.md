@@ -15,11 +15,13 @@ before changing the workflow, the roots, the modules or the App map.
 - Never write secrets into config or state. Never edit the state object in the bucket by hand.
 - Only `apply.yaml`'s apply job may name the `apply` environment (one approval per run).
 - Provider: every resource reads first and writes only differences; add a fake-API test.
-- Scripts are Go commands in `cmd/` (no bash scripts): logic in `internal/`. Tests are external
-  test packages (`package x_test`) on the exposed API only: commands run as built binaries with
-  a fake gcloud/tofu/gh on PATH (`internal/testsupport/clitest`), the provider under real OpenTofu
-  against a fake GitHub API. `cmd/gcp-bootstrap` stays one stdlib-only file. Go is pinned by
-  the `toolchain` line in the one `go.mod`. Tools stay standard library only (`internal/stdlib`
-  checks it); only the provider has dependencies.
+- Scripts are Go commands in `cmd/` (no bash scripts): logic in `internal/`. `cmd/gcp-bootstrap`
+  stays one stdlib-only file. Go is pinned by the `toolchain` line in the one `go.mod`. Tools
+  stay standard library only (`internal/stdlib` checks it); only the provider has dependencies.
+- Tests are external test packages (`package x_test`), on the exposed API only. Behaviour tests
+  live next to the command they drive, in `cmd/<name>/main_test.go`, and only run the built
+  binary: the tools with a fake gcloud/tofu/gh on PATH, the provider under real OpenTofu against
+  a fake GitHub API. Unit tests live next to the code in `internal/`, using exported names.
+  Shared fakes and helpers: `internal/testsupport/`.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`.

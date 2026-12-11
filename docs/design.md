@@ -72,12 +72,12 @@ cmd/                            Tackler's Go commands (no bash), tested with go 
   build-provider/               builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
   gcp-bootstrap/                one-time Google Cloud start, one stdlib-only file for Cloud Shell
 internal/
-  githubprovider/               the provider's resources (Plugin Framework + go-github); behaviour
-                                tests run it under OpenTofu against a fake GitHub API
+  githubprovider/               the provider's resources (Plugin Framework + go-github); its
+                                behaviour tests are in cmd/terraform-provider-github
   root/ drift/ providerbuild/   the logic behind the commands, standard library only
-  run/                          the command runner and its in-process fake; fakecli/ (a fake
-                                gcloud/tofu/gh executable) and clitest/ (runs built commands
-                                against it), for tests through each command's exposed surface
+  run/                          the command runner and its in-process fake (unit tests)
+  testsupport/                  for behaviour tests: fakecli (a fake gcloud/tofu/gh executable),
+                                clitest (runs built commands against it), githubapi (fake API)
   stdlib/                       checks that the tools import only the standard library
 docs/                           this file, bootstrap.md (from nothing to Tackler running)
 ```
