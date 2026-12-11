@@ -15,8 +15,8 @@ whole suite (`go test ./...`, and `go test -count=1 ./tests/...`) before marking
 
 ## 2. Mechanics, unit tests (design.md Decision 8)
 
-- [ ] 2.1 Unit tests in `internal/planid` for the hash: line format `<path>\x00<sha256 hex>\n`, sorted by path, first 16 hex digits; the same files give the same hash whatever the listing order; a changed byte, an added, removed or renamed file each change it; modes and times don't
-- [ ] 2.2 Unit tests for plan ID parsing and its message: white space and upper case forgiven; leading zero, missing or extra digits, non-hex, a leading dash refused; the value quoted with `%q` and cut to 80 characters, so the message is one line
+- [x] 2.1 Unit tests in `internal/planid` for the hash: line format `<path>\x00<sha256 hex>\n`, sorted by path, first 16 hex digits; the same files give the same hash whatever the listing order; a changed byte, an added, removed or renamed file each change it; modes and times don't
+- [x] 2.2 Unit tests for plan ID parsing and its message: white space and upper case forgiven; leading zero, missing or extra digits, non-hex, a leading dash refused; the value quoted with `%q` and cut to 80 characters, so the message is one line
 - [ ] 2.3 Unit tests for the seal: sealed paths rule; only the stage's `plan.tfplan` (required), `.terraform.lock.hcl` and `.terraform/**` (optional) copied, links followed; the record's exact JSON (field names, two-space indent, final newline, `[]` for no modules)
 - [ ] 2.4 Unit tests for the run check given a decoded run: the order and message of each check in design.md Decision 6's table; and for the request against an `httptest.Server`: method, path, the three headers, no redirect followed, timeout, 404 versus other statuses, a body that isn't JSON or names another run
 - [ ] 2.5 Unit tests for `open`: the order of its nine steps; the `Lstat` walk refusing links, other files and directories outside the stage directory, and ignoring empty directories inside it; the strict record reading; files placed with mode 0644 and 0755 under `.terraform/providers/`; nothing placed or written when any step before the last fails
