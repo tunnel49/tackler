@@ -31,7 +31,7 @@ This TXT record is adopted by Tackler in step 12 and must stay as long as the or
    admin account as the only member. Roles go to these groups, never to a person (root 0 grants
    them, config/gcp/org.yaml), so a second admin later is one membership. Never add an everyday
    account: a member gets the group's roles. Google's security and billing mail goes to your
-   everyday address instead, through essential contacts (`GCP_ALERT_EMAIL`, step 6).
+   everyday address instead, through essential contacts (`ALERT_EMAIL`, step 5).
 3. Give the admin group its roles. A new organization's super admin can grant roles but can't
    yet create folders (the Console says it lacks `resourcemanager.folders.create`). Cloud Console →
    **IAM & Admin** → **IAM**, at the organization `tunnel49.net` → **Grant access**: principal
@@ -70,7 +70,7 @@ values:
 gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --expiring
 gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
 gh auth logout --hostname github.com
-export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id>
+export PROJECT=<seed project ID, t49-…> ORG=<organization id> BILLING=<billing account id> ALERT_EMAIL=<your everyday address>
 GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 ```
 
@@ -93,8 +93,9 @@ say) rather than guess.
 You hold `orgpolicy.policyAdmin` only while it sets the org policies, unless you had it before. It creates only what root 0 needs to
 run: the GitHub identity pool (only tunnel49/tackler on main), a KMS key ring with root 0's
 state key (opaque `t49-<random>` names, purpose in labels), the state bucket
-`t49-tackler-state-<random>`, folder `units`, root 0's service accounts and their roles;
-last, two org policies (no service-account keys, EU locations only). At the end it prints
+`t49-tackler-state-<random>`, folder `units`, root 0's service accounts and their roles,
+and Secret Manager secret `alert-email` holding `ALERT_EMAIL` (only plan and apply may read
+it; `ALERT_EMAIL` is needed only while the secret is empty, or to change it); last, two org policies (no service-account keys, EU locations only). At the end it prints
 eight values.
 
 ## 6. GitHub: variables, environments, rulesets
@@ -103,9 +104,9 @@ In tunnel49/tackler → **Settings**:
 
 1. **Secrets and variables → Actions → Variables**: add the eight values step 5 printed
    (`GCP_WIF_PROVIDER`, `GCP_KMS_KEYRING`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
-   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`), and
-   `GCP_ALERT_EMAIL`: your everyday address, where Google's security, billing and outage mail
-   goes (essential contacts, set by root 0). None is secret.
+   `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER`). None is
+   secret. The alert address is not one of them: it stays in Secret Manager (`alert-email`,
+   step 5), because a variable's value shows in the public run logs.
 2. **Environments**, none holding a secret:
 
    | Environment | Deployment branches | Required reviewer |

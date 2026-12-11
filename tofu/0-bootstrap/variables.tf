@@ -47,11 +47,12 @@ variable "repo" {
 }
 
 variable "alert_email" {
-  description = "Where Google's security, billing and outage mail goes (repository variable GCP_ALERT_EMAIL; config/gcp/org.yaml, contacts)."
+  description = "Where Google's security, billing and outage mail goes (config/gcp/org.yaml, contacts). Read from Secret Manager secret alert-email by .github/actions/fetch-alert-address; sensitive, so plans show it redacted in the public run logs."
   type        = string
+  sensitive   = true
   validation {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
-    error_message = "Set repository variable GCP_ALERT_EMAIL to an email address (docs/bootstrap.md, step 6)."
+    error_message = "Secret alert-email must hold an email address (docs/bootstrap.md, step 5, ALERT_EMAIL)."
   }
 }
 

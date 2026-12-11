@@ -46,6 +46,11 @@ import {
 }
 
 import {
+  to = google_secret_manager_secret.alert_email
+  id = "projects/${var.seed_project}/secrets/alert-email"
+}
+
+import {
   for_each = toset(["bootstrap-ro", "bootstrap-rw"])
   to       = google_service_account.tackler[each.key]
   id       = "projects/${var.seed_project}/serviceAccounts/${local.sa_email[each.key]}"

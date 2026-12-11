@@ -46,8 +46,9 @@ groups:
 
 # Essential contacts: who gets Google's security, billing and outage mail. Cloud Identity Free has
 # no mailboxes, so it goes to an outside address, not a group (a group member would get the
-# group's roles). `alerts` stands for the address in repository variable GCP_ALERT_EMAIL, which
-# keeps a personal address out of the repository.
+# group's roles). `alerts` stands for the address in Secret Manager secret alert-email (set by
+# cmd/gcp-bootstrap from ALERT_EMAIL), which keeps a personal address out of the repository and
+# out of its public run logs.
 contacts:
   alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
 

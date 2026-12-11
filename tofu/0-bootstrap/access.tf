@@ -110,6 +110,15 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
   member    = each.value.member
 }
 
+# The alert address to plan and apply (root 0's plan and drift check need it).
+resource "google_secret_manager_secret_iam_member" "alert_email" {
+  for_each  = toset(["plan", "apply"])
+  project   = var.seed_project
+  secret_id = google_secret_manager_secret.alert_email.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = local.environment[each.key]
+}
+
 # What each root's service accounts may do (config/gcp/org.yaml, roots). Roles for resman and
 # workloads on their own folders are granted where those folders are made.
 resource "google_project_iam_member" "seed" {

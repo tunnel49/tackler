@@ -120,6 +120,21 @@ resource "google_secret_manager_secret" "gandi" {
   }
 }
 
+# The alert address (essential contacts), kept out of GitHub's public run logs. Made by
+# cmd/gcp-bootstrap with its value (ALERT_EMAIL); a new value is a new version, added by hand.
+resource "google_secret_manager_secret" "alert_email" {
+  project   = var.seed_project
+  secret_id = "alert-email"
+  labels    = { tackler-role = "alert-email" }
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+}
+
 resource "google_service_account" "tackler" {
   for_each     = local.service_accounts
   project      = var.seed_project

@@ -53,6 +53,7 @@ plan encryption on (it is enforced in each root's `versions.tf`).
   actions/mint-app-token/       KMS signs the App JWT, GitHub returns a narrowed installation token
   actions/mint-read-only-tokens/  root 2's read-only credentials (readonly App tokens, gandi-read)
   actions/fetch-gandi-token/    reads a Gandi token from Secret Manager
+  actions/fetch-alert-address/  reads the alert address from Secret Manager, masked, for root 0
   actions/revoke-app-tokens/    revokes the run's installation tokens when the job ends
 config/                         what to manage, as data, by system (edit these)
   github/repos.yaml, labels.yaml  repositories and their labels (root 2)
@@ -407,6 +408,11 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   changes the `dns` module.
   If Gandi has no read-only DNS permission, the plan's token can also write; it stays limited
   to main, the domain's DNS and 90 days.
+- **Alert address.** Essential contacts send Google's security and billing mail to a personal
+  address. It is kept out of GitHub, where run logs are public and a variable's value shows in
+  them: Secret Manager secret `alert-email` in `t49-seed`, made and filled by
+  `cmd/gcp-bootstrap` (`ALERT_EMAIL`), readable by environments `plan` and `apply`, masked
+  when read, and a sensitive variable in root 0, so plans show it redacted.
 
 ## State in a Cloud Storage bucket
 
