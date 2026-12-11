@@ -205,8 +205,10 @@ at the first failure, with nothing written before the last step:
 3. Walk `<dir>` with `Lstat` (links are not followed): every entry must be a directory or a
    regular file whose path is a sealed path (Decision 3) under the one stage directory;
    anything else, a symbolic link included, is refused with
-   `<path> is not part of the sealed plan`. Directories that hold no sealed file are refused
-   the same way. Which top-level directory is the stage's is taken from the `stage` field of
+   `<path> is not part of the sealed plan`. A directory outside the stage directory is refused
+   the same way, empty or not; an empty directory inside it carries nothing and is ignored (it
+   isn't placed), so a sealed file removed together with the directories it leaves empty is
+   caught by the hash in step 4, as "don't match". Which top-level directory is the stage's is taken from the `stage` field of
    `plan-meta.json` (a missing or unreadable record is step 5's "malformed"), read here only to
    tell that directory from others (so `0-bootstrap/plan.tfplan` beside `1-resman/` is named);
    nothing from the record is reported or trusted before step 4.
