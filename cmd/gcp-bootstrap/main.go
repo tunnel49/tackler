@@ -10,7 +10,7 @@
 // GitHub CLI (docs/bootstrap.md, step 5):
 //
 //	gh api -H 'Accept: application/vnd.github.raw' repos/tunnel49/tackler/contents/cmd/gcp-bootstrap/main.go > bootstrap.go
-//	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id>
+//	export PROJECT=<seed project id> ORG=<organization id> BILLING=<billing account id> ALERT_EMAIL=<address>
 //	GOTOOLCHAIN=go1.26.12 go run bootstrap.go
 //
 // Declarative: the end state is written out below as data (the lists of roles, APIs, settings,
@@ -35,6 +35,8 @@
 //   - folder `units` (where every unit's folder goes; root 1 may act only inside it)
 //   - root 0's service accounts tackler-bootstrap-ro / -rw: plan may act as -ro, apply as -rw;
 //     their state key, their state prefix, and the roles root 0 needs (config/gcp/org.yaml, roots)
+//   - Secret Manager secret alert-email: where Google's security and billing mail goes
+//     (ALERT_EMAIL; plan and apply may read it). Kept out of GitHub, whose run logs are public.
 //   - org policies, last: no service-account keys; resources only in EU locations
 //
 // It prints the repository variables to set in GitHub.
@@ -80,6 +82,11 @@ var attributeMapping = [][2]string{
 	{"attribute.repo_env", "assertion.repository + ':' + assertion.environment"},
 }
 
+// The address Google's security, billing and outage mail goes to (essential contacts, root 0) is
+// kept in Secret Manager, not in GitHub: the repository's run logs are public, and a value in a
+// workflow's env shows in them. Plan and apply read it with their own identity and mask it.
+const alertSecret = "alert-email"
+
 // The state bucket's settings, as `gcloud storage buckets describe --format=json` shows them.
 type bucketSettings struct {
 	Versioning    bool              `json:"versioning_enabled"`
@@ -110,11 +117,12 @@ func realGcloud(project string) gcloud {
 
 type config struct {
 	Project, Org, Billing, Repo string
+	AlertEmail                  string // needed only while secret alert-email has no value, or to change it
 	Plan                        bool
 }
 
 func configFromEnv(get func(string) string) (config, error) {
-	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"}
+	c := config{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), AlertEmail: get("ALERT_EMAIL"), Plan: get("PLAN") == "1"}
 	var missing []string
 	if c.Project == "" {
 		missing = append(missing, "PROJECT=<seed project id>")
@@ -240,6 +248,7 @@ func (b *bootstrap) Run() ([][2]string, error) {
 		{"State bucket", b.stateBucket},
 		{"Folders", b.folders},
 		{"Root 0's service accounts (no keys)", b.serviceAccounts},
+		{"Alert address (secret " + alertSecret + ")", b.alertAddress},
 		{"Roles", b.roles},
 		{"Org policies (last, so nothing above is blocked by them)", b.orgPolicies},
 	} {
@@ -486,6 +495,40 @@ func (b *bootstrap) folder(name string, create bool) (string, error) {
 	return strings.TrimPrefix(id, "folders/"), nil
 }
 
+// alertAddress converges secret alert-email: it exists (in the EU), and its latest version is
+// ALERT_EMAIL when that is set. The address itself is never printed.
+func (b *bootstrap) alertAddress() error {
+	_, ok, err := b.describe("secrets", "describe", alertSecret)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		if err := b.create(alertSecret, "secret "+alertSecret, "secrets", "create", alertSecret,
+			"--replication-policy=user-managed", "--locations="+location, "--labels=tackler-role=alert-email"); err != nil {
+			return err
+		}
+	}
+	cur := ""
+	if !b.isNew[alertSecret] || !b.c.Plan {
+		out, err := b.read("secrets", "versions", "access", "latest", "--secret="+alertSecret)
+		switch {
+		case err == nil:
+			cur = out
+		case !notFound(err):
+			return err
+		}
+	}
+	want := strings.TrimSpace(b.c.AlertEmail)
+	switch {
+	case want == "" && cur == "":
+		return fmt.Errorf("secret %s has no value: set ALERT_EMAIL=<address for Google's security and billing mail> and run again", alertSecret)
+	case want == "" || want == cur:
+		return nil
+	}
+	_, err = b.change("~", "secret "+alertSecret+": new value (from ALERT_EMAIL)", want, "secrets", "versions", "add", alertSecret, "--data-file=-")
+	return err
+}
+
 func (b *bootstrap) serviceAccounts() error {
 	for _, mode := range []string{"ro", "rw"} {
 		_, ok, err := b.describe("iam", "service-accounts", "describe", b.sa(mode))
@@ -551,6 +594,9 @@ func (b *bootstrap) policies() []iamTarget {
 		{cmd: []string{"storage", "buckets"}, id: "gs://" + b.bucket, none: true,
 			present: []binding{{ro, "roles/storage.objectViewer", state}, {rw, "roles/storage.objectUser", state}},
 			absent:  grants("projectViewer:"+c.Project, "roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader")},
+		// Plan and apply read the alert address with their own identity (no service account).
+		{cmd: []string{"secrets"}, id: alertSecret,
+			present: append(grants(b.env("plan"), "roles/secretmanager.secretAccessor"), grants(b.env("apply"), "roles/secretmanager.secretAccessor")...)},
 		{cmd: []string{"projects"}, id: c.Project, none: true, present: append(grants(ro, seedRO...), grants(rw, seedRW...)...)},
 		{cmd: []string{"organizations"}, id: c.Org, none: true, present: append(grants(ro, orgRO...), grants(rw, orgRW...)...)},
 		{cmd: []string{"billing", "accounts"}, id: c.Billing, present: append(grants(ro, billingRO...), grants(rw, billingRW...)...)},

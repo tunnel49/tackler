@@ -14,7 +14,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
-var env = map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB"}
+var env = map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB", "ALERT_EMAIL": "alerts@example.org"}
 
 // gcloud's own refusal: `gcloud storage buckets get-iam-policy` takes no --filter.
 var noFilter = clitest.Rule{Prefix: "gcloud storage buckets get-iam-policy", Contains: "--filter", Code: 2,
@@ -102,10 +102,20 @@ func TestFromEmptyOrganization(t *testing.T) {
 			t.Errorf("missing call:\n  %s", want)
 		}
 	}
+	added := false
 	for _, c := range f.Calls() {
 		if strings.HasPrefix(c.Line, "gcloud storage cp - gs://"+bucket+"/outputs/1-resman.json") && c.Stdin != `{"units":{}}` {
 			t.Errorf("outputs/1-resman.json: %q", c.Stdin)
 		}
+		added = added || (c.Line == "gcloud secrets versions add alert-email --data-file=-" && c.Stdin == "alerts@example.org")
+	}
+	// The alert address goes to Secret Manager, readable by plan and apply, and is never printed.
+	if !added || !f.Has("gcloud secrets create alert-email --replication-policy=user-managed --locations=europe-north1 --labels=tackler-role=alert-email") ||
+		!f.Has("gcloud secrets add-iam-policy-binding alert-email --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.repo_env/tunnel49/tackler:plan --role=roles/secretmanager.secretAccessor") {
+		t.Errorf("alert address not kept in secret alert-email:\n%s", strings.Join(f.Lines(), "\n"))
+	}
+	if strings.Contains(res.Output, "alerts@example.org") {
+		t.Error("printed the alert address")
 	}
 
 	// Org policies come last, after every grant, and keep resources in the EU. The operator
@@ -159,6 +169,7 @@ func converged(t *testing.T, first *clitest.Fake) []clitest.Rule {
 		{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
 		{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation", Stdout: "folders/700\n"},
 		{Prefix: "gcloud config get-value account", Stdout: "admin@tunnel49.net\n"},
+		{Prefix: "gcloud secrets versions access latest --secret=alert-email", Stdout: "alerts@example.org"},
 	}
 	// The org policies as they were set.
 	for _, c := range first.Calls() {
@@ -245,7 +256,7 @@ func TestPlanChangesNothing(t *testing.T) {
 		t.Errorf("changed in a plan:\n%s", strings.Join(c, "\n"))
 	}
 	for _, want := range []string{"+ pool github", "+ provider tackler", "+ key ring t49-<new>", "+ bucket gs://t49-tackler-state-<new>",
-		"+ folder units", "+ service account tackler-bootstrap-rw", "+ roles/billing.admin on AAA-BBB", "~ org policy gcp.resourceLocations", "changes to make"} {
+		"+ folder units", "+ service account tackler-bootstrap-rw", "+ secret alert-email", "+ roles/billing.admin on AAA-BBB", "~ org policy gcp.resourceLocations", "changes to make"} {
 		if !strings.Contains(res.Output, want) {
 			t.Errorf("plan lacks %q:\n%s", want, res.Output)
 		}
@@ -299,6 +310,23 @@ func TestRunAgainRepairs(t *testing.T) {
 		if strings.Contains(l, "--member=user:") && strings.Contains(l, "-iam-policy-binding") {
 			t.Errorf("touched the operator's own policyAdmin: %s", l)
 		}
+	}
+}
+
+// Without ALERT_EMAIL, an empty secret stops the run and says what to set; one with a value is kept.
+func TestAlertAddressNeededOnlyOnce(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	noAddress := map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB"}
+	f := clitest.NewFake(t, true, emptyOrg(clitest.Rule{Prefix: "gcloud secrets versions access", Code: 1, Stderr: "ERROR: NOT_FOUND: Secret Version not found"})...)
+	if res := f.Run(bin, t.TempDir(), noAddress); res.Code != 1 || !strings.Contains(res.Output, "ALERT_EMAIL=") {
+		t.Fatalf("%+v", res)
+	}
+	f = clitest.NewFake(t, true, emptyOrg(clitest.Rule{Prefix: "gcloud secrets versions access", Stdout: "old@example.org"})...)
+	if res := f.Run(bin, t.TempDir(), noAddress); res.Code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if f.HasPrefix("gcloud secrets versions add") {
+		t.Error("replaced the alert address without ALERT_EMAIL")
 	}
 }
 

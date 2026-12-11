@@ -69,6 +69,11 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
+      - name: Read the alert address (Secret Manager, masked)
+        uses: ./.github/actions/fetch-alert-address
+        with:
+          project: ${{ vars.GCP_SEED_PROJECT }}
+
       - name: Build the provider into the filesystem mirror, and Tackler's tools
         run: |
           go run ./cmd/build-provider

@@ -1,0 +1,30 @@
+# fetch-alert-address — read the alert address from Google Secret Manager into TF_VAR_alert_email.
+#
+# Root 0 sends Google's security, billing and outage mail (essential contacts) to this address.
+# It is personal, and this repository's run logs are public, so it is kept out of GitHub: a
+# value in a workflow's env shows in every step's log. It lives in Secret Manager secret
+# alert-email in the seed project (cmd/gcp-bootstrap, ALERT_EMAIL), readable by environments
+# plan and apply. Masked before it is exported, so later steps' logs show *** in its place.
+#
+# Needs google-github-actions/auth earlier in the job.
+name: fetch-alert-address
+description: Read the alert address from Secret Manager (masked) into TF_VAR_alert_email
+
+inputs:
+  project:
+    description: Google Cloud project that holds the secret (the seed project)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+      run: |
+        set -euo pipefail
+        address=$(gcloud secrets versions access latest --secret=alert-email --project="$PROJECT")
+        [ -n "$address" ] || { echo "::error title=alert-email::Secret alert-email is empty: run the bootstrap program with ALERT_EMAIL (docs/bootstrap.md, step 5)."; exit 1; }
+        echo "::add-mask::$address"
+        echo "TF_VAR_alert_email=$address" >> "$GITHUB_ENV"
+        echo "Read alert-email (version latest)."
