@@ -93,6 +93,12 @@ jobs:
           module=${slug#tunnel49-tackler-}
           [ "$owner" = "$ORG" ] && [ "$module" != "$slug" ] && [ -f "config/github/apps/$module.json" ] || {
             echo "::error::App $slug (owner $owner) is not one of tackler's Apps (tunnel49-tackler-<module>, config/github/apps/<module>.json)."; exit 1; }
+          # The App must have exactly its manifest's permissions and events: the bootstrap page is
+          # public, and an App edited before import must not get a key in KMS.
+          want=$(jq -cS '{p: ((.default_permissions // {}) + {metadata: "read"}), e: ((.default_events // []) | sort)}' "config/github/apps/$module.json")
+          got=$(jq -cS '{p: ((.permissions // {}) + {metadata: "read"}), e: ((.events // []) | sort)}' "$work/app.json")
+          [ "$want" = "$got" ] || {
+            echo "::error::App $slug has permissions or events that differ from config/github/apps/$module.json (want $want, got $got). Delete the App and create it again from the bootstrap page."; exit 1; }
 
           # Key names are opaque; the key for this App carries the label tackler-role=app-<module>.
           key=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \

@@ -79,6 +79,8 @@ cmd/                            Tackler's Go commands (no bash), tested with go 
   drift-issue/                  opens, updates or closes the tackler:drift issue
   build-provider/               builds the provider into a filesystem mirror, sets TF_CLI_CONFIG_FILE
   gcp-bootstrap/                one-time Google Cloud start, one stdlib-only file for Cloud Shell
+  build-site/                   writes site/apps/index.html (the App bootstrap page) from the manifests
+site/apps/index.html            the App bootstrap page, generated; served from tunnel49/tackler-pages
 internal/
   githubprovider/               the provider's resources (Plugin Framework + go-github); its
                                 behaviour tests are in tests/behaviour/terraform-provider-github
@@ -314,8 +316,17 @@ the worst case is one run's narrowed tokens for an hour. How it is built:
 - `.github/actions/mint-app-token`: builds the App's JWT, has KMS sign it (`gcloud kms
   asymmetric-sign`), and trades it for an installation token that asks only for the given
   permissions. Tokens are masked and revoked at the end of the job.
+- The App bootstrap page (`site/apps/index.html`) posts a manifest to GitHub's manifest flow and
+  shows the one-time code. Tackler owns it: `cmd/build-site` generates it from
+  `config/github/apps/*.json` with the manifests built in (ci fails when it is out of date), so
+  it reads nothing from this private repo and only ever creates Tackler's own Apps. A private
+  repo can't publish Pages on the free plan, so the page is served from a public mirror,
+  `tunnel49/tackler-pages`, which holds only that file (no secrets, no workflows), at
+  https://tunnel49.github.io/tackler-pages/apps/ (`?app=<module>` shows one App). After a merge,
+  ci warns when the mirror serves an older page. Once tackler is public (#3) the mirror goes.
 - `.github/workflows/app-import.yaml`: converts the one-time code from the App bootstrap page,
-  imports the key into KMS and deletes it from the runner. The key is never stored in GitHub.
+  checks that the App's permissions and events are exactly its manifest's, imports the key into
+  KMS and deletes it from the runner. The key is never stored in GitHub.
 - Cost: about $0.42 a month for seven software keys at $0.06 each
   ([Cloud KMS pricing](https://cloud.google.com/kms/pricing)); signing is $0.03 per 10,000.
 - A YubiKey tap over the plan (option G) can be added later as a second check before signing
@@ -538,8 +549,8 @@ every root passes `fmt -check` and `validate`. Not run yet:
    DER (app-import), and the custom role's permissions being enough.
 10. Signing: `gcloud kms asymmetric-sign` with Workload Identity credentials and no service
     account (direct resource access), and GitHub accepting the client ID as the JWT's `iss`.
-11. The App bootstrap page is in loom (Pages can't serve a private repo): it needs to offer
-    tackler's manifests from `config/github/apps/` and send the code to tackler's app-import.
+11. The App bootstrap page on the public mirror: GitHub accepting the manifest POST and the
+    redirect back to `tunnel49.github.io/tackler-pages/apps/`.
 12. Gandi: whether a read-only DNS permission exists for `gandi-read`, and the OpenTofu
     registry serving `go-gandi/gandi`.
 13. One access token per root (`cmd/root`, `GOOGLE_OAUTH_ACCESS_TOKEN`, from
@@ -570,5 +581,5 @@ every root passes `fmt -check` and `validate`. Not run yet:
   `tofu test` with mocked providers per root (#5), App drift against the manifests (#6),
   integrity tiers driving rulesets and agent permissions (#7), policy as code with a shared
   classes module and an independent plan gate (#8), and telling the owner which App steps a
-  run needs, with Tackler's own App bootstrap page (#9).
+  run needs (#9).
 - **Splitting Tackler** per unit, if more units come (Google Cloud and Gandi, Scope).
