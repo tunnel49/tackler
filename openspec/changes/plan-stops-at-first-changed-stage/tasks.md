@@ -86,7 +86,7 @@ first during TDD in the task of the scenario they serve.
 
 ## 14. A stage that can't be planned fails the run
 
-- [ ] 14.1 Scenario "A stage's plan fails" passes
+- [x] 14.1 Scenario "A stage's plan fails" passes
 - [x] 14.2 Scenario "A reached stage has no state" passes
 - [x] 14.3 Scenario "The first stage can't be planned" passes
 

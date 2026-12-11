@@ -88,6 +88,13 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	for _, stage := range stages {
 		_ = os.Remove(savedPlan(stage))
 	}
+	// A stop leaves no saved plan in any stage.
+	discard := func(msg string) int {
+		for _, stage := range stages {
+			_ = os.Remove(savedPlan(stage))
+		}
+		return stop(stderr, msg)
+	}
 	get := lookup(env)
 	for _, stage := range stages {
 		setting := "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
@@ -103,7 +110,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
 		if msg != "" {
-			return stop(stderr, msg)
+			return discard(msg)
 		}
 		if p.changes {
 			break
