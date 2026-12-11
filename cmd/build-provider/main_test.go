@@ -1,32 +1,32 @@
-package main
+package main_test
 
-// Behaviour test: builds the real provider from cmd/terraform-provider-github with the real Go toolchain, and,
-// when tofu is on PATH, has `tofu init` install it from the mirror the way the workflows do.
-// Skipped with -short.
+// Behaviour test: the built command builds the real provider with the real Go toolchain, and
+// tofu installs it from the mirror the way the workflows do. Skipped with -short.
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/run/clitest"
 )
 
 func TestBuildsAndTofuInstallsIt(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the provider")
 	}
+	bin := clitest.Build(t, "./cmd/build-provider")
 	repo, _ := filepath.Abs("../..")
 	tmp := t.TempDir()
 	githubEnv := filepath.Join(tmp, "github_env")
 	_ = os.WriteFile(githubEnv, nil, 0o644)
-	vars := map[string]string{"GITHUB_WORKSPACE": repo, "RUNNER_TEMP": tmp, "GITHUB_ENV": githubEnv}
-	var out strings.Builder
-	if code := cli(context.Background(), func(k string) string { return vars[k] }, run.Exec{}, &out); code != 0 {
-		t.Fatalf("code %d: %s", code, out.String())
+	cmd := exec.Command(bin)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "GITHUB_WORKSPACE="+repo, "RUNNER_TEMP="+tmp, "GITHUB_ENV="+githubEnv)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
 	b, _ := os.ReadFile(githubEnv)
 	rc, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "TF_CLI_CONFIG_FILE=")
@@ -39,8 +39,7 @@ func TestBuildsAndTofuInstallsIt(t *testing.T) {
 		if os.Getenv("CI") != "" {
 			t.Fatal("no tofu on PATH: ci must install OpenTofu before the tests")
 		}
-		t.Log("no tofu on PATH: built, not installed")
-		return
+		t.Skip("no tofu on PATH: built, not installed")
 	}
 	dir := filepath.Join(tmp, "root")
 	_ = os.MkdirAll(dir, 0o755)
@@ -50,18 +49,20 @@ func TestBuildsAndTofuInstallsIt(t *testing.T) {
   }
 }
 `), 0o644)
-	cmd := exec.Command(tofu, "init", "-input=false", "-no-color")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TF_CLI_CONFIG_FILE="+rc)
-	if b, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(b), "Installed tunnel49.local/tackler/github") {
-		t.Fatalf("tofu init: %v\n%s", err, b)
+	init := exec.Command(tofu, "init", "-input=false", "-no-color")
+	init.Dir = dir
+	init.Env = append(os.Environ(), "TF_CLI_CONFIG_FILE="+rc)
+	if out, err := init.CombinedOutput(); err != nil || !strings.Contains(string(out), "Installed tunnel49.local/tackler/github") {
+		t.Fatalf("tofu init: %v\n%s", err, out)
 	}
 }
 
-func TestNoProviderSource(t *testing.T) {
-	vars := map[string]string{"GITHUB_WORKSPACE": t.TempDir(), "RUNNER_TEMP": t.TempDir()}
-	var out strings.Builder
-	if code := cli(context.Background(), func(k string) string { return vars[k] }, &run.Fake{}, &out); code != 1 || !strings.Contains(out.String(), "::error title=build-provider::") {
-		t.Fatalf("code %d, %q", code, out.String())
+func TestNoProviderSourceIsAnnotated(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/build-provider")
+	ws := t.TempDir()
+	f := clitest.NewFake(t, false)
+	res := f.Run(bin, ws, map[string]string{"GITHUB_WORKSPACE": ws, "RUNNER_TEMP": t.TempDir()})
+	if res.Code != 1 || !strings.Contains(res.Output, "::error title=build-provider::") {
+		t.Fatalf("%+v", res)
 	}
 }

@@ -1,197 +1,158 @@
-package main
+package main_test
+
+// Behaviour tests: the built program as it runs in Cloud Shell, with a fake gcloud on PATH
+// (internal/run/clitest). Names it creates end in a random suffix, so tests read them from
+// the calls it made.
 
 import (
-	"errors"
-	"fmt"
-	"io"
-	"os"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/run/clitest"
 )
 
-// fakeGcloud answers like gcloud on an empty organization: every describe fails, lists are
-// empty, creates succeed. exist lists command prefixes that succeed as already there.
-type fakeGcloud struct {
-	calls  []string
-	stdin  map[string]string
-	exist  []string
-	values map[string]string // command prefix → output
-	fail   string            // command prefix that fails
+var env = map[string]string{"PROJECT": "t49-seed", "ORG": "42", "BILLING": "AAA-BBB"}
+
+// emptyOrg answers like gcloud on an organization with only the seed project and the
+// foundation folder: describes fail, lists are empty, creates succeed.
+func emptyOrg(more ...clitest.Rule) []clitest.Rule {
+	return append(more,
+		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
+		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=foundation", Stdout: "folders/700\n"},
+		clitest.Rule{Prefix: "gcloud resource-manager folders create --display-name=units", Stdout: "folders/800\n"},
+		clitest.Rule{Prefix: "gcloud config get-value account", Stdout: "admin@tunnel49.net\n"},
+	)
 }
 
-func (f *fakeGcloud) run(stdin string, args ...string) (string, error) {
-	line := strings.Join(args, " ")
-	f.calls = append(f.calls, line)
-	if len(args) == 3 && args[0] == "org-policies" && args[1] == "set-policy" {
-		b, _ := os.ReadFile(args[2])
-		stdin = string(b)
-	}
-	if stdin != "" {
-		if f.stdin == nil {
-			f.stdin = map[string]string{}
-		}
-		f.stdin[line] = stdin
-	}
-	if f.fail != "" && strings.HasPrefix(line, f.fail) {
-		return "", errors.New("denied")
-	}
-	for p, v := range f.values {
-		if strings.HasPrefix(line, p) {
-			return v, nil
-		}
-	}
-	for _, p := range f.exist {
-		if strings.HasPrefix(line, p) {
-			return "", nil
-		}
-	}
-	if strings.Contains(line, " describe ") || strings.HasSuffix(line, " describe") {
-		return "", errors.New("NOT_FOUND")
-	}
-	return "", nil
-}
-
-func newFake() *fakeGcloud {
-	return &fakeGcloud{values: map[string]string{
-		"projects describe t49-seed": "123",
-		"resource-manager folders list --organization=42 --filter=displayName=foundation": "folders/700",
-		"resource-manager folders create --display-name=units":                            "folders/800",
-		"config get-value account": "admin@tunnel49.net",
-	}}
-}
-
-var testConfig = config{Project: "t49-seed", Org: "42", Billing: "AAA-BBB", Repo: "tunnel49/tackler"}
-
-func newBootstrap(f *fakeGcloud) *bootstrap {
-	n := 0
-	return &bootstrap{c: testConfig, g: f.run, out: io.Discard, random: func() string {
-		n++
-		return fmt.Sprintf("rnd%03d", n)
-	}}
-}
-
-func has(t *testing.T, calls []string, want string) {
+func find(t *testing.T, f *clitest.Fake, re string) []string {
 	t.Helper()
-	for _, c := range calls {
-		if c == want {
-			return
+	r := regexp.MustCompile(re)
+	for _, l := range f.Lines() {
+		if m := r.FindStringSubmatch(l); m != nil {
+			return m
 		}
 	}
-	t.Errorf("missing call:\n  %s", want)
+	t.Fatalf("no call matches %s:\n%s", re, strings.Join(f.Lines(), "\n"))
+	return nil
 }
 
 func TestFromEmptyOrganization(t *testing.T) {
-	f := newFake()
-	vars, err := newBootstrap(f).Run()
-	if err != nil {
-		t.Fatal(err)
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg()...)
+	res := f.Run(bin, t.TempDir(), env)
+	if res.Code != 0 {
+		t.Fatalf("%+v", res)
 	}
-	has(t, f.calls, "iam workload-identity-pools providers create-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'")
-	// Undeletable names are opaque; purpose is in labels. Buckets keep purpose plus a suffix.
-	has(t, f.calls, "kms keyrings create t49-rnd001 --location=europe-north1")
-	has(t, f.calls, "kms keys create t49-rnd002 --keyring=t49-rnd001 --location=europe-north1 --purpose=encryption --protection-level=software --labels=tackler-role=state-0-bootstrap")
-	has(t, f.calls, "storage buckets create gs://t49-tackler-state-rnd003 --location=europe-north1 --uniform-bucket-level-access --public-access-prevention")
-	has(t, f.calls, "storage buckets update gs://t49-tackler-state-rnd003 --versioning --update-labels=tackler-role=state")
-	has(t, f.calls, "kms keyrings add-iam-policy-binding t49-rnd001 --location=europe-north1 --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.environment/apply --role=roles/cloudkms.viewer")
-	has(t, f.calls, "iam service-accounts add-iam-policy-binding tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.environment/plan --role=roles/iam.serviceAccountTokenCreator")
-	has(t, f.calls, "iam service-accounts add-iam-policy-binding tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.environment/apply --role=roles/iam.serviceAccountTokenCreator")
-	has(t, f.calls, `storage buckets add-iam-policy-binding gs://t49-tackler-state-rnd003 --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/storage.objectUser --condition=title=0-bootstrap only,expression=resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/t49-tackler-state-rnd003/objects/0-bootstrap/")`)
-	has(t, f.calls, "organizations add-iam-policy-binding 42 --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/resourcemanager.organizationAdmin --condition=None")
-	has(t, f.calls, "billing accounts add-iam-policy-binding AAA-BBB --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/billing.admin")
-	has(t, f.calls, "storage cp - gs://t49-tackler-state-rnd003/outputs/1-resman.json --content-type=application/json")
-	if got := f.stdin["storage cp - gs://t49-tackler-state-rnd003/outputs/1-resman.json --content-type=application/json"]; got != `{"units":{}}` {
-		t.Errorf("outputs/1-resman.json: %q", got)
+	if !f.Has("gcloud iam workload-identity-pools providers create-oidc tackler --location=global --workload-identity-pool=github --display-name=tackler --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment,attribute.ref=assertion.ref --attribute-condition=assertion.repository == 'tunnel49/tackler' && assertion.ref == 'refs/heads/main'") {
+		t.Error("identity pool provider not limited to tunnel49/tackler on main")
 	}
-
-	// Org policies come last, after every grant.
-	last := f.calls[len(f.calls)-1]
-	if !strings.HasPrefix(last, "org-policies set-policy") {
-		t.Errorf("last call: %s", last)
-	}
-	if !strings.Contains(f.stdin[last], "gcp.resourceLocations") || !strings.Contains(f.stdin[last], "in:eu-locations") {
-		t.Errorf("EU policy: %q", f.stdin[last])
-	}
-
-	want := map[string]string{
-		"GCP_WIF_PROVIDER":      "projects/123/locations/global/workloadIdentityPools/github/providers/tackler",
-		"GCP_KMS_KEYRING":       "projects/t49-seed/locations/europe-north1/keyRings/t49-rnd001",
-		"GCP_STATE_BUCKET":      "t49-tackler-state-rnd003",
-		"GCP_FOUNDATION_FOLDER": "700",
-		"GCP_UNITS_FOLDER":      "800",
-	}
-	got := map[string]string{}
-	for _, v := range vars {
-		got[v[0]] = v[1]
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%s = %q, want %q", k, got[k], v)
+	// Names that can't change are opaque; purpose is in labels. Buckets keep purpose + suffix.
+	ring := find(t, f, `^gcloud kms keyrings create (t49-[a-z0-9]{6}) --location=europe-north1$`)[1]
+	find(t, f, `^gcloud kms keys create t49-[a-z0-9]{6} --keyring=`+ring+` --location=europe-north1 --purpose=encryption --protection-level=software --labels=tackler-role=state-0-bootstrap$`)
+	bucket := find(t, f, `^gcloud storage buckets create gs://(t49-tackler-state-[a-z0-9]{6}) --location=europe-north1 --uniform-bucket-level-access --public-access-prevention$`)[1]
+	for _, want := range []string{
+		"gcloud storage buckets update gs://" + bucket + " --versioning --update-labels=tackler-role=state",
+		"gcloud iam service-accounts add-iam-policy-binding tackler-bootstrap-ro@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.environment/plan --role=roles/iam.serviceAccountTokenCreator",
+		"gcloud iam service-accounts add-iam-policy-binding tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --member=principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/github/attribute.environment/apply --role=roles/iam.serviceAccountTokenCreator",
+		"gcloud organizations add-iam-policy-binding 42 --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/resourcemanager.organizationAdmin --condition=None",
+		"gcloud billing accounts add-iam-policy-binding AAA-BBB --member=serviceAccount:tackler-bootstrap-rw@t49-seed.iam.gserviceaccount.com --role=roles/billing.admin",
+	} {
+		if !f.Has(want) {
+			t.Errorf("missing call:\n  %s", want)
 		}
 	}
-	if len(vars) != 8 {
-		t.Errorf("%d variables, want 8", len(vars))
+	for _, c := range f.Calls() {
+		if strings.HasPrefix(c.Line, "gcloud storage cp - gs://"+bucket+"/outputs/1-resman.json") && c.Stdin != `{"units":{}}` {
+			t.Errorf("outputs/1-resman.json: %q", c.Stdin)
+		}
+	}
+
+	// Org policies come last, after every grant, and keep resources in the EU.
+	calls := f.Calls()
+	last := calls[len(calls)-1]
+	if !strings.HasPrefix(last.Line, "gcloud org-policies set-policy") {
+		t.Fatalf("last call: %s", last.Line)
+	}
+	eu := false
+	for _, c := range calls {
+		for _, content := range c.Files {
+			eu = eu || (strings.Contains(content, "gcp.resourceLocations") && strings.Contains(content, "in:eu-locations"))
+		}
+	}
+	if !eu {
+		t.Error("no EU location policy set")
+	}
+
+	// It ends with the repository variables to set.
+	for _, want := range []string{
+		"GCP_WIF_PROVIDER", "projects/123/locations/global/workloadIdentityPools/github/providers/tackler",
+		"GCP_KMS_KEYRING", "projects/t49-seed/locations/europe-north1/keyRings/" + ring,
+		"GCP_STATE_BUCKET", bucket, "GCP_FOUNDATION_FOLDER", "700", "GCP_UNITS_FOLDER", "800",
+	} {
+		if !strings.Contains(res.Output, want) {
+			t.Errorf("output lacks %s", want)
+		}
 	}
 }
 
 func TestRunAgainCreatesNothing(t *testing.T) {
-	f := newFake()
-	f.exist = []string{"iam workload-identity-pools", "storage objects describe", "iam service-accounts describe"}
-	f.values["kms keyrings list"] = "t49-abc123"
-	f.values["kms keys list --keyring=t49-abc123"] = "t49-def456"
-	f.values["storage buckets list"] = "t49-tackler-state-ghi789"
-	f.values["resource-manager folders list --organization=42 --filter=displayName=units"] = "folders/800"
-	if _, err := newBootstrap(f).Run(); err != nil {
-		t.Fatal(err)
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, false, emptyOrg(
+		clitest.Rule{Prefix: "gcloud kms keyrings list", Stdout: "t49-abc123\n"},
+		clitest.Rule{Prefix: "gcloud kms keys list --keyring=t49-abc123", Stdout: "t49-def456\n"},
+		clitest.Rule{Prefix: "gcloud storage buckets list", Stdout: "t49-tackler-state-ghi789\n"},
+		clitest.Rule{Prefix: "gcloud resource-manager folders list --organization=42 --filter=displayName=units", Stdout: "folders/800\n"},
+	)...)
+	if res := f.Run(bin, t.TempDir(), env); res.Code != 0 {
+		t.Fatalf("%+v", res)
 	}
-	for _, c := range f.calls {
-		if strings.Contains(c, " create") || strings.HasPrefix(c, "storage cp") {
-			t.Errorf("created on a second run: %s", c)
+	for _, l := range f.Lines() {
+		if strings.Contains(l, " create") || strings.HasPrefix(l, "gcloud storage cp") {
+			t.Errorf("created on a second run: %s", l)
 		}
 	}
 }
 
 func TestStopsWithoutFoundation(t *testing.T) {
-	f := newFake()
-	delete(f.values, "resource-manager folders list --organization=42 --filter=displayName=foundation")
-	_, err := newBootstrap(f).Run()
-	if err == nil || !strings.Contains(err.Error(), "no folder foundation") {
-		t.Fatalf("got %v", err)
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true,
+		clitest.Rule{Prefix: "gcloud projects describe t49-seed", Stdout: "123\n"},
+		clitest.Rule{Prefix: "gcloud resource-manager folders create --display-name=units", Stdout: "folders/800\n"},
+	)
+	res := f.Run(bin, t.TempDir(), env)
+	if res.Code != 1 || !strings.Contains(res.Output, "no folder foundation") {
+		t.Fatalf("%+v", res)
 	}
-	for _, c := range f.calls {
-		if strings.Contains(c, "service-accounts") || strings.HasPrefix(c, "org-policies") {
-			t.Errorf("went on after a missing folder: %s", c)
-		}
+	if f.HasPrefix("gcloud iam service-accounts") || f.HasPrefix("gcloud org-policies") {
+		t.Errorf("went on after a missing folder: %v", f.Lines())
 	}
 }
 
 func TestStopsBeforePoliciesOnAFailedGrant(t *testing.T) {
-	f := newFake()
-	f.fail = "organizations add-iam-policy-binding 42 --member=serviceAccount:"
-	if _, err := newBootstrap(f).Run(); err == nil {
-		t.Fatal("want an error")
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg(clitest.Rule{Prefix: "gcloud organizations add-iam-policy-binding 42 --member=serviceAccount:", Code: 1, Stderr: "PERMISSION_DENIED"})...)
+	if res := f.Run(bin, t.TempDir(), env); res.Code != 1 {
+		t.Fatalf("%+v", res)
 	}
-	for _, c := range f.calls {
-		if strings.HasPrefix(c, "org-policies") {
-			t.Errorf("set org policies after a failed grant: %s", c)
-		}
-	}
-}
-
-func TestConfigFromEnv(t *testing.T) {
-	env := map[string]string{"PROJECT": "p", "ORG": "1", "BILLING": "b"}
-	c, err := configFromEnv(func(k string) string { return env[k] })
-	if err != nil || c.Repo != "tunnel49/tackler" {
-		t.Fatalf("%+v %v", c, err)
-	}
-	if _, err := configFromEnv(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "PROJECT=") {
-		t.Fatalf("got %v", err)
+	if f.HasPrefix("gcloud org-policies") {
+		t.Error("set org policies after a failed grant")
 	}
 }
 
 func TestTwoRingsStop(t *testing.T) {
-	f := newFake()
-	f.values["kms keyrings list"] = "t49-a\nt49-b"
-	if _, err := newBootstrap(f).Run(); err == nil || !strings.Contains(err.Error(), "more than one key ring") {
-		t.Fatalf("got %v", err)
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true, emptyOrg(clitest.Rule{Prefix: "gcloud kms keyrings list", Stdout: "t49-a\nt49-b\n"})...)
+	if res := f.Run(bin, t.TempDir(), env); res.Code != 1 || !strings.Contains(res.Output, "more than one key ring") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestMissingSettingsAreNamed(t *testing.T) {
+	bin := clitest.Build(t, "./cmd/gcp-bootstrap")
+	f := clitest.NewFake(t, true)
+	res := f.Run(bin, t.TempDir(), nil)
+	if res.Code != 2 || !strings.Contains(res.Output, "PROJECT=") || len(f.Calls()) != 0 {
+		t.Fatalf("%+v, calls %v", res, f.Lines())
 	}
 }

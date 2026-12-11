@@ -1,6 +1,8 @@
-package root
+package root_test
 
 import (
+	"github.com/tunnel49/tackler/internal/root"
+
 	"context"
 	"errors"
 	"os"
@@ -12,14 +14,14 @@ import (
 	"github.com/tunnel49/tackler/internal/run"
 )
 
-func cfg(t *testing.T, mode, root string) Config {
+func cfg(t *testing.T, mode, name string) root.Config {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "tofu", root), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "tofu", name), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return Config{
-		Mode: mode, Root: root,
+	return root.Config{
+		Mode: mode, Root: name,
 		Bucket: "t49-st4te1", KeyRing: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00", SeedProject: "seed",
 		RepoDir:     dir,
 		OutputFile:  filepath.Join(dir, "out"),
@@ -34,7 +36,7 @@ func read(t *testing.T, p string) string {
 }
 
 func TestChangedModules(t *testing.T) {
-	var p PlanJSON
+	var p root.PlanJSON
 	for _, rc := range []struct {
 		addr    string
 		actions []string
@@ -54,10 +56,10 @@ func TestChangedModules(t *testing.T) {
 		}{ModuleAddress: rc.addr})
 		p.ResourceChanges[len(p.ResourceChanges)-1].Change.Actions = rc.actions
 	}
-	if got := ChangedModules(p); !reflect.DeepEqual(got, []string{"labels", "unit"}) {
+	if got := root.ChangedModules(p); !reflect.DeepEqual(got, []string{"labels", "unit"}) {
 		t.Fatalf("got %v", got)
 	}
-	if got := ChangedModules(PlanJSON{}); len(got) != 0 {
+	if got := root.ChangedModules(root.PlanJSON{}); len(got) != 0 {
 		t.Fatalf("empty plan: got %v", got)
 	}
 }
@@ -67,13 +69,13 @@ func TestValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for name, mut := range map[string]func(*Config){
-		"mode":       func(c *Config) { c.Mode = "destroy" },
-		"root":       func(c *Config) { c.Root = "3-extra" },
-		"bucket":     func(c *Config) { c.Bucket = "" },
-		"keyring":    func(c *Config) { c.KeyRing = "projects/seed/keyRings/tackler" },
-		"generation": func(c *Config) { c.Mode = "apply" },
-		"refresh":    func(c *Config) { c.Refresh = "partial" },
+	for name, mut := range map[string]func(*root.Config){
+		"mode":       func(c *root.Config) { c.Mode = "destroy" },
+		"root":       func(c *root.Config) { c.Root = "3-extra" },
+		"bucket":     func(c *root.Config) { c.Bucket = "" },
+		"keyring":    func(c *root.Config) { c.KeyRing = "projects/seed/keyRings/tackler" },
+		"generation": func(c *root.Config) { c.Mode = "apply" },
+		"refresh":    func(c *root.Config) { c.Refresh = "partial" },
 	} {
 		c := good
 		mut(&c)
@@ -96,7 +98,7 @@ func TestServiceAccountAndEncryption(t *testing.T) {
 	if got := c.ServiceAccount(); got != "tackler-workloads-rw@seed.iam.gserviceaccount.com" {
 		t.Fatal("drift check in Apply:", got)
 	}
-	if e := Encryption("projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"); !strings.Contains(e, `kms_encryption_key = "projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"`) {
+	if e := root.Encryption("projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"); !strings.Contains(e, `kms_encryption_key = "projects/seed/locations/l/keyRings/r/cryptoKeys/t49-abc123"`) {
 		t.Fatal(e)
 	}
 }
@@ -113,7 +115,7 @@ func TestPlanWithChanges(t *testing.T) {
 	}}
 	var masked string
 	c.Mask = func(s string) { masked = s }
-	if err := Run(context.Background(), f, c); err != nil {
+	if err := root.Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
 	if masked != "tok" {
@@ -152,7 +154,7 @@ func TestPlanNoChangesFirstRun(t *testing.T) {
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "gcloud storage objects describe", Result: run.Result{Code: 1, Stderr: "not found"}},
 	}}
-	if err := Run(context.Background(), f, c); err != nil {
+	if err := root.Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, c.OutputFile); got != "changes=false\ngeneration=none\nmodules=[]\nrefresh=state\n" {
@@ -167,8 +169,8 @@ func TestPlanFails(t *testing.T) {
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
 	}}
-	var e *Error
-	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "1-resman: plan failed" {
+	var e *root.Error
+	if err := root.Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "1-resman: plan failed" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -179,7 +181,7 @@ func TestNoIdentity(t *testing.T) {
 		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth", Result: run.Result{Code: 1}},
 	}}
-	if err := Run(context.Background(), f, c); err == nil || !strings.Contains(err.Error(), "tackler-resman-ro@seed") {
+	if err := root.Run(context.Background(), f, c); err == nil || !strings.Contains(err.Error(), "tackler-resman-ro@seed") {
 		t.Fatalf("got %v", err)
 	}
 	if len(f.Calls) != 2 {
@@ -195,8 +197,8 @@ func TestApplyRefusesMovedState(t *testing.T) {
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "gcloud storage objects describe", Result: run.Result{Stdout: "18"}},
 	}}
-	var e *Error
-	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: state changed" {
+	var e *root.Error
+	if err := root.Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: state changed" {
 		t.Fatalf("got %v", err)
 	}
 	for _, l := range f.Lines() {
@@ -216,7 +218,7 @@ func TestApply(t *testing.T) {
 		{Prefix: "gcloud kms keys list --project=seed --location=europe-north1 --keyring=t49-r1ng00 --filter=labels.tackler-role=state-", Result: run.Result{Stdout: "projects/seed/locations/europe-north1/keyRings/t49-r1ng00/cryptoKeys/t49-k3y000\n"}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 	}}
-	if err := Run(context.Background(), f, c); err != nil {
+	if err := root.Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
 	if lines := f.Lines(); lines[1] != "gcloud auth print-access-token --impersonate-service-account=tackler-bootstrap-rw@seed.iam.gserviceaccount.com" || lines[len(lines)-1] != "tofu apply -input=false plan.tfplan" {
@@ -241,11 +243,11 @@ func slicesContain(s []string, v string) bool {
 
 func TestStateKeyMustBeUnique(t *testing.T) {
 	f := &run.Fake{Responses: []run.Response{{Prefix: "gcloud kms keys list", Result: run.Result{Stdout: "a\nb\n"}}}}
-	if _, err := StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 2") {
+	if _, err := root.StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 2") {
 		t.Fatalf("got %v", err)
 	}
 	f = &run.Fake{}
-	if _, err := StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 0") {
+	if _, err := root.StateKey(context.Background(), f, "projects/p/locations/l/keyRings/r", "1-resman"); err == nil || !strings.Contains(err.Error(), "found 0") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -264,7 +266,7 @@ func TestPlanRefreshKinds(t *testing.T) {
 			{Prefix: keyList, Result: run.Result{Stdout: keyName}},
 			{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		}}
-		if err := Run(context.Background(), f, c); err != nil {
+		if err := root.Run(context.Background(), f, c); err != nil {
 			t.Fatal(err)
 		}
 		if !slicesContain(f.Lines(), want) {
@@ -284,7 +286,7 @@ func TestDriftNone(t *testing.T) {
 		{Prefix: keyList, Result: run.Result{Stdout: keyName}},
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 	}}
-	if err := Run(context.Background(), f, c); err != nil {
+	if err := root.Run(context.Background(), f, c); err != nil {
 		t.Fatal(err)
 	}
 	lines := f.Lines()
@@ -313,8 +315,8 @@ func TestDriftFound(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(dir, "drift.tfplan"), nil, 0o644)
 		}
 	}
-	var e *Error
-	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: drift" {
+	var e *root.Error
+	if err := root.Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "2-workloads: drift" {
 		t.Fatalf("got %v", err)
 	}
 	if !slicesContain(f.Lines(), "tofu init -input=false -backend-config=bucket=t49-st4te1") {
@@ -347,8 +349,8 @@ func TestDriftCheckFails(t *testing.T) {
 		{Prefix: "gcloud auth print-access-token", Result: run.Result{Stdout: "tok"}},
 		{Prefix: "tofu plan", Result: run.Result{Code: 1}},
 	}}
-	var e *Error
-	if err := Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "0-bootstrap: drift check failed" {
+	var e *root.Error
+	if err := root.Run(context.Background(), f, c); !errors.As(err, &e) || e.Title != "0-bootstrap: drift check failed" {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(c.RepoDir, "tofu", "0-bootstrap", "drift.md")); err == nil {

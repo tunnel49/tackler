@@ -1,6 +1,8 @@
-package providerbuild
+package providerbuild_test
 
 import (
+	"github.com/tunnel49/tackler/internal/providerbuild"
+
 	"archive/zip"
 	"context"
 	"os"
@@ -21,7 +23,7 @@ func TestBuild(t *testing.T) {
 	f := &run.Fake{OnRun: func(c run.Call) { // what `go build -o <bin>` leaves behind
 		_ = os.WriteFile(c.Args[4], []byte("binary"), 0o755)
 	}}
-	rc, err := Build(context.Background(), f, repo, work)
+	rc, err := providerbuild.Build(context.Background(), f, repo, work)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,7 @@ func TestVersionMissing(t *testing.T) {
 	repo := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(repo, "cmd", "terraform-provider-github"), 0o755)
 	_ = os.WriteFile(filepath.Join(repo, "cmd", "terraform-provider-github", "main.go"), []byte("package main\n"), 0o644)
-	if _, err := Version(repo); err == nil {
+	if _, err := providerbuild.Version(repo); err == nil {
 		t.Fatal("want an error")
 	}
 }
