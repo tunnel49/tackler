@@ -43,9 +43,12 @@ jobs:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
 
+      # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
+      - name: Build the provider into the filesystem mirror
+        run: scripts/build-provider.sh
+
       - name: OpenTofu format and validate
         run: |
-          scripts/build-provider.sh
           tofu fmt -check -recursive tofu
           cd tofu
           tofu init -backend=false -input=false
