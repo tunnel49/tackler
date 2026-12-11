@@ -1,6 +1,7 @@
-# Adopt what cmd/gcp-bootstrap made by hand. In the first plan of this root, these show
-# as imports, and everything else as creates: the other keys and secrets, the other roots'
-# service accounts and grants, t49-logs, the rest of the org policies. Bindings the script
+# Adopt what cmd/gcp-bootstrap made by hand, and the org policies Google sets on a new
+# organization. In the first plan of this root, these show as imports, and everything else as
+# creates: the other keys and secrets, the other roots' service accounts and grants, t49-logs,
+# the rest of the org policies. Bindings the script
 # already made show as creates too (*_iam_member is additive; applying them changes nothing).
 # The blocks stay: once imported they do nothing.
 
@@ -55,7 +56,7 @@ import {
 }
 
 import {
-  for_each = toset(local.org.policies.bootstrap)
+  for_each = toset(concat(local.org.policies.bootstrap, local.org.policies.google_defaults))
   to       = google_org_policy_policy.boolean[each.key]
   id       = "organizations/${var.org_id}/policies/${each.key}"
 }
