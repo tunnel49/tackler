@@ -152,8 +152,8 @@ by what the job's credential can do.
   environment: it sets it per stage.
 - Environment of external calls: the run removes every `STATE_KEY_*` variable and any caller
   `STATE_KEY`, then for stage S adds `STATE_KEY=<S's key>` to what the single-stage code gets.
-  `gcloud` calls therefore see only the current stage's key; `tofu` calls get the environment
-  `stage-plan` builds.
+  `gcloud` calls see no state key at all (Decision 9); `tofu` calls get only the current stage's
+  key, inside `TF_ENCRYPTION`, in the environment `stage-plan` builds.
 
 ### 4. Reusing the single-stage plan
 
@@ -297,6 +297,8 @@ recorded calls). Behaviour tests don't assert these call shapes; they check outc
   `CLOUDSDK_AUTH_ACCESS_TOKEN` for that one call.
 - [A stage's `*.auto.tfvars` could set a token variable and win over `TF_VAR_`] → stage code is
   reviewed; no stage may carry tokens in files (they're ephemeral variables). Not checked here.
+- [If writing `GITHUB_STEP_SUMMARY` fails after `GITHUB_OUTPUT` was written, the outputs stay]
+  → as in `stage-plan`; the run still stops with exit 1, so no later step acts on them.
 - [GitHub summary per step is capped at 1 MiB; three plans are written by one step] → accepted;
   a stop at the first change usually keeps it to one or two plans.
 - [Fixed stage list] → adding a stage is a spec and code change, which is wanted: stage order is
