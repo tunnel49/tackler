@@ -414,6 +414,22 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
   state and plan, so a run without KMS access stops instead of writing plaintext.
 - Rotation: KMS rotates state keys itself (add a rotation period); old versions stay to decrypt.
 
+## Marking what Tackler manages
+
+Policy: every object Tackler manages says so where its system allows, in the place people look
+(console, settings page, `dig`). Tackler's state is still the full record; markings are for
+people, and nothing reads them back except the label lookups below.
+
+| System | Object | Marking |
+|---|---|---|
+| Google Cloud | everything that takes labels (projects, buckets, KMS keys, log buckets, datasets, …) | `managed-by=tackler`, `tackler-root=<root>` from each root's provider `default_labels`; plus `tackler-role` (what it is for, which workflows look keys up by) and `tackler-unit` on unit projects |
+| | service accounts, the identity pool and its provider | description "Managed by Tackler (tunnel49/tackler, root …)" |
+| | folders, key rings, IAM bindings, org policies | nothing: no labels or descriptions. Folders could take resource-manager tags (a `tackler` tag key in root 0) — not done yet |
+| GitHub | repos (`github_repo`, planned) | topic `tackler`, and the org custom property `managed-by=tackler` once the repos App may set custom properties |
+| | rulesets, issue types, Project (planned) | name prefix `tackler: ` for rulesets; description ending "Managed by Tackler." for issue types and the Project |
+| | labels | nothing: a label has only a name, colour and a description people read on every issue. The state lists them; the drift check reports changes |
+| Gandi | DNS records | nothing per record (LiveDNS has no labels or comments). Each managed zone gets one public marker: `_tackler TXT "managed-by=tackler repo=tunnel49/tackler"` |
+
 ## The provider
 
 - Opinionated resources for what tunnel49 uses, not a mirror of the API: `github_label` (done,

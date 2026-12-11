@@ -36,5 +36,6 @@ terraform {
 # No credentials here: the provider reads GOOGLE_OAUTH_ACCESS_TOKEN, minted for this root's
 # service account by cmd/root.
 provider "google" {
-  default_labels = { managed-by = "tackler" }
+  # Labelling policy (docs/design.md, Marking what Tackler manages).
+  default_labels = { managed-by = "tackler", tackler-root = "0-bootstrap" }
 }

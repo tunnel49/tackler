@@ -31,6 +31,18 @@ locals {
   ]...)
 }
 
+# Gandi records carry no labels or comments, so each managed zone gets one marker record:
+# `_tackler TXT "managed-by=tackler repo=tunnel49/tackler"`. It is public, like all DNS.
+resource "gandi_livedns_record" "marker" {
+  for_each = var.zones
+
+  zone   = each.key
+  name   = "_tackler"
+  type   = "TXT"
+  ttl    = 3600
+  values = ["\"managed-by=tackler repo=tunnel49/tackler\""]
+}
+
 resource "gandi_livedns_record" "this" {
   for_each = local.rrsets
 

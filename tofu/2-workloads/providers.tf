@@ -28,5 +28,6 @@ provider "gandi" {
 
 # Google: one configuration, credentials from GOOGLE_OAUTH_ACCESS_TOKEN (tackler-workloads-*).
 provider "google" {
-  default_labels = { managed-by = "tackler" }
+  # Labelling policy (docs/design.md, Marking what Tackler manages).
+  default_labels = { managed-by = "tackler", tackler-root = "2-workloads" }
 }

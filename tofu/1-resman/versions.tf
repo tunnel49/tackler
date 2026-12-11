@@ -25,5 +25,6 @@ terraform {
 }
 
 provider "google" {
-  default_labels = { managed-by = "tackler" }
+  # Labelling policy (docs/design.md, Marking what Tackler manages).
+  default_labels = { managed-by = "tackler", tackler-root = "1-resman" }
 }

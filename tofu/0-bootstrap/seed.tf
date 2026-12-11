@@ -22,6 +22,7 @@ resource "google_iam_workload_identity_pool" "github" {
   project                   = var.seed_project
   workload_identity_pool_id = "github"
   display_name              = "GitHub Actions"
+  description               = "Managed by Tackler (tunnel49/tackler, root 0-bootstrap)."
 }
 
 resource "google_iam_workload_identity_pool_provider" "tackler" {
@@ -29,6 +30,7 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "tackler"
   display_name                       = "tackler"
+  description                        = "Managed by Tackler (tunnel49/tackler, root 0-bootstrap)."
   attribute_mapping = {
     "google.subject"        = "assertion.sub"
     "attribute.repository"  = "assertion.repository"
@@ -119,6 +121,7 @@ resource "google_service_account" "tackler" {
   project      = var.seed_project
   account_id   = "tackler-${each.key}"
   display_name = "Tackler ${each.value.root} (${each.value.mode})"
+  description  = "Managed by Tackler (tunnel49/tackler, root 0-bootstrap)."
 }
 
 resource "google_project_iam_custom_role" "key_importer" {
