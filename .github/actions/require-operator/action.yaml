@@ -1,0 +1,69 @@
+# require-operator — stop the job unless the user is an operator of this repo. Vendored from
+# tunnel49/loom's .github/actions/operator (ADR 0007), so that nothing outside this repo runs in
+# jobs that can act as org admin. Keep it in step with loom's by hand.
+#
+# An operator is anyone whose role on the repo is Admin or Maintain (org owners have Admin on
+# every repo). Read with the job's GITHUB_TOKEN, which needs only Metadata: read:
+#   GET /repos/{repo}/collaborators/{user}/permission → .role_name
+# (`.permission` maps maintain to write, so it is not used.) Bots and users the API doesn't know
+# are never operators.
+#
+# Use it right after checkout (it is a local action), before any step that holds credentials:
+#
+#   - uses: ./.github/actions/require-operator
+#     with:
+#       user: ${{ github.actor }}
+#
+# By default a refusal fails the job (a red run shows someone without the role tried). With
+# `fail: "false"` it only sets `ok` for the caller's own gate.
+name: require-operator
+description: Check that a user has the Admin or Maintain role on this repository
+
+inputs:
+  user:
+    description: GitHub login to check
+    required: true
+  fail:
+    description: Fail the job when the user is not an operator ("true" or "false")
+    required: false
+    default: "true"
+  token:
+    description: Token that can read the repository's metadata
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  ok:
+    description: '"true" if the user is an operator'
+    value: ${{ steps.check.outputs.ok }}
+  role:
+    description: The user's role_name on the repository ("none" if unknown)
+    value: ${{ steps.check.outputs.role }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        WHO: ${{ inputs.user }}
+        FAIL: ${{ inputs.fail }}
+      run: |
+        set -euo pipefail
+        role=none
+        if [[ "$WHO" =~ ^[A-Za-z0-9-]+$ ]]; then
+          role=$(gh api "repos/$REPO/collaborators/$WHO/permission" --jq '.role_name // "none"' 2>/dev/null || echo none)
+        fi
+        case "$role" in admin|maintain) ok=true ;; *) ok=false ;; esac
+        echo "role=$role" >> "$GITHUB_OUTPUT"
+        echo "ok=$ok" >> "$GITHUB_OUTPUT"
+        if [ "$ok" = true ]; then
+          echo "operator: $WHO has role $role on $REPO"
+        elif [ "$FAIL" = true ]; then
+          echo "::error::$WHO is not an operator of $REPO (role: $role; needs admin or maintain). Stopping before any change."
+          exit 1
+        else
+          echo "::notice::$WHO is not an operator of $REPO (role: $role)"
+        fi

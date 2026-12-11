@@ -1,0 +1,79 @@
+# mint-read-only-tokens — the read-only credentials root 2-workloads plans with: one token per GitHub module
+# from the readonly App (each with only that module's read permissions) and the Gandi read token.
+#
+# Used where a job reads but must not write: Plan, the drift check after approval in Apply, and
+# the scheduled drift check. Root 0 binds the readonly App key and gandi-read to the plan and
+# apply environments (tofu/0-bootstrap/access.tf); the module App keys and gandi-write only to
+# apply. The caller revokes the tokens when the job ends (revoke-tokens).
+#
+# Needs google-github-actions/auth earlier in the job.
+name: mint-read-only-tokens
+description: Read-only App tokens and the Gandi read token for root 2-workloads
+
+inputs:
+  key-ring:
+    description: The KMS key ring (GCP_KMS_KEYRING)
+    required: true
+  key-version:
+    description: The readonly App key's version
+    required: false
+    default: "1"
+  owner:
+    description: Organization the App is installed on
+    required: true
+  seed-project:
+    description: The seed project, which holds gandi-read
+    required: true
+
+outputs:
+  repos:
+    value: ${{ steps.repos.outputs.token }}
+  labels:
+    value: ${{ steps.labels.outputs.token }}
+  planning:
+    value: ${{ steps.planning.outputs.token }}
+  gandi:
+    value: ${{ steps.gandi.outputs.token }}
+
+runs:
+  using: composite
+  steps:
+    - id: ids
+      shell: bash
+      run: echo "readonly=$(cat config/github/apps/readonly.client-id 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+
+    - id: repos
+      uses: ./.github/actions/mint-app-token
+      with:
+        client-id: ${{ steps.ids.outputs.readonly }}
+        key-ring: ${{ inputs.key-ring }}
+        key-role: app-readonly
+        key-version: ${{ inputs.key-version }}
+        owner: ${{ inputs.owner }}
+        permissions: '{"administration":"read","metadata":"read"}'
+
+    - id: labels
+      uses: ./.github/actions/mint-app-token
+      with:
+        client-id: ${{ steps.ids.outputs.readonly }}
+        key-ring: ${{ inputs.key-ring }}
+        key-role: app-readonly
+        key-version: ${{ inputs.key-version }}
+        owner: ${{ inputs.owner }}
+        permissions: '{"issues":"read","metadata":"read"}'
+
+    - id: planning
+      uses: ./.github/actions/mint-app-token
+      with:
+        client-id: ${{ steps.ids.outputs.readonly }}
+        key-ring: ${{ inputs.key-ring }}
+        key-role: app-readonly
+        key-version: ${{ inputs.key-version }}
+        owner: ${{ inputs.owner }}
+        permissions: '{"issue_types":"read","organization_projects":"read","metadata":"read"}'
+
+    - id: gandi
+      uses: ./.github/actions/fetch-gandi-token
+      with:
+        secret: gandi-read
+        project: ${{ inputs.seed-project }}

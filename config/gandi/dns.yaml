@@ -1,0 +1,15 @@
+# DNS records in Gandi LiveDNS, per zone: a list of rrsets (name, type, ttl, values).
+# `@` is the zone apex. One entry holds ALL values of that name and type, because Gandi stores
+# them as one set: listing only the new value would remove the others.
+#
+# Start empty, then adopt the zone (docs/bootstrap.md, step 12): copy the existing records here,
+# add import blocks, and check the plan shows only imports. Example:
+#
+# tunnel49.net:
+#   - name: "@"
+#     type: TXT
+#     ttl: 3600
+#     values:
+#       - "\"v=spf1 include:_mailcust.gandi.net ~all\""
+#       - "\"google-site-verification=…\""   # Cloud Identity domain verification
+{}

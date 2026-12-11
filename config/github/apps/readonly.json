@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-tackler-readonly",
+  "url": "https://github.com/tunnel49/tackler",
+  "description": "tackler plan step: read-only view of everything the modules manage, so each run shows its plan before approval. Install on all repositories.",
+  "public": false,
+  "default_permissions": { "administration": "read", "issues": "read", "metadata": "read", "issue_types": "read", "organization_projects": "read" },
+  "default_events": []
+}

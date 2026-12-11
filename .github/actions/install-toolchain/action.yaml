@@ -1,0 +1,54 @@
+# install-toolchain — install Go and OpenTofu at pinned versions, each checked against a SHA-256
+# committed here; a mismatch fails the job. Replaces actions/setup-go and opentofu/setup-opentofu,
+# which download without a hash we control. In plan, apply and drift it runs before the Google
+# sign-in, so no credential is in the job while anything is downloaded.
+#
+# Go comes from the Go module proxy as the toolchain module golang.org/toolchain (what
+# GOTOOLCHAIN downloads); its hash was checked against the Go checksum database when pinned.
+# OpenTofu comes from its GitHub release; its hash is the one in the release's SHA256SUMS.
+# To bump: change a version and its hash together, in a PR (go.mod's toolchain line must match).
+name: install-toolchain
+description: Install Go and OpenTofu at pinned versions, verified against pinned SHA-256 hashes
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GO_VERSION: "1.26.12"
+        GO_SHA256: b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386     # golang.org/toolchain v0.0.1-go1.26.12.linux-amd64.zip
+        TOFU_VERSION: "1.12.6"
+        TOFU_SHA256: 50a6106fa4de523d09c87af85f3db1dd47535fc005727fdca6852146476b88ec   # tofu_1.12.6_linux_amd64.tar.gz
+      run: |
+        set -euo pipefail
+        [ "$(uname -sm)" = "Linux x86_64" ] || { echo "::error::install-toolchain pins linux/amd64 only"; exit 1; }
+        grep -qx "toolchain go$GO_VERSION" go.mod || { echo "::error::go.mod's toolchain line doesn't match Go $GO_VERSION in install-toolchain"; exit 1; }
+        tmp=$(mktemp -d)
+        fetch() { # url sha256 file
+          curl -fsSL --retry 3 -o "$tmp/$3" "$1"
+          echo "$2  $tmp/$3" | sha256sum --check --quiet || { echo "::error::$3 doesn't match its pinned SHA-256"; exit 1; }
+        }
+
+        fetch "https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go$GO_VERSION.linux-amd64.zip" "$GO_SHA256" go.zip
+        unzip -q "$tmp/go.zip" -d "$tmp/go"
+        goroot="$RUNNER_TOOL_CACHE/tackler-go-$GO_VERSION"
+        rm -rf "$goroot"
+        mv "$tmp/go/golang.org/toolchain@v0.0.1-go$GO_VERSION.linux-amd64" "$goroot"
+        chmod -R a+x "$goroot/bin" "$goroot/pkg/tool"   # the module zip carries no file modes
+
+        fetch "https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION/tofu_${TOFU_VERSION}_linux_amd64.tar.gz" "$TOFU_SHA256" tofu.tar.gz
+        tofudir="$RUNNER_TOOL_CACHE/tackler-tofu-$TOFU_VERSION"
+        mkdir -p "$tofudir"
+        tar -xzf "$tmp/tofu.tar.gz" -C "$tofudir" tofu
+        rm -rf "$tmp"
+
+        {
+          echo "$goroot/bin"
+          echo "$tofudir"
+        } >> "$GITHUB_PATH"
+        {
+          echo "GOROOT=$goroot"
+          echo "GOTOOLCHAIN=local"   # never download another Go behind this check
+        } >> "$GITHUB_ENV"
+        "$goroot/bin/go" version
+        "$tofudir/tofu" version

@@ -1,0 +1,16 @@
+# Repos and their settings (module repos, not enabled yet). Keys are repo names in the org.
+# Every repo states its two classes (docs/design.md, Classes):
+#   integrity_tier: control | product | sandbox   how much an agent may do there
+#   data_class:     public | internal | confidential | restricted   who may see its content
+# loom:
+#   description: "Loom control repo"
+#   integrity_tier: control
+#   data_class: public
+#   topics: [loom]
+#   required_checks: [ci, pr-title, audit]
+# loom-template:
+#   is_template: true
+#   integrity_tier: product
+#   data_class: public
+#   topics: [loom]
+{}

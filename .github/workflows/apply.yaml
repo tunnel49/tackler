@@ -1,0 +1,371 @@
+# apply — plan every root, wait for ONE approval, check for drift, then apply exactly those plans.
+#
+# Actions → "Setup · Plan and apply" → Run workflow (or merge a change under tofu/ or config/).
+#
+# Three OpenTofu roots (docs/design.md, Roots), FAST's stages in small:
+#   0-bootstrap  the root of trust and the organization baseline   tackler-bootstrap-ro / -rw
+#   1-resman     unit folders and what root 2 may do in them        tackler-resman-ro / -rw
+#   2-workloads  GitHub, DNS at Gandi, unit projects                tackler-workloads-ro / -rw
+#                                                                   + GitHub App tokens, Gandi
+# Each root has its own state (prefix in the bucket), state key and service accounts;
+# cmd/root runs one root as its own identity.
+#
+# No secrets are stored anywhere in GitHub. App keys and state keys live in Cloud KMS; each job
+# proves who it is with GitHub's OIDC token, and Google lets it act only as the service
+# accounts and keys bound to its environment (tofu/0-bootstrap/access.tf).
+#
+# Three stages (docs/design.md, Plan, drift and apply):
+#   Plan  — environment `plan` (main only, no reviewer). Plans each root as that root's -ro
+#           service account against its state only (-refresh=false): what the code changes
+#           since the last apply. Root 2 also gets read-only App tokens and the Gandi read token.
+#           Writes every plan to the run page. The saved plans (encrypted), the provider binary
+#           and the lock files go to Apply as an artifact kept 1 day. No changes: no Apply.
+#   Drift — first in Apply, after the approval: a -refresh-only plan of each root about to be
+#           applied, comparing the state with the live objects. It writes nothing; it runs as
+#           -rw (same window as the apply) with read tokens for GitHub and Gandi. Any drift stops the run before any root is applied, and the run page shows
+#           it. Run again with drift=revert (plan against the live objects, so drifted ones are
+#           set back to the code) or drift=accept (record the live objects in the state).
+#   Apply — environment `apply` (main only, required reviewer: the owner). The only job that
+#           names a protected environment, so the run asks for approval once, for all roots.
+#           Only after the tap does GitHub issue this job an OIDC token that says `apply`,
+#           which is what lets it act as the -rw service accounts and sign with the App keys.
+#           It applies the roots that changed, in order 0, 1, 2, stopping at the first failure.
+#           Root 2 gets a write token only for each GitHub module its plan changes.
+#
+# Between approvals, drift.yaml runs the same drift check daily and keeps a tackler:drift issue.
+#
+# Roots read only their own state. Root 1 hands unit folder IDs to root 2 through
+# outputs/1-resman.json in the bucket, so a new unit's projects land one run after its folder.
+#
+# Locking: the workflow-level concurrency group holds one run at a time; Apply takes OpenTofu's
+# lock per root, refuses if a root's state changed since Plan, and OpenTofu refuses a stale plan.
+#
+# Gandi has no short-lived credentials: its tokens come from Secret Manager, gandi-read for
+# Plan and gandi-write for Apply, the latter read only when the plan changes the dns module.
+#
+# Repository variables (docs/bootstrap.md): GCP_WIF_PROVIDER, GCP_KMS_KEYRING, GCP_SEED_PROJECT,
+# GCP_STATE_BUCKET, GCP_ORG_ID, GCP_BILLING_ACCOUNT, GCP_FOUNDATION_FOLDER, GCP_UNITS_FOLDER.
+# Client IDs: config/github/apps/<module>.client-id. Key versions: 1 unless <MODULE>_KEY_VERSION says otherwise.
+name: "Setup · Plan and apply"
+run-name: "apply (${{ github.event_name }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      up-to:
+        description: "Last root to plan. Lower only while bootstrapping (docs/bootstrap.md)."
+        type: choice
+        default: 2-workloads
+        options: [2-workloads, 1-resman, 0-bootstrap]
+      drift:
+        description: "check: plan against the state, stop on drift after approval. revert: plan against the live objects. accept: record them in the state."
+        type: choice
+        default: check
+        options: [check, revert, accept]
+  push:
+    branches: [main]
+    paths: ["tofu/**", "config/**", "cmd/terraform-provider-github/**", "internal/githubprovider/**", "go.mod", "go.sum"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tackler-state
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+  SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+  STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+  # Inputs for the roots (each root reads the ones it declares). None is secret.
+  TF_VAR_owner: ${{ github.repository_owner }}
+  TF_VAR_repo_id: ${{ github.repository_id }}
+  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}
+  TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
+  TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
+  TF_VAR_state_bucket: ${{ vars.GCP_STATE_BUCKET }}
+  TF_VAR_kms_key_ring: ${{ vars.GCP_KMS_KEYRING }}
+
+jobs:
+  plan:
+    name: "Plan: what this run will change"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: plan
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Google Cloud (environment plan)
+    env:
+      # What the plans compare against (internal/root): the state only, unless asked.
+      REFRESH: ${{ inputs.drift == 'revert' && 'full' || inputs.drift == 'accept' && 'only' || 'state' }}
+    outputs:
+      refresh: ${{ env.REFRESH }}
+      changes: ${{ steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true' }}
+      changes_0: ${{ steps.p0.outputs.changes }}
+      changes_1: ${{ steps.p1.outputs.changes }}
+      changes_2: ${{ steps.p2.outputs.changes }}
+      generation_0: ${{ steps.p0.outputs.generation }}
+      generation_1: ${{ steps.p1.outputs.generation }}
+      generation_2: ${{ steps.p2.outputs.generation }}
+      modules: ${{ steps.p2.outputs.modules }}
+    steps:
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
+        with:
+          user: ${{ github.actor }}
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Sign in to Google Cloud (environment plan)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Build the provider into the filesystem mirror, and Tackler's root runner
+        run: |
+          go run ./cmd/build-provider
+          go build -o "$RUNNER_TEMP/root" ./cmd/root
+
+      - name: "Plan root 0-bootstrap (tackler-bootstrap-ro)"
+        id: p0
+        run: '"$RUNNER_TEMP/root" plan 0-bootstrap'
+
+      - name: "Plan root 1-resman (tackler-resman-ro)"
+        id: p1
+        if: inputs.up-to != '0-bootstrap'
+        run: '"$RUNNER_TEMP/root" plan 1-resman'
+
+      # One read-only token per GitHub module, from the readonly App, and gandi-read.
+      - name: Mint read-only tokens for root 2
+        id: read
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        uses: ./.github/actions/mint-read-only-tokens
+        with:
+          key-ring: ${{ env.KEYRING }}
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          seed-project: ${{ env.SEED_PROJECT }}
+
+      - name: "Plan root 2-workloads (tackler-workloads-ro, read-only App tokens, gandi-read)"
+        id: p2
+        if: inputs.up-to != '0-bootstrap' && inputs.up-to != '1-resman'
+        env:
+          TF_VAR_token_repos: ${{ steps.read.outputs.repos }}
+          TF_VAR_token_labels: ${{ steps.read.outputs.labels }}
+          TF_VAR_token_planning: ${{ steps.read.outputs.planning }}
+          TF_VAR_token_gandi: ${{ steps.read.outputs.gandi }}
+        run: '"$RUNNER_TEMP/root" plan 2-workloads'
+
+      - name: What happens next
+        env:
+          CHANGES: ${{ steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true' }}
+          MODULES: ${{ steps.p2.outputs.modules }}
+        run: |
+          {
+            echo "## What happens next"
+            echo
+            if [ "$CHANGES" = true ]; then
+              echo "GitHub write access asked for: $(jq -r 'if length == 0 then "none" else join(", ") end' <<<"${MODULES:-[]}") (one token each, nothing else)."
+              echo
+              echo "To make these changes, open **Review deployments** at the top of this page and approve **apply**."
+              if [ "$REFRESH" = state ]; then
+                echo "These plans compare the code with the state. After approval, Apply first checks the live objects of these roots against the state and stops, applying nothing, if any drifted."
+              fi
+              echo "Apply runs exactly these plans, roots in order, and refuses if anything changed since."
+            else
+              echo "No changes in any root: **Apply** is skipped."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the plans for Apply
+        if: steps.p0.outputs.changes == 'true' || steps.p1.outputs.changes == 'true' || steps.p2.outputs.changes == 'true'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: plan
+          path: |
+            tofu/*/plan.tfplan
+            tofu/*/.terraform.lock.hcl
+            tofu/*/.terraform/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Revoke the read-only tokens
+        if: always()
+        uses: ./.github/actions/revoke-app-tokens
+        with:
+          tokens: |
+            ${{ steps.read.outputs.repos }}
+            ${{ steps.read.outputs.labels }}
+            ${{ steps.read.outputs.planning }}
+
+  apply:
+    name: "Apply the plan (waits for your approval)"
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: apply
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Google Cloud (environment apply, issued after approval)
+    env:
+      IDENTITY: rw      # the drift check runs as -rw here (internal/root)
+    steps:
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
+        with:
+          user: ${{ github.actor }}
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Sign in to Google Cloud (environment apply)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: plan
+          path: tofu
+
+      - name: Build Tackler's root runner
+        run: go build -o "$RUNNER_TEMP/root" ./cmd/root
+
+      # Drift: every root about to be applied, before any is. Google as -rw (the window the
+      # approval opened anyway); GitHub and Gandi with read tokens, since write tokens exist only
+      # for the modules the plan changes. Plans against the live objects (revert) and
+      # refresh-only plans (accept) skip it.
+      - name: "Drift check root 0-bootstrap (tackler-bootstrap-rw, writes nothing)"
+        id: d0
+        if: needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_0 == 'true'
+        run: '"$RUNNER_TEMP/root" drift 0-bootstrap'
+
+      - name: "Drift check root 1-resman (tackler-resman-rw, writes nothing)"
+        id: d1
+        if: "!cancelled() && needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_1 == 'true'"
+        run: '"$RUNNER_TEMP/root" drift 1-resman'
+
+      - name: Mint read-only tokens for root 2's drift check
+        id: read
+        if: "!cancelled() && needs.plan.outputs.refresh == 'state' && needs.plan.outputs.changes_2 == 'true'"
+        uses: ./.github/actions/mint-read-only-tokens
+        with:
+          key-ring: ${{ env.KEYRING }}
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          seed-project: ${{ env.SEED_PROJECT }}
+
+      - name: "Drift check root 2-workloads (tackler-workloads-rw, read tokens, writes nothing)"
+        id: d2
+        if: "!cancelled() && steps.read.outcome == 'success'"
+        env:
+          TF_VAR_token_repos: ${{ steps.read.outputs.repos }}
+          TF_VAR_token_labels: ${{ steps.read.outputs.labels }}
+          TF_VAR_token_planning: ${{ steps.read.outputs.planning }}
+          TF_VAR_token_gandi: ${{ steps.read.outputs.gandi }}
+        run: '"$RUNNER_TEMP/root" drift 2-workloads'
+
+      - name: "Apply root 0-bootstrap (tackler-bootstrap-rw)"
+        if: needs.plan.outputs.changes_0 == 'true'
+        env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_0 }}
+        run: '"$RUNNER_TEMP/root" apply 0-bootstrap'
+
+      - name: "Apply root 1-resman (tackler-resman-rw)"
+        if: needs.plan.outputs.changes_1 == 'true'
+        env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_1 }}
+        run: '"$RUNNER_TEMP/root" apply 1-resman'
+
+      - name: Look up the module Apps' client IDs
+        if: needs.plan.outputs.changes_2 == 'true'
+        id: ids
+        run: |
+          for m in repos labels planning; do
+            echo "$m=$(cat "config/github/apps/$m.client-id" 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+          done
+
+      # One write token per module the plan changes, each from that module's own App.
+      - name: "Mint write token: repos (tunnel49-tackler-repos)"
+        id: t_repos
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'repos')
+        uses: ./.github/actions/mint-app-token
+        with:
+          client-id: ${{ steps.ids.outputs.repos }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-repos
+          key-version: ${{ vars.REPOS_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          permissions: '{"administration":"write","metadata":"read"}'
+
+      - name: "Mint write token: labels (tunnel49-tackler-labels)"
+        id: t_labels
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'labels')
+        uses: ./.github/actions/mint-app-token
+        with:
+          client-id: ${{ steps.ids.outputs.labels }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-labels
+          key-version: ${{ vars.LABELS_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          permissions: '{"issues":"write","metadata":"read"}'
+
+      - name: "Mint write token: planning (tunnel49-tackler-planning)"
+        id: t_planning
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'planning')
+        uses: ./.github/actions/mint-app-token
+        with:
+          client-id: ${{ steps.ids.outputs.planning }}
+          key-ring: ${{ env.KEYRING }}
+          key-role: app-planning
+          key-version: ${{ vars.PLANNING_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          permissions: '{"issue_types":"write","organization_projects":"write","metadata":"read"}'
+
+      - name: "Fetch the Gandi write token (dns, gandi-write)"
+        id: t_dns
+        if: needs.plan.outputs.changes_2 == 'true' && contains(fromJSON(needs.plan.outputs.modules), 'dns')
+        uses: ./.github/actions/fetch-gandi-token
+        with:
+          secret: gandi-write
+          project: ${{ env.SEED_PROJECT }}
+
+      - name: "Apply root 2-workloads (tackler-workloads-rw, write tokens)"
+        if: needs.plan.outputs.changes_2 == 'true'
+        env:
+          PLANNED_GENERATION: ${{ needs.plan.outputs.generation_2 }}
+          # A module the plan doesn't change gets no token: "none" makes any call it tried fail.
+          TF_VAR_token_repos: ${{ steps.t_repos.outputs.token || 'none' }}
+          TF_VAR_token_labels: ${{ steps.t_labels.outputs.token || 'none' }}
+          TF_VAR_token_planning: ${{ steps.t_planning.outputs.token || 'none' }}
+          TF_VAR_token_gandi: ${{ steps.t_dns.outputs.token || 'none' }}
+        run: '"$RUNNER_TEMP/root" apply 2-workloads'
+
+      - name: Revoke the App tokens
+        if: always()
+        uses: ./.github/actions/revoke-app-tokens
+        with:
+          tokens: |
+            ${{ steps.read.outputs.repos }}
+            ${{ steps.read.outputs.labels }}
+            ${{ steps.read.outputs.planning }}
+            ${{ steps.t_repos.outputs.token }}
+            ${{ steps.t_labels.outputs.token }}
+            ${{ steps.t_planning.outputs.token }}

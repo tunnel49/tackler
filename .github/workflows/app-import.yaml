@@ -1,0 +1,129 @@
+# app-import — finish creating a tackler App: move its private key into Cloud KMS.
+#
+# Start on the App bootstrap page with one of config/github/apps/<module>.json; it creates the App and shows
+# a one-time code. Then Actions → "Setup · Import an App key" → Run workflow, paste the code,
+# and approve the run (environment `app-import`, required reviewer). The run:
+#   1. converts the code into the App's details and private key (GitHub's manifest flow),
+#   2. checks the App is tunnel49-tackler-<module> for a module in config/github/apps/,
+#   3. imports the key as a new version of the KMS key labelled tackler-role=app-<module>,
+#      then deletes it from the runner,
+#   4. writes the client ID, the key version and the install link to the run page.
+# The key exists only inside this job and in KMS; it is never stored in GitHub or printed.
+# The environment may only import (role tacklerKeyImporter): it can't sign, decrypt or destroy.
+#
+# The code is single-use and expires an hour after the App is created, so approve promptly.
+name: "Setup · Import an App key"
+run-name: app-import
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: Code from the App bootstrap page
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: app-import
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Google Cloud (environment app-import)
+    steps:
+      # Checkout first: the operator check is a local action. Nothing else runs before it.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require an operator (Admin or Maintain)
+        uses: ./.github/actions/require-operator
+        with:
+          user: ${{ github.actor }}
+
+      # gcloud wraps the key locally before upload, which needs pyca/cryptography. It comes from
+      # Ubuntu's signed archive, not PyPI, and is installed before any credential is in the job.
+      - name: Install pyca/cryptography (gcloud wraps the key with it)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-cryptography
+
+      - name: Sign in to Google Cloud (environment app-import)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Import the key into KMS
+        env:
+          CLOUDSDK_PYTHON: /usr/bin/python3   # the interpreter that has python3-cryptography
+          CLOUDSDK_PYTHON_SITEPACKAGES: "1"
+          KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # The code comes from the event payload, never from an env listing or the command line.
+          code=$(jq -r '.inputs.code' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+          [[ "$code" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::That doesn't look like a code from the bootstrap page."; exit 1; }
+          [[ "$KEYRING" =~ ^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$ ]] || {
+            echo "::error::Set the repository variable GCP_KMS_KEYRING (docs/bootstrap.md)."; exit 1; }
+          project=${BASH_REMATCH[1]} loc=${BASH_REMATCH[2]} ring=${BASH_REMATCH[3]}
+
+          work=$(mktemp -d); trap 'shred -u "$work"/* 2>/dev/null || true; rm -rf "$work"' EXIT
+          umask 077
+          curl -fsS -X POST -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/app-manifests/$code/conversions" > "$work/app.json" || {
+            echo "::error::GitHub refused the code: it is used once and expires an hour after the App was created. Create the App again."; exit 1; }
+          # Mask every line: a PEM key is many lines, and a mask covers one.
+          for f in pem client_secret webhook_secret; do
+            while IFS= read -r v; do
+              [ -z "$v" ] || echo "::add-mask::$v"
+            done < <(jq -r --arg f "$f" '.[$f] // empty' "$work/app.json")
+          done
+          slug=$(jq -r .slug "$work/app.json")
+          client_id=$(jq -r .client_id "$work/app.json")
+          owner=$(jq -r .owner.login "$work/app.json")
+          module=${slug#tunnel49-tackler-}
+          [ "$owner" = "$ORG" ] && [ "$module" != "$slug" ] && [ -f "config/github/apps/$module.json" ] || {
+            echo "::error::App $slug (owner $owner) is not one of tackler's Apps (tunnel49-tackler-<module>, config/github/apps/<module>.json)."; exit 1; }
+
+          # Key names are opaque; the key for this App carries the label tackler-role=app-<module>.
+          key=$(gcloud kms keys list --project="$project" --location="$loc" --keyring="$ring" \
+            --filter="labels.tackler-role=app-$module" --format='value(name.basename())')
+          [ "$(wc -w <<<"$key")" = 1 ] || {
+            echo "::error::Expected one KMS key labelled tackler-role=app-$module, found: ${key:-none}. Run root 0 first."; exit 1; }
+
+          jq -r .pem "$work/app.json" | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$work/key.der"
+          shred -u "$work/app.json"
+
+          job="import-$GITHUB_RUN_ID"
+          gcloud kms import-jobs create "$job" --project="$project" --location="$loc" --keyring="$ring" \
+            --import-method=rsa-oaep-3072-sha1-aes-256 --protection-level=software
+          for _ in $(seq 30); do
+            [ "$(gcloud kms import-jobs describe "$job" --project="$project" --location="$loc" --keyring="$ring" --format='value(state)')" = ACTIVE ] && break
+            sleep 5
+          done
+          gcloud kms keys versions import --project="$project" --location="$loc" --keyring="$ring" \
+            --key="$key" --import-job="$job" --algorithm=rsa-sign-pkcs1-2048-sha256 \
+            --target-key-file="$work/key.der" --format='value(name)' > "$work/version"
+          version=$(basename "$(cat "$work/version")")
+          shred -u "$work/key.der"
+
+          {
+            echo "## $slug: key imported"
+            echo
+            echo "The private key is now version **$version** of KMS key **$key** (label tackler-role=app-$module). It was never stored in GitHub."
+            echo
+            echo "1. Install the App on all repositories: https://github.com/apps/$slug/installations/new"
+            echo "2. Add file \`config/github/apps/$module.client-id\` containing \`$client_id\` (in a PR)."
+            if [ "$version" != 1 ]; then
+              echo "3. Set repository variable \`$(tr '[:lower:]-' '[:upper:]_' <<<"$module")_KEY_VERSION\` to \`$version\`, then disable the old version in KMS."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

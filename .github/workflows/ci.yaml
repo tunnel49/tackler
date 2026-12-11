@@ -1,0 +1,58 @@
+# ci — every PR: Go tests (unit and behaviour), OpenTofu format and validate, workflow lint. No secrets and no
+# token beyond contents read: validate needs no state and no GitHub access.
+# (No plan on PRs: Google Cloud trusts only runs on main, docs/design.md.)
+name: "Check · Lint and test"
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Unit tests (cmd/ and internal/)
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
+          go vet ./...
+          go test -cover ./cmd/... ./internal/...
+          # The bootstrap must stay one stdlib-only file that runs on its own in Cloud Shell.
+          mkdir -p "$RUNNER_TEMP/bootstrap" && cp cmd/gcp-bootstrap/main.go "$RUNNER_TEMP/bootstrap/bootstrap.go"
+          (cd "$RUNNER_TEMP/bootstrap" && go vet bootstrap.go)
+
+      # The built commands with a fake gcloud/tofu/gh, and the provider under real OpenTofu
+      # against a fake GitHub API: OpenTofu is installed above.
+      - name: Behaviour tests (tests/behaviour)
+        run: go test ./tests/...
+
+      # Its own step: it sets TF_CLI_CONFIG_FILE through GITHUB_ENV, which only later steps see.
+      - name: Build the provider into the filesystem mirror
+        run: go run ./cmd/build-provider
+
+      - name: OpenTofu format and validate (every root)
+        run: |
+          tofu fmt -check -recursive tofu
+          for root in tofu/[0-9]-*/; do
+            echo "::group::$root"
+            (cd "$root" && tofu init -backend=false -input=false && tofu validate)
+            echo "::endgroup::"
+          done
+
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color

@@ -1,0 +1,125 @@
+# drift — daily, compare each root's state with the live objects and keep one tackler:drift issue.
+#
+# Actions → "Setup · Check for drift" → Run workflow, or the schedule below.
+#
+# Read-only throughout: environment `plan`, each root as its -ro service account, root 2 with
+# the readonly App's tokens and gandi-read. A -refresh-only plan per root, never applied and
+# without the state lock (internal/root, drift). cmd/drift-issue then opens the
+# issue (or updates the open one) while any root drifts or can't be checked, and closes it once
+# all are clean. The run is red while the issue is open.
+#
+# This is the early warning, not the safety net: GitHub may delay or drop scheduled runs (and
+# turns schedules off after 60 days without repository activity). What keeps a drifted object
+# from being overwritten unseen is the same check after approval in apply.yaml.
+#
+# Its own concurrency group: in tackler-state, a queued check would replace a run that waits
+# for approval. It takes no lock, so it can overlap an apply; a drift it reports mid-apply
+# clears on the next run.
+name: "Setup · Check for drift"
+run-name: "drift (${{ github.event_name }})"
+
+on:
+  schedule:
+    - cron: "17 5 * * *"   # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tackler-drift
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+  SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+  STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+  TF_VAR_owner: ${{ github.repository_owner }}
+  TF_VAR_repo_id: ${{ github.repository_id }}
+  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_seed_project: ${{ vars.GCP_SEED_PROJECT }}
+  TF_VAR_foundation_folder: ${{ vars.GCP_FOUNDATION_FOLDER }}
+  TF_VAR_units_folder: ${{ vars.GCP_UNITS_FOLDER }}
+  TF_VAR_state_bucket: ${{ vars.GCP_STATE_BUCKET }}
+  TF_VAR_kms_key_ring: ${{ vars.GCP_KMS_KEYRING }}
+
+jobs:
+  drift:
+    name: "Drift: live objects against the state"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: plan
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Google Cloud (environment plan)
+      issues: write     # the tackler:drift issue
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Sign in to Google Cloud (environment plan)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Build the provider into the filesystem mirror, and Tackler's tools
+        run: |
+          go run ./cmd/build-provider
+          go build -o "$RUNNER_TEMP/root" ./cmd/root
+          go build -o "$RUNNER_TEMP/drift-issue" ./cmd/drift-issue
+
+      - name: "Drift check root 0-bootstrap (tackler-bootstrap-ro)"
+        id: d0
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/root" drift 0-bootstrap'
+
+      - name: "Drift check root 1-resman (tackler-resman-ro)"
+        id: d1
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/root" drift 1-resman'
+
+      - name: Mint read-only tokens for root 2
+        id: read
+        continue-on-error: true
+        uses: ./.github/actions/mint-read-only-tokens
+        with:
+          key-ring: ${{ env.KEYRING }}
+          key-version: ${{ vars.READONLY_KEY_VERSION || '1' }}
+          owner: ${{ github.repository_owner }}
+          seed-project: ${{ env.SEED_PROJECT }}
+
+      - name: "Drift check root 2-workloads (tackler-workloads-ro, read tokens)"
+        id: d2
+        if: steps.read.outcome == 'success'
+        continue-on-error: true
+        env:
+          TF_VAR_token_repos: ${{ steps.read.outputs.repos }}
+          TF_VAR_token_labels: ${{ steps.read.outputs.labels }}
+          TF_VAR_token_planning: ${{ steps.read.outputs.planning }}
+          TF_VAR_token_gandi: ${{ steps.read.outputs.gandi }}
+        run: '"$RUNNER_TEMP/root" drift 2-workloads'
+
+      - name: Open, update or close the tackler:drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Read tokens that failed count as a failed check of root 2.
+          O0: ${{ steps.d0.outcome }}
+          O1: ${{ steps.d1.outcome }}
+          O2: ${{ steps.read.outcome == 'success' && steps.d2.outcome || 'failure' }}
+        run: '"$RUNNER_TEMP/drift-issue" "0-bootstrap=$O0" "1-resman=$O1" "2-workloads=$O2"'
+
+      - name: Revoke the read-only tokens
+        if: always()
+        uses: ./.github/actions/revoke-app-tokens
+        with:
+          tokens: |
+            ${{ steps.read.outputs.repos }}
+            ${{ steps.read.outputs.labels }}
+            ${{ steps.read.outputs.planning }}

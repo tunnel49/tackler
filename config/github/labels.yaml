@@ -1,0 +1,10 @@
+# Labels per repo: name → color (hex, no #) and description.
+# Start with one harmless label on this repo itself: it proves the whole path (tokens, plan,
+# approval, apply, state write) without touching anything loom's repo-setup manages.
+# Adopt loom's labels later with import blocks (tofu/2-workloads/imports.tf, docs/design.md).
+# To rename a label, add a moved block in the same PR (tofu/2-workloads/moved.tf), or the
+# label is deleted and created again and comes off every issue.
+tackler:
+  "tackler:smoke":
+    color: "c5def5"
+    description: "Created by tackler's first apply; safe to delete"

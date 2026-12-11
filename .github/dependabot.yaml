@@ -1,0 +1,14 @@
+# Keeps the pinned action SHAs and Go dependencies current, one PR at a time. Every bump is a
+# normal PR: ci runs on it and the owner reviews it before it can run in plan or apply.
+# OpenTofu providers (tofu/*/versions.tf) and the Go and OpenTofu toolchains
+# (.github/actions/install-toolchain) are pinned exactly and bumped by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
