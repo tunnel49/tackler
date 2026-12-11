@@ -219,11 +219,89 @@ func TestFakesAreIndependent(t *testing.T) {
 
 func TestRuleMatches(t *testing.T) {
 	r := fakecli.Rule{Program: "tofu", Args: []string{"plan"}, Prefix: true}
-	if !r.Matches("tofu", []string{"plan", "-x"}) || r.Matches("tofu", []string{"show"}) || r.Matches("gcloud", []string{"plan"}) {
+	if !r.Matches("tofu", []string{"plan", "-x"}, "/") || r.Matches("tofu", []string{"show"}, "/") || r.Matches("gcloud", []string{"plan"}, "/") {
 		t.Error("prefix rule matches wrongly")
 	}
 	r.Prefix = false
-	if !r.Matches("tofu", []string{"plan"}) || r.Matches("tofu", []string{"plan", "-x"}) {
+	if !r.Matches("tofu", []string{"plan"}, "/") || r.Matches("tofu", []string{"plan", "-x"}, "/") {
 		t.Error("exact rule matches wrongly")
+	}
+}
+
+func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t,
+		fakecli.Prefix(fakecli.Answer{Stdout: "resman"}, "tofu", "plan").In("tofu/1-resman"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "workloads"}, "tofu", "plan").In("tofu/2-workloads"),
+	)
+	work := t.TempDir()
+	for _, d := range []string{"tofu/1-resman", "tofu/2-workloads", "tofu/11-resman", "x/1-resman", "tofu/1-resman/sub"} {
+		if err := os.MkdirAll(filepath.Join(work, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[string]string{
+		"tofu/1-resman":    "resman",
+		"tofu/2-workloads": "workloads",
+	} {
+		stdout, _, code := run(t, f, filepath.Join(work, dir), nil, "tofu", "plan", "-x")
+		if stdout != want || code != 0 {
+			t.Errorf("in %s: got (%q, %d), want (%q, 0)", dir, stdout, code, want)
+		}
+	}
+	for _, dir := range []string{"tofu/11-resman", "x/1-resman", "tofu/1-resman/sub", "."} {
+		if _, _, code := run(t, f, filepath.Join(work, dir), nil, "tofu", "plan"); code != fakecli.UnscriptedExit {
+			t.Errorf("in %s: exit code = %d, want %d (no rule for this directory)", dir, code, fakecli.UnscriptedExit)
+		}
+	}
+}
+
+func TestDirRuleStillMatchesOnProgramAndArgv(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-bootstrap"))
+	dir := filepath.Join(t.TempDir(), "tofu", "0-bootstrap")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if stdout, _, code := run(t, f, dir, nil, "tofu", "init"); stdout != "yes" || code != 0 {
+		t.Errorf("got (%q, %d), want (\"yes\", 0)", stdout, code)
+	}
+	if _, _, code := run(t, f, dir, nil, "tofu", "init", "-x"); code != fakecli.UnscriptedExit {
+		t.Errorf("other argv: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+	if _, _, code := run(t, f, dir, nil, "gcloud", "init"); code != fakecli.UnscriptedExit {
+		t.Errorf("other program: exit code = %d, want %d", code, fakecli.UnscriptedExit)
+	}
+}
+
+func TestRuleWithoutDirMatchesAnywhere(t *testing.T) {
+	r := fakecli.Rule{Program: "tofu", Args: []string{"plan"}}
+	for _, dir := range []string{"/", "/a/tofu/1-resman", "/b"} {
+		if !r.Matches("tofu", []string{"plan"}, dir) {
+			t.Errorf("rule without Dir does not match in %s", dir)
+		}
+	}
+}
+
+func TestRuleMatchesDir(t *testing.T) {
+	r := fakecli.Exact(fakecli.Answer{}, "tofu", "plan").In("tofu/1-resman")
+	if r.Dir != "tofu/1-resman" {
+		t.Errorf("In set Dir = %q", r.Dir)
+	}
+	for dir, want := range map[string]bool{
+		"/w/tofu/1-resman":     true,
+		"/w/tofu/1-resman/":    true,
+		"tofu/1-resman":        true,
+		"/w/tofu/11-resman":    false,
+		"/w/xtofu/1-resman":    false,
+		"/w/tofu/1-resman/sub": false,
+		"/w/tofu":              false,
+	} {
+		if got := r.Matches("tofu", []string{"plan"}, dir); got != want {
+			t.Errorf("Matches in %q = %v, want %v", dir, got, want)
+		}
+	}
+	if r.Matches("tofu", []string{"show"}, "/w/tofu/1-resman") {
+		t.Error("Dir rule matches other argv")
 	}
 }
