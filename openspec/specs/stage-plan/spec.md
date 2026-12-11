@@ -3,15 +3,17 @@
 ## Purpose
 
 Plan one stage: show what a stage's code would change compared with that stage's state as last
-applied, as the stage's read-only identity, reading nothing but that state and creating nothing.
+applied, with only the stage's read-only access, reading nothing but that state and creating
+nothing.
 
 Conventions used in the scenarios below. "A valid run" is `stage plan 1-resman`, started in a
 directory that holds `tofu/1-resman/`, with the settings `SEED_PROJECT=example-seed`,
 `STATE_BUCKET=example-state`,
 `STATE_KEY=projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/example-key`,
-and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; `gcloud` answers
-`tackler-resman-ro@example-seed.iam.gserviceaccount.com` as the active account, `1700000000000001`
-as the state object's generation and `ya29.example-token` as the access token; `tofu` succeeds.
+and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
+access (that of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
+state object's generation is `1700000000000001`, and `tofu` succeeds. How the access is obtained
+is in the design (by impersonation, after the job's single sign-in).
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
@@ -34,7 +36,7 @@ SHALL take exactly the two arguments `plan` and a stage, and no flags.
 - **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards
 
 #### Scenario: Wrong arguments
-- **WHEN** the command is run with no arguments, with only `plan`, with a first argument other than `plan`, with more than two arguments, or with any argument starting with `-`
+- **WHEN** the command is run with no arguments, with only `plan`, with a first argument other than `plan` and `plan-run`, with `plan` and more than one further argument, or with any argument starting with `-`
 - **THEN** it exits 2 and prints a usage line `usage: stage plan <stage>` on stderr
 - **AND** it calls neither `gcloud` nor `tofu` and writes nothing to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`
 
@@ -66,30 +68,6 @@ SHALL stop naming every setting that is missing or malformed, or naming the unkn
 - **WHEN** the command is run as `stage plan 3-nothing` where `tofu/3-nothing/` does not exist, or as `stage plan resman` (not of the form `<digits>-<name>`), with valid settings
 - **THEN** it stops with a message `unknown stage <stage>` that names the stage
 - **AND** it calls neither `gcloud` nor `tofu`
-
-### Requirement: The plan runs as the stage's read-only identity
-The command SHALL plan stage `<n>-<name>` only when `gcloud` is signed in as
-`tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, and SHALL use an access token of that
-account and no other credential for every Google call OpenTofu makes.
-
-#### Scenario: Signed in as the stage's read-only identity
-- **WHEN** a valid run is made
-- **THEN** its first external call is `gcloud auth list --filter=status:ACTIVE --format=value(account)`
-- **AND** OpenTofu's environment holds `GOOGLE_OAUTH_ACCESS_TOKEN=ya29.example-token`, the output of `gcloud auth print-access-token`
-
-#### Scenario: The account follows the stage
-- **WHEN** `stage plan 2-workloads` is run with valid settings, `tofu/2-workloads/` exists and the active account is `tackler-workloads-ro@example-seed.iam.gserviceaccount.com`
-- **THEN** the run is not stopped for its identity and its state object is `gs://example-state/2-workloads/default.tfstate`
-
-#### Scenario: Signed in as another identity
-- **WHEN** a valid run is made but the active account is `tackler-resman-rw@example-seed.iam.gserviceaccount.com`, or no account is active
-- **THEN** it stops with a message that names the expected account `tackler-resman-ro@example-seed.iam.gserviceaccount.com`
-- **AND** it makes no further `gcloud` call and calls no `tofu`
-
-#### Scenario: The identity can't be used
-- **WHEN** a valid run is made but `gcloud auth list` or `gcloud auth print-access-token` exits non-zero, or the token it prints is empty
-- **THEN** it stops with a message that says the stage's read-only identity can't be used
-- **AND** it calls no `tofu`
 
 ### Requirement: OpenTofu gets no other Google credential
 Every `tofu` call SHALL run with an environment from which every variable whose name starts with
@@ -126,29 +104,10 @@ OpenTofu.
 - **WHEN** a valid run is made with `REFRESH=full` and `IDENTITY=rw` set
 - **THEN** the external calls are exactly the same as in the run without them
 
-### Requirement: Plan reads only its own stage's state, with the key it is given
-The command SHALL make exactly the external calls listed in this requirement's scenario, in that
-order, and no other: it SHALL NOT list or describe the key ring or keys, read the bucket's
-settings or read another stage's state.
-
-#### Scenario: Exact external calls of a plan with changes
-- **WHEN** a valid run is made and `tofu plan` exits 2
-- **THEN** the external calls are exactly, in order:
-- **AND** `gcloud auth list --filter=status:ACTIVE --format=value(account)`
-- **AND** `gcloud storage objects describe gs://example-state/1-resman/default.tfstate --format=value(generation)`
-- **AND** `gcloud auth print-access-token`
-- **AND** in `tofu/1-resman/`: `tofu init -input=false -no-color -lock=false -backend-config=bucket=example-state -backend-config=prefix=1-resman`
-- **AND** in `tofu/1-resman/`: `tofu plan -input=false -no-color -lock=false -refresh=false -detailed-exitcode -out=plan.tfplan`
-- **AND** in `tofu/1-resman/`: `tofu show -json plan.tfplan`
-
-#### Scenario: Exact external calls of a plan without changes
-- **WHEN** a valid run is made and `tofu plan` exits 0
-- **THEN** the external calls are the first five of the plan with changes, and `tofu show` is not called
-
 ### Requirement: Plan creates and changes nothing
 The command SHALL NOT create or change any state, lock, bucket or object, in Google Cloud or
-elsewhere, beyond its saved plan and its results. Every `tofu init` and `tofu plan` SHALL hold no
-state lock.
+elsewhere, beyond its saved plan and its results, and SHALL NOT change the job's Google Cloud
+sign-in or configuration. Every `tofu init` and `tofu plan` SHALL hold no state lock.
 
 #### Scenario: No lock is taken
 - **WHEN** a valid run is made
@@ -156,8 +115,8 @@ state lock.
 
 #### Scenario: No writing command is called
 - **WHEN** any run is made, valid or stopped
-- **THEN** no `gcloud` call other than `auth list`, `storage objects describe` and `auth print-access-token` is made
-- **AND** no `tofu` call other than `init`, `plan` and `show` is made
+- **THEN** nothing it runs creates or changes anything in Google Cloud or in the job's Google Cloud sign-in or configuration: every `gcloud` call only reads, and no `tofu` call other than `init`, `plan` and `show` is made
+- **AND** no file other than the saved plan, `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` is written, so no credential file
 
 ### Requirement: The state and the saved plan are encrypted with the stage's key
 Every `tofu` call SHALL get the environment variable `TF_ENCRYPTION` holding OpenTofu encryption
@@ -182,9 +141,9 @@ When the stage's state object does not exist, the command SHALL stop and say tha
 needs an approved run that reads the live objects, and SHALL NOT call `tofu`.
 
 #### Scenario: The stage has no state yet
-- **WHEN** a valid run is made but `gcloud storage objects describe gs://example-state/1-resman/default.tfstate` exits 1 with stderr containing `matched no objects`
+- **WHEN** a valid run is made but stage `1-resman`'s state object `gs://example-state/1-resman/default.tfstate` does not exist
 - **THEN** it stops with a message that contains `stage 1-resman has no state yet` and `needs an approved run that reads the live objects`
-- **AND** it calls neither `gcloud auth print-access-token` nor `tofu`
+- **AND** it calls no `tofu`
 
 ### Requirement: The result is reported for the workflow and the person
 A plan SHALL write the outputs `changes`, `modules` and `state-generation` to `GITHUB_OUTPUT`, and
@@ -224,9 +183,9 @@ When the state can't be read or OpenTofu fails, the command SHALL stop with a me
 the cause, and SHALL leave no saved plan and write no result.
 
 #### Scenario: The state can't be read
-- **WHEN** a valid run is made but `gcloud storage objects describe` exits 1 with stderr not containing `matched no objects` (for example `HTTPError 403`), or exits 0 with output that is not a whole number
+- **WHEN** a valid run is made but stage `1-resman`'s state can't be read (for example access is denied), or its generation is not a whole number
 - **THEN** it stops with a message that contains `can't read the state of stage 1-resman`
-- **AND** it calls neither `gcloud auth print-access-token` nor `tofu`
+- **AND** it calls no `tofu`
 
 #### Scenario: OpenTofu init fails
 - **WHEN** a valid run is made but `tofu init` exits 1
@@ -254,3 +213,53 @@ Text the command writes itself (usage, messages, outputs, summary) SHALL NOT con
 #### Scenario: No "root" in Tackler's own text
 - **WHEN** any of the runs in this spec is made, with fakes whose own output does not contain `root`
 - **THEN** none of stdout, stderr, `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` contains `root` (any case) or `Changes made outside Tackler`
+
+### Requirement: The plan reads nothing but its own stage's state
+The command SHALL read, in Google Cloud, only its own stage's state object (its generation, and
+the state OpenTofu reads through the stage's backend), and SHALL NOT list or describe the key ring
+or keys, read the bucket's settings or read another stage's state.
+
+#### Scenario: Only the stage's own state is read
+- **WHEN** a valid run is made and `tofu plan` exits 2
+- **THEN** the only state read is `gs://example-state/1-resman/default.tfstate`, and OpenTofu is run only in `tofu/1-resman/`, with its backend in bucket `example-state` under prefix `1-resman`
+- **AND** nothing that is run names a key ring, a key, the bucket's settings or another stage
+
+#### Scenario: Another stage's state is not read
+- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
+- **THEN** the only state read is `gs://example-state/2-workloads/default.tfstate`, and nothing that is run names `1-resman`
+
+### Requirement: OpenTofu gets no GitHub or Gandi credential
+OpenTofu SHALL get the placeholder `none` as every module's GitHub token and as the Gandi token,
+whatever the environment held, and SHALL get no GitHub or Gandi credential from the environment.
+
+#### Scenario: The token placeholders are set
+- **WHEN** a valid run is made
+- **THEN** OpenTofu gets `none`, and nothing else, as the token of each of the modules `repos`, `labels` and `planning` and as the Gandi token
+
+#### Scenario: The environment can't replace a placeholder
+- **WHEN** a valid run is made with GitHub and Gandi credentials in its environment: `ghs_example` as the `repos` module's token, `example-gandi` as the Gandi token, `ghs_org` as another module's token, `ghs_ambient` and `gho_ambient` as GitHub tokens, and `example-pat` as a Gandi personal access token
+- **THEN** OpenTofu still gets `none` as the `repos` module's token and as the Gandi token
+- **AND** none of `ghs_example`, `example-gandi`, `ghs_org`, `ghs_ambient`, `gho_ambient` and `example-pat` reaches OpenTofu
+
+### Requirement: The plan uses only the stage's read-only access
+The command SHALL plan stage `<n>-<name>`, reading its state included, with only the read-only
+access of `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, obtained by the command
+itself from the job's Google Cloud sign-in; the job need not be signed in as that account. When
+that access can't be obtained, the command SHALL stop, naming the account, and make no plan.
+
+#### Scenario: A stage is planned with its read-only access
+- **WHEN** a valid run is made
+- **THEN** the state of stage `1-resman` is read and its plan is made with only the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+
+#### Scenario: The read-only access follows the stage
+- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
+- **THEN** its state is read and its plan is made with only the read-only access of `tackler-workloads-ro@example-seed.iam.gserviceaccount.com`, and no other stage's access is obtained
+
+#### Scenario: The job need not be signed in as the read-only account
+- **WHEN** a valid run is made in a job signed in as an identity that may act as `tackler-resman-ro@example-seed.iam.gserviceaccount.com` but is not that account, such as the `plan` environment's
+- **THEN** the stage is planned and the command exits 0
+
+#### Scenario: The read-only access can't be obtained
+- **WHEN** a valid run is made but the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
+- **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **AND** the stage's state is not read and it calls no `tofu`
