@@ -95,6 +95,9 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		if key == "" {
 			return stop(stderr, "missing setting "+setting+" for stage "+stage)
 		}
+		if !stateKeyForm.MatchString(key) {
+			return stop(stderr, setting+" must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
+		}
 		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
 		if msg != "" {
 			return stop(stderr, msg)
