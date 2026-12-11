@@ -3,12 +3,12 @@
 # organization-wide power. cmd/gcp-bootstrap creates the minimum by hand once; this root
 # adopts it (imports.tf) and owns it from then on. docs/design.md, Roots.
 terraform {
-  required_version = "~> 1.12"
+  required_version = "~> 1.13"
 
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "7.46.2" # exact: providers run with org admin, so a new version comes in by PR
+      version = "8.12.0" # exact: providers run with org admin, so a new version comes in by PR
     }
     # Random suffixes for project IDs, which are unique across all of Google.
     random = {

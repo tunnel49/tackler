@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/google/go-github/v76/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -61,14 +61,18 @@ func (p *tacklerProvider) Configure(ctx context.Context, req provider.ConfigureR
 		resp.Diagnostics.AddError("No token", "This module's token is empty: check the token step for it in the workflow.")
 		return
 	}
-	gh := github.NewClient(&http.Client{Timeout: 30 * time.Second}).WithAuthToken(m.Token.ValueString())
+	opts := []github.ClientOptionsFunc{
+		github.WithHTTPClient(&http.Client{Timeout: 30 * time.Second}),
+		github.WithAuthToken(m.Token.ValueString()),
+	}
 	// Tests point the client at a fake API server.
 	if u := os.Getenv("TACKLER_API_URL"); u != "" {
-		var err error
-		if gh, err = gh.WithEnterpriseURLs(u, u); err != nil {
-			resp.Diagnostics.AddError("Bad TACKLER_API_URL", err.Error())
-			return
-		}
+		opts = append(opts, github.WithEnterpriseURLs(u, u))
+	}
+	gh, err := github.NewClient(opts...)
+	if err != nil {
+		resp.Diagnostics.AddError("Setting up the GitHub client", err.Error())
+		return
 	}
 	c := &client{gh: gh, owner: m.Owner.ValueString()}
 	resp.ResourceData = c

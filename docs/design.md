@@ -572,8 +572,8 @@ Nothing changes in loom until tackler proves itself.
 
 ## Open points for the first runs
 
-Verified in ci: unit tests and behaviour tests pass (Go 1.26.12, Plugin Framework 1.19,
-go-github v76, OpenTofu 1.12.6), including the provider under real OpenTofu and every command
+Verified in ci: unit tests and behaviour tests pass (Go 1.27.5, Plugin Framework 1.19,
+go-github v93, OpenTofu 1.13.11), including the provider under real OpenTofu and every command
 run as a built binary against fakes; the workflows pass actionlint 1.7.12 with shellcheck;
 every root passes `fmt -check` and `validate`. Not run yet:
 
@@ -588,7 +588,7 @@ every root passes `fmt -check` and `validate`. Not run yet:
    for it by that name).
 6. Whether a token minted without `repositories:` covers a repo created later in the same
    apply (repos module creates, labels module labels it).
-7. Version pins: Go 1.26.12 and OpenTofu 1.12.6, installed by `install-toolchain` and checked
+7. Version pins: Go 1.27.5 and OpenTofu 1.13.11, installed by `install-toolchain` and checked
    against SHA-256 hashes committed there, before the Google sign-in; every action pinned to a
    commit SHA (Dependabot proposes bumps as PRs); the Google, random and Gandi providers pinned to exact versions. Lock files
    stay out of git for now: the locally built provider's hash changes with every build.
