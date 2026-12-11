@@ -96,6 +96,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, msg)
 	}
 	get := lookup(env)
+	var apply planned // the stage with changes, if any
 	for _, stage := range stages {
 		setting := "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
 		key := get(setting)
@@ -113,8 +114,13 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		if p.changes {
+			apply = p
 			break
 		}
+	}
+	if err := appendTo(cfg.output, fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
+		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
+		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
 	return 0
 }
