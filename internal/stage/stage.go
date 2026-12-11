@@ -97,11 +97,12 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if changes {
 		show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
 		res, err := show.Run()
-		if err != nil {
-			return stop(stderr, "can't read the saved plan: "+err.Error())
+		if err == nil && res.Code == 0 {
+			modules, err = Modules([]byte(res.Stdout))
 		}
-		if modules, err = Modules([]byte(res.Stdout)); err != nil {
-			return stop(stderr, "can't read the saved plan: "+err.Error())
+		if err != nil || res.Code != 0 {
+			_ = os.Remove(filepath.Join(dir, "plan.tfplan"))
+			return stop(stderr, "can't read the plan of stage "+stage)
 		}
 	}
 	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", changes, modules, generation)); err != nil {
