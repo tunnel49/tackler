@@ -26,29 +26,29 @@ first during TDD in the task of the scenario they serve.
 
 ## 4. stage-plan: The plan uses only the stage's read-only access (added, replacing the removed active-account check)
 
-- [ ] 4.1 Scenario "A stage is planned with its read-only access" passes (with unit tests 2.1, 2.3, 2.4)
-- [ ] 4.2 Scenario "The read-only access follows the stage" passes
-- [ ] 4.3 Scenario "The job need not be signed in as the read-only account" passes
-- [ ] 4.4 Scenario "The read-only access can't be obtained" passes (with unit test 2.2)
+- [x] 4.1 Scenario "A stage is planned with its read-only access" passes (with unit tests 2.1, 2.3, 2.4)
+- [x] 4.2 Scenario "The read-only access follows the stage" passes
+- [x] 4.3 Scenario "The job need not be signed in as the read-only account" passes
+- [x] 4.4 Scenario "The read-only access can't be obtained" passes (with unit test 2.2)
 
 ## 5. stage-plan: The plan reads nothing but its own stage's state (added, replacing the removed exact-calls requirement)
 
-- [ ] 5.1 Scenario "Only the stage's own state is read" passes
-- [ ] 5.2 Scenario "Another stage's state is not read" passes
+- [x] 5.1 Scenario "Only the stage's own state is read" passes
+- [x] 5.2 Scenario "Another stage's state is not read" passes
 
 ## 6. stage-plan: Plan creates and changes nothing (modified)
 
-- [ ] 6.1 Scenario "No writing command is called" passes, and "No lock is taken" still passes
+- [x] 6.1 Scenario "No writing command is called" passes, and "No lock is taken" still passes
 
 ## 7. stage-plan: A stage with no state is not planned, and a plan that can't be trusted stops (modified)
 
-- [ ] 7.1 Scenario "The stage has no state yet" passes
-- [ ] 7.2 Scenario "The state can't be read" passes, and the other scenarios of "A plan that can't be trusted stops with its cause and no result" still pass
+- [x] 7.1 Scenario "The stage has no state yet" passes
+- [x] 7.2 Scenario "The state can't be read" passes, and the other scenarios of "A plan that can't be trusted stops with its cause and no result" still pass
 
 ## 8. stage-plan: OpenTofu gets no GitHub or Gandi credential
 
-- [ ] 8.1 Scenario "The token placeholders are set" passes (with unit test 2.4)
-- [ ] 8.2 Scenario "The environment can't replace a placeholder" passes
+- [x] 8.1 Scenario "The token placeholders are set" passes (with unit test 2.4)
+- [x] 8.2 Scenario "The environment can't replace a placeholder" passes
 
 ## 9. Run the Plan with `stage plan-run`
 
