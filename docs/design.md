@@ -473,7 +473,10 @@ FAST's split between stage 0 and stage 1, with its stages 2 and 3 merged:
      would refuse anyway once main has moved (start it again with the new plan ID). The
      scheduled drift check has its own group.
   2. Apply takes OpenTofu's lock per root (`<root>/default.tflock`). Plan runs with
-     `-lock=false`, because it may only read.
+     `-lock=false`, because it may only read. One exception: when a root has no state yet,
+     OpenTofu's gcs backend writes an empty one under the lock, even in a plan. So each -ro may
+     create its root's `default.tfstate` (not replace it, which needs delete too) and use its
+     `default.tflock`, and nothing else under the prefix.
   3. Apply records the generation of each root's state object that Plan read and refuses if
      it changed.
   4. OpenTofu refuses a saved plan whose state lineage or serial no longer match.

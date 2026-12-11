@@ -560,6 +560,11 @@ func (b *bootstrap) policies() []iamTarget {
 	c := b.c
 	ro, rw := "serviceAccount:"+b.sa("ro"), "serviceAccount:"+b.sa("rw")
 	state := &condition{"0-bootstrap only", fmt.Sprintf(`resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/%s/objects/0-bootstrap/")`, b.bucket)}
+	// OpenTofu's gcs backend writes an empty state, under a lock, when a root has none yet, even
+	// for a plan. So -ro may create the state object (not replace it: that needs delete too) and
+	// use the lock object; nothing else under the prefix (tofu/0-bootstrap/access.tf, first_state).
+	firstState := &condition{"0-bootstrap first state", fmt.Sprintf(`resource.name == "projects/_/buckets/%s/objects/0-bootstrap/default.tfstate"`, b.bucket)}
+	lock := &condition{"0-bootstrap lock", fmt.Sprintf(`resource.name == "projects/_/buckets/%s/objects/0-bootstrap/default.tflock"`, b.bucket)}
 	return []iamTarget{
 		// Plan may act as -ro, apply as -rw.
 		{cmd: []string{"iam", "service-accounts"}, id: b.sa("ro"), present: grants(b.env("plan"), "roles/iam.serviceAccountTokenCreator")},
@@ -576,7 +581,7 @@ func (b *bootstrap) policies() []iamTarget {
 		// A new bucket lets the project's viewers read every object (legacy reader roles), which
 		// would let any -ro account read every root's state. Only the per-prefix grants may.
 		{cmd: []string{"storage", "buckets"}, id: "gs://" + b.bucket, none: true,
-			present: []binding{{ro, "roles/storage.objectViewer", state}, {rw, "roles/storage.objectUser", state}},
+			present: []binding{{ro, "roles/storage.objectViewer", state}, {ro, "roles/storage.objectCreator", firstState}, {ro, "roles/storage.objectUser", lock}, {rw, "roles/storage.objectUser", state}},
 			absent:  grants("projectViewer:"+c.Project, "roles/storage.legacyObjectReader", "roles/storage.legacyBucketReader")},
 		{cmd: []string{"projects"}, id: c.Project, none: true, present: append(grants(ro, seedRO...), grants(rw, seedRW...)...)},
 		{cmd: []string{"organizations"}, id: c.Org, none: true, present: append(grants(ro, orgRO...), grants(rw, orgRW...)...)},
