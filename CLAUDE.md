@@ -37,7 +37,8 @@ internal/            the logic, plus internal/testsupport/ (shared fakes and hel
 tests/behaviour/<command>/  behaviour tests that run only the built binary
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
-docs/                design.md (how it fits together), bootstrap.md
+docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
+                     made without the owner, to review)
 site/                the App bootstrap page
 ```
 
