@@ -84,3 +84,38 @@ func TestCallsOfAStageWithChanges(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 }
+
+func TestCallsOfAStageWithoutChanges(t *testing.T) {
+	res := planResman(t, resmanFake(t, 0))
+	wantCalls(t, res, tokenCall, describeCall, initCall, planCall)
+}
+
+func TestNoStateStopsAfterTheStateRead(t *testing.T) {
+	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", describeCall...))
+	res := planResman(t, f)
+	wantCalls(t, res, tokenCall, describeCall)
+	if res.Code != 1 {
+		t.Fatalf("exit %d", res.Code)
+	}
+}
+
+func TestEveryGcloudCallImpersonatesOnce(t *testing.T) {
+	res := planResman(t, resmanFake(t, 2))
+	for _, c := range res.Calls {
+		if c.Program != "gcloud" {
+			continue
+		}
+		n := 0
+		for _, a := range c.Args {
+			if strings.HasPrefix(a, "--impersonate-service-account=") {
+				n++
+				if a != "--impersonate-service-account="+resmanRO {
+					t.Errorf("%s impersonates another account", c.Line())
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d impersonations", c.Line(), n)
+		}
+	}
+}
