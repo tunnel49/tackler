@@ -425,15 +425,21 @@ func (r *newRun) tofuStep(step, encryption string, args ...string) error {
 
 // tofuStepIn runs the pinned tofu in dir with encryption and inputs; a failure names step.
 func (r *newRun) tofuStepIn(dir, step, encryption string, inputs []string, args ...string) error {
+	_, err := r.tofuOutputIn(dir, step, encryption, inputs, args...)
+	return err
+}
+
+// tofuOutputIn is tofuStepIn that also returns what tofu wrote to its standard output.
+func (r *newRun) tofuOutputIn(dir, step, encryption string, inputs []string, args ...string) (string, error) {
 	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, inputs)
 	res, err := run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
 	if err != nil {
-		return fmt.Errorf("%s: %v", step, err)
+		return "", fmt.Errorf("%s: %v", step, err)
 	}
 	if res.Code != 0 {
-		return fmt.Errorf("%s failed (tofu exited %d); %s", step, res.Code, r.keptNote())
+		return "", fmt.Errorf("%s failed (tofu exited %d); %s", step, res.Code, r.keptNote())
 	}
-	return nil
+	return res.Stdout, nil
 }
 
 func (r *newRun) keptNote() string {
@@ -546,7 +552,14 @@ func (r *newRun) startState(stage string) error {
 	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, nil, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
 		return err
 	}
-	return r.tofuStepIn(dir, "reading the state of "+stage+" back with its stage's key", enc, nil, "state", "list")
+	held, err := r.tofuOutputIn(dir, "reading the state of "+stage+" back with its stage's key", enc, nil, "state", "list")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(held) != "" {
+		return fmt.Errorf("reading the state of %s back: it holds resources, where a started state holds none; %s", stage, r.keptNote())
+	}
+	return nil
 }
 
 // cleanUp removes the local state, its passphrase, the plan and the code, and marks the run
