@@ -1,6 +1,9 @@
 package bootstrap
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // What the cut-over does with each entry of main's states: fixed tables from main's frozen code
 // (design.md Decision 3 of cutover-takes-over-main; mapping §1).
@@ -13,6 +16,8 @@ const (
 	Kept Placing = iota
 	// Moved to the rebuild's address To.
 	Moved
+	// Removed from the state; the object stays live, unmanaged (O-1).
+	Removed
 )
 
 // Placement is where an entry of main's state goes.
@@ -81,6 +86,32 @@ var moves = map[string]map[string]mover{
 	},
 }
 
+// mainOnly are main's resources the rebuild doesn't manage, per stage: every key, or only the
+// keys listed.
+var mainOnly = map[string]map[string][]string{
+	"0-bootstrap": {
+		"data.google_project.seed":                   nil,
+		"google_folder.foundation":                   nil,
+		"random_string.logs":                         nil,
+		"google_project.logs":                        nil,
+		"google_project_service.logs":                nil,
+		"google_logging_project_bucket_config.audit": nil,
+		"google_logging_organization_sink.audit":     nil,
+		"google_project_iam_member.audit_sink":       nil,
+		"google_bigquery_dataset.billing":            nil,
+		"google_org_policy_policy.boolean":           nil,
+		"google_org_policy_policy.list":              nil,
+		"google_organization_iam_member.groups":      nil,
+		"google_billing_account_iam_member.groups":   nil,
+		"google_essential_contacts_contact.org":      nil,
+		"random_string.key":                          nil,
+		"google_project_service.seed":                {"orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"},
+	},
+	"2-workloads": {
+		"data.google_storage_bucket_object_content.resman": nil,
+	},
+}
+
 // Place says where the entry at address in main's state of stage goes.
 func Place(stage, address string) Placement {
 	resource, key := splitAddress(address)
@@ -88,6 +119,9 @@ func Place(stage, address string) Placement {
 		if to, ok := m(key); ok {
 			return Placement{Placing: Moved, To: to}
 		}
+	}
+	if keys, ok := mainOnly[stage][resource]; ok && (keys == nil || slices.Contains(keys, key)) {
+		return Placement{Placing: Removed}
 	}
 	return Placement{Placing: Kept}
 }

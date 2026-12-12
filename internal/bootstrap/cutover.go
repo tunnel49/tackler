@@ -106,8 +106,11 @@ func (c *cutover) printChanges() {
 	for _, stage := range StateKeyStages {
 		fmt.Fprintf(c.stdout, "\nStage %s:\n", stage)
 		for _, a := range c.held[stage] {
-			if p := Place(stage, a); p.Placing == Moved {
+			switch p := Place(stage, a); p.Placing {
+			case Moved:
 				fmt.Fprintf(c.stdout, "  move    %s → %s\n", a, p.To)
+			case Removed:
+				fmt.Fprintf(c.stdout, "  remove  %s (from the state only: the object stays live, unmanaged)\n", a)
 			}
 		}
 	}

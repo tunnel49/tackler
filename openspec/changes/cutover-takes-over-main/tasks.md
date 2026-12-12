@@ -14,7 +14,7 @@
 - [x] 1.10 Scenario "The preview changes nothing"
 - [x] 1.11 Scenario "Entries at the same address are kept" (preview: no line for them)
 - [x] 1.12 Scenario "The preview lists the changes per stage": moves
-- [ ] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
+- [x] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
 - [ ] 1.14 Scenario "A dropped read-only grant stays for the first Apply" (preview side)
 - [ ] 1.15 Scenario "An address it can't place stops it"
 - [ ] 1.16 Scenario "The preview lists the changes per stage": imports (Scenario "A program-made object outside main's state is imported", preview side)

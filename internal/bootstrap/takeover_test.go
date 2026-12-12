@@ -23,3 +23,23 @@ func TestPlaceMovesMainsGrantsToTheRebuildsAddresses(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Main-only objects are removed from the state and left live
+func TestPlaceRemovesMainOnlyEntriesAndKeepsTheRebuildsAPIs(t *testing.T) {
+	for _, c := range []struct {
+		stage, address string
+		want           bootstrap.Placing
+	}{
+		{"0-bootstrap", `google_project_service.seed["essentialcontacts.googleapis.com"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_project_service.seed["orgpolicy.googleapis.com"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_project_service.seed["cloudkms.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_essential_contacts_contact.org["alerts"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_logging_organization_sink.audit`, bootstrap.Removed},
+		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Removed},
+		{"2-workloads", `data.google_storage_bucket_object_content.resman`, bootstrap.Removed},
+	} {
+		if p := bootstrap.Place(c.stage, c.address); p.Placing != c.want {
+			t.Errorf("Place(%s, %s) = %+v, want %v", c.stage, c.address, p, c.want)
+		}
+	}
+}
