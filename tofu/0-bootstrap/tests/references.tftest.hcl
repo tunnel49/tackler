@@ -1,0 +1,193 @@
+# Grants follow the resources they name (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md,
+# Decisions 1 and 3): the referenced attributes are given stand-in values no input could build,
+# and each grant must carry them. The scenario tests can't tell a reference from a string built
+# from the inputs, since their stand-ins have the provider's real form. Mechanics, not a spec
+# scenario; run by tests/behaviour/stages/own_tests_test.go.
+
+mock_provider "google" {}
+
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo            = "example/tackler"
+  repo_id         = "1001"
+  owner_id        = "2002"
+  org_id          = "100000000001"
+  billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  units_folder    = "300000000003"
+}
+
+# Stand-ins no input could build.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "stand-in-bootstrap-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "stand-in-bootstrap-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "stand-in-resman-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-resman-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "stand-in-resman-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-resman-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "stand-in-workloads-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "stand-in-workloads-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "stand-in/cryptoKeys/state-bootstrap" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "stand-in/cryptoKeys/state-resman" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "stand-in/cryptoKeys/state-workloads" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "stand-in/cryptoKeys/app-readonly" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "stand-in/cryptoKeys/app-repos" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "stand-in/cryptoKeys/app-labels" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "stand-in/cryptoKeys/app-planning" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "stand-in/keyRings/tackler" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "stand-in/roles/import-jobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "stand-in/roles/key-importer" }
+}
+
+run "service_accounts_are_impersonated_by_name" {
+  command = plan
+
+  assert {
+    condition     = length(google_service_account_iam_member.impersonate) == 6 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name"
+  }
+}
+
+run "state_keys_are_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition = length(google_kms_crypto_key_iam_member.state) == 6 && alltrue([
+      for k, g in google_kms_crypto_key_iam_member.state :
+      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${split("-", k)[0]}"
+    ])
+    error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email or its key from google_kms_crypto_key.state[<stage>].id"
+  }
+}
+
+run "app_keys_are_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_kms_crypto_key_iam_member.app_sign) == 4 && alltrue([for k, g in google_kms_crypto_key_iam_member.app_sign : g.crypto_key_id == "stand-in/cryptoKeys/app-${k}"])
+    error_message = "app_sign doesn't take its key from google_kms_crypto_key.app[role].id"
+  }
+  assert {
+    condition     = length(google_kms_crypto_key_iam_member.app_import) == 4 && alltrue([for k, g in google_kms_crypto_key_iam_member.app_import : g.crypto_key_id == "stand-in/cryptoKeys/app-${k}" && g.role == "stand-in/roles/key-importer"])
+    error_message = "app_import (key) doesn't take its key from google_kms_crypto_key.app[role].id or its role from google_project_iam_custom_role.key_importer.name"
+  }
+}
+
+run "the_key_ring_is_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_kms_key_ring_iam_member.find_keys) == 2 && alltrue([for g in google_kms_key_ring_iam_member.find_keys : g.key_ring_id == "stand-in/keyRings/tackler"])
+    error_message = "find_keys doesn't take the ring from google_kms_key_ring.tackler.id"
+  }
+  assert {
+    condition     = google_kms_key_ring_iam_member.app_import.key_ring_id == "stand-in/keyRings/tackler" && google_kms_key_ring_iam_member.app_import.role == "stand-in/roles/import-jobs"
+    error_message = "app_import (ring) doesn't take the ring from google_kms_key_ring.tackler.id or its role from google_project_iam_custom_role.import_jobs.name"
+  }
+}
+
+run "state_bucket_grants_name_the_account_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_storage_bucket_iam_member.state) == 6 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
+  }
+  assert {
+    condition     = length(google_storage_bucket_iam_member.outputs) == 2 && alltrue([for k, g in google_storage_bucket_iam_member.outputs : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email"
+  }
+}
+
+run "configured_roles_name_the_account_by_reference" {
+  command = plan
+
+  assert {
+    condition = alltrue([for k, g in merge(
+      google_project_iam_member.stage,
+      google_organization_iam_member.stage,
+      google_folder_iam_member.stage,
+      google_billing_account_iam_member.stage,
+    ) : g.member == "serviceAccount:stand-in-${split(" ", k)[0]}@example.invalid"])
+    error_message = "a configured role (config/gcp/org.yaml, stages:) doesn't take its member from google_service_account.tackler[identity].email"
+  }
+  assert {
+    condition     = length(google_project_iam_member.stage) > 0 && length(google_organization_iam_member.stage) > 0 && length(google_folder_iam_member.stage) > 0 && length(google_billing_account_iam_member.stage) > 0
+    error_message = "config/gcp/org.yaml has no role in one of the four scopes, so this test checks nothing there"
+  }
+}

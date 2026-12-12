@@ -38,6 +38,16 @@ func TestAReadOnlyIdentityCantReadTheBucketsSettingsOrAnotherStagesState(t *test
 	})
 }
 
+// Scenario: A read-only identity can't list the state bucket
+func TestAReadOnlyIdentityCantListTheStateBucket(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-only identity can't list the state bucket",
+		stage: "0-bootstrap",
+		file:  "read-only-no-list.tftest.hcl",
+	})
+}
+
 // Scenario: A read-only identity can create, replace or delete nothing
 func TestAReadOnlyIdentityCanCreateReplaceOrDeleteNothing(t *testing.T) {
 	t.Parallel()

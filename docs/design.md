@@ -19,11 +19,13 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
 
 - **Read-only identities** (`tackler-<name>-ro`, one per stage) hold their own state only: read
   the objects under the stage's prefix in the state bucket (`roles/storage.objectViewer`, with a
-  condition on `projects/_/buckets/<bucket>/objects/<stage>/`, plus listing object names, which
-  the gcs backend does at `tofu init` and which a condition can't narrow by prefix) and encrypt
-  and decrypt with the stage's own state key. No role on any project, folder, the organization
-  or the billing account; nothing on the bucket's settings, another stage's state or key; no
-  create, overwrite or delete, so no first state and no lock; no other identity, key or secret.
+  condition on `projects/_/buckets/<bucket>/objects/<stage>/` only) and encrypt and decrypt with
+  the stage's own state key. No listing of the bucket's object names (listing is checked against
+  the bucket, which the condition leaves out; if `tofu init` with the gcs backend turns out to
+  need it, the first real Plan fails there and listing comes back in a change of its own). No
+  role on any project, folder, the organization or the billing account; nothing on the bucket's
+  settings, another stage's state or key; no create, overwrite or delete, so no first state and
+  no lock; no other identity, key or secret.
   The one exception: `tackler-workloads-ro` also reads `outputs/`, the values stage 1 hands on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   three read-only identities and nothing else: no key ring listing, no App key (the read-only
@@ -38,7 +40,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   the ring, use import jobs on it (custom role `tacklerImportJobs`) and add versions to the four
   App keys (`tacklerKeyImporter`); never a state key, a secret or an identity.
 - **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
-  their stage's objects (`roles/storage.objectUser`, lock included) with their own state key;
+  their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
+  names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
   `resman-rw` also writes `outputs/`, `workloads-rw` reads it; and the roles
   `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
   `units_folder`, `billing_account`).
@@ -53,7 +56,8 @@ a first state and the lock, the `plan` environment's key ring viewer role, its s
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
 Grants main made stay in Google Cloud until removed at the cut-over: those of the first stage's
 `-ro` and of the `plan` environment by the bootstrap program (below), the rest by the owner
-(`docs/owner-review.md`, Changes 5a and 5c).
+(`docs/owner-review.md`, Changes 5a and 5c). The bootstrap program's bucket grant to
+`tackler-bootstrap-ro` still allows listing until a change of its own replaces its condition.
 
 ## Stage 0 (spec: `stage-code`)
 
@@ -69,8 +73,12 @@ and the seed project's APIs are not in it yet.
   named by it), `state_bucket`, `kms_key_ring`, `state_keys` and `app_keys` (maps of opaque key
   names, `t49-<6>`, by stage and by App), `repo`, `repo_id`, `owner_id`, `org_id`,
   `billing_account`, `units_folder`, `location`. Each input's form is checked before anything is
-  planned, the message naming the input. Every grant names its member and object from the
-  inputs (not from the objects' computed attributes), so a plan shows who gets what.
+  planned, the message naming the input. A grant names the service accounts, keys, key ring,
+  bucket, secrets and custom roles of stage 0 by reference to those resources (`.email`, `.name`,
+  `.id`, as main did), so until request 6 adopts them a real plan shows those members and
+  objects as known after apply; objects outside stage 0 (seed project, organization, `units`
+  folder, billing account) and the pool's principals (built from `seed_project_number`) come
+  from inputs.
 - **Kept names:** every object's name comes from an input or is main's fixed name; there is no
   `random_string`. Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
   destroy or replace one fails.
@@ -430,8 +438,11 @@ outside any stage's state, so it takes away what stage 0's additive grants can't
   temporary copy of `tofu/<stage>/` and `config/`, after one `tofu init -backend=false` per run
   (the provider from the registry, through a shared plugin cache), with no `GOOGLE_*`,
   `CLOUDSDK_*`, `TF_VAR_*` or token variable, a test `TF_ENCRYPTION` and every proxy pointed at a
-  closed port; nothing calls Google Cloud. A refusal scenario expects `tofu test` to fail with
+  closed port; nothing calls Google Cloud. Each file gives the attributes grants refer to
+  stand-in values in the provider's form for the test inputs (`override_resource`), since the
+  mock provider would make them random. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source, no `random_`
   resource, and every grant resource one of the addresses the tests read, so a new grant can't
-  escape them. The stage's own mechanics tests (input validations, custom roles) are
-  `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
+  escape them. The stage's own mechanics tests (input validations, custom roles, grants by
+  reference with stand-ins no input could build) are `tofu/<stage>/tests/*.tftest.hcl`, run by
+  the same harness (`own_tests_test.go`).

@@ -1,5 +1,5 @@
 # Scenario: A read-only identity can't read the bucket's settings or another stage's state
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/: no listing allowance.)
 
 mock_provider "google" {}
 
@@ -26,6 +26,92 @@ variables {
   org_id              = "100000000001"
   billing_account     = "AAAAAA-BBBBBB-CCCCCC"
   units_folder        = "300000000003"
+}
+
+# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
+# mock_provider a computed attribute gets a random value, so the attributes a grant may take its
+# member or object from are given the values the provider returns for the test inputs.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "projects/t49-seedaa/roles/tacklerImportJobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 
 run "read_only_identities_stay_in_their_prefix" {
@@ -56,8 +142,8 @@ run "read_only_identities_stay_in_their_prefix" {
     condition     = alltrue([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
-    ) : alltrue([for t in [for m in regexall("resource\\.type\\s*==\\s*[\"']([^\"']*)[\"']", x.cond) : m[0]] : t == "storage.googleapis.com/Bucket"]) if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))])
-    error_message = "a grant of the state bucket to a read-only identity has a resource.type clause other than listing object names (storage.googleapis.com/Bucket)"
+    ) : trimspace(replace(replace(replace(replace(x.cond, "/resource\\.name\\.startsWith\\(\\s*[\"']projects/_/buckets/[^/\"']+/objects/[^/\"']+/[\"']\\s*\\)/", ""), "||", ""), "(", ""), ")", "")) == "" if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))])
+    error_message = "a grant of the state bucket to a read-only identity is not limited to objects under prefixes: its condition has a clause other than resource.name.startsWith(\"projects/_/buckets/<bucket>/objects/<prefix>/\") (such as resource.type == \"storage.googleapis.com/Bucket\", which reaches the bucket itself)"
   }
   assert {
     condition     = length([for x in concat(

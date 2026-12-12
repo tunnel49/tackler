@@ -85,13 +85,15 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   for what `Files` can't express). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud; no data source, every name
-  from an input, built and tested only until request 6 adopts it). Its tests run under
+  from an input, grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
+  tested only until request 6 adopts it). Its tests run under
   `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
   tree, runs `tofu init -backend=false` once (provider `hashicorp/google` from the registry,
   plugin cache) and `tofu test` with `mock_provider` per scenario file, with no Google
   credential and proxies pointed at a closed port; `own_tests_test.go` also runs
   `tofu/<stage>/tests/*.tftest.hcl`. Grants are read by address (design.md Decision 6 of
-  `stage-0-access`); a new grant resource needs the tests' address list to grow.
+  `stage-0-access`); a new grant resource needs the tests' address list to grow. Every test file
+  gives the referenced attributes stand-in values (`override_resource`), as the others do.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.

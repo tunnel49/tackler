@@ -1,5 +1,5 @@
 # Scenario: The stage tests run without credentials
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # The Go test runs this with no Google credential in tofu's environment.
 
 mock_provider "google" {}
@@ -27,6 +27,92 @@ variables {
   org_id              = "100000000001"
   billing_account     = "AAAAAA-BBBBBB-CCCCCC"
   units_folder        = "300000000003"
+}
+
+# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
+# mock_provider a computed attribute gets a random value, so the attributes a grant may take its
+# member or object from are given the values the provider returns for the test inputs.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "projects/t49-seedaa/roles/tacklerImportJobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 
 run "stage_0_is_planned_without_credentials" {
