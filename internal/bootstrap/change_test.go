@@ -11,14 +11,29 @@ import (
 	"github.com/tunnel49/tackler/internal/bootstrap"
 )
 
-// Scenario: Missing stage access is given (design.md Decision 4: the bucket condition is stage
-// 0's, character for character; tofu/0-bootstrap/access.tf, google_storage_bucket_iam_member.state).
-func TestBucketConditionIsStageZeros(t *testing.T) {
-	got := bootstrap.BucketCondition("t49-tackler-state-aaaaaa")
-	want := bootstrap.Condition{
-		Title:      "0-bootstrap only",
-		Expression: `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/")`,
+// Scenario: Missing stage access is given (this change's design.md Decision 1: each
+// read-only identity's read of its prefix is stage 0's text character for character, with no
+// bucket-level clause; tofu/0-bootstrap/access.tf, google_storage_bucket_iam_member.state).
+func TestReadOnlyBucketConditionIsStageZeros(t *testing.T) {
+	for _, c := range []struct{ prefix, expr string }{
+		{"0-bootstrap", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/")`},
+		{"1-resman", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/")`},
+		{"2-workloads", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/")`},
+	} {
+		got := bootstrap.ReadOnlyBucketCondition("t49-tackler-state-aaaaaa", c.prefix)
+		want := bootstrap.Condition{Title: c.prefix + " only", Expression: c.expr}
+		if got != want {
+			t.Errorf("got %+v\nwant %+v", got, want)
+		}
 	}
+}
+
+// Scenario: Missing stage access is given (design.md Decision 1: tackler-workloads-ro's read
+// of outputs/, stage 0's google_storage_bucket_iam_member.outputs).
+func TestOutputsConditionIsStageZeros(t *testing.T) {
+	got := bootstrap.OutputsCondition("t49-tackler-state-aaaaaa")
+	want := bootstrap.Condition{Title: "outputs only",
+		Expression: `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/")`}
 	if got != want {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -221,5 +236,27 @@ func TestArgsConditionWithCommaFromFile(t *testing.T) {
 				t.Errorf("%s still exists after cleanup (%v)", dir, err)
 			}
 		})
+	}
+}
+
+// Scenario: An organization set up from main loses the read-only identities' extra access
+// (this change's design.md Decision 2: the units folder is changed with resource-manager
+// folders add-/remove-iam-policy-binding <id>, --condition=None for an unconditional binding).
+func TestArgsOnFolder(t *testing.T) {
+	f := bootstrap.Folder("200000000001")
+	if got, want := f.Name(), "folder 200000000001"; got != want {
+		t.Errorf("Name() = %q, want %q", got, want)
+	}
+	for add, verb := range map[bool]string{true: "add-iam-policy-binding", false: "remove-iam-policy-binding"} {
+		c := bootstrap.Change{Add: add, Object: f, Binding: bootstrap.Binding{Role: "roles/browser", Member: "m"}}
+		args, cleanup, err := c.Args()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cleanup()
+		want := []string{"resource-manager", "folders", verb, "200000000001", "--member=m", "--role=roles/browser", "--condition=None"}
+		if !reflect.DeepEqual(args, want) {
+			t.Errorf("got  %q\nwant %q", args, want)
+		}
 	}
 }

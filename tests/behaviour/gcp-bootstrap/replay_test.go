@@ -1,8 +1,9 @@
 package gcpbootstrap_test
 
-// How tests see the outcome of a run (design.md, Decision 7): "afterwards X holds Y" is read by
-// replaying the recorded add- and remove-iam-policy-binding calls on the fixture's policies;
-// "changes nothing" means no recorded call adds, removes, sets, creates or deletes anything.
+// How tests see the outcome of a run (bootstrap-minimal-access's design.md, Decision 7):
+// "afterwards X holds Y" is read by replaying the recorded add- and remove-iam-policy-binding
+// calls on the fixture's policies; "changes nothing" means no recorded call adds, removes, sets,
+// creates or deletes anything.
 
 import (
 	"fmt"
@@ -66,8 +67,9 @@ func noUnscripted(t *testing.T, res clitest.Result) {
 	}
 }
 
-// groupKinds are the gcloud groups of design.md Decision 3, with the kind their objects have
-// in the fixture and the output.
+// groupKinds are the gcloud groups the program reads and changes (bootstrap-minimal-access's
+// design.md Decision 3, and the folder of bootstrap-cleans-all-read-only's Decision 2), with
+// the kind their objects have in the fixture and the output.
 var groupKinds = []struct {
 	group []string
 	kind  string
@@ -75,6 +77,7 @@ var groupKinds = []struct {
 	{[]string{"projects"}, "project"},
 	{[]string{"organizations"}, "organization"},
 	{[]string{"billing", "accounts"}, "billing account"},
+	{[]string{"resource-manager", "folders"}, "folder"},
 	{[]string{"kms", "keyrings"}, "key ring"},
 	{[]string{"kms", "keys"}, "key"},
 	{[]string{"storage", "buckets"}, "bucket"},

@@ -16,8 +16,6 @@ stage 0 later; the read-write identities' organization, folder and billing roles
 
 Replaced, each as a change of its own:
 
-- **The bootstrap program cleans up all three read-only identities** (Change 5c, Decision 4c),
-  not only stage 0's.
 - **No whole-object overwrites** (Change 5c, Decision 5, extended): Tackler never uses calls
   that replace a whole policy or resource at once (`gcloud … set-iam-policy` and the like;
   authoritative `google_*_iam_policy` and `google_*_iam_binding` in stage code). Checked by
@@ -64,6 +62,12 @@ Settled with it, as stories under tunnel49/loom#146 (Infrastructure as code setu
   `cloudkms.cryptoKeys.list` on the ring (fallback: add the missing permission, such as
   `cloudkms.keyRings.get`, to `tacklerKeyLister` in a change of its own; still no key material),
   and that its real `--format=json(name,labels)` output has each key's full `name` and a
-  `labels` object. The bootstrap program must grant the `plan` environment `tacklerKeyLister` on
-  the ring (and the role must exist) before the first Plan; that is a change of its own, and
-  until it lands Plan stops at "can't list the keys".
+  `labels` object.
+- Cut-over order (change `bootstrap-cleans-all-read-only`): the rebuild's Plan lists the keys
+  with main's `roles/cloudkms.viewer` on the ring until stage 0 is applied; the rebuild's first
+  apply of stage 0 creates `tacklerKeyLister` and grants it to the `plan` environment; the
+  bootstrap program runs after that (it stops without the role) and removes the viewer role.
+- The bootstrap program's new reads in real gcloud output: `iam roles describe` (the fields
+  `includedPermissions` and `deleted`), `resource-manager folders list` (`value(name)` as
+  `folders/<id>`) and `folders get-iam-policy`; and `--condition=None` on a folder's
+  `add-`/`remove-iam-policy-binding`.

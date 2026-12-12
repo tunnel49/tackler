@@ -2,19 +2,38 @@ package bootstrap
 
 import "fmt"
 
-// wanted are the bindings of the two managed members that obj must hold (design.md
-// Decision 4).
+// wanted are the bindings of the managed members that obj must hold (design.md Decision 1).
 func (w *world) wanted(obj *Object) []Binding {
-	switch {
-	case obj.Kind == "key" && obj.ID == w.st0Key:
-		return []Binding{{Role: "roles/cloudkms.cryptoKeyEncrypterDecrypter", Member: w.roMember}}
-	case obj.Kind == "bucket":
-		c := BucketCondition(w.bucket)
-		return []Binding{{Role: "roles/storage.objectViewer", Member: w.roMember, Condition: &c}}
-	case obj.Kind == "service account" && obj.ID == w.roAccount:
-		return []Binding{{Role: "roles/iam.serviceAccountTokenCreator", Member: w.planMember}}
+	var out []Binding
+	switch obj.Kind {
+	case "key ring":
+		out = append(out, Binding{Role: KeyListerRole(w.project), Member: w.planMember})
+	case "key":
+		for _, st := range Stages {
+			if obj.ID == w.stateKeys[st.Name] {
+				out = append(out, Binding{Role: "roles/cloudkms.cryptoKeyEncrypterDecrypter", Member: w.roMembers[st.Name]})
+			}
+		}
+	case "bucket":
+		for _, st := range Stages {
+			c := ReadOnlyBucketCondition(w.bucket, st.Prefix)
+			out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers[st.Name], Condition: &c})
+		}
+		c := OutputsCondition(w.bucket)
+		out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers["workloads"], Condition: &c})
+	case "service account":
+		out = append(out, Binding{Role: "roles/iam.serviceAccountTokenCreator", Member: w.planMember})
 	}
-	return nil
+	return out
+}
+
+// managed are the four members the program manages (design.md Decision 1).
+func (w *world) managed() []string {
+	m := []string{w.planMember}
+	for _, st := range Stages {
+		m = append(m, w.roMembers[st.Name])
+	}
+	return m
 }
 
 // changes are every change a run makes: all additions, then all removals, each in the read
@@ -22,7 +41,7 @@ func (w *world) wanted(obj *Object) []Binding {
 func (w *world) changes() []Change {
 	var adds, removes []Change
 	for _, obj := range w.objects {
-		a, r := Compare(obj.held, []string{w.roMember, w.planMember}, w.wanted(obj))
+		a, r := Compare(obj.held, w.managed(), w.wanted(obj))
 		for _, b := range a {
 			adds = append(adds, Change{Add: true, Object: *obj, Binding: b})
 		}

@@ -6,30 +6,46 @@ in Cloud Shell. It is the run allowed to change access outside any stage's state
 
 ## What it does now
 
-Only the access of two members (design.md, "Bootstrap program"):
+Only the access of four members (design.md, "Bootstrap program"):
 
-- **`tackler-bootstrap-ro`** ends with exactly stage 0's minimal access: read the objects under
-  `0-bootstrap/` in the state bucket (plus listing object names) and encrypt and decrypt with
-  stage 0's state key (the key labelled `tackler-role=state-0-bootstrap`).
-- **The `plan` environment** of the repository ends able to act as `tackler-bootstrap-ro`.
+- **`tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`** each end with
+  exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
+  `1-resman/`, `2-workloads/`) in the state bucket, without listing the bucket's object names,
+  and encrypt and decrypt with their own stage's state key (the key labelled
+  `tackler-role=state-<n>-<name>`). `tackler-workloads-ro` also reads `outputs/`.
+- **The `plan` environment** of the repository ends able to act as the three read-only
+  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
+  on the key ring.
 
-Every other grant naming either of them on the seed project, the organization, the billing
-account, the key ring and its keys, the state bucket, `gandi-read`, `gandi-write` and
-`tackler-bootstrap-ro`'s own account is removed: main's thirteen viewer roles, its first-state
-and lock grants, the `plan` environment's key ring listing, its signing with the read-only App's
-key and its `gandi-read` access. Nothing else is touched: other identities, approved runs, the
-admin groups, the `plan` environment's right to act as `tackler-resman-ro` and
-`tackler-workloads-ro`.
+Every other grant naming one of them on the seed project, the organization, the billing
+account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
+`gandi-write` and the three read-only accounts is removed: `tackler-bootstrap-ro`'s thirteen
+viewer roles, every read-only identity's first-state and lock grants and its read that also
+lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of `outputs/` and
+its `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, the `plan`
+environment's `roles/cloudkms.viewer` on the ring, its signing with the read-only App's key and
+its `gandi-read` access. Nothing else is touched: the read-write identities, approved runs, the
+admin groups and every other principal. Each change adds or removes one grant; the program never
+replaces a whole policy.
 
-It **creates nothing**. It stops, changing nothing, when a setting is missing, when the seed
-project, the key ring, stage 0's state key, the state bucket or `tackler-bootstrap-ro` can't be
-found or is found twice, or when any read fails. A change that fails stops it before the next
+It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. It stops,
+changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
+bucket, the folder `units` or a read-only account can't be found or is found twice; when
+`tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
+`cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
-## When to run it: at the cut-over
+## When to run it: at the cut-over, after stage 0's first apply
 
-It removes grants main's own Plan and drift check need. Run it only once the rebuild's Plan has
-replaced main's (the cut-over, `docs/owner-review.md`); before that, it breaks main.
+It removes grants main's own Plan, drift check and stage 1 need. Run it only once the rebuild
+has replaced main (the cut-over, `docs/owner-review.md`), in this order:
+
+1. The rebuild's Plan replaces main's. It lists the keys with main's `roles/cloudkms.viewer` on
+   the ring, which the `plan` environment still holds.
+2. The rebuild's Apply takes over stage 0 and applies it: that creates `tacklerKeyLister` and
+   grants it to the `plan` environment.
+3. This program, first with `PLAN=1`, then for real. Run earlier, it stops on the missing role.
+   It adds before it removes, so the `plan` environment never loses the key listing.
 
 ## How to run it
 
