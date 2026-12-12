@@ -111,6 +111,8 @@ func (c *cutover) printChanges() {
 				fmt.Fprintf(c.stdout, "  move    %s → %s\n", a, p.To)
 			case Removed:
 				fmt.Fprintf(c.stdout, "  remove  %s (from the state only: the object stays live, unmanaged)\n", a)
+			case Dropped:
+				fmt.Fprintf(c.stdout, "  ⚠ destroy %s (a grant the rebuild drops: it stays in the state, and %s's first Apply removes it)\n", a, stage)
 			}
 		}
 	}

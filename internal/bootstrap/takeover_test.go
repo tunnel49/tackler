@@ -43,3 +43,27 @@ func TestPlaceRemovesMainOnlyEntriesAndKeepsTheRebuildsAPIs(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A dropped read-only grant stays for the first Apply
+func TestPlaceLeavesDroppedGrantsAtTheirAddresses(t *testing.T) {
+	for _, c := range []struct {
+		stage, address string
+		want           bootstrap.Placing
+	}{
+		{"0-bootstrap", `google_storage_bucket_iam_member.first_state["resman-ro lock"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_kms_key_ring_iam_member.find_keys["plan"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_kms_key_ring_iam_member.find_keys["apply"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_storage_bucket_iam_member.outputs["resman-ro"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_storage_bucket_iam_member.outputs["workloads-ro"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_secret_manager_secret_iam_member.gandi["gandi-read plan"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_organization_iam_member.roots["bootstrap-ro roles/browser"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_folder_iam_member.units["resman-ro roles/browser"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_billing_account_iam_member.roots["bootstrap-ro roles/billing.viewer"]`, bootstrap.Dropped},
+		{"0-bootstrap", `google_service_account_iam_member.impersonate["bootstrap-ro"]`, bootstrap.Kept},
+		{"1-resman", `google_folder_iam_member.workloads["weave ro roles/browser"]`, bootstrap.Dropped},
+	} {
+		if p := bootstrap.Place(c.stage, c.address); p.Placing != c.want {
+			t.Errorf("Place(%s, %s) = %+v, want %v", c.stage, c.address, p, c.want)
+		}
+	}
+}

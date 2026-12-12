@@ -18,6 +18,9 @@ const (
 	Moved
 	// Removed from the state; the object stays live, unmanaged (O-1).
 	Removed
+	// Dropped: a grant to a read-only identity or the plan environment the rebuild doesn't
+	// declare. It stays at its address, so the stage's first Apply removes it (O-2).
+	Dropped
 )
 
 // Placement is where an entry of main's state goes.
@@ -112,6 +115,40 @@ var mainOnly = map[string]map[string][]string{
 	},
 }
 
+// is reports whether a key is want.
+func is(want string) func(string) bool { return func(key string) bool { return key == want } }
+
+// every matches every key.
+func every(string) bool { return true }
+
+// ofReadOnly matches a key "<identity> <role>" of a read-only identity.
+func ofReadOnly(key string) bool {
+	identity, _, _ := strings.Cut(key, " ")
+	return strings.HasSuffix(identity, "-ro")
+}
+
+// dropped are main's grants the rebuild drops, per stage and resource.
+var dropped = map[string]map[string]func(key string) bool{
+	"0-bootstrap": {
+		"google_kms_crypto_key_iam_member.app_sign":     is("readonly plan"),
+		"google_kms_key_ring_iam_member.find_keys":      is("plan"),
+		"google_storage_bucket_iam_member.first_state":  every,
+		"google_storage_bucket_iam_member.outputs":      is("resman-ro"),
+		"google_secret_manager_secret_iam_member.gandi": is("gandi-read plan"),
+		"google_project_iam_member.seed":                ofReadOnly,
+		"google_organization_iam_member.roots":          ofReadOnly,
+		"google_folder_iam_member.units":                ofReadOnly,
+		"google_billing_account_iam_member.roots":       ofReadOnly,
+	},
+	"1-resman": {
+		// "<unit> ro <role>"
+		"google_folder_iam_member.workloads": func(key string) bool {
+			_, rest, _ := strings.Cut(key, " ")
+			return strings.HasPrefix(rest, "ro ")
+		},
+	},
+}
+
 // Place says where the entry at address in main's state of stage goes.
 func Place(stage, address string) Placement {
 	resource, key := splitAddress(address)
@@ -119,6 +156,9 @@ func Place(stage, address string) Placement {
 		if to, ok := m(key); ok {
 			return Placement{Placing: Moved, To: to}
 		}
+	}
+	if d, ok := dropped[stage][resource]; ok && d(key) {
+		return Placement{Placing: Dropped}
 	}
 	if keys, ok := mainOnly[stage][resource]; ok && (keys == nil || slices.Contains(keys, key)) {
 		return Placement{Placing: Removed}
