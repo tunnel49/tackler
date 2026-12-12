@@ -74,7 +74,8 @@ resource "google_kms_crypto_key_iam_member" "state" {
 # deletes them (object user covers the lock object). Only -rw gets the bucket-level clause, which
 # allows listing object names (the gcs backend may list at init; IAM conditions can't narrow a
 # list by prefix): listing is checked against the bucket, so -ro can't list. The clause gives no
-# access to the bucket's settings.
+# access to the bucket's settings. resman-rw also writes the one object stage 1 hands on,
+# outputs/1-resman.json, and nothing else under outputs/.
 locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
@@ -101,8 +102,8 @@ resource "google_storage_bucket_iam_member" "state" {
   }
 }
 
-# outputs/ carries the values stage 1 hands on (resman-rw writes them, above); the last stage
-# reads them, in Plan too. No earlier read-only identity does.
+# outputs/ carries the values stage 1 hands on (resman-rw writes outputs/1-resman.json, above);
+# the last stage reads them, in Plan too. No earlier read-only identity does.
 resource "google_storage_bucket_iam_member" "outputs" {
   for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
   bucket   = google_storage_bucket.state.name

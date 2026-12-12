@@ -76,10 +76,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   does not read the handed-on values"): `tackler-resman-ro` now reads that one object, and
   nothing else under `outputs/`. The other option is main's: a person copies the ID into a
   repository variable after stage 0's first Apply (a manual step; no new grant).
-- **`tackler-resman-rw` can still overwrite `outputs/0-bootstrap.json`** (design.md, Risks): its
-  grant, kept from main, covers all of `outputs/`, and the stage 2 identities can read the
-  object (harmless: not secret). Narrowing `resman-rw` to its own object belongs with stage 1's
-  hand-on, when that object is named.
+- **`tackler-resman-rw` could overwrite `outputs/0-bootstrap.json`** (design.md, Risks): its
+  grant, kept from main, covered all of `outputs/`. Narrowed in change `stage-1-unit-folders`
+  to the object stage 1 hands on, `outputs/1-resman.json`.
 - **Plan stops when the handed-on object can't be read for any other reason** (scenario "The
   handed-on object can't be read", added during the change): access denied, say, stops the run
   naming the object and the error, as a state that can't be read does, rather than going on to
