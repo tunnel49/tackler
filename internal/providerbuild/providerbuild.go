@@ -80,10 +80,12 @@ func Build(repo, work string, env []string) (string, error) {
 			return "", err
 		}
 	}
+	// The same commit builds the same bytes: Plan's tofu init records the build's hash and
+	// Apply builds again, so neither the checkout's path nor its state (VCS stamp) goes in.
 	bin := filepath.Join(binDir, "terraform-provider-github_v"+version)
 	res, err := run.Command{
 		Name: "go",
-		Args: []string{"build", "-trimpath", "-o", bin, "."},
+		Args: []string{"build", "-trimpath", "-buildvcs=false", "-o", bin, "."},
 		Dir:  filepath.Join(repo, filepath.FromSlash(mainDir)),
 		Env:  append(env, "CGO_ENABLED=0"),
 	}.Run()

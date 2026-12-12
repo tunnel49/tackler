@@ -39,7 +39,9 @@ own credential.
    the version with no hashes**: a hash is of one build, and the build's bytes differ with the
    code, the Go toolchain and the checkout path, so a committed hash would fail `tofu init` on
    any other build. `tofu init` records the hash of the build at hand, which the sealed plan
-   carries into Apply.
+   carries into Apply. Apply builds again, so the same commit must build the same bytes: `go
+   build -trimpath -buildvcs=false` (no checkout path, no VCS stamp, whose `vcs.modified`
+   changes with any untracked file in the workspace), and the zip entry carries no time.
 
 2. **The owner is a declared setting, `owner` from `GITHUB_REPOSITORY_OWNER`.** Main passed
    `github.repository_owner` from the workflow as `var.owner`. Here it joins `stage-plan`'s
