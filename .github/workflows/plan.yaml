@@ -41,8 +41,11 @@ jobs:
       - name: Plan the stages, stopping at the first with changes
         env:
           SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+          SEED_PROJECT_NUMBER: ${{ vars.GCP_SEED_PROJECT_NUMBER }}
           STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+          ORG_ID: ${{ vars.GCP_ORG_ID }}
+          BILLING_ACCOUNT: ${{ vars.GCP_BILLING_ACCOUNT }}
         run: go run ./cmd/stage plan-run
 
       # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command
