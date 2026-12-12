@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -101,6 +102,20 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
+// ModifyPlan makes a planned rename change the id with the name, since the id names the label.
+func (*labelResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || plan.Name.Equal(state.Name) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("id"), types.StringUnknown())...)
+}
+
 func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state labelModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -109,6 +124,9 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 	var edit github.UpdateIssueLabelRequest
+	if !plan.Name.Equal(state.Name) {
+		edit.NewName = github.Ptr(plan.Name.ValueString())
+	}
 	if !plan.Color.Equal(state.Color) {
 		edit.Color = github.Ptr(plan.Color.ValueString())
 	}
@@ -120,6 +138,7 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		resp.Diagnostics.AddError("Updating label", err.Error())
 		return
 	}
+	plan.ID = types.StringValue(plan.Repository.ValueString() + "/" + plan.Name.ValueString())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
