@@ -614,12 +614,17 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 }
 
 // Scenario: Another stage's state is not read
+// (modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md: stage 2 doesn't
+// read the object stage 0 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	onlyStateRead(t, res, stageNamed("2-workloads"))
+	if readsObject(res, handedOn) {
+		t.Errorf("%s is read; calls:\n%s", handedOn, callList(res))
+	}
 	for _, c := range res.Calls {
 		if names(c, "1-resman") || strings.Contains(res.Rel(c.Dir), "1-resman") {
 			t.Errorf("%s names 1-resman", c.Line())
