@@ -4,6 +4,7 @@ package gcpbootstrap_test
 // (openspec/specs/cutover/spec.md). The fixture is in cutover_fixture_test.go.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -211,6 +212,43 @@ func TestCutoverNewObjectsOfStage0AreLeftForFirstApply(t *testing.T) {
 	for _, addr := range []string{"terraform_data.config", "google_storage_bucket_object.handed_on"} {
 		if !hasLineWith(section, addr, "creates") || strings.Contains(section, addr+" =") {
 			t.Errorf("under the heading of 0-bootstrap, no line saying the first Apply creates %s, or listed as imported\nstdout:\n%s\nstderr:\n%s", addr, res.Stdout, res.Stderr)
+		}
+	}
+}
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverCreateOfATypeItCantLookUpStops(t *testing.T) {
+	const addr = `google_kms_crypto_key_version.extra`
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: addr, Actions: []string{"create"}, After: map[string]any{}}}}
+	for _, preview := range []bool{true, false} {
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, cutoverOrg{preview: preview, first: []fakecli.Rule{
+				fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+			}})
+			stoppedAfterRehearsal(t, res)
+			mentions(t, res.Result, addr)
+		})
+	}
+}
+
+// stoppedAfterRehearsal checks that a run stopped at or after the rehearsal changed nothing: only
+// gcloud reads, no write to the state bucket, no apply but the rehearsal's refresh, and no copy of
+// a state left behind (the rehearsal moves entries in its own local copy only).
+func stoppedAfterRehearsal(t *testing.T, res newRun) {
+	t.Helper()
+	exitNonZero(t, res.Result)
+	onlyReads(t, res)
+	for _, c := range bucketWrites(res) {
+		t.Errorf("wrote to the state bucket: %s", c.Line())
+	}
+	for _, c := range callsOf(res, "tofu") {
+		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") {
+			t.Errorf("applied a change: %s", c.Line())
+		}
+	}
+	for _, dir := range []string{res.home, res.Dir} {
+		if p := stateCopies(t, dir); len(p) > 0 {
+			t.Errorf("left a copy of a state behind: %v", p)
 		}
 	}
 }
