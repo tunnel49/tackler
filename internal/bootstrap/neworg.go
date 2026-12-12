@@ -408,12 +408,12 @@ func copyDir(src, dst string) error {
 
 // tofuStep runs the pinned tofu in the copy of stage 0 with encryption; a failure names step.
 func (r *newRun) tofuStep(step, encryption string, args ...string) error {
-	return r.tofuStepIn(r.code(), step, encryption, args...)
+	return r.tofuStepIn(r.code(), step, encryption, Stage0Inputs(r.s, r.number, r.names), args...)
 }
 
-// tofuStepIn runs the pinned tofu in dir with encryption; a failure names step.
-func (r *newRun) tofuStepIn(dir, step, encryption string, args ...string) error {
-	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, Stage0Inputs(r.s, r.number, r.names))
+// tofuStepIn runs the pinned tofu in dir with encryption and inputs; a failure names step.
+func (r *newRun) tofuStepIn(dir, step, encryption string, inputs []string, args ...string) error {
+	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, inputs)
 	res, err := run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
 	if err != nil {
 		return fmt.Errorf("%s: %v", step, err)
@@ -513,14 +513,14 @@ func (r *newRun) startState(stage string) error {
 		return err
 	}
 	enc := StageEncryption(StateKeyPath(r.s.Project, r.names, stage))
-	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, "init", "-input=false", "-no-color",
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, nil, "init", "-input=false", "-no-color",
 		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
 		return err
 	}
-	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, nil, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
 		return err
 	}
-	return r.tofuStepIn(dir, "reading the state of "+stage+" back with its stage's key", enc, "state", "list")
+	return r.tofuStepIn(dir, "reading the state of "+stage+" back with its stage's key", enc, nil, "state", "list")
 }
 
 // cleanUp removes the local state, its passphrase, the plan and the code, and marks the run
