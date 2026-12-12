@@ -491,3 +491,31 @@ func TestCutoverPreviewListsInPlaceChangesAndDestinations(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The intended replacements are flagged
+func TestCutoverPreviewFlagsIntendedReplacements(t *testing.T) {
+	replaced := []string{
+		`google_storage_bucket_iam_member.state["bootstrap-ro"]`,
+		`google_storage_bucket_iam_member.state["resman-ro"]`,
+		`google_storage_bucket_iam_member.state["workloads-ro"]`,
+		`google_storage_bucket_iam_member.state["resman-rw"]`,
+	}
+	// Stage 0's rehearsal plan: the four grants whose conditions the rebuild changes.
+	var plan tofuplan.Plan
+	for _, a := range replaced {
+		plan.Changes = append(plan.Changes, tofuplan.Change{Address: a, Actions: []string{"delete", "create"},
+			Before: map[string]any{"bucket": bucket}, After: map[string]any{"bucket": bucket}})
+	}
+	res := runCutover(t, cutoverOrg{
+		preview: true,
+		first:   []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json")},
+	})
+	exitZero(t, res.Result)
+	changesNothing(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, a := range replaced {
+		if !hasLineWith(section, a, "⚠", "replace") {
+			t.Errorf("under the heading of 0-bootstrap, no flagged line saying the first Apply replaces %s\nstdout:\n%s", a, res.Stdout)
+		}
+	}
+}
