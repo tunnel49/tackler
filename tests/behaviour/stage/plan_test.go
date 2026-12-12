@@ -619,19 +619,23 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 }
 
 // Scenario: Another stage's state is not read
-// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't
-// read the object stage 0 hands on.)
+// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't read the object stage 0 hands
+// on; modified by change stage-2-unit-projects: it reads the one stage 1 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
+	// The only state read is stage 2's; the only other object, the one stage 1 hands on.
 	onlyStateRead(t, res, stageNamed("2-workloads"))
+	if !readsObject(res, resmanHandedOn) {
+		t.Errorf("%s was not read; calls:\n%s", resmanHandedOn, callList(res))
+	}
 	if readsObject(res, handedOn) {
 		t.Errorf("%s is read; calls:\n%s", handedOn, callList(res))
 	}
+	// No state or prefix of stage 1 (gs://example-state/1-resman/…); its handed-on object names it.
 	for _, c := range res.Calls {
-		// The handed-on object names stage 1 (change stage-2-unit-projects).
 		if (names(c, "1-resman") && !names(c, resmanHandedOn)) || strings.Contains(res.Rel(c.Dir), "1-resman") {
 			t.Errorf("%s names 1-resman", c.Line())
 		}
