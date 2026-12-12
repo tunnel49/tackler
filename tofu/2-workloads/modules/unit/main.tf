@@ -72,6 +72,11 @@ resource "google_project" "this" {
     "integrity-tier" = each.value.integrity_tier
     "data-class"     = each.value.data_class
   }
+
+  # A plan that would destroy or replace a project fails, naming it.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Each listed API of each project, one object per API, keyed "<project> <API>".
