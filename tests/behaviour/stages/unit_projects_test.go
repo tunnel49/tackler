@@ -435,3 +435,16 @@ func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
 		},
 	})
 }
+
+// Scenario: No warning when every unit is handed on
+// (every-unit-handed-on.tftest.hcl's run expects no failure, and tofu test fails a run whose
+// check block fails: so the run passes only if no unit is said not to be handed on.)
+func TestNoWarningWhenEveryUnitIsHandedOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "No warning when every unit is handed on",
+		stage: "2-workloads",
+		file:  "every-unit-handed-on.tftest.hcl",
+		units: "test-projects.units.yaml",
+	})
+}
