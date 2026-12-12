@@ -17,6 +17,8 @@ type Command struct {
 	Dir            string
 	Env            []string
 	Stdout, Stderr io.Writer
+	// Stdin, when set, is the command's standard input.
+	Stdin io.Reader
 }
 
 // Result is what a call left. A non-zero exit is a Result, not an error.
@@ -30,6 +32,7 @@ func (c Command) Run() (Result, error) {
 	cmd := exec.Command(c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	cmd.Env = append([]string{}, c.Env...)
+	cmd.Stdin = c.Stdin
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = tee(&out, c.Stdout), tee(&errb, c.Stderr)
 	err := cmd.Run()
