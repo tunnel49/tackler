@@ -89,34 +89,78 @@ var moves = map[string]map[string]mover{
 	},
 }
 
-// mainOnly are main's resources the rebuild doesn't manage, per stage: every key, or only the
-// keys listed.
-var mainOnly = map[string]map[string][]string{
+// mainOnly are main's resources the rebuild doesn't manage, per stage.
+var mainOnly = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
-		"data.google_project.seed":                   nil,
-		"google_folder.foundation":                   nil,
-		"random_string.logs":                         nil,
-		"google_project.logs":                        nil,
-		"google_project_service.logs":                nil,
-		"google_logging_project_bucket_config.audit": nil,
-		"google_logging_organization_sink.audit":     nil,
-		"google_project_iam_member.audit_sink":       nil,
-		"google_bigquery_dataset.billing":            nil,
-		"google_org_policy_policy.boolean":           nil,
-		"google_org_policy_policy.list":              nil,
-		"google_organization_iam_member.groups":      nil,
-		"google_billing_account_iam_member.groups":   nil,
-		"google_essential_contacts_contact.org":      nil,
-		"random_string.key":                          nil,
-		"google_project_service.seed":                {"orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"},
+		"data.google_project.seed":                   every,
+		"google_folder.foundation":                   every,
+		"random_string.logs":                         every,
+		"google_project.logs":                        every,
+		"google_project_service.logs":                every,
+		"google_logging_project_bucket_config.audit": every,
+		"google_logging_organization_sink.audit":     every,
+		"google_project_iam_member.audit_sink":       every,
+		"google_bigquery_dataset.billing":            every,
+		"google_org_policy_policy.boolean":           every,
+		"google_org_policy_policy.list":              every,
+		"google_organization_iam_member.groups":      every,
+		"google_billing_account_iam_member.groups":   every,
+		"google_essential_contacts_contact.org":      every,
+		"random_string.key":                          every,
+		"google_project_service.seed":                oneOf("orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"),
 	},
 	"2-workloads": {
-		"data.google_storage_bucket_object_content.resman": nil,
+		"data.google_storage_bucket_object_content.resman": every,
+	},
+}
+
+// The keys of main's identities and App keys.
+var (
+	identities = []string{"bootstrap-ro", "bootstrap-rw", "resman-ro", "resman-rw", "workloads-ro", "workloads-rw"}
+	appKeys    = []string{"readonly", "repos", "labels", "planning"}
+)
+
+// kept are main's resources the rebuild declares at the same addresses, per stage.
+var kept = map[string]map[string]func(key string) bool{
+	"0-bootstrap": {
+		"google_project_service.seed": oneOf("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com",
+			"cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com",
+			"cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com"),
+		"google_iam_workload_identity_pool.github":           is(""),
+		"google_iam_workload_identity_pool_provider.tackler": is(""),
+		"google_kms_key_ring.tackler":                        is(""),
+		"google_kms_crypto_key.state":                        oneOf("bootstrap", "resman", "workloads"),
+		"google_kms_crypto_key.app":                          oneOf(appKeys...),
+		"google_storage_bucket.state":                        is(""),
+		"google_secret_manager_secret.gandi":                 oneOf("gandi-read", "gandi-write"),
+		"google_service_account.tackler":                     oneOf(identities...),
+		"google_project_iam_custom_role.key_importer":        is(""),
+		"google_project_iam_custom_role.import_jobs":         is(""),
+		"google_folder.units":                                is(""),
+		"google_service_account_iam_member.impersonate":      oneOf(identities...),
+		"google_kms_key_ring_iam_member.find_keys":           oneOf("apply", "app-import"),
+		"google_kms_key_ring_iam_member.app_import":          is(""),
+		"google_kms_crypto_key_iam_member.app_import":        oneOf(appKeys...),
+		"google_kms_crypto_key_iam_member.state":             oneOf(identities...),
+		"google_storage_bucket_iam_member.state":             oneOf(identities...),
+		"google_storage_bucket_iam_member.outputs":           oneOf("workloads-ro", "workloads-rw"),
+	},
+	"1-resman": {
+		"google_folder.unit":                   every,
+		"google_storage_bucket_object.outputs": is(""),
+	},
+	"2-workloads": {
+		"module.labels.github_label.this": every,
 	},
 }
 
 // is reports whether a key is want.
 func is(want string) func(string) bool { return func(key string) bool { return key == want } }
+
+// oneOf matches the keys listed.
+func oneOf(keys ...string) func(string) bool {
+	return func(key string) bool { return slices.Contains(keys, key) }
+}
 
 // every matches every key.
 func every(string) bool { return true }
@@ -149,19 +193,22 @@ var dropped = map[string]map[string]func(key string) bool{
 	},
 }
 
-// Place says where the entry at address in main's state of stage goes.
-func Place(stage, address string) Placement {
+// Place says where the entry at address in main's state of stage goes; false when no table
+// knows it.
+func Place(stage, address string) (Placement, bool) {
 	resource, key := splitAddress(address)
 	if m, ok := moves[stage][resource]; ok {
 		if to, ok := m(key); ok {
-			return Placement{Placing: Moved, To: to}
+			return Placement{Placing: Moved, To: to}, true
 		}
 	}
-	if d, ok := dropped[stage][resource]; ok && d(key) {
-		return Placement{Placing: Dropped}
+	for _, t := range []struct {
+		table   map[string]map[string]func(string) bool
+		placing Placing
+	}{{dropped, Dropped}, {mainOnly, Removed}, {kept, Kept}} {
+		if match, ok := t.table[stage][resource]; ok && match(key) {
+			return Placement{Placing: t.placing}, true
+		}
 	}
-	if keys, ok := mainOnly[stage][resource]; ok && (keys == nil || slices.Contains(keys, key)) {
-		return Placement{Placing: Removed}
-	}
-	return Placement{Placing: Kept}
+	return Placement{}, false
 }

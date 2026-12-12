@@ -17,8 +17,8 @@ func TestPlaceMovesMainsGrantsToTheRebuildsAddresses(t *testing.T) {
 		{"0-bootstrap", `google_billing_account_iam_member.roots["workloads-rw roles/billing.user"]`, `google_billing_account_iam_member.stage["workloads-rw roles/billing.user"]`},
 		{"1-resman", `google_folder_iam_member.workloads["weave rw roles/resourcemanager.folderViewer"]`, `google_folder_iam_member.unit["weave roles/resourcemanager.folderViewer"]`},
 	} {
-		p := bootstrap.Place(c.stage, c.from)
-		if p.Placing != bootstrap.Moved || p.To != c.to {
+		p, ok := bootstrap.Place(c.stage, c.from)
+		if !ok || p.Placing != bootstrap.Moved || p.To != c.to {
 			t.Errorf("Place(%s, %s) = %+v, want moved to %s", c.stage, c.from, p, c.to)
 		}
 	}
@@ -38,7 +38,7 @@ func TestPlaceRemovesMainOnlyEntriesAndKeepsTheRebuildsAPIs(t *testing.T) {
 		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Removed},
 		{"2-workloads", `data.google_storage_bucket_object_content.resman`, bootstrap.Removed},
 	} {
-		if p := bootstrap.Place(c.stage, c.address); p.Placing != c.want {
+		if p, ok := bootstrap.Place(c.stage, c.address); !ok || p.Placing != c.want {
 			t.Errorf("Place(%s, %s) = %+v, want %v", c.stage, c.address, p, c.want)
 		}
 	}
@@ -62,8 +62,29 @@ func TestPlaceLeavesDroppedGrantsAtTheirAddresses(t *testing.T) {
 		{"0-bootstrap", `google_service_account_iam_member.impersonate["bootstrap-ro"]`, bootstrap.Kept},
 		{"1-resman", `google_folder_iam_member.workloads["weave ro roles/browser"]`, bootstrap.Dropped},
 	} {
-		if p := bootstrap.Place(c.stage, c.address); p.Placing != c.want {
+		if p, ok := bootstrap.Place(c.stage, c.address); !ok || p.Placing != c.want {
 			t.Errorf("Place(%s, %s) = %+v, want %v", c.stage, c.address, p, c.want)
+		}
+	}
+}
+
+// Scenario: An address it can't place stops it
+func TestPlaceKnowsOnlyMainsAddresses(t *testing.T) {
+	for _, c := range []struct {
+		stage, address string
+		known          bool
+	}{
+		{"1-resman", `google_folder.extra`, false},
+		{"1-resman", `google_folder.unit["weave"]`, true},
+		{"0-bootstrap", `google_kms_crypto_key.state["other"]`, false},
+		{"0-bootstrap", `google_project_service.seed["compute.googleapis.com"]`, false},
+		{"0-bootstrap", `google_storage_bucket.state`, true},
+		{"0-bootstrap", `google_folder.unit["weave"]`, false},
+		{"2-workloads", `module.labels.github_label.this["tackler/tackler:smoke"]`, true},
+		{"2-workloads", `module.repos.github_repo.this["tackler"]`, false},
+	} {
+		if _, ok := bootstrap.Place(c.stage, c.address); ok != c.known {
+			t.Errorf("Place(%s, %s) known = %v, want %v", c.stage, c.address, ok, c.known)
 		}
 	}
 }

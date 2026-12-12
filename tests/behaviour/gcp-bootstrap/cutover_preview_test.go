@@ -1,6 +1,7 @@
 package gcpbootstrap_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -202,8 +203,10 @@ func TestCutoverAddressItCantPlaceStops(t *testing.T) {
 		"1-resman":    append(append([]string(nil), mainStates["1-resman"]...), `google_folder.extra`),
 	}
 	for _, preview := range []bool{true, false} {
-		res := runCutover(t, cutoverOrg{preview: preview, states: states})
-		stoppedChangingNothing(t, res)
-		mentions(t, res.Result, "1-resman", "google_folder.extra")
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, cutoverOrg{preview: preview, states: states})
+			stoppedChangingNothing(t, res)
+			mentions(t, res.Result, "1-resman", "google_folder.extra")
+		})
 	}
 }

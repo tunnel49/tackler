@@ -93,6 +93,9 @@ func (c *cutover) run() error {
 			return err
 		}
 	}
+	if err := c.placeAll(); err != nil {
+		return err
+	}
 	c.printChanges()
 	if c.s.Plan {
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
@@ -101,12 +104,34 @@ func (c *cutover) run() error {
 	return errors.New("the cut-over is not built yet")
 }
 
+// placeAll stops the cut-over when an entry of main's states is at an address no table knows
+// (design.md Decision 3), naming each, per stage.
+func (c *cutover) placeAll() error {
+	var problems []string
+	for _, stage := range StateKeyStages {
+		var unknown []string
+		for _, a := range c.held[stage] {
+			if _, ok := Place(stage, a); !ok {
+				unknown = append(unknown, a)
+			}
+		}
+		if len(unknown) > 0 {
+			problems = append(problems, fmt.Sprintf("the state of %s holds %s", stage, strings.Join(unknown, ", ")))
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%s: an address that is neither the rebuild's nor one the cut-over can place; nothing was changed (docs/bootstrap.md)",
+			strings.Join(problems, "; "))
+	}
+	return nil
+}
+
 // printChanges prints, under a heading per stage, what the cut-over changes in its state.
 func (c *cutover) printChanges() {
 	for _, stage := range StateKeyStages {
 		fmt.Fprintf(c.stdout, "\nStage %s:\n", stage)
 		for _, a := range c.held[stage] {
-			switch p := Place(stage, a); p.Placing {
+			switch p, _ := Place(stage, a); p.Placing {
 			case Moved:
 				fmt.Fprintf(c.stdout, "  move    %s → %s\n", a, p.To)
 			case Removed:

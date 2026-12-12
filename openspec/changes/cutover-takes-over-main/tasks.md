@@ -16,7 +16,7 @@
 - [x] 1.12 Scenario "The preview lists the changes per stage": moves
 - [x] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
 - [x] 1.14 Scenario "A dropped read-only grant stays for the first Apply" (preview side)
-- [ ] 1.15 Scenario "An address it can't place stops it"
+- [x] 1.15 Scenario "An address it can't place stops it"
 - [ ] 1.16 Scenario "The preview lists the changes per stage": imports (Scenario "A program-made object outside main's state is imported", preview side)
 - [ ] 1.17 Scenario "An object that isn't live is left for the first Apply"
 - [ ] 1.18 Scenario "Other missing accounts are left for the first Apply"
