@@ -15,7 +15,7 @@
 - [x] 1.12 dns-records, Scenario "A new lifetime updates the record set in place"
 - [x] 1.13 dns-records, Scenario "A record set taken out is deleted, the others kept"
 - [x] 1.14 dns-records, Scenario "A zone taken out loses what stage 2 made in it"
-- [ ] 1.15 dns-records, Scenario "The same name and type twice is refused"
+- [x] 1.15 dns-records, Scenario "The same name and type twice is refused"
 - [ ] 1.16 dns-records, Scenario "An entry for the marker is refused"
 - [ ] 1.17 dns-records, Scenario "Stage 2 is planned with the Gandi provider and no network" (real provider from the mirror, stand-in Google, proxies closed)
 - [ ] 1.18 dns-records, Scenario "The configuration warns about existing records"
