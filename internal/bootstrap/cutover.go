@@ -93,11 +93,24 @@ func (c *cutover) run() error {
 			return err
 		}
 	}
+	c.printChanges()
 	if c.s.Plan {
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
 		return nil
 	}
 	return errors.New("the cut-over is not built yet")
+}
+
+// printChanges prints, under a heading per stage, what the cut-over changes in its state.
+func (c *cutover) printChanges() {
+	for _, stage := range StateKeyStages {
+		fmt.Fprintf(c.stdout, "\nStage %s:\n", stage)
+		for _, a := range c.held[stage] {
+			if p := Place(stage, a); p.Placing == Moved {
+				fmt.Fprintf(c.stdout, "  move    %s → %s\n", a, p.To)
+			}
+		}
+	}
 }
 
 // KeyLabels are the tackler-role labels of the seven keys stage 0 finds by label, in order.
@@ -252,7 +265,11 @@ func (c *cutover) readState(stage string) error {
 	if err != nil {
 		return err
 	}
-	c.held[stage] = strings.Fields(list)
+	for _, line := range strings.Split(list, "\n") {
+		if a := strings.TrimSpace(line); a != "" {
+			c.held[stage] = append(c.held[stage], a)
+		}
+	}
 	return nil
 }
 
