@@ -252,3 +252,28 @@ func stoppedAfterRehearsal(t *testing.T, res newRun) {
 		}
 	}
 }
+
+// Requirement: A replacement or destroy other than a grant stops it.
+
+// Scenario: A planned replacement of a kept object stops it
+func TestCutoverPlannedReplacementOfKeptObjectStops(t *testing.T) {
+	const addr = `google_kms_crypto_key.state["resman"]`
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: addr, Actions: []string{"delete", "create"}, Before: map[string]any{}, After: map[string]any{}},
+		{Address: `google_storage_bucket_iam_member.state["resman-rw"]`, Actions: []string{"delete", "create"}, Before: map[string]any{}, After: map[string]any{}},
+	}}
+	for _, preview := range []bool{true, false} {
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, cutoverOrg{preview: preview, first: []fakecli.Rule{
+				fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+			}})
+			stoppedAfterRehearsal(t, res)
+			if !strings.Contains(res.Stderr, addr) {
+				t.Errorf("doesn't name %s\nstderr:\n%s", addr, res.Stderr)
+			}
+			if strings.Contains(res.Stderr, `google_storage_bucket_iam_member.state["resman-rw"]`) {
+				t.Errorf("names a grant's replacement among the reasons to stop\nstderr:\n%s", res.Stderr)
+			}
+		})
+	}
+}
