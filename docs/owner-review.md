@@ -159,6 +159,23 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   every other provider stage 2 needs (`hashicorp/google`, `hashicorp/random`) is downloaded from
   the registry at the version and hash its committed lock file names, as stages 0 and 1 do.
   Alternative: carry those providers in the checkout or a mirror so Plan fetches nothing.
+- **A missing `outputs/1-resman.json` stops `stage plan 2-workloads`** (design.md, Decision 2):
+  before OpenTofu, with stage 2's read-only access, as stage 1's check of stage 0's object
+  ("stage 1 has handed nothing on yet …; apply stage 1 first"). The labels part is then not
+  planned either. New compared with main. Alternative: plan on, with no projects.
+- **A unit not handed on yet is a named warning, not a failure** (Decision 2): it gets no
+  projects, and the plan says "stage 1 has not handed on yet: <units>"; the rest of stage 2
+  plans and applies. New compared with main. Alternative: fail the plan until stage 1 is
+  applied.
+- **Main's ID alphabet, through `hashicorp/random`** (Decision 1): `t49-` and six lowercase
+  letters or digits from `random_string`, a provider added for it. Alternative: a built-in
+  `terraform_data` with `uuid()`, no provider, but hexadecimal characters only, departing from
+  main's alphabet; IDs never change, so the choice is hard to undo.
+- **Redoing stage 2's state needs the adopt mode (tackler#48)**: the random IDs live only in
+  the state, so from the first real project on, a lost or restarted state can't plan the
+  projects again without adopting them.
+- **Projects are never deleted by a plan**: `prevent_destroy`, as stage 1's unit folders; a
+  project taken out of `units.yaml` fails the plan, naming it. Removing one is by hand.
 
 ## To check on the first real run
 
