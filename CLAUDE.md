@@ -74,8 +74,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
-  program, run by hand in Cloud Shell at the cut-over: only the access of `tackler-bootstrap-ro`
-  and the `plan` environment; `PLAN=1` previews), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
+  program, run by hand in Cloud Shell at the cut-over: only the access of the three read-only
+  identities and the `plan` environment; `PLAN=1` previews), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles

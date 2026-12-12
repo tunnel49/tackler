@@ -31,8 +31,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   three read-only identities and list the key ring's keys with their labels (custom role
   `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
   by label), and nothing else: no key versions, no use of any key, no App key (the read-only
-  App's included), no Gandi secret. The bootstrap program doesn't grant the listing role yet (a
-  change of its own; until then Plan stops at "can't list the keys").
+  App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
+  `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
+  bootstrap program removes that viewer role afterwards (it grants `tacklerKeyLister` first).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -58,10 +59,9 @@ organization, `units` folder and billing account, `storage.bucketViewer`), the `
 a first state and the lock, the `plan` environment's key ring viewer role (only listing the keys
 is kept, through `tacklerKeyLister`), its signer role on
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
-Grants main made stay in Google Cloud until removed at the cut-over: those of the first stage's
-`-ro` and of the `plan` environment by the bootstrap program (below), the rest by the owner
-(`docs/owner-review.md`, Changes 5a and 5c). The bootstrap program's bucket grant to
-`tackler-bootstrap-ro` still allows listing until a change of its own replaces its condition.
+Grants main made stay in Google Cloud until removed at the cut-over: those of the three `-ro`
+identities and of the `plan` environment by the bootstrap program (below), the rest by the owner
+(`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
 
@@ -406,31 +406,38 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
 shallow clone, at the cut-over (`docs/bootstrap.md`). It is the run allowed to change access
 outside any stage's state, so it takes away what stage 0's additive grants can't.
 
-- **Two members, exactly:** `tackler-bootstrap-ro` and the repository's `plan` environment
-  (`principalSet://…/attribute.repo_env/<repo>:plan`, the pool from the seed project's number).
-  Wanted: `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
-  `tackler-role=state-0-bootstrap` and its `objectViewer` on the bucket with stage 0's
-  `0-bootstrap only` condition, and `plan`'s `serviceAccountTokenCreator` on `-ro`'s account,
-  character for character stage 0's grants, so stage 0 adopts them unchanged.
-- **A sweep:** every other binding naming either member on the policies it reads (seed project,
-  organization, billing account, key ring, every key in it, state bucket, `gandi-read`,
-  `gandi-write`, `-ro`'s account) is removed; a binding is role, member and condition. Other
-  members are never touched, and no other account's policy is read, so `plan`'s right to act as
-  the other two `-ro` identities stays.
-- **Reads before changes:** it finds the ring (exactly one), stage 0's key (by label) and the
-  bucket (by label `tackler-role=state`), reads every policy, and only then changes anything; a
-  failed read, a missing or doubled kept object or a missing `-ro` stops it with nothing changed.
-  It creates nothing. Missing Gandi secrets are skipped.
+- **Four members, exactly:** `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-workloads-ro`
+  and the repository's `plan` environment (`principalSet://…/attribute.repo_env/<repo>:plan`, the
+  pool from the seed project's number). Wanted (the stage table is written once in
+  `internal/bootstrap`): each `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
+  `tackler-role=state-<n>-<name>` and its `objectViewer` on the bucket with the `<n>-<name> only`
+  prefix-only condition (no bucket listing), `tackler-workloads-ro`'s `outputs only` read,
+  `plan`'s `serviceAccountTokenCreator` on each `-ro` account and the custom role
+  `projects/<seed>/roles/tacklerKeyLister` on the ring: character for character stage 0's
+  grants, so stage 0 holds them unchanged.
+- **A sweep:** every other binding naming one of the four on the policies it reads (seed project,
+  organization, billing account, folder `units`, key ring, every key in it, state bucket,
+  `gandi-read`, `gandi-write`, the three `-ro` accounts) is removed; a binding is role, member
+  and condition. Other members are never touched, and no `-rw` account's policy is read.
+- **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
+  describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
+  but `cloudkms.cryptoKeys.list`, or that one missing, stops it naming them), finds the ring
+  (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
+  folder `units` (by name under the organization, as main did), reads every policy, and only then
+  changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account
+  stops it with nothing changed. It creates nothing. Missing Gandi secrets are skipped.
 - **Changes:** one `add-`/`remove-iam-policy-binding` call per binding, all additions first, then
-  all removals; `--condition=None` for unconditional bindings on the project, the organization
-  and the bucket; a condition holding a comma goes through `--condition-from-file`. A failed
-  change stops the run.
+  all removals (so `plan` gets `tacklerKeyLister` before it loses main's `roles/cloudkms.viewer`);
+  never `set-iam-policy` or any whole-policy or whole-object call; `--condition=None` for
+  unconditional bindings on the project, the organization, the folder and the bucket; a
+  condition holding a comma goes through `--condition-from-file`. A failed change stops the run.
 - **Preview:** `PLAN=1` reads the same, prints each change (`  ± <role> on <kind> <id>: <member>`,
   plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
   same lines; endings and wording are main's.
 - **Left for later:** the rest of main's program (APIs, pool and provider, creating the ring,
-  key, bucket, folder and accounts, `-rw`'s grants, org policies, the repository variables) and
-  the other two `-ro` identities' extra grants (owner's cut-over list).
+  key, bucket, folder and accounts, `-rw`'s grants, org policies, the repository variables).
+- **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
+  before that it stops on the missing role.
 
 ## Tests
 

@@ -55,9 +55,9 @@ case red, green, refactor, next case. Run the whole suite (`go test ./...` and
 
 ## 9. Documentation
 
-- [ ] 9.1 `docs/bootstrap.md`: what it does now (all three read-only identities, the `units` folder, the `plan` environment's `tacklerKeyLister`, no bucket listing) and when to run it (after stage 0's first apply by the rebuild; it stops without `tacklerKeyLister`); `docs/design.md`'s bootstrap program section; `CLAUDE.md`'s `cmd/gcp-bootstrap` line ("the access of the three read-only identities and the `plan` environment"); checked by reading them against the spec delta
-- [ ] 9.2 `docs/owner-review.md`: remove "The bootstrap program cleans up all three read-only identities" from the Replaced list; in "To check on the first real run", replace the item saying the program must grant `tacklerKeyLister` before the first Plan with the cut-over order (Plan lists with main's `roles/cloudkms.viewer` until stage 0 is applied; the program runs after that) and add the real gcloud output of `iam roles describe` and `resource-manager folders list`/`get-iam-policy` and `--condition=None` on a folder; checked by reading it
-- [ ] 9.3 `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict` passes
+- [x] 9.1 `docs/bootstrap.md`: what it does now (all three read-only identities, the `units` folder, the `plan` environment's `tacklerKeyLister`, no bucket listing) and when to run it (after stage 0's first apply by the rebuild; it stops without `tacklerKeyLister`); `docs/design.md`'s bootstrap program section; `CLAUDE.md`'s `cmd/gcp-bootstrap` line ("the access of the three read-only identities and the `plan` environment"); checked by reading them against the spec delta
+- [x] 9.2 `docs/owner-review.md`: remove "The bootstrap program cleans up all three read-only identities" from the Replaced list; in "To check on the first real run", replace the item saying the program must grant `tacklerKeyLister` before the first Plan with the cut-over order (Plan lists with main's `roles/cloudkms.viewer` until stage 0 is applied; the program runs after that) and add the real gcloud output of `iam roles describe` and `resource-manager folders list`/`get-iam-policy` and `--condition=None` on a folder; checked by reading it
+- [x] 9.3 `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict` passes
 
 ## Workflow follow-up
 
