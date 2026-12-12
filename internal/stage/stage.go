@@ -230,6 +230,15 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
 	tofuEnv := TofuEnvironment(env, token, keys, nil)
+	tofuEnv = slices.DeleteFunc(tofuEnv, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		for _, in := range inputs {
+			if name == "TF_VAR_"+in.input {
+				return true
+			}
+		}
+		return false
+	})
 	for _, in := range inputs {
 		if !declared[in.input] {
 			continue
