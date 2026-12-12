@@ -22,7 +22,7 @@
 - [x] 1.20 unit-projects, Scenario "No warning when every unit is handed on"
 - [x] 1.21 stage-code, Scenario "The projects' module holds no GitHub credential"
 - [x] 1.22 stage-plan, Scenario "Stage 1 has handed nothing on yet"
-- [ ] 1.23 stage-plan, Scenario "Stage 1's handed-on object is read with stage 2's read-only access"
+- [x] 1.23 stage-plan, Scenario "Stage 1's handed-on object is read with stage 2's read-only access"
 - [ ] 1.24 stage-plan, Scenario "Stage 1's handed-on object can't be read"
 - [ ] 1.25 stage-plan, Scenario "Stage 1 doesn't need stage 2's object"
 - [ ] 1.26 stage-plan, Scenario "Another stage's state is not read" (now reads `outputs/1-resman.json`, and no `1-resman/` prefix)
