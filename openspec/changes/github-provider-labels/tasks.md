@@ -12,7 +12,8 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.7 github-provider, Scenario "An empty token stops before any request" (go-github refuses the empty token when the client is made; the no-request check bites once Read calls GitHub, 1.8 on)
 - [x] 1.8 github-provider, Scenario "A matching label is left as it is"
 - [x] 1.9 github-provider, Scenario "A label changed outside Tackler is set back" (Update sends a `PATCH` of the changed colour only; `id` keeps its state value)
-- [ ] 1.9a github-provider, Scenario "A matching label is left as it is": a label configured with no `description` plans no change after it is applied (the state holds no null where GitHub returns `""`)
+- [x] 1.9a github-provider, Scenario "A matching label is left as it is": a label configured with no `description` plans no change after it is applied (the state holds no null where GitHub returns `""`)
+- [ ] 1.9b github-provider, Scenario "A label changed outside Tackler is set back": a description changed outside Tackler is set back with a `PATCH` carrying only the description
 - [ ] 1.10 github-provider, Scenario "A label deleted outside Tackler is created again"
 - [ ] 1.11 github-provider, Scenario "A hidden repository fails the read"
 - [ ] 1.12 github-provider, Scenario "A new name renames the label in place"
