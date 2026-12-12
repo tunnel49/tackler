@@ -1,3 +1,7 @@
 # DNS record sets in Gandi LiveDNS, per zone (tofu/2-workloads/modules/dns). Empty: no zone is
 # managed.
+#
+# One entry holds all values of its name and type, because Gandi stores them as one set:
+# listing only a new value removes the others. Don't list a name that already has records at
+# Gandi: they would be replaced (taking existing records over is issue 48).
 {}
