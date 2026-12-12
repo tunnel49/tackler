@@ -10,11 +10,19 @@
 //
 // The installed programs find their script and log next to their own bin directory, so they
 // work whatever environment the program under test gives them.
+//
+// TofuArchive packs the fake tofu as a stand-in OpenTofu release (a .tar.gz with tofu at its
+// root) for a program that downloads, checks and extracts its own tofu: once extracted
+// anywhere, that tofu still records its calls in the same Fake and answers from its rules.
 package fakecli
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +33,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Programs are the names New installs.
@@ -41,6 +50,9 @@ const (
 	scriptFile = "script.json"
 	logFile    = "calls.jsonl"
 	binDir     = "bin"
+	// releaseDir holds the fake tofu that TofuArchive's tofu runs: a directory next to bin, so
+	// that the program finds the script and log as the installed ones do.
+	releaseDir = "release"
 )
 
 // Answer is what a fake program does when a call matches.
@@ -189,6 +201,53 @@ func (f *Fake) Answer(t testing.TB, rules ...Rule) {
 	if err := f.writeScript(); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
+}
+
+// TofuArchive is the fake tofu packed as a stand-in OpenTofu release, as
+// tofu_<version>_linux_amd64.tar.gz is: a .tar.gz with an executable tofu at its root, and the
+// archive's SHA-256 in hex. Extracted anywhere, that tofu runs this Fake's program (a copy kept
+// next to its bin directory, so removing bin/tofu doesn't affect it): its calls are recorded in
+// Calls and answered from the rules. The archive is the same on every call for one Fake.
+func (f *Fake) TofuArchive(t testing.TB) (archive []byte, sha256sum string) {
+	t.Helper()
+	prog, err := build()
+	if err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	target := filepath.Join(f.dir, releaseDir, "tofu")
+	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
+		data, err := os.ReadFile(prog)
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(target), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(target, data, 0o755)
+		}
+		if err != nil {
+			t.Fatalf("fakecli: %v", err)
+		}
+	}
+	// The packed tofu is a small script that runs the copy: the copy's own path tells it where
+	// the script and log are, wherever the archive is extracted.
+	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(target, "'", `'\''`) + "' \"$@\"\n"
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	hdr := &tar.Header{Name: "tofu", Mode: 0o755, Size: int64(len(script)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	if _, err := tw.Write([]byte(script)); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	return buf.Bytes(), hex.EncodeToString(sum[:])
 }
 
 // Exact is a rule that matches exactly program with args.

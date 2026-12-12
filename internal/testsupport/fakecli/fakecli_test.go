@@ -1,8 +1,13 @@
 package fakecli_test
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -400,5 +405,88 @@ func TestAWholePolicyCallFailsUnderTestNotAPerItemCall(t *testing.T) {
 	}
 	if calls := f.Calls(t); len(calls) != 1 || calls[0].Refused {
 		t.Errorf("calls = %+v, want one call not refused", calls)
+	}
+}
+
+// extract unpacks a .tar.gz into a fresh directory with the standard library only, and
+// returns the directory and the names of the entries it held.
+func extract(t *testing.T, archive []byte) (string, []string) {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatalf("not a gzip stream: %v", err)
+	}
+	tr := tar.NewReader(zr)
+	dir := t.TempDir()
+	var names []string
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("not a tar archive: %v", err)
+		}
+		names = append(names, h.Name)
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(h.Name)), data, os.FileMode(h.Mode).Perm()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir, names
+}
+
+func TestTofuArchiveHoldsTofuAtItsRootWithItsSHA256(t *testing.T) {
+	f := fakecli.New(t)
+	archive, sum := f.TofuArchive(t)
+	want := sha256.Sum256(archive)
+	if sum != hex.EncodeToString(want[:]) {
+		t.Errorf("sha256 = %s, want %x", sum, want)
+	}
+	dir, names := extract(t, archive)
+	if !reflect.DeepEqual(names, []string{"tofu"}) {
+		t.Errorf("archive entries = %v, want only tofu", names)
+	}
+	info, err := os.Stat(filepath.Join(dir, "tofu"))
+	if err != nil || info.Mode()&0o111 == 0 {
+		t.Errorf("tofu is not an executable file: %v %v", info, err)
+	}
+}
+
+func TestTofuFromTheArchiveRecordsAndAnswersExtractedElsewhere(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "planned\n", Exit: 3}, "tofu", "plan"))
+	archive, _ := f.TofuArchive(t)
+	if err := os.Remove(filepath.Join(f.BinDir(), "tofu")); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := extract(t, archive)
+	work := t.TempDir()
+	cmd := exec.Command(filepath.Join(dir, "tofu"), "plan", "-out=x")
+	cmd.Dir = work
+	cmd.Env = []string{"A=1"}
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 || string(out) != "planned\n" {
+		t.Fatalf("stdout %q, err %v; want the scripted answer (exit 3)", out, err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 1 || calls[0].Line() != "tofu plan -out=x" || calls[0].Dir != work {
+		t.Fatalf("calls = %+v, want one tofu plan -out=x in %s", calls, work)
+	}
+	if v, _ := calls[0].Getenv("A"); v != "1" {
+		t.Errorf("the call's environment = %v, want the one it was given", calls[0].Env)
+	}
+}
+
+func TestTofuArchiveIsTheSameEachTime(t *testing.T) {
+	f := fakecli.New(t)
+	a, sa := f.TofuArchive(t)
+	b, sb := f.TofuArchive(t)
+	if !bytes.Equal(a, b) || sa != sb {
+		t.Errorf("two archives of one fake differ")
 	}
 }

@@ -33,7 +33,7 @@ func TofuEnvironment(env []string, token string, keys Keys, creds map[string]str
 			out = append(out, kv)
 		}
 	}
-	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(keys.State),
+	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+Encryption(keys.State),
 		"TF_IN_AUTOMATION=1", "TF_INPUT=0")
 	out = append(out, keys.Inputs...)
 	for _, p := range placeholders {
@@ -58,8 +58,10 @@ func GcloudEnvironment(env []string) []string {
 	return out
 }
 
-// encryption makes OpenTofu encrypt state and plan with the stage key, and refuse plaintext.
-func encryption(stateKey string) string {
+// Encryption is the TF_ENCRYPTION configuration of every stage: state and plan encrypted with
+// the stage's state key (key provider and method both named stage, which the state's metadata
+// records), plaintext refused. The bootstrap program reads stage 0's moved state with it.
+func Encryption(stateKey string) string {
 	return fmt.Sprintf(`key_provider "gcp_kms" "stage" {
   kms_encryption_key = %q
   key_length         = 32
