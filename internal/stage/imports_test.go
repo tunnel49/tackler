@@ -55,3 +55,11 @@ func TestFinderFindsANativeImportBlock(t *testing.T) {
 	})
 	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.units"})
 }
+
+// Scenario: An import block with for_each or a computed address
+func TestFinderRecordsForEach(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"adopt.tf": "import {\n  for_each = var.folders\n  to       = google_folder.f[each.key]\n  id       = each.value\n}\n",
+	})
+	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.f[each.key]", ForEach: true})
+}

@@ -110,6 +110,9 @@ func nativeImports(src string) []ImportBlock {
 				cur = nil
 			}
 		case cur != nil && depth == 1 && lineStart && t.kind == 'i' && i+1 < len(toks) && toks[i+1].text == "=":
+			if t.text == "for_each" {
+				cur.ForEach = true
+			}
 			if t.text == "to" {
 				var expr strings.Builder
 				j := i + 2
