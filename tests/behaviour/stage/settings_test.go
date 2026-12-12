@@ -128,3 +128,18 @@ func TestADeclaredSettingIsMissing(t *testing.T) {
 		noExternalCalls(t, res)
 	})
 }
+
+// Scenario: A setting the stage doesn't declare may be missing
+func TestASettingTheStageDoesntDeclareMayBeMissing(t *testing.T) {
+	res := startRO(t, run{
+		env:   map[string]string{"BILLING_ACCOUNT": stage0Settings()["BILLING_ACCOUNT"]},
+		unset: []string{"SEED_PROJECT_NUMBER", "ORG_ID", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"},
+		files: map[string]string{stageDir + "/variables.tf": declaring("billing_account")},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if !res.Exists(savedPlan) {
+		t.Errorf("%s does not exist afterwards: the stage was not planned\ncalls:\n%s", savedPlan, callList(res))
+	}
+}
