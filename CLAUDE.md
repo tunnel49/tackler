@@ -104,8 +104,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
-  `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`, installed from a filesystem mirror; resource `github_label`
-  only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
+  `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
+  installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
