@@ -17,12 +17,12 @@ run "mains_smoke_label_stays" {
   command = plan
 
   assert {
-    condition     = length(module.labels.github_label.this) == 1
+    condition     = length(module.labels.labels) == 1
     error_message = "stage 2 does not plan exactly one label with the repository's config/github/labels.yaml"
   }
   assert {
     condition = anytrue([
-      for l in module.labels.github_label.this :
+      for l in module.labels.labels :
       l.repository == "tackler" && l.name == "tackler:smoke" && l.color == "c5def5" && l.description == "Created by tackler's first apply; safe to delete"
     ])
     error_message = "tackler:smoke is not planned in tackler with colour c5def5 and description \"Created by tackler's first apply; safe to delete\""

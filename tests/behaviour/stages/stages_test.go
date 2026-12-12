@@ -23,10 +23,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
 // root is the repository, from tests/behaviour/stages.
@@ -89,6 +92,17 @@ var (
 
 	initMu sync.Mutex
 	inits  = map[string]*stageInit{}
+
+	providerOnce sync.Once
+	providerDir  string // the filesystem mirror holding Tackler's provider, and its CLI configuration
+	providerErr  error
+)
+
+// providerSource is Tackler's own provider's source address, and providerVersion the version
+// the harness puts it in the mirror under (the version stage 2 requires).
+const (
+	providerSource  = "tunnel49.local/tackler/github"
+	providerVersion = "0.0.1"
 )
 
 type stageInit struct {
@@ -107,6 +121,9 @@ func TestMain(m *testing.M) {
 	if cacheDir != "" {
 		os.RemoveAll(cacheDir)
 	}
+	if providerDir != "" {
+		os.RemoveAll(providerDir)
+	}
 	os.Exit(code)
 }
 
@@ -119,6 +136,63 @@ func pluginCache(t *testing.T) string {
 		t.Fatalf("plugin cache: %v", cacheErr)
 	}
 	return cacheDir
+}
+
+// providerConfig builds Tackler's provider once per `go test` run into an unpacked filesystem
+// mirror, as tests/behaviour/github-provider/ does (`mock_provider` takes the provider's schema
+// from the installed provider, so `tofu init` must install it), and returns a CLI configuration
+// that installs tunnel49.local/*/* from that mirror and everything else directly.
+func providerConfig(t *testing.T) string {
+	t.Helper()
+	providerOnce.Do(func() {
+		bin, err := clitest.Build("./cmd/terraform-provider-github")
+		if err != nil {
+			providerErr = err
+			return
+		}
+		data, err := os.ReadFile(bin)
+		if err != nil {
+			providerErr = err
+			return
+		}
+		if providerDir, providerErr = os.MkdirTemp("", "tackler-stage-tests-provider-"); providerErr != nil {
+			return
+		}
+		mirror := filepath.Join(providerDir, "mirror")
+		dir := filepath.Join(mirror, filepath.FromSlash(providerSource), providerVersion, runtime.GOOS+"_"+runtime.GOARCH)
+		if providerErr = os.MkdirAll(dir, 0o755); providerErr != nil {
+			return
+		}
+		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
+			return
+		}
+		cli := fmt.Sprintf(`provider_installation {
+  filesystem_mirror {
+    path    = %q
+    include = ["tunnel49.local/*/*"]
+  }
+  direct {
+    exclude = ["tunnel49.local/*/*"]
+  }
+}
+`, mirror)
+		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(cli), 0o644)
+	})
+	if providerErr != nil {
+		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)
+	}
+	return filepath.Join(providerDir, "tofu.tfrc")
+}
+
+// usesTacklersProvider reports whether the stage's code requires Tackler's own provider.
+func usesTacklersProvider(t *testing.T, stage string) bool {
+	t.Helper()
+	for _, f := range readStage(t, stage) {
+		if strings.Contains(strings.Join(f.lines, "\n"), `"`+providerSource+`"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageDir is tofu/<stage> in the repository; the test fails when the stage doesn't exist.
@@ -416,7 +490,11 @@ func initStage(t *testing.T, stage string) string {
 				return
 			}
 		}
-		out, code := tofu(t, in.dir, tofuEnv(t, false), "init", "-backend=false", "-input=false", "-no-color")
+		env := tofuEnv(t, false)
+		if usesTacklersProvider(t, stage) {
+			env = append(env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+		}
+		out, code := tofu(t, in.dir, env, "init", "-backend=false", "-input=false", "-no-color")
 		in.fail = ""
 		if code != 0 {
 			in.fail = fmt.Sprintf("tofu init -backend=false failed (exit %d):\n%s", code, out)

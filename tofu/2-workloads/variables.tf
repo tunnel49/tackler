@@ -1,0 +1,15 @@
+# Stage 2's inputs: the settings it declares, from the stage command, and one token per module.
+
+variable "owner" {
+  description = "The GitHub organization whose repositories stage 2 manages."
+  type        = string
+}
+
+# Ephemeral: never written to the plan or the state, so Plan passes the placeholder none and
+# Apply the labels module's own write token to the same sealed plan.
+variable "token_labels" {
+  description = "Token for the labels module: none at Plan, the labels App's token at Apply."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}

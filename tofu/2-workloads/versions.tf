@@ -1,0 +1,30 @@
+# Stage 2, workloads: GitHub through Tackler's own provider (docs/design.md, Stage 2).
+terraform {
+  required_version = "~> 1.13"
+
+  required_providers {
+    # Tackler's own provider, built from cmd/terraform-provider-github and installed from a
+    # filesystem mirror, never from a registry. The only provider that talks to GitHub here.
+    github = {
+      source  = "tunnel49.local/tackler/github"
+      version = "0.0.1"
+    }
+  }
+
+  # Bucket from `stage` (-backend-config). Credentials: the stage's access token in
+  # GOOGLE_OAUTH_ACCESS_TOKEN, set by `stage`.
+  backend "gcs" {
+    prefix = "2-workloads"
+  }
+
+  # The key and method come from TF_ENCRYPTION, which `stage` sets (key provider and method
+  # both named "stage", the stage's state key in Cloud KMS).
+  encryption {
+    state {
+      enforced = true
+    }
+    plan {
+      enforced = true
+    }
+  }
+}
