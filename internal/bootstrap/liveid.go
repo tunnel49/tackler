@@ -78,7 +78,7 @@ func (c *cutover) stateKeyOf(identity string) string {
 }
 
 // liveID finds the live object a planned create would make, and its import ID.
-func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
+func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 	resource, key := splitAddress(pc.Address)
 	str := func(k string) string { s, _ := pc.After[k].(string); return s }
 	or := func(v, otherwise string) string {

@@ -46,6 +46,10 @@ type cutover struct {
 	number string
 	// imports are the live objects stage 0 declares that are in no state.
 	imports []Import
+	// updates are the objects stage 0's first Plan changes in place.
+	updates []string
+	// generations are the generations of main's states, by stage: the versions kept.
+	generations map[string]string
 	// creates are the objects stage 0 declares that aren't live: its first Apply creates them.
 	creates []string
 	// handedOn is what becomes of stage 1's handed-on object, when its state doesn't hold it:
@@ -162,6 +166,11 @@ func (c *cutover) printChanges() {
 				fmt.Fprintf(c.stdout, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
 			}
 		}
+		if stage == "0-bootstrap" {
+			for _, a := range c.updates {
+				fmt.Fprintf(c.stdout, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
+			}
+		}
 		if stage == "1-resman" && c.handedOn != "" {
 			fmt.Fprintln(c.stdout, c.handedOn)
 		}
@@ -171,6 +180,13 @@ func (c *cutover) printChanges() {
 		c.printPlaced(stage, Dropped, func(a string, _ Placement) string {
 			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
 		})
+		fmt.Fprintf(c.stdout, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
+			c.names.Bucket, stage, stage, c.names.StateKeys[stage])
+		if g := c.generations[stage]; g != "" {
+			fmt.Fprintf(c.stdout, "; main's state is kept as its previous version, generation %s\n", g)
+		} else {
+			fmt.Fprintln(c.stdout, "; main has none: it is started empty")
+		}
 	}
 }
 
@@ -339,10 +355,15 @@ func (c *cutover) checkLocks() error {
 // readState reads main's state of stage, where it exists, through the gcs backend in a
 // directory of its own; a state that can't be read stops the cut-over, naming the stage.
 func (c *cutover) readState(stage string) error {
-	there, err := objectExists(c.g, "gs://"+c.names.Bucket+"/"+stage+"/default.tfstate")
+	object := "gs://" + c.names.Bucket + "/" + stage + "/default.tfstate"
+	generation, there, err := objectGeneration(c.g, object)
 	if err != nil || !there {
 		return err
 	}
+	if c.generations == nil {
+		c.generations = map[string]string{}
+	}
+	c.generations[stage] = generation
 	dir := filepath.Join(c.work, "read", stage)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -379,4 +400,22 @@ func (c *cutover) tofuIn(dir, stage, enc string, stdout io.Writer, args ...strin
 		return "", fmt.Errorf("reading the state of %s: it can be read with neither main's encryption nor the rebuild's (tofu %s exited %d)", stage, args[0], res.Code)
 	}
 	return res.Stdout, nil
+}
+
+// objectGeneration reads the generation of a bucket object, and whether it exists.
+func objectGeneration(g gcloud, object string) (string, bool, error) {
+	out, err := g.call("storage", "objects", "describe", object, "--format=json")
+	var ge gcloudError
+	if errors.As(err, &ge) && IsNotFound(ge.stderr) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, fmt.Errorf("reading %s: %v", object, err)
+	}
+	var o struct {
+		Generation json.Number `json:"generation"`
+	}
+	if err := json.Unmarshal([]byte(out), &o); err != nil || o.Generation == "" {
+		return "", false, fmt.Errorf("reading the generation of %s: %q", object, out)
+	}
+	return o.Generation.String(), true, nil
 }

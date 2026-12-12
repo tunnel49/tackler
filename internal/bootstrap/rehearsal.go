@@ -21,15 +21,26 @@ import (
 // to import it with.
 type Import struct{ Address, ID string }
 
-// PlannedCreate is a create in the rehearsal's plan.
-type PlannedCreate struct {
-	Address string         `json:"address"`
-	Type    string         `json:"type"`
-	After   map[string]any `json:"after"`
+// Kinds of a planned change.
+const (
+	Create  = "create"
+	Update  = "update"
+	Replace = "replace"
+	Destroy = "delete"
+)
+
+// PlannedChange is a change in the rehearsal's plan: its kind (Create, Update, Replace or
+// Destroy) and, for a create, the object's values known at plan time.
+type PlannedChange struct {
+	Address string
+	Type    string
+	Kind    string
+	After   map[string]any
 }
 
-// PlannedCreates are the creates in `tofu show -json` of a saved plan, in order.
-func PlannedCreates(show []byte) ([]PlannedCreate, error) {
+// PlannedChanges are the changes in `tofu show -json` of a saved plan, in order; no-ops and
+// reads are left out.
+func PlannedChanges(show []byte) ([]PlannedChange, error) {
 	var doc struct {
 		ResourceChanges []struct {
 			Address string `json:"address"`
@@ -43,11 +54,18 @@ func PlannedCreates(show []byte) ([]PlannedCreate, error) {
 	if err := json.Unmarshal(show, &doc); err != nil {
 		return nil, err
 	}
-	var out []PlannedCreate
+	var out []PlannedChange
 	for _, rc := range doc.ResourceChanges {
-		if len(rc.Change.Actions) == 1 && rc.Change.Actions[0] == "create" {
-			out = append(out, PlannedCreate{Address: rc.Address, Type: rc.Type, After: rc.Change.After})
+		kind := ""
+		switch a := rc.Change.Actions; {
+		case len(a) == 2:
+			kind = Replace
+		case len(a) == 1 && (a[0] == Create || a[0] == Update || a[0] == Destroy):
+			kind = a[0]
+		default:
+			continue
 		}
+		out = append(out, PlannedChange{Address: rc.Address, Type: rc.Type, Kind: kind, After: rc.Change.After})
 	}
 	return out, nil
 }
@@ -110,11 +128,17 @@ func (c *cutover) rehearse() error {
 	if err != nil {
 		return err
 	}
-	creates, err := PlannedCreates([]byte(shown))
+	changes, err := PlannedChanges([]byte(shown))
 	if err != nil {
 		return fmt.Errorf("rehearsing stage 0: reading its plan: %v", err)
 	}
-	for _, pc := range creates {
+	for _, pc := range changes {
+		if pc.Kind == Update {
+			c.updates = append(c.updates, pc.Address)
+		}
+		if pc.Kind != Create {
+			continue
+		}
 		id, live, err := c.liveID(pc)
 		if err != nil {
 			return err
