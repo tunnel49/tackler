@@ -25,6 +25,10 @@ variable "kms_key_ring" {
 variable "state_keys" {
   description = "Each stage's state key name, by stage directory (0-bootstrap, 1-resman, 2-workloads)."
   type        = map(string)
+  validation {
+    condition     = alltrue([for name in values(var.state_keys) : can(regex("^t49-[a-z0-9]{6}$", name))])
+    error_message = "state_keys: every key name is opaque, t49-<6 lowercase letters or digits>."
+  }
 }
 
 variable "app_keys" {
