@@ -116,7 +116,7 @@ func (p showPlan) changes() map[string]described {
 		if action == "no-op" || action == "read" {
 			continue
 		}
-		out[rc.Address] = described{action: action, changed: changedPaths(rc.Change.Before, rc.Change.After)}
+		out[rc.Address] = described{action: action, changed: changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)}
 	}
 	return out
 }
@@ -148,13 +148,13 @@ func differingAttributes(x, y map[string]string) []string {
 // pathSep joins the segments of a path; it can't occur in an attribute name.
 const pathSep = "\x00"
 
-// changedPaths are the leaf paths whose value differs between before and after, with the value
-// after ("" when absent after).
-func changedPaths(before, after any) map[string]string {
-	b, a := leaves(before), leaves(after)
+// changedPaths are the leaf paths whose value differs between before and after, or is known
+// only after apply, with the value after (absent or unknown when so).
+func changedPaths(before, after, afterUnknown any) map[string]string {
+	b, a := leaves(before), withUnknown(leaves(after), afterUnknown)
 	out := map[string]string{}
 	for path, v := range a {
-		if w, ok := b[path]; !ok || w != v {
+		if w, ok := b[path]; !ok || w != v || v == unknown {
 			out[path] = v
 		}
 	}
@@ -166,8 +166,49 @@ func changedPaths(before, after any) map[string]string {
 	return out
 }
 
-// absent marks a path with no value after.
-const absent = "\x00absent"
+// absent and unknown mark a path with no value after, and one known only after apply.
+const (
+	absent  = "\x00absent"
+	unknown = "\x00unknown"
+)
+
+// withUnknown overlays after_unknown on after's leaves: a true at a path makes that path one
+// leaf, unknown, hiding the leaves below it.
+func withUnknown(after map[string]string, afterUnknown any) map[string]string {
+	var walk func(prefix string, v any)
+	walk = func(prefix string, v any) {
+		switch x := v.(type) {
+		case bool:
+			if !x {
+				return
+			}
+			for path := range after {
+				if path == prefix || prefix == "" || strings.HasPrefix(path, prefix+pathSep) {
+					delete(after, path)
+				}
+			}
+			after[prefix] = unknown
+		case map[string]any:
+			for k, e := range x {
+				walk(join(prefix, k), e)
+			}
+		case []any:
+			for i, e := range x {
+				walk(join(prefix, strconv.Itoa(i)), e)
+			}
+		}
+	}
+	walk("", afterUnknown)
+	return after
+}
+
+// join adds a segment to a path.
+func join(prefix, seg string) string {
+	if prefix == "" {
+		return seg
+	}
+	return prefix + pathSep + seg
+}
 
 // leaves flattens a JSON value into its leaf paths and their values, as JSON. A null, an
 // empty object and an empty list have no leaf, so they are the same as an absent value.
@@ -175,21 +216,15 @@ func leaves(v any) map[string]string {
 	out := map[string]string{}
 	var walk func(prefix string, v any)
 	walk = func(prefix string, v any) {
-		join := func(seg string) string {
-			if prefix == "" {
-				return seg
-			}
-			return prefix + pathSep + seg
-		}
 		switch x := v.(type) {
 		case nil:
 		case map[string]any:
 			for k, e := range x {
-				walk(join(k), e)
+				walk(join(prefix, k), e)
 			}
 		case []any:
 			for i, e := range x {
-				walk(join(strconv.Itoa(i)), e)
+				walk(join(prefix, strconv.Itoa(i)), e)
 			}
 		default:
 			data, _ := json.Marshal(x)

@@ -128,3 +128,40 @@ func TestNullEmptyObjectEmptyListAndAbsentAreAlike(t *testing.T) {
 		}
 	}
 }
+
+func auditCreate(unknown map[string]any, after map[string]any) tofuplan.Change {
+	return tofuplan.Change{Address: "google_folder.audit", Actions: []string{"create"}, After: after, AfterUnknown: unknown}
+}
+
+// Scenario: Values known only after apply agree
+func TestValuesKnownOnlyAfterApply(t *testing.T) {
+	known := map[string]any{"display_name": "Audit", "parent": "folders/1"}
+	withID := map[string]any{"display_name": "Audit", "parent": "folders/1", "id": "folders/9"}
+	unknownID := map[string]any{"id": true}
+	plan := func(c tofuplan.Change) tofuplan.Plan { return tofuplan.Plan{Changes: []tofuplan.Change{c}} }
+
+	if d := compare(t, plan(auditCreate(unknownID, known)), plan(auditCreate(unknownID, known))); len(d) != 0 {
+		t.Errorf("both unknown: differences: %+v", d)
+	}
+	wantDiffs(t, compare(t, plan(auditCreate(unknownID, known)), plan(auditCreate(nil, withID))),
+		stage.Difference{Object: "google_folder.audit", Approved: "create", New: "create", Attributes: []string{"id"}})
+	// An unknown value hides what after holds below it.
+	nested := map[string]any{"display_name": "Audit", "tags": map[string]any{"a": "x"}}
+	other := map[string]any{"display_name": "Audit", "tags": map[string]any{"b": "y"}}
+	if d := compare(t, plan(auditCreate(map[string]any{"tags": true}, nested)), plan(auditCreate(map[string]any{"tags": true}, other))); len(d) != 0 {
+		t.Errorf("unknown hides after: differences: %+v", d)
+	}
+	// An attribute unknown in an update is changed, even when before and after hold the same.
+	upd := func(unknown map[string]any) tofuplan.Plan {
+		c := folderUpdate("Units", "Business units")
+		c.Before.(map[string]any)["etag"] = "e1"
+		c.After.(map[string]any)["etag"] = "e1"
+		c.AfterUnknown = unknown
+		return tofuplan.Plan{Changes: []tofuplan.Change{c}}
+	}
+	wantDiffs(t, compare(t, upd(nil), upd(map[string]any{"etag": true})),
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "update", Attributes: []string{"etag"}})
+	if d := compare(t, upd(map[string]any{"etag": true}), upd(map[string]any{"etag": true})); len(d) != 0 {
+		t.Errorf("unknown in both updates: differences: %+v", d)
+	}
+}
