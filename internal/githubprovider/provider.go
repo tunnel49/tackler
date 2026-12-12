@@ -27,6 +27,8 @@ func (githubProvider) Schema(context.Context, provider.SchemaRequest, *provider.
 func (githubProvider) Configure(context.Context, provider.ConfigureRequest, *provider.ConfigureResponse) {
 }
 
-func (githubProvider) Resources(context.Context) []func() resource.Resource { return nil }
+func (githubProvider) Resources(context.Context) []func() resource.Resource {
+	return []func() resource.Resource{newLabelResource}
+}
 
 func (githubProvider) DataSources(context.Context) []func() datasource.DataSource { return nil }
