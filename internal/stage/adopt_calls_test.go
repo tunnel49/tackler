@@ -109,3 +109,15 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 	}
 	wantProgramCalls(t, res, validApplyCalls[:5]...)
 }
+
+// Scenario: An object already in the state is not adopted again
+func TestTheStateIsNeverPrinted(t *testing.T) {
+	res := planResmanWith(t, map[string]string{"adopt.tf": importBlock("google_folder.units")},
+		`{"values":{"root_module":{"resources":[{"address":"google_folder.units","mode":"managed","values":{"secret":"state-value-xyz"}}]}}}`, 2)
+	if res.Code != 0 {
+		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+	}
+	if strings.Contains(res.Stdout+res.Stderr, "state-value-xyz") {
+		t.Errorf("the state is printed:\nstdout: %s\nstderr: %s", res.Stdout, res.Stderr)
+	}
+}

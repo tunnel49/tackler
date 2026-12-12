@@ -208,3 +208,48 @@ removes nothing main granted; for 5c, the bootstrap program, and the owner):
   (`0-bootstrap/default.tfstate`, main's addresses); planning this stage against that state or
   an empty one would propose destroying or re-creating them. Adoption and wiring the inputs are
   request 6.
+
+## Change 5b: Plan refuses adoption (`plan-refuses-adoption`)
+
+Decisions of design.md marked "(decided, owner to review)":
+
+1. **Find `import` blocks in the code before planning, check them against the state (Decision
+   1):** Plan reads the stage's code itself and, only when it has `import` blocks, lists the
+   state's addresses with `tofu show -json` after `tofu init`; a target not in the state stops
+   Plan before `tofu plan`. A stage without `import` blocks makes exactly the calls it made
+   before. Alternatives: let `tofu plan` fail (it would read the live object); ask OpenTofu for
+   the configuration (`tofu show -json -config` leaves `import` blocks out); close the network.
+   **Fallback** if the finder proves fragile: refuse every `import` block, in the state or not
+   (no state listing), at the cost of code that keeps its blocks after adoption never being
+   planned again.
+2. **The block finder (Decision 2):** standard library only, in `internal/stage/imports.go`: the
+   regular files directly in `tofu/<stage>/` (`*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`,
+   OpenTofu's skipped names and `.tofu` precedence), a tokenizer for native syntax (comments,
+   strings with templates, heredocs, bracket nesting), `encoding/json` for JSON syntax, and a
+   literal address form that is what `tofu show -json` prints.
+3. **An `import` block Plan can't check is refused (Decision 3):** a block with `for_each`, or
+   whose `to` is not one literal address, stops Plan. Consequence for request 6: adoption code
+   that is to stay in a stage after adoption uses one literal block per object. Alternative:
+   evaluate `for_each` with `tofu console` against the state.
+4. **Apply refuses a plan that imports (Decision 7):** before the comparison and before any write
+   access, naming the objects of both plans; the comparison's handling of `importing` stays in
+   the code, unreachable. Alternative: leave Apply to the comparison.
+5. **No stage-code rule (Decision 8):** whether stage code may hold `import` blocks, and of which
+   form, is left to request 6; Plan's refusals are the enforcement.
+
+Also decided with it:
+
+- **A code file the finder can't read stops Plan:** "can't read the code of stage <stage>:
+  <file>: <cause>" (an unterminated comment, string, template or heredoc, unbalanced brackets, a
+  JSON file that is not one object, or whose `import` is neither an object nor an array of
+  objects), before any `gcloud` or `tofu` call. OpenTofu would reject such a file anyway.
+
+Settled while building it (no design decision named them):
+
+- **`module` and `data` in a resource type's place** (`to = module.m`, `to = data.x`) are not
+  literal resource addresses, so Plan refuses them as blocks it can't check.
+- **A JSON `to` that is not a string** (or a block without `to`) is a block Plan can't check; the
+  line given for a JSON block is the line of its file's top-level `"import"` key.
+- **The state is read, never printed:** `tofu show -json` of the state gets no output stream,
+  like the existing `tofu show -json plan.tfplan`, so "can't read the state of stage <stage>"
+  has no cause appended (a cause could carry state values).

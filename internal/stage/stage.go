@@ -224,7 +224,8 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 		return planned{}, "tofu init failed for stage " + stage
 	}
 	if len(imports) > 0 {
-		shown, err := tofu("show", "-json")
+		// The state holds values: it is read, never printed.
+		shown, err := run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv}.Run()
 		if err != nil || shown.Code != 0 {
 			return planned{}, "can't read the state of stage " + stage
 		}
