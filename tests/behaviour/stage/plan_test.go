@@ -987,6 +987,35 @@ func TestStage0HasHandedNothingOnYet(t *testing.T) {
 	}
 }
 
+// Scenario: The handed-on object is read with the read-only access
+func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	resman := stageNamed(stage)
+	var reads []fakecli.Call
+	for _, c := range calls(res, "gcloud", "storage") {
+		if names(c, handedOn) {
+			reads = append(reads, c)
+		}
+	}
+	if len(reads) == 0 {
+		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+	}
+	for _, c := range reads {
+		if !names(c, resman.account) {
+			t.Errorf("the read of %s does not act as %s: %s", handedOn, resman.account, c.Line())
+		}
+		for _, o := range roStages {
+			if o.name != resman.name && names(c, o.account) {
+				t.Errorf("the read of %s acts as %s: %s", handedOn, o.account, c.Line())
+			}
+		}
+	}
+	wantPlanned(t, res, stage)
+}
+
 // --- Requirement: The result is reported for the workflow and the person ---
 
 // Scenario: Outputs of a plan with changes
