@@ -116,3 +116,25 @@ resource "google_service_account" "tackler" {
   display_name = "Tackler ${each.value.stage} (${each.value.mode})"
   description  = local.description
 }
+
+# Importing an App key takes two grants: import jobs live on the key ring, key versions on a
+# key. The ring role can't touch a key; the key role is granted on the App keys only, so
+# app-import can never add a version to a state key. Neither can sign, decrypt or destroy.
+resource "google_project_iam_custom_role" "key_importer" {
+  project     = var.seed_project
+  role_id     = "tacklerKeyImporter"
+  title       = "tackler key importer"
+  description = "Add an imported version to a GitHub App key; cannot sign, decrypt or destroy"
+  permissions = [
+    "cloudkms.cryptoKeys.get", "cloudkms.cryptoKeyVersions.create", "cloudkms.cryptoKeyVersions.get",
+    "cloudkms.cryptoKeyVersions.list",
+  ]
+}
+
+resource "google_project_iam_custom_role" "import_jobs" {
+  project     = var.seed_project
+  role_id     = "tacklerImportJobs"
+  title       = "tackler import jobs"
+  description = "Create and use KMS import jobs on the key ring; no access to any key"
+  permissions = ["cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport"]
+}

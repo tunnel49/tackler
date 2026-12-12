@@ -35,7 +35,7 @@ resource "google_kms_key_ring_iam_member" "app_import" {
   key_ring_id = var.kms_key_ring
   role        = "projects/${var.seed_project}/roles/tacklerImportJobs"
   member      = local.environment["app-import"]
-  depends_on  = [google_kms_key_ring.tackler]
+  depends_on  = [google_kms_key_ring.tackler, google_project_iam_custom_role.import_jobs]
 }
 
 resource "google_kms_crypto_key_iam_member" "app_import" {
@@ -43,7 +43,7 @@ resource "google_kms_crypto_key_iam_member" "app_import" {
   crypto_key_id = each.value
   role          = "projects/${var.seed_project}/roles/tacklerKeyImporter"
   member        = local.environment["app-import"]
-  depends_on    = [google_kms_crypto_key.app]
+  depends_on    = [google_kms_crypto_key.app, google_project_iam_custom_role.key_importer]
 }
 
 # Both Gandi tokens, to approved Apply runs only.
