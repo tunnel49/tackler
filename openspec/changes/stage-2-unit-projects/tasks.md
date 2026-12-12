@@ -1,7 +1,7 @@
 ## 1. Test list (one red-green-refactor cycle each, in this order; the list changes as the design emerges)
 
 - [x] 1.1 Local runs use both mirrors: stage 2 now needs `hashicorp/google` (8.12.0, exact, as stages 0 and 1) and `hashicorp/random` (3.9.1, exact, as main; design.md Decision 1; the local mirror already holds it) beside Tackler's provider. The stages harness gives stage 2 a CLI configuration that installs `tunnel49.local/*/*` from its own mirror and sends everything else direct to the registry; locally the registry is blocked, so that configuration must also take `hashicorp/*` from the filesystem mirror `/home/user/tofu-mirror.tfrc` names (`/home/user/tofu-mirror`) when one is given, and CI keeps going direct. Do this first; check that the existing labels scenarios still run and pass
-- [ ] 1.2 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (stand-in Google provider handing on `weave`); the other labels scenarios keep passing with a stand-in Google provider and a handed-on value
+- [x] 1.2 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (stand-in Google provider handing on `weave`); the other labels scenarios keep passing with a stand-in Google provider and a handed-on value
 - [ ] 1.3 unit-projects, Scenario "Main's unit lists no project"
 - [ ] 1.4 unit-projects, Scenario "Each listed project is planned in its unit's folder"
 - [ ] 1.5 stage-code, Scenario "Stage 2 reads only what stage 1 handed on"
@@ -28,6 +28,7 @@
 - [ ] 1.26 stage-plan, Scenario "Another stage's state is not read" (now reads `outputs/1-resman.json`, and no `1-resman/` prefix)
 - [ ] 1.27 stage-apply, Scenario "A plan that changes projects and labels gives write access to labels only"
 - [ ] 1.28 Existing stage-plan, plan-run and stage-apply scenarios for stage 2 still pass with the real `tofu/2-workloads/` (it now declares `state_bucket` and `billing_account`, and Plan reads `outputs/1-resman.json`); stage-code "No stage uses an authoritative IAM or ACL resource" and the state check still cover stage 2; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
+- [ ] 1.29 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" fails since 1.2: stage 2 now also needs `hashicorp/google`, which Plan fetches from the registry, and with every proxy closed `tofu init` can't (an installed copy in `.terraform/providers/` isn't reused offline; a plugin cache would link Tackler's provider into the cache too, breaking the regular-file and no-link checks). The scenario needs a delta in this change (Tackler's provider from the build, Google from the registry, or from a mirror the test gives): a spec decision, not a test fix
 
 ## 2. Documentation
 
