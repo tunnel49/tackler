@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -364,5 +365,27 @@ func TestCutoverPreviewListsImportsOfEachProgramMadeType(t *testing.T) {
 				t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s\nstderr:\n%s", line, res.Stdout, res.Stderr)
 			}
 		})
+	}
+}
+
+// Scenario: The placeholder handed-on object is not imported
+func TestCutoverPlaceholderHandedOnObjectIsNotImported(t *testing.T) {
+	const addr = "google_storage_bucket_object.outputs"
+	object := "gs://" + bucket + "/outputs/1-resman.json"
+	placeholder := fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "outputs/1-resman.json", "generation": "1700000000000009"}` + "\n"},
+		"gcloud", "storage", "objects", "describe", object)
+	res := runCutover(t, cutoverOrg{preview: true, first: []fakecli.Rule{placeholder}})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "1-resman")
+	if !hasLineWith(section, addr, "creates", "writes over", "outputs/1-resman.json") {
+		t.Errorf("under the heading of 1-resman, no line saying the first Apply creates %s, writing over outputs/1-resman.json\nstdout:\n%s\nstderr:\n%s", addr, res.Stdout, res.Stderr)
+	}
+	if strings.Contains(res.Stdout, addr+" =") {
+		t.Errorf("listed %s as imported\nstdout:\n%s", addr, res.Stdout)
+	}
+	for _, c := range callsOf(res, "tofu") {
+		if c.Is("tofu", "import") && slices.Contains(c.Args, addr) {
+			t.Errorf("imported the placeholder: %s", c.Line())
+		}
 	}
 }
