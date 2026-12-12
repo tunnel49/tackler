@@ -305,3 +305,45 @@ func TestRuleMatchesDir(t *testing.T) {
 		t.Error("Dir rule matches other argv")
 	}
 }
+
+func TestArgFilesWritesThePathAnArgumentNames(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms", "asymmetric-sign"))
+	dir := t.TempDir()
+	abs := filepath.Join(t.TempDir(), "out", "signature")
+	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := run(t, f, dir, nil, "gcloud", "kms", "asymmetric-sign", "--key=k", "--signature-file="+abs, "--input-file=in"); code != 0 {
+		t.Fatalf("exit code = %d, stderr %q", code, stderr)
+	}
+	if got, err := os.ReadFile(abs); err != nil || string(got) != "sig-key" {
+		t.Errorf("absolute path holds (%q, %v), want sig-key", got, err)
+	}
+	if _, stderr, code := run(t, f, dir, nil, "gcloud", "kms", "asymmetric-sign", "--signature-file=sig"); code != 0 {
+		t.Fatalf("exit code = %d, stderr %q", code, stderr)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "sig")); err != nil || string(got) != "sig-key" {
+		t.Errorf("relative path holds (%q, %v), want sig-key in the call's directory", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "in")); err == nil {
+		t.Errorf("an argument without a matching prefix got a file")
+	}
+}
+
+func TestArgFilesWritesNothingWithoutTheArgument(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "ok", ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms"))
+	dir := t.TempDir()
+	stdout, _, code := run(t, f, dir, nil, "gcloud", "kms", "keys", "list")
+	if stdout != "ok" || code != 0 {
+		t.Errorf("got (%q, %d), want (ok, 0)", stdout, code)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("files written: %v", entries)
+	}
+}
