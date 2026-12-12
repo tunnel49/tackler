@@ -26,15 +26,15 @@
 
 ## 3. Requirement: A read-only identity reaches only its own stage's state
 
-- [ ] 3.1 Scenario "A read-only identity can't read the bucket's settings or another stage's
+- [x] 3.1 Scenario "A read-only identity can't read the bucket's settings or another stage's
   state" passes: read-only bucket conditions without the bucket-level clause (design.md
   Decision 4), read-write ones unchanged
-- [ ] 3.2 Scenario "A read-only identity can't list the state bucket" passes
-- [ ] 3.3 Scenarios "A read-only identity reads its own state with its own key", "A read-only
+- [x] 3.2 Scenario "A read-only identity can't list the state bucket" passes
+- [x] 3.3 Scenarios "A read-only identity reads its own state with its own key", "A read-only
   identity holds no role on a project, folder, the organization or billing" and "A read-only
   identity can create, replace or delete nothing" still pass, and "A read-write identity reads
   and writes its own state" still passes with the clause kept for `-rw`
-- [ ] 3.4 Whole suite green: `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...`
+- [x] 3.4 Whole suite green: `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...`
   (with `tofu` on PATH), `openspec validate --all --strict`
 
 ## 4. Documentation

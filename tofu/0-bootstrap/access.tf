@@ -63,9 +63,10 @@ resource "google_kms_crypto_key_iam_member" "state" {
 }
 
 # State bucket: each stage's objects under its own prefix; -ro reads them, -rw reads, writes and
-# deletes them (object user covers the lock object). The bucket-level
-# clause allows listing object names (the gcs backend lists at init), which IAM conditions can't
-# narrow by prefix; object names are not secret. It gives no access to the bucket's settings.
+# deletes them (object user covers the lock object). Only -rw gets the bucket-level clause, which
+# allows listing object names (the gcs backend may list at init; IAM conditions can't narrow a
+# list by prefix): listing is checked against the bucket, so -ro can't list. The clause gives no
+# access to the bucket's settings.
 locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
@@ -87,7 +88,7 @@ resource "google_storage_bucket_iam_member" "state" {
   condition {
     title = "${local.service_accounts[each.key].prefix} only"
     expression = join(" || ", concat(
-      ["resource.type == \"storage.googleapis.com/Bucket\""],
+      local.service_accounts[each.key].mode == "rw" ? ["resource.type == \"storage.googleapis.com/Bucket\""] : [],
       [for p in each.value.prefixes : "resource.name.startsWith(\"${local.bucket_object}${p}\")"],
     ))
   }
