@@ -134,12 +134,18 @@ func cutoverGcloud(r cutoverOrg) []fakecli.Rule {
 	return append(rules, fakecli.Prefix(notFoundAnswer(stateObject("2-workloads")), "gcloud", "storage", "objects", "describe"))
 }
 
-// cutoverTofu are the fake tofu's answers: every step succeeds.
+// backendState is what tofu init leaves in .terraform/: the backend's settings, with a lineage.
+const backendState = `{"version": 3, "serial": 1, "lineage": "0c0ffee0-0000-4000-8000-000000000000", "backend": {"type": "gcs", "config": {"bucket": "` + bucket + `"}}}` + "\n"
+
+// cutoverTofu are the fake tofu's answers: every step succeeds; init leaves its backend state
+// behind, as OpenTofu does.
 func cutoverTofu() []fakecli.Rule {
-	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	return []fakecli.Rule{
-		fakecli.Prefix(ok("OpenTofu has been successfully initialized!\n"), "tofu", "init"),
-		fakecli.Prefix(ok(""), "tofu"),
+		fakecli.Prefix(fakecli.Answer{
+			Stdout: "OpenTofu has been successfully initialized!\n",
+			Files:  map[string]string{".terraform/terraform.tfstate": backendState},
+		}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{}, "tofu"),
 	}
 }
 
