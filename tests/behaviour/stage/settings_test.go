@@ -143,3 +143,55 @@ func TestASettingTheStageDoesntDeclareMayBeMissing(t *testing.T) {
 		t.Errorf("%s does not exist afterwards: the stage was not planned\ncalls:\n%s", savedPlan, callList(res))
 	}
 }
+
+// --- Requirement: A caller can't set the settings' inputs ---
+
+// Scenario: A caller's values for the inputs are replaced
+func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
+	callers := map[string]string{
+		"TF_VAR_seed_project":    "other-seed",
+		"TF_VAR_org_id":          "999",
+		"TF_VAR_billing_account": "FFFFFF-FFFFFF-FFFFFF",
+	}
+	withCallers := func() map[string]string {
+		env := stage0Settings()
+		for k, v := range callers {
+			env[k] = v
+		}
+		return env
+	}
+	stage0 := bootstrapRun
+	stage0.env = withCallers()
+	stage0.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+	for name, r := range map[string]run{
+		"stage 0": stage0,
+		"a stage declaring none": {
+			env:   withCallers(),
+			files: map[string]string{stageDir + "/variables.tf": declaring()},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startRO(t, r)
+			if res.Code != 0 {
+				t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			for _, c := range tofuCalls(t, res) {
+				if name == "stage 0" {
+					for _, input := range []string{"seed_project", "org_id", "billing_account"} {
+						if v := c.Lookup("TF_VAR_" + input); len(v) != 1 || v[0] != stage0Values[input] {
+							t.Errorf("%s gets %s = %q, want only %q", c.Line(), input, v, stage0Values[input])
+						}
+					}
+				}
+				for _, kv := range append(c.Env, c.Args...) {
+					_, value, _ := strings.Cut(kv, "=")
+					for _, caller := range callers {
+						if value == caller {
+							t.Errorf("%s gets the caller's %q (%s)", c.Line(), caller, kv)
+						}
+					}
+				}
+			}
+		})
+	}
+}
