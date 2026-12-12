@@ -28,3 +28,14 @@ func TestEachConfiguredLabelIsPlanned(t *testing.T) {
 		labels: "tackler-and-loom.labels.yaml",
 	})
 }
+
+// Scenario: A label without a description gets an empty one
+func TestALabelWithoutADescriptionGetsAnEmptyOne(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "A label without a description gets an empty one",
+		stage:  "2-workloads",
+		file:   "empty-description.tftest.hcl",
+		labels: "tackler-and-loom.labels.yaml",
+	})
+}
