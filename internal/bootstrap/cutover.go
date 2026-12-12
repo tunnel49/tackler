@@ -70,6 +70,9 @@ func (c *cutover) run() error {
 	if err := c.checkBootstrapAccounts(); err != nil {
 		return err
 	}
+	if err := c.findBucket(); err != nil {
+		return err
+	}
 	return errors.New("the cut-over is not built yet")
 }
 
@@ -160,6 +163,28 @@ func (c *cutover) checkBootstrapAccounts() error {
 	if len(missing) > 0 {
 		return fmt.Errorf("no service account %s: stage 0's Plan and Apply run as it, so its first Apply can't create it, and the cut-over creates none (docs/bootstrap.md)",
 			strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// findBucket finds the state bucket by its label and stops the cut-over when it keeps no
+// previous versions: each rewritten state keeps main's as a previous version (design.md).
+func (c *cutover) findBucket() error {
+	out, err := c.g.call("storage", "buckets", "list", "--project="+c.s.Project, "--filter=labels.tackler-role=state", "--format=value(name)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's buckets: %v", err)
+	}
+	if c.names.Bucket, err = exactlyOne("bucket labelled tackler-role=state", strings.Fields(out),
+		fmt.Sprintf("no bucket labelled tackler-role=state in %s", c.s.Project)); err != nil {
+		return err
+	}
+	b := "gs://" + c.names.Bucket
+	out, err = c.g.call("storage", "buckets", "describe", b, "--format=value(versioning_enabled)")
+	if err != nil {
+		return fmt.Errorf("reading the versioning of %s: %v", b, err)
+	}
+	if !strings.EqualFold(strings.TrimSpace(out), "true") {
+		return fmt.Errorf("the state bucket %s keeps no previous versions (versioning is off), so main's states could not be kept: turn versioning on first (docs/bootstrap.md)", b)
 	}
 	return nil
 }
