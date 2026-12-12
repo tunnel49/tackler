@@ -22,7 +22,22 @@ var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
 // Scenario: Stage 0 has no data source
 func TestStage0HasNoDataSource(t *testing.T) {
 	t.Parallel()
-	for _, b := range blocks(readStage(t, "0-bootstrap")) {
+	noLiveDataSource(t, "0-bootstrap")
+}
+
+// Scenario: Stage 2 has no data source
+// (Its modules included: readStage reads modules/ too. Tackler's own provider's data sources
+// are github_*, its local name in stage 2.)
+func TestStage2HasNoDataSource(t *testing.T) {
+	t.Parallel()
+	noLiveDataSource(t, "2-workloads")
+}
+
+// noLiveDataSource fails the test for each data source of a provider that reads a live object
+// in tofu/<stage>/, its modules included.
+func noLiveDataSource(t *testing.T, stage string) {
+	t.Helper()
+	for _, b := range blocks(readStage(t, stage)) {
 		if b.kind == "data" && liveData.MatchString(b.typ) {
 			t.Errorf("%s:%d: data %q %q reads a live object while the stage is planned", b.file, b.line, b.typ, b.name)
 		}
