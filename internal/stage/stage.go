@@ -194,9 +194,10 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
+	get := lookup(env)
 	var missing []string
 	for _, in := range inputs {
-		if declared[in.input] && lookup(env)(in.setting) == "" {
+		if declared[in.input] && get(in.setting) == "" {
 			missing = append(missing, in.setting)
 		}
 	}
@@ -229,7 +230,6 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
 	tofuEnv := TofuEnvironment(env, token, keys, nil)
-	get := lookup(env)
 	for _, in := range inputs {
 		if !declared[in.input] {
 			continue
