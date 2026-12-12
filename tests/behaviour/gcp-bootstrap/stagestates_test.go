@@ -84,3 +84,18 @@ func TestNewOrgRunWritesResmanStateWithItsEncryption(t *testing.T) {
 		planEncryption(t, c, encryptionOf(t, c), key)
 	}
 }
+
+// Scenario: A new organization's run starts both states
+func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
+	res := runNew(t, newOrg{})
+	exitZero(t, res.Result)
+	n := planNames(t, res)
+	calls, writes := stateCalls(res, n.bucket, "2-workloads")
+	if !writes {
+		t.Fatalf("no tofu apply wrote a state with the backend gs://%s/2-workloads/\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+	}
+	key := n.stageKey(newSeed, "2-workloads")
+	for _, c := range calls {
+		planEncryption(t, c, encryptionOf(t, c), key)
+	}
+}
