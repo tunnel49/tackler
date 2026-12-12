@@ -22,9 +22,20 @@ variable "projects" {
   }))
 }
 
+# The random part of each project's ID: made at the first apply, kept in state for the
+# project's life.
+resource "random_string" "id" {
+  for_each = var.projects
+  length   = 6
+  lower    = true
+  numeric  = true
+  upper    = false
+  special  = false
+}
+
 resource "google_project" "this" {
   for_each        = var.projects
-  project_id      = "t49-${var.unit}-${each.key}"
+  project_id      = "t49-${random_string.id[each.key].result}"
   name            = "t49-${var.unit}-${each.key}"
   folder_id       = var.folder_id
   billing_account = var.billing_account
