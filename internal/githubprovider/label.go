@@ -2,6 +2,7 @@ package githubprovider
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -75,7 +76,11 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	l, _, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
+	l, res, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
+	if res != nil && res.StatusCode == http.StatusNotFound {
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Reading label", err.Error())
 		return
