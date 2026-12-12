@@ -9,7 +9,7 @@
 - [x] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
 - [x] 1.8 unit-projects, Scenario "The ID is kept"
 - [x] 1.9 unit-projects, Scenario "A changed class changes the labels in place"
-- [ ] 1.10 unit-projects, Scenario "A project without a data class is refused"
+- [x] 1.10 unit-projects, Scenario "A project without a data class is refused"
 - [ ] 1.11 unit-projects, Scenario "A class outside the allowed values is refused" (integrity tier, then data class)
 - [ ] 1.12 unit-projects, Scenario "A name that doesn't fit is refused" (not lowercase, then 31 characters)
 - [ ] 1.13 unit-projects, Scenario "A display name of 30 characters is accepted"

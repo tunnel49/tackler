@@ -98,3 +98,19 @@ func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
 		},
 	})
 }
+
+// Requirement: A project entry that breaks the rules is refused
+
+// Scenario: A project without a data class is refused
+// (The plan fails, so nothing is planned; its error names the unit and the project.)
+func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A project without a data class is refused",
+		stage:      "2-workloads",
+		file:       "no-data-class.tftest.hcl",
+		units:      "no-data-class.units.yaml",
+		failingRun: "plan_example_without_data_class",
+		wantRE:     []string{`Error: [^!]*\bweave\b[^!]*\bexample\b|Error: [^!]*\bexample\b[^!]*\bweave\b`},
+	})
+}

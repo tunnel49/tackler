@@ -1,0 +1,13 @@
+# The test projects (openspec/specs/unit-projects/spec.md), but example without a data class.
+weave:
+  projects:
+    example:
+      apis:
+        - run.googleapis.com
+        - storage.googleapis.com
+      integrity_tier: product
+lab:
+  projects:
+    trial:
+      integrity_tier: sandbox
+      data_class: public
