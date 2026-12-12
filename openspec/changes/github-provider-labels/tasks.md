@@ -22,7 +22,7 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted" (passed at once: 1.13's Delete; shown red by a Delete that does nothing and one in the wrong repository)
 - [x] 1.16 github-provider, Scenario "A label already gone is deleted without error" (Delete takes any 404 as done, with no read of the repository: the spec asks only Read to fail on a hidden repository, and a deleted label has already left the configuration)
 - [x] 1.17 github-provider, Scenario "A refused token" and "A missing permission" (one message function for every call: 401 says the token was refused, 403 says a permission was refused and names what was attempted, any other error as it is)
-- [ ] 1.18 github-provider, Scenario "An import of a label fails"
+- [x] 1.18 github-provider, Scenario "An import of a label fails" (no code: github_label has no ImportState, so the plugin framework refuses the import before any call; the test was shown to fail with a temporary ImportState)
 - [ ] 1.19 github-provider, Scenario "No write replaces a whole object" (a check after every provider test that the fake got no `PUT` and no write naming more than one label); object-writes' existing text check covers the provider's code with no new test
 - [ ] 1.20 Whole suite green: `go test -count=1 ./...` (with `tofu` on PATH), `openspec validate --all --strict`
 
