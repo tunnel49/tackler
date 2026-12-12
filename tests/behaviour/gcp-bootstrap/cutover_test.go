@@ -66,3 +66,11 @@ func TestCutoverMissingKeyStops(t *testing.T) {
 	stoppedChangingNothing(t, res)
 	mentions(t, res.Result, "tackler-role=state-2-workloads", "tackler-role=app-labels")
 }
+
+// Scenario: A key found twice stops it
+func TestCutoverKeyFoundTwiceStops(t *testing.T) {
+	keys := append(allKeys(), struct{ name, role string }{"t49-stres2", "state-1-resman"})
+	res := runCutover(t, cutoverOrg{keys: keys})
+	stoppedChangingNothing(t, res)
+	mentions(t, res.Result, cutoverKeys["state-1-resman"], "t49-stres2")
+}
