@@ -43,12 +43,11 @@ resource "google_kms_crypto_key_iam_member" "app_import" {
 
 # Both Gandi tokens, to approved Apply runs only.
 resource "google_secret_manager_secret_iam_member" "gandi" {
-  for_each   = toset(["gandi-read", "gandi-write"])
-  project    = var.seed_project
-  secret_id  = "projects/${var.seed_project}/secrets/${each.key}"
-  role       = "roles/secretmanager.secretAccessor"
-  member     = local.environment.apply
-  depends_on = [google_secret_manager_secret.gandi]
+  for_each  = google_secret_manager_secret.gandi
+  project   = each.value.project
+  secret_id = each.value.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = local.environment.apply
 }
 
 # Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
@@ -79,7 +78,7 @@ locals {
 
 resource "google_storage_bucket_iam_member" "state" {
   for_each = local.bucket_access
-  bucket   = var.state_bucket
+  bucket   = google_storage_bucket.state.name
   role     = each.value.role
   member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
@@ -89,21 +88,19 @@ resource "google_storage_bucket_iam_member" "state" {
       [for p in each.value.prefixes : "resource.name.startsWith(\"${local.bucket_object}${p}\")"],
     ))
   }
-  depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
 # outputs/ carries the values stage 1 hands on (resman-rw writes them, above); the last stage
 # reads them, in Plan too. No earlier read-only identity does.
 resource "google_storage_bucket_iam_member" "outputs" {
   for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
-  bucket   = var.state_bucket
+  bucket   = google_storage_bucket.state.name
   role     = "roles/storage.objectViewer"
   member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
     title      = "outputs only"
     expression = "resource.name.startsWith(\"${local.bucket_object}outputs/\")"
   }
-  depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
 # What each stage's read-write service account may do beyond its state (config/gcp/org.yaml,
