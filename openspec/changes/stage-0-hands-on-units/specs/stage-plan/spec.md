@@ -23,8 +23,9 @@ settings or another stage's state.
 ### Requirement: Stage 1 is not planned before stage 0 has handed on
 When stage 0's handed-on object `outputs/0-bootstrap.json` does not exist in the state bucket,
 `stage plan 1-resman` SHALL stop, saying that stage 0 has handed nothing on yet and must be
-applied first, and SHALL NOT run `tofu plan`. It SHALL read the object with the stage's
-read-only access.
+applied first, and SHALL NOT run `tofu plan`. When the object can't be read for any other
+reason, it SHALL stop, naming the object and the error, and SHALL NOT run `tofu plan`. It SHALL
+read the object with the stage's read-only access.
 
 #### Scenario: Stage 0 has handed nothing on yet
 - **WHEN** a valid run is made but `gs://example-state/outputs/0-bootstrap.json` does not exist
@@ -34,3 +35,8 @@ read-only access.
 #### Scenario: The handed-on object is read with the read-only access
 - **WHEN** a valid run is made and `tofu plan` exits 2
 - **THEN** `gs://example-state/outputs/0-bootstrap.json` is read with the access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`, not the job's own sign-in
+
+#### Scenario: The handed-on object can't be read
+- **WHEN** a valid run is made but reading `gs://example-state/outputs/0-bootstrap.json` fails for a reason other than it being missing (for example access is denied)
+- **THEN** it stops with a message that contains `gs://example-state/outputs/0-bootstrap.json` and the error
+- **AND** it runs no `tofu plan`
