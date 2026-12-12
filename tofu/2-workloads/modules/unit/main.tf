@@ -25,6 +25,11 @@ variable "projects" {
     condition     = alltrue([for p in values(var.projects) : contains(["control", "product", "sandbox"], p.integrity_tier)])
     error_message = "unit ${var.unit}: projects ${join(", ", [for name, p in var.projects : name if !contains(["control", "product", "sandbox"], p.integrity_tier)])} have an integrity tier that is not control, product or sandbox."
   }
+
+  validation {
+    condition     = alltrue([for p in values(var.projects) : contains(["public", "internal", "confidential", "restricted"], p.data_class)])
+    error_message = "unit ${var.unit}: projects ${join(", ", [for name, p in var.projects : name if !contains(["public", "internal", "confidential", "restricted"], p.data_class)])} have a data class that is not public, internal, confidential or restricted."
+  }
 }
 
 # The random part of each project's ID: made at the first apply, kept in state for the
