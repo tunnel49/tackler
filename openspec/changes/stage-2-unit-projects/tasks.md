@@ -12,7 +12,7 @@
 - [x] 1.10 unit-projects, Scenario "A project without a data class is refused"
 - [x] 1.11 unit-projects, Scenario "A class outside the allowed values is refused" (integrity tier, then data class)
 - [x] 1.12 unit-projects, Scenario "A name that doesn't fit is refused" (not lowercase, then 31 characters)
-- [ ] 1.13 unit-projects, Scenario "A display name of 30 characters is accepted"
+- [x] 1.13 unit-projects, Scenario "A display name of 30 characters is accepted"
 - [ ] 1.14 unit-projects, Scenario "The listed APIs are turned on"
 - [ ] 1.15 unit-projects, Scenario "An API taken out stays on"
 - [ ] 1.16 unit-projects, Scenario "A project taken out of the configuration"

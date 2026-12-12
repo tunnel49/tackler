@@ -157,3 +157,14 @@ func TestANameThatDoesntFitIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A display name of 30 characters is accepted
+func TestADisplayNameOf30CharactersIsAccepted(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A display name of 30 characters is accepted",
+		stage: "2-workloads",
+		file:  "thirty-characters.tftest.hcl",
+		units: "thirty-characters.units.yaml",
+	})
+}
