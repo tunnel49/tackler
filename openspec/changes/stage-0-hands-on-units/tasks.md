@@ -11,7 +11,7 @@
 - [x] 1.9 stage-plan, Scenario "The handed-on object is read with the read-only access" (already passed after 1.8)
 - [x] 1.10 stage-plan, Scenario "Only the stage's own state is read" (the handed-on object is the only other read; 1.8 already let `onlyStateRead` allow it for stage 1 to stay green; still to check that it is read and to name the modified scenario)
 - [x] 1.11 stage-plan, Scenario "Another stage's state is not read" (stage 2 doesn't read stage 0's object)
-- [ ] 1.11a Found in 1.8: when the handed-on object can't be read for another reason (not "matched no objects", e.g. 403), `stage plan 1-resman` goes on to OpenTofu. The spec is silent: propose a scenario (stop, as "The state can't be read" does?) before testing it
+- [x] 1.11a stage-plan, Scenario "The handed-on object can't be read" (added to the delta spec; found in 1.8: a read failing for another reason than "matched no objects", e.g. 403, went on to OpenTofu)
 - [ ] 1.12 Whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 
 ## 2. Documentation
