@@ -382,3 +382,45 @@ func nativeImports(src string) ([]ImportBlock, error) {
 	}
 	return blocks, nil
 }
+
+// FindVariables lists the names of the inputs (`variable` blocks) declared in the native code
+// files directly in dir.
+func FindVariables(dir string) (map[string]bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	regular := map[string]bool{}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			regular[e.Name()] = true
+		}
+	}
+	declared := map[string]bool{}
+	for _, e := range entries {
+		name := e.Name()
+		if !regular[name] || !isCode(name) || regular[tofuTwin(name)] || strings.HasSuffix(name, ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, &CodeError{File: name, Err: err}
+		}
+		toks, err := tokens(string(data))
+		if err != nil {
+			return nil, &CodeError{File: name, Err: err}
+		}
+		depth := 0
+		for i, t := range toks {
+			switch {
+			case t.text == "{" || t.text == "[" || t.text == "(":
+				depth++
+			case t.text == "}" || t.text == "]" || t.text == ")":
+				depth--
+			case depth == 0 && t.kind == 'i' && t.text == "variable" && i+2 < len(toks) && toks[i+1].kind == 's' && toks[i+2].text == "{":
+				declared[strings.Trim(toks[i+1].text, `"`)] = true
+			}
+		}
+	}
+	return declared, nil
+}

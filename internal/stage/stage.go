@@ -190,6 +190,10 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
 		}
 	}
+	declared, err := FindVariables(dir)
+	if err != nil {
+		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
+	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
@@ -218,6 +222,9 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	tofuEnv := TofuEnvironment(env, token, keys, nil)
 	get := lookup(env)
 	for _, in := range inputs {
+		if !declared[in.input] {
+			continue
+		}
 		tofuEnv = append(tofuEnv, "TF_VAR_"+in.input+"="+get(in.setting))
 	}
 	tofu := func(args ...string) (run.Result, error) {
