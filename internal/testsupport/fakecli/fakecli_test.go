@@ -441,8 +441,7 @@ func extract(t *testing.T, archive []byte) (string, []string) {
 }
 
 func TestTofuArchiveHoldsTofuAtItsRootWithItsSHA256(t *testing.T) {
-	f := fakecli.New(t)
-	archive, sum := f.TofuArchive(t)
+	archive, sum := fakecli.TofuArchive(t)
 	want := sha256.Sum256(archive)
 	if sum != hex.EncodeToString(want[:]) {
 		t.Errorf("sha256 = %s, want %x", sum, want)
@@ -455,24 +454,20 @@ func TestTofuArchiveHoldsTofuAtItsRootWithItsSHA256(t *testing.T) {
 	if err != nil || info.Mode()&0o111 == 0 {
 		t.Errorf("tofu is not an executable file: %v %v", info, err)
 	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "tofu")); string(data) != fakecli.StandInTofu {
+		t.Errorf("tofu = %q, want StandInTofu", data)
+	}
 }
 
-func TestTofuFromTheArchiveRecordsAndAnswersExtractedElsewhere(t *testing.T) {
-	f := fakecli.New(t)
+func TestTofuFromTheArchiveIsAnsweredByTheRunnerByItsBaseName(t *testing.T) {
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "planned\n", Exit: 3}, "tofu", "plan"))
-	archive, _ := f.TofuArchive(t)
-	if err := os.Remove(filepath.Join(f.BinDir(), "tofu")); err != nil {
-		t.Fatal(err)
-	}
+	archive, _ := fakecli.TofuArchive(t)
 	dir, _ := extract(t, archive)
 	work := t.TempDir()
-	cmd := exec.Command(filepath.Join(dir, "tofu"), "plan", "-out=x")
-	cmd.Dir = work
-	cmd.Env = []string{"A=1"}
-	out, err := cmd.Output()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 || string(out) != "planned\n" {
-		t.Fatalf("stdout %q, err %v; want the scripted answer (exit 3)", out, err)
+	res, err := f.Runner().Run(cmdrun.Command{Name: filepath.Join(dir, "tofu"), Args: []string{"plan", "-out=x"}, Dir: work, Env: []string{"A=1"}})
+	if err != nil || res.Code != 3 || res.Stdout != "planned\n" {
+		t.Fatalf("%+v %v; want the scripted answer (exit 3)", res, err)
 	}
 	calls := f.Calls(t)
 	if len(calls) != 1 || calls[0].Line() != "tofu plan -out=x" || calls[0].Dir != work {
@@ -484,11 +479,10 @@ func TestTofuFromTheArchiveRecordsAndAnswersExtractedElsewhere(t *testing.T) {
 }
 
 func TestTofuArchiveIsTheSameEachTime(t *testing.T) {
-	f := fakecli.New(t)
-	a, sa := f.TofuArchive(t)
-	b, sb := f.TofuArchive(t)
+	a, sa := fakecli.TofuArchive(t)
+	b, sb := fakecli.TofuArchive(t)
 	if !bytes.Equal(a, b) || sa != sb {
-		t.Errorf("two archives of one fake differ")
+		t.Errorf("two archives differ")
 	}
 }
 

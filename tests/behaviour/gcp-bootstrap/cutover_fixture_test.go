@@ -2,28 +2,26 @@ package gcpbootstrap_test
 
 // The fixture of the cut-over (`gcp-bootstrap cutover`; change cutover-takes-over-main,
 // openspec/specs/cutover/spec.md). The cut-over is run through the code's API,
-// bootstrap.Main, in this process: its working directory is a fixture clone (as the
-// new-organization run's, prepareClone), HOME a temporary directory, and the fake gcloud first
-// on PATH (the process's too, where Go looks programs up). The fake tofu is only inside the
-// stand-in release served by an httptest server named by TACKLER_TOFU_RELEASES.
+// bootstrap.Main, in this process with fakecli's in-process runner: its working directory is a
+// fixture clone (as the new-organization run's, prepareClone), HOME a temporary directory. The
+// program downloads the stand-in release served by an httptest server named by
+// TACKLER_TOFU_RELEASES, and the runner answers the tofu it extracts as the fake tofu.
 //
 // The organization is one set up from main: the seven keys stage 0 finds by label, the six
 // identities, the state bucket (versioned, no lock), and the states of 0-bootstrap and 1-resman.
 // The fake tofu reads a stage's state in a working directory named after the stage.
 
 import (
-	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/bootstrap"
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -207,11 +205,8 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	t.Helper()
 	root := repoRoot(t)
 	version := pinnedVersion(t)
-	fake := fakecli.New(t)
-	if err := os.Remove(filepath.Join(fake.BinDir(), "tofu")); err != nil {
-		t.Fatal(err)
-	}
-	archive, sum := tofuArchive(t, fake)
+	fake := fakecli.InProcess(t)
+	archive, sum := tofuArchive(t)
 	if r.pin != "" {
 		sum = r.pin
 	}
@@ -248,7 +243,6 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 		"OWNER_ID":              ownerID,
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
-		"PATH":                  fake.BinDir(),
 	}
 	if r.preview {
 		env["PLAN"] = "1"
@@ -256,31 +250,22 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	for k, v := range r.env {
 		env[k] = v
 	}
-	for _, k := range r.unset {
-		delete(env, k)
-	}
-	var environ []string
-	for k, v := range env {
-		environ = append(environ, k+"="+v)
-	}
-
-	clone, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepareClone(root, sum)(t, clone)
-	t.Chdir(clone)
-	t.Setenv("PATH", env["PATH"]) // Go looks programs up on the process's PATH
 
 	args := r.args
 	if args == nil {
 		args = []string{"cutover"}
 	}
-	var stdout, stderr bytes.Buffer
-	code := bootstrap.Main(args, environ, &stdout, &stderr)
+	runner := newFixtureRunner(t, fake, false)
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env:     env,
+		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
+		Prepare: prepareClone(root, sum),
+		Fake:    fake,
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return bootstrap.Main(runner, dir, args, env, stdout, stderr)
+	})
 
 	mu.Lock()
 	defer mu.Unlock()
-	res := clitest.Result{Code: code, Stdout: stdout.String(), Stderr: stderr.String(), Calls: fake.Calls(t), Dir: clone}
-	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...)}
+	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...), tofuNotFromRelease: runner.tofuNotFromRelease()}
 }

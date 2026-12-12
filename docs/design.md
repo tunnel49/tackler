@@ -796,9 +796,13 @@ with its etag: they change one binding and fail on a concurrent change rather th
   from main", and read the outcome by replaying the recorded `add-`/`remove-iam-policy-binding`
   calls on it; a preview scripts no changing call. The new-organization run's run in a fixture
   clone (stage 0, `config/`, an `action.yaml` pinning a stand-in release) with a temporary
-  `HOME`; the fake `tofu` is only in that release (`fakecli.Fake.TofuArchive`: a `.tar.gz`
-  whose `tofu`, extracted anywhere, records its calls in the same fake), served by an `httptest`
-  server that `TACKLER_TOFU_RELEASES` names; a stopped run is a run with a failing answer, then
+  `HOME`; the release is a stand-in (`fakecli.TofuArchive`: a `.tar.gz` holding
+  `fakecli.StandInTofu`), served by an `httptest` server that `TACKLER_TOFU_RELEASES` names,
+  and the runner answers the `tofu` the program extracts from it as the fake `tofu` (matched by
+  base name; the fixture's runner also notes any other `tofu` it is asked to run). The
+  cut-over's run the same way. A gcloud read the fixture must answer differently by moment
+  (stage 0's state after the move, another stage's state) is sent by the fixture's runner to a
+  directory a `Rule.Dir` matches; a stopped run is a run with a failing answer, then
   another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
   and the endings are unit tests in `internal/bootstrap`.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.

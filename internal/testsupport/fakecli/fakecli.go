@@ -15,9 +15,9 @@
 // instead of starting programs: same refusal, same files, same Calls. InProcess makes a Fake for
 // the Runner alone, building and installing nothing; behaviour tests use it.
 //
-// TofuArchive packs the fake tofu as a stand-in OpenTofu release (a .tar.gz with tofu at its
-// root) for a program that downloads, checks and extracts its own tofu: once extracted
-// anywhere, that tofu still records its calls in the same Fake and answers from its rules.
+// TofuArchive packs a stand-in OpenTofu release (a .tar.gz with tofu at its root) for a program
+// that downloads, checks and extracts its own tofu and then runs it through the Runner: the
+// Runner matches the extracted tofu by its base name.
 package fakecli
 
 import (
@@ -57,9 +57,6 @@ const (
 	scriptFile = "script.json"
 	logFile    = "calls.jsonl"
 	binDir     = "bin"
-	// releaseDir holds the fake tofu that TofuArchive's tofu runs: a directory next to bin, so
-	// that the program finds the script and log as the installed ones do.
-	releaseDir = "release"
 )
 
 // Answer is what a fake program does when a call matches.
@@ -199,7 +196,7 @@ func New(t testing.TB) *Fake {
 }
 
 // InProcess is a Fake for Runner only: nothing is built or installed, so BinDir holds no
-// program (TofuArchive still works). It starts with no answers, as New does.
+// program. It starts with no answers, as New does.
 func InProcess(t testing.TB) *Fake {
 	t.Helper()
 	f := &Fake{dir: t.TempDir()}
@@ -223,41 +220,24 @@ func (f *Fake) Answer(t testing.TB, rules ...Rule) {
 	}
 }
 
-// TofuArchive is the fake tofu packed as a stand-in OpenTofu release, as
-// tofu_<version>_linux_amd64.tar.gz is: a .tar.gz with an executable tofu at its root, and the
-// archive's SHA-256 in hex. Extracted anywhere, that tofu runs this Fake's program (a copy kept
-// next to its bin directory, so removing bin/tofu doesn't affect it): its calls are recorded in
-// Calls and answered from the rules. The archive is the same on every call for one Fake.
-func (f *Fake) TofuArchive(t testing.TB) (archive []byte, sha256sum string) {
+// StandInTofu is the tofu inside TofuArchive: a script that only says it is a stand-in, since
+// code under test runs the tofu it extracts through Fake.Runner, which matches it by its base
+// name and never starts it.
+const StandInTofu = "#!/bin/sh\necho 'stand-in OpenTofu: run it through fakecli.Fake.Runner' >&2\nexit 99\n"
+
+// TofuArchive is a stand-in OpenTofu release, as tofu_<version>_linux_amd64.tar.gz is: a
+// .tar.gz with an executable tofu (StandInTofu) at its root, and the archive's SHA-256 in hex.
+// It is the same on every call.
+func TofuArchive(t testing.TB) (archive []byte, sha256sum string) {
 	t.Helper()
-	prog, err := build()
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	target := filepath.Join(f.dir, releaseDir, "tofu")
-	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-		data, err := os.ReadFile(prog)
-		if err == nil {
-			err = os.MkdirAll(filepath.Dir(target), 0o755)
-		}
-		if err == nil {
-			err = os.WriteFile(target, data, 0o755)
-		}
-		if err != nil {
-			t.Fatalf("fakecli: %v", err)
-		}
-	}
-	// The packed tofu is a small script that runs the copy: the copy's own path tells it where
-	// the script and log are, wherever the archive is extracted.
-	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(target, "'", `'\''`) + "' \"$@\"\n"
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(zw)
-	hdr := &tar.Header{Name: "tofu", Mode: 0o755, Size: int64(len(script)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}
+	hdr := &tar.Header{Name: "tofu", Mode: 0o755, Size: int64(len(StandInTofu)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}
 	if err := tw.WriteHeader(hdr); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
-	if _, err := tw.Write([]byte(script)); err != nil {
+	if _, err := tw.Write([]byte(StandInTofu)); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
 	if err := tw.Close(); err != nil {
