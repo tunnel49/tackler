@@ -5,6 +5,7 @@ package stage_test
 // changes stop Apply" and "A difference is shown by name, never by value" rest on.
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/stage"
@@ -48,4 +49,32 @@ func TestMalformedPlanIsAnError(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
+}
+
+func wantDiffs(t *testing.T, got []stage.Difference, want ...stage.Difference) {
+	t.Helper()
+	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
+		t.Errorf("differences:\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
+func weaveLabels() tofuplan.Change {
+	return tofuplan.Change{Address: "google_folder.weave", Actions: []string{"update"},
+		Before: map[string]any{"display_name": "Weave", "labels": map[string]any{}},
+		After:  map[string]any{"display_name": "Weave", "labels": map[string]any{"team": "core"}}}
+}
+
+// Scenario: The live objects need a change the approver did not see
+func TestAChangeOnlyInTheNewPlanDiffers(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units")}}
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units"), weaveLabels()}}
+	wantDiffs(t, compare(t, approved, fresh),
+		stage.Difference{Object: "google_folder.weave", Approved: "none", New: "update", Attributes: []string{"labels"}})
+}
+
+// Scenario: The live objects no longer need a change the approver saw
+func TestAChangeOnlyInTheApprovedPlanDiffers(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units")}}
+	wantDiffs(t, compare(t, approved, tofuplan.Plan{}),
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "none", Attributes: []string{"display_name"}})
 }

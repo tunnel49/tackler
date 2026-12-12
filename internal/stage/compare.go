@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 // Difference is one object or output whose change differs between two plans.
@@ -61,11 +64,138 @@ func readPlan(data []byte) (showPlan, error) {
 // ComparePlans compares two plans as `tofu show -json` prints them and lists where they
 // propose different changes; none means they agree.
 func ComparePlans(approved, fresh []byte) ([]Difference, error) {
-	if _, err := readPlan(approved); err != nil {
+	a, err := readPlan(approved)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := readPlan(fresh); err != nil {
+	f, err := readPlan(fresh)
+	if err != nil {
 		return nil, err
 	}
-	return nil, nil
+	ac, fc := a.changes(), f.changes()
+	var keys []string
+	for k := range ac {
+		keys = append(keys, k)
+	}
+	for k := range fc {
+		if _, ok := ac[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	var diffs []Difference
+	for _, k := range keys {
+		x, y := ac[k], fc[k]
+		if x.action == "" {
+			x.action = "none"
+		}
+		if y.action == "" {
+			y.action = "none"
+		}
+		attrs := differingAttributes(x.changed, y.changed)
+		if x.action == y.action && len(attrs) == 0 {
+			continue
+		}
+		diffs = append(diffs, Difference{Object: k, Approved: x.action, New: y.action, Attributes: attrs})
+	}
+	return diffs, nil
+}
+
+// described is one change as the comparison sees it: its action and its changed attributes,
+// each path with its planned value.
+type described struct {
+	action  string
+	changed map[string]string
+}
+
+// changes are a plan's changes by key; a key not there has action "none".
+func (p showPlan) changes() map[string]described {
+	out := map[string]described{}
+	for _, rc := range p.ResourceChanges {
+		action := strings.Join(rc.Change.Actions, ",")
+		if action == "no-op" || action == "read" {
+			continue
+		}
+		out[rc.Address] = described{action: action, changed: changedPaths(rc.Change.Before, rc.Change.After)}
+	}
+	return out
+}
+
+// differingAttributes are the top-level names of the paths changed in one description and not
+// the other, or changed to another value.
+func differingAttributes(x, y map[string]string) []string {
+	var names []string
+	add := func(path string) {
+		name, _, _ := strings.Cut(path, pathSep)
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	for path, v := range x {
+		if w, ok := y[path]; !ok || w != v {
+			add(path)
+		}
+	}
+	for path := range y {
+		if _, ok := x[path]; !ok {
+			add(path)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// pathSep joins the segments of a path; it can't occur in an attribute name.
+const pathSep = "\x00"
+
+// changedPaths are the leaf paths whose value differs between before and after, with the value
+// after ("" when absent after).
+func changedPaths(before, after any) map[string]string {
+	b, a := leaves(before), leaves(after)
+	out := map[string]string{}
+	for path, v := range a {
+		if w, ok := b[path]; !ok || w != v {
+			out[path] = v
+		}
+	}
+	for path := range b {
+		if _, ok := a[path]; !ok {
+			out[path] = absent
+		}
+	}
+	return out
+}
+
+// absent marks a path with no value after.
+const absent = "\x00absent"
+
+// leaves flattens a JSON value into its leaf paths and their values, as JSON. A null, an
+// empty object and an empty list have no leaf, so they are the same as an absent value.
+func leaves(v any) map[string]string {
+	out := map[string]string{}
+	var walk func(prefix string, v any)
+	walk = func(prefix string, v any) {
+		join := func(seg string) string {
+			if prefix == "" {
+				return seg
+			}
+			return prefix + pathSep + seg
+		}
+		switch x := v.(type) {
+		case nil:
+		case map[string]any:
+			for k, e := range x {
+				walk(join(k), e)
+			}
+		case []any:
+			for i, e := range x {
+				walk(join(strconv.Itoa(i)), e)
+			}
+		default:
+			data, _ := json.Marshal(x)
+			out[prefix] = string(data)
+		}
+	}
+	walk("", v)
+	return out
 }
