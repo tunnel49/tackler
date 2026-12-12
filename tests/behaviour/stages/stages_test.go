@@ -4,7 +4,8 @@
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
-// own and config/gcp/units.yaml when it names its own units, add the scenario's .tftest.hcl
+// own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
+// names its own labels, add the scenario's .tftest.hcl
 // from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each directory there, a
 // helper module a run names as `./tests/<dir>`), run `tofu init -backend=false`
 // and `tofu test` on that one file, and read the exit status and output. Nothing here calls
@@ -72,6 +73,9 @@ type scenario struct {
 	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
 	// config/gcp/units.yaml; "" keeps the repository's.
 	units string
+	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
+	// config/github/labels.yaml; "" keeps the repository's.
+	labels string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
 	// want are texts the failing run's output must hold (whitespace runs compared as one
@@ -375,6 +379,15 @@ func prepare(t *testing.T, sc scenario) string {
 			t.Fatalf("test units: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(tree, "config", "gcp", "units.yaml"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sc.labels != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.labels))
+		if err != nil {
+			t.Fatalf("test labels: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "config", "github", "labels.yaml"), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

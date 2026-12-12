@@ -1,0 +1,12 @@
+# The test labels (openspec/changes/stage-2-labels/specs/github-labels/spec.md): two labels
+# on tackler, one of them without a description, and one on loom.
+tackler:
+  "tackler:smoke":
+    color: "0e8a16"
+    description: "Proves the path"
+  "tackler:other":
+    color: "1d76db"
+loom:
+  "loom:test":
+    color: "fbca04"
+    description: "A test label"

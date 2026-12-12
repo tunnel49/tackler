@@ -17,3 +17,14 @@ func TestMainsSmokeLabelStays(t *testing.T) {
 		file:  "main-smoke-label-stays.tftest.hcl",
 	})
 }
+
+// Scenario: Each configured label is planned
+func TestEachConfiguredLabelIsPlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "Each configured label is planned",
+		stage:  "2-workloads",
+		file:   "configured-labels.tftest.hcl",
+		labels: "tackler-and-loom.labels.yaml",
+	})
+}
