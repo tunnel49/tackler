@@ -223,3 +223,25 @@ func TestArgsConditionWithCommaFromFile(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An organization set up from main loses the read-only identities' extra access
+// (this change's design.md Decision 2: the units folder is changed with resource-manager
+// folders add-/remove-iam-policy-binding <id>, --condition=None for an unconditional binding).
+func TestArgsOnFolder(t *testing.T) {
+	f := bootstrap.Folder("200000000001")
+	if got, want := f.Name(), "folder 200000000001"; got != want {
+		t.Errorf("Name() = %q, want %q", got, want)
+	}
+	for add, verb := range map[bool]string{true: "add-iam-policy-binding", false: "remove-iam-policy-binding"} {
+		c := bootstrap.Change{Add: add, Object: f, Binding: bootstrap.Binding{Role: "roles/browser", Member: "m"}}
+		args, cleanup, err := c.Args()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cleanup()
+		want := []string{"resource-manager", "folders", verb, "200000000001", "--member=m", "--role=roles/browser", "--condition=None"}
+		if !reflect.DeepEqual(args, want) {
+			t.Errorf("got  %q\nwant %q", args, want)
+		}
+	}
+}

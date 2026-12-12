@@ -6,12 +6,12 @@ import "fmt"
 // Decision 4).
 func (w *world) wanted(obj *Object) []Binding {
 	switch {
-	case obj.Kind == "key" && obj.ID == w.st0Key:
+	case obj.Kind == "key" && obj.ID == w.stateKeys["bootstrap"]:
 		return []Binding{{Role: "roles/cloudkms.cryptoKeyEncrypterDecrypter", Member: w.roMember}}
 	case obj.Kind == "bucket":
 		c := BucketCondition(w.bucket)
 		return []Binding{{Role: "roles/storage.objectViewer", Member: w.roMember, Condition: &c}}
-	case obj.Kind == "service account" && obj.ID == w.roAccount:
+	case obj.Kind == "service account":
 		return []Binding{{Role: "roles/iam.serviceAccountTokenCreator", Member: w.planMember}}
 	}
 	return nil

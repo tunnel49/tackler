@@ -17,12 +17,17 @@ type Object struct {
 	Ref      string   // the ID gcloud takes
 	Flags    []string // location flags, after the ID
 	// NoneCondition: an unconditional binding is changed with --condition=None (project,
-	// organization, bucket), since gcloud asks otherwise once the policy holds a condition.
+	// organization, folder, bucket), since gcloud asks otherwise once the policy holds a condition.
 	NoneCondition bool
 	// Optional objects that don't exist are skipped (the Gandi secrets).
 	Optional bool
 
 	held []Binding
+}
+
+// Folder is the folder with the numeric ID id as an object (design.md Decision 2).
+func Folder(id string) Object {
+	return Object{Kind: "folder", ID: id, Group: []string{"resource-manager", "folders"}, Ref: id, NoneCondition: true}
 }
 
 // Name is "<kind> <id>", as the output names the object.
