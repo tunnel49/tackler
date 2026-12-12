@@ -15,6 +15,17 @@ import (
 
 // Requirement: Stage 2 makes each listed record set
 
+// Scenario: A record set without a lifetime gets an hour
+func TestARecordSetWithoutALifetimeGetsAnHour(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A record set without a lifetime gets an hour",
+		stage: "2-workloads",
+		file:  "default-lifetime.tftest.hcl",
+		dns:   "test-zones.dns.yaml",
+	})
+}
+
 // Scenario: Main's configuration manages no zone
 // (The plan succeeds, and the one object it adds is the repository's label: no record set, no
 // marker.)
