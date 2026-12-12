@@ -91,13 +91,19 @@ the variables.
 In GitHub: `tunnel49/tackler` → Settings → Secrets and variables → Actions → Variables, one for
 each printed line (none is secret):
 
-| Variable | Read by |
-|---|---|
-| `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING` | Plan and Apply, today |
-| `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` | Plan and Apply once the follow-up change `stage-0-inputs-reach-plan-and-apply` lands |
+| Variable | What it is | Reaches the stage as |
+|---|---|---|
+| `GCP_WIF_PROVIDER` | The workload identity provider Plan and Apply sign in with | (the sign-in) |
+| `GCP_SEED_PROJECT` | The seed project's ID | `SEED_PROJECT` → `seed_project` |
+| `GCP_STATE_BUCKET` | The state bucket | `STATE_BUCKET` → `state_bucket` |
+| `GCP_KMS_KEYRING` | The key ring, `projects/<p>/locations/<l>/keyRings/<r>` | `KEYRING` → `kms_key_ring` |
+| `GCP_SEED_PROJECT_NUMBER` | The seed project's number | `SEED_PROJECT_NUMBER` → `seed_project_number` |
+| `GCP_ORG_ID` | The organization's ID | `ORG_ID` → `org_id` |
+| `GCP_BILLING_ACCOUNT` | The billing account | `BILLING_ACCOUNT` → `billing_account` |
 
-Then run **Setup · Plan** for stage 0. Until that follow-up lands, stage 0 can't be planned there
-(its other inputs don't reach it yet).
+All seven are read by Plan and Apply; a stage gets the settings it declares, and a declared one
+left unset stops the run with a message naming it. The repository's and owner's IDs are not
+variables: the runner's own reach stage 0. Then run **Setup · Plan** for stage 0.
 
 ### The work directory
 

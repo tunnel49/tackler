@@ -70,7 +70,11 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
   adopt an object not in its state (its `import` blocks, found in the code before any call),
   and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
-  (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; and
+  (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
+  gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
+  `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, the runner's `GITHUB_REPOSITORY_ID`
+  and `GITHUB_REPOSITORY_OWNER_ID`), a declared one missing stops it before any call, and a
+  caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by

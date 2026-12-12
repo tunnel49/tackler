@@ -16,4 +16,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `tofu/0-bootstrap/variables.tf`'s header comment, `docs/design.md`, `docs/bootstrap.md` (the variables are now all read) and `CLAUDE.md` (the stage command's settings) to match; check by reading them against the specs
+- [x] 2.1 Update `tofu/0-bootstrap/variables.tf`'s header comment, `docs/design.md`, `docs/bootstrap.md` (the variables are now all read) and `CLAUDE.md` (the stage command's settings) to match; check by reading them against the specs

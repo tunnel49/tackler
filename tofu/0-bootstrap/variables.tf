@@ -1,7 +1,10 @@
 # Stage 0's inputs: everything it needs to know about objects that exist already, so that
-# planning it reads nothing live (docs/design.md, Stage 0). None is secret. state_keys and
-# app_keys come from the stage command, which finds each key on the key ring by its label; the
-# others still reach Plan and Apply from nowhere until the cut-over work wires them.
+# planning it reads nothing live (docs/design.md, Stage 0). None is secret. All come from the
+# stage command at Plan and Apply: state_keys and app_keys from the key ring (each key found by
+# its label); seed_project, seed_project_number, state_bucket, kms_key_ring, org_id and
+# billing_account from its settings (the repository variables the bootstrap program prints);
+# repo_id and owner_id from the runner's GITHUB_REPOSITORY_ID and GITHUB_REPOSITORY_OWNER_ID.
+# repo and location keep their defaults.
 
 variable "seed_project" {
   description = "Project ID of the seed project, t49-<6>."
