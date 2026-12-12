@@ -42,6 +42,10 @@ type cutover struct {
 	token string
 	// held are the addresses main's state of each stage holds.
 	held map[string][]string
+	// number is the seed project's number.
+	number string
+	// imports are the live objects stage 0 declares that are in no state.
+	imports []Import
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -96,6 +100,13 @@ func (c *cutover) run() error {
 	if err := c.placeAll(); err != nil {
 		return err
 	}
+	if c.number, err = c.g.call("projects", "describe", c.s.Project, "--format=value(projectNumber)"); err != nil {
+		return fmt.Errorf("reading the seed project's number: %v", err)
+	}
+	c.number = strings.TrimSpace(c.number)
+	if err := c.rehearse(); err != nil {
+		return err
+	}
 	c.printChanges()
 	if c.s.Plan {
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
@@ -130,15 +141,26 @@ func (c *cutover) placeAll() error {
 func (c *cutover) printChanges() {
 	for _, stage := range StateKeyStages {
 		fmt.Fprintf(c.stdout, "\nStage %s:\n", stage)
-		for _, a := range c.held[stage] {
-			switch p, _ := Place(stage, a); p.Placing {
-			case Moved:
-				fmt.Fprintf(c.stdout, "  move    %s → %s\n", a, p.To)
-			case Removed:
-				fmt.Fprintf(c.stdout, "  remove  %s (from the state only: the object stays live, unmanaged)\n", a)
-			case Dropped:
-				fmt.Fprintf(c.stdout, "  ⚠ destroy %s (a grant the rebuild drops: it stays in the state, and %s's first Apply removes it)\n", a, stage)
+		c.printPlaced(stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
+		if stage == "0-bootstrap" {
+			for _, i := range c.imports {
+				fmt.Fprintf(c.stdout, "  import  %s = %s\n", i.Address, i.ID)
 			}
+		}
+		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
+			return "  remove  " + a + " (from the state only: the object stays live, unmanaged)"
+		})
+		c.printPlaced(stage, Dropped, func(a string, _ Placement) string {
+			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
+		})
+	}
+}
+
+// printPlaced prints a line for each entry of main's state of stage placed so.
+func (c *cutover) printPlaced(stage string, placing Placing, line func(string, Placement) string) {
+	for _, a := range c.held[stage] {
+		if p, _ := Place(stage, a); p.Placing == placing {
+			fmt.Fprintln(c.stdout, line(a, p))
 		}
 	}
 }

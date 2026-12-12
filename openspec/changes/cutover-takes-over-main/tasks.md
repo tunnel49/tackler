@@ -17,7 +17,8 @@
 - [x] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
 - [x] 1.14 Scenario "A dropped read-only grant stays for the first Apply" (preview side)
 - [x] 1.15 Scenario "An address it can't place stops it"
-- [ ] 1.16 Scenario "The preview lists the changes per stage": imports (Scenario "A program-made object outside main's state is imported", preview side)
+- [x] 1.16 Scenario "The preview lists the changes per stage": imports (Scenario "A program-made object outside main's state is imported", preview side) (folder and billing account grants)
+- [ ] 1.16a Scenario "A program-made object outside main's state is imported": the other program-made types (mapping §1: seed APIs, pool, provider, key ring, stage 0's state key, bucket, the two bootstrap accounts, and their grants on project, organization, key ring, keys, bucket and accounts; a conditional bucket grant's ID ends with the condition title, Q-11)
 - [ ] 1.17 Scenario "An object that isn't live is left for the first Apply"
 - [ ] 1.18 Scenario "Other missing accounts are left for the first Apply"
 - [ ] 1.19 Scenario "The placeholder handed-on object is not imported"
