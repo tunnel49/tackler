@@ -12,11 +12,10 @@ resource "google_service_account_iam_member" "impersonate" {
 
 # GitHub App keys: approved Apply runs sign with every App's key, the read-only App's included.
 resource "google_kms_crypto_key_iam_member" "app_sign" {
-  for_each      = local.app_key_id
-  crypto_key_id = each.value
+  for_each      = var.app_keys
+  crypto_key_id = google_kms_crypto_key.app[each.key].id
   role          = "roles/cloudkms.signer"
   member        = local.environment.apply
-  depends_on    = [google_kms_crypto_key.app]
 }
 
 # Approved apply and app-import runs find keys by label, so they may list the ring (names,
@@ -38,11 +37,10 @@ resource "google_kms_key_ring_iam_member" "app_import" {
 }
 
 resource "google_kms_crypto_key_iam_member" "app_import" {
-  for_each      = local.app_key_id
-  crypto_key_id = each.value
-  role          = "projects/${var.seed_project}/roles/tacklerKeyImporter"
+  for_each      = var.app_keys
+  crypto_key_id = google_kms_crypto_key.app[each.key].id
+  role          = google_project_iam_custom_role.key_importer.name
   member        = local.environment["app-import"]
-  depends_on    = [google_kms_crypto_key.app, google_project_iam_custom_role.key_importer]
 }
 
 # Both Gandi tokens, to approved Apply runs only.

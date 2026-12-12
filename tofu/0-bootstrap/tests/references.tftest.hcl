@@ -134,3 +134,16 @@ run "state_keys_are_granted_by_reference" {
     error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email or its key from google_kms_crypto_key.state[<stage>].id"
   }
 }
+
+run "app_keys_are_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_kms_crypto_key_iam_member.app_sign) == 4 && alltrue([for k, g in google_kms_crypto_key_iam_member.app_sign : g.crypto_key_id == "stand-in/cryptoKeys/app-${k}"])
+    error_message = "app_sign doesn't take its key from google_kms_crypto_key.app[role].id"
+  }
+  assert {
+    condition     = length(google_kms_crypto_key_iam_member.app_import) == 4 && alltrue([for k, g in google_kms_crypto_key_iam_member.app_import : g.crypto_key_id == "stand-in/cryptoKeys/app-${k}" && g.role == "stand-in/roles/key-importer"])
+    error_message = "app_import (key) doesn't take its key from google_kms_crypto_key.app[role].id or its role from google_project_iam_custom_role.key_importer.name"
+  }
+}
