@@ -4,8 +4,15 @@
 package stages_test
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Requirement: Stage 2 makes each listed project in its unit's folder
@@ -248,4 +255,157 @@ func TestARenameWithoutItsMovedBlockFails(t *testing.T) {
 		failingRun: "plan_with_demo_and_no_moved_block",
 		wantRE:     []string{`Error: [^!]*\bexample\b`},
 	})
+}
+
+// Scenario: A rename with its moved block keeps the project
+// (The moved block can't be in the code from the first run, and stand-in providers keep no
+// state between `tofu test` files, so this scenario runs on a liveStage, plain tofu. Google
+// isn't stood in for beyond the handed-on object, so the apply with the test projects is stood in
+// for: the labels are applied against the fake GitHub API, and the objects the apply would leave
+// for the projects are written into the state (appliedTestProjects). The plan then runs with
+// -refresh=false, reading no project live.)
+func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
+	t.Parallel()
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	s := newLiveStage(t, "2-workloads", api, handedOnWeaveAndLab)
+	testInputs := append([]string{"-input=false"}, stage2Inputs...)
+
+	// Applied with the test inputs and the test projects.
+	s.plant("2-workloads", "test-projects.units.yaml", "config/gcp/units.yaml")
+	s.must(append([]string{"apply", "-auto-approve", "-target=module.labels"}, testInputs...)...)
+	appliedTestProjects(t, s)
+
+	// Planned again with example renamed to demo and the moved block.
+	s.plant("2-workloads", "demo-and-trial.units.yaml", "config/gcp/units.yaml")
+	s.plant("2-workloads", "rename-example-to-demo.moved.tf", "tofu/2-workloads/moved.tf")
+	s.must(append([]string{"plan", "-refresh=false", "-out=rename"}, testInputs...)...)
+
+	const (
+		from = `module.unit["weave"].module.project["example"].google_project.this`
+		to   = `module.unit["weave"].module.project["demo"].google_project.this`
+	)
+	var renamed *planChange
+	changes := s.changes("rename")
+	for i, c := range changes {
+		switch {
+		case c.Address == to:
+			renamed = &changes[i]
+		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
+			t.Errorf("the plan proposes %v for %s, want no change but the project's update", c.Change.Actions, c.Address)
+		}
+	}
+	if renamed == nil {
+		t.Fatalf("the plan has no change for %s, want the project updated in place: %+v", to, changes)
+	}
+	if renamed.PreviousAddress != from || !slices.Equal(renamed.Change.Actions, []string{"update"}) {
+		t.Fatalf("the plan proposes %v for %s (previous address %q), want an in-place update of the project at %s",
+			renamed.Change.Actions, to, renamed.PreviousAddress, from)
+	}
+	before, after := renamed.Change.Before, renamed.Change.After
+	if before["project_id"] != "t49-abc123" || after["project_id"] != "t49-abc123" {
+		t.Errorf("the update changes the ID from %v to %v, want t49-abc123 kept", before["project_id"], after["project_id"])
+	}
+	if after["name"] != "t49-weave-demo" {
+		t.Errorf("the update changes the display name to %v, want t49-weave-demo", after["name"])
+	}
+	beforeLabels, _ := before["labels"].(map[string]any)
+	afterLabels, _ := after["labels"].(map[string]any)
+	if afterLabels["tackler-role"] != "demo" {
+		t.Errorf("the update changes the label tackler-role to %v, want demo", afterLabels["tackler-role"])
+	}
+	for k, v := range beforeLabels {
+		if k != "tackler-role" && afterLabels[k] != v {
+			t.Errorf("the update changes the label %s from %v to %v, want only tackler-role changed", k, v, afterLabels[k])
+		}
+	}
+}
+
+// handedOnWeaveAndLab is the stand-in outputs/1-resman.json that hands on the unit folders
+// 222222222222 (weave) and 333333333333 (lab).
+const handedOnWeaveAndLab = `{"units":{"weave":"222222222222","lab":"333333333333"}}`
+
+// appliedTestProjects writes into the stage copy's local state what an apply with the test
+// inputs and the test projects leaves for the projects (pushed as a new serial of its state): for each project its random ID (abc123
+// for weave's example, def456 for lab's trial), the project and its APIs.
+func appliedTestProjects(t *testing.T, s *liveStage) {
+	t.Helper()
+	var state map[string]any
+	if err := json.Unmarshal([]byte(s.must("state", "pull")), &state); err != nil {
+		t.Fatalf("the stage copy's state: %v", err)
+	}
+	const (
+		google = `provider["registry.opentofu.org/hashicorp/google"]`
+		random = `provider["registry.opentofu.org/hashicorp/random"]`
+	)
+	resources, _ := state["resources"].([]any)
+	for _, p := range []struct {
+		unit, folder, name, id, tier, class string
+		apis                                []string
+	}{
+		{"weave", "222222222222", "example", "abc123", "product", "internal", []string{"run.googleapis.com", "storage.googleapis.com"}},
+		{"lab", "333333333333", "trial", "def456", "sandbox", "public", nil},
+	} {
+		module := fmt.Sprintf(`module.unit[%q].module.project[%q]`, p.unit, p.name)
+		projectID := "t49-" + p.id
+		labels := map[string]any{
+			"managed-by":     "tackler",
+			"tackler-stage":  "2-workloads",
+			"tackler-unit":   p.unit,
+			"tackler-role":   p.name,
+			"integrity-tier": p.tier,
+			"data-class":     p.class,
+		}
+		resources = append(resources,
+			stateResource(module, "random_string", "id", random, 2, map[string]any{
+				"id": p.id, "result": p.id, "length": 6, "lower": true, "numeric": true, "number": true,
+				"upper": false, "special": false, "min_lower": 0, "min_numeric": 0, "min_special": 0,
+				"min_upper": 0, "keepers": nil, "override_special": nil,
+			}),
+			stateResource(module, "google_project", "this", google, 1, map[string]any{
+				"id": "projects/" + projectID, "project_id": projectID, "name": "t49-" + p.unit + "-" + p.name,
+				"folder_id": p.folder, "billing_account": "0A0A0A-1B1B1B-2C2C2C", "number": "123456789012",
+				"labels": labels, "effective_labels": labels, "terraform_labels": labels,
+				"deletion_policy": "PREVENT", "auto_create_network": nil, "org_id": nil, "tags": nil, "timeouts": nil,
+			}),
+		)
+		if len(p.apis) > 0 {
+			var instances []any
+			for _, api := range p.apis {
+				instances = append(instances, map[string]any{
+					"index_key": api, "schema_version": 0, "sensitive_attributes": []any{},
+					"attributes": map[string]any{
+						"id": projectID + "/" + api, "project": projectID, "service": api,
+						"disable_on_destroy": false, "disable_dependent_services": false,
+						"deletion_policy": nil, "timeouts": nil,
+					},
+				})
+			}
+			resources = append(resources, map[string]any{
+				"module": module, "mode": "managed", "type": "google_project_service", "name": "this",
+				"provider": google, "instances": instances,
+			})
+		}
+	}
+	state["resources"] = resources
+	state["serial"] = state["serial"].(float64) + 1
+	out, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed := filepath.Join(t.TempDir(), "applied.tfstate")
+	if err := os.WriteFile(pushed, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.must("state", "push", pushed)
+}
+
+// stateResource is one managed resource of a state file with a single instance.
+func stateResource(module, typ, name, provider string, schemaVersion int, attributes map[string]any) map[string]any {
+	return map[string]any{
+		"module": module, "mode": "managed", "type": typ, "name": name, "provider": provider,
+		"instances": []any{map[string]any{
+			"schema_version": schemaVersion, "sensitive_attributes": []any{}, "attributes": attributes,
+		}},
+	}
 }
