@@ -1,4 +1,4 @@
-// Behaviour tests for `gcp-bootstrap`, one per scenario of the bootstrap-program spec
+// Behaviour tests for `gcp-bootstrap access` (the access sweep), one per scenario of the bootstrap-program spec
 // (openspec/specs/bootstrap-program/spec.md, with the change bootstrap-cleans-all-read-only).
 // They run only the built binary (clitest) against the fake gcloud (fakecli). Settings, command
 // forms and output lines are bootstrap-minimal-access's design.md Decisions 2 to 7; the four
@@ -615,8 +615,9 @@ type run struct {
 	unset []string
 }
 
-// runOn runs the built program against the organization o: reads answered from o, changing
-// calls answered exit 0 except in a preview, which scripts none.
+// runOn runs the built program's access sweep (`gcp-bootstrap access`, change
+// bootstrap-runs-stage-0's design.md Decision 1) against the organization o: reads answered
+// from o, changing calls answered exit 0 except in a preview, which scripts none.
 func runOn(t *testing.T, o org, r run) clitest.Result {
 	t.Helper()
 	fake := fakecli.New(t)
@@ -639,6 +640,7 @@ func runOn(t *testing.T, o org, r run) clitest.Result {
 	}
 	return clitest.Run(t, fake, clitest.Options{
 		Command: "gcp-bootstrap",
+		Args:    []string{"access"},
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
 	})
