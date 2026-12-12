@@ -22,12 +22,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // source is the provider's source address.
-const source = "tunnel49.local/tackler/github"
+const source = providerbuild.Source
 
 // deadProxy is a closed local port: any request tofu tries to send over the network fails.
 const deadProxy = "http://127.0.0.1:9"

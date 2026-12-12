@@ -40,7 +40,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
@@ -116,12 +118,8 @@ var (
 	providerErr  error
 )
 
-// providerSource is Tackler's own provider's source address, and providerVersion the version
-// the harness puts it in the mirror under (the version stage 2 requires).
-const (
-	providerSource  = "tunnel49.local/tackler/github"
-	providerVersion = "0.0.1"
-)
+// providerSource is Tackler's own provider's source address.
+const providerSource = providerbuild.Source
 
 type stageInit struct {
 	once sync.Once
@@ -176,25 +174,26 @@ func providerConfig(t *testing.T) string {
 		if providerDir, providerErr = os.MkdirTemp("", "tackler-stage-tests-provider-"); providerErr != nil {
 			return
 		}
+		// The version stage 2 requires, from its one source.
+		root, err := fakecli.ModuleRoot()
+		if err != nil {
+			providerErr = err
+			return
+		}
+		version, err := providerbuild.Version(root)
+		if err != nil {
+			providerErr = err
+			return
+		}
 		mirror := filepath.Join(providerDir, "mirror")
-		dir := filepath.Join(mirror, filepath.FromSlash(providerSource), providerVersion, runtime.GOOS+"_"+runtime.GOARCH)
+		dir := filepath.Join(mirror, filepath.FromSlash(providerSource), version, runtime.GOOS+"_"+runtime.GOARCH)
 		if providerErr = os.MkdirAll(dir, 0o755); providerErr != nil {
 			return
 		}
 		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
 			return
 		}
-		cli := fmt.Sprintf(`provider_installation {
-  filesystem_mirror {
-    path    = %q
-    include = ["tunnel49.local/*/*"]
-  }
-  direct {
-    exclude = ["tunnel49.local/*/*"]
-  }
-}
-`, mirror)
-		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(cli), 0o644)
+		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(providerbuild.CLIConfig(mirror)), 0o644)
 	})
 	if providerErr != nil {
 		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)

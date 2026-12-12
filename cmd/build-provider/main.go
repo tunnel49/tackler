@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tunnel49/tackler/internal/providerbuild"
 )
@@ -30,7 +31,7 @@ func buildProvider() error {
 	}
 	repo, temp, githubEnv := get("GITHUB_WORKSPACE"), get("RUNNER_TEMP"), get("GITHUB_ENV")
 	if len(missing) > 0 {
-		return fmt.Errorf("missing settings: %v", missing)
+		return fmt.Errorf("missing settings: %s", strings.Join(missing, ", "))
 	}
 	rc, err := providerbuild.Build(repo, filepath.Join(temp, "tackler-provider"), os.Environ())
 	if err != nil {
