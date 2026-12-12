@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/planid"
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 const runCommit = "aaaabbbbccccddddeeeeffff0000111122223333"
@@ -21,7 +21,7 @@ func runSettings() map[string]string {
 
 // sealFake is runFake with extra answers tried first.
 func sealFake(t *testing.T, changed string, extra ...fakecli.Rule) *fakecli.Fake {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
 	f.Answer(t, runRules(changed)...)
 	return f
@@ -34,14 +34,14 @@ type sealCase struct {
 	extra   []fakecli.Rule
 }
 
-func sealRunOf(t *testing.T, c sealCase) clitest.Result {
+func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 	env := runSettings()
 	for k, v := range c.env {
 		env[k] = v
 	}
-	return clitest.Run(t, sealFake(t, c.changed, c.extra...), clitest.Options{Command: "stage", Args: []string{"plan-run"},
+	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
 		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"},
-		Files: map[string]string{"sealed-plan/plan-meta.json": "stale", "sealed-plan/1-resman/plan.tfplan": "stale"}})
+		Files: map[string]string{"sealed-plan/plan-meta.json": "stale", "sealed-plan/1-resman/plan.tfplan": "stale"}}})
 }
 
 // Scenario: The stage to apply is sealed
