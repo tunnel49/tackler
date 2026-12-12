@@ -196,3 +196,59 @@ func TestAHiddenRepositoryAnswersNotFoundAndKeepsItsLabels(t *testing.T) {
 		t.Error("HideRepo of a new repository made none, want it to exist with no labels")
 	}
 }
+
+func TestARenameKeepsTheLabelOnItsIssues(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "tackler:smoke", Color: "0e8a16"})
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+	api.LabelIssue("tunnel49/tackler", 1, "bug")
+	api.LabelIssue("tunnel49/tackler", 1, "TACKLER:SMOKE")
+	api.LabelIssue("tunnel49/tackler", 1, "bug")
+	api.LabelIssue("tunnel49/tackler", 2, "tackler:smoke")
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("LabelIssue sent requests %+v, want none", reqs)
+	}
+	if got, want := api.IssueLabels("tunnel49/tackler", 1), []string{"bug", "tackler:smoke"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("issue 1 carries %v, want %v", got, want)
+	}
+
+	code, out := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/tackler:smoke", "t", `{"new_name":"tackler:proof"}`)
+	if code != http.StatusOK {
+		t.Fatalf("the rename: status %d, body %s", code, out)
+	}
+	if got, want := api.IssueLabels("tunnel49/tackler", 1), []string{"bug", "tackler:proof"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the rename issue 1 carries %v, want %v", got, want)
+	}
+	if got, want := api.IssueLabels("tunnel49/tackler", 2), []string{"tackler:proof"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the rename issue 2 carries %v, want %v", got, want)
+	}
+
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/bug", "t", `{"new_name":"tackler:proof"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a rename to a name taken: status %d, want 422", code)
+	}
+	if got, want := api.IssueLabels("tunnel49/tackler", 1), []string{"bug", "tackler:proof"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after a refused rename issue 1 carries %v, want %v unchanged", got, want)
+	}
+
+	api.DeleteLabel("tunnel49/tackler", "tackler:proof")
+	if got, want := api.IssueLabels("tunnel49/tackler", 1), []string{"bug"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the deletion issue 1 carries %v, want %v", got, want)
+	}
+	if got := api.IssueLabels("tunnel49/tackler", 2); got != nil {
+		t.Errorf("after the deletion issue 2 carries %v, want none", got)
+	}
+	if got := api.IssueLabels("tunnel49/missing", 1); got != nil {
+		t.Errorf("an issue of a repository that doesn't exist carries %v, want none", got)
+	}
+}
+
+func TestLabelIssueRefusesALabelTheRepositoryDoesNotHave(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	defer func() {
+		if recover() == nil {
+			t.Error("LabelIssue of a missing label didn't panic")
+		}
+	}()
+	api.LabelIssue("tunnel49/tackler", 1, "missing")
+}

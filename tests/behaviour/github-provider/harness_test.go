@@ -195,12 +195,13 @@ func droppedVar(name string) bool {
 }
 
 // newAPI is the spec's fake GitHub API: tunnel49/tackler exists and holds the labels bug and
-// loom:working.
+// loom:working, and its issue 1 carries bug.
 func newAPI(t *testing.T) *githubapi.Server {
 	t.Helper()
 	api := githubapi.New(t)
 	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
 	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "loom:working", Color: "fbca04"})
+	api.LabelIssue("tunnel49/tackler", 1, "bug")
 	return api
 }
 

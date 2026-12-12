@@ -15,10 +15,12 @@ type Label struct {
 	Description string
 }
 
-// repository is one repository's labels, in the order they were made; a hidden one answers
-// not found, as GitHub does for a repository the token can't see.
+// repository is one repository's labels, in the order they were made, and the labels its
+// issues carry, by name; a hidden one answers not found, as GitHub does for a repository the
+// token can't see.
 type repository struct {
 	labels []Label
+	issues map[int][]string // issue number -> names of the labels it carries
 	hidden bool
 }
 
@@ -57,8 +59,49 @@ func (s *Server) SetLabel(repo string, l Label) {
 	r.labels = append(r.labels, l)
 }
 
-// DeleteLabel takes the label named name (compared without case) out of repo, as a change made
-// outside Tackler: no request is recorded. A missing label or repository is left as it is.
+// LabelIssue gives issue number of repo the label named name (compared without case), as a
+// change made outside Tackler: no request is recorded. The label must be one of repo's; the
+// issue carries it under the label's name from then on, so a rename (a PATCH with new_name)
+// keeps it on the issue and a deletion takes it off.
+func (s *Server) LabelIssue(repo string, number int, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	i := -1
+	if ok {
+		i = r.find(name)
+	}
+	if i < 0 {
+		panic("githubapi: LabelIssue: " + repo + " has no label " + name)
+	}
+	if r.issues == nil {
+		r.issues = map[int][]string{}
+	}
+	for _, n := range r.issues[number] {
+		if strings.EqualFold(n, name) {
+			return
+		}
+	}
+	r.issues[number] = append(r.issues[number], r.labels[i].Name)
+}
+
+// IssueLabels are the names of the labels issue number of repo carries, sorted; nil when it
+// carries none.
+func (s *Server) IssueLabels(repo string, number int) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok || len(r.issues[number]) == 0 {
+		return nil
+	}
+	out := append([]string{}, r.issues[number]...)
+	sort.Strings(out)
+	return out
+}
+
+// DeleteLabel takes the label named name (compared without case) out of repo and off its
+// issues, as a change made outside Tackler: no request is recorded. A missing label or
+// repository is left as it is.
 func (s *Server) DeleteLabel(repo, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -67,7 +110,25 @@ func (s *Server) DeleteLabel(repo, name string) {
 		return
 	}
 	if i := r.find(name); i >= 0 {
+		r.renameOnIssues(r.labels[i].Name, "")
 		r.labels = append(r.labels[:i], r.labels[i+1:]...)
+	}
+}
+
+// renameOnIssues puts to in place of the label named from on every issue; an empty to takes
+// it off.
+func (r *repository) renameOnIssues(from, to string) {
+	for number, names := range r.issues {
+		kept := names[:0]
+		for _, n := range names {
+			switch {
+			case !strings.EqualFold(n, from):
+				kept = append(kept, n)
+			case to != "":
+				kept = append(kept, to)
+			}
+		}
+		r.issues[number] = kept
 	}
 }
 
@@ -247,7 +308,7 @@ func (s *Server) createLabel(w http.ResponseWriter, repo string, body []byte) {
 }
 
 // editLabel changes the fields the body names (new_name, color, description) and leaves the
-// others as they are, as GitHub's PATCH does.
+// others as they are, as GitHub's PATCH does; a new name keeps the label on its issues.
 func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte) {
 	var in struct {
 		NewName     *string `json:"new_name"`
@@ -282,6 +343,7 @@ func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte
 			l.Description = *in.Description
 		}
 		if !taken {
+			rp.renameOnIssues(rp.labels[i].Name, l.Name)
 			rp.labels[i] = l
 		}
 	}
