@@ -95,12 +95,28 @@ impersonation; the job's sign-in itself is left as it is.
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `STATE_KEY` (the stage's state key, full resource
   name), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`. All are checked before anything is called, and
   every problem is reported in one message.
+- **The code's `import` blocks, before any call:** Plan reads the stage's own code files
+  (the regular files directly in `tofu/<stage>/` named `*.tf`, `*.tf.json`, `*.tofu`,
+  `*.tofu.json`, skipping what OpenTofu skips, `X.tofu` taking `X.tf`'s place;
+  `internal/stage/imports.go`) and lists their top-level `import` blocks, skipping comments,
+  strings and heredocs. A block with `for_each`, or whose `to` is not one literal resource
+  address, stops Plan ("has an import block Plan can't check (<file> line <n>); write each
+  object to adopt in its own import block"), and so does a code file it can't read ("can't read
+  the code of stage <stage>: <file>"), both before any `gcloud` or `tofu` call.
 - **External calls, in order:** `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, then
-  in `tofu/<stage>/` `tofu init`, `tofu plan -refresh=false -lock=false`, and `tofu show -json`
-  when there are changes. Nothing else. `gcloud` gets the job's environment without any
-  `STATE_KEY*` setting.
+  in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
+  code has `import` blocks), `tofu plan -refresh=false -lock=false`, and `tofu show -json
+  plan.tfplan` when there are changes. Nothing else. `gcloud` gets the job's environment without
+  any `STATE_KEY*` setting.
+- **Adoption:** an `import` block whose `to` is not among the state's managed resource addresses
+  stops Plan before `tofu plan`: "stage <stage> would adopt <addr>, … (not in its state yet);
+  Plan does not adopt objects: the stage needs an approved run that reads the live objects (not
+  built yet)", the addresses sorted, once each. A block for an object already in the state is
+  inert, as OpenTofu treats it. The state's addresses are read only from the state, through the
+  backend, with no lock. As a backstop, a saved plan whose `tofu show -json` has any change with
+  a non-null `importing` stops Plan with the same message, and the saved plan is removed.
 - **OpenTofu's environment:** the access token as `GOOGLE_OAUTH_ACCESS_TOKEN`, an enforced
   AES-GCM `TF_ENCRYPTION` with the stage key for state and plan; every other `GOOGLE_*`,
   `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*`, `TF_CLI_ARGS*`, `STATE_KEY*` and a caller's
@@ -111,13 +127,16 @@ impersonation; the job's sign-in itself is left as it is.
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page. The saved
   plan is `tofu/<stage>/plan.tfplan`, kept only when there are changes.
 - **Stops** (exit 1, one `::error::` line, no results, no saved plan): bad settings, unknown stage,
-  the `-ro` account can't be impersonated, no state yet, a state that can't be read, OpenTofu
-  failing.
+  a code file that can't be read, an `import` block Plan can't check, the `-ro` account can't be
+  impersonated, no state yet, a state that can't be read, an object to adopt (in the code or the
+  saved plan), OpenTofu failing.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
 and nothing can turn it on), never looks the key up or reads the bucket's settings, and creates
-nothing, not even a lock or a first state. A stage without state needs an approved run that
-reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
+nothing, not even a lock or a first state. It never adopts an object: an `import` block for an
+object not in the state would make `tofu plan` read the live object even with refresh off, so
+Plan stops before OpenTofu plans. A stage without state, or one that would adopt, needs an
+approved run that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
 their own state.
 
 Decided: each stage acts as its `-ro` account by impersonation, as main does. Proposed and
@@ -149,7 +168,10 @@ in once and runs it, with no inputs and no conditions.
   apply it (see "Seal and plan ID"); or "Nothing to apply". Only the stopping stage keeps its
   saved plan. The plan ID is shown once, on the run page, and is not an output.
 - **Stops:** any stage that can't be planned fails the run, with no results, no saved plan and
-  no `sealed-plan/`, even when an earlier stage was planned.
+  no `sealed-plan/`, even when an earlier stage was planned. That includes a reached stage whose
+  code would adopt an object or whose saved plan imports one, so nothing that adopts is ever
+  sealed. A stage the run doesn't reach is not looked at: an `import` block in a later stage
+  waits until the run reaches it.
 
 Not carried over from main: choosing stages by hand, the refresh setting, planning stages after
 one with changes, read-only App tokens and the Gandi read token in Plan.
@@ -262,9 +284,16 @@ Apply never run at once.
   open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
-- **The comparison** (`stage.ComparePlans`): the plans agree when they have the same changes
+- **Apply adopts nothing:** when the approved plan or the new plan has any change with a
+  non-null `importing`, Apply stops after reading both and before comparing them, so before any
+  write credential (stage 2) and before `tofu apply`: "nothing was applied to stage <S>: the
+  plan would adopt <addr>, …; Apply does not adopt objects: adopting needs an approved run that
+  reads the live objects (not built yet)", the addresses from both plans, sorted, once each.
+  The run page gets nothing; stage 2's read tokens are revoked as on every stop.
+- **The comparison** (`stage.ComparePlans`; a plan that imports never reaches it, see above,
+  though the code still compares import IDs): the plans agree when they have the same changes
   (managed objects, by address and deposed key, whose actions are not no-op or read, or that are
-  imported or moved), each with the same actions (exact order), import ID, previous address,
+  moved), each with the same actions (exact order), previous address,
   the same set of changed attribute paths and the same planned value at each (or both known
   only after apply), and the same output changes. Before values and attributes neither plan
   changes don't count; `null`, `{}`, `[]` and absent are the same, so issue 35's empty `labels`

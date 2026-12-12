@@ -179,9 +179,10 @@ No setting SHALL turn reading the live objects off.
 - **THEN** it stops with a message that contains `can't read the plan of stage 1-resman`
 
 ### Requirement: Plans that propose the same changes agree
-The plans SHALL agree when they create, change, replace, import, move or delete the same
-objects, change the same attributes of each to the same planned values, and change the same
-outputs. What an object held before, and attributes neither plan changes, SHALL NOT count.
+The plans SHALL agree when they create, change, replace, move or delete the same objects, change
+the same attributes of each to the same planned values, and change the same outputs. What an
+object held before, and attributes neither plan changes, SHALL NOT count. (Plans that import an
+object never reach the comparison: requirement "Apply adopts nothing".)
 
 #### Scenario: Changes outside Tackler to what the code doesn't set are ignored
 - **WHEN** a valid apply is made, and in the new plan `google_folder.units` was read with another `etag` and `update_time` than the state holds, which neither plan changes, and `google_folder.weave`, which neither plan changes, was read with other `labels` than the state holds
@@ -479,3 +480,24 @@ write access and those given read access only.
 #### Scenario: No write access is said too
 - **WHEN** a valid stage 2 apply is made in which both plans change only the output `units`
 - **THEN** that section holds the lines `Write access: none` and `Read access only: dns, labels, planning, repos`
+
+### Requirement: Apply adopts nothing
+Apply SHALL NOT be how an existing object gets into a stage's state. When the approved plan or
+the new plan imports any object, the command SHALL stop before comparing the plans, before any
+write access is obtained and before anything is applied, naming the stage and every object
+either plan imports and saying that adopting needs an approved run that reads the live objects.
+
+#### Scenario: The new plan adopts an object
+- **WHEN** a valid apply is made but the new plan also imports `google_folder.audit` (`importing` with id `folders/456`), with no other change to it
+- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman`, `would adopt google_folder.audit` and `needs an approved run that reads the live objects`
+- **AND** nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
+
+#### Scenario: The approved plan adopts an object
+- **WHEN** a valid apply is made but both the approved plan and the new plan also import `google_folder.audit` with id `folders/456`
+- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman` and `would adopt google_folder.audit`
+- **AND** nothing is applied
+
+#### Scenario: Stage 2 gets no write access for a plan that adopts
+- **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and `would adopt module.repos.github_repository.repo["loom"]`
+- **AND** no write token is made, `gandi-write` is not read, nothing is applied, and each token the fake GitHub API made was revoked
