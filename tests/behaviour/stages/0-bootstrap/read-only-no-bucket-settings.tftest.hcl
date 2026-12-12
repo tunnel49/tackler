@@ -1,5 +1,5 @@
 # Scenario: A read-only identity can't read the bucket's settings or another stage's state
-# (specs/stage-access/spec.md in openspec/changes/stage-0-grants-by-reference/: no listing allowance.)
+# (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/: no listing allowance.)
 
 mock_provider "google" {}
 
@@ -28,7 +28,7 @@ variables {
   units_folder        = "300000000003"
 }
 
-# Stand-in values (openspec/changes/stage-0-grants-by-reference/design.md, Decision 2): under
+# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {

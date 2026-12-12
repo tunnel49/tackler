@@ -1,4 +1,4 @@
-# Grants follow the resources they name (openspec/changes/stage-0-grants-by-reference/design.md,
+# Grants follow the resources they name (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md,
 # Decisions 1 and 3): the referenced attributes are given stand-in values no input could build,
 # and each grant must carry them. The scenario tests can't tell a reference from a string built
 # from the inputs, since their stand-ins have the provider's real form. Mechanics, not a spec

@@ -12,7 +12,8 @@ must not widen a read-only identity.
 Each stage's read-only identity `tackler-<name>-ro` SHALL be able to read its own stage's state
 object and use its own stage's state key (decrypt the state, encrypt the saved plan), and
 nothing else: no role on any project, folder, the organization or the billing account, no access
-to the bucket's settings or to another stage's state or key, and no create, replace or delete.
+to the bucket's settings, no listing of the bucket's object names, no access to another stage's
+state or key, and no create, replace or delete.
 
 #### Scenario: A read-only identity reads its own state with its own key
 - **WHEN** stage 0 is planned with the test inputs
@@ -25,8 +26,12 @@ to the bucket's settings or to another stage's state or key, and no create, repl
 
 #### Scenario: A read-only identity can't read the bucket's settings or another stage's state
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix (and, for stage 2, the handed-on values), apart from listing object names
+- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix (and, for stage 2, the handed-on values)
 - **AND** none of them lets it read the bucket's settings
+
+#### Scenario: A read-only identity can't list the state bucket
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant of the state bucket to a read-only identity applies to the bucket itself, so none lets it list the bucket's object names
 
 #### Scenario: A read-only identity can create, replace or delete nothing
 - **WHEN** stage 0 is planned with the test inputs
