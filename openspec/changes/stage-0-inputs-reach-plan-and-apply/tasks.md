@@ -3,7 +3,7 @@
 - [x] 1.1 stage-plan, Scenario "Stage 0 gets its settings" (start with one input, then the rest)
 - [x] 1.2 stage-plan, Scenario "A stage gets only the settings it declares": two declared; none declared
 - [x] 1.3 stage-plan, Scenario "A declared setting is missing": two unset in one message; one empty
-- [ ] 1.4 stage-plan, Scenario "A setting the stage doesn't declare may be missing"
+- [x] 1.4 stage-plan, Scenario "A setting the stage doesn't declare may be missing"
 - [ ] 1.5 stage-plan, Scenario "A caller's values for the inputs are replaced": stage 0; a stage declaring none
 - [ ] 1.6 plan-run, Scenario "Each stage gets its own settings"
 - [ ] 1.7 plan-run, Scenario "A later stage's missing setting stops the run only when it is reached": stops when reached; not reached
