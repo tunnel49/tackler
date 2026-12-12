@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +21,17 @@ type ImportBlock struct {
 	To      string
 	ForEach bool
 }
+
+// CodeError is a code file the finder can't read, named by its base name.
+type CodeError struct {
+	File string
+	Err  error
+}
+
+func (e *CodeError) Error() string { return e.File + ": " + e.Err.Error() }
+
+// errUnterminated is a comment, string or heredoc that the file ends inside.
+var errUnterminated = errors.New("unterminated comment, string or heredoc")
 
 // FindImports lists the `import` blocks in the code files directly in dir, by file and line.
 func FindImports(dir string) ([]ImportBlock, error) {
@@ -39,16 +52,14 @@ func FindImports(dir string) ([]ImportBlock, error) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
-		}
 		var found []ImportBlock
-		if strings.HasSuffix(name, ".json") {
-			if found, err = jsonImports(data); err != nil {
-				return nil, err
-			}
-		} else {
-			found = nativeImports(string(data))
+		if err == nil && strings.HasSuffix(name, ".json") {
+			found, err = jsonImports(data)
+		} else if err == nil {
+			found, err = nativeImports(string(data))
+		}
+		if err != nil {
+			return nil, &CodeError{File: name, Err: err}
 		}
 		for i := range found {
 			found[i].File = name
@@ -124,6 +135,9 @@ func jsonImports(data []byte) ([]ImportBlock, error) {
 	if _, err := dec.Token(); err != nil {
 		return nil, err
 	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("more than one JSON value")
+	}
 	return blocks, nil
 }
 
@@ -134,9 +148,10 @@ type token struct {
 	line int
 }
 
-// tokens splits native syntax into tokens.
-func tokens(src string) []token {
+// tokens splits native syntax into tokens and checks that its brackets match.
+func tokens(src string) ([]token, error) {
 	var out []token
+	var open []byte // the brackets not closed yet
 	line := 1
 	for i := 0; i < len(src); {
 		c := src[i]
@@ -154,17 +169,23 @@ func tokens(src string) []token {
 		case strings.HasPrefix(src[i:], "/*"):
 			end := strings.Index(src[i+2:], "*/")
 			if end < 0 {
-				end = len(src) - i - 2
+				return nil, errUnterminated
 			}
 			line += strings.Count(src[i:i+2+end], "\n")
 			i += end + 4
 		case strings.HasPrefix(src[i:], "<<") && heredocMarker(src[i:]) != "":
 			j := endOfHeredoc(src, i, heredocMarker(src[i:]))
+			if j < 0 {
+				return nil, errUnterminated
+			}
 			out = append(out, token{'h', src[i:j], line})
 			line += strings.Count(src[i:j], "\n")
 			i = j
 		case c == '"':
 			j := endOfString(src, i+1)
+			if j < 0 {
+				return nil, errUnterminated
+			}
 			out = append(out, token{'s', src[i:j], line})
 			line += strings.Count(src[i:j], "\n")
 			i = j
@@ -176,12 +197,26 @@ func tokens(src string) []token {
 			out = append(out, token{'i', src[i:j], line})
 			i = j
 		default:
+			switch c {
+			case '{', '[', '(':
+				open = append(open, c)
+			case '}', ']', ')':
+				if len(open) == 0 || closing[open[len(open)-1]] != c {
+					return nil, fmt.Errorf("unmatched %q on line %d", c, line)
+				}
+				open = open[:len(open)-1]
+			}
 			out = append(out, token{'p', string(c), line})
 			i++
 		}
 	}
-	return out
+	if len(open) > 0 {
+		return nil, fmt.Errorf("unclosed %q", open[len(open)-1])
+	}
+	return out, nil
 }
+
+var closing = map[byte]byte{'{': '}', '[': ']', '(': ')'}
 
 // heredocMarker is the marker of the heredoc that src starts with (`<<EOF` or `<<-EOF` and
 // the end of the line), or "".
@@ -201,11 +236,11 @@ func heredocMarker(src string) string {
 }
 
 // endOfHeredoc is the index of the end of the line that ends the heredoc starting at i (a line
-// holding only its marker), or len(src) when no line does.
+// holding only its marker), or -1 when no line does.
 func endOfHeredoc(src string, i int, marker string) int {
 	nl := strings.IndexByte(src[i:], '\n')
 	if nl < 0 {
-		return len(src)
+		return -1
 	}
 	for at := i + nl + 1; at < len(src); {
 		end := strings.IndexByte(src[at:], '\n')
@@ -217,11 +252,11 @@ func endOfHeredoc(src string, i int, marker string) int {
 		}
 		at += end + 1
 	}
-	return len(src)
+	return -1
 }
 
 // endOfString is the index after the quoted string whose contents start at i, templates
-// included, or len(src) when it is not terminated.
+// included, or -1 when it is not terminated.
 func endOfString(src string, i int) int {
 	for i < len(src) {
 		switch {
@@ -230,26 +265,30 @@ func endOfString(src string, i int) int {
 		case src[i] == '"':
 			return i + 1
 		case src[i] == '\n':
-			return len(src)
+			return -1
 		case strings.HasPrefix(src[i:], "$${") || strings.HasPrefix(src[i:], "%%{"):
 			i += 3
 		case strings.HasPrefix(src[i:], "${") || strings.HasPrefix(src[i:], "%{"):
-			i = endOfTemplate(src, i+2)
+			if i = endOfTemplate(src, i+2); i < 0 {
+				return -1
+			}
 		default:
 			i++
 		}
 	}
-	return len(src)
+	return -1
 }
 
 // endOfTemplate is the index after the `}` that closes the template expression starting at i,
-// or len(src) when it is not closed.
+// or -1 when it is not closed.
 func endOfTemplate(src string, i int) int {
 	depth := 0
 	for i < len(src) {
 		switch src[i] {
 		case '"':
-			i = endOfString(src, i+1)
+			if i = endOfString(src, i+1); i < 0 {
+				return -1
+			}
 			continue
 		case '{':
 			depth++
@@ -261,7 +300,7 @@ func endOfTemplate(src string, i int) int {
 		}
 		i++
 	}
-	return len(src)
+	return -1
 }
 
 func isIdentStart(c byte) bool {
@@ -271,8 +310,11 @@ func isIdentStart(c byte) bool {
 func isIdentPart(c byte) bool { return isIdentStart(c) || c == '-' || (c >= '0' && c <= '9') }
 
 // nativeImports finds the top-level `import` blocks in native syntax.
-func nativeImports(src string) []ImportBlock {
-	toks := tokens(src)
+func nativeImports(src string) ([]ImportBlock, error) {
+	toks, err := tokens(src)
+	if err != nil {
+		return nil, err
+	}
 	var blocks []ImportBlock
 	depth := 0
 	var cur *ImportBlock
@@ -311,5 +353,5 @@ func nativeImports(src string) []ImportBlock {
 		}
 		lineStart = false
 	}
-	return blocks
+	return blocks, nil
 }

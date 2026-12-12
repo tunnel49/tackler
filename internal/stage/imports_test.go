@@ -5,6 +5,7 @@ package stage_test
 // planned" and "An adoption Plan can't check is refused" rest on.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -161,4 +162,29 @@ func TestFinderReadsJSONCode(t *testing.T) {
 		stage.ImportBlock{File: "b.tofu.json", Line: 3, To: "google_folder.b2[each.key]", ForEach: true},
 		stage.ImportBlock{File: "c.tf.json", Line: 1, To: ""},
 	)
+}
+
+// Scenario: A code file Plan can't read
+func TestFinderNamesAFileItCantRead(t *testing.T) {
+	for name, file := range map[string]struct{ name, content string }{
+		"unterminated comment":  {"adopt.tf", "/* never closed\nimport {\n"},
+		"unterminated string":   {"adopt.tf", "locals {\n  a = \"never closed\n}\n"},
+		"unterminated template": {"adopt.tf", "locals {\n  a = \"${ never closed\"\n}\n"},
+		"unterminated heredoc":  {"adopt.tf", "locals {\n  a = <<EOF\nnever closed\n}\n"},
+		"unclosed brace":        {"adopt.tf", "import {\n  to = google_folder.a\n"},
+		"extra brace":           {"adopt.tf", "locals {}\n}\n"},
+		"mismatched brackets":   {"adopt.tf", "locals {\n  a = [1, 2}\n]\n"},
+		"not JSON":              {"adopt.tf.json", "{\"import\": [ this is not JSON\n"},
+		"JSON not an object":    {"adopt.tofu.json", "[]\n"},
+		"JSON trailing data":    {"adopt.tf.json", "{} {}\n"},
+		"JSON import a string":  {"adopt.tf.json", "{\"import\": \"google_folder.a\"}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := stage.FindImports(codeDir(t, map[string]string{"main.tf": "locals {}\n", file.name: file.content}))
+			var cant *stage.CodeError
+			if !errors.As(err, &cant) || cant.File != file.name {
+				t.Errorf("err = %v, want a CodeError for %s", err, file.name)
+			}
+		})
+	}
 }
