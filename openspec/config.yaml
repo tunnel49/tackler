@@ -52,4 +52,10 @@ operations:
         Overlap is allowed one test ahead only: while one test goes green, the next item's test
         may be drafted assuming that green lands as planned. Before it is run, rewrite it if the
         green step changed what it relies on.
+      - >-
+        Behaviour tests call the code's API in-process: the package's entry point with its
+        dependencies passed in (a runner for external programs, API base URLs, environment,
+        working directory, standard streams), never a built command binary. External programs
+        are faked in-process through the injected runner. If a behaviour can't be tested through
+        the API, restructure the code first so that it can.
       - Every test names the spec scenario it covers. Run the whole suite (go test -count=1 ./...) before ticking the last item

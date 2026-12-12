@@ -51,7 +51,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      and gandi (go-gandi/gandi 2.3.0) with the OpenTofu registry's hashes)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
-tests/behaviour/<command>/  behaviour tests that run only the built binary
+tests/behaviour/<command>/  behaviour tests that call the command's API in-process
                             (gcp-bootstrap/: the sweep against a fixture "set up from main",
                             the new-organization run against a fixture clone and a served
                             stand-in release)
@@ -81,6 +81,11 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
+  Behaviour tests call the code's API in-process (the package's entry point with what it
+  depends on passed in: a `run.Runner` for external programs, API base URLs, environment,
+  working directory, standard streams), never a built command binary; external programs are
+  faked in-process with `fakecli.InProcess(t).Runner()`. If a behaviour can't be tested through
+  the API, restructure the code first so it can.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
   adopt an object not in its state (its `import` blocks, found in the code before any call),
   stops `1-resman` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`, the
@@ -117,8 +122,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
   `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
-  source); `internal/run` runs an external command. Test
-  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
+  source); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program). Test
+  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls, installed or in-process
+  (`InProcess(t)`, `Fake.Runner()`, same rules and refusal); refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
