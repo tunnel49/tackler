@@ -34,14 +34,8 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, "can't read the code of stage "+stage+": "+err.Error())
 	}
-	var missing []string
-	for _, in := range inputs {
-		if declared[in.input] && get(in.setting) == "" {
-			missing = append(missing, in.setting)
-		}
-	}
-	if len(missing) > 0 {
-		return stop(stderr, "stage "+stage+" is missing settings it declares: "+strings.Join(missing, ", "))
+	if msg := missingDeclared(stage, declared, get); msg != "" {
+		return stop(stderr, msg)
 	}
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)

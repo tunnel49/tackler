@@ -191,6 +191,21 @@ func withSettings(tofuEnv []string, declared map[string]bool, get func(string) s
 	return out
 }
 
+// missingDeclared says which settings of the inputs stage declares are unset or empty, or is ""
+// when none is.
+func missingDeclared(stage string, declared map[string]bool, get func(string) string) string {
+	var missing []string
+	for _, in := range inputs {
+		if declared[in.input] && get(in.setting) == "" {
+			missing = append(missing, in.setting)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return "stage " + stage + " is missing settings it declares: " + strings.Join(missing, ", ")
+}
+
 // planStage plans one known stage with its key, found on the key ring, acting as the stage's
 // read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
 // the stage has changes.
@@ -212,14 +227,8 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
 	get := lookup(env)
-	var missing []string
-	for _, in := range inputs {
-		if declared[in.input] && get(in.setting) == "" {
-			missing = append(missing, in.setting)
-		}
-	}
-	if len(missing) > 0 {
-		return planned{}, "stage " + stage + " is missing settings it declares: " + strings.Join(missing, ", ")
+	if msg := missingDeclared(stage, declared, get); msg != "" {
+		return planned{}, msg
 	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
