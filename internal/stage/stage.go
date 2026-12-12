@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/planid"
@@ -182,6 +183,11 @@ func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.
 // the result, or why it stopped. It leaves a saved plan only when the stage has changes.
 func planStage(stage string, cfg config, key string, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
+	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
+	imports, err := FindImports(dir)
+	if err != nil {
+		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
+	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
@@ -211,6 +217,26 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil || res.Code != 0 {
 		return planned{}, "tofu init failed for stage " + stage
 	}
+	if len(imports) > 0 {
+		shown, err := tofu("show", "-json")
+		if err != nil || shown.Code != 0 {
+			return planned{}, "can't read the state of stage " + stage
+		}
+		inState, err := StateAddresses([]byte(shown.Stdout))
+		if err != nil {
+			return planned{}, "can't read the state of stage " + stage
+		}
+		var adopt []string
+		for _, b := range imports {
+			if !inState[b.To] && !slices.Contains(adopt, b.To) {
+				adopt = append(adopt, b.To)
+			}
+		}
+		slices.Sort(adopt)
+		if len(adopt) > 0 {
+			return planned{}, adoptMessage(stage, adopt)
+		}
+	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return planned{}, "tofu plan failed for stage " + stage
@@ -229,6 +255,12 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 		return planned{}, "can't read the plan of stage " + stage
 	}
 	return p, ""
+}
+
+// adoptMessage is Plan's stop for a stage that would adopt the objects at addresses.
+func adoptMessage(stage string, addresses []string) string {
+	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
+		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
 }
 
 // known reports whether stage names a stage directory under tofu/.

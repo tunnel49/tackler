@@ -20,12 +20,12 @@ tests next to the code for the block finder (design.md Decision 2: files and `.t
 comments, strings, heredocs, nested blocks, JSON forms, literal addresses, unreadable files) and
 the state's addresses (Decision 4).
 
-- [ ] 2.1 Scenario "The code adopts an object not yet in the state" passes
-- [ ] 2.2 Scenario "Every object to adopt is named" passes
-- [ ] 2.3 Scenario "An object already in the state is not adopted again" passes
-- [ ] 2.4 Scenario "Import blocks in every kind of code file count" passes
-- [ ] 2.5 Scenario "A commented-out import block does not count" passes
-- [ ] 2.6 Scenario "The state can't be read for the check" passes
+- [x] 2.1 Scenario "The code adopts an object not yet in the state" passes
+- [x] 2.2 Scenario "Every object to adopt is named" passes
+- [x] 2.3 Scenario "An object already in the state is not adopted again" passes
+- [x] 2.4 Scenario "Import blocks in every kind of code file count" passes
+- [x] 2.5 Scenario "A commented-out import block does not count" passes
+- [x] 2.6 Scenario "The state can't be read for the check" passes
 
 ## 3. stage-plan: An adoption Plan can't check is refused
 
