@@ -22,3 +22,14 @@ func TestMainsUnitListsNoProject(t *testing.T) {
 		},
 	})
 }
+
+// Scenario: Each listed project is planned in its unit's folder
+func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Each listed project is planned in its unit's folder",
+		stage: "2-workloads",
+		file:  "projects-in-unit-folders.tftest.hcl",
+		units: "test-projects.units.yaml",
+	})
+}
