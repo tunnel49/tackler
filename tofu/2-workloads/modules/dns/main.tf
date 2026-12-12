@@ -15,7 +15,8 @@ variable "zones" {
 }
 
 locals {
-  # One record set per zone, name and type: all its values together.
+  # One record set per zone, name and type: all its values together. A zone written with
+  # nothing after it (null) has none.
   rrsets = merge([
     for zone, records in var.zones : {
       for r in records : "${zone}/${r.name}/${r.type}" => {
@@ -25,7 +26,7 @@ locals {
         ttl    = lookup(r, "ttl", 3600)
         values = r.values
       }
-    }
+    } if records != null
   ]...)
 }
 
