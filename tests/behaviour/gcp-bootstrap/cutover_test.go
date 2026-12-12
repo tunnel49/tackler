@@ -100,3 +100,12 @@ func TestCutoverBucketWithoutVersionsStops(t *testing.T) {
 	stoppedChangingNothing(t, res)
 	mentionsFold(t, res.Result, "main's states could not be kept")
 }
+
+// Scenario: A locked state stops it
+func TestCutoverLockedStateStops(t *testing.T) {
+	lock := fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "1-resman/default.tflock"}` + "\n"},
+		"gcloud", "storage", "objects", "describe", lockObject("1-resman"))
+	res := runCutover(t, cutoverOrg{first: []fakecli.Rule{lock}})
+	stoppedChangingNothing(t, res)
+	mentions(t, res.Result, "1-resman", "default.tflock")
+}
