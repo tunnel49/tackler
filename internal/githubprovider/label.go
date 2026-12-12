@@ -156,7 +156,8 @@ func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.c.gh.Issues.DeleteLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString()); err != nil {
+	res, err := r.c.gh.Issues.DeleteLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
+	if err != nil && (res == nil || res.StatusCode != http.StatusNotFound) {
 		resp.Diagnostics.AddError("Deleting label", err.Error())
 	}
 }
