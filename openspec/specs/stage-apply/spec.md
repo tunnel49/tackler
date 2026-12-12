@@ -14,11 +14,11 @@ directory that holds `tofu/1-resman/` with a `main.tf` and the files `plan-id op
 `plan-id`) lays there for an opened sealed plan: the saved plan `plan.tfplan`, the dependency
 lock `.terraform.lock.hcl` and a provider binary under `.terraform/providers/`; with the settings
 `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`STATE_KEY_1_RESMAN=projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-1`,
+`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
 valid apply the stage's read-write access (that of
 `tackler-resman-rw@example-seed.iam.gserviceaccount.com`) can be obtained and gives the token
-`ya29.token-rw`, the state object's generation is `1700000000000002`, OpenTofu succeeds, "the
+`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), OpenTofu succeeds, "the
 approved plan" (the saved plan `plan.tfplan`, as OpenTofu shows it) updates `google_folder.units`
 by changing its `display_name`, and "the new plan" (the plan Apply makes itself) proposes exactly
 the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/1-resman/`.
@@ -35,8 +35,7 @@ plans are read and compared are in design.md; the scenarios state only what resu
 `plan-id open` lays there) and `config/github/apps/` with main's App manifests `readonly.json`,
 `repos.json`, `labels.json` and `planning.json` and, beside each, its client ID
 `<role>.client-id` holding `Iv-<role>`; with the valid apply's settings and
-`STATE_KEY_2_WORKLOADS=…/key-2`, `PLANNED_GENERATION=1700000000000003`,
-`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
+`PLANNED_GENERATION=1700000000000003`,
 `GITHUB_REPOSITORY_OWNER=tunnel49` and `GITHUB_API_URL` naming the fake GitHub API. In it the
 read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` gives
 `ya29.token-rw`; the state object's generation is `1700000000000003`; the key ring holds, for
@@ -71,37 +70,6 @@ exactly the two arguments `apply` and a stage, and no flags.
 - **WHEN** the command is run as `stage apply`, `stage apply 1-resman 2-workloads`, `stage apply -auto-approve` or `stage apply --stage=1-resman`
 - **THEN** it exits 2 and prints a usage line `usage: stage apply <stage>` on stderr
 - **AND** it calls neither `gcloud` nor `tofu` and writes nothing to `GITHUB_STEP_SUMMARY`
-
-### Requirement: Settings and the approved plan are checked before anything is called
-Before calling any external command the command SHALL check `SEED_PROJECT`, `STATE_BUCKET`, the
-stage's own state key setting `STATE_KEY_<N>_<NAME>`, `PLANNED_GENERATION` and
-`GITHUB_STEP_SUMMARY`, the stage, and that the stage holds a saved plan, and SHALL stop naming
-every problem it finds. No other stage's key setting is needed.
-
-#### Scenario: Apply settings are missing
-- **WHEN** a valid apply is made with both `STATE_KEY_1_RESMAN` and `PLANNED_GENERATION` unset
-- **THEN** it stops with one message that names both settings
-- **AND** it calls neither `gcloud` nor `tofu`
-
-#### Scenario: An apply setting is malformed
-- **WHEN** a valid apply is made with `PLANNED_GENERATION=latest`, or with `STATE_KEY_1_RESMAN=key-1`, or with `STATE_BUCKET=gs://example-state`
-- **THEN** it stops with a message that names the malformed setting
-- **AND** it calls neither `gcloud` nor `tofu`
-
-#### Scenario: Only the stage's own key is needed
-- **WHEN** a valid apply is made with `STATE_KEY_0_BOOTSTRAP` and `STATE_KEY_2_WORKLOADS` unset
-- **THEN** the command exits 0 and the stage was applied
-- **AND** nothing that is run names `key-0` or `key-2`
-
-#### Scenario: Unknown stage to apply
-- **WHEN** the command is run as `stage apply 3-nothing` where `tofu/3-nothing/` does not exist, or as `stage apply resman`, with valid settings
-- **THEN** it stops with a message `unknown stage <stage>` that names the stage
-- **AND** it calls neither `gcloud` nor `tofu`
-
-#### Scenario: No approved plan in the stage
-- **WHEN** a valid apply is made but `tofu/1-resman/plan.tfplan` does not exist
-- **THEN** it stops with a message that contains `no approved plan for stage 1-resman` and `plan-id open`
-- **AND** it calls neither `gcloud` nor `tofu`
 
 ### Requirement: Apply uses only the stage's read-write access
 The command SHALL read the stage's state and make, read and apply plans with only the read-write
@@ -274,7 +242,8 @@ own output through.
 
 ### Requirement: The state and plans are encrypted with the stage's key
 Every `tofu` call SHALL get the encryption configuration `stage-plan` gives, with the stage's own
-key from `STATE_KEY_<N>_<NAME>`, replacing any the caller set.
+key found on the key ring by its label `tackler-role=state-<stage>`, replacing any the caller
+set.
 
 #### Scenario: Apply's encryption uses the stage's key
 - **WHEN** a valid apply is made with `TF_ENCRYPTION` set to a configuration with an `unencrypted` method
@@ -330,18 +299,22 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 ### Requirement: Stage 2's settings are checked before anything is called
 For stage `2-workloads` the command SHALL also check, before any external call and in the same
-message as the other settings, `KEYRING`, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, and each
-App's manifest and client ID in `config/github/apps/`. Other stages SHALL need none of them.
+message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, and each App's
+manifest and client ID in `config/github/apps/`. Other stages SHALL need none of them.
 
 #### Scenario: Stage 2's settings are missing or malformed
-- **WHEN** a valid stage 2 apply is made with `KEYRING` and `GITHUB_REPOSITORY_OWNER` unset, and again with `KEYRING=example-ring`
-- **THEN** it stops with one message that names both settings (the first time) or `KEYRING` (the second)
+- **WHEN** a valid stage 2 apply is made with `KEYRING` and `GITHUB_REPOSITORY_OWNER` unset, and again with `GITHUB_API_URL=example-api`
+- **THEN** it stops with one message that names both settings (the first time) or `GITHUB_API_URL` (the second)
 - **AND** it calls neither `gcloud` nor `tofu` and makes no request to the fake GitHub API
 
 #### Scenario: An App's manifest or client ID is missing
 - **WHEN** a valid stage 2 apply is made without `config/github/apps/labels.client-id`, and again with `config/github/apps/readonly.json` holding something that is not a manifest
 - **THEN** it stops with a message that names `config/github/apps/labels.client-id` (the first time) or `config/github/apps/readonly.json` (the second)
 - **AND** it calls neither `gcloud` nor `tofu` and makes no request to the fake GitHub API
+
+#### Scenario: Other stages need no GitHub settings
+- **WHEN** a valid apply is made with `GITHUB_API_URL` and `GITHUB_REPOSITORY_OWNER` unset and no `config/github/apps/`
+- **THEN** the command exits 0 and the stage was applied
 
 ### Requirement: Stage 2 is applied with a credential for each module
 `stage apply 2-workloads` SHALL verify and apply the stage as for any stage, making the new plan
@@ -501,3 +474,63 @@ either plan imports and saying that adopting needs an approved run that reads th
 - **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`
 - **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and `would adopt module.repos.github_repository.repo["loom"]`
 - **AND** no write token is made, `gandi-write` is not read, nothing is applied, and each token the fake GitHub API made was revoked
+
+### Requirement: Settings, the key ring among them, and the approved plan are checked before anything is called
+Before calling any external command the command SHALL check `SEED_PROJECT`, `STATE_BUCKET`,
+`KEYRING`, `PLANNED_GENERATION` and `GITHUB_STEP_SUMMARY`, the stage, and that the stage holds a
+saved plan, and SHALL stop naming every problem it finds. It SHALL read no state key setting.
+A valid apply has `KEYRING` and no `STATE_KEY_<N>_<NAME>` (design.md, Decision 1).
+
+#### Scenario: Apply settings are missing
+- **WHEN** a valid apply is made with both `KEYRING` and `PLANNED_GENERATION` unset
+- **THEN** it stops with one message that names both settings
+- **AND** it calls neither `gcloud` nor `tofu`
+
+#### Scenario: An apply setting is malformed
+- **WHEN** a valid apply is made with `PLANNED_GENERATION=latest`, or with `KEYRING=example-ring`, or with `STATE_BUCKET=gs://example-state`
+- **THEN** it stops with a message that names the malformed setting
+- **AND** it calls neither `gcloud` nor `tofu`
+
+#### Scenario: Main's state key settings have no effect on Apply
+- **WHEN** a valid apply is made with `STATE_KEY_0_BOOTSTRAP`, `STATE_KEY_1_RESMAN` and `STATE_KEY_2_WORKLOADS` set to `projects/x/locations/y/keyRings/z/cryptoKeys/other`
+- **THEN** the command exits 0 and the stage was applied, with the same external calls as without them
+- **AND** no `gcloud` or `tofu` call sees any of them
+
+#### Scenario: Unknown stage to apply
+- **WHEN** the command is run as `stage apply 3-nothing` where `tofu/3-nothing/` does not exist, or as `stage apply resman`, with valid settings
+- **THEN** it stops with a message `unknown stage <stage>` that names the stage
+- **AND** it calls neither `gcloud` nor `tofu`
+
+#### Scenario: No approved plan in the stage
+- **WHEN** a valid apply is made but `tofu/1-resman/plan.tfplan` does not exist
+- **THEN** it stops with a message that contains `no approved plan for stage 1-resman` and `plan-id open`
+- **AND** it calls neither `gcloud` nor `tofu`
+
+### Requirement: Apply finds the stage's key on the key ring by its label
+The command SHALL list the keys of `KEYRING` with the job's own sign-in, before it obtains the
+stage's read-write access, and use the one key labelled `tackler-role=state-<stage>`; for stage
+`0-bootstrap` OpenTofu SHALL get `state_keys` and `app_keys` as `stage-plan` gives them. A
+missing or doubled key, or a listing that fails, SHALL stop it before the read-write access.
+
+#### Scenario: Apply finds the key by its label
+- **WHEN** a valid apply is made in which the key labelled `tackler-role=state-1-resman` is named `t49-k3y1rs`
+- **THEN** the stage was applied and every `tofu` call's encryption uses `projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/t49-k3y1rs`
+- **AND** the key ring was listed without acting as any other account, before the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com` was obtained
+
+#### Scenario: Apply's key is missing or the ring can't be listed
+- **WHEN** a valid apply is made but the key ring holds no key labelled `tackler-role=state-1-resman`, and again but listing the keys of the key ring fails
+- **THEN** it stops with a message that contains `tackler-role=state-1-resman` (the first time) or `can't list the keys of projects/example-seed/locations/europe-north1/keyRings/example-ring` (the second)
+- **AND** the read-write access is not obtained, the state is not read, nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
+
+#### Scenario: Stage 0's Apply gets the names of its keys
+- **WHEN** `stage apply 0-bootstrap` is made as a valid apply but for stage `0-bootstrap`, with `PLANNED_GENERATION=1700000000000001` and that state generation
+- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
+
+### Requirement: The Apply workflow names the key ring, not the keys
+`.github/workflows/apply.yaml` SHALL give `stage apply` the key ring from repository variable
+`GCP_KMS_KEYRING` and SHALL read no state key variable.
+
+#### Scenario: Apply's workflow passes the key ring only
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** the step that runs `stage apply` sets `KEYRING` from `vars.GCP_KMS_KEYRING`
+- **AND** the file contains neither `STATE_KEY` nor `GCP_STATE_KEY`

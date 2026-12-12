@@ -25,8 +25,7 @@ type roStage struct {
 	short   string // resman
 	account string // tackler-resman-ro@example-seed.iam.gserviceaccount.com
 	token   string // ya29.token-1
-	key     string // the plan-run spec's key for the stage (…/key-1)
-	setting string // STATE_KEY_1_RESMAN
+	key     string // the stage's key on the valid key ring (…/key-1)
 }
 
 func (s roStage) dir() string    { return "tofu/" + s.name }
@@ -45,7 +44,6 @@ var roStages = func() []roStage {
 			account: "tackler-" + short + "-ro@" + seed + ".iam.gserviceaccount.com",
 			token:   fmt.Sprintf("ya29.token-%d", n),
 			key:     fmt.Sprintf("projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-%d", n),
-			setting: "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
 		})
 	}
 	return out
@@ -210,8 +208,8 @@ func obtainedAt(res clitest.Result, s roStage) int {
 }
 
 // notUsed checks that nothing was done for s: no call names its account, its state object, its
-// directory or its key (key is the key setting's value in this run, "" if unset), runs in its
-// directory or gets its key in its environment.
+// directory or its key (key is its key's full name, "" not to check it), runs in its directory
+// or gets its key in its environment.
 func notUsed(t *testing.T, res clitest.Result, s roStage, key string) {
 	t.Helper()
 	for _, c := range res.Calls {
@@ -243,6 +241,7 @@ func notUsed(t *testing.T, res clitest.Result, s roStage, key string) {
 var readOnlyGcloud = [][]string{
 	{"auth", "print-access-token"},
 	{"auth", "list"},
+	{"kms", "keys", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
 	{"storage", "ls"},

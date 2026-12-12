@@ -143,3 +143,11 @@ resource "google_project_iam_custom_role" "import_jobs" {
   description = "Create and use KMS import jobs on the key ring; no access to any key"
   permissions = ["cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport"]
 }
+
+resource "google_project_iam_custom_role" "key_lister" {
+  project     = var.seed_project
+  role_id     = "tacklerKeyLister"
+  title       = "tackler key lister"
+  description = "List the keys of the key ring with their labels; no key versions, no key material, no use of a key"
+  permissions = ["cloudkms.cryptoKeys.list"]
+}

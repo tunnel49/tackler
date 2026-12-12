@@ -16,11 +16,6 @@ stage 0 later; the read-write identities' organization, folder and billing roles
 
 Replaced, each as a change of its own:
 
-- **Plan finds key names by label** (Change 5a, Decision 3; Change 2's state key settings): the
-  stage command lists the keys on the key ring and passes their names in; the `plan`
-  environment gets a role holding only `cloudkms.cryptoKeys.list` on the ring (narrower than
-  main's `cloudkms.viewer`), which the bootstrap program grants. The `GCP_STATE_KEY_*`
-  variables go.
 - **The bootstrap program cleans up all three read-only identities** (Change 5c, Decision 4c),
   not only stage 0's.
 - **No whole-object overwrites** (Change 5c, Decision 5, extended): Tackler never uses calls
@@ -65,3 +60,10 @@ Settled with it, as stories under tunnel49/loom#146 (Infrastructure as code setu
 - Whether `tofu init` with the gcs backend needs to list the bucket: the read-only identities
   can't (change `stage-0-grants-by-reference`), so if it does, the first real Plan fails at
   `tofu init` and listing comes back in a change of its own.
+- From change `plan-finds-keys-by-label`: that `gcloud kms keys list` works with only
+  `cloudkms.cryptoKeys.list` on the ring (fallback: add the missing permission, such as
+  `cloudkms.keyRings.get`, to `tacklerKeyLister` in a change of its own; still no key material),
+  and that its real `--format=json(name,labels)` output has each key's full `name` and a
+  `labels` object. The bootstrap program must grant the `plan` environment `tacklerKeyLister` on
+  the ring (and the role must exist) before the first Plan; that is a change of its own, and
+  until it lands Plan stops at "can't list the keys".

@@ -1,5 +1,6 @@
 // Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
-// (openspec/changes/apply-verifies-the-plan/specs/stage-apply/spec.md; the workflow's
+// (openspec/specs/stage-apply/spec.md, as changed by
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
 // scenarios are in tests/behaviour/workflows/apply_test.go). They run only the built binary,
 // with fake gcloud and tofu on PATH, and check outcomes: whether the stage was applied, with
 // whose access, what is refused and why, and what the run page and the log show.
@@ -106,7 +107,7 @@ func applyEnv() map[string]string {
 	return map[string]string{
 		"SEED_PROJECT":       seed,
 		"STATE_BUCKET":       bucket,
-		"STATE_KEY_1_RESMAN": resman.key,
+		"KEYRING":            keyring,
 		"PLANNED_GENERATION": plannedGen,
 	}
 }
@@ -131,6 +132,7 @@ func applyRules(a apply) []fakecli.Rule {
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
+		listing(validRing()),
 	}
 	return append(rules, accessRules()...)
 }
@@ -299,13 +301,15 @@ func TestWrongArgumentsToApply(t *testing.T) {
 	}
 }
 
-// --- Requirement: Settings and the approved plan are checked before anything is called ---
+// --- Requirement: Settings, the key ring among them, and the approved plan are checked before
+// anything is called (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md,
+// replacing "Settings and the approved plan are checked before anything is called") ---
 
 // Scenario: Apply settings are missing
 func TestApplySettingsAreMissing(t *testing.T) {
-	res := startApply(t, apply{unset: []string{"STATE_KEY_1_RESMAN", "PLANNED_GENERATION"}})
+	res := startApply(t, apply{unset: []string{"KEYRING", "PLANNED_GENERATION"}})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "STATE_KEY_1_RESMAN", "PLANNED_GENERATION")
+	mentions(t, msg, "KEYRING", "PLANNED_GENERATION")
 	noExternalCalls(t, res)
 }
 
@@ -313,7 +317,7 @@ func TestApplySettingsAreMissing(t *testing.T) {
 func TestAnApplySettingIsMalformed(t *testing.T) {
 	for setting, value := range map[string]string{
 		"PLANNED_GENERATION": "latest",
-		"STATE_KEY_1_RESMAN": "key-1",
+		"KEYRING":            "example-ring",
 		"STATE_BUCKET":       "gs://example-state",
 	} {
 		t.Run(setting, func(t *testing.T) {
@@ -325,15 +329,37 @@ func TestAnApplySettingIsMalformed(t *testing.T) {
 	}
 }
 
-// Scenario: Only the stage's own key is needed
-func TestOnlyTheStagesOwnKeyIsNeeded(t *testing.T) {
-	res := startApply(t, apply{unset: []string{"STATE_KEY_0_BOOTSTRAP", "STATE_KEY_2_WORKLOADS"}})
-	wantApplied(t, res)
-	for _, c := range res.Calls {
-		for _, key := range []string{"key-0", "key-2"} {
-			if where := reachesTofu(c, key); where != "" {
-				t.Errorf("%s names %s (in %s)", c.Line(), key, where)
+// Scenario: Main's state key settings have no effect on Apply
+func TestMainsStateKeySettingsHaveNoEffectOnApply(t *testing.T) {
+	shape := func(res clitest.Result) []string {
+		var out []string
+		for _, c := range res.Calls {
+			out = append(out, res.Rel(c.Dir)+" "+c.Line())
+		}
+		return out
+	}
+	other := "projects/x/locations/y/keyRings/z/cryptoKeys/other"
+	settings := []string{"STATE_KEY_0_BOOTSTRAP", "STATE_KEY_1_RESMAN", "STATE_KEY_2_WORKLOADS"}
+	without := startApply(t, apply{})
+	// The apply without them must be a valid apply, or comparing proves nothing.
+	wantApplied(t, without)
+	env := map[string]string{}
+	for _, name := range settings {
+		env[name] = other
+	}
+	with := startApply(t, apply{env: env})
+	wantApplied(t, with)
+	if a, b := strings.Join(shape(without), "\n"), strings.Join(shape(with), "\n"); a != b {
+		t.Errorf("external calls differ\nwithout:\n%s\nwith the state key settings:\n%s", a, b)
+	}
+	for _, c := range with.Calls {
+		for _, name := range settings {
+			if _, ok := c.Getenv(name); ok {
+				t.Errorf("%s sees %s", c.Line(), name)
 			}
+		}
+		if where := reachesTofu(c, other); where != "" {
+			t.Errorf("%s sees the caller's key (in %s)", c.Line(), where)
 		}
 	}
 }
@@ -927,7 +953,8 @@ func TestTheApplyFails(t *testing.T) {
 	}
 }
 
-// --- Requirement: The state and plans are encrypted with the stage's key ---
+// --- Requirement: The state and plans are encrypted with the stage's key (modified by
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md: key-1 from the ring) ---
 
 // Scenario: Apply's encryption uses the stage's key
 func TestApplysEncryptionUsesTheStagesKey(t *testing.T) {
@@ -963,7 +990,9 @@ func TestNoRootInApplysText(t *testing.T) {
 	runs := map[string]apply{
 		"applied":          {},
 		"wrong arguments":  {args: []string{"apply"}},
-		"missing settings": {unset: []string{"STATE_KEY_1_RESMAN", "PLANNED_GENERATION"}},
+		"missing settings": {unset: []string{"KEYRING", "PLANNED_GENERATION"}},
+		"key missing":      {answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}},
+		"ring unlistable":  {answers: []fakecli.Rule{listRefused}},
 		"malformed":        {env: map[string]string{"PLANNED_GENERATION": "latest"}},
 		"unknown stage":    {args: []string{"apply", "3-nothing"}},
 		"no approved plan": {remove: []string{savedPlan}},
@@ -1005,4 +1034,121 @@ func TestNoRootInApplysText(t *testing.T) {
 			}
 		})
 	}
+}
+
+// --- Requirement: Apply finds the stage's key on the key ring by its label
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
+
+// rwObtainedAt is the index of the first call that acts as account, or -1.
+func rwObtainedAt(res clitest.Result, account string) int {
+	for i, c := range res.Calls {
+		if names(c, account) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Scenario: Apply finds the key by its label
+func TestApplyFindsTheKeyByItsLabel(t *testing.T) {
+	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"t49-k3y1rs", "state-1-resman"}, {"key-2", "state-2-workloads"}}
+	res := startApply(t, apply{answers: []fakecli.Rule{listing(ring)}})
+	wantApplied(t, res)
+	want := encryptionWith("t49-k3y1rs")
+	for _, c := range tofuCalls(t, res) {
+		values := c.Lookup("TF_ENCRYPTION")
+		if len(values) != 1 || strings.TrimSuffix(values[0], "\n") != want {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want only the configuration with %s", c.Line(), values, keyPath("t49-k3y1rs"))
+		}
+	}
+	listed := onlyListedAsJob(t, res)
+	obtained := rwObtainedAt(res, rwAccount)
+	if obtained < 0 {
+		t.Errorf("the read-write access of %s is never obtained; calls:\n%s", rwAccount, callList(res))
+	}
+	if listed >= 0 && obtained >= 0 && listed > obtained {
+		t.Errorf("the key ring is listed after the read-write access of %s is obtained; calls:\n%s", rwAccount, callList(res))
+	}
+}
+
+// Scenario: Apply's key is missing or the ring can't be listed
+func TestApplysKeyIsMissingOrTheRingCantBeListed(t *testing.T) {
+	for name, c := range map[string]struct {
+		rule fakecli.Rule
+		want string
+	}{
+		"key missing":    {listing(ringWithout("state-1-resman")), "tackler-role=state-1-resman"},
+		"listing fails":  {listRefused, cantList},
+		"listing is odd": {listNotJSON, cantList},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{answers: []fakecli.Rule{c.rule}})
+			// applyStopped also checks that GITHUB_STEP_SUMMARY is unchanged (empty).
+			msg := applyStopped(t, res)
+			mentions(t, msg, c.want)
+			if i := rwObtainedAt(res, rwAccount); i >= 0 {
+				t.Errorf("the read-write access is obtained: %s", res.Calls[i].Line())
+			}
+			for _, c := range calls(res, "gcloud", "storage") {
+				t.Errorf("the state is read: %s", c.Line())
+			}
+			noTofu(t, res)
+		})
+	}
+}
+
+// Scenario: Stage 0's Apply gets the names of its keys
+func TestStage0sApplyGetsTheNamesOfItsKeys(t *testing.T) {
+	const (
+		dir     = "tofu/0-bootstrap"
+		gen     = "1700000000000001"
+		account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	)
+	plan := validPlan()
+	res := startApply(t, apply{
+		args:  []string{"apply", "0-bootstrap"},
+		env:   map[string]string{"PLANNED_GENERATION": gen},
+		files: sealedFiles("0-bootstrap"),
+		answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
+			fakecli.Prefix(fakecli.Answer{Stdout: gen + "\n"}, "gcloud", "storage", "objects", "describe"),
+			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(dir),
+			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(dir),
+		},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	as := applies(res)
+	if len(as) != 1 {
+		t.Errorf("OpenTofu applied %d times, want once; calls:\n%s", len(as), callList(res))
+	}
+	for _, c := range as {
+		if res.Rel(c.Dir) != dir {
+			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), dir)
+		}
+	}
+	plans := calls(res, "tofu", "plan")
+	if len(plans) == 0 {
+		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
+	}
+	for _, c := range plans {
+		keyInput(t, c, "state_keys", wantStateKeys)
+		keyInput(t, c, "app_keys", wantAppKeys)
+	}
+}
+
+// --- Requirement: Stage 2's settings are checked before anything is called (modified by
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the stage 2 scenarios
+// are in credentials_test.go) ---
+
+// Scenario: Other stages need no GitHub settings
+func TestOtherStagesNeedNoGitHubSettings(t *testing.T) {
+	res := startApply(t, apply{unset: []string{"GITHUB_API_URL", "GITHUB_REPOSITORY_OWNER"}})
+	if res.Exists("config/github/apps") {
+		t.Fatalf("the valid apply has config/github/apps/")
+	}
+	wantApplied(t, res)
 }

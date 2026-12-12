@@ -1,6 +1,7 @@
 # Stage 0's inputs: everything it needs to know about objects that exist already, so that
-# planning it reads nothing live (docs/design.md, Stage 0). None is secret. How they reach Plan
-# and Apply is request 6.
+# planning it reads nothing live (docs/design.md, Stage 0). None is secret. state_keys and
+# app_keys come from the stage command, which finds each key on the key ring by its label; the
+# others still reach Plan and Apply from nowhere until the cut-over work wires them.
 
 variable "seed_project" {
   description = "Project ID of the seed project, t49-<6>."

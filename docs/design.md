@@ -28,8 +28,11 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   no lock; no other identity, key or secret.
   The one exception: `tackler-workloads-ro` also reads `outputs/`, the values stage 1 hands on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  three read-only identities and nothing else: no key ring listing, no App key (the read-only
-  App's included), no Gandi secret.
+  three read-only identities and list the key ring's keys with their labels (custom role
+  `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
+  by label), and nothing else: no key versions, no use of any key, no App key (the read-only
+  App's included), no Gandi secret. The bootstrap program doesn't grant the listing role yet (a
+  change of its own; until then Plan stops at "can't list the keys").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -52,7 +55,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
 
 Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the seed project,
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
-a first state and the lock, the `plan` environment's key ring viewer role, its signer role on
+a first state and the lock, the `plan` environment's key ring viewer role (only listing the keys
+is kept, through `tacklerKeyLister`), its signer role on
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
 Grants main made stay in Google Cloud until removed at the cut-over: those of the first stage's
 `-ro` and of the `plan` environment by the bootstrap program (below), the rest by the owner
@@ -64,7 +68,8 @@ Grants main made stay in Google Cloud until removed at the cut-over: those of th
 `tofu/0-bootstrap/` holds only what says who may do what: the six service accounts, the
 identity pool `github` and its provider `tackler`, the key ring with the three state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
-`gandi-read` and `gandi-write`, the two custom roles app-import uses, and every grant above.
+`gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
+`tacklerKeyLister` the `plan` environment lists the keys with, and every grant above.
 Organization objects (folders, org policies, logs project, billing export, contacts, groups)
 and the seed project's APIs are not in it yet.
 
@@ -87,8 +92,9 @@ and the seed project's APIs are not in it yet.
 - **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` pinned exactly (8.12.0), with the lock
   file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
   plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
-- **Built and tested only:** nothing is imported, and nothing feeds stage 0's inputs to Plan and
-  Apply yet. It is applied to nothing, and must not be planned or applied against the live
+- **Built and tested only:** nothing is imported. Of stage 0's inputs, only `state_keys` and
+  `app_keys` reach OpenTofu: the stage command fills them from the key ring's listing (see
+  "Plan"); the others still come from nowhere until the cut-over work wires them. It is applied to nothing, and must not be planned or applied against the live
   organization or main's stage 0 state, until request 6 adopts the existing objects and wires the
   inputs. Applying it would not remove what main granted beyond it (additive grants); those
   removals are cut-over items.
@@ -101,9 +107,15 @@ job signed in once as environment `plan`, which may impersonate each stage's `-r
 bindings stage 0 makes; see "Access"). Every Google call for the stage acts as its `-ro` account by
 impersonation; the job's sign-in itself is left as it is.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `STATE_KEY` (the stage's state key, full resource
-  name), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`. All are checked before anything is called, and
-  every problem is reported in one message.
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (the key ring,
+  `projects/<p>/locations/<l>/keyRings/<r>`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`. All are
+  checked before anything is called, and every problem is reported in one message. `STATE_KEY`
+  and `STATE_KEY_<N>_<NAME>` (main's state key settings) are not read and have no effect.
+- **The stage's key, by label:** the stage's state key is the one key on `KEYRING` labelled
+  `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-bootstrap`, OpenTofu also gets
+  its inputs `state_keys` and `app_keys` (`TF_VAR_state_keys`, `TF_VAR_app_keys`: HCL object
+  literals of the short key names, found by `tackler-role=state-<stage>` and
+  `tackler-role=app-<role>`), replacing a caller's; other stages get neither.
 - **The code's `import` blocks, before any call:** Plan reads the stage's own code files
   (the regular files directly in `tofu/<stage>/` named `*.tf`, `*.tf.json`, `*.tofu`,
   `*.tofu.json`, skipping what OpenTofu skips, `X.tofu` taking `X.tf`'s place;
@@ -112,7 +124,9 @@ impersonation; the job's sign-in itself is left as it is.
   address, stops Plan ("has an import block Plan can't check (<file> line <n>); write each
   object to adopt in its own import block"), and so does a code file it can't read ("can't read
   the code of stage <stage>: <file>"), both before any `gcloud` or `tofu` call.
-- **External calls, in order:** `gcloud auth print-access-token
+- **External calls, in order:** `gcloud kms keys list --keyring=<r> --location=<l>
+  --project=<p> --format=json(name,labels)` with the job's own sign-in (no impersonation), after
+  the `import`-block check, then `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
@@ -129,29 +143,35 @@ impersonation; the job's sign-in itself is left as it is.
 - **OpenTofu's environment:** the access token as `GOOGLE_OAUTH_ACCESS_TOKEN`, an enforced
   AES-GCM `TF_ENCRYPTION` with the stage key for state and plan; every other `GOOGLE_*`,
   `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*`, `TF_CLI_ARGS*`, `STATE_KEY*` and a caller's
-  `TF_ENCRYPTION` are removed. Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
+  `TF_ENCRYPTION`, `TF_VAR_state_keys` and `TF_VAR_app_keys` are removed (stage 0 then gets the
+  last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
   `TF_VAR_token_labels`, `TF_VAR_token_planning` and `TF_VAR_token_gandi` are set to `none`.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page. The saved
   plan is `tofu/<stage>/plan.tfplan`, kept only when there are changes.
 - **Stops** (exit 1, one `::error::` line, no results, no saved plan): bad settings, unknown stage,
-  a code file that can't be read, an `import` block Plan can't check, the `-ro` account can't be
-  impersonated, no state yet, a state that can't be read, an object to adopt (in the code or the
+  a code file that can't be read, an `import` block Plan can't check, the key ring can't be
+  listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
+  them: …"), a key the stage needs missing or doubled ("no key labelled tackler-role=<x> on key
+  ring <ring>", "<n> keys labelled …: <names>"), all before the `-ro` access; the `-ro` account
+  can't be impersonated, no state yet, a state that can't be read, an object to adopt (in the code or the
   saved plan), OpenTofu failing.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
-and nothing can turn it on), never looks the key up or reads the bucket's settings, and creates
+and nothing can turn it on), lists the ring's keys (names and labels), nothing more of the ring,
+never reads the bucket's settings, and creates
 nothing, not even a lock or a first state. It never adopts an object: an `import` block for an
 object not in the state would make `tofu plan` read the live object even with refresh off, so
 Plan stops before OpenTofu plans. A stage without state, or one that would adopt, needs an
 approved run that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
 their own state.
 
-Decided: each stage acts as its `-ro` account by impersonation, as main does. Proposed and
-awaiting the owner: the state key settings and the repository variables behind them, and the
-no-state stop (`openspec/changes/archive/*-plan-one-stage/design.md` and
-`*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
+Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
+the key ring by label (owner's review, replacing the state key settings; repository variables
+`GCP_STATE_KEY_*` are no longer read; the owner deletes them at the cut-over). Proposed and
+awaiting the owner: the no-state stop (`openspec/changes/archive/*-plan-one-stage/design.md`
+and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
@@ -163,13 +183,16 @@ is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml`
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only signs
 in once and runs it, with no inputs and no conditions.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the
-  run's number `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job;
-  checked even when nothing will be applied), checked first; each stage's `STATE_KEY_<N>_<NAME>` (e.g. `STATE_KEY_1_RESMAN`, from repository
-  variable `GCP_STATE_KEY_1_RESMAN`) is checked only when the run reaches that stage.
-- **A later stage needs nothing before it is reached:** its key setting, directory, state and
-  `-ro` account are not used until then. While bootstrapping, stage 0 has changes and the later
-  stages need not exist yet.
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
+  `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
+  `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
+  when nothing will be applied), all checked first. No state key setting.
+- **Keys:** each stage lists the ring once, as `stage plan` does. Stage 0, reached first, needs
+  every state and App key (its inputs name them all), so a key missing or doubled anywhere stops
+  the run before any stage is planned.
+- **A later stage is not used before it is reached:** its directory, state, `-ro` account and
+  OpenTofu's use of its key wait until then. While bootstrapping, stage 0 has changes and the
+  later stages need not exist yet.
 - **Results:** `stage`, `changes`, `modules`, `state-generation` in `GITHUB_OUTPUT`, for the stage
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
@@ -256,7 +279,7 @@ credentials); it runs the commands in this order, and a step that fails stops th
 3. **The Google sign-in**, once, with the workload identity provider only.
 4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
    outputs through `env:` (not its output `modules`), with the same repository variables as
-   Plan and `KEYRING` from `vars.GCP_KMS_KEYRING`; `GITHUB_API_URL` and
+   Plan, `KEYRING` from `vars.GCP_KMS_KEYRING` among them; `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 `apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
@@ -265,15 +288,19 @@ Apply never run at once.
 `stage apply <stage>` (`internal/stage`):
 
 - **Checks before any call**, in order: one stage argument, no flag (exit 2); the stage
-  (`unknown stage`); the settings `SEED_PROJECT`, `STATE_BUCKET`, the stage's own
-  `STATE_KEY_<N>_<NAME>`, `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, and for
-  stage 2 only `KEYRING` (`projects/<p>/locations/<l>/keyRings/<r>`), `GITHUB_API_URL` (http or
+  (`unknown stage`); the settings `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`
+  (`projects/<p>/locations/<l>/keyRings/<r>`, every stage; no state key setting is read),
+  `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, and for stage 2 only `GITHUB_API_URL` (http or
   https) and `GITHUB_REPOSITORY_OWNER` (a GitHub login) and, for each App `readonly`, `repos`,
   `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
   `tunnel49-tackler-<role>`, a non-empty `default_permissions` of `read`/`write`) and its client
   ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
   `tofu/<stage>/plan.tfplan` present. A
   `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
+- **The stage's key:** found as Plan finds it, by its label on `KEYRING`, with one listing
+  (`gcloud kms keys list`, the job's own sign-in) before the read-write access; stage 0 gets
+  `state_keys` and `app_keys` in every `tofu` call. A listing that fails, or a key missing or
+  doubled, stops before the read-write access with Plan's messages.
 - **The read-write account:** `tackler-<name>-rw@<seed>.iam.gserviceaccount.com`, by
   impersonation from the job's sign-in (`gcloud auth print-access-token
   --impersonate-service-account=<rw>`); every `gcloud` call names it, no read-only account is

@@ -21,8 +21,18 @@ const (
 )
 
 func planSettings() map[string]string {
-	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "STATE_KEY": stateKey}
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring}
 }
+
+// listCall lists the key ring's keys with the job's own sign-in (design.md of
+// plan-finds-keys-by-label, Decision 4).
+var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--location=europe-north1", "--project=example-seed",
+	"--format=json(name,labels)"}
+
+// ringListing is the key ring's listing: stateKey is labelled the state key of 1-resman.
+const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-1-resman"}},
+  {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
+  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
 
 var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + resmanRO}
@@ -40,6 +50,7 @@ func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake
 	f := fakecli.New(t)
 	f.Answer(t, extra...)
 	f.Answer(t,
+		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: resmanTok + "\n"}, "gcloud", tokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "42\n"}, "gcloud", describeCall...),
 		fakecli.Exact(fakecli.Answer{}, "tofu", initCall...),
@@ -66,10 +77,10 @@ func wantCalls(t *testing.T, res clitest.Result, want ...[]string) {
 	t.Helper()
 	got := callLines(res)
 	var w []string
-	for i, c := range want {
-		prog := "gcloud"
-		if i >= 2 {
-			prog = "tofu"
+	for _, c := range want {
+		prog := "tofu"
+		if c[0] == "auth" || c[0] == "storage" || c[0] == "kms" {
+			prog = "gcloud"
 		}
 		w = append(w, prog+" "+strings.Join(c, " "))
 	}
@@ -80,7 +91,7 @@ func wantCalls(t *testing.T, res clitest.Result, want ...[]string) {
 
 func TestCallsOfAStageWithChanges(t *testing.T) {
 	res := planResman(t, resmanFake(t, 2))
-	wantCalls(t, res, tokenCall, describeCall, initCall, planCall, showCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, planCall, showCall)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -88,22 +99,28 @@ func TestCallsOfAStageWithChanges(t *testing.T) {
 
 func TestCallsOfAStageWithoutChanges(t *testing.T) {
 	res := planResman(t, resmanFake(t, 0))
-	wantCalls(t, res, tokenCall, describeCall, initCall, planCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, planCall)
 }
 
 func TestNoStateStopsAfterTheStateRead(t *testing.T) {
 	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", describeCall...))
 	res := planResman(t, f)
-	wantCalls(t, res, tokenCall, describeCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall)
 	if res.Code != 1 {
 		t.Fatalf("exit %d", res.Code)
 	}
 }
 
-func TestEveryGcloudCallImpersonatesOnce(t *testing.T) {
+func TestEveryGcloudCallButTheListingImpersonatesOnce(t *testing.T) {
 	res := planResman(t, resmanFake(t, 2))
 	for _, c := range res.Calls {
 		if c.Program != "gcloud" {
+			continue
+		}
+		if c.Is("gcloud", "kms") {
+			if strings.Contains(strings.Join(c.Args, " "), "impersonate") {
+				t.Errorf("%s acts as another account", c.Line())
+			}
 			continue
 		}
 		n := 0
@@ -121,6 +138,37 @@ func TestEveryGcloudCallImpersonatesOnce(t *testing.T) {
 	}
 }
 
+// Scenario "The key ring can't be listed" (stage-plan): the listing's failure stops before the
+// read-only access, with the first line of gcloud's error.
+func TestAListingThatFailsStopsWithItsCause(t *testing.T) {
+	prefix := "::error::can't list the keys of " + ring + "; check that stage 0 lets this job's environment list them: "
+	for name, c := range map[string]struct {
+		answer fakecli.Answer
+		want   string
+	}{
+		"refused":  {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\nmore\n", Exit: 1}, "ERROR: PERMISSION_DENIED"},
+		"not JSON": {fakecli.Answer{Stdout: "key-1\n"}, "the listing is not a JSON list of the ring's keys"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := planResman(t, resmanFake(t, 2, fakecli.Exact(c.answer, "gcloud", listCall...)))
+			wantCalls(t, res, listCall)
+			if res.Code != 1 || strings.TrimSpace(res.Stderr) != prefix+c.want {
+				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
+			}
+		})
+	}
+}
+
+// Scenario "The stage's key is missing or doubled" (stage-plan): found by its label, or stopped
+// before the read-only access.
+func TestAMissingKeyStopsAfterTheListing(t *testing.T) {
+	res := planResman(t, resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)))
+	wantCalls(t, res, listCall)
+	if want := "::error::no key labelled tackler-role=state-1-resman on key ring " + ring; res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
+		t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
+	}
+}
+
 func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 	want := "::error::can't act as " + resmanRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + resmanRO
 	for name, answer := range map[string]fakecli.Answer{
@@ -129,7 +177,7 @@ func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := planResman(t, resmanFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
-			wantCalls(t, res, tokenCall)
+			wantCalls(t, res, listCall, tokenCall)
 			if res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
 				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
 			}
@@ -158,6 +206,7 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 	env := planSettings()
 	env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = "/creds.json"
 	env["STATE_KEY_2_WORKLOADS"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
+	env["STATE_KEY"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
 	res := clitest.Run(t, resmanFake(t, 2), clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
 		Env: env, Dirs: []string{"tofu/1-resman"}})
 	for _, c := range res.Calls {
@@ -182,9 +231,20 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 	return f
 }
 
+// fullListing is the key ring's listing with every key stage 0 names (design.md of
+// plan-finds-keys-by-label, Decision 1).
+func fullListing() string {
+	var entries []string
+	for name, role := range map[string]string{"key-0": "state-0-bootstrap", "key-1": "state-1-resman", "key-2": "state-2-workloads",
+		"app-readonly": "app-readonly", "app-repos": "app-repos", "app-labels": "app-labels", "app-planning": "app-planning"} {
+		entries = append(entries, `{"name": "`+ring+`/cryptoKeys/`+name+`", "labels": {"tackler-role": "`+role+`"}}`)
+	}
+	return "[" + strings.Join(entries, ",") + "]"
+}
+
 // runRules are runFake's answers.
 func runRules(changed string) []fakecli.Rule {
-	var rules []fakecli.Rule
+	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...)}
 	for n, name := range []string{"bootstrap", "resman", "workloads"} {
 		stage := fmt.Sprintf("%d-%s", n, name)
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
@@ -218,7 +278,14 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	}
 	seen := -1
 	for _, c := range res.Calls {
-		text := strings.Join(append(append([]string{c.Dir}, c.Args...), c.Env...), " ")
+		// Stage 0's key inputs name every stage's key by design; they say nothing of use.
+		var env []string
+		for _, kv := range c.Env {
+			if !strings.HasPrefix(kv, "TF_VAR_state_keys=") && !strings.HasPrefix(kv, "TF_VAR_app_keys=") {
+				env = append(env, kv)
+			}
+		}
+		text := strings.Join(append(append([]string{c.Dir}, c.Args...), env...), " ")
 		owner := -1
 		for i, m := range marks {
 			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {
@@ -228,6 +295,9 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 				owner = i
 			}
 		}
+		if owner == -1 && c.Is("gcloud", "kms", "keys", "list") {
+			continue // the listing that starts each stage names no stage
+		}
 		if owner < seen {
 			t.Errorf("%s goes back to stage %d after stage %d", c.Line(), owner, seen)
 		}
@@ -236,7 +306,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 9 { // 4 calls for stage 0, 5 for stage 1
+	if len(res.Calls) != 11 { // a listing and 4 calls for stage 0, a listing and 5 for stage 1
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }

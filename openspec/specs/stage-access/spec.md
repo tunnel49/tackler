@@ -50,25 +50,32 @@ values stage 1 hands on in the bucket (`outputs/`); no other read-only identity 
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** neither `tackler-bootstrap-ro` nor `tackler-resman-ro` may read the objects under `outputs/`
 
-### Requirement: The plan environment can act only as the read-only identities
+### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each of the three
-read-only identities and SHALL hold no other access in Google Cloud: no read-write identity, no
-key ring listing, no signing with any App's key, no secret.
+read-only identities and list the keys of the key ring (their names and labels), and SHALL hold
+no other access in Google Cloud: no read-write identity, nothing else on the key ring, no use of
+any key, no signing with any App's key, no secret.
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`
 
+#### Scenario: The plan environment lists the keys and nothing more
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the `plan` environment of the test repository holds one grant on the key ring, of the custom role `tacklerKeyLister` in the seed project
+- **AND** that role holds exactly one permission, `cloudkms.cryptoKeys.list`
+
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those three names the `plan` environment
-- **AND** in particular none on a read-write identity, the key ring, any App key (the read-only App's included), `gandi-read` or `gandi-write`
+- **THEN** no planned grant other than those three and the key ring's `tacklerKeyLister` grant names the `plan` environment
+- **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read` or `gandi-write`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
-Only an approved run SHALL be able to act as a read-write identity, list the key ring, sign with
-an App's key (the read-only App's included) or read `gandi-read` or `gandi-write`. A run is
-approved only when it is the approver's own first attempt of a manual run, on main, of the
-workflow named after its environment.
+Only an approved run SHALL be able to act as a read-write identity, read the key ring beyond the
+list of its keys (a key's versions, import jobs), sign with an App's key (the read-only App's
+included) or read `gandi-read` or `gandi-write`. A run is approved only when it is the
+approver's own first attempt of a manual run, on main, of the workflow named after its
+environment.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs

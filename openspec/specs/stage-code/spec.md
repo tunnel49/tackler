@@ -35,7 +35,7 @@ inputs or configuration, as main names it; the stage SHALL generate no random na
 
 #### Scenario: Accounts, pool, provider and secrets have main's names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the accounts are `tackler-<bootstrap|resman|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter` and `tacklerImportJobs`
+- **THEN** the accounts are `tackler-<bootstrap|resman|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: A key name that is not opaque is refused
 - **WHEN** stage 0 is planned with the test inputs but the state key name of `1-resman` set to `resman-state`

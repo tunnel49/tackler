@@ -4,7 +4,6 @@ package stage_test
 // sealed-plan/ is removed and when it is written, relative to planning and the results.
 
 import (
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -17,11 +16,7 @@ import (
 const runCommit = "aaaabbbbccccddddeeeeffff0000111122223333"
 
 func runSettings() map[string]string {
-	env := map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit}
-	for n, name := range []string{"0_BOOTSTRAP", "1_RESMAN", "2_WORKLOADS"} {
-		env["STATE_KEY_"+name] = fmt.Sprintf("projects/p/locations/l/keyRings/r/cryptoKeys/key-%d", n)
-	}
-	return env
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit}
 }
 
 // sealFake is runFake with extra answers tried first.
@@ -74,7 +69,7 @@ func TestNothingIsSealedWithoutAStageToApply(t *testing.T) {
 		"nothing changed":   {sealCase{}, 0},
 		"settings stop":     {sealCase{unset: []string{"SEED_PROJECT"}}, 1},
 		"plan fails":        {sealCase{changed: "1-resman", extra: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Exit: 1}, "tofu", "plan").In("tofu/1-resman")}}, 1},
-		"key setting stop":  {sealCase{changed: "1-resman", unset: []string{"STATE_KEY_1_RESMAN"}}, 1},
+		"key listing stop":  {sealCase{changed: "1-resman", extra: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)}}, 1},
 		"output unwritable": {sealCase{changed: "1-resman", env: map[string]string{"GITHUB_OUTPUT": "/"}}, 1},
 		"page unwritable":   {sealCase{changed: "1-resman", env: map[string]string{"GITHUB_STEP_SUMMARY": "/"}}, 1},
 	}

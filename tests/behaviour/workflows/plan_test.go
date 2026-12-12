@@ -257,3 +257,32 @@ func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: The Plan workflow names the key ring, not the keys
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md) ---
+
+// keyRingOnly checks "<workflow>'s workflow passes the key ring only": the step that runs
+// command sets KEYRING from vars.GCP_KMS_KEYRING, and the file names no state key.
+func keyRingOnly(t *testing.T, workflow, command string) {
+	t.Helper()
+	text, lines := read(t, workflow)
+	ss := steps(lines)
+	at := stepRunning(t, ss, command)
+	if at >= 0 {
+		if v, ok := ss[at].block("env", "KEYRING"); !ok || expr(v) != "${{ vars.GCP_KMS_KEYRING }}" {
+			t.Errorf("the step that runs %s sets KEYRING to %q (set %v), want ${{ vars.GCP_KMS_KEYRING }}", command, v, ok)
+		}
+	}
+	for _, s := range []string{"STATE_KEY", "GCP_STATE_KEY"} {
+		for i, l := range strings.Split(text, "\n") {
+			if strings.Contains(l, s) {
+				t.Errorf("%s line %d contains %s: %q", workflow, i+1, s, l)
+			}
+		}
+	}
+}
+
+// Scenario: The workflow passes the key ring only
+func TestTheWorkflowPassesTheKeyRingOnly(t *testing.T) {
+	keyRingOnly(t, planWorkflow, "stage plan-run")
+}

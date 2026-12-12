@@ -1,0 +1,108 @@
+package stage
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
+)
+
+// bootstrap is the stage that is given the names of every key (its inputs state_keys and
+// app_keys).
+const bootstrap = "0-bootstrap"
+
+// Keys are the keys a stage needs, found on the key ring by their labels: the stage's state key
+// (its full resource name) and, for stage 0-bootstrap only, the OpenTofu inputs naming every key
+// (TF_VAR_state_keys and TF_VAR_app_keys, as NAME=value).
+type Keys struct {
+	State  string
+	Inputs []string
+}
+
+// FindKeys finds stage's keys in listing, the output of the key ring's listing (ListArgs): for
+// each label the stage needs, the one key labelled tackler-role=<label>. Stage 0-bootstrap
+// needs every stage's and every App's key, its own first, then the other stages', then the Apps'.
+func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
+	var entries []struct {
+		Name   string            `json:"name"`
+		Labels map[string]string `json:"labels"`
+	}
+	if json.Unmarshal(listing, &entries) != nil || entries == nil {
+		return Keys{}, cantList(keyring, "the listing is not a JSON list of the ring's keys")
+	}
+	byRole := map[string][]string{} // tackler-role -> short names
+	for _, e := range entries {
+		short, ok := strings.CutPrefix(e.Name, keyring+"/cryptoKeys/")
+		if !ok || short == "" || strings.Contains(short, "/") {
+			return Keys{}, cantList(keyring, "the listing is not a JSON list of the ring's keys")
+		}
+		if role, ok := e.Labels["tackler-role"]; ok {
+			byRole[role] = append(byRole[role], short)
+		}
+	}
+	one := func(role string) (string, error) {
+		found := byRole[role]
+		switch len(found) {
+		case 0:
+			return "", fmt.Errorf("no key labelled tackler-role=%s on key ring %s", role, keyring)
+		case 1:
+			return found[0], nil
+		}
+		found = slices.Sorted(slices.Values(found))
+		return "", fmt.Errorf("%d keys labelled tackler-role=%s on key ring %s: %s", len(found), role, keyring, strings.Join(found, ", "))
+	}
+	own, err := one("state-" + stage)
+	if err != nil {
+		return Keys{}, err
+	}
+	k := Keys{State: keyring + "/cryptoKeys/" + own}
+	if stage != bootstrap {
+		return k, nil
+	}
+	stateKeys, appKeys := map[string]string{}, map[string]string{}
+	for _, s := range stages {
+		if stateKeys[s], err = one("state-" + s); err != nil {
+			return Keys{}, err
+		}
+	}
+	for _, r := range appRoles {
+		if appKeys[r], err = one("app-" + r); err != nil {
+			return Keys{}, err
+		}
+	}
+	k.Inputs = []string{"TF_VAR_state_keys=" + hclMap(stateKeys), "TF_VAR_app_keys=" + hclMap(appKeys)}
+	return k, nil
+}
+
+// ListArgs are gcloud's arguments that list the keys of keyring with their labels.
+func ListArgs(keyring string) []string {
+	parts := strings.Split(keyring, "/")
+	return []string{"kms", "keys", "list", "--keyring=" + parts[5], "--location=" + parts[3], "--project=" + parts[1],
+		"--format=json(name,labels)"}
+}
+
+// listKeys lists the keys of keyring with gcloud (the job's own sign-in) and finds stage's keys.
+func listKeys(keyring, stage string, gcloud func(...string) (run.Result, error)) (Keys, error) {
+	res, err := gcloud(ListArgs(keyring)...)
+	if err != nil || res.Code != 0 {
+		return Keys{}, cantList(keyring, firstLine(res.Stderr, err))
+	}
+	return FindKeys([]byte(res.Stdout), keyring, stage)
+}
+
+// hclMap is m as an HCL object literal of strings, its keys sorted.
+func hclMap(m map[string]string) string {
+	var parts []string
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		parts = append(parts, fmt.Sprintf("%q=%q", k, m[k]))
+	}
+	return "{" + strings.Join(parts, ",") + "}"
+}
+
+// cantList is the stop for a key ring whose keys can't be listed, and why.
+func cantList(keyring, why string) error {
+	return fmt.Errorf("can't list the keys of %s; check that stage 0 lets this job's environment list them: %s", keyring, why)
+}

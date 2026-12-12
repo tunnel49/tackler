@@ -34,7 +34,7 @@ func TestImportBlocksAddOneShowOfTheStateAfterInit(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, tokenCall, describeCall, initCall, stateShowCall, planCall, showCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, stateShowCall, planCall, showCall)
 }
 
 // Scenario: Every object to adopt is named
@@ -46,7 +46,7 @@ func TestAdoptedAddressesAreSortedOnce(t *testing.T) {
 	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.z (") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, tokenCall, describeCall, initCall, stateShowCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, stateShowCall)
 }
 
 // Scenario: An import block with for_each or a computed address
@@ -107,7 +107,7 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
 		t.Fatalf("exit %d: %q", res.Code, res.Stderr)
 	}
-	wantProgramCalls(t, res, validApplyCalls[:5]...)
+	wantProgramCalls(t, res, validApplyCalls[:6]...)
 }
 
 // Scenario: An object already in the state is not adopted again

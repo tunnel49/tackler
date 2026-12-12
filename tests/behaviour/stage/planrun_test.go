@@ -1,6 +1,7 @@
 // Behaviour tests for `stage plan-run`, one per scenario of the plan-run spec
-// (openspec/specs/plan-run/spec.md; the scenarios of openspec/changes/seal-the-plan are in
-// seal_test.go). They run only the built binary, with fake gcloud and tofu on PATH, and check
+// (openspec/specs/plan-run/spec.md, as changed by
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md; the scenarios of
+// openspec/changes/seal-the-plan are in seal_test.go). They run only the built binary, with fake gcloud and tofu on PATH, and check
 // outcomes: which stages were planned, with whose access (access_test.go), the exit status,
 // messages, results and saved plans.
 package behaviour_test
@@ -48,7 +49,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	var rules []fakecli.Rule
+	rules := []fakecli.Rule{listing(validRing())}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -75,9 +76,7 @@ func runEnv() map[string]string {
 		"STATE_BUCKET":  bucket,
 		"GITHUB_RUN_ID": runID,
 		"GITHUB_SHA":    commit,
-	}
-	for _, s := range roStages {
-		env[s.setting] = s.key
+		"KEYRING":       keyring,
 	}
 	return env
 }
@@ -116,16 +115,9 @@ func startRun(t *testing.T, r planRun) clitest.Result {
 	})
 }
 
-// keyOf is stage s's key setting's value in run r, or "" when it is unset.
-func keyOf(r planRun, s roStage) string {
-	for _, u := range r.unset {
-		if u == s.setting {
-			return ""
-		}
-	}
-	if v, ok := r.env[s.setting]; ok {
-		return v
-	}
+// keyOf is stage s's key in run r: its full name on the key ring (from change
+// plan-finds-keys-by-label on, no run has a key setting).
+func keyOf(_ planRun, s roStage) string {
 	return s.key
 }
 
@@ -278,9 +270,21 @@ func TestRunSettingsAreMissing(t *testing.T) {
 
 // Scenario: A run setting is malformed
 func TestARunSettingIsMalformed(t *testing.T) {
-	res := startRun(t, planRun{env: map[string]string{"STATE_BUCKET": "gs://example-state"}})
+	for setting, value := range map[string]string{"STATE_BUCKET": "gs://example-state", "KEYRING": "example-ring"} {
+		t.Run(setting, func(t *testing.T) {
+			res := startRun(t, planRun{env: map[string]string{setting: value}})
+			msg := runStopped(t, res)
+			mentions(t, msg, setting)
+			usesNoStage(t, res)
+		})
+	}
+}
+
+// Scenario: The key ring is missing
+func TestTheKeyRingIsMissing(t *testing.T) {
+	res := startRun(t, planRun{unset: []string{"KEYRING"}})
 	msg := runStopped(t, res)
-	mentions(t, msg, "STATE_BUCKET")
+	mentions(t, msg, "KEYRING")
 	usesNoStage(t, res)
 }
 
@@ -327,6 +331,13 @@ func TestEachStageIsPlannedWithItsOwnKey(t *testing.T) {
 						t.Errorf("%s in %s sees stage %s's key (in %s)", c.Line(), s.dir(), o.name, name)
 					}
 				}
+			}
+			// Only stage 0 is given the inputs state_keys and app_keys, as stage-plan gives them.
+			if s.name == bootstrap.name {
+				keyInput(t, c, "state_keys", wantStateKeys)
+				keyInput(t, c, "app_keys", wantAppKeys)
+			} else {
+				noKeyInputs(t, c)
 			}
 		}
 	}
@@ -418,7 +429,7 @@ func TestTheJobsSignInIsLeftAsItWas(t *testing.T) {
 		"valid, no changes":          {planRun{}, true},
 		"stopped: missing setting":   {planRun{unset: []string{"SEED_PROJECT"}}, false},
 		"stopped: access refused":    {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, false},
-		"stopped: no key setting":    {planRun{unset: []string{resman.setting}}, false},
+		"stopped: key missing":       {planRun{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}}, false},
 		"stopped: plan fails":        {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, false},
 		"stopped: missing directory": {planRun{missing: []string{workloads.dir()}}, false},
 	}
@@ -481,52 +492,69 @@ func TestAStagesReadOnlyAccessCantBeObtained(t *testing.T) {
 	}
 }
 
-// --- Requirement: A later stage needs nothing before it is reached ---
+// --- Requirement: A later stage is not used before it is reached
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md, replacing "A later stage
+// needs nothing before it is reached") ---
+
+// notReached checks that stage s was not used: its read-only access was not obtained, its
+// state not read, OpenTofu not run in its directory, and no tofu call's encryption uses its key.
+func notReached(t *testing.T, res clitest.Result, s roStage) {
+	t.Helper()
+	if i := obtainedAt(res, s); i >= 0 {
+		t.Errorf("stage %s's read-only access is obtained: %s", s.name, res.Calls[i].Line())
+	}
+	if reads := stateReads(res, s); len(reads) != 0 {
+		t.Errorf("stage %s's state is read: %s", s.name, reads[0].Line())
+	}
+	for _, c := range res.Calls {
+		if rel := res.Rel(c.Dir); rel == s.dir() || strings.HasPrefix(rel, s.dir()+"/") {
+			t.Errorf("stage %s is used: %s runs in %s", s.name, c.Line(), rel)
+		}
+	}
+	for _, c := range calls(res, "tofu") {
+		for _, v := range c.Lookup("TF_ENCRYPTION") {
+			if strings.Contains(v, s.key) {
+				t.Errorf("%s in %s: its encryption uses stage %s's key %s", c.Line(), res.Rel(c.Dir), s.name, s.key)
+			}
+		}
+	}
+}
 
 // Scenario: Bootstrapping, stage 0 has changes and the later stages don't exist yet
 func TestBootstrappingStage0HasChangesAndTheLaterStagesDontExistYet(t *testing.T) {
 	res := startRun(t, planRun{
 		changes: bootstrap.name,
-		unset:   []string{resman.setting, workloads.setting},
 		missing: []string{resman.dir(), workloads.dir()},
 	})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	wantPlanned(t, res, bootstrap.name)
-	for _, c := range res.Calls {
-		for _, w := range []string{"resman", "workloads", "key-1", "key-2"} {
-			if names(c, w) || strings.Contains(res.Rel(c.Dir), w) {
-				t.Errorf("%s names %s", c.Line(), w)
-			}
-			for _, kv := range c.Env {
-				if _, v, _ := strings.Cut(kv, "="); strings.Contains(v, w) {
-					name, _, _ := strings.Cut(kv, "=")
-					t.Errorf("%s gets %s (in %s)", c.Line(), w, name)
-				}
-			}
-		}
-	}
+	notReached(t, res, resman)
+	notReached(t, res, workloads)
 }
 
-// Scenario: A reached stage has no key setting
-func TestAReachedStageHasNoKeySetting(t *testing.T) {
-	r := planRun{unset: []string{resman.setting}}
+// Scenario: A key is missing from the ring
+func TestAKeyIsMissingFromTheRing(t *testing.T) {
+	r := planRun{answers: []fakecli.Rule{listing(ringWithout("state-2-workloads"))}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, resman.setting)
-	wantPlanned(t, res, bootstrap.name)
+	mentions(t, msg, "tackler-role=state-2-workloads")
+	wantPlanned(t, res)
+	if i := obtainedAt(res, bootstrap); i >= 0 {
+		t.Errorf("stage %s's read-only access is obtained: %s", bootstrap.name, res.Calls[i].Line())
+	}
 	notUsed(t, res, resman, keyOf(r, resman))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
-// Scenario: A reached stage's key setting is malformed
-func TestAReachedStagesKeySettingIsMalformed(t *testing.T) {
-	r := planRun{env: map[string]string{resman.setting: "key-1"}}
+// Scenario: A key is doubled on the ring
+func TestAKeyIsDoubledOnTheRing(t *testing.T) {
+	r := planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-1-resman"}))}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, resman.setting, "projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
-	wantPlanned(t, res, bootstrap.name)
+	mentions(t, msg, "2 keys labelled tackler-role=state-1-resman")
+	wantPlanned(t, res)
 	notUsed(t, res, resman, keyOf(r, resman))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
@@ -720,10 +748,12 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		"run settings missing":        {planRun{unset: []string{"SEED_PROJECT", "STATE_BUCKET", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}}, 1},
 		"run setting malformed":       {planRun{env: map[string]string{"STATE_BUCKET": "gs://example-state"}}, 1},
 		"access refused":              {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, 1},
-		"no key setting":              {planRun{unset: []string{resman.setting}}, 1},
-		"key setting malformed":       {planRun{env: map[string]string{resman.setting: "key-1"}}, 1},
+		"key ring malformed":          {planRun{env: map[string]string{"KEYRING": "example-ring"}}, 1},
+		"key missing":                 {planRun{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}}, 1},
+		"key doubled":                 {planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-1-resman"}))}}, 1},
+		"ring can't be listed":        {planRun{answers: []fakecli.Rule{listRefused}}, 1},
 		"directory missing":           {planRun{missing: []string{workloads.dir()}}, 1},
-		"bootstrapping":               {planRun{changes: bootstrap.name, unset: []string{resman.setting, workloads.setting}, missing: []string{resman.dir(), workloads.dir()}}, 0},
+		"bootstrapping":               {planRun{changes: bootstrap.name, missing: []string{resman.dir(), workloads.dir()}}, 0},
 		"plan fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, 1},
 		"init fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init").In(bootstrap.dir())}}, 1},
 		"no state":                    {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", resman.object())}}, 1},

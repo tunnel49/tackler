@@ -19,7 +19,7 @@ func TestWrongArgumentsPrintUsageAndExit2(t *testing.T) {
 
 func valid() []string {
 	return []string{"SEED_PROJECT=example-seed", "STATE_BUCKET=example-state",
-		"STATE_KEY=projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/example-key",
+		"KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring",
 		"GITHUB_OUTPUT=/dev/null", "GITHUB_STEP_SUMMARY=/dev/null"}
 }
 
@@ -35,15 +35,36 @@ func without(env []string, name string) []string {
 
 func TestMissingSettingsAreNamedTogether(t *testing.T) {
 	var out, errb bytes.Buffer
-	env := without(without(valid(), "STATE_BUCKET"), "STATE_KEY")
+	env := without(without(valid(), "STATE_BUCKET"), "KEYRING")
 	code := stage.Main([]string{"plan", "1-resman"}, env, &out, &errb)
-	if code != 1 || !strings.HasPrefix(errb.String(), "::error::") || !strings.Contains(errb.String(), "STATE_BUCKET") || !strings.Contains(errb.String(), "STATE_KEY") {
+	if code != 1 || strings.TrimSpace(errb.String()) != "::error::missing settings: STATE_BUCKET, KEYRING" {
 		t.Fatalf("%d %q", code, errb.String())
+	}
+}
+
+// Scenario "The key ring is malformed" (stage-plan).
+func TestAMalformedKeyRingIsNamedWithItsForm(t *testing.T) {
+	for _, ring := range []string{"example-ring", "projects/p/locations/l/keyRings/r/cryptoKeys/k", "projects//locations/l/keyRings/r"} {
+		var out, errb bytes.Buffer
+		code := stage.Main([]string{"plan", "1-resman"}, append(valid(), "KEYRING="+ring), &out, &errb)
+		if want := "::error::KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>"; code != 1 || strings.TrimSpace(errb.String()) != want {
+			t.Errorf("%s: %d %q", ring, code, errb.String())
+		}
+	}
+}
+
+// stage plan reads no state key setting.
+func TestStagePlanNeedsNoStateKey(t *testing.T) {
+	var out, errb bytes.Buffer
+	stage.Main([]string{"plan", "9-none"}, valid(), &out, &errb)
+	if strings.TrimSpace(errb.String()) != "::error::unknown stage 9-none" {
+		t.Errorf("%q", errb.String())
 	}
 }
 
 func runEnv() []string {
 	return []string{"SEED_PROJECT=example-seed", "STATE_BUCKET=example-state", "GITHUB_OUTPUT=/dev/null",
+		"KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring",
 		"GITHUB_STEP_SUMMARY=/dev/null", "GITHUB_RUN_ID=555", "GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333"}
 }
 
@@ -82,9 +103,9 @@ func TestTheRunsNumberAndCommitAreChecked(t *testing.T) {
 func TestA64DigitCommitIsACommit(t *testing.T) {
 	var out, errb bytes.Buffer
 	env := append(runEnv(), "GITHUB_SHA="+strings.Repeat("ab", 32))
-	// With every setting good, the run goes on to the first stage, whose key is missing.
+	// With every setting good, the run goes on to the first stage, whose directory is missing here.
 	stage.Main([]string{"plan-run"}, env, &out, &errb)
-	if strings.Contains(errb.String(), "GITHUB_SHA") || !strings.Contains(errb.String(), "STATE_KEY_0_BOOTSTRAP") {
+	if strings.Contains(errb.String(), "GITHUB_SHA") || !strings.Contains(errb.String(), "unknown stage 0-bootstrap") {
 		t.Errorf("%q", errb.String())
 	}
 }

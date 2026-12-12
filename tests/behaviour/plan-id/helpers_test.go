@@ -182,10 +182,28 @@ func planRunRules(s seal) []fakecli.Rule {
 		)
 	}
 	return append(rules,
+		fakecli.Prefix(fakecli.Answer{Stdout: ringListing()}, "gcloud", "kms", "keys", "list"),
 		fakecli.Exact(fakecli.Answer{Stdout: "ya29.job-token\n"}, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\n", Exit: 1}, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(fakecli.Answer{Stdout: "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/github/subject/repo:tunnel49/tackler:environment:plan\n"}, "gcloud", "auth", "list"),
 	)
+}
+
+// keyring is the valid run's key ring (spec plan-run, design.md of plan-finds-keys-by-label,
+// Decision 1).
+const keyring = "projects/example-seed/locations/europe-north1/keyRings/example-ring"
+
+// ringListing is the key ring's listing in a valid run: each stage's key and each App's,
+// labelled tackler-role=state-<stage> or app-<role>.
+func ringListing() string {
+	var entries []string
+	for n, st := range stages {
+		entries = append(entries, fmt.Sprintf(`{"name": "%s/cryptoKeys/key-%d", "labels": {"managed-by": "tackler", "tackler-role": "state-%s"}}`, keyring, n, st))
+	}
+	for _, role := range []string{"readonly", "repos", "labels", "planning"} {
+		entries = append(entries, fmt.Sprintf(`{"name": "%s/cryptoKeys/app-%s", "labels": {"managed-by": "tackler", "tackler-role": "app-%s"}}`, keyring, role, role))
+	}
+	return "[" + strings.Join(entries, ",") + "]"
 }
 
 var planIDLine = regexp.MustCompile("^Plan ID: `([0-9]+-[0-9a-f]{16})`$")
@@ -203,12 +221,9 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	env := map[string]string{
 		"SEED_PROJECT":  seed,
 		"STATE_BUCKET":  bucket,
+		"KEYRING":       keyring,
 		"GITHUB_RUN_ID": "555",
 		"GITHUB_SHA":    commit,
-	}
-	for n, st := range stages {
-		env["STATE_KEY_"+strings.ToUpper(strings.ReplaceAll(st, "-", "_"))] =
-			fmt.Sprintf("projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-%d", n)
 	}
 	fake := fakecli.New(t)
 	fake.Answer(t, planRunRules(s)...)
