@@ -1,5 +1,5 @@
 # Scenario: A read-write identity reads and writes its own state
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

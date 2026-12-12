@@ -1,5 +1,5 @@
 # Scenario: A key name that is not opaque is refused
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # The state key name of 1-resman is resman-state. The plan must fail naming state_keys: the Go
 # test checks.
 

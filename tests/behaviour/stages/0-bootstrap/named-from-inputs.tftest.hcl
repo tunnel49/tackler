@@ -1,5 +1,5 @@
 # Scenario: Keys, ring, bucket and project come from the inputs
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
 

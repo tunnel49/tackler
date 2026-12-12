@@ -1,5 +1,5 @@
 # Scenario: Approved app-import runs import App keys and never touch a state key
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

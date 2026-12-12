@@ -1,5 +1,5 @@
 # Scenario: Approved Apply runs act as every read-write identity
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

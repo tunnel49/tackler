@@ -1,6 +1,7 @@
-# The custom roles app-import's grants name (openspec/changes/stage-0-access/design.md,
-# Decision 2): in the seed project, with main's permissions, so importing an App key can't
-# sign, decrypt, destroy or touch a state key. Run by tests/behaviour/stages/own_tests_test.go.
+# The custom roles app-import's grants name
+# (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 2): in the seed project,
+# with main's permissions, so importing an App key can't sign, decrypt, destroy or touch a state
+# key. Run by tests/behaviour/stages/own_tests_test.go.
 
 mock_provider "google" {}
 

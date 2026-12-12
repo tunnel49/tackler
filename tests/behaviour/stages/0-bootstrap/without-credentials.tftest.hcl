@@ -1,5 +1,5 @@
 # Scenario: The stage tests run without credentials
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # The Go test runs this with no Google credential in tofu's environment.
 
 mock_provider "google" {}

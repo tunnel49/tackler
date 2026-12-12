@@ -1,5 +1,5 @@
 # Scenario: A read-only identity reads its own state with its own key
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

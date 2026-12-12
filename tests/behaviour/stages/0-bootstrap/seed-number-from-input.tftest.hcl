@@ -1,5 +1,5 @@
 # Scenario: The seed project's number comes from an input
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
 

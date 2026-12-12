@@ -1,5 +1,5 @@
 # Scenario: Stage 1 writes the handed-on values and stage 2 reads them
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

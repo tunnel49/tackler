@@ -1,5 +1,5 @@
 # Scenario: A missing input stops the plan
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # The test inputs without seed_project_number. The plan must fail naming it: the Go test checks.
 
 mock_provider "google" {}

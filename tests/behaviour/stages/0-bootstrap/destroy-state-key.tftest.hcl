@@ -1,5 +1,5 @@
 # Scenario: Destroying a key or the bucket fails
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # Run 1 applies with the stand-in provider. mock_provider never asks for a replacement, so run 2
 # plans with the real google provider (no refresh, a placeholder token that is no credential, and
 # the Go test points every proxy at a closed port, so no request can leave): the name change

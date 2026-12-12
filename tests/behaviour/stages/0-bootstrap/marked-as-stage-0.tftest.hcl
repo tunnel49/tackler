@@ -1,5 +1,5 @@
 # Scenario: Objects are marked as stage 0's
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 # Under mock_provider the provider's default_labels don't reach the planned objects, so the Go
 # test also reads the stage's provider block; this file checks the labels each object sets.
 

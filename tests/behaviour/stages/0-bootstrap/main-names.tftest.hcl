@@ -1,5 +1,5 @@
 # Scenario: Accounts, pool, provider and secrets have main's names
-# (specs/stage-code/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
 

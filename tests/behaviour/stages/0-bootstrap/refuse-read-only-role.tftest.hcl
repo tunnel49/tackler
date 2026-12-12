@@ -1,5 +1,5 @@
 # Scenario: A role for a read-only identity is refused
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 # Runs with refuse-read-only-role.org.yaml. The plan must fail: the Go test checks the message
 # (expect_failures can't check one).
 

@@ -1,5 +1,5 @@
 # Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

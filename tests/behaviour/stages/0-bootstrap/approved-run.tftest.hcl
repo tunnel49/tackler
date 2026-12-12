@@ -1,5 +1,5 @@
 # Scenario: A run counts as approved only when the approver started its first attempt
-# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+# (openspec/specs/stage-access/spec.md.)
 # Runs with approved-run.org.yaml (approver ID 424242). The mapping is a CEL expression, which
 # OpenTofu can't evaluate: the test checks that it reads every claim the scenario names.
 

@@ -1,6 +1,7 @@
-# Stage 0's inputs are checked before anything is planned (openspec/changes/stage-0-access/
-# design.md, Decision 3): each run gives one input a value of the wrong form. Mechanics, not a
-# spec scenario; run by tests/behaviour/stages/own_tests_test.go.
+# Stage 0's inputs are checked before anything is planned
+# (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 3): each run gives one
+# input a value of the wrong form. Mechanics, not a spec scenario; run by
+# tests/behaviour/stages/own_tests_test.go.
 
 mock_provider "google" {}
 
