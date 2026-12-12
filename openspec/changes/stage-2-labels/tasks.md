@@ -24,7 +24,7 @@ files, not `modules/` (a module's `terraform` block came first).
 - [x] 1.7 github-labels, Scenario "The configuration says how to rename" (text check of `labels.yaml`'s comments; the file they name, `tofu/2-workloads/moved.tf`, holds the commented example, as main's; the rename scenario's `plant` replaces it in its copy)
 - [x] 1.8 stage-code, Scenario "Stage 2 has no data source" (passed at once; stage 0's text check became `noLiveDataSource(stage)`, modules included)
 - [x] 1.9 stage-plan, Scenario "Only the stage's own state is read" for stage 2: `2-workloads` joins the stage list of `state_test.go` (backend prefix, enforced encryption; passed at once with 1.1's `versions.tf`)
-- [ ] 1.10 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (real provider from the mirror, `tofu plan -refresh=false` on a local backend, fake GitHub API records no request)
+- [x] 1.10 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (passed at once with 1.1's code, on the harness's `liveStage`: real provider from the mirror, `tofu plan -refresh=false` on a local backend, fake GitHub API records no request)
 
 ## 2. One credential per module
 
