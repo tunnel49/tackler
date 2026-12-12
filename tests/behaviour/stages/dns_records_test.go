@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,52 @@ func TestMainsConfigurationManagesNoZone(t *testing.T) {
 		want: []string{
 			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
 			"Plan: 1 to add, 0 to change, 0 to destroy.",
+		},
+	})
+}
+
+// recordSet matches a record set's creation in a plan as `tofu test -verbose` prints it
+// (whitespace runs made one space): an object of the dns module, its attributes listed by name,
+// with the given lifetime (any, when 0), exactly the values in order (each printed as a quoted
+// string after the plan's +; a set's elements are sorted) and zone.
+func recordSet(zone, name, typ string, ttl int, values ...string) string {
+	quoted := ""
+	for _, v := range values {
+		quoted += `\+ ` + regexp.QuoteMeta(`"`+strings.ReplaceAll(v, `"`, `\"`)+`"`) + `, `
+	}
+	lifetime := `\d+`
+	if ttl != 0 {
+		lifetime = strconv.Itoa(ttl)
+	}
+	return `# module\.dns\.\S*gandi_livedns_record\S* will be created [^#]*? name = "` + regexp.QuoteMeta(name) +
+		`" [^#]*? ttl = ` + lifetime + ` [^#]*? type = "` + regexp.QuoteMeta(typ) +
+		`" [^#]*? values = \[ ` + quoted + `\] [^#]*? zone = "` + regexp.QuoteMeta(zone) + `"`
+}
+
+// Scenario: Each listed record set is planned
+// (The plan adds the repository's smoke label and five record sets, and changes and destroys
+// nothing: so no other record set, and nothing deleted or replaced. The two markers are told
+// apart by their zone. `@` TXT's lifetime is left to "A record set without a lifetime gets an
+// hour".)
+func TestEachListedRecordSetIsPlanned(t *testing.T) {
+	t.Parallel()
+	const marker = `"managed-by=tackler repo=tunnel49/tackler"`
+	runScenario(t, scenario{
+		name:    "Each listed record set is planned",
+		stage:   "2-workloads",
+		file:    "record-sets-planned.tftest.hcl",
+		dns:     "test-zones.dns.yaml",
+		planRun: "each_listed_record_set_is_planned",
+		want: []string{
+			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
+			"Plan: 6 to add, 0 to change, 0 to destroy.",
+		},
+		wantRE: []string{
+			recordSet("example.net", "www", "A", 300, "192.0.2.10", "192.0.2.11"),
+			recordSet("example.net", "@", "TXT", 0, `"v=spf1 -all"`),
+			recordSet("example.org", "www", "CNAME", 600, "www.example.net."),
+			recordSet("example.net", "_tackler", "TXT", 3600, marker),
+			recordSet("example.org", "_tackler", "TXT", 3600, marker),
 		},
 	})
 }
