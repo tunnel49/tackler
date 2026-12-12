@@ -19,7 +19,7 @@
 - [x] 1.17 unit-projects, Scenario "A rename without its moved block fails"
 - [x] 1.18 unit-projects, Scenario "A rename with its moved block keeps the project"
 - [x] 1.19 unit-projects, Scenario "A unit not yet handed on is named"
-- [ ] 1.20 unit-projects, Scenario "No warning when every unit is handed on"
+- [x] 1.20 unit-projects, Scenario "No warning when every unit is handed on"
 - [ ] 1.21 stage-code, Scenario "The projects' module holds no GitHub credential"
 - [ ] 1.22 stage-plan, Scenario "Stage 1 has handed nothing on yet"
 - [ ] 1.23 stage-plan, Scenario "Stage 1's handed-on object is read with stage 2's read-only access"
