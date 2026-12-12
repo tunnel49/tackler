@@ -47,3 +47,24 @@ func TestAdoptedAddressesAreSortedOnce(t *testing.T) {
 	}
 	wantCalls(t, res, tokenCall, describeCall, initCall, stateShowCall)
 }
+
+// Scenario: An import block with for_each or a computed address
+func TestAnImportBlockPlanCantCheckStopsBeforeAnyCall(t *testing.T) {
+	for name, code := range map[string]map[string]string{
+		"for_each": {"a.tf": importBlock("google_folder.a"),
+			"b.tf": "locals {}\n\nimport {\n  for_each = var.x\n  to = google_folder.f[each.key]\n  id = each.value\n}\n"},
+		"computed": {"b.tf": "\n\n" + importBlock("google_folder.f[local.name]")},
+		"no to":    {"b.tf.json": "\n\n" + `{"import": {"id": "x"}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := planResmanWith(t, code, `{}`, 2)
+			want := "stage 1-resman has an import block Plan can't check (b.tf"
+			if res.Code != 1 || !strings.Contains(res.Stderr, want) || !strings.Contains(res.Stderr, " line 3); write each object to adopt in its own import block, with to set to one literal address") {
+				t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+			}
+			if len(res.Calls) != 0 {
+				t.Errorf("calls: %v", callLines(res))
+			}
+		})
+	}
+}

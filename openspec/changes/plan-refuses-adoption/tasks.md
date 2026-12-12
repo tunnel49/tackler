@@ -29,8 +29,8 @@ the state's addresses (Decision 4).
 
 ## 3. stage-plan: An adoption Plan can't check is refused
 
-- [ ] 3.1 Scenario "An import block with for_each or a computed address" passes (design.md Decision 3)
-- [ ] 3.2 Scenario "A code file Plan can't read" passes (design.md Decision 2)
+- [x] 3.1 Scenario "An import block with for_each or a computed address" passes (design.md Decision 3)
+- [x] 3.2 Scenario "A code file Plan can't read" passes (design.md Decision 2)
 
 ## 4. stage-plan: A saved plan that adopts is never kept
 

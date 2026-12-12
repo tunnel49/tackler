@@ -188,6 +188,12 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
+	for _, b := range imports {
+		if b.ForEach || !LiteralAddress(b.To) {
+			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
+				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
+		}
+	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
