@@ -13,7 +13,7 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 2. stage-code: A stage reads nothing live while it is planned
 
-- [ ] 2.1 Config data: `config/gcp/org.yaml` with main's `approver_github_id` and `stages:` (main's `roots:` `-rw` entries, unchanged; no `-ro` entry); verified by comparing with `git show origin/main:config/gcp/org.yaml`
+- [x] 2.1 Config data: `config/gcp/org.yaml` with main's `approver_github_id` and `stages:` (main's `roots:` `-rw` entries, unchanged; no `-ro` entry); verified by comparing with `git show origin/main:config/gcp/org.yaml`
 - [ ] 2.2 Scenario "Stage 0 has no data source" passes (`versions.tf`, `variables.tf`, `locals.tf` with no `data` block)
 - [ ] 2.3 Scenario "The seed project's number comes from an input" passes
 - [ ] 2.4 Scenario "A missing input stops the plan" passes
