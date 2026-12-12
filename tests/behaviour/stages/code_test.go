@@ -729,3 +729,70 @@ func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
 		t.Errorf("tofu/2-workloads/ has no provider \"github\" configuration: the check read none")
 	}
 }
+
+// Scenario: Code that would borrow a credential fails the check
+// (as the authoritative-IAM check: one case per planted violation, each on a copy of
+// tofu/2-workloads/, and the unchanged copy passes, so the check can't rot into reading
+// nothing or refusing everything.)
+func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
+	t.Parallel()
+	t.Run("the stage as it is", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+		if problems := borrowedCredentials(copied); len(problems) != 0 {
+			t.Errorf("the check found %q in tofu/2-workloads/ as it is, want nothing", problems)
+		}
+	})
+	for _, c := range []struct {
+		name string
+		edit func(t *testing.T, stage string)
+		want string
+	}{
+		{"a github_label resource in the stage's own code", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "resource \"github_label\" \"planted\" {\n  name = \"x\"\n}\n")
+		}, `resource "github_label" "planted"`},
+		{"a module with a github_label resource called without a provider configuration", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "modules", "planted", "main.tf"), "resource \"github_label\" \"this\" {\n  name = \"x\"\n}\n")
+			plant(t, filepath.Join(stage, "planted.tf"), "module \"planted\" {\n  source = \"./modules/planted\"\n}\n")
+		}, `module "planted"`},
+		{"a GitHub provider configuration without an alias", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "provider \"github\" {\n  owner = var.owner\n  token = var.token_labels\n}\n")
+		}, `planted.tf:1: provider "github"`},
+		{"the labels configuration's token set to the input token_repos", func(t *testing.T, stage string) {
+			replaceIn(t, filepath.Join(stage, "providers.tf"), "var.token_labels", "var.token_repos")
+		}, "github.labels"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
+			problems := borrowedCredentials(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
+			}
+		})
+	}
+}
+
+// replaceIn replaces every old with new in the file at path, failing when there is none.
+func replaceIn(t *testing.T, path, old, new string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), old) {
+		t.Fatalf("%s holds no %q to replace", path, old)
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), old, new)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// borrowedCredentials reads tofu/2-workloads/ under repo as text and returns a problem for each
+// piece of code that would let a GitHub resource borrow a credential.
+func borrowedCredentials(repo string) []string {
+	return nil
+}
