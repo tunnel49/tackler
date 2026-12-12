@@ -17,7 +17,7 @@ files, not `modules/` (a module's `terraform` block came first).
 
 - [x] 1.1 github-labels, Scenario "Main's smoke label stays" (first stage 2 code: versions with backend and encryption as stage 1, `owner` and ephemeral `token_labels`, the labels provider configuration, the labels module; `config/github/labels.yaml` from main; the harness learns the mirror; lock file committed)
 - [x] 1.2 github-labels, Scenario "Each configured label is planned" (a scenario's own labels file, as `units` replaces `units.yaml`; passed with 1.1's module, no code needed)
-- [ ] 1.3 github-labels, Scenario "A label without a description gets an empty one"
+- [x] 1.3 github-labels, Scenario "A label without a description gets an empty one" (passed with 1.1's module: its `optional(string, "")` default)
 - [ ] 1.4 github-labels, Scenario "A new colour updates the label in place"
 - [ ] 1.5 github-labels, Scenario "A label taken out is deleted, the others kept"
 - [ ] 1.6 github-labels, Scenario "A rename with its note renames in place" (a scenario's own `moved` file planted in the copy)
