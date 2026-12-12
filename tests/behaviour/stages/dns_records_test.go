@@ -89,6 +89,19 @@ func TestEachListedRecordSetIsPlanned(t *testing.T) {
 	})
 }
 
+// Requirement: Each managed zone carries the marker
+
+// Scenario: Each listed zone gets the marker
+func TestEachListedZoneGetsTheMarker(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Each listed zone gets the marker",
+		stage: "2-workloads",
+		file:  "zone-markers.tftest.hcl",
+		dns:   "test-zones.dns.yaml",
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
