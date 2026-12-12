@@ -1,6 +1,7 @@
 package gcpbootstrap_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -267,5 +268,101 @@ func TestCutoverPreviewListsImports(t *testing.T) {
 		if !strings.Contains(section, line) {
 			t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s", line, res.Stdout)
 		}
+	}
+}
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverPreviewListsImportsOfEachProgramMadeType(t *testing.T) {
+	sa := func(id string) string { return "tackler-" + id + "@" + seed + ".iam.gserviceaccount.com" }
+	rw := "serviceAccount:" + sa("bootstrap-rw")
+	ringPath := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring
+	stateKey := ringPath + "/cryptoKeys/" + cutoverKeys["state-0-bootstrap"]
+	pool := "projects/" + projectNumber + "/locations/global/workloadIdentityPools/github"
+	apply := "principalSet://iam.googleapis.com/" + pool + "/attribute.approved/" + repo + ":apply"
+	condition := map[string]any{"title": "0-bootstrap only", "expression": `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/` + bucket + `/objects/0-bootstrap/")`}
+	policy := func(role, member string, cond map[string]any) string {
+		b := map[string]any{"role": role, "members": []string{member, "user:owner@example.com"}}
+		if cond != nil {
+			b["condition"] = cond
+		}
+		data, err := json.Marshal(map[string]any{"bindings": []any{b}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data) + "\n"
+	}
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+
+	// Each create of the rehearsal's plan (objects the program made, all missing from main's
+	// state), as OpenTofu shows it: a value taken from an object that is created too is unknown,
+	// so left out of after. Then the import line the preview prints, and the read that finds it.
+	for _, tc := range []struct {
+		address, typ string
+		after        map[string]any
+		want         string
+		read         fakecli.Rule
+	}{
+		{`google_project_service.seed["sts.googleapis.com"]`, "google_project_service",
+			map[string]any{"project": seed, "service": "sts.googleapis.com"},
+			seed + "/sts.googleapis.com",
+			fakecli.Prefix(ok("iam.googleapis.com\nsts.googleapis.com\n"), "gcloud", "services", "list")},
+		{`google_iam_workload_identity_pool.github`, "google_iam_workload_identity_pool",
+			map[string]any{"project": seed, "workload_identity_pool_id": "github"},
+			"projects/" + seed + "/locations/global/workloadIdentityPools/github",
+			fakecli.Prefix(ok(pool+"\n"), "gcloud", "iam", "workload-identity-pools", "describe", "github")},
+		{`google_iam_workload_identity_pool_provider.tackler`, "google_iam_workload_identity_pool_provider",
+			map[string]any{"project": seed, "workload_identity_pool_id": "github", "workload_identity_pool_provider_id": "tackler"},
+			"projects/" + seed + "/locations/global/workloadIdentityPools/github/providers/tackler",
+			fakecli.Prefix(ok(pool+"/providers/tackler\n"), "gcloud", "iam", "workload-identity-pools", "providers", "describe", "tackler")},
+		{`google_kms_key_ring.tackler`, "google_kms_key_ring",
+			map[string]any{"project": seed, "name": ring, "location": location},
+			ringPath, fakecli.Rule{}},
+		{`google_kms_crypto_key.state["bootstrap"]`, "google_kms_crypto_key",
+			map[string]any{"name": cutoverKeys["state-0-bootstrap"], "key_ring": ringPath},
+			stateKey, fakecli.Rule{}},
+		{`google_storage_bucket.state`, "google_storage_bucket",
+			map[string]any{"project": seed, "name": bucket},
+			seed + "/" + bucket, fakecli.Rule{}},
+		{`google_service_account.tackler["bootstrap-rw"]`, "google_service_account",
+			map[string]any{"project": seed, "account_id": "tackler-bootstrap-rw"},
+			"projects/" + seed + "/serviceAccounts/" + sa("bootstrap-rw"), fakecli.Rule{}},
+		{`google_service_account_iam_member.impersonate["bootstrap-rw"]`, "google_service_account_iam_member",
+			map[string]any{"role": "roles/iam.serviceAccountTokenCreator", "member": apply},
+			"projects/" + seed + "/serviceAccounts/" + sa("bootstrap-rw") + " roles/iam.serviceAccountTokenCreator " + apply,
+			fakecli.Prefix(ok(policy("roles/iam.serviceAccountTokenCreator", apply, nil)), "gcloud", "iam", "service-accounts", "get-iam-policy", sa("bootstrap-rw"))},
+		{`google_project_iam_member.stage["bootstrap-rw roles/iam.serviceAccountAdmin"]`, "google_project_iam_member",
+			map[string]any{"project": seed, "role": "roles/iam.serviceAccountAdmin"},
+			seed + " roles/iam.serviceAccountAdmin " + rw,
+			fakecli.Prefix(ok(policy("roles/iam.serviceAccountAdmin", rw, nil)), "gcloud", "projects", "get-iam-policy", seed)},
+		{`google_organization_iam_member.stage["bootstrap-rw roles/resourcemanager.folderAdmin"]`, "google_organization_iam_member",
+			map[string]any{"org_id": orgID, "role": "roles/resourcemanager.folderAdmin"},
+			orgID + " roles/resourcemanager.folderAdmin " + rw,
+			fakecli.Prefix(ok(policy("roles/resourcemanager.folderAdmin", rw, nil)), "gcloud", "organizations", "get-iam-policy", orgID)},
+		{`google_kms_key_ring_iam_member.find_keys["apply"]`, "google_kms_key_ring_iam_member",
+			map[string]any{"role": "roles/cloudkms.viewer", "member": apply},
+			ringPath + " roles/cloudkms.viewer " + apply,
+			fakecli.Prefix(ok(policy("roles/cloudkms.viewer", apply, nil)), "gcloud", "kms", "keyrings", "get-iam-policy", ring)},
+		{`google_kms_crypto_key_iam_member.state["bootstrap-rw"]`, "google_kms_crypto_key_iam_member",
+			map[string]any{"role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"},
+			stateKey + " roles/cloudkms.cryptoKeyEncrypterDecrypter " + rw,
+			fakecli.Prefix(ok(policy("roles/cloudkms.cryptoKeyEncrypterDecrypter", rw, nil)), "gcloud", "kms", "keys", "get-iam-policy", cutoverKeys["state-0-bootstrap"])},
+		{`google_storage_bucket_iam_member.state["bootstrap-rw"]`, "google_storage_bucket_iam_member",
+			map[string]any{"bucket": bucket, "role": "roles/storage.objectUser", "condition": []any{condition}},
+			bucket + " roles/storage.objectUser " + rw + " 0-bootstrap only",
+			fakecli.Prefix(ok(policy("roles/storage.objectUser", rw, condition)), "gcloud", "storage", "buckets", "get-iam-policy", "gs://"+bucket)},
+	} {
+		t.Run(tc.address, func(t *testing.T) {
+			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
+			first := []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json")}
+			if tc.read.Program != "" {
+				first = append(first, tc.read)
+			}
+			res := runCutover(t, cutoverOrg{preview: true, first: first})
+			exitZero(t, res.Result)
+			changesNothing(t, res.Result)
+			if line := tc.address + " = " + tc.want; !strings.Contains(stageSection(res.Stdout, "0-bootstrap"), line) {
+				t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s\nstderr:\n%s", line, res.Stdout, res.Stderr)
+			}
+		})
 	}
 }
