@@ -314,6 +314,9 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		fakecli.Prefix(ok(planText), "tofu", "plan"),
 		fakecli.Prefix(ok(planText), "tofu", "show"),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply").In(stage0Dir),
+		// A started state of another stage holds no resource; stage 0's state holds its own.
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("1-resman"),
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-workloads"),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
 		fakecli.Prefix(ok("OpenTofu v1.13.11\non linux_amd64\n"), "tofu", "version"),
 		// Any other tofu call (mechanics the specs leave open) succeeds quietly.

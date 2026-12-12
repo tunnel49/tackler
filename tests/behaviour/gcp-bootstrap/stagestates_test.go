@@ -145,6 +145,31 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 	}
 }
 
+// Scenario: A new organization's run starts both states
+func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
+	// Read back, each started state lists no resource: the run says the organization is set up.
+	empty := runNew(t, newOrg{first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: ""}, "tofu", "state", "list").In("1-resman"),
+		fakecli.Prefix(fakecli.Answer{Stdout: ""}, "tofu", "state", "list").In("2-workloads"),
+	}})
+	exitZero(t, empty.Result)
+	n := planNames(t, empty)
+	wantVariables(t, empty.Result, newSeed, n)
+
+	// Read back, the state of 1-resman lists a resource: the run stops naming 1-resman and
+	// doesn't say the organization is set up.
+	held := runNew(t, newOrg{first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: "google_folder.stray\n"}, "tofu", "state", "list").In("1-resman"),
+		fakecli.Prefix(fakecli.Answer{Stdout: ""}, "tofu", "state", "list").In("2-workloads"),
+	}})
+	exitNonZero(t, held.Result)
+	mentions(t, held.Result, "1-resman")
+	if out := output(held.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
+		t.Errorf("the run gave the repository variables, as if the organization were set up, though the state of 1-resman holds a resource:\n%s", out)
+	}
+	onlyReads(t, held)
+}
+
 // Scenario: Each state uses its own stage's key only
 func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
 	stages := []string{"1-resman", "2-workloads"}
