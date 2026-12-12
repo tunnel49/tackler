@@ -6,10 +6,10 @@
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the label paths of labels.go (GET one label or the list,
-// POST a new one, for the repositories given to SetRepo and SetLabel). It answers 404 for an
-// unknown run, login, repository or label and for any other path (405 for another method), so a
-// stray request shows up in Requests, bodies included. Fail makes it answer every request with
-// one status and body.
+// POST a new one, PATCH one, for the repositories given to SetRepo and SetLabel). It answers 404
+// for an unknown run, login, repository or label and for any other path (405 for another
+// method), so a stray request shows up in Requests, bodies included. Fail makes it answer every
+// request with one status and body.
 package githubapi
 
 import (

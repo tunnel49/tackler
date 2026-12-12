@@ -83,3 +83,35 @@ func TestCreatesALabelAndRecordsTheRequest(t *testing.T) {
 		t.Errorf("an unknown repository: status %d, want 404", code)
 	}
 }
+
+func TestEditsOnlyTheFieldsAPatchNames(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "tackler:smoke", Color: "ff0000", Description: "Proves the path"})
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+
+	code, out := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/tackler:smoke", "write-token", `{"color":"0e8a16"}`)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", code, out)
+	}
+	want := []githubapi.Label{
+		{Name: "bug", Color: "d73a4a"},
+		{Name: "tackler:smoke", Color: "0e8a16", Description: "Proves the path"},
+	}
+	if got := api.Labels("tunnel49/tackler"); !reflect.DeepEqual(got, want) {
+		t.Errorf("labels = %v, want %v", got, want)
+	}
+	reqs := api.Requests()
+	if len(reqs) != 1 || reqs[0].Method != http.MethodPatch || reqs[0].Path != "/repos/tunnel49/tackler/labels/tackler:smoke" || reqs[0].Body != `{"color":"0e8a16"}` {
+		t.Errorf("requests = %+v", reqs)
+	}
+
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/missing", "t", `{"color":"0e8a16"}`); code != http.StatusNotFound {
+		t.Errorf("a missing label: status %d, want 404", code)
+	}
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/bug", "t", `{"new_name":"tackler:smoke"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a new name already taken: status %d, want 422", code)
+	}
+	if code, _ := do(t, http.MethodPut, api.URL()+"/repos/tunnel49/tackler/labels/bug", "t", `{"color":"000000"}`); code != http.StatusMethodNotAllowed {
+		t.Errorf("a PUT: status %d, want 405", code)
+	}
+}

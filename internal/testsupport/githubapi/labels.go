@@ -80,8 +80,8 @@ func (r *repository) find(name string) int {
 	return -1
 }
 
-// serveLabels answers the label paths (GET one label, GET the list, POST a new label) and
-// reports whether path was one of them.
+// serveLabels answers the label paths (GET one label, GET the list, POST a new label, PATCH a
+// label) and reports whether path was one of them.
 func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
 	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
 		switch r.Method {
@@ -96,10 +96,15 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 		return true
 	}
 	if m := labelPath.FindStringSubmatch(r.URL.Path); m != nil {
-		if !allow(w, r, http.MethodGet) {
-			return true
+		switch r.Method {
+		case http.MethodGet:
+			s.getLabel(w, m[1], m[2])
+		case http.MethodPatch:
+			s.editLabel(w, m[1], m[2], body)
+		default:
+			w.Header().Set("Allow", "GET, PATCH")
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
-		s.getLabel(w, m[1], m[2])
 		return true
 	}
 	return false
@@ -179,6 +184,56 @@ func (s *Server) createLabel(w http.ResponseWriter, repo string, body []byte) {
 		validationFailed(w, "already_exists", "name")
 	default:
 		writeJSON(w, http.StatusCreated, labelJSON(repo, l))
+	}
+}
+
+// editLabel changes the fields the body names (new_name, color, description) and leaves the
+// others as they are, as GitHub's PATCH does.
+func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte) {
+	var in struct {
+		NewName     *string `json:"new_name"`
+		Color       *string `json:"color"`
+		Description *string `json:"description"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		return
+	}
+	s.mu.Lock()
+	rp, ok := s.repos[strings.ToLower(repo)]
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	taken := false
+	var l Label
+	if i >= 0 {
+		l = rp.labels[i]
+		if in.NewName != nil && *in.NewName != "" {
+			if j := rp.find(*in.NewName); j >= 0 && j != i {
+				taken = true
+			} else {
+				l.Name = *in.NewName
+			}
+		}
+		if in.Color != nil {
+			l.Color = strings.TrimPrefix(*in.Color, "#")
+		}
+		if in.Description != nil {
+			l.Description = *in.Description
+		}
+		if !taken {
+			rp.labels[i] = l
+		}
+	}
+	s.mu.Unlock()
+	switch {
+	case i < 0:
+		notFound(w)
+	case taken:
+		validationFailed(w, "already_exists", "name")
+	default:
+		writeJSON(w, http.StatusOK, labelJSON(repo, l))
 	}
 }
 
