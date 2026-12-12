@@ -87,7 +87,7 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 	for _, k := range keys {
 		x, y := ac[k], fc[k]
 		attrs := differingAttributes(x.changed, y.changed)
-		if x.actions == y.actions && x.importing == y.importing && x.from == y.from && len(attrs) == 0 {
+		if x.actions == y.actions && x.importing == y.importing && x.from == y.from && x.output == y.output && len(attrs) == 0 {
 			continue
 		}
 		diffs = append(diffs, Difference{Object: k, Approved: x.label(), New: y.label(), Attributes: attrs})
@@ -102,6 +102,7 @@ type described struct {
 	importing string // the import ID, with a marker so that an empty ID still counts
 	from      string // previous_address
 	changed   map[string]string
+	output    string // an output's value after, its leaves as JSON; not shown
 }
 
 // label names a change's action for people: import and move first, then the action, replace
@@ -147,6 +148,15 @@ func (p showPlan) changes() map[string]described {
 			key += " (deposed " + rc.Deposed + ")"
 		}
 		out[key] = d
+	}
+	for name, oc := range p.OutputChanges {
+		d := described{actions: strings.Join(oc.Actions, ",")}
+		if d.actions == "no-op" {
+			continue
+		}
+		value, _ := json.Marshal(withUnknown(leaves(oc.After), oc.AfterUnknown))
+		d.output = string(value)
+		out["output "+name] = d
 	}
 	return out
 }

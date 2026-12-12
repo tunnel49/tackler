@@ -245,3 +245,36 @@ func TestDataSourcesReadsAndNoOpsAreIgnored(t *testing.T) {
 		t.Errorf("differences: %+v", d)
 	}
 }
+
+// Scenario: Another output change
+func TestOutputsAreCompared(t *testing.T) {
+	out := func(o map[string]tofuplan.Output) tofuplan.Plan {
+		return tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units")}, Outputs: o}
+	}
+	upd := func(after any) tofuplan.Output {
+		return tofuplan.Output{Actions: []string{"update"}, Before: "folders/1", After: after}
+	}
+	noop := tofuplan.Output{Actions: []string{"no-op"}, Before: "folders/1", After: "folders/1"}
+	wantDiffs(t, compare(t, out(nil), out(map[string]tofuplan.Output{"folders": upd("folders/2")})),
+		stage.Difference{Object: "output folders", Approved: "none", New: "update"})
+	wantDiffs(t, compare(t, out(map[string]tofuplan.Output{"folders": upd("folders/2")}), out(map[string]tofuplan.Output{"folders": upd("folders/3")})),
+		stage.Difference{Object: "output folders", Approved: "update", New: "update"})
+	created := tofuplan.Output{Actions: []string{"create"}, After: "folders/2"}
+	wantDiffs(t, compare(t, out(map[string]tofuplan.Output{"folders": upd("folders/2")}), out(map[string]tofuplan.Output{"folders": created})),
+		stage.Difference{Object: "output folders", Approved: "update", New: "create"})
+	for name, o := range map[string]tofuplan.Output{
+		"same":      upd(map[string]any{"a": "folders/2", "b": []any{}}),
+		"unknown":   {Actions: []string{"update"}, Before: "x", AfterUnknown: true},
+		"sensitive": {Actions: []string{"update"}, Before: "x", After: "y", Sensitive: true},
+	} {
+		if d := compare(t, out(map[string]tofuplan.Output{name: o}), out(map[string]tofuplan.Output{name: o, "other": noop})); len(d) != 0 {
+			t.Errorf("%s: differences: %+v", name, d)
+		}
+	}
+	wantDiffs(t, compare(t, out(map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "x", AfterUnknown: true}}),
+		out(map[string]tofuplan.Output{"folders": upd("x")})),
+		stage.Difference{Object: "output folders", Approved: "update", New: "update"})
+	wantDiffs(t, compare(t, out(map[string]tofuplan.Output{"secret": {Actions: []string{"update"}, Before: "x", After: "y", Sensitive: true}}),
+		out(map[string]tofuplan.Output{"secret": {Actions: []string{"update"}, Before: "x", After: "z", Sensitive: true}})),
+		stage.Difference{Object: "output secret", Approved: "update", New: "update"})
+}
