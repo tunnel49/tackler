@@ -47,6 +47,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		}
 		return planRun(env, stdout, stderr)
 	}
+	if len(args) == 2 && args[0] == "apply" {
+		return apply(args[1], env, stdout, stderr)
+	}
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -110,7 +113,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
 	for _, stage := range stages {
-		setting := "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
+		setting := keySetting(stage)
 		key := get(setting)
 		if key == "" {
 			return stop(stderr, "missing setting "+setting+" for stage "+stage)
