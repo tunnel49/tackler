@@ -5,12 +5,16 @@
 package stages_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Requirement: Stage 2 makes each listed record set
@@ -302,3 +306,71 @@ func TestTheProvidersVersionIsExactAndLocked(t *testing.T) {
 
 // providerRequirement is one entry of a required_providers block: its body.
 var providerRequirement = regexp.MustCompile(`(?m)^\s*[a-z][a-z0-9_-]*\s*=\s*\{([^{}]*)\}`)
+
+// Requirement: Stage 2 is planned without Gandi
+
+// Scenario: Stage 2 is planned with the Gandi provider and no network
+func TestStage2IsPlannedWithTheGandiProviderAndNoNetwork(t *testing.T) {
+	t.Parallel()
+	// The pinned Gandi provider and Tackler's provider built from this repository, from the
+	// harness's mirror or the registry (newLiveStage initialises the copy), a stand-in Google
+	// handing on weave, on an empty local state, the test zones as config/gandi/dns.yaml, the
+	// proxies at a closed port (Gandi's API is reached only through them) and GITHUB_API_URL
+	// naming the fake, which serves no repository: any request to it would be recorded.
+	api := githubapi.New(t)
+	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s.plant("2-workloads", "test-zones.dns.yaml", "config/gandi/dns.yaml")
+	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
+
+	// THEN the plan proposes creating exactly the five record sets of "Each listed record set
+	// is planned" (and the repository's smoke label, which labels.yaml holds), nothing else.
+	const marker = `"managed-by=tackler repo=tunnel49/tackler"`
+	type recordSet struct {
+		zone, name, typ string
+		ttl             float64 // 0: any lifetime
+		values          []string
+	}
+	want := []recordSet{
+		{"example.net", "www", "A", 300, []string{"192.0.2.10", "192.0.2.11"}},
+		{"example.net", "@", "TXT", 0, []string{`"v=spf1 -all"`}},
+		{"example.org", "www", "CNAME", 600, []string{"www.example.net."}},
+		{"example.net", "_tackler", "TXT", 3600, []string{marker}},
+		{"example.org", "_tackler", "TXT", 3600, []string{marker}},
+	}
+	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
+	var got []recordSet
+	for _, c := range s.changes("plan") {
+		created := slices.Equal(c.Change.Actions, []string{"create"})
+		switch {
+		case c.Address == smoke && created:
+		case strings.HasPrefix(c.Address, "module.dns.") && created:
+			a := c.Change.After
+			r := recordSet{zone: fmt.Sprint(a["zone"]), name: fmt.Sprint(a["name"]), typ: fmt.Sprint(a["type"])}
+			r.ttl, _ = a["ttl"].(float64)
+			vals, _ := a["values"].([]any)
+			for _, v := range vals {
+				r.values = append(r.values, fmt.Sprint(v))
+			}
+			got = append(got, r)
+		default:
+			t.Errorf("the plan proposes %v for %s, want only the five record sets (and tackler:smoke) created", c.Change.Actions, c.Address)
+		}
+	}
+	for _, w := range want {
+		i := slices.IndexFunc(got, func(g recordSet) bool {
+			return g.zone == w.zone && g.name == w.name && g.typ == w.typ &&
+				(w.ttl == 0 || g.ttl == w.ttl) && slices.Equal(g.values, w.values)
+		})
+		if i < 0 {
+			t.Errorf("the plan does not create %s %s in %s with lifetime %v and values %q: it creates %+v", w.name, w.typ, w.zone, w.ttl, w.values, got)
+			continue
+		}
+		got = slices.Delete(got, i, i+1)
+	}
+	for _, g := range got {
+		t.Errorf("the plan creates %s %s in %s, which is not one of the five record sets", g.name, g.typ, g.zone)
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)
+	}
+}
