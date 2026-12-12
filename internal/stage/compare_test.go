@@ -297,3 +297,21 @@ func TestDifferencesNameTopLevelAttributesOnlyAndNoValue(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The run page lists the differences
+func TestDifferencesListObjectsByAddressThenOutputsByName(t *testing.T) {
+	c := func(addr string) tofuplan.Change {
+		return tofuplan.Change{Address: addr, Actions: []string{"create"}}
+	}
+	o := tofuplan.Output{Actions: []string{"create"}, After: "x"}
+	d := compare(t, tofuplan.Plan{}, tofuplan.Plan{
+		Changes: []tofuplan.Change{c("random_id.z"), c("google_folder.a"), c("module.m.google_folder.b")},
+		Outputs: map[string]tofuplan.Output{"b": o, "a": o}})
+	var got []string
+	for _, x := range d {
+		got = append(got, x.Object)
+	}
+	if want := "google_folder.a,module.m.google_folder.b,random_id.z,output a,output b"; strings.Join(got, ",") != want {
+		t.Errorf("order %v, want %s", got, want)
+	}
+}

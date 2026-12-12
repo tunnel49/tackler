@@ -82,7 +82,17 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 			keys = append(keys, k)
 		}
 	}
-	slices.Sort(keys)
+	// Objects by address, then outputs by name.
+	slices.SortFunc(keys, func(a, b string) int {
+		ao, bo := strings.HasPrefix(a, "output "), strings.HasPrefix(b, "output ")
+		if ao != bo {
+			if ao {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a, b)
+	})
 	var diffs []Difference
 	for _, k := range keys {
 		x, y := ac[k], fc[k]
