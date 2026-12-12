@@ -22,17 +22,17 @@
 
 ## 5. The bootstrap set lets Plan and Apply run stage 0 (`bootstrap-targets`)
 
-- [ ] 5.1 The harness writes `bootstrap.targets` into the targeted scenario files' `plan_options { target = … }` (design.md Decision 5), unit-tested next to the harness
-- [ ] 5.2 Scenario "Plan's identities and access are in the bootstrap set" passes
-- [ ] 5.3 Scenario "Plan finds every key stage 0 names" passes
-- [ ] 5.4 Scenario "Approved Apply runs act as the read-write identities and find the keys" passes
-- [ ] 5.5 Scenario "The bootstrap read-write identity gets its configured roles" passes
+- [x] 5.1 The harness writes `bootstrap.targets` into the targeted scenario files' `plan_options { target = … }` (design.md Decision 5), unit-tested next to the harness
+- [x] 5.2 Scenario "Plan's identities and access are in the bootstrap set" passes
+- [x] 5.3 Scenario "Plan finds every key stage 0 names" passes
+- [x] 5.4 Scenario "Approved Apply runs act as the read-write identities and find the keys" passes
+- [x] 5.5 Scenario "The bootstrap read-write identity gets its configured roles" passes
 
 ## 6. The bootstrap set turns on its APIs, is marked and keeps the check (`bootstrap-targets`)
 
-- [ ] 6.1 Scenario "The seed project's APIs are in the bootstrap set" passes
-- [ ] 6.2 Scenario "Created objects carry stage 0's labels" passes
-- [ ] 6.3 Scenario "A role for a read-only identity is refused in a limited plan" passes
+- [x] 6.1 Scenario "The seed project's APIs are in the bootstrap set" passes
+- [x] 6.2 Scenario "Created objects carry stage 0's labels" passes
+- [x] 6.3 Scenario "A role for a read-only identity is refused in a limited plan" passes
 
 ## 7. Whole suite
 

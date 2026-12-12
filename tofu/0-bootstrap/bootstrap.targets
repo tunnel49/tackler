@@ -1,5 +1,6 @@
 # Stage 0's bootstrap set: what the bootstrap program creates on its first, targeted run
 # (openspec/specs/bootstrap-targets). Plan and Apply create the rest.
+google_project_service.seed
 google_iam_workload_identity_pool.github
 google_iam_workload_identity_pool_provider.tackler
 google_kms_key_ring.tackler
