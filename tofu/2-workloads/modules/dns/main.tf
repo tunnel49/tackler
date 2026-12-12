@@ -16,7 +16,8 @@ variable "zones" {
 
 locals {
   # One record set per zone, name and type: all its values together. A zone written with
-  # nothing after it (null) has none.
+  # nothing after it (null) has none. The same zone, name and type twice fails the plan here, as
+  # OpenTofu refuses a duplicate key, naming it.
   rrsets = merge([
     for zone, records in var.zones : {
       for r in records : "${zone}/${r.name}/${r.type}" => {
