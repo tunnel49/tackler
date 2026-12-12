@@ -468,6 +468,11 @@ func (r *newRun) preview(local, inBucket bool) error {
 		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.destination()+": only the read-back and the clean-up are left. The state is read there")
 	}
 	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
+	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		fmt.Fprintln(r.stdout, "  gs://"+r.names.Bucket+"/"+stage+"/, encrypted with the key "+
+			StateKeyPath(r.s.Project, r.names, stage)+" (labelled tackler-role=state-"+stage+").")
+	}
 	r.printVariables()
 	fmt.Fprintln(r.stdout, "\nRun it again without PLAN=1 to apply.")
 	return nil
