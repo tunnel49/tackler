@@ -63,7 +63,8 @@ plan is named `plan.tfplan`; the "matched no objects" text that marks a missing 
    `null`, `{}`, `[]` and absent are the same; before values never count; the run page names
    top-level attributes only (map keys may carry data). Alternative: compare planned values
    only, or whole objects. Touches `internal/stage/compare.go` and its tests.
-3. **Stage 2 is refused** until its module tokens exist. Alternative: apply with `none`
+3. **(Replaced by change 4b, `apply-credentials-for-stage-2`.) Stage 2 is refused** until its
+   module tokens exist. Alternative: apply with `none`
    placeholders, which fails unclearly at the first GitHub object. Touches one check in
    `internal/stage/apply.go`.
 4. **No `tofu init` in Apply**; it uses `.terraform/` as `plan-id open` placed it. Fallback if a
@@ -91,3 +92,50 @@ its own small HTTP client rather than sharing `internal/planid`'s.
 The follow-up change mints each changed module's App token and the DNS write token for stage
 2, gives every other module read access for the new plan, revokes them when the run ends, and
 removes "Stage 2 is not applied yet".
+
+## Change 4b: apply credentials for stage 2 (`apply-credentials-for-stage-2`)
+
+1. **Write access only after the plans agree.** Changed modules plan with read tokens; write
+   tokens and `gandi-write` exist only from "agree" to the end of the run. Alternative: main's
+   order, write tokens before the new plan. Touches the order in `internal/stage/apply.go`.
+2. **The write set comes from the approved plan itself** (`stage.WriteSet` of `tofu show -json
+   plan.tfplan`), not from `plan-id open`'s `modules` passed as a setting; the two are equal by
+   construction. Alternative: pass `modules` through `env:`. Touches `apply.go` and `apply.yaml`.
+3. **`stage apply` obtains every credential**; main's `mint-app-token`,
+   `mint-read-only-tokens`, `fetch-gandi-token` and `revoke-app-tokens` actions are not carried
+   over. Alternative: workflow steps behind `if:`. Touches `apply.yaml`, `internal/stage`.
+4. **Planning's read token is narrowed** to the read half of its App (`issue_types`,
+   `organization_projects`, `metadata`: read), as main's `mint-read-only-tokens`, against main's
+   design table ("readonly App unnarrowed"). Alternative: an un-narrowed readonly token for
+   `planning`. Touches one row of `stage.Credentialed`.
+5. **Keys, signing and the Gandi secrets use the job's own sign-in**, not the `-rw` account;
+   the grants go to the approved `apply` principal set, as on main. Alternative: impersonate
+   the `-rw` account for them. Touches `internal/stage/credentials.go` and stage 0's grants.
+6. **The highest enabled key version signs**; no `<MODULE>_KEY_VERSION` variables (main's,
+   default 1). Alternative: main's variables. Touches `internal/apptoken/kms.go` and settings.
+7. **All four Apps' manifests and client IDs are required** for any stage 2 apply, read from
+   `config/github/apps/` in the checkout, even for unchanged modules. Alternative: check only
+   the Apps a run uses. Touches the stage 2 config check.
+8. **Names:** setting `KEYRING` (main's), package `internal/apptoken`, run page heading `## Stage
+   2-workloads: write access` with `Write access:` and `Read access only:`, and the stop
+   messages and the warning of design.md Decisions 8 and 9.
+9. **Tokens of a cancelled run are not revoked**; they expire within the hour. Alternative:
+   catch SIGTERM and revoke. Touches `stage apply`'s exit paths.
+
+Still open from main, for the first real run: whether a token made without naming repositories
+covers a repository created earlier in the same apply; whether GitHub accepts the client ID as
+the JWT's `iss` and the `issue_types` permission name; a saved plan applied with other values
+for the Gandi provider's ephemeral token.
+
+Settled while building it (design.md left them open): causes added to the fixed list, "the keys
+of <ring> can't be listed" (the key listing fails), "no enabled version of the key labelled
+tackler-role=app-<role>", "GitHub can't be reached for <App>" and "GitHub answered <status>
+without a token for <App>"; a token GitHub gives with other permissions is revoked at once and,
+if that fails, warned about like any other; a write access section that can't be written stops
+before anything is applied ("nothing was applied to stage 2-workloads: the run page can't be
+written: …"); a Gandi secret that is empty counts as unreadable; the settings messages
+`KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>`, `GITHUB_REPOSITORY_OWNER
+is not a GitHub login: …`, and for the Apps' config `<path> can't be read`, `<path> is not the
+App manifest of <App>` and `<path> does not hold a client ID`; a manifest with an `admin`
+permission is refused; the signing input and signature files live in a fresh directory under
+the system's temporary directory (never under the working directory).
