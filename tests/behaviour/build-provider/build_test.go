@@ -158,9 +158,93 @@ func lockBlocks(lock []byte) map[string]string {
 // callerMirror finds the filesystem mirror's path in a CLI configuration.
 var callerMirror = regexp.MustCompile(`(?s)filesystem_mirror\s*\{\s*path\s*=\s*"([^"]*)"`)
 
+// packedMirror is a packed copy of the filesystem mirror at src, as the registry serves
+// packages: zips are linked as they are, and each unpacked package
+// (<host>/<namespace>/<type>/<version>/<os>_<arch>/) is zipped. tofu links an unpacked package
+// into .terraform/ instead of extracting it, which a downloaded package never is.
+func packedMirror(t *testing.T, src string) string {
+	t.Helper()
+	dst := t.TempDir()
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		r, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(filepath.ToSlash(r), "/")
+		switch {
+		case !d.IsDir() && len(parts) == 4 && strings.HasSuffix(d.Name(), ".zip"):
+			if err := os.MkdirAll(filepath.Join(dst, filepath.Dir(r)), 0o755); err != nil {
+				return err
+			}
+			return os.Symlink(path, filepath.Join(dst, r))
+		case d.IsDir() && len(parts) == 5:
+			pkg := filepath.Join(dst, parts[0], parts[1], parts[2])
+			if err := os.MkdirAll(pkg, 0o755); err != nil {
+				return err
+			}
+			name := fmt.Sprintf("terraform-provider-%s_%s_%s.zip", parts[2], parts[3], parts[4])
+			if err := zipDir(path, filepath.Join(pkg, name)); err != nil {
+				return err
+			}
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("packing the mirror %s: %v", src, err)
+	}
+	return dst
+}
+
+// zipDir packs the files of dir (no subdirectories) into the zip at path, keeping their modes.
+func zipDir(dir, path string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w := zip.NewWriter(f)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		h, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		h.Method = zip.Deflate
+		out, err := w.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return err
+		}
+		if _, err := out.Write(data); err != nil {
+			return err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // withRegistryMirror returns the build's settings with a CLI configuration that also installs
 // every registry provider from a mirror standing in for the registry: the filesystem mirror the
-// caller's TF_CLI_CONFIG_FILE names when there is one (locally the registry is blocked),
+// caller's TF_CLI_CONFIG_FILE names when there is one (locally the registry is blocked), packed,
 // otherwise one made here with `tofu providers mirror` while the network is open (CI). Tackler's
 // provider still comes only from the build's mirror.
 func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string]string) map[string]string {
@@ -176,7 +260,7 @@ func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string
 			t.Fatal(err)
 		}
 		if m := callerMirror.FindSubmatch(data); m != nil {
-			mirror = string(m[1])
+			mirror = packedMirror(t, string(m[1]))
 		}
 	}
 	if mirror == "" {
