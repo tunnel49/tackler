@@ -6,6 +6,8 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -29,7 +31,10 @@ func (*labelResource) Metadata(_ context.Context, req resource.MetadataRequest, 
 func (*labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
-			"id":          schema.StringAttribute{Computed: true},
+			"id": schema.StringAttribute{
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"repository":  schema.StringAttribute{Required: true},
 			"name":        schema.StringAttribute{Required: true},
 			"color":       schema.StringAttribute{Required: true},
@@ -80,6 +85,23 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-func (*labelResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
+func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	var edit github.UpdateIssueLabelRequest
+	if !plan.Color.Equal(state.Color) {
+		edit.Color = github.Ptr(plan.Color.ValueString())
+	}
+	_, _, err := r.c.gh.Issues.UpdateLabel(ctx, r.c.owner, state.Repository.ValueString(), state.Name.ValueString(), edit)
+	if err != nil {
+		resp.Diagnostics.AddError("Updating label", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
 
 func (*labelResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
