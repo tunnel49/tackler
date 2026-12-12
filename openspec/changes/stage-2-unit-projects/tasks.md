@@ -5,7 +5,7 @@
 - [x] 1.3 unit-projects, Scenario "Main's unit lists no project"
 - [x] 1.4 unit-projects, Scenario "Each listed project is planned in its unit's folder"
 - [x] 1.5 stage-code, Scenario "Stage 2 reads only what stage 1 handed on"
-- [ ] 1.6 unit-projects, Scenario "Display name and labels of a planned project"
+- [x] 1.6 unit-projects, Scenario "Display name and labels of a planned project"
 - [ ] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
 - [ ] 1.8 unit-projects, Scenario "The ID is kept"
 - [ ] 1.9 unit-projects, Scenario "A changed class changes the labels in place"
