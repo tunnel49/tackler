@@ -16,12 +16,6 @@ stage 0 later; the read-write identities' organization, folder and billing roles
 
 Replaced, each as a change of its own:
 
-- **Grants use resource references** (`.email`, `.id`, `.name`), as main did, not names built
-  from inputs (Change 5a, Decision 4). The stage tests give the referenced attributes stand-in
-  values.
-- **Read-only identities can't list the state bucket** (Change 5a, Decision 6a): the
-  bucket-level clause goes, in stage 0's grant and in the bootstrap program's condition. If
-  `tofu init` turns out to need listing, the first real Plan fails and it comes back.
 - **Plan finds key names by label** (Change 5a, Decision 3; Change 2's state key settings): the
   stage command lists the keys on the key ring and passes their names in; the `plan`
   environment gets a role holding only `cloudkms.cryptoKeys.list` on the ring (narrower than
@@ -47,6 +41,13 @@ Settled with it, as stories under tunnel49/loom#146 (Infrastructure as code setu
   rebuild has been shown to run.
 - **The organization baseline in stage 0** (tackler#49).
 
+## Change stage-0-grants-by-reference
+
+- **The identity pool's principals stay built from `seed_project_number`** (design.md,
+  Decision 1): grants refer to stage 0's resources, but the pool's `principalSet://` members are
+  not an object a grant names, main built them from the project number too, and spec
+  `stage-code` keeps its input. Alternative: take them from the pool's `.name` and drop the input.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -61,4 +62,6 @@ Settled with it, as stories under tunnel49/loom#146 (Infrastructure as code setu
 - The bootstrap program: `gh repo clone` using gh's HTTPS credential in Cloud Shell; the field
   names in real gcloud output (`billing accounts get-iam-policy`, `kms keys list`); the
   `--condition` forms.
-- Whether `tofu init` with the gcs backend needs to list the bucket (see above).
+- Whether `tofu init` with the gcs backend needs to list the bucket: the read-only identities
+  can't (change `stage-0-grants-by-reference`), so if it does, the first real Plan fails at
+  `tofu init` and listing comes back in a change of its own.

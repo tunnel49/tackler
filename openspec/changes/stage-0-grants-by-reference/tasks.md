@@ -39,16 +39,16 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 `docs/design.md`: "Access" says read-only identities read their stage's objects with
+- [x] 4.1 `docs/design.md`: "Access" says read-only identities read their stage's objects with
   no listing (read-write identities keep it), and notes the bootstrap program's condition still
   allows listing until its own change; "Stage 0", "Inputs, no lookup" says grants refer to the
   resources they name (no longer "from the inputs, not from the objects' computed
   attributes"), with the pool's principals still from `seed_project_number`; the stage tests'
   description mentions the stand-in values. Checked by reading the sections against the code
-- [ ] 4.2 `CLAUDE.md`: the stage code and stage tests lines say grants are by reference and the
+- [x] 4.2 `CLAUDE.md`: the stage code and stage tests lines say grants are by reference and the
   tests give the referenced attributes stand-in values (`mock_resource` defaults /
   `override_resource`), kept short
-- [ ] 4.3 `docs/owner-review.md`: remove the entries "Grants use resource references" and
+- [x] 4.3 `docs/owner-review.md`: remove the entries "Grants use resource references" and
   "Read-only identities can't list the state bucket" from "Replaced, each as a change of its
   own". That section is on branch `record-owner-review` (PR 50), not yet on `spec-first`: rebase
   this branch on `spec-first` after PR 50 merges, then remove them; checked by grep finding
