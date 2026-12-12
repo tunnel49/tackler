@@ -254,3 +254,43 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	wantVariables(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
+
+// Requirement: A stage's state that can't be started stops the run.
+
+// Scenario: A state that can't be looked up is not created
+func TestStageStateThatCantBeLookedUpIsNotCreated(t *testing.T) {
+	// A preview draws the names (the run after it keeps them), so the lookup of 1-resman's
+	// state can be answered by object: it fails with an error other than "not found". The
+	// state of 2-workloads is not in the bucket (the fixture's default).
+	preview := runNew(t, newOrg{preview: true})
+	exitZero(t, preview.Result)
+	n := planNames(t, preview)
+	const cause = "does not have storage.objects.get access"
+	res := runNew(t, newOrg{home: preview.home, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{
+			Stderr: "ERROR: (gcloud.storage.objects.describe) HTTPError 403: operator@example.com " + cause + " to the Google Cloud Storage object.\n",
+			Exit:   1,
+		}, "gcloud", "storage", "objects", "describe", stageObject(n.bucket, "1-resman")),
+	}})
+	exitNonZero(t, res.Result)
+	mentions(t, res.Result, "1-resman", cause)
+	noUnscriptedGcloud(t, res)
+	onlyReads(t, res)
+
+	// The lookup was made, and nothing ran OpenTofu with the backend of 1-resman.
+	lookedUp := false
+	for _, c := range callsOf(res, "gcloud") {
+		lookedUp = lookedUp || hasArg(c, stageObject(n.bucket, "1-resman"))
+	}
+	if !lookedUp {
+		t.Errorf("the run didn't look up %s", stageObject(n.bucket, "1-resman"))
+	}
+	for _, c := range callsOf(res, "tofu") {
+		if strings.HasSuffix(c.Dir, "1-resman") || hasArg(c, "-backend-config=prefix=1-resman") {
+			t.Errorf("a tofu call with the backend of 1-resman, whose state couldn't be looked up: %s", c.Line())
+		}
+	}
+	if out := output(res.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
+		t.Errorf("the run gave the repository variables, as if the organization were set up, though looking up the state of 1-resman failed:\n%s", out)
+	}
+}
