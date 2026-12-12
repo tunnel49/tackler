@@ -60,7 +60,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, key, creds), Stdout: out, Stderr: errw}.Run()
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, Keys{State: key}, creds), Stdout: out, Stderr: errw}.Run()
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)

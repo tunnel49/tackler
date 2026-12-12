@@ -11,9 +11,10 @@ var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
 
 // dropped are the prefixes of variables OpenTofu must not see: other Google credentials, the
 // runner's OIDC endpoint, through which it could mint one, argument variables, through which a
-// caller could add -refresh=true, GitHub and Gandi credentials, and the run's state key settings.
+// caller could add -refresh=true, GitHub and Gandi credentials, main's state key settings, and
+// stage 0's key inputs, which only the key ring's listing gives.
 var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS",
-	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY"}
+	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY", "TF_VAR_state_keys", "TF_VAR_app_keys"}
 
 // placeholders are the module and Gandi token variables: each is "none" unless the command
 // gives that input a credential (stage 2 at Apply), whatever the caller's environment held.
@@ -22,8 +23,9 @@ var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR
 // TofuEnvironment is the environment every tofu call gets: env without other credentials or a
 // caller's encryption configuration, plus the stage's access token and encryption, and creds
 // (token input -> module credential) in place of those inputs' placeholders. A credential for
-// any other name is not passed on.
-func TofuEnvironment(env []string, token, stateKey string, creds map[string]string) []string {
+// any other name is not passed on. Encryption uses keys' state key; keys' inputs (stage 0's) are
+// passed on.
+func TofuEnvironment(env []string, token string, keys Keys, creds map[string]string) []string {
 	var out []string
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
@@ -31,8 +33,9 @@ func TofuEnvironment(env []string, token, stateKey string, creds map[string]stri
 			out = append(out, kv)
 		}
 	}
-	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey),
+	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(keys.State),
 		"TF_IN_AUTOMATION=1", "TF_INPUT=0")
+	out = append(out, keys.Inputs...)
 	for _, p := range placeholders {
 		value := "none"
 		if c, ok := creds[p]; ok {
