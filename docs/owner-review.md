@@ -153,6 +153,13 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   -buildvcs=false`, so the same commit builds identically whatever the checkout's path or
   state. A different Go toolchain would still differ (install-toolchain pins it).
 
+## Change stage-2-unit-projects
+
+- **Only Tackler's provider is never fetched**: Plan builds it from the checkout as before;
+  every other provider stage 2 needs (`hashicorp/google`, `hashicorp/random`) is downloaded from
+  the registry at the version and hash its committed lock file names, as stages 0 and 1 do.
+  Alternative: carry those providers in the checkout or a mirror so Plan fetches nothing.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

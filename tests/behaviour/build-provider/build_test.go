@@ -3,8 +3,8 @@
 // Decision 1; spec plan-run). They run only the built command, with the real Go toolchain (the
 // build fetches Go modules, as the workflow's step does before the Google sign-in), then real
 // OpenTofu on a copy of tofu/2-workloads/ with the settings the command handed on through
-// GITHUB_ENV and every proxy pointing at a closed port. No Google, GitHub or Gandi credential
-// is given to either.
+// GITHUB_ENV, a mirror standing in for the registry for every other provider, and every proxy
+// pointing at a closed port. No Google, GitHub or Gandi credential is given to either.
 package buildprovider_test
 
 import (
@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,12 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 		copyTree(t, filepath.Join(root, filepath.FromSlash(d)), filepath.Join(tree, filepath.FromSlash(d)))
 	}
 	stage := filepath.Join(tree, "tofu", "2-workloads")
+	committedLock, err := os.ReadFile(filepath.Join(stage, ".terraform.lock.hcl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every other provider comes from a mirror standing in for the registry.
+	settings = withRegistryMirror(t, tofuBin, stage, settings)
 	out, code := runTofu(t, tofuBin, stage, initEnv(settings), "init", "-backend=false", "-input=false", "-no-color")
 	if code != 0 {
 		t.Fatalf("tofu init failed (exit %d) with the build's settings %v:\n%s", code, settings, out)
@@ -106,6 +113,103 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	for _, l := range linksOutside(t, stage) {
 		t.Errorf("%s links outside tofu/2-workloads/", l)
 	}
+
+	// AND every other provider is installed at the version the committed lock names, with the
+	// lock's hashes for it unchanged.
+	committed, after := lockBlocks(committedLock), lockBlocks(lock)
+	others := 0
+	for addr, block := range committed {
+		if addr == source {
+			continue
+		}
+		others++
+		if after[addr] != block {
+			t.Errorf("the lock's entry for %s changed:\ncommitted:\n%s\nafter init:\n%s", addr, block, after[addr])
+		}
+		version := lockVersion.FindStringSubmatch(block)
+		if version == nil {
+			t.Errorf("the committed lock names no version for %s", addr)
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(stage, ".terraform", "providers", filepath.FromSlash(addr), version[1])); err != nil {
+			t.Errorf("%s %s is not installed: %v", addr, version[1], err)
+		}
+	}
+	if others == 0 {
+		t.Errorf("the committed lock names no provider but %s", source)
+	}
+}
+
+// lockEntry is one provider's entry in a dependency lock: its address and its body.
+var lockEntry = regexp.MustCompile(`(?ms)^provider "([^"]+)" \{\n(.*?)^\}`)
+
+// lockVersion is the version line of a lock entry.
+var lockVersion = regexp.MustCompile(`(?m)^\s*version\s*=\s*"([^"]+)"`)
+
+// lockBlocks maps each provider a dependency lock names to its entry.
+func lockBlocks(lock []byte) map[string]string {
+	blocks := map[string]string{}
+	for _, m := range lockEntry.FindAllSubmatch(lock, -1) {
+		blocks[string(m[1])] = string(m[2])
+	}
+	return blocks
+}
+
+// callerMirror finds the filesystem mirror's path in a CLI configuration.
+var callerMirror = regexp.MustCompile(`(?s)filesystem_mirror\s*\{\s*path\s*=\s*"([^"]*)"`)
+
+// withRegistryMirror returns the build's settings with a CLI configuration that also installs
+// every registry provider from a mirror standing in for the registry: the filesystem mirror the
+// caller's TF_CLI_CONFIG_FILE names when there is one (locally the registry is blocked),
+// otherwise one made here with `tofu providers mirror` while the network is open (CI). Tackler's
+// provider still comes only from the build's mirror.
+func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string]string) map[string]string {
+	t.Helper()
+	built, err := os.ReadFile(settings["TF_CLI_CONFIG_FILE"])
+	if err != nil {
+		t.Fatalf("the build's CLI configuration: %v", err)
+	}
+	mirror := ""
+	if caller := os.Getenv("TF_CLI_CONFIG_FILE"); caller != "" {
+		data, err := os.ReadFile(caller)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := callerMirror.FindSubmatch(data); m != nil {
+			mirror = string(m[1])
+		}
+	}
+	if mirror == "" {
+		mirror = t.TempDir()
+		env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
+		if out, code := runTofu(t, tofuBin, stage, env, "providers", "mirror", mirror); code != 0 {
+			t.Fatalf("tofu providers mirror (exit %d):\n%s", code, out)
+		}
+	}
+	const registry = `"registry.opentofu.org/*/*"`
+	direct := `direct {
+    exclude = ["tunnel49.local/*/*"]
+  }`
+	if !strings.Contains(string(built), direct) {
+		t.Fatalf("the build's CLI configuration has no %s:\n%s", direct, built)
+	}
+	config := strings.Replace(string(built), direct, fmt.Sprintf(`filesystem_mirror {
+    path    = %q
+    include = [%s]
+  }
+  direct {
+    exclude = ["tunnel49.local/*/*", %s]
+  }`, mirror, registry, registry), 1)
+	path := filepath.Join(t.TempDir(), "tofu.tfrc")
+	if err := os.WriteFile(path, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for name, value := range settings {
+		out[name] = value
+	}
+	out["TF_CLI_CONFIG_FILE"] = path
+	return out
 }
 
 // build runs build-provider as the workflows' step does: from the checked-out code at
