@@ -263,6 +263,34 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	goneLocal(t, res.home)
 }
 
+// Scenario: A finished run starts no state
+func TestFinishedRunStartsNoStageState(t *testing.T) {
+	done := runNew(t, newOrg{})
+	exitZero(t, done.Result)
+	n := planNames(t, done)
+	for _, preview := range []bool{true, false} {
+		name := "run"
+		if preview {
+			name = "PLAN=1"
+		}
+		t.Run(name, func(t *testing.T) {
+			res := runNew(t, newOrg{home: done.home, preview: preview, found: fromMain, bucket: alreadyInBucket})
+			exitZero(t, res.Result)
+			noTofu(t, res)
+			onlyReads(t, res)
+			for _, c := range callsOf(res, "gcloud") {
+				for _, a := range c.Args {
+					for _, s := range []string{"1-resman", "2-workloads"} {
+						if strings.Contains(a, "gs://"+n.bucket+"/"+s+"/") {
+							t.Errorf("a gcloud call about the state of %s, after a run that finished: %s", s, c.Line())
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
 // Requirement: A stage's state that can't be started stops the run.
 
 // Scenario: A state that can't be looked up is not created
