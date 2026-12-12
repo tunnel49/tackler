@@ -73,7 +73,7 @@ func TestOnlyTheStagesOwnStateIsReadEveryStageKeepsItsStateInTheBucket(t *testin
 			}
 		})
 	}
-	for _, stage := range []string{"0-bootstrap", "1-resman"} {
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
 		if !read[stage] {
 			t.Errorf("tofu/%s/ was not read", stage)
 		}
