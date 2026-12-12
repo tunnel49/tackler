@@ -193,12 +193,54 @@ func providerConfig(t *testing.T) string {
 		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
 			return
 		}
-		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(providerbuild.CLIConfig(mirror)), 0o644)
+		config, err := cliConfig(mirror, os.Getenv("TF_CLI_CONFIG_FILE"))
+		if err != nil {
+			providerErr = err
+			return
+		}
+		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(config), 0o644)
 	})
 	if providerErr != nil {
 		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)
 	}
 	return filepath.Join(providerDir, "tofu.tfrc")
+}
+
+// callerMirror finds the filesystem mirror in a CLI configuration: its path and its include list.
+var callerMirror = regexp.MustCompile(`(?s)filesystem_mirror\s*\{\s*path\s*=\s*("[^"]*")\s*include\s*=\s*\[([^\]]*)\]`)
+
+// cliConfig is the CLI configuration for a stage that uses Tackler's provider: Tackler's
+// provider from mirror and everything else direct, as Plan does, except that when the caller
+// gives a CLI configuration (callerConfig, the caller's TF_CLI_CONFIG_FILE) with a filesystem
+// mirror, the providers that mirror includes come from it too: locally the registry is blocked
+// and hashicorp/* is served from such a mirror. CI gives none, and goes direct.
+func cliConfig(mirror, callerConfig string) (string, error) {
+	if callerConfig == "" {
+		return providerbuild.CLIConfig(mirror), nil
+	}
+	data, err := os.ReadFile(callerConfig)
+	if err != nil {
+		return "", err
+	}
+	m := callerMirror.FindSubmatch(data)
+	if m == nil {
+		return providerbuild.CLIConfig(mirror), nil
+	}
+	include := strings.TrimSpace(string(m[2]))
+	return fmt.Sprintf(`provider_installation {
+  filesystem_mirror {
+    path    = %q
+    include = ["tunnel49.local/*/*"]
+  }
+  filesystem_mirror {
+    path    = %s
+    include = [%s]
+  }
+  direct {
+    exclude = ["tunnel49.local/*/*", %s]
+  }
+}
+`, mirror, m[1], include, include), nil
 }
 
 // usesTacklersProvider reports whether the stage's code requires Tackler's own provider.
