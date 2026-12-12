@@ -13,7 +13,7 @@
 - [x] 1.10a dns-records, Scenario "A zone written with nothing after it is a zone with no record set" (found in 1.10: `example.net:` is YAML null, and the plan fails today on `for` over null; decided for the owner: taken as no record set, like `example.net: []`)
 - [x] 1.11 dns-records, Scenario "A new value updates the record set in place"
 - [x] 1.12 dns-records, Scenario "A new lifetime updates the record set in place"
-- [ ] 1.13 dns-records, Scenario "A record set taken out is deleted, the others kept"
+- [x] 1.13 dns-records, Scenario "A record set taken out is deleted, the others kept"
 - [ ] 1.14 dns-records, Scenario "A zone taken out loses what stage 2 made in it"
 - [ ] 1.15 dns-records, Scenario "The same name and type twice is refused"
 - [ ] 1.16 dns-records, Scenario "An entry for the marker is refused"
