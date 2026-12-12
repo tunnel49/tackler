@@ -35,7 +35,7 @@ files, not `modules/` (a module's `terraform` block came first).
 
 ## 3. Owner and provider for Plan
 
-- [ ] 3.1 stage-plan, Scenario "Stage 2 gets the owner's login" (the `owner` row in `internal/stage`'s settings table; unit test next to it)
+- [ ] 3.1 stage-plan, Scenario "Stage 2 gets the owner's login" (the `owner` row in `internal/stage`'s settings table; behaviour test in `tests/behaviour/stage/settings_test.go`, as the other settings scenarios)
 - [ ] 3.2 stage-plan, Scenario "Stage 0 gets its settings" still passes with the new row (stage 0 declares every input but `owner`)
 - [ ] 3.3 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (no `GITHUB_REPOSITORY_OWNER` in plan.yaml)
 - [ ] 3.4 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" (the build tool, standard library only; packed mirror, design.md Decision 1)

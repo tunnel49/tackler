@@ -71,6 +71,37 @@ func TestStage0GetsItsSettings(t *testing.T) {
 	}
 }
 
+// Scenario: Stage 2 gets the owner's login
+func TestStage2GetsTheOwnersLogin(t *testing.T) {
+	workloads := func(t *testing.T, env map[string]string, unset []string) clitest.Result {
+		t.Helper()
+		return startRO(t, run{
+			args:  []string{"plan", "2-workloads"},
+			dirs:  []string{"tofu/2-workloads"},
+			env:   env,
+			unset: unset,
+			files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner")},
+		})
+	}
+	t.Run("set", func(t *testing.T) {
+		res := workloads(t, map[string]string{"GITHUB_REPOSITORY_OWNER": "tunnel49"}, nil)
+		if res.Code != 0 {
+			t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+		}
+		for _, c := range tofuCalls(t, res) {
+			if v := c.Lookup("TF_VAR_owner"); len(v) != 1 || v[0] != "tunnel49" {
+				t.Errorf("%s gets owner = %q, want only %q", c.Line(), v, "tunnel49")
+			}
+		}
+	})
+	t.Run("unset", func(t *testing.T) {
+		res := workloads(t, nil, []string{"GITHUB_REPOSITORY_OWNER"})
+		msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+		mentions(t, msg, "GITHUB_REPOSITORY_OWNER")
+		noExternalCalls(t, res)
+	})
+}
+
 // --- Requirement: A stage gets no setting it doesn't declare ---
 
 // Scenario: A stage gets only the settings it declares
