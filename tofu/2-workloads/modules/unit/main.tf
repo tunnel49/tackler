@@ -21,6 +21,11 @@ variable "projects" {
     data_class     = string
   }))
 
+  validation {
+    condition     = alltrue([for name in keys(var.projects) : can(regex("^[a-z][a-z0-9-]*$", name))])
+    error_message = "unit ${var.unit}, projects ${join(", ", [for name in keys(var.projects) : name if !can(regex("^[a-z][a-z0-9-]*$", name))])}: a name is lowercase letters, digits and dashes, starting with a letter."
+  }
+
   # Main's classes (locals.allowed).
   validation {
     condition     = alltrue([for p in values(var.projects) : contains(local.allowed.integrity_tier, p.integrity_tier)])
