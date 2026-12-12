@@ -925,7 +925,9 @@ func replaceIn(t *testing.T, path, old, new string) {
 // piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
 // stage's own code, a module holding GitHub resources that is not given exactly its own
 // configuration github.<module>, and a GitHub provider configuration without an alias or whose
-// token is not its module's input token_<alias>.
+// token is not its module's input token_<alias>; likewise for Gandi: a Gandi resource in the
+// stage's own code, a module other than dns given a Gandi configuration, and a Gandi
+// configuration not aliased dns or whose token is not the input token_gandi.
 func borrowedCredentials(repo string) []string {
 	const stage = "2-workloads"
 	files, err := readStageAt(repo, stage)
@@ -935,11 +937,14 @@ func borrowedCredentials(repo string) []string {
 	own, inModules := stageOwnFiles(files, stage)
 	var problems []string
 	for _, b := range blocks(own) {
-		if b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
+		if b.kind == "resource" && (strings.HasPrefix(b.typ, "github_") || strings.HasPrefix(b.typ, "gandi_")) {
 			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is in the stage's own code, outside any module", b.file, b.line, b.typ, b.name))
 		}
 	}
 	for _, m := range hclBlocks(own, "module") {
+		if given := providersGiven(m.body, "gandi"); m.name != "dns" && len(given) != 0 {
+			problems = append(problems, fmt.Sprintf("%s:%d: module %q is given the Gandi provider configurations %q, want none", m.file, m.line, m.name, given))
+		}
 		dir := path.Join("tofu", stage, strings.Trim(attr(m.body, "source"), `"`)) + "/"
 		github := false
 		for _, b := range blocks(inModules) {
@@ -952,6 +957,14 @@ func borrowedCredentials(repo string) []string {
 		}
 	}
 	for _, p := range hclBlocks(files, "provider") {
+		if p.name == "gandi" {
+			if alias := attr(p.body, "alias"); alias != `"dns"` {
+				problems = append(problems, fmt.Sprintf("%s:%d: provider \"gandi\" has the alias %s, want \"dns\"", p.file, p.line, cmp.Or(alias, "(none)")))
+			} else if token := attr(p.body, "personal_access_token"); token != "var.token_gandi" {
+				problems = append(problems, fmt.Sprintf("%s:%d: provider gandi.dns's personal access token is %q, want var.token_gandi", p.file, p.line, token))
+			}
+			continue
+		}
 		if p.name != "github" {
 			continue
 		}
