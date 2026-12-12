@@ -18,3 +18,8 @@ variable "state_bucket" {
   description = "The state bucket's name, where stage 1 hands its values on."
   type        = string
 }
+
+variable "billing_account" {
+  description = "The billing account each unit's projects are linked to."
+  type        = string
+}
