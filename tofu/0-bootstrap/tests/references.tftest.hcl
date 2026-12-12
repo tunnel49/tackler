@@ -147,3 +147,16 @@ run "app_keys_are_granted_by_reference" {
     error_message = "app_import (key) doesn't take its key from google_kms_crypto_key.app[role].id or its role from google_project_iam_custom_role.key_importer.name"
   }
 }
+
+run "the_key_ring_is_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_kms_key_ring_iam_member.find_keys) == 2 && alltrue([for g in google_kms_key_ring_iam_member.find_keys : g.key_ring_id == "stand-in/keyRings/tackler"])
+    error_message = "find_keys doesn't take the ring from google_kms_key_ring.tackler.id"
+  }
+  assert {
+    condition     = google_kms_key_ring_iam_member.app_import.key_ring_id == "stand-in/keyRings/tackler" && google_kms_key_ring_iam_member.app_import.role == "stand-in/roles/import-jobs"
+    error_message = "app_import (ring) doesn't take the ring from google_kms_key_ring.tackler.id or its role from google_project_iam_custom_role.import_jobs.name"
+  }
+}

@@ -22,18 +22,16 @@ resource "google_kms_crypto_key_iam_member" "app_sign" {
 # labels and versions; no key material). The plan environment may not.
 resource "google_kms_key_ring_iam_member" "find_keys" {
   for_each    = { for env in ["apply", "app-import"] : env => local.environment[env] }
-  key_ring_id = var.kms_key_ring
+  key_ring_id = google_kms_key_ring.tackler.id
   role        = "roles/cloudkms.viewer"
   member      = each.value
-  depends_on  = [google_kms_key_ring.tackler]
 }
 
 # app-import: import jobs on the ring, new versions on the App keys only (never a state key).
 resource "google_kms_key_ring_iam_member" "app_import" {
-  key_ring_id = var.kms_key_ring
-  role        = "projects/${var.seed_project}/roles/tacklerImportJobs"
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = google_project_iam_custom_role.import_jobs.name
   member      = local.environment["app-import"]
-  depends_on  = [google_kms_key_ring.tackler, google_project_iam_custom_role.import_jobs]
 }
 
 resource "google_kms_crypto_key_iam_member" "app_import" {
