@@ -20,7 +20,7 @@ done. Nobody runs the program for real.
 - [x] 2.2 Scenario "A kept object that can't be found stops it" passes (reads of design.md Decision 3 through `internal/run`, `CLOUDSDK_CORE_PROJECT`; unit test for the not-found test)
 - [x] 2.3 Scenario "A kept object found twice stops it" passes
 - [x] 2.4 Scenario "A failed read stops it before any change" passes (every read before any change)
-- [ ] 2.5 Scenario "A failed change stops it" passes (exit 1, `Stopped:` naming the grant, no later change; needs the changes of group 3, so done after 3.2)
+- [x] 2.5 Scenario "A failed change stops it" passes (exit 1, `Stopped:` naming the grant, no later change; needs the changes of group 3, so done after 3.2)
 
 ## 3. bootstrap-program: The first stage's read-only identity ends with its stage access and no more
 
@@ -31,13 +31,13 @@ done. Nobody runs the program for real.
 
 ## 4. bootstrap-program: The plan environment ends able to act as the first stage's read-only identity and holding nothing else
 
-- [ ] 4.1 Scenario "Main's extra grants to the plan environment are removed" passes (the `plan` member from the project number and `REPO`)
-- [ ] 4.2 Scenario "The plan environment is let act as the first stage's read-only identity" passes
+- [x] 4.1 Scenario "Main's extra grants to the plan environment are removed" passes (the `plan` member from the project number and `REPO`)
+- [x] 4.2 Scenario "The plan environment is let act as the first stage's read-only identity" passes
 
 ## 5. bootstrap-program: The bootstrap program leaves other access alone
 
-- [ ] 5.1 Scenario "Other identities and principals keep their grants" passes
-- [ ] 5.2 Scenario "The plan environment of another repository is not touched" passes
+- [x] 5.1 Scenario "Other identities and principals keep their grants" passes
+- [x] 5.2 Scenario "The plan environment of another repository is not touched" passes
 
 ## 6. bootstrap-program: The preview shows the changes and makes none
 
