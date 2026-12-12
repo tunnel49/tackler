@@ -25,6 +25,11 @@ type labelModel struct {
 	Description types.String `tfsdk:"description"`
 }
 
+// labelID is a label's id: its repository and name, as <repository>/<name>.
+func labelID(m labelModel) types.String {
+	return types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
+}
+
 func newLabelResource() resource.Resource { return &labelResource{} }
 
 func (*labelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -67,7 +72,7 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 		resp.Diagnostics.AddError("Creating label", err.Error())
 		return
 	}
-	m.ID = types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
+	m.ID = labelID(m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -138,7 +143,7 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		resp.Diagnostics.AddError("Updating label", err.Error())
 		return
 	}
-	plan.ID = types.StringValue(plan.Repository.ValueString() + "/" + plan.Name.ValueString())
+	plan.ID = labelID(plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
