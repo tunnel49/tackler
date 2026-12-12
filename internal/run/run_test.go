@@ -38,3 +38,12 @@ func TestPassThroughCopiesOutput(t *testing.T) {
 		t.Fatalf("%q %q %+v %v", out.String(), errb.String(), res, err)
 	}
 }
+
+// Scenario: A program-made object outside main's state is imported (the cut-over hands a state
+// it pulled to tofu state push on standard input, so it is never written to disk unencrypted).
+func TestStdinIsPassedOn(t *testing.T) {
+	res, err := run.Command{Name: "/bin/cat", Stdin: strings.NewReader("in\n")}.Run()
+	if err != nil || res.Stdout != "in\n" {
+		t.Fatalf("%q %v", res.Stdout, err)
+	}
+}
