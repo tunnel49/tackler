@@ -30,7 +30,7 @@ files, not `modules/` (a module's `terraform` block came first).
 
 - [x] 2.1 stage-code, Scenario "The labels module holds only the labels credential" (passed at once with 1.1's code; text check in `code_test.go` with `hclBlocks`, `githubConfigs` and `attr` for module, provider and variable blocks)
 - [x] 2.2 stage-code, Scenario "Stage 2 has no default GitHub provider configuration" (passed at once with 1.1's code; text check, modules included)
-- [ ] 2.3 stage-code, Scenario "Code that would borrow a credential fails the check" (one case per planted violation, as the authoritative-IAM check does)
+- [x] 2.3 stage-code, Scenario "Code that would borrow a credential fails the check" (one case per planted violation on a copy of `tofu/`, as the authoritative-IAM check does, plus the unchanged copy passing; the check is `borrowedCredentials` in `code_test.go`: a module holding GitHub resources is given exactly `github.<module>`, whose token is `var.token_<module>`)
 - [ ] 2.4 stage-code, Scenario "The labels token is ephemeral"
 
 ## 3. Owner and provider for Plan
