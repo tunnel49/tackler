@@ -257,6 +257,21 @@ func TestAnEntryForTheMarkerIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: The same name and type in another letter case is refused
+// (As "The same name and type twice is refused", in any letter case: DNS compares names and
+// types case-insensitively.)
+func TestTheSameNameAndTypeInAnotherLetterCaseIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "The same name and type in another letter case is refused",
+		stage:      "2-workloads",
+		file:       "same-name-and-type-other-case.tftest.hcl",
+		dns:        "twice-other-case.dns.yaml",
+		failingRun: "plan_with_www_a_twice_in_another_case",
+		wantRE:     []string{`(?i)Error: .*?\bexample\.net\b.*?\bwww\b.*?\bA\b`},
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
