@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -580,4 +582,119 @@ func mentions(problems []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// Requirement: Each GitHub module holds only its own credential
+
+// Scenario: The labels module holds only the labels credential
+// (read from the code: the module "labels" block's `providers` map, the provider "github"
+// configuration it names, and the module's own source directory.)
+func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "2-workloads")
+	own, inModules := stageOwnFiles(files, "2-workloads")
+	var labels *hclBlock
+	for _, m := range hclBlocks(own, "module") {
+		given := githubConfigs(m.body)
+		if m.name == "labels" {
+			labels = &m
+			if len(given) != 1 || given[0] != "github.labels" {
+				t.Errorf("%s:%d: module \"labels\" is given the GitHub provider configurations %q, want exactly [github.labels]", m.file, m.line, given)
+			}
+			continue
+		}
+		if slices.Contains(given, "github.labels") {
+			t.Errorf("%s:%d: module %q is given github.labels, the labels module's configuration", m.file, m.line, m.name)
+		}
+	}
+	if labels == nil {
+		t.Fatalf("tofu/2-workloads/ calls no module \"labels\"")
+	}
+	var config *hclBlock
+	for _, p := range hclBlocks(own, "provider") {
+		if p.name == "github" && attr(p.body, "alias") == `"labels"` {
+			config = &p
+		}
+	}
+	if config == nil {
+		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias "labels"`)
+	}
+	if got := attr(config.body, "token"); got != "var.token_labels" {
+		t.Errorf("%s:%d: github.labels's token is %q, want var.token_labels", config.file, config.line, got)
+	}
+	if got := attr(config.body, "owner"); got != "var.owner" {
+		t.Errorf("%s:%d: github.labels's owner is %q, want var.owner", config.file, config.line, got)
+	}
+	source := strings.Trim(attr(labels.body, "source"), `"`)
+	if !strings.HasPrefix(source, "./modules/") {
+		t.Fatalf("%s:%d: module \"labels\" has source %q, want a directory under ./modules/", labels.file, labels.line, source)
+	}
+	dir := path.Join("tofu/2-workloads", source) + "/"
+	read := 0
+	for _, f := range inModules {
+		if !strings.HasPrefix(f.path, dir) {
+			continue
+		}
+		read++
+		for _, p := range hclBlocks([]codeFile{f}, "provider") {
+			t.Errorf("%s:%d: the labels module declares a provider %q configuration of its own", p.file, p.line, p.name)
+		}
+	}
+	if read == 0 {
+		t.Errorf("no .tf file read in %s, the labels module's source", dir)
+	}
+}
+
+// hclBlock is a top-level block of one kind (module, provider, variable), with its first label
+// and its text from header to closing brace.
+type hclBlock struct {
+	file, name, body string
+	line             int
+}
+
+// hclBlocks returns the top-level blocks `<kind> "<name>" {` of files.
+func hclBlocks(files []codeFile, kind string) []hclBlock {
+	header := regexp.MustCompile(`^` + kind + `\s+"([^"]+)"\s*\{`)
+	var out []hclBlock
+	for _, f := range files {
+		for i, l := range f.lines {
+			if m := header.FindStringSubmatch(l); m != nil {
+				b := block{file: f.path, line: i + 1}
+				out = append(out, hclBlock{file: f.path, name: m[1], line: i + 1, body: blockBody([]codeFile{f}, b)})
+			}
+		}
+	}
+	return out
+}
+
+// stageOwnFiles splits a stage's files into its own (tofu/<stage>/*.tf) and its modules'.
+func stageOwnFiles(files []codeFile, stage string) (own, inModules []codeFile) {
+	for _, f := range files {
+		if path.Dir(f.path) == "tofu/"+stage {
+			own = append(own, f)
+		} else {
+			inModules = append(inModules, f)
+		}
+	}
+	return own, inModules
+}
+
+// githubConfigs returns the GitHub provider configurations (github or github.<alias>) a module
+// block's `providers` map gives it.
+func githubConfigs(body string) []string {
+	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
+	var out []string
+	for _, m := range regexp.MustCompile(`=\s*(github(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// attr is the value of a block's one-line attribute `<name> = <value>`, trimmed, or "".
+func attr(body, name string) string {
+	m := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(name) + `\s*=\s*(.+?)\s*$`).FindStringSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return m[1]
 }
