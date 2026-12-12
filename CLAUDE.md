@@ -56,8 +56,8 @@ tests/behaviour/<command>/  behaviour tests that call the command's API in-proce
                             the new-organization run against a fixture clone and a served
                             stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
-tests/behaviour/github-provider/  the provider built into a mirror, real tofu against the
-                            fake GitHub API
+tests/behaviour/github-provider/  the provider served in-process, real tofu against the
+                            fake GitHub API (install_test.go: built into a mirror)
 tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
 tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
@@ -74,13 +74,15 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 ## Rules
 
 - Agents never run Plan or Apply, and never call Google Cloud, GitHub or Gandi for real. Tests
-  use fakes (fake gcloud/tofu/gh on PATH, a fake GitHub API).
+  use fakes (fake gcloud/tofu through an injected `run.Runner`, a fake GitHub API).
 - Go: one module, pinned by the `toolchain` line in `go.mod`. Tools are standard library only;
   only the provider has dependencies (`hashicorp/terraform-plugin-framework`,
-  `google/go-github`). Check versions against their registries, not memory.
+  `google/go-github`; `hashicorp/terraform-plugin-go` and `hashicorp/go-plugin` direct too, for
+  `internal/testsupport/reattach`). Check versions against their registries, not memory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
-  needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
+  needs `tofu` on PATH). Both run in CI, with Go's test cache kept across runs (ci.yaml: tracked
+  files get modification times from their content, `go test` a fixed environment).
   Behaviour tests call the code's API in-process (the package's entry point with what it
   depends on passed in: a `run.Runner` for external programs, API base URLs, environment,
   working directory, standard streams), never a built command binary; external programs are
@@ -123,20 +125,23 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
   `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
   source); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program). Test
-  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls, installed or in-process
-  (`InProcess(t)`, `Fake.Runner()`, same rules and refusal); refuse
+  support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
+  and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
-  its SHA-256, whose `tofu` records calls in the same fake wherever it is extracted), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
+  its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), records requests), `internal/testsupport/tofuplan`
-  (builds `tofu show -json` documents for the fake tofu) and `internal/testsupport/clitest`
-  (build a command and run it with the fakes; `Options.Prepare` sets up the working directory
-  for what `Files` can't express). Workflow tests read `.github/workflows/` as text in
+  (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
+  (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
+  directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what
+  `Files` can't express; `Result`), `internal/testsupport/reattach` (serves a provider in the test
+  process for tofu through `TF_REATTACH_PROVIDERS`) and `internal/testsupport/cachekey` (reads
+  the files and variables a test hands to tofu or go, so they key Go's test cache). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud; no data source, every name
   from an input or main's fixed name, grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
@@ -162,10 +167,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `token_gandi`, no default `gandi`; a `_tackler` TXT marker per listed zone, an entry for it
   refused); its one data source reads `outputs/1-resman.json`,
   a unit not handed on is a named warning): the
-  harness builds the provider once into a mirror and gives stage 2's tofu a CLI configuration
-  installing `tunnel49.local/*/*` from it (others direct, or from the filesystem mirror a
+  harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
+  with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
   local `TF_CLI_CONFIG_FILE` names; it must hold `go-gandi/gandi` too), for `mock_provider "github"`; `liveStage` runs plain
-  tofu with the real provider against the fake GitHub API.
+  tofu with the served provider against the fake GitHub API.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no
