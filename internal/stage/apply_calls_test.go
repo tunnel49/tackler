@@ -88,3 +88,51 @@ func TestApplyMakesExactlyItsCallsInOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNewPlansTextIsNotShownButItsDiagnosticsAre(t *testing.T) {
+	res := applyResman(t, applyFake(t))
+	if strings.Contains(res.Stdout+res.Stderr, "new plan text") {
+		t.Errorf("the new plan's text is shown:\nstdout %q\nstderr %q", res.Stdout, res.Stderr)
+	}
+	for _, s := range []string{"plan diagnostics", "apply diagnostics"} {
+		if !strings.Contains(res.Stderr, s) {
+			t.Errorf("stderr lacks %q: %q", s, res.Stderr)
+		}
+	}
+	if !strings.Contains(res.Stdout, "apply output") {
+		t.Errorf("stdout lacks apply's output: %q", res.Stdout)
+	}
+	if strings.Contains(res.Stdout+res.Stderr, `"resource_changes"`) {
+		t.Errorf("a plan's JSON is shown")
+	}
+}
+
+func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
+	short := func(n int) []string { return validApplyCalls[:n] }
+	for name, tc := range map[string]struct {
+		rule fakecli.Rule
+		want []string
+	}{
+		"can't act":           {fakecli.Exact(fakecli.Answer{Stderr: "PERMISSION_DENIED\n", Exit: 1}, "gcloud", rwTokenCall...), short(1)},
+		"no token":            {fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", rwTokenCall...), short(1)},
+		"no state":            {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: matched no objects\n", Exit: 1}, "gcloud", rwDescribeCall...), short(2)},
+		"state unreadable":    {fakecli.Exact(fakecli.Answer{Stderr: "denied\n", Exit: 1}, "gcloud", rwDescribeCall...), short(2)},
+		"not a generation":    {fakecli.Exact(fakecli.Answer{Stdout: "latest\n"}, "gcloud", rwDescribeCall...), short(2)},
+		"state changed":       {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...), short(2)},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(3)},
+		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(3)},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(4)},
+		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(4)},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(5)},
+		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), short(5)},
+		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(6)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t, tc.rule))
+			wantProgramCalls(t, res, tc.want...)
+			if res.Code != 1 || !strings.HasPrefix(res.Stderr, "::error::") && !strings.Contains(res.Stderr, "\n::error::") {
+				t.Errorf("exit %d, stderr %q", res.Code, res.Stderr)
+			}
+		})
+	}
+}

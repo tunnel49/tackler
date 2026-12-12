@@ -23,18 +23,60 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
 	}
-	tok, _ := gcloud("auth", "print-access-token", as)
+	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
+	if err != nil || tok.Code != 0 || token == "" {
+		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing)")
+	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
-	_, _ = gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
+	state, err := gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
+	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+		return stop(stderr, "stage "+stage+" has no state: Apply can't tell whether it is the planned one; run Setup · Plan again")
+	}
+	generation := strings.TrimSpace(state.Stdout)
+	if err != nil || state.Code != 0 || !isNumber(generation) {
+		return stop(stderr, "can't read the state of stage "+stage)
+	}
+	if planned := get("PLANNED_GENERATION"); generation != planned {
+		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, planned))
+	}
 	tofuEnv := TofuEnvironment(env, token, key)
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: out, Stderr: errw}.Run()
 	}
-	_, _ = tofu(nil, nil, "show", "-json", "plan.tfplan")
-	_, _ = tofu(nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
-	_, _ = tofu(nil, nil, "show", "-json", "fresh.tfplan")
-	_, _ = tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan")
+	cantRead := "can't read the plan of stage " + stage
+	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
+	if err != nil || shown.Code != 0 {
+		return stop(stderr, cantRead)
+	}
+	approved := []byte(shown.Stdout)
+	if _, err := readPlan(approved); err != nil {
+		return stop(stderr, cantRead)
+	}
+	plan, err := tofu(nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	if err != nil || (plan.Code != 0 && plan.Code != 2) {
+		return stop(stderr, "tofu plan failed for stage "+stage)
+	}
+	fresh := []byte("{}")
+	if plan.Code == 2 {
+		shown, err := tofu(nil, nil, "show", "-json", "fresh.tfplan")
+		if err != nil || shown.Code != 0 {
+			return stop(stderr, cantRead)
+		}
+		fresh = []byte(shown.Stdout)
+	}
+	diffs, err := ComparePlans(approved, fresh)
+	if err != nil {
+		return stop(stderr, cantRead)
+	}
+	if len(diffs) > 0 {
+		return stop(stderr, "nothing was applied to stage "+stage+": the live objects need other changes than the plan you approved (listed on the run page). "+
+			"If a data source or the code it reads changed, run Setup · Plan again. "+
+			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.")
+	}
+	if res, err := tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
+		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
+	}
 	return 0
 }
 
