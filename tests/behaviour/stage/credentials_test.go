@@ -134,7 +134,7 @@ func samePerms(a, b map[string]string) bool {
 
 func labelsBug() tofuplan.Change {
 	return tofuplan.Change{
-		Address: "module.labels.github_issue_label.bug", Actions: updateAction,
+		Address: "module.labels.github_label.bug", Actions: updateAction,
 		Before: map[string]any{"repository": "loom", "name": "bug", "color": "d73a4a"},
 		After:  map[string]any{"repository": "loom", "name": "bug", "color": "ee0701"},
 	}

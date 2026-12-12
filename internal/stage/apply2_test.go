@@ -50,7 +50,7 @@ func secretCall(name string) []string {
 }
 
 func bugLabel() tofuplan.Change {
-	return tofuplan.Change{Address: "module.labels.github_issue_label.bug", Actions: []string{"update"},
+	return tofuplan.Change{Address: "module.labels.github_label.bug", Actions: []string{"update"},
 		Before: map[string]any{"color": "d73a4a"}, After: map[string]any{"color": "ee0701"}}
 }
 
