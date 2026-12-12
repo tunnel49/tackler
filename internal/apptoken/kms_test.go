@@ -28,15 +28,13 @@ func keysList(role string) []string {
 var versionsList = []string{"kms", "keys", "versions", "list", "--key=" + labKey, "--keyring=example-ring",
 	"--location=europe-north1", "--project=example-seed", "--filter=state=ENABLED", "--format=value(name)"}
 
-// kms is the test key ring, used through f's gcloud. The fake is found on the test's own PATH
-// (exec looks a program up there), which never holds the real gcloud.
+// kms is the test key ring, used through f's gcloud (its runner, so the real gcloud is never run).
 func kms(t *testing.T, f *fakecli.Fake) apptoken.KMS {
-	t.Setenv("PATH", f.BinDir())
-	return apptoken.KMS{Keyring: ring, Env: []string{"PATH=" + f.BinDir()}}
+	return apptoken.KMS{Keyring: ring, Runner: f.Runner()}
 }
 
 func TestAKeyIsFoundByItsLabelAndSignsWithItsHighestEnabledVersion(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: labKey + "\n"}, "gcloud", keysList("labels")...),
 		fakecli.Exact(fakecli.Answer{Stdout: labKey + "/cryptoKeyVersions/2\n" + labKey + "/cryptoKeyVersions/10\n" + labKey + "/cryptoKeyVersions/9\n"},
@@ -81,7 +79,7 @@ func TestKeyLookupFailures(t *testing.T) {
 		"refused": {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED example-detail\n", Exit: 1}, "the keys of " + ring + " can't be listed"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := fakecli.New(t)
+			f := fakecli.InProcess(t)
 			f.Answer(t, fakecli.Exact(tc.answer, "gcloud", keysList("labels")...))
 			_, err := kms(t, f).Key(labels)
 			if err == nil || err.Error() != tc.want {
@@ -98,7 +96,7 @@ func TestAKeyWithoutAnEnabledVersionIsAnError(t *testing.T) {
 		"garbled": {Stdout: "not a version\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := fakecli.New(t)
+			f := fakecli.InProcess(t)
 			f.Answer(t,
 				fakecli.Exact(fakecli.Answer{Stdout: labKey + "\n"}, "gcloud", keysList("labels")...),
 				fakecli.Exact(answer, "gcloud", versionsList...))
@@ -116,7 +114,7 @@ func TestARefusedSignatureIsAnErrorWithoutGcloudsWords(t *testing.T) {
 		"no signature": {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := fakecli.New(t)
+			f := fakecli.InProcess(t)
 			f.Answer(t,
 				fakecli.Exact(fakecli.Answer{Stdout: labKey + "\n"}, "gcloud", keysList("labels")...),
 				fakecli.Exact(fakecli.Answer{Stdout: labKey + "/cryptoKeyVersions/1\n"}, "gcloud", versionsList...),
