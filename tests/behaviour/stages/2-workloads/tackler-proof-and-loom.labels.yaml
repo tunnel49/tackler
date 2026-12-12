@@ -1,4 +1,4 @@
-# The test labels (openspec/changes/stage-2-labels/specs/github-labels/spec.md) with
+# The test labels (openspec/specs/github-labels/spec.md) with
 # tackler:smoke renamed to tackler:proof, for the scenario "A rename with its note renames in
 # place"; planted together with rename-smoke-to-proof.moved.tf.
 tackler:

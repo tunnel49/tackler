@@ -1,5 +1,5 @@
 // Behaviour tests for stage 2's labels, one per scenario of the github-labels spec
-// (openspec/changes/stage-2-labels/specs/github-labels/spec.md). Each runs the scenario's
+// (openspec/specs/github-labels/spec.md). Each runs the scenario's
 // .tftest.hcl in tests/behaviour/stages/2-workloads/ with stand-in providers, as
 // stages_test.go describes; Tackler's provider comes from the harness's mirror. The rename
 // scenario runs on a liveStage instead, with the fake GitHub API (stages_test.go says why).

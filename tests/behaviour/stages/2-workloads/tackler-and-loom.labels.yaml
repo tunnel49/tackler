@@ -1,4 +1,4 @@
-# The test labels (openspec/changes/stage-2-labels/specs/github-labels/spec.md): two labels
+# The test labels (openspec/specs/github-labels/spec.md): two labels
 # on tackler, one of them without a description, and one on loom.
 tackler:
   "tackler:smoke":

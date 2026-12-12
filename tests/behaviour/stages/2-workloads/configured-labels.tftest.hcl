@@ -1,5 +1,5 @@
 # Scenario: Each configured label is planned
-# (openspec/changes/stage-2-labels/specs/github-labels/spec.md.)
+# (openspec/specs/github-labels/spec.md.)
 # Runs with the test labels (tackler-and-loom.labels.yaml).
 
 # The stand-in for Tackler's provider, under the local name the labels module gets it from.

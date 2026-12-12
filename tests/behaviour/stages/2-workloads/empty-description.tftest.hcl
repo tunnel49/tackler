@@ -1,5 +1,5 @@
 # Scenario: A label without a description gets an empty one
-# (openspec/changes/stage-2-labels/specs/github-labels/spec.md.)
+# (openspec/specs/github-labels/spec.md.)
 # Runs with the test labels (tackler-and-loom.labels.yaml), where tackler:other lists no
 # description.
 

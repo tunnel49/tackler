@@ -1,5 +1,5 @@
 # Scenario: Main's smoke label stays
-# (openspec/changes/stage-2-labels/specs/github-labels/spec.md.)
+# (openspec/specs/github-labels/spec.md.)
 # Runs with the repository's config/github/labels.yaml.
 
 # Tackler's provider, stood in for, under the local name the stage gives the labels module.

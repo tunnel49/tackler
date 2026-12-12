@@ -319,7 +319,7 @@ func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
 }
 
 // --- Requirement: Plan builds Tackler's provider from the checked-out code
-// (openspec/changes/stage-2-labels/specs/plan-run/spec.md; design.md Decision 1) ---
+// (openspec/specs/plan-run/spec.md; design.md Decision 1) ---
 
 // buildProvider is what a step's run: holds when it builds the provider from the checked-out
 // code: the build tool in the workspace, not one fetched by version.

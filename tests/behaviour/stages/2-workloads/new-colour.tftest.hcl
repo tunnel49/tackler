@@ -1,5 +1,5 @@
 # Scenario: A new colour updates the label in place
-# (openspec/changes/stage-2-labels/specs/github-labels/spec.md.)
+# (openspec/specs/github-labels/spec.md.)
 # Run 1 applies stage 2 with the test labels (tackler-and-loom.labels.yaml). Stage 2 reads its
 # labels from config/github/labels.yaml with file(), not from an input, so run 2 applies the
 # helper module set-labels/, which writes the copy's labels.yaml with tackler:smoke's colour

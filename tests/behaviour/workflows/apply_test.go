@@ -498,7 +498,7 @@ func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 }
 
 // --- Requirement: Apply installs Tackler's provider from the checked-out code
-// (openspec/changes/stage-2-labels/specs/stage-apply/spec.md) ---
+// (openspec/specs/stage-apply/spec.md) ---
 
 // Scenario: Apply installs Tackler's provider from the checked-out code
 func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {

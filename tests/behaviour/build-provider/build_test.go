@@ -1,5 +1,5 @@
 // Behaviour tests for `build-provider`, the Plan workflow's step that builds Tackler's GitHub
-// provider into a packed filesystem mirror (openspec/changes/stage-2-labels/design.md,
+// provider into a packed filesystem mirror (openspec/changes/archive/2026-12-12-stage-2-labels/design.md,
 // Decision 1; spec plan-run). They run only the built command, with the real Go toolchain (the
 // build fetches Go modules, as the workflow's step does before the Google sign-in), then real
 // OpenTofu on a copy of tofu/2-workloads/ with the settings the command handed on through

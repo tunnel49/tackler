@@ -1,6 +1,6 @@
 // Package providerbuild builds Tackler's GitHub provider (cmd/terraform-provider-github) into a
 // packed filesystem mirror and writes the OpenTofu CLI configuration that installs it from
-// there (openspec/changes/stage-2-labels/design.md, Decision 1). Packed (a zip), so `tofu init`
+// there (openspec/changes/archive/2026-12-12-stage-2-labels/design.md, Decision 1). Packed (a zip), so `tofu init`
 // unpacks the provider into the stage's .terraform/ as a regular file, which the sealed plan
 // carries to Apply, instead of linking to the build.
 package providerbuild
