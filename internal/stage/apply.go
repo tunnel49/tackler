@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
@@ -31,14 +30,18 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if _, err := os.Stat(filepath.Join(dir, "plan.tfplan")); err != nil {
 		return stop(stderr, "no approved plan for stage "+stage+" in "+dir+"/; plan-id open places it")
 	}
-	seed, bucket, key := cfg.seed, cfg.bucket, cfg.key
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
-	as := "--impersonate-service-account=" + account
+	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
 	}
+	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	_, name, _ := strings.Cut(stage, "-")
+	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
+	as := "--impersonate-service-account=" + account
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
 	if err != nil || tok.Code != 0 || token == "" {
@@ -61,7 +64,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, Keys{State: key}, creds), Stdout: out, Stderr: errw}.Run()
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, keys, creds), Stdout: out, Stderr: errw}.Run()
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
@@ -143,39 +146,29 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-const keyFormMessage = " must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>"
-
-var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
-
-// keySetting is the name of a stage's state key setting: STATE_KEY_<N>_<NAME>.
-func keySetting(stage string) string {
-	return "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
-}
-
 // applyConfig holds Apply's checked settings.
 type applyConfig struct {
-	seed, bucket, key, generation, summary string
+	seed, bucket, keyring, generation, summary string
 	// Stage 2's only.
-	keyring, api, owner string
+	api, owner string
 	apps                map[string]apptoken.App // by role
 	permissions         map[string]map[string]string
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
-// malformed. Only the stage's own key setting is read.
+// malformed. No state key setting is read: the stage's key is found on KEYRING.
 func applySettings(stage string, get func(string) string) (applyConfig, []string) {
-	keyName := keySetting(stage)
-	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), key: get(keyName),
+	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
 	var missing, problems []string
 	required := []struct{ name, value string }{
-		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {keyName, c.key},
+		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"PLANNED_GENERATION", c.generation}, {"GITHUB_STEP_SUMMARY", c.summary},
 	}
 	if stage == workloads {
-		c.keyring, c.api, c.owner = get("KEYRING"), get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
+		c.api, c.owner = get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
 		required = append(required, []struct{ name, value string }{
-			{"KEYRING", c.keyring}, {"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
+			{"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
 	}
 	for _, s := range required {
 		if s.value == "" {
@@ -191,8 +184,8 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 	if c.bucket != "" && !bucketForm.MatchString(c.bucket) {
 		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
 	}
-	if c.key != "" && !stateKeyForm.MatchString(c.key) {
-		problems = append(problems, keyName+keyFormMessage)
+	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
+		problems = append(problems, keyringMessage)
 	}
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))

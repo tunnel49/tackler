@@ -65,13 +65,13 @@ func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
 		unset []string
 		want  string
 	}{
-		"all missing": {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "STATE_KEY_1_RESMAN", "PLANNED_GENERATION", "GITHUB_STEP_SUMMARY"},
-			want: "missing settings: SEED_PROJECT, STATE_BUCKET, STATE_KEY_1_RESMAN, PLANNED_GENERATION, GITHUB_STEP_SUMMARY"},
-		"another stage's key only": {unset: []string{"STATE_KEY_1_RESMAN"}, env: map[string]string{"STATE_KEY": stateKey, "STATE_KEY_0_BOOTSTRAP": stateKey},
-			want: "missing settings: STATE_KEY_1_RESMAN"},
-		"malformed": {env: map[string]string{"SEED_PROJECT": "Seed", "STATE_BUCKET": "gs://example-state", "STATE_KEY_1_RESMAN": "key-1", "PLANNED_GENERATION": "latest"},
+		"all missing": {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "KEYRING", "PLANNED_GENERATION", "GITHUB_STEP_SUMMARY"},
+			want: "missing settings: SEED_PROJECT, STATE_BUCKET, KEYRING, PLANNED_GENERATION, GITHUB_STEP_SUMMARY"},
+		"state key settings instead of the key ring": {unset: []string{"KEYRING"}, env: map[string]string{"STATE_KEY": stateKey, "STATE_KEY_1_RESMAN": stateKey},
+			want: "missing settings: KEYRING"},
+		"malformed": {env: map[string]string{"SEED_PROJECT": "Seed", "STATE_BUCKET": "gs://example-state", "KEYRING": "example-ring", "PLANNED_GENERATION": "latest"},
 			want: `SEED_PROJECT is not a project ID: "Seed"; STATE_BUCKET is not a bucket name (no gs://): "gs://example-state"; ` +
-				`STATE_KEY_1_RESMAN must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>; PLANNED_GENERATION is not a state generation (digits only): "latest"`},
+				`KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>; PLANNED_GENERATION is not a state generation (digits only): "latest"`},
 		"missing and malformed": {unset: []string{"STATE_BUCKET"}, env: map[string]string{"PLANNED_GENERATION": "-1"},
 			want: `missing settings: STATE_BUCKET; PLANNED_GENERATION is not a state generation (digits only): "-1"`},
 	} {
@@ -92,13 +92,35 @@ func workloads(o *clitest.Options) {
 	o.Args = []string{"apply", "2-workloads"}
 	o.Files["tofu/2-workloads/main.tf"] = ""
 	o.Files["tofu/2-workloads/plan.tfplan"] = "approved plan"
-	o.Env["STATE_KEY_2_WORKLOADS"] = stateKey
 }
 
-func TestStage2NeedsItsOwnKeySetting(t *testing.T) {
-	res := applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) { o.Unset = []string{"STATE_KEY_2_WORKLOADS"} })
-	wantStop(t, res, "missing settings: STATE_KEY_2_WORKLOADS")
-	noCalls(t, res)
+// Stage 0's Apply gets its key inputs in every tofu call (design.md of plan-finds-keys-by-label,
+// Decision 5); only the plan reads them.
+func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
+	rw := "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	f := applyFake(t,
+		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
+		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
+			"gs://example-state/0-bootstrap/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
+	res := applyResman(t, f, func(o *clitest.Options) {
+		o.Args = []string{"apply", "0-bootstrap"}
+		o.Files = map[string]string{"tofu/0-bootstrap/main.tf": "", "tofu/0-bootstrap/plan.tfplan": "approved plan"}
+	})
+	if res.Code != 0 {
+		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+	}
+	for _, c := range res.Calls {
+		if c.Program != "tofu" {
+			continue
+		}
+		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-bootstrap"="key-0","1-resman"="key-1","2-workloads"="key-2"}` {
+			t.Errorf("%s gets state_keys %q", c.Line(), v)
+		}
+		if v := c.Lookup("TF_VAR_app_keys"); len(v) != 1 || v[0] != `{"labels"="app-labels","planning"="app-planning","readonly"="app-readonly","repos"="app-repos"}` {
+			t.Errorf("%s gets app_keys %q", c.Line(), v)
+		}
+	}
 }
 
 func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {

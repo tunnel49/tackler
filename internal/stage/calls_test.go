@@ -31,7 +31,8 @@ var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--loca
 
 // ringListing is the key ring's listing: stateKey is labelled the state key of 1-resman.
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-1-resman"}},
-  {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}}]`
+  {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
+  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
 
 var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + resmanRO}

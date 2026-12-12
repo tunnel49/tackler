@@ -106,9 +106,9 @@ func TestTheAppsConfigIsChecked(t *testing.T) {
 	}
 }
 
+// KEYRING is every stage's setting (plan-finds-keys-by-label), not stage 2's.
 func TestOtherStagesNeedNoneOfStage2sSettings(t *testing.T) {
 	res := applyResman(t, applyFake(t), func(o *clitest.Options) {
-		o.Env["KEYRING"] = "example-ring"
 		o.Env["GITHUB_API_URL"] = "not a URL"
 		o.Files["config/github/apps/readonly.json"] = "not a manifest"
 	})

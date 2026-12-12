@@ -94,6 +94,7 @@ func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	f.Answer(t, extra...)
 	plan := planJSON(bugLabel(), wwwRecord())
 	f.Answer(t,
+		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", wlTokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: wlGen + "\n"}, "gcloud", wlDescribeCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plan}, "tofu", showApprovedCall...),
@@ -114,7 +115,6 @@ func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 
 func applyWorkloads(t *testing.T, f *fakecli.Fake, api *githubapi.Server, opts ...func(*clitest.Options)) clitest.Result {
 	opts = append([]func(*clitest.Options){workloads, stage2Config(t), func(o *clitest.Options) {
-		o.Env["STATE_KEY_2_WORKLOADS"] = stateKey
 		o.Env["PLANNED_GENERATION"] = wlGen
 		o.Env["GITHUB_API_URL"] = api.URL()
 	}}, opts...)
@@ -176,7 +176,7 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	want = append(want, writeCalls("labels")...)
@@ -236,7 +236,7 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	wantLines(t, "calls", shortCalls(res), want...)

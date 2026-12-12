@@ -30,7 +30,7 @@ var (
 
 func applySettings() map[string]string {
 	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket,
-		"STATE_KEY_1_RESMAN": stateKey, "PLANNED_GENERATION": plannedGen}
+		"KEYRING": ring, "PLANNED_GENERATION": plannedGen}
 }
 
 func unitsPlan(to string) string {
@@ -44,6 +44,7 @@ func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	f := fakecli.New(t)
 	f.Answer(t, extra...)
 	f.Answer(t,
+		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", rwTokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", rwDescribeCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Business units")}, "tofu", showApprovedCall...),
@@ -73,7 +74,7 @@ func wantProgramCalls(t *testing.T, res clitest.Result, want ...string) {
 
 func line(program string, args []string) string { return program + " " + strings.Join(args, " ") }
 
-var validApplyCalls = []string{line("gcloud", rwTokenCall), line("gcloud", rwDescribeCall),
+var validApplyCalls = []string{line("gcloud", listCall), line("gcloud", rwTokenCall), line("gcloud", rwDescribeCall),
 	line("tofu", showApprovedCall), line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", applyCall)}
 
 func TestApplyMakesExactlyItsCallsInOrder(t *testing.T) {
@@ -113,19 +114,21 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 		rule fakecli.Rule
 		want []string
 	}{
-		"can't act":           {fakecli.Exact(fakecli.Answer{Stderr: "PERMISSION_DENIED\n", Exit: 1}, "gcloud", rwTokenCall...), short(1)},
-		"no token":            {fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", rwTokenCall...), short(1)},
-		"no state":            {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: matched no objects\n", Exit: 1}, "gcloud", rwDescribeCall...), short(2)},
-		"state unreadable":    {fakecli.Exact(fakecli.Answer{Stderr: "denied\n", Exit: 1}, "gcloud", rwDescribeCall...), short(2)},
-		"not a generation":    {fakecli.Exact(fakecli.Answer{Stdout: "latest\n"}, "gcloud", rwDescribeCall...), short(2)},
-		"state changed":       {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...), short(2)},
-		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(3)},
-		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(3)},
-		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(4)},
-		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(4)},
-		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(5)},
-		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), short(5)},
-		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(6)},
+		"can't list":          {fakecli.Exact(fakecli.Answer{Stderr: "PERMISSION_DENIED\n", Exit: 1}, "gcloud", listCall...), short(1)},
+		"no key":              {fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...), short(1)},
+		"can't act":           {fakecli.Exact(fakecli.Answer{Stderr: "PERMISSION_DENIED\n", Exit: 1}, "gcloud", rwTokenCall...), short(2)},
+		"no token":            {fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", rwTokenCall...), short(2)},
+		"no state":            {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: matched no objects\n", Exit: 1}, "gcloud", rwDescribeCall...), short(3)},
+		"state unreadable":    {fakecli.Exact(fakecli.Answer{Stderr: "denied\n", Exit: 1}, "gcloud", rwDescribeCall...), short(3)},
+		"not a generation":    {fakecli.Exact(fakecli.Answer{Stdout: "latest\n"}, "gcloud", rwDescribeCall...), short(3)},
+		"state changed":       {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...), short(3)},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(4)},
+		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(4)},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(5)},
+		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(5)},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(6)},
+		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), short(6)},
+		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(7)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := applyResman(t, applyFake(t, tc.rule))

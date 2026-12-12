@@ -84,9 +84,6 @@ var (
 // every problem.
 func (c *applyConfig) checkStage2() []string {
 	var problems []string
-	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
-		problems = append(problems, keyringMessage)
-	}
 	if u, err := url.Parse(c.api); c.api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
 		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", c.api))
 	}
