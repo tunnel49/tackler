@@ -97,6 +97,9 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !plan.Color.Equal(state.Color) {
 		edit.Color = github.Ptr(plan.Color.ValueString())
 	}
+	if !plan.Description.Equal(state.Description) {
+		edit.Description = github.Ptr(plan.Description.ValueString())
+	}
 	_, _, err := r.c.gh.Issues.UpdateLabel(ctx, r.c.owner, state.Repository.ValueString(), state.Name.ValueString(), edit)
 	if err != nil {
 		resp.Diagnostics.AddError("Updating label", err.Error())
