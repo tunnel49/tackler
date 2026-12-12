@@ -2,14 +2,20 @@
 
 Harness note: stage 2 requires `tunnel49.local/tackler/github`, and `mock_provider "github"`
 (with `alias = "labels"`, the local name the stage requires it under) takes its schema from the
-installed provider, so `tofu init` must install it. `tests/behaviour/stages/` builds the
-provider once per `go test` run (`clitest.Build("./cmd/terraform-provider-github")`) into a
-mirror, as `tests/behaviour/github-provider/` does, and `initStage` gets a CLI configuration
-(`TF_CLI_CONFIG_FILE`) that installs `tunnel49.local/*` from it and everything else directly;
-the mirror goes in `TestMain`'s cleanup. If tofu 1.13 can mock it without installing it, drop
-the mirror for the mock scenarios (the real-provider scenarios 1.10 and 3.4 still need it).
+installed provider, so `tofu init` must install it (checked with tofu 1.13: without it, `tofu
+test` fails "Missing required provider"). `tests/behaviour/stages/` builds the provider once per
+`go test` run (`clitest.Build("./cmd/terraform-provider-github")`) into an unpacked mirror, as
+`tests/behaviour/github-provider/` does, and `initStage` gives a stage whose code requires it a
+CLI configuration (`TF_CLI_CONFIG_FILE`) that installs `tunnel49.local/*/*` from it (a pattern
+needs both parts) and everything else directly; the mirror goes in `TestMain`'s cleanup.
+Assertions read the labels through the module's output `labels` (a test can't reach a child
+module's resources). The committed lock pins the provider's version only, with no hashes: a hash
+is of one build (it changes with the code, the Go toolchain or the checkout path), so a
+committed one would fail `tofu init` elsewhere; `tofu init` records the hash of the build at
+hand, which the sealed plan carries into Apply. The state text check reads only the stage's own
+files, not `modules/` (a module's `terraform` block came first).
 
-- [ ] 1.1 github-labels, Scenario "Main's smoke label stays" (first stage 2 code: versions with backend and encryption as stage 1, `owner` and ephemeral `token_labels`, the labels provider configuration, the labels module; `config/github/labels.yaml` from main; the harness learns the mirror; lock file committed)
+- [x] 1.1 github-labels, Scenario "Main's smoke label stays" (first stage 2 code: versions with backend and encryption as stage 1, `owner` and ephemeral `token_labels`, the labels provider configuration, the labels module; `config/github/labels.yaml` from main; the harness learns the mirror; lock file committed)
 - [ ] 1.2 github-labels, Scenario "Each configured label is planned" (a scenario's own labels file, as `units` replaces `units.yaml`)
 - [ ] 1.3 github-labels, Scenario "A label without a description gets an empty one"
 - [ ] 1.4 github-labels, Scenario "A new colour updates the label in place"
