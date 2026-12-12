@@ -44,6 +44,11 @@ jobs:
       - name: Install Go and OpenTofu (pinned versions, hashes checked)
         uses: ./.github/actions/install-toolchain
 
+      # As Plan does, from the checked-out code, before the sign-in: hands the later steps
+      # TF_CLI_CONFIG_FILE, which installs Tackler's provider from this build only.
+      - name: Build Tackler's GitHub provider
+        run: go run ./cmd/build-provider
+
       # The person who started this attempt (a re-run checks the re-runner), before anything
       # else reads a plan or takes a credential.
       - name: Require an operator (Admin or Maintain)
