@@ -18,9 +18,9 @@ import (
 
 // Scenario: An unknown argument stops it before any call
 func TestUnknownArgumentStopsBeforeAnyCall(t *testing.T) {
-	res := runNew(t, newOrg{args: []string{"sweep"}})
+	res := runCutover(t, cutoverOrg{args: []string{"sweep"}})
 	exitNonZero(t, res.Result)
-	mentions(t, res.Result, "access")
+	mentions(t, res.Result, "access", "cutover")
 	mentionsFold(t, res.Result, "new organization")
 	noCalls(t, res)
 	noDownload(t, res)
