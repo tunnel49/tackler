@@ -1,7 +1,7 @@
 ## 1. Test list (rough; the loop adds, removes and reorders items)
 
 - [x] 1.1 Scenario "A new organization's run starts both states": the state of `1-resman` is written by OpenTofu under its prefix with its stage's encryption
-- [ ] 1.2 Scenario "A new organization's run starts both states": `2-workloads` too
+- [x] 1.2 Scenario "A new organization's run starts both states": `2-workloads` too
 - [ ] 1.3 Scenario "A new organization's run starts both states": each is read back with that encryption alone before the run says it is set up
 - [ ] 1.4 Scenario "Each state uses its own stage's key only"
 - [ ] 1.5 Scenario "A state already there is left as it is"
