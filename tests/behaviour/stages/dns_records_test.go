@@ -238,6 +238,21 @@ func TestTheSameNameAndTypeTwiceIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: An entry for the marker is refused
+// (As "The same name and type twice is refused": the plan fails, naming the zone, the name and
+// the type.)
+func TestAnEntryForTheMarkerIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "An entry for the marker is refused",
+		stage:      "2-workloads",
+		file:       "marker-entry.tftest.hcl",
+		dns:        "marker-entry.dns.yaml",
+		failingRun: "plan_with_an_entry_for_the_marker",
+		wantRE:     []string{`Error: .*?\bexample\.org\b.*?\b_tackler\b.*?\bTXT\b`},
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
