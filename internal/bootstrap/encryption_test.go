@@ -77,3 +77,37 @@ func TestReadBackEncryptionIsTheStages(t *testing.T) {
 		t.Errorf("the read-back's configuration is not cmd/stage's")
 	}
 }
+
+// Scenario: An unreadable state stops it (cutover-takes-over-main, design.md Decision 2: main's
+// state is read with the rebuild's method primary and main's, on the same key, as fallback).
+func TestTakeOverEncryptionReadsMainsAsFallback(t *testing.T) {
+	want := `key_provider "gcp_kms" "stage" {
+  kms_encryption_key = "` + testKey + `"
+  key_length         = 32
+}
+method "aes_gcm" "stage" {
+  keys = key_provider.gcp_kms.stage
+}
+key_provider "gcp_kms" "main" {
+  kms_encryption_key = "` + testKey + `"
+  key_length         = 32
+}
+method "aes_gcm" "main" {
+  keys = key_provider.gcp_kms.main
+}
+state {
+  method   = method.aes_gcm.stage
+  enforced = true
+  fallback {
+    method = method.aes_gcm.main
+  }
+}
+plan {
+  method   = method.aes_gcm.stage
+  enforced = true
+}
+`
+	if got := bootstrap.TakeOverEncryption(testKey); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
