@@ -20,7 +20,7 @@ files, not `modules/` (a module's `terraform` block came first).
 - [x] 1.3 github-labels, Scenario "A label without a description gets an empty one" (passed with 1.1's module: its `optional(string, "")` default)
 - [x] 1.4 github-labels, Scenario "A new colour updates the label in place" (passed with 1.1's module; the helper module `set-labels/` rewrites the copy's `labels.yaml` between runs; the harness's `planRun` reads one run's plan from `tofu test -verbose`, since an assertion can't see actions; the stage's runs pin the label IDs, as the stand-in plans a new made-up ID at every plan)
 - [x] 1.5 github-labels, Scenario "A label taken out is deleted, the others kept" (passed with 1.1's module; as 1.4, with `set-labels/` and `planRun`)
-- [ ] 1.6 github-labels, Scenario "A rename with its note renames in place" (a scenario's own `moved` file planted in the copy; as 1.4, with `set-labels/` and `planRun`)
+- [x] 1.6 github-labels, Scenario "A rename with its note renames in place" (passed with 1.1's module; not under `tofu test`, which reads the code once and refuses a `moved` block whose old entry is still configured: the harness's `liveStage` runs plain tofu on a copy with Tackler's provider, the fake GitHub API and a local backend, and `plant`s the scenario's labels and `moved` file between the apply and the plan, read with `tofu show -json`)
 - [ ] 1.7 github-labels, Scenario "The configuration says how to rename" (text check of `labels.yaml`; the commented example in `tofu/2-workloads/`)
 - [ ] 1.8 stage-code, Scenario "Stage 2 has no data source"
 - [ ] 1.9 stage-plan, Scenario "Only the stage's own state is read" for stage 2: `2-workloads` joins the stage list of `state_test.go` (backend prefix, enforced encryption)
