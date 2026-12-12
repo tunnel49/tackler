@@ -10,7 +10,7 @@
 - [x] 1.8 unit-folders, Scenario "Stage 1 hands on nothing else"
 - [x] 1.9 unit-folders, Scenario "A unit taken out of the configuration"
 - [x] 1.10 stage-code, Scenario "The stage tests run without credentials" (stage 1's tests run with no credential); existing "No stage uses an authoritative IAM or ACL resource" already covers `tofu/1-resman/` (it reads every stage under `tofu/`; seen failing on a planted `google_folder_iam_binding` there), so it needs no new test
-- [ ] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`; grant address list changes)
+- [x] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`: an exact-object clause in its existing `state` grant, so no new grant address; this also drops its read of `outputs/0-bootstrap.json` until 1.12)
 - [ ] 1.12 stage-access, Scenario "Stage 1's read-write identity reads what stage 0 hands on"
 - [ ] 1.13 Existing stage-plan and plan-run scenarios still pass with a real `tofu/1-resman/` present; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 - [ ] 1.14 Stage 1 keeps its state like stage 0 (`backend "gcs"` with prefix `1-resman`, encryption enforced from `TF_ENCRYPTION`; the 1.1 skeleton has only `required_providers`): mechanics, a text check of `tofu/1-resman/` next to stage 0's, or covered by 1.13 if the stage-plan scenarios read it
