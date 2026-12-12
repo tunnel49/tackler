@@ -317,3 +317,54 @@ func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Plan builds Tackler's provider from the checked-out code
+// (openspec/changes/stage-2-labels/specs/plan-run/spec.md; design.md Decision 1) ---
+
+// buildProvider is what a step's run: holds when it builds the provider from the checked-out
+// code: the build tool in the workspace, not one fetched by version.
+const buildProvider = "./cmd/build-provider"
+
+// fetches are the ways a step's run: could download something.
+var fetches = regexp.MustCompile(`\b(curl|wget)\b|gh\s+release\s+download|go\s+install\s+\S+@`)
+
+// Scenario: The workflow builds the provider before signing in
+func TestTheWorkflowBuildsTheProviderBeforeSigningIn(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	build := stepRunning(t, ss, buildProvider)
+	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
+	auth := stepUsing(t, ss, "google-github-actions/auth")
+	if build >= 0 && toolchain >= 0 && build < toolchain {
+		t.Errorf("the provider is built (line %d) before the toolchain is installed (line %d)", ss[build].start, ss[toolchain].start)
+	}
+	if build >= 0 && auth >= 0 && build > auth {
+		t.Errorf("the provider is built (line %d) after the sign-in (line %d)", ss[build].start, ss[auth].start)
+	}
+	if build >= 0 {
+		if uses, ok := ss[build].field("uses"); ok {
+			t.Errorf("the build step at line %d also uses %s", ss[build].start, uses)
+		}
+	}
+
+	// AND no step downloads Tackler's provider: nothing fetched by a run: line, no downloaded
+	// artifact, and no step but the build names the provider.
+	for i, s := range ss {
+		uses, _ := s.field("uses")
+		run, _ := s.field("run")
+		if strings.HasPrefix(uses, "actions/download-artifact") {
+			t.Errorf("the step at line %d downloads an artifact", s.start)
+		}
+		if fetches.MatchString(run) {
+			t.Errorf("the step at line %d downloads something: %q", s.start, run)
+		}
+		if i == build {
+			continue
+		}
+		for _, l := range s.lines {
+			if strings.Contains(l.text, "terraform-provider-github") || strings.Contains(l.text, "tunnel49.local") {
+				t.Errorf("line %d, outside the build step, names Tackler's provider: %q", l.n, l.text)
+			}
+		}
+	}
+}
