@@ -78,9 +78,12 @@ type scenario struct {
 	labels string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
-	// want are texts the failing run's output must hold (whitespace runs compared as one
-	// space, since OpenTofu wraps messages), and wantRE regular expressions it must match
-	// (on the output with whitespace runs made one space).
+	// planRun, when set (with failingRun ""), is a run whose plan want and wantRE check:
+	// `tofu test` runs with -verbose, which prints each run's plan after the run's line.
+	planRun string
+	// want are texts the failing run's output (or planRun's plan) must hold (whitespace runs
+	// compared as one space, since OpenTofu wraps messages), and wantRE regular expressions it
+	// must match (on the output with whitespace runs made one space).
 	want   []string
 	wantRE []string
 }
@@ -549,10 +552,17 @@ func runScenario(t *testing.T, sc scenario) {
 		t.Fatal(err)
 	}
 
-	out, code := tofu(t, dir, tofuEnv(t, true), "test", "-no-color", "-filter=tests/"+sc.file)
+	args := []string{"test", "-no-color", "-filter=tests/" + sc.file}
+	if sc.planRun != "" {
+		args = append(args, "-verbose")
+	}
+	out, code := tofu(t, dir, tofuEnv(t, true), args...)
 	if sc.failingRun == "" {
 		if code != 0 {
 			t.Fatalf("Scenario %q: tofu test failed (exit %d), want it to pass:\n%s", sc.name, code, out)
+		}
+		if sc.planRun != "" {
+			checkPlan(t, sc, out)
 		}
 		return
 	}
@@ -578,6 +588,31 @@ func runScenario(t *testing.T, sc scenario) {
 	for _, re := range sc.wantRE {
 		if !regexp.MustCompile(re).MatchString(flat) {
 			t.Errorf("Scenario %q: run %q says nothing matching %s:\n%s", sc.name, sc.failingRun, re, out)
+		}
+	}
+}
+
+// checkPlan checks that the plan `tofu test -verbose` printed for sc.planRun (after the run's
+// line, before the next run's) holds sc.want and matches sc.wantRE.
+func checkPlan(t *testing.T, sc scenario, out string) {
+	t.Helper()
+	start := regexp.MustCompile(`run "` + regexp.QuoteMeta(sc.planRun) + `"\.\.\. pass`).FindStringIndex(out)
+	if start == nil {
+		t.Fatalf("Scenario %q: run %q did not pass:\n%s", sc.name, sc.planRun, out)
+	}
+	section := out[start[1]:]
+	if next := regexp.MustCompile(`(?m)^\s*run "`).FindStringIndex(section); next != nil {
+		section = section[:next[0]]
+	}
+	flat := strings.Join(strings.Fields(section), " ")
+	for _, w := range sc.want {
+		if !strings.Contains(flat, strings.Join(strings.Fields(w), " ")) {
+			t.Errorf("Scenario %q: run %q's plan does not say %q:\n%s", sc.name, sc.planRun, w, section)
+		}
+	}
+	for _, re := range sc.wantRE {
+		if !regexp.MustCompile(re).MatchString(flat) {
+			t.Errorf("Scenario %q: run %q's plan says nothing matching %s:\n%s", sc.name, sc.planRun, re, section)
 		}
 	}
 }

@@ -39,3 +39,32 @@ func TestALabelWithoutADescriptionGetsAnEmptyOne(t *testing.T) {
 		labels: "tackler-and-loom.labels.yaml",
 	})
 }
+
+// Requirement: A changed label is corrected in place
+
+// Scenario: A new colour updates the label in place
+// (Stage 2 reads its labels with file(), so the scenario file's helper module set-labels/
+// writes the stage copy's labels.yaml between the apply and the plan; see new-colour.tftest.hcl.
+// The plan is read as `tofu test -verbose` prints it: an update in place of tackler:smoke that
+// keeps its ID and changes its colour only (repository and description hidden as unchanged),
+// and nothing else.)
+func TestANewColourUpdatesTheLabelInPlace(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A new colour updates the label in place",
+		stage:   "2-workloads",
+		file:    "new-colour.tftest.hcl",
+		labels:  "tackler-and-loom.labels.yaml",
+		planRun: "plan_with_the_new_colour",
+		want: []string{
+			`# module.labels.github_label.this["tackler/tackler:smoke"] will be updated in-place
+			~ resource "github_label" "this" {
+			    ~ color = "0e8a16" -> "ff0000"
+			      id    = "1"
+			      name  = "tackler:smoke"
+			      # (2 unchanged attributes hidden)
+			  }`,
+			"Plan: 0 to add, 1 to change, 0 to destroy.",
+		},
+	})
+}
