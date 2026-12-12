@@ -18,7 +18,7 @@
 - [x] 1.15 dns-records, Scenario "The same name and type twice is refused"
 - [x] 1.16 dns-records, Scenario "An entry for the marker is refused"
 - [x] 1.16a dns-records, Scenario "The same name and type in another letter case is refused"
-- [ ] 1.16b dns-records, Scenario "An entry for the marker in another letter case is refused"
+- [x] 1.16b dns-records, Scenario "An entry for the marker in another letter case is refused"
 - [x] 1.17 dns-records, Scenario "Stage 2 is planned with the Gandi provider and no network" (real provider from the mirror, stand-in Google, proxies closed)
 - [x] 1.18 dns-records, Scenario "The configuration warns about existing records"
 - [x] 1.19 object-writes, Scenario "The only whole write to Gandi is a record set"

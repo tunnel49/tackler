@@ -272,6 +272,20 @@ func TestTheSameNameAndTypeInAnotherLetterCaseIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: An entry for the marker in another letter case is refused
+// (As "An entry for the marker is refused", in any letter case.)
+func TestAnEntryForTheMarkerInAnotherLetterCaseIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "An entry for the marker in another letter case is refused",
+		stage:      "2-workloads",
+		file:       "marker-entry-other-case.tftest.hcl",
+		dns:        "marker-entry-other-case.dns.yaml",
+		failingRun: "plan_with_an_entry_for_the_marker_in_another_case",
+		wantRE:     []string{`(?i)Error: .*?\bexample\.org\b.*?\b_tackler\b.*?\bTXT\b`},
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
