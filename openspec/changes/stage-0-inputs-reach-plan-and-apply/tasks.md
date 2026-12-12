@@ -1,6 +1,6 @@
 ## 1. Test list (one red-green-refactor cycle each, in this order; the list changes as the design emerges)
 
-- [ ] 1.1 stage-plan, Scenario "Stage 0 gets its settings" (start with one input, then the rest)
+- [x] 1.1 stage-plan, Scenario "Stage 0 gets its settings" (start with one input, then the rest)
 - [ ] 1.2 stage-plan, Scenario "A stage gets only the settings it declares": two declared; none declared
 - [ ] 1.3 stage-plan, Scenario "A declared setting is missing": two unset in one message; one empty
 - [ ] 1.4 stage-plan, Scenario "A setting the stage doesn't declare may be missing"
