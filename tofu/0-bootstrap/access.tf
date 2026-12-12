@@ -74,8 +74,11 @@ locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
     for k, sa in local.service_accounts : k => {
-      role     = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
-      prefixes = ["${sa.prefix}/"]
+      role = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
+      prefixes = concat(
+        ["${sa.prefix}/"],
+        sa.stage == "resman" && sa.mode == "rw" ? ["outputs/"] : [],
+      )
     }
   }
 }
@@ -95,9 +98,10 @@ resource "google_storage_bucket_iam_member" "state" {
   depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
-# outputs/ carries the values stage 1 hands on; the last stage reads them, in Plan too.
+# outputs/ carries the values stage 1 hands on (resman-rw writes them, above); the last stage
+# reads them, in Plan too. No earlier read-only identity does.
 resource "google_storage_bucket_iam_member" "outputs" {
-  for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" && sa.mode == "ro" }
+  for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
   bucket   = var.state_bucket
   role     = "roles/storage.objectViewer"
   member   = "serviceAccount:${local.sa_email[each.key]}"
