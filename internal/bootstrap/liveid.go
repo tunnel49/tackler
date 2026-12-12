@@ -39,6 +39,28 @@ func (c *cutover) readLive(what string, args ...string) (liveRead, error) {
 	return r, nil
 }
 
+// customRoleOf are the grants of stage 0's custom roles, by resource: the role's ID.
+var customRoleOf = map[string]string{
+	"google_kms_key_ring_iam_member.list_keys":    "tacklerKeyLister",
+	"google_kms_key_ring_iam_member.app_import":   "tacklerImportJobs",
+	"google_kms_crypto_key_iam_member.app_import": "tacklerKeyImporter",
+}
+
+// folderNamed finds the organization's folder named name: its ID, and whether it is live.
+func (c *cutover) folderNamed(name string) (string, bool, error) {
+	r, err := c.readLive("the folders of organization "+c.s.Org, "resource-manager", "folders", "list", "--organization="+c.s.Org,
+		"--filter=displayName="+name, "--format=value(name)")
+	if err != nil {
+		return "", false, err
+	}
+	found := strings.Fields(r.out)
+	if len(found) == 0 {
+		return "", false, nil
+	}
+	id, err := exactlyOne("folder named "+name, found, "")
+	return id, err == nil, err
+}
+
 // account is the email of tackler-<identity> in the seed project.
 func (c *cutover) account(identity string) string {
 	return "tackler-" + identity + "@" + c.s.Project + ".iam.gserviceaccount.com"
@@ -73,17 +95,11 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 	}
 	switch pc.Type {
 	case "google_folder":
-		out, err := c.g.call("resource-manager", "folders", "list", "--organization="+c.s.Org,
-			"--filter=displayName="+str("display_name"), "--format=value(name)")
-		if err != nil {
-			return "", false, fmt.Errorf("reading the folders of organization %s: %v", c.s.Org, err)
-		}
-		found := strings.Fields(out)
-		if len(found) == 0 {
-			return "", false, nil
-		}
-		id, err := exactlyOne("folder named "+str("display_name"), found, "")
-		return id, err == nil, err
+		return c.folderNamed(str("display_name"))
+	case "google_secret_manager_secret":
+		secret := str("secret_id")
+		return describe("secret "+secret, "projects/"+p+"/secrets/"+secret,
+			"secrets", "describe", secret, "--project="+p, "--format=value(name)")
 	case "google_project_service":
 		r, err := c.readLive("the seed project's services", "services", "list", "--enabled", "--project="+p, "--format=value(config.name)")
 		return p + "/" + str("service"), slices.Contains(strings.Fields(r.out), str("service")), err
@@ -123,7 +139,12 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 
 	// A grant: the object it is on, how to read that object's policy, and the binding.
 	identity, _, _ := strings.Cut(key, " ")
-	b := Binding{Role: str("role"), Member: or(str("member"), "serviceAccount:"+c.account(identity))}
+	// A role taken from a custom role created too is unknown: stage 0's code names it.
+	role := str("role")
+	if id, ok := customRoleOf[resource]; ok && role == "" {
+		role = "projects/" + p + "/roles/" + id
+	}
+	b := Binding{Role: role, Member: or(str("member"), "serviceAccount:"+c.account(identity))}
 	var on, what string
 	var policy []string
 	switch pc.Type {
@@ -140,6 +161,22 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 		email := c.account(key)
 		on = "projects/" + p + "/serviceAccounts/" + email
 		what, policy = "service account "+email, []string{"iam", "service-accounts", "get-iam-policy", email, "--project=" + p}
+	case "google_secret_manager_secret_iam_member":
+		secret := or(str("secret_id"), key)
+		secret = secret[strings.LastIndex(secret, "/")+1:]
+		on = "projects/" + p + "/secrets/" + secret
+		what, policy = "secret "+secret, []string{"secrets", "get-iam-policy", secret, "--project=" + p}
+	case "google_folder_iam_member":
+		on = str("folder")
+		if on == "" {
+			// The units folder is created too: its grant is live only if the folder is.
+			id, found, err := c.folderNamed("units")
+			if err != nil || !found {
+				return "", false, err
+			}
+			on = id
+		}
+		what, policy = on, []string{"resource-manager", "folders", "get-iam-policy", strings.TrimPrefix(on, "folders/")}
 	case "google_kms_key_ring_iam_member":
 		on = ring
 		what, policy = "key ring "+c.names.KeyRing, []string{"kms", "keyrings", "get-iam-policy", c.names.KeyRing, "--location=" + Location, "--project=" + p}
