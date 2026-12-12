@@ -150,9 +150,9 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 type applyConfig struct {
 	seed, bucket, keyring, generation, summary string
 	// Stage 2's only.
-	api, owner string
-	apps                map[string]apptoken.App // by role
-	permissions         map[string]map[string]string
+	api, owner  string
+	apps        map[string]apptoken.App // by role
+	permissions map[string]map[string]string
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
