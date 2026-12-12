@@ -7,7 +7,7 @@
 - [x] 1.5 stage-code, Scenario "Stage 2 reads only what stage 1 handed on"
 - [x] 1.6 unit-projects, Scenario "Display name and labels of a planned project"
 - [x] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
-- [ ] 1.8 unit-projects, Scenario "The ID is kept"
+- [x] 1.8 unit-projects, Scenario "The ID is kept"
 - [ ] 1.9 unit-projects, Scenario "A changed class changes the labels in place"
 - [ ] 1.10 unit-projects, Scenario "A project without a data class is refused"
 - [ ] 1.11 unit-projects, Scenario "A class outside the allowed values is refused" (integrity tier, then data class)

@@ -47,6 +47,24 @@ func TestANewProjectGetsARandomID(t *testing.T) {
 	})
 }
 
+// Scenario: The ID is kept
+// (Stage 2 reads its projects with file(), so the scenario file's helper module set-units/
+// writes the stage copy's units.yaml between the apply and the plan; see id-kept.tftest.hcl.
+// The file checks that both IDs are known in the new plan, kept from the apply; the plan is read
+// as `tofu test -verbose` prints it: it adds and destroys nothing, so no project or ID is
+// replaced.)
+func TestTheIDIsKept(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The ID is kept",
+		stage:   "2-workloads",
+		file:    "id-kept.tftest.hcl",
+		units:   "test-projects.units.yaml",
+		planRun: "plan_with_example_confidential",
+		wantRE:  []string{`Plan: 0 to add, \d+ to change, 0 to destroy\.`},
+	})
+}
+
 // Requirement: A project's display name and labels say what it is
 
 // Scenario: Display name and labels of a planned project
