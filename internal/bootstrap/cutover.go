@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // cutoverMain is the cut-over (gcp-bootstrap cutover; change cutover-takes-over-main). It needs
@@ -36,7 +38,8 @@ type cutover struct {
 
 	names Names
 	work  string
-	tofu string
+	tofu  string
+	token string
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -75,6 +78,16 @@ func (c *cutover) run() error {
 	}
 	if err := c.checkLocks(); err != nil {
 		return err
+	}
+	token, err := c.g.call("auth", "print-access-token")
+	if err != nil {
+		return fmt.Errorf("getting your access token: %v", err)
+	}
+	c.token = strings.TrimSpace(token)
+	for _, stage := range StateKeyStages {
+		if err := c.readState(stage); err != nil {
+			return err
+		}
 	}
 	return errors.New("the cut-over is not built yet")
 }
@@ -203,6 +216,37 @@ func (c *cutover) checkLocks() error {
 		}
 		if locked {
 			return fmt.Errorf("the state of %s is locked: %s exists (a run of main's under way, or one that crashed); let it finish, or remove the lock once nothing runs (docs/bootstrap.md)", stage, lock)
+		}
+	}
+	return nil
+}
+
+// readState reads main's state of stage, where it exists, through the gcs backend in a
+// directory of its own; a state that can't be read stops the cut-over, naming the stage.
+func (c *cutover) readState(stage string) error {
+	there, err := objectExists(c.g, "gs://"+c.names.Bucket+"/"+stage+"/default.tfstate")
+	if err != nil || !there {
+		return err
+	}
+	dir := filepath.Join(c.work, "read", stage)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return err
+	}
+	enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))
+	for _, args := range [][]string{
+		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
+		{"state", "list"},
+	} {
+		env := TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil)
+		res, err := run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stdout: c.stdout, Stderr: c.stderr}.Run()
+		if err != nil {
+			return fmt.Errorf("reading the state of %s: %v", stage, err)
+		}
+		if res.Code != 0 {
+			return fmt.Errorf("reading the state of %s: it can be read with neither main's encryption nor the rebuild's (tofu %s exited %d)", stage, args[0], res.Code)
 		}
 	}
 	return nil
