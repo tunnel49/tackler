@@ -26,6 +26,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
@@ -58,6 +59,7 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	buildInputs(t, root)
 
 	// Build the provider as the Plan workflow's step does.
 	runnerTemp, settings := build(t, goBin, root)
@@ -271,7 +273,7 @@ func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string
 		// also fetch Tackler's provider from its origin, which has none.)
 		scratch := filepath.Join(t.TempDir(), "stage")
 		copyTree(t, stage, scratch)
-		env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
+		env := append(cachekey.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
 		if out, code := runTofu(t, tofuBin, scratch, env, "init", "-backend=false", "-input=false", "-no-color"); code != 0 {
 			t.Fatalf("tofu init for the registry's stand-in (exit %d):\n%s", code, out)
 		}
@@ -313,6 +315,17 @@ func (g goOnly) Run(c run.Command) (run.Result, error) {
 		return run.Result{Code: 127}, nil
 	}
 	return run.Exec{}.Run(c)
+}
+
+// buildInputs reads, in the test process, the repository's files the build and tofu init use
+// (go build and tofu read them in their own processes), so a change to any of them is part of
+// Go's test cache key (internal/testsupport/cachekey).
+func buildInputs(t *testing.T, root string) {
+	t.Helper()
+	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"),
+		filepath.Join(root, "cmd"), filepath.Join(root, "internal"),
+		filepath.Join(root, "tofu", "2-workloads"), filepath.Join(root, "config"))
+	cachekey.Getenv("TF_CLI_CONFIG_FILE", "CI")
 }
 
 // build runs build-provider as the workflows' step does: from the checked-out code at
@@ -368,6 +381,7 @@ func TestTwoBuildsOfTheSameCommitAreIdentical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	buildInputs(t, root)
 	// A copy of the checkout, with its history, so the test can leave a file in it.
 	workspace := filepath.Join(t.TempDir(), "workspace")
 	if out, err := exec.Command("cp", "-a", root, workspace).CombinedOutput(); err != nil {

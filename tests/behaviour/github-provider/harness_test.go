@@ -26,6 +26,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/githubprovider"
 	"github.com/tunnel49/tackler/internal/providerbuild"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/reattach"
 )
@@ -129,7 +130,8 @@ func (w *workDir) getenv(name string) string {
 // would change what tofu does, plus the CLI configuration and closed proxies.
 func tofuEnv(rc string) []string {
 	var env []string
-	for _, kv := range os.Environ() {
+	// Every variable handed on is part of Go's test cache key (internal/testsupport/cachekey).
+	for _, kv := range cachekey.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if droppedVar(name) {
 			continue

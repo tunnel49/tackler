@@ -44,6 +44,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/githubprovider"
 	"github.com/tunnel49/tackler/internal/providerbuild"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/reattach"
 )
@@ -269,7 +270,9 @@ func stageDir(t *testing.T, stage string) string {
 func tofuEnv(t *testing.T, test bool) []string {
 	t.Helper()
 	var env []string
-	for _, kv := range os.Environ() {
+	// Every variable handed on, and the scenario's files (read while the tree is built), are
+	// part of Go's test cache key (internal/testsupport/cachekey).
+	for _, kv := range cachekey.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if droppedVar(name) {
 			continue
@@ -519,9 +522,11 @@ func copyHelperModules(stage, tests string) error {
 }
 
 // buildTree copies the stage (src) to <tree>/tofu/<stage> and the repository's config/ to
-// <tree>/config, and returns the stage's copy.
+// <tree>/config, and returns the stage's copy. Reading them here, in the test process, makes
+// them part of Go's test cache key (the copy reads every file; cachekey.Files names it).
 func buildTree(t *testing.T, src, tree, stage string) string {
 	t.Helper()
+	cachekey.Files(t, src, filepath.Join(root, "config"), stage)
 	dir := filepath.Join(tree, "tofu", stage)
 	copyTree(t, src, dir)
 	if _, err := os.Stat(filepath.Join(root, "config")); err == nil {

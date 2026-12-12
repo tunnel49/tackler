@@ -8,6 +8,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
@@ -20,7 +21,9 @@ func TestOpenTofuInstallsTheProviderFromALocalDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rc, err := providerbuild.Build(run.Exec{}, root, filepath.Join(t.TempDir(), "provider"), os.Environ())
+	// The build's inputs, read here so they are part of Go's test cache key.
+	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"), filepath.Join(root, "cmd"), filepath.Join(root, "internal"), filepath.Join(root, "tofu", "2-workloads", "versions.tf"))
+	rc, err := providerbuild.Build(run.Exec{}, root, filepath.Join(t.TempDir(), "provider"), cachekey.Environ())
 	if err != nil {
 		t.Fatalf("building the provider into a local directory: %v", err)
 	}
