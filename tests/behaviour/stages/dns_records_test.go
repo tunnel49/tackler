@@ -220,6 +220,24 @@ func TestAZoneWrittenWithNothingAfterItIsAZoneWithNoRecordSet(t *testing.T) {
 	})
 }
 
+// Requirement: A record set listed twice is refused
+
+// Scenario: The same name and type twice is refused
+// (The plan fails, so nothing is planned; its error names the zone, the name and the type, in
+// that order. Not `[^!]*` between them, as the unit-projects refusals have: an error may quote
+// code holding `!=`.)
+func TestTheSameNameAndTypeTwiceIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "The same name and type twice is refused",
+		stage:      "2-workloads",
+		file:       "same-name-and-type-twice.tftest.hcl",
+		dns:        "twice.dns.yaml",
+		failingRun: "plan_with_www_a_twice",
+		wantRE:     []string{`Error: .*?\bexample\.net\b.*?\bwww\b.*?\bA\b`},
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
