@@ -6,10 +6,10 @@
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
 // own and config/gcp/units.yaml when it names its own units, add the scenario's .tftest.hcl
 // from tests/behaviour/stages/<stage>/ to the copy's tests/, run `tofu init -backend=false`
-// and `tofu test` on that one file, and read the exit
-// status and output. Nothing here calls Google Cloud, GitHub or Gandi: tofu runs without any
-// GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token variable, and `tofu test` with every proxy variable
-// pointing at a closed port, so a request that tried to leave would fail.
+// and `tofu test` on that one file, and read the exit status and output. Nothing here calls
+// Google Cloud, GitHub or Gandi: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
+// variable, and `tofu test` with every proxy variable pointing at a closed port, so a request
+// that tried to leave would fail.
 package stages_test
 
 import (
