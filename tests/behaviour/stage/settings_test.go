@@ -34,6 +34,18 @@ func declaring(names ...string) string {
 var tableInputs = []string{"seed_project", "seed_project_number", "state_bucket", "kms_key_ring",
 	"org_id", "billing_account", "repo_id", "owner_id"}
 
+// stage0Values are the values the table's inputs get from the stage 0 settings.
+var stage0Values = map[string]string{
+	"seed_project":        seed,
+	"seed_project_number": "123456789012",
+	"state_bucket":        bucket,
+	"kms_key_ring":        keyring,
+	"org_id":              "111122223333",
+	"billing_account":     "0A0A0A-1B1B1B-2C2C2C",
+	"repo_id":             "987654321",
+	"owner_id":            "12345678",
+}
+
 // --- Requirement: A stage gets the settings it declares ---
 
 // Scenario: Stage 0 gets its settings
@@ -45,23 +57,48 @@ func TestStage0GetsItsSettings(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	want := map[string]string{
-		"seed_project":        seed,
-		"seed_project_number": "123456789012",
-		"state_bucket":        bucket,
-		"kms_key_ring":        keyring,
-		"org_id":              "111122223333",
-		"billing_account":     "0A0A0A-1B1B1B-2C2C2C",
-		"repo_id":             "987654321",
-		"owner_id":            "12345678",
-	}
 	for _, c := range tofuCalls(t, res) {
-		for name, value := range want {
+		for name, value := range stage0Values {
 			if v := c.Lookup("TF_VAR_" + name); len(v) != 1 || v[0] != value {
 				t.Errorf("%s gets %s = %q, want only %q", c.Line(), name, v, value)
 			}
 		}
 		keyInput(t, c, "state_keys", wantStateKeys)
 		keyInput(t, c, "app_keys", wantAppKeys)
+	}
+}
+
+// --- Requirement: A stage gets no setting it doesn't declare ---
+
+// Scenario: A stage gets only the settings it declares
+func TestAStageGetsOnlyTheSettingsItDeclares(t *testing.T) {
+	for name, declared := range map[string][]string{
+		"two declared":  {"billing_account", "state_bucket"},
+		"none declared": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startRO(t, run{
+				env:   stage0Settings(),
+				files: map[string]string{stageDir + "/variables.tf": declaring(declared...)},
+			})
+			if res.Code != 0 {
+				t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			want := map[string]bool{}
+			for _, input := range declared {
+				want[input] = true
+			}
+			for _, c := range tofuCalls(t, res) {
+				for _, input := range tableInputs {
+					values := c.Lookup("TF_VAR_" + input)
+					switch {
+					case want[input] && (len(values) != 1 || values[0] != stage0Values[input]):
+						t.Errorf("%s gets TF_VAR_%s = %q, want only %q", c.Line(), input, values, stage0Values[input])
+					case !want[input] && len(values) != 0:
+						t.Errorf("%s gets TF_VAR_%s = %q, which the stage doesn't declare", c.Line(), input, values)
+					}
+				}
+			}
+		})
 	}
 }
