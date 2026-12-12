@@ -1,4 +1,4 @@
-// The github-provider tests' harness (openspec/changes/github-provider-labels/design.md,
+// The github-provider tests' harness (openspec/changes/archive/2026-12-12-github-provider-labels/design.md,
 // Decision 2): it builds the provider once per test run into an unpacked filesystem mirror and
 // runs real OpenTofu on a label configuration in a temporary directory, with a CLI
 // configuration that installs tunnel49.local/tackler/github from that mirror only, and every
