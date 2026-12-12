@@ -83,6 +83,29 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 	)
 }
 
+// stagesMissing answers that the states of 1-resman and 2-workloads are not in bucket; added
+// before reads, it wins over their answer for stage 0's object.
+func (u *unitRun) stagesMissing(t *testing.T, bucket string) {
+	for _, s := range []string{"1-resman", "2-workloads"} {
+		object := "gs://" + bucket + "/" + s + "/default.tfstate"
+		u.fake.Answer(t, fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: " + object + " not found: 404.\n", Exit: 1},
+			"gcloud", "storage", "objects", "describe", object))
+	}
+}
+
+// startCalls are the calls that look up and start the states of 1-resman and 2-workloads.
+func startCalls(bucket string) []string {
+	var out []string
+	for _, s := range []string{"1-resman", "2-workloads"} {
+		out = append(out,
+			"gcloud storage objects describe gs://"+bucket+"/"+s+"/default.tfstate --format=json",
+			"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix="+s,
+			"tofu apply -input=false -no-color -auto-approve",
+			"tofu state list")
+	}
+	return out
+}
+
 func (u *unitRun) run(t *testing.T, plan bool) (int, string, string) {
 	t.Helper()
 	t.Chdir(u.clone)
@@ -122,6 +145,14 @@ const targetsArg = "-target-file=<work>/code/tofu/0-bootstrap/bootstrap.targets"
 // steps 1 to 6 of a fresh run).
 func TestNewOrgRunCalls(t *testing.T) {
 	u := newUnitRun(t)
+	// The names drawn ahead (as a preview does), so the stages' objects can be answered.
+	os.MkdirAll(u.work(), 0o700)
+	n, err := bootstrap.NamesIn(u.work(), rand.Reader, uProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucket := n.Bucket
+	u.stagesMissing(t, bucket)
 	u.reads(t, true)
 	u.fake.Answer(t,
 		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply").In("code/tofu/0-bootstrap"),
@@ -130,12 +161,6 @@ func TestNewOrgRunCalls(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d\n%s\n%s", code, out, errb)
 	}
-	var bucket string
-	for _, c := range u.fake.Calls(t) {
-		if c.Is("tofu", "plan") {
-			bucket, _ = c.Getenv("TF_VAR_state_bucket")
-		}
-	}
 	want := append(append(append([]string{}, newOrgReads...), tokenReads...),
 		"tofu init -input=false -no-color",
 		"tofu plan -input=false -no-color "+targetsArg+" -out=<work>/bootstrap.tfplan",
@@ -143,14 +168,9 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+bucket,
 		"tofu state list",
 		"gcloud storage objects describe gs://"+bucket+"/0-bootstrap/default.tfstate --format=json",
-		// The states of 1-resman and 2-workloads (change bootstrap-starts-stage-states).
-		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=1-resman",
-		"tofu apply -input=false -no-color -auto-approve",
-		"tofu state list",
-		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=2-workloads",
-		"tofu apply -input=false -no-color -auto-approve",
-		"tofu state list",
 	)
+	// The states of 1-resman and 2-workloads (change bootstrap-starts-stage-states).
+	want = append(want, startCalls(bucket)...)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -243,7 +263,8 @@ func TestNewOrgStoppedApplyKeepsWorkDirectory(t *testing.T) {
 	}
 }
 
-// Scenario: A state already in the bucket is never overwritten (Decision 9: steps 5 and 6 only).
+// Scenario: A state already in the bucket is never overwritten (Decision 9: steps 5 and 6 only;
+// then the stages' states the stopped run didn't start, as in A failed creation is picked up).
 func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 	u := newUnitRun(t)
 	u.reads(t, false)
@@ -264,17 +285,18 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 	defer u2.srv.Close()
 	os.WriteFile(filepath.Join(u.clone, bootstrap.PinFile), []byte("TOFU_VERSION: \"9.9.9\"\nTOFU_SHA256: "+sum+"\n"), 0o644)
 	t.Setenv("PATH", u2.fake.BinDir())
-	u2.reads(t, true)
-	u2.fake.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu"))
-	code, out, errb := u2.run(t, false)
-	if code != 0 {
-		t.Fatalf("code %d\n%s\n%s", code, out, errb)
-	}
 	var bucket string
 	for _, c := range u.fake.Calls(t) {
 		if c.Is("tofu", "plan") {
 			bucket, _ = c.Getenv("TF_VAR_state_bucket")
 		}
+	}
+	u2.stagesMissing(t, bucket)
+	u2.reads(t, true)
+	u2.fake.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu"))
+	code, out, errb := u2.run(t, false)
+	if code != 0 {
+		t.Fatalf("code %d\n%s\n%s", code, out, errb)
 	}
 	object := "gcloud storage objects describe gs://" + bucket + "/0-bootstrap/default.tfstate --format=json"
 	want := append([]string{object}, tokenReads...)
@@ -283,6 +305,7 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 		"tofu state list",
 		object,
 	)
+	want = append(want, startCalls(bucket)...)
 	if got := u2.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

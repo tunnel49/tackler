@@ -254,6 +254,12 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-bootstrap/default.tfstate not found: 404.\n",
 		Exit:   1,
 	}
+	// The other stages' states are not in the bucket unless a test's first rules say so (the
+	// gcloud wrapper looks them up from stageObjectsDir).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{
+		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/<stage>/default.tfstate not found: 404.\n",
+		Exit:   1,
+	}, "gcloud", "storage", "objects", "describe").In(stageObjectsDir))
 	switch r.bucket {
 	case afterMove:
 		rules = append(rules,
@@ -320,8 +326,14 @@ func tofuRules(r newOrg) []fakecli.Rule {
 // the fake gcloud once a move was made, so that a rule .In(afterMoveDir) answers.
 const afterMoveDir = "after-move"
 
-// wrapGcloud installs, ahead of the fake gcloud, a gcloud that runs the fake from afterMoveDir
-// for `storage objects describe` once the fake has recorded a `-migrate-state` call.
+// stageObjectsDir is the working directory in which the gcloud wrapper runs the fake gcloud to
+// look up the state of a stage other than 0-bootstrap, so that a rule .In(stageObjectsDir)
+// answers for the objects of a bucket whose name the run draws.
+const stageObjectsDir = "stage-objects"
+
+// wrapGcloud installs, ahead of the fake gcloud, a gcloud that runs the fake from
+// stageObjectsDir for `storage objects describe` of another stage's state, and from afterMoveDir
+// for that of stage 0's once the fake has recorded a `-migrate-state` call.
 func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	t.Helper()
 	grep, err := exec.LookPath("grep")
@@ -330,7 +342,8 @@ func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	}
 	wrap := filepath.Join(t.TempDir(), "wrap")
 	moved := filepath.Join(t.TempDir(), afterMoveDir)
-	for _, d := range []string{wrap, moved} {
+	stages := filepath.Join(t.TempDir(), stageObjectsDir)
+	for _, d := range []string{wrap, moved, stages} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -338,8 +351,12 @@ func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	// The fake's call log (fakecli's calls.jsonl next to its bin directory).
 	log := filepath.Join(filepath.Dir(fake.BinDir()), "calls.jsonl")
 	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = storage ] && [ \"$2\" = objects ] && [ \"$3\" = describe ] && '" + grep + "' -q -e '-migrate-state' '" + log + "' 2>/dev/null; then\n" +
-		"  cd '" + moved + "' || exit 97\n" +
+		"if [ \"$1\" = storage ] && [ \"$2\" = objects ] && [ \"$3\" = describe ]; then\n" +
+		"  case \"$4\" in\n" +
+		"  */0-bootstrap/default.tfstate)\n" +
+		"    if '" + grep + "' -q -e '-migrate-state' '" + log + "' 2>/dev/null; then cd '" + moved + "' || exit 97; fi ;;\n" +
+		"  *) cd '" + stages + "' || exit 97 ;;\n" +
+		"  esac\n" +
 		"fi\n" +
 		"exec '" + filepath.Join(fake.BinDir(), "gcloud") + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(wrap, "gcloud"), []byte(script), 0o755); err != nil {
@@ -404,9 +421,7 @@ func runNew(t *testing.T, r newOrg) newRun {
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}
-	if r.bucket == afterMove {
-		env["PATH"] = wrapGcloud(t, fake) + string(os.PathListSeparator) + fake.BinDir()
-	}
+	env["PATH"] = wrapGcloud(t, fake) + string(os.PathListSeparator) + fake.BinDir()
 	if r.preview {
 		env["PLAN"] = "1"
 	}
@@ -494,9 +509,16 @@ func noDownload(t *testing.T, res newRun) {
 	}
 }
 
-func noApplyNoMove(t *testing.T, res newRun) {
+func noApplyNoMove(t *testing.T, res newRun) { t.Helper(); noApplyNoMoveIn(t, res, "") }
+
+// noApplyNoMoveIn checks only the calls made in a working directory ending with dir ("" is
+// any): noApplyNoMoveIn(t, res, stage0Dir) is about stage 0's state alone.
+func noApplyNoMoveIn(t *testing.T, res newRun, dir string) {
 	t.Helper()
 	for _, c := range res.Calls {
+		if dir != "" && !strings.HasSuffix(filepath.ToSlash(c.Dir), "/"+dir) {
+			continue
+		}
 		if isApply(c) || isMove(c) || c.Is("tofu", "state", "push") {
 			t.Errorf("applied or moved the state: %s", c.Line())
 		}

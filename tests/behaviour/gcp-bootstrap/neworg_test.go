@@ -569,7 +569,9 @@ func TestStateInBucketIsNeverOverwritten(t *testing.T) {
 	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket})
 	exitZero(t, res.Result)
 	noUnscriptedGcloud(t, res)
-	noApplyNoMove(t, res)
+	// Stage 0's state alone: the missing stages' states are started (A failed creation is
+	// picked up).
+	noApplyNoMoveIn(t, res, stage0Dir)
 	readBack := false
 	for _, c := range callsOf(res, "tofu") {
 		if !c.Is("tofu", "state") {

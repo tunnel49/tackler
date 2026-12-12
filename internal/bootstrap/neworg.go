@@ -217,11 +217,17 @@ func (r *newRun) run() error {
 	if err := r.readBack(); err != nil {
 		return err
 	}
-	if !inBucket {
-		for _, stage := range []string{"1-resman", "2-workloads"} {
-			if err := r.startState(stage); err != nil {
-				return err
-			}
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		there, err := r.objectInBucket(stage)
+		if err != nil {
+			return err
+		}
+		if there {
+			fmt.Fprintln(r.stdout, "\nThe state of "+stage+" is already in gs://"+r.names.Bucket+"/"+stage+"/: it is left as it is.")
+			continue
+		}
+		if err := r.startState(stage); err != nil {
+			return err
 		}
 	}
 	if err := r.cleanUp(); err != nil {
@@ -310,8 +316,11 @@ func (r *newRun) checkNewOrganization() error {
 }
 
 // stateInBucket reports whether stage 0's state is in the bucket.
-func (r *newRun) stateInBucket() (bool, error) {
-	object := "gs://" + r.names.Bucket + "/0-bootstrap/default.tfstate"
+func (r *newRun) stateInBucket() (bool, error) { return r.objectInBucket("0-bootstrap") }
+
+// objectInBucket reports whether the stage's state is in the bucket.
+func (r *newRun) objectInBucket(stage string) (bool, error) {
+	object := "gs://" + r.names.Bucket + "/" + stage + "/default.tfstate"
 	_, err := r.g.call("storage", "objects", "describe", object, "--format=json")
 	var ge gcloudError
 	switch {
