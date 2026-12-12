@@ -53,7 +53,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `bootstrap-rw` also writes `outputs/0-bootstrap.json` and nothing else under `outputs/`
   (`roles/storage.objectUser`, with a condition on that object's name only); `resman-rw` also
   writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
-  `outputs/` (a clause on that object's name); `workloads-rw` reads `outputs/`; and the roles
+  `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
+  (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
+  `workloads-rw` reads `outputs/`; and the roles
   `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
   `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
   makes).

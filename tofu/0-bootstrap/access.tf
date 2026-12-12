@@ -115,13 +115,17 @@ resource "google_storage_bucket_iam_member" "outputs" {
   }
 }
 
-# The object stage 0 hands on to stage 1 (organization.tf): its read-write identity writes it,
-# and nothing else under outputs/.
+# The object stage 0 hands on to stage 1 (organization.tf): stage 0's read-write identity writes
+# it, and nothing else under outputs/; both of stage 1's identities read it.
 resource "google_storage_bucket_iam_member" "handed_on" {
-  for_each = { bootstrap-rw = "roles/storage.objectUser", resman-ro = "roles/storage.objectViewer" }
-  bucket   = google_storage_bucket.state.name
-  role     = each.value
-  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  for_each = {
+    bootstrap-rw = "roles/storage.objectUser"
+    resman-ro    = "roles/storage.objectViewer"
+    resman-rw    = "roles/storage.objectViewer"
+  }
+  bucket = google_storage_bucket.state.name
+  role   = each.value
+  member = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
     title      = "outputs/0-bootstrap.json only"
     expression = "resource.name == \"${local.bucket_object}${google_storage_bucket_object.handed_on.name}\""
