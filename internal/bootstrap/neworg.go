@@ -470,6 +470,15 @@ func (r *newRun) preview(local, inBucket bool) error {
 	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
 	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
 	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if inBucket {
+			there, err := r.objectInBucket(stage)
+			if err != nil {
+				return err
+			}
+			if there {
+				continue
+			}
+		}
 		fmt.Fprintln(r.stdout, "  gs://"+r.names.Bucket+"/"+stage+"/, encrypted with the key "+
 			StateKeyPath(r.s.Project, r.names, stage)+" (labelled tackler-role=state-"+stage+").")
 	}

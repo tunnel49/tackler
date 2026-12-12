@@ -331,6 +331,10 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	}
 	object := "gcloud storage objects describe gs://" + n.Bucket + "/0-bootstrap/default.tfstate --format=json"
 	want := append([]string{object}, tokenReads...)
+	// It looks up the other stages' states, to name only the missing ones.
+	for _, s := range []string{"1-resman", "2-workloads"} {
+		want = append(want, "gcloud storage objects describe gs://"+n.Bucket+"/"+s+"/default.tfstate --format=json")
+	}
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
