@@ -792,7 +792,47 @@ func replaceIn(t *testing.T, path, old, new string) {
 }
 
 // borrowedCredentials reads tofu/2-workloads/ under repo as text and returns a problem for each
-// piece of code that would let a GitHub resource borrow a credential.
+// piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
+// stage's own code, a module holding GitHub resources that is not given exactly its own
+// configuration github.<module>, and a GitHub provider configuration without an alias or whose
+// token is not its module's input token_<alias>.
 func borrowedCredentials(repo string) []string {
-	return nil
+	const stage = "2-workloads"
+	files, err := readStageAt(repo, stage)
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/%s/: %v", stage, err)}
+	}
+	own, inModules := stageOwnFiles(files, stage)
+	var problems []string
+	for _, b := range blocks(own) {
+		if b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
+			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is in the stage's own code, outside any module", b.file, b.line, b.typ, b.name))
+		}
+	}
+	for _, m := range hclBlocks(own, "module") {
+		dir := path.Join("tofu", stage, strings.Trim(attr(m.body, "source"), `"`)) + "/"
+		github := false
+		for _, b := range blocks(inModules) {
+			if strings.HasPrefix(b.file, dir) && b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
+				github = true
+			}
+		}
+		if given := githubConfigs(m.body); github && (len(given) != 1 || given[0] != "github."+m.name) {
+			problems = append(problems, fmt.Sprintf("%s:%d: module %q holds GitHub resources and is given %q, want exactly [github.%s]", m.file, m.line, m.name, given, m.name))
+		}
+	}
+	for _, p := range hclBlocks(files, "provider") {
+		if p.name != "github" {
+			continue
+		}
+		alias := strings.Trim(attr(p.body, "alias"), `"`)
+		if alias == "" {
+			problems = append(problems, fmt.Sprintf("%s:%d: provider \"github\" has no alias: a default configuration", p.file, p.line))
+			continue
+		}
+		if token := attr(p.body, "token"); token != "var.token_"+alias {
+			problems = append(problems, fmt.Sprintf("%s:%d: provider github.%s's token is %q, want var.token_%s", p.file, p.line, alias, token, alias))
+		}
+	}
+	return problems
 }
