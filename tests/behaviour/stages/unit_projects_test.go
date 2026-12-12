@@ -46,3 +46,16 @@ func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
 		units: "test-projects.units.yaml",
 	})
 }
+
+// Requirement: A project's ID is random and kept for its life
+
+// Scenario: A new project gets a random ID
+func TestANewProjectGetsARandomID(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A new project gets a random ID",
+		stage: "2-workloads",
+		file:  "project-random-id.tftest.hcl",
+		units: "test-projects.units.yaml",
+	})
+}
