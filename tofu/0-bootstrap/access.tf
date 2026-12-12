@@ -118,7 +118,7 @@ resource "google_storage_bucket_iam_member" "outputs" {
 # The object stage 0 hands on to stage 1 (organization.tf): its read-write identity writes it,
 # and nothing else under outputs/.
 resource "google_storage_bucket_iam_member" "handed_on" {
-  for_each = { bootstrap-rw = "roles/storage.objectUser" }
+  for_each = { bootstrap-rw = "roles/storage.objectUser", resman-ro = "roles/storage.objectViewer" }
   bucket   = google_storage_bucket.state.name
   role     = each.value
   member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
