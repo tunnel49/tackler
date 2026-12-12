@@ -1,5 +1,5 @@
 // Behaviour tests for the object-writes spec
-// (openspec/changes/no-whole-object-overwrites/specs/object-writes/spec.md), one per scenario
+// (openspec/specs/object-writes/spec.md), one per scenario
 // that is about the code itself: the code Tackler runs is read as text (design.md, Decision 3).
 // Each check takes a repository root: the scenario tests pass this repository, and the
 // planted-violation tests a copy with one violation (design.md, Decision 5). The third

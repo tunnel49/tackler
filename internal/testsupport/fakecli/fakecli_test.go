@@ -350,7 +350,7 @@ func TestArgFilesWritesNothingWithoutTheArgument(t *testing.T) {
 }
 
 // Scenario: A whole-policy call fails under test
-// (openspec/changes/no-whole-object-overwrites/specs/object-writes/spec.md; design.md,
+// (openspec/specs/object-writes/spec.md; design.md,
 // Decision 4: the stand-in gcloud refuses set-iam-policy before any scripted rule.)
 func TestAWholePolicyCallFailsUnderTest(t *testing.T) {
 	for _, args := range [][]string{
