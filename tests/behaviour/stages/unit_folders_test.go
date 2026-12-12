@@ -100,3 +100,16 @@ func TestStage2sReadOnlyIdentityGetsNoRoleOnAUnitFolder(t *testing.T) {
 		units: "weave-and-lab.units.yaml",
 	})
 }
+
+// Requirement: Stage 1 hands the unit folders on to stage 2
+
+// Scenario: The unit folders' IDs are handed on
+func TestTheUnitFoldersIDsAreHandedOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The unit folders' IDs are handed on",
+		stage: "1-resman",
+		file:  "unit-folders-handed-on.tftest.hcl",
+		units: "weave-and-lab.units.yaml",
+	})
+}
