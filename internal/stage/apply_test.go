@@ -206,3 +206,16 @@ func TestOtherStopsWriteNothingToTheRunPage(t *testing.T) {
 		}
 	}
 }
+
+func TestARunPageThatCantBeWrittenIsSaid(t *testing.T) {
+	unwritable := func(o *clitest.Options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" }
+	res := applyResman(t, applyFake(t), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::stage 1-resman was applied, but the run page can't be written: ") {
+		t.Errorf("applied: exit %d, stderr %q", res.Code, res.Stderr)
+	}
+	res = applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::nothing was applied to stage 1-resman: ") ||
+		!strings.Contains(res.Stderr, " (the run page can't be written: ") {
+		t.Errorf("differ: exit %d, stderr %q", res.Code, res.Stderr)
+	}
+}

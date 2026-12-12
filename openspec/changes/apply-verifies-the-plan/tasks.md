@@ -19,7 +19,7 @@ operator request, the run page table) get unit tests in `internal/stage` and
 
 - [x] 2.1 Unit tests in `internal/stage` for the comparison: leaf flattening with `null`, `{}`, `[]` and absent alike; the `after_unknown` overlay; the changed-path rule; creates, updates, deletes, both replace orders, imports, moves, forgets and deposed objects; data sources and no-ops ignored; outputs; differences report top-level attribute names only and no value; malformed JSON is an error
 - [x] 2.2 Unit tests in `internal/stage` for Apply's calls: exactly Decision 4's calls in order, every `gcloud` call impersonating the `-rw` account and none the `-ro`; no `tofu init`; no `-refresh*`, `-lock*` or `-target` argument; the new plan's stdout not passed through and its stderr passed through; `fresh.tfplan` removed at the start once the stage is known, on every stop and after success
-- [ ] 2.3 Unit tests in `internal/stage` for Apply's settings order (Decision 3), its messages (Decisions 2, 4, 7, 9) and the run page sections, with `|` and backticks escaped in addresses
+- [x] 2.3 Unit tests in `internal/stage` for Apply's settings order (Decision 3), its messages (Decisions 2, 4, 7, 9) and the run page sections, with `|` and backticks escaped in addresses
 - [ ] 2.4 Unit tests in `internal/operator`: the login form; the request (method, path, headers, no redirect followed, timeout) against an `httptest.Server`; 404 as `none`; other statuses, non-JSON and a missing `role_name` as "can't read"; `admin` and `maintain` only; the messages, with a malformed login quoted
 
 ## 3. stage-plan: Plan one stage with `stage plan <stage>` (modified)

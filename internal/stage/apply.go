@@ -91,16 +91,20 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, cantRead)
 	}
 	if len(diffs) > 0 {
-		_ = appendTo(cfg.summary, notApplied(stage, diffs))
-		return stop(stderr, "nothing was applied to stage "+stage+": the live objects need other changes than the plan you approved (listed on the run page). "+
-			"If a data source or the code it reads changed, run Setup · Plan again. "+
-			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.")
+		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
+			"If a data source or the code it reads changed, run Setup · Plan again. " +
+			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
+		if err := appendTo(cfg.summary, notApplied(stage, diffs)); err != nil {
+			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		}
+		return stop(stderr, msg)
 	}
 	if res, err := tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
 		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
 	}
-	_ = appendTo(cfg.summary, "## Stage "+stage+": applied\n\n"+
-		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n")
+	if err := appendTo(cfg.summary, applied(stage)); err != nil {
+		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
+	}
 	return 0
 }
 
@@ -145,4 +149,9 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
 	return c, problems
+}
+
+// oneLine is err's message on one line.
+func oneLine(err error) string {
+	return strings.Join(strings.Fields(err.Error()), " ")
 }

@@ -96,3 +96,9 @@ func code(s string) string {
 	fence := strings.Repeat("`", longest+1)
 	return fence + " " + s + " " + fence
 }
+
+// applied is the run page section for a stage that was applied.
+func applied(stage string) string {
+	return "## Stage " + stage + ": applied\n\n" +
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+}
