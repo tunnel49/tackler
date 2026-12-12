@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
@@ -488,5 +489,104 @@ func TestTofuArchiveIsTheSameEachTime(t *testing.T) {
 	b, sb := f.TofuArchive(t)
 	if !bytes.Equal(a, b) || sa != sb {
 		t.Errorf("two archives of one fake differ")
+	}
+}
+
+// --- The in-process Runner answers as the installed programs do ---
+
+func TestRunnerAnswersFromTheRulesAndRecordsTheCall(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "out\n", Stderr: "err\n", Exit: 3, Files: map[string]string{"made/file": "x"}}, "tofu", "plan"))
+	dir := t.TempDir()
+	var shownOut, shownErr bytes.Buffer
+	res, err := f.Runner().Run(cmdrun.Command{Name: "/somewhere/bin/tofu", Args: []string{"plan"}, Dir: dir, Env: []string{"A=1"}, Stdout: &shownOut, Stderr: &shownErr})
+	if err != nil || res.Code != 3 || res.Stdout != "out\n" || res.Stderr != "err\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if shownOut.String() != "out\n" || shownErr.String() != "err\n" {
+		t.Errorf("passed on %q %q", shownOut.String(), shownErr.String())
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "made", "file")); err != nil || string(got) != "x" {
+		t.Errorf("file in the call's directory: %q %v", got, err)
+	}
+	want := []fakecli.Call{{Program: "tofu", Args: []string{"plan"}, Dir: dir, Env: []string{"A=1"}}}
+	if got := f.Calls(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls = %+v, want %+v", got, want)
+	}
+}
+
+func TestRunnerUnscriptedCallExits99AndIsRecorded(t *testing.T) {
+	f := fakecli.InProcess(t)
+	res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"projects", "list"}, Dir: t.TempDir()})
+	if err != nil || res.Code != fakecli.UnscriptedExit || !strings.Contains(res.Stderr, "gcloud projects list") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 1 || !calls[0].Unscripted || calls[0].Env == nil || calls[0].Args == nil {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+// Scenario: A whole-policy call fails under test (in-process, as with the installed gcloud)
+func TestRunnerRefusesAWholePolicyCall(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "scripted answer\n"}, "gcloud"))
+	res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"projects", "set-iam-policy", "p", "policy.json"}, Dir: t.TempDir()})
+	if err != nil || res.Code != fakecli.RefusedExit || strings.Contains(res.Stdout, "scripted") || !strings.Contains(res.Stderr, "object-writes") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if calls := f.Calls(t); len(calls) != 1 || !calls[0].Refused {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestRunnerWritesArgFiles(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms"))
+	dir := t.TempDir()
+	if res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"kms", "asymmetric-sign", "--signature-file=sig"}, Dir: dir}); err != nil || res.Code != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "sig")); err != nil || string(got) != "sig-key" {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestRunnerMatchesDirRulesAndUsesTheCurrentDirectoryWhenNoneIsGiven(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "here"}, "tofu", "init").In("tofu/1-resman"))
+	dir := filepath.Join(t.TempDir(), "tofu", "1-resman")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"init"}, Dir: dir}); res.Stdout != "here" {
+		t.Errorf("in the directory: %+v", res)
+	}
+	if res, _ := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"init"}}); res.Code != fakecli.UnscriptedExit {
+		t.Errorf("elsewhere: %+v", res)
+	}
+	wd, _ := os.Getwd()
+	if calls := f.Calls(t); len(calls) != 2 || calls[1].Dir != wd {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestRunnerAndInstalledProgramsShareOneLog(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu"))
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"a"}, Dir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	run(t, f, t.TempDir(), nil, "tofu", "b")
+	calls := f.Calls(t)
+	if len(calls) != 2 || calls[0].Line() != "tofu a" || calls[1].Line() != "tofu b" {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestRunnerAMissingDirectoryIsAnError(t *testing.T) {
+	f := fakecli.InProcess(t)
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Dir: filepath.Join(t.TempDir(), "none")}); err == nil {
+		t.Fatal("no error")
 	}
 }

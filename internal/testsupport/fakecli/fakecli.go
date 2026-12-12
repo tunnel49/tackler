@@ -11,6 +11,10 @@
 // The installed programs find their script and log next to their own bin directory, so they
 // work whatever environment the program under test gives them.
 //
+// Fake.Runner answers the same rules in-process, as a run.Runner the code under test is given
+// instead of starting programs: same refusal, same files, same Calls. InProcess makes a Fake for
+// the Runner alone, building and installing nothing; behaviour tests use it.
+//
 // TofuArchive packs the fake tofu as a stand-in OpenTofu release (a .tar.gz with tofu at its
 // root) for a program that downloads, checks and extracts its own tofu: once extracted
 // anywhere, that tofu still records its calls in the same Fake and answers from its rules.
@@ -26,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -34,6 +39,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Programs are the names New installs.
@@ -159,6 +166,8 @@ type Fake struct {
 	dir   string
 	mu    sync.Mutex
 	rules []Rule
+	// logMu keeps in-process calls from writing the log at the same time.
+	logMu sync.Mutex
 }
 
 // New builds the fake program (once per test binary) and installs it as gcloud and tofu in a
@@ -183,6 +192,17 @@ func New(t testing.TB) *Fake {
 			t.Fatalf("fakecli: %v", err)
 		}
 	}
+	if err := f.writeScript(); err != nil {
+		t.Fatalf("fakecli: %v", err)
+	}
+	return f
+}
+
+// InProcess is a Fake for Runner only: nothing is built or installed, so BinDir holds no
+// program (TofuArchive still works). It starts with no answers, as New does.
+func InProcess(t testing.TB) *Fake {
+	t.Helper()
+	f := &Fake{dir: t.TempDir()}
 	if err := f.writeScript(); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
@@ -312,82 +332,139 @@ func Main() int {
 		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
 		return UnscriptedExit
 	}
-	program := filepath.Base(exe)
 	dir := filepath.Dir(filepath.Dir(exe))
-	args := os.Args[1:]
-	if args == nil {
-		args = []string{}
-	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
 		return UnscriptedExit
 	}
-
-	if refused(program, args) {
-		call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Refused: true}
-		if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
-			fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+	script := func() []Rule {
+		var rules []Rule
+		data, err := os.ReadFile(filepath.Join(dir, scriptFile))
+		if err == nil {
+			err = json.Unmarshal(data, &rules)
 		}
-		fmt.Fprintln(os.Stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fakecli: script: %v\n", err)
+		}
+		return rules
+	}
+	call := Call{Program: filepath.Base(exe), Args: os.Args[1:], Dir: cwd, Env: os.Environ()}
+	return respond(call, script, filepath.Join(dir, logFile), os.Stdout, os.Stderr)
+}
+
+// respond is what a fake program does with a call, installed or in-process: refuse a
+// whole-policy call, or answer from the first rule script gives that matches, record the call
+// in the log at logPath and return the exit code.
+func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.Writer) int {
+	if call.Args == nil {
+		call.Args = []string{}
+	}
+	if refused(call.Program, call.Args) {
+		call.Refused = true
+		if err := appendCall(logPath, call); err != nil {
+			fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
+		}
+		fmt.Fprintln(stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
 		return RefusedExit
 	}
 
-	var rules []Rule
-	data, err := os.ReadFile(filepath.Join(dir, scriptFile))
-	if err == nil {
-		err = json.Unmarshal(data, &rules)
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: script: %v\n", err)
-	}
-
+	rules := script()
 	var match *Rule
 	for i := range rules {
-		if rules[i].Matches(program, args, cwd) {
+		if rules[i].Matches(call.Program, call.Args, call.Dir) {
 			match = &rules[i]
 			break
 		}
 	}
 
-	call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Unscripted: match == nil}
-	if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+	call.Unscripted = match == nil
+	if err := appendCall(logPath, call); err != nil {
+		fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		return UnscriptedExit
 	}
 
 	if match == nil {
-		fmt.Fprintf(os.Stderr, "fakecli: no answer scripted for: %s\n", call.Line())
+		fmt.Fprintf(stderr, "fakecli: no answer scripted for: %s\n", call.Line())
 		return UnscriptedExit
 	}
 	for name, content := range match.Answer.Files {
-		path := filepath.Join(cwd, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+		path := filepath.Join(call.Dir, name)
+		err := os.MkdirAll(filepath.Dir(path), 0o755)
+		if err == nil {
 			err = os.WriteFile(path, []byte(content), 0o644)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+			fmt.Fprintf(stderr, "fakecli: %v\n", err)
 			return UnscriptedExit
 		}
 	}
 	for prefix, content := range match.Answer.ArgFiles {
-		for _, a := range args {
+		for _, a := range call.Args {
 			name, ok := strings.CutPrefix(a, prefix)
 			if !ok || name == "" {
 				continue
 			}
 			if !filepath.IsAbs(name) {
-				name = filepath.Join(cwd, name)
+				name = filepath.Join(call.Dir, name)
 			}
 			if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
-				fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+				fmt.Fprintf(stderr, "fakecli: %v\n", err)
 				return UnscriptedExit
 			}
 		}
 	}
-	os.Stdout.WriteString(match.Answer.Stdout)
-	os.Stderr.WriteString(match.Answer.Stderr)
+	_, _ = io.WriteString(stdout, match.Answer.Stdout)
+	_, _ = io.WriteString(stderr, match.Answer.Stderr)
 	return match.Answer.Exit
+}
+
+// Runner is a run.Runner that answers in-process, as the installed programs do: the program
+// is the base name of Command.Name, the call is recorded in Calls with Command's argv,
+// directory (the current one when empty) and environment, refused or answered from the rules,
+// with the answer's output also passed on to Command.Stdout and Command.Stderr. Command.Stdin
+// is not read. Its error is only for a directory that can't be found.
+func (f *Fake) Runner() run.Runner { return runner{f} }
+
+type runner struct{ f *Fake }
+
+func (r runner) Run(c run.Command) (run.Result, error) {
+	dir := c.Dir
+	if dir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return run.Result{}, err
+		}
+		dir = wd
+	}
+	if !filepath.IsAbs(dir) {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return run.Result{}, err
+		}
+		dir = abs
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return run.Result{}, fmt.Errorf("fakecli: %s: no such directory", dir)
+	}
+	call := Call{Program: filepath.Base(c.Name), Args: append([]string{}, c.Args...), Dir: dir, Env: append([]string{}, c.Env...)}
+	script := func() []Rule {
+		r.f.mu.Lock()
+		defer r.f.mu.Unlock()
+		return append([]Rule{}, r.f.rules...)
+	}
+	var out, errb bytes.Buffer
+	r.f.logMu.Lock()
+	code := respond(call, script, filepath.Join(r.f.dir, logFile), tee(&out, c.Stdout), tee(&errb, c.Stderr))
+	r.f.logMu.Unlock()
+	return run.Result{Code: code, Stdout: out.String(), Stderr: errb.String()}, nil
+}
+
+func tee(buf *bytes.Buffer, w io.Writer) io.Writer {
+	if w == nil {
+		return buf
+	}
+	return io.MultiWriter(buf, w)
 }
 
 // refused reports whether a call is refused whatever the script says: gcloud with the argument
