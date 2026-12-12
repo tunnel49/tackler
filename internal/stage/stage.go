@@ -166,6 +166,14 @@ const sealedDir = "sealed-plan"
 
 func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.tfplan") }
 
+// inputs are the OpenTofu inputs a stage gets, each from the setting beside it.
+var inputs = []struct{ input, setting string }{
+	{"seed_project", "SEED_PROJECT"}, {"seed_project_number", "SEED_PROJECT_NUMBER"},
+	{"state_bucket", "STATE_BUCKET"}, {"kms_key_ring", "KEYRING"}, {"org_id", "ORG_ID"},
+	{"billing_account", "BILLING_ACCOUNT"}, {"repo_id", "GITHUB_REPOSITORY_ID"},
+	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"},
+}
+
 // planStage plans one known stage with its key, found on the key ring, acting as the stage's
 // read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
 // the stage has changes.
@@ -207,7 +215,11 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := append(TofuEnvironment(env, token, keys, nil), "TF_VAR_seed_project="+cfg.seed)
+	tofuEnv := TofuEnvironment(env, token, keys, nil)
+	get := lookup(env)
+	for _, in := range inputs {
+		tofuEnv = append(tofuEnv, "TF_VAR_"+in.input+"="+get(in.setting))
+	}
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
