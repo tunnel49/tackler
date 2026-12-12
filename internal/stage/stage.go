@@ -40,30 +40,33 @@ const noObject = "matched no objects"
 // (outputs/<stage>.json in the state bucket) it reads before planning.
 var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-workloads": "1-resman"}
 
-// Main runs the command with its arguments and environment and returns the exit code.
-func Main(args, env []string, stdout, stderr io.Writer) int {
+// Main runs the command in the working directory dir ("" is the current directory) with its
+// arguments and environment, running every program (gcloud, tofu) through r, and returns the
+// exit code.
+func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer) int {
+	j := job{r: r, root: dir}
 	if len(args) > 0 && args[0] == "plan-run" {
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, runUsage)
 			return 2
 		}
-		return planRun(env, stdout, stderr)
+		return j.planRun(env, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "apply" {
 		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
 			fmt.Fprintln(stderr, applyUsage)
 			return 2
 		}
-		return apply(args[1], env, stdout, stderr)
+		return j.apply(args[1], env, stdout, stderr)
 	}
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	stage := args[1]
-	saved := savedPlan(stage)
+	saved := j.path(savedPlan(stage))
 	// No saved plan from an earlier run survives a stop: it would pass for this run's.
-	if known(stage) {
+	if j.known(stage) {
 		_ = os.Remove(saved)
 	}
 	// discard stops after tofu plan may have saved a plan, removing it.
@@ -75,17 +78,17 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	if !known(stage) {
+	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
-	p, msg := planStage(stage, cfg, env, stdout, stderr)
+	p, msg := j.planStage(stage, cfg, env, stdout, stderr)
 	if msg != "" {
 		return discard(msg)
 	}
-	if err := appendTo(cfg.output, fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
+	if err := appendTo(j.path(cfg.output), fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if err := appendTo(cfg.summary, p.section()); err != nil {
+	if err := appendTo(j.path(cfg.summary), p.section()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -95,9 +98,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
 
 // planRun plans the stages in order and stops at the first with changes.
-func planRun(env []string, stdout, stderr io.Writer) int {
+func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	// No seal of an earlier run survives: it would pass for this run's.
-	_ = os.RemoveAll(sealedDir)
+	_ = os.RemoveAll(j.path(sealedDir))
 	cfg, problems := settings(env, false)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
@@ -106,9 +109,9 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
 	removeSaved := func() {
 		for _, stage := range stages {
-			_ = os.Remove(savedPlan(stage))
+			_ = os.Remove(j.path(savedPlan(stage)))
 		}
-		_ = os.RemoveAll(sealedDir)
+		_ = os.RemoveAll(j.path(sealedDir))
 	}
 	removeSaved()
 	discard := func(msg string) int {
@@ -118,10 +121,10 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
 	for _, stage := range stages {
-		if !known(stage) {
+		if !j.known(stage) {
 			return stop(stderr, "unknown stage "+stage)
 		}
-		p, msg := planStage(stage, cfg, env, stdout, stderr)
+		p, msg := j.planStage(stage, cfg, env, stdout, stderr)
 		if msg != "" {
 			return discard(msg)
 		}
@@ -138,18 +141,18 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			modules = strings.Split(apply.modules, ",")
 		}
 		var err error
-		id, err = planid.Seal(sealedDir, filepath.Join("tofu", apply.stage), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
 	}
-	if err := appendTo(cfg.output, fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
+	if err := appendTo(j.path(cfg.output), fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
 	page.WriteString(toApply(apply, id.String(), cfg.commit))
-	if err := appendTo(cfg.summary, page.String()); err != nil {
+	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -213,10 +216,10 @@ func missingDeclared(stage string, declared map[string]bool, get func(string) st
 // planStage plans one known stage with its key, found on the key ring, acting as the stage's
 // read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
 // the stage has changes.
-func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
+func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
 	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
-	imports, err := FindImports(dir)
+	imports, err := FindImports(j.path(dir))
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
@@ -226,7 +229,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
 		}
 	}
-	declared, err := FindVariables(dir)
+	declared, err := FindVariables(j.path(dir))
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
@@ -236,7 +239,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
-		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
+		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
 	keys, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
@@ -274,7 +277,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
 	tofu := func(args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
+		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
 	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil || res.Code != 0 {
@@ -282,7 +285,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	}
 	if len(imports) > 0 {
 		// The state holds values: it is read, never printed.
-		shown, err := run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv}.Run()
+		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
 		if err != nil || shown.Code != 0 {
 			return planned{}, "can't read the state of stage " + stage
 		}
@@ -308,11 +311,10 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	}
 	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
 	if !p.changes {
-		_ = os.Remove(savedPlan(stage)) // a plan without changes leaves no saved plan behind
+		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
 	}
-	show := run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv}
-	res, err := show.Run()
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
 	if err == nil && res.Code == 0 {
 		p.modules, err = Modules([]byte(res.Stdout))
 	}
@@ -338,11 +340,11 @@ func adoptMessage(stage string, addresses []string) string {
 }
 
 // known reports whether stage names a stage directory under tofu/.
-func known(stage string) bool {
+func (j job) known(stage string) bool {
 	if !stageForm.MatchString(stage) {
 		return false
 	}
-	st, err := os.Stat(filepath.Join("tofu", stage))
+	st, err := os.Stat(j.path(filepath.Join("tofu", stage)))
 	return err == nil && st.IsDir()
 }
 
@@ -436,6 +438,22 @@ func appendTo(path, text string) error {
 		err = cerr
 	}
 	return err
+}
+
+// job is one run of the command: the runner every program goes through and the working
+// directory (root) every relative path is in.
+type job struct {
+	r    run.Runner
+	root string
+}
+
+// path is p as seen from the working directory.
+func (j job) path(p string) string { return planid.In(j.root, p) }
+
+// run runs c in the working directory (c.Dir, when set, is inside it).
+func (j job) run(c run.Command) (run.Result, error) {
+	c.Dir = j.path(c.Dir)
+	return j.r.Run(c)
 }
 
 // stop reports why the command stopped and returns exit code 1.

@@ -21,6 +21,10 @@ type App struct {
 type KMS struct {
 	Keyring string // projects/<p>/locations/<l>/keyRings/<r>
 	Env     []string
+	// Runner runs gcloud (nil: run.Exec{}, the real program), in the working directory Dir
+	// ("" is the current directory).
+	Runner run.Runner
+	Dir    string
 }
 
 // Key is the enabled version of an App's key that signs its logins.
@@ -102,5 +106,9 @@ func (k KMS) part(i int) string {
 }
 
 func (k KMS) gcloud(args ...string) (run.Result, error) {
-	return run.Command{Name: "gcloud", Args: args, Env: k.Env}.Run()
+	r := k.Runner
+	if r == nil {
+		r = run.Exec{}
+	}
+	return r.Run(run.Command{Name: "gcloud", Args: args, Dir: k.Dir, Env: k.Env})
 }

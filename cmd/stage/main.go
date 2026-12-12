@@ -10,9 +10,10 @@ package main
 import (
 	"os"
 
+	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/stage"
 )
 
 func main() {
-	os.Exit(stage.Main(os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(stage.Main(run.Exec{}, "", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }
