@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 )
 
 // stage0Settings are "the stage 0 settings": a valid run's plus the five the bootstrap program
@@ -233,4 +235,34 @@ func TestEachStageGetsItsOwnSettings(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Scenario: A later stage's missing setting stops the run only when it is reached
+func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) {
+	run := func(t *testing.T, changes string) clitest.Result {
+		t.Helper()
+		return startRun(t, planRun{
+			changes: changes,
+			unset:   []string{"ORG_ID"},
+			files: map[string]string{
+				workloads.dir() + "/variables.tf": declaring("org_id"),
+				sealed + "/plan-meta.json":        "{}",
+			},
+		})
+	}
+	t.Run("stops when reached", func(t *testing.T) {
+		res := run(t, "")
+		mentions(t, runStopped(t, res), "ORG_ID")
+		wantPlanned(t, res, bootstrap.name, resman.name)
+		if res.Exists(sealed) {
+			t.Errorf("%s/ exists after the stop", sealed)
+		}
+	})
+	t.Run("not reached", func(t *testing.T) {
+		res := run(t, resman.name)
+		succeeded(t, res)
+		if !hasLine(res.Output, "stage="+resman.name) {
+			t.Errorf("GITHUB_OUTPUT has no line stage=%s:\n%s", resman.name, res.Output)
+		}
+	})
 }
