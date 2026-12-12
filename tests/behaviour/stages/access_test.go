@@ -80,6 +80,18 @@ func TestEarlierReadOnlyIdentitiesDontReadTheHandedOnValues(t *testing.T) {
 	})
 }
 
+// Requirement: Stage 0 hands on to stage 1 alone
+
+// Scenario: Stage 0's read-write identity writes what stage 0 hands on
+func TestStage0sReadWriteIdentityWritesWhatStage0HandsOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 0's read-write identity writes what stage 0 hands on",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-writes-handed-on.tftest.hcl",
+	})
+}
+
 // Requirement: The plan environment can act as the read-only identities and list the keys
 // (renamed from "… can act only as the read-only identities" by
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md)

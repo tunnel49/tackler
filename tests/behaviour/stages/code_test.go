@@ -228,6 +228,7 @@ var grantAddresses = map[string]bool{
 	"google_kms_crypto_key_iam_member.app_import":   true,
 	"google_storage_bucket_iam_member.state":        true,
 	"google_storage_bucket_iam_member.outputs":      true,
+	"google_storage_bucket_iam_member.handed_on":    true,
 	"google_kms_key_ring_iam_member.find_keys":      true,
 	"google_kms_key_ring_iam_member.app_import":     true,
 	"google_kms_key_ring_iam_member.list_keys":      true,
