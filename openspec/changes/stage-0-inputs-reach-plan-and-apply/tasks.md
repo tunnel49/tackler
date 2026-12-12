@@ -11,7 +11,7 @@
 - [x] 1.9 stage-apply, Scenario "Apply's declared setting is missing"
 - [x] 1.10 stage-apply, Scenario "Apply passes only the declared settings"
 - [x] 1.11 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (workflow text test)
-- [ ] 1.12 stage-apply, existing Scenario "Apply gets the same inputs as Plan" goes red after 1.11; make apply.yaml pass it
+- [x] 1.12 stage-apply, existing Scenario "Apply gets the same inputs as Plan" goes red after 1.11; make apply.yaml pass it
 - [ ] 1.13 Whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 
 ## 2. Documentation
