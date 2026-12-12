@@ -30,7 +30,7 @@ SHALL make no other project.
 
 ### Requirement: A project's ID is random and kept for its life
 A project's ID SHALL be `t49-` followed by six random lowercase letters or digits, made when the
-project is first planned and kept in stage 2's state for the project's life. This random ID is
+project is first applied and kept in stage 2's state for the project's life. This random ID is
 intended: IDs are global, never change and stay taken for 30 days after deletion, so what a
 project is for goes in its display name and labels instead.
 

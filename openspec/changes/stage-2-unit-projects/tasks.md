@@ -33,4 +33,4 @@
 
 ## 2. Documentation
 
-- [x] 2.1 Update `config/gcp/units.yaml` (how to list a project, as main's comment; no project added), `docs/design.md` (stage 2's Google part: projects, random kept ID, labels, classes, APIs, no deletes, the hand-on and the named warning), `docs/owner-review.md` (the stop on a missing `outputs/1-resman.json`, the named warning, the hexadecimal ID alphabet; redoing stage 2's state needs issue 48) and `CLAUDE.md` (layout and commands: stage 2's Google provider, its module, `stage plan 2-workloads`' hand-on check)
+- [x] 2.1 Update `config/gcp/units.yaml` (how to list a project, as main's comment; no project added), `docs/design.md` (stage 2's Google part: projects, random kept ID, labels, classes, APIs, no deletes, the hand-on and the named warning), `docs/owner-review.md` (the stop on a missing `outputs/1-resman.json`, the named warning, main's ID alphabet through `hashicorp/random`; redoing stage 2's state needs issue 48) and `CLAUDE.md` (layout and commands: stage 2's Google provider, its module, `stage plan 2-workloads`' hand-on check)

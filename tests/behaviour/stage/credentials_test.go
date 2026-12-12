@@ -158,7 +158,7 @@ func reposLoom() tofuplan.Change {
 
 func unitWeave() tofuplan.Change {
 	return tofuplan.Change{
-		Address: `module.unit["weave"].google_project.this`, Actions: updateAction,
+		Address: `module.unit["weave"].module.project["example"].google_project.this`, Actions: updateAction,
 		Before: map[string]any{"project_id": "weave", "name": "Weave"},
 		After:  map[string]any{"project_id": "weave", "name": "Weave project"},
 	}
@@ -694,7 +694,7 @@ func TestAPlanThatChangesNoCredentialedModuleGivesNoWriteAccess(t *testing.T) {
 // Scenario: A plan that changes projects and labels gives write access to labels only
 func TestAPlanThatChangesProjectsAndLabelsGivesWriteAccessToLabelsOnly(t *testing.T) {
 	project := tofuplan.Change{
-		Address: `module.unit["weave"].google_project.this["example"]`, Actions: createAction,
+		Address: `module.unit["weave"].module.project["example"].google_project.this`, Actions: createAction,
 		After: map[string]any{"name": "example", "folder_id": "folders/1002"},
 	}
 	smoke := tofuplan.Change{
