@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,7 +24,22 @@ var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
 // Scenario: Stage 0 has no data source
 func TestStage0HasNoDataSource(t *testing.T) {
 	t.Parallel()
-	for _, b := range blocks(readStage(t, "0-bootstrap")) {
+	noLiveDataSource(t, "0-bootstrap")
+}
+
+// Scenario: Stage 2 has no data source
+// (Its modules included: readStage reads modules/ too. Tackler's own provider's data sources
+// are github_*, its local name in stage 2.)
+func TestStage2HasNoDataSource(t *testing.T) {
+	t.Parallel()
+	noLiveDataSource(t, "2-workloads")
+}
+
+// noLiveDataSource fails the test for each data source of a provider that reads a live object
+// in tofu/<stage>/, its modules included.
+func noLiveDataSource(t *testing.T, stage string) {
+	t.Helper()
+	for _, b := range blocks(readStage(t, stage)) {
 		if b.kind == "data" && liveData.MatchString(b.typ) {
 			t.Errorf("%s:%d: data %q %q reads a live object while the stage is planned", b.file, b.line, b.typ, b.name)
 		}
@@ -565,4 +582,281 @@ func mentions(problems []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// Requirement: Each GitHub module holds only its own credential
+
+// Scenario: The labels module holds only the labels credential
+// (read from the code: the module "labels" block's `providers` map, the provider "github"
+// configuration it names, and the module's own source directory.)
+func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "2-workloads")
+	own, inModules := stageOwnFiles(files, "2-workloads")
+	var labels *hclBlock
+	for _, m := range hclBlocks(own, "module") {
+		given := githubConfigs(m.body)
+		if m.name == "labels" {
+			labels = &m
+			if len(given) != 1 || given[0] != "github.labels" {
+				t.Errorf("%s:%d: module \"labels\" is given the GitHub provider configurations %q, want exactly [github.labels]", m.file, m.line, given)
+			}
+			continue
+		}
+		if slices.Contains(given, "github.labels") {
+			t.Errorf("%s:%d: module %q is given github.labels, the labels module's configuration", m.file, m.line, m.name)
+		}
+	}
+	if labels == nil {
+		t.Fatalf("tofu/2-workloads/ calls no module \"labels\"")
+	}
+	var config *hclBlock
+	for _, p := range hclBlocks(own, "provider") {
+		if p.name == "github" && attr(p.body, "alias") == `"labels"` {
+			config = &p
+		}
+	}
+	if config == nil {
+		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias "labels"`)
+	}
+	if got := attr(config.body, "token"); got != "var.token_labels" {
+		t.Errorf("%s:%d: github.labels's token is %q, want var.token_labels", config.file, config.line, got)
+	}
+	if got := attr(config.body, "owner"); got != "var.owner" {
+		t.Errorf("%s:%d: github.labels's owner is %q, want var.owner", config.file, config.line, got)
+	}
+	source := strings.Trim(attr(labels.body, "source"), `"`)
+	if !strings.HasPrefix(source, "./modules/") {
+		t.Fatalf("%s:%d: module \"labels\" has source %q, want a directory under ./modules/", labels.file, labels.line, source)
+	}
+	dir := path.Join("tofu/2-workloads", source) + "/"
+	read := 0
+	for _, f := range inModules {
+		if !strings.HasPrefix(f.path, dir) {
+			continue
+		}
+		read++
+		for _, p := range hclBlocks([]codeFile{f}, "provider") {
+			t.Errorf("%s:%d: the labels module declares a provider %q configuration of its own", p.file, p.line, p.name)
+		}
+	}
+	if read == 0 {
+		t.Errorf("no .tf file read in %s, the labels module's source", dir)
+	}
+}
+
+// hclBlock is a top-level block of one kind (module, provider, variable), with its first label
+// and its text from header to closing brace.
+type hclBlock struct {
+	file, name, body string
+	line             int
+}
+
+// hclBlocks returns the top-level blocks `<kind> "<name>" {` of files.
+func hclBlocks(files []codeFile, kind string) []hclBlock {
+	header := regexp.MustCompile(`^` + kind + `\s+"([^"]+)"\s*\{`)
+	var out []hclBlock
+	for _, f := range files {
+		for i, l := range f.lines {
+			if m := header.FindStringSubmatch(l); m != nil {
+				b := block{file: f.path, line: i + 1}
+				out = append(out, hclBlock{file: f.path, name: m[1], line: i + 1, body: blockBody([]codeFile{f}, b)})
+			}
+		}
+	}
+	return out
+}
+
+// stageOwnFiles splits a stage's files into its own (tofu/<stage>/*.tf) and its modules'.
+func stageOwnFiles(files []codeFile, stage string) (own, inModules []codeFile) {
+	for _, f := range files {
+		if path.Dir(f.path) == "tofu/"+stage {
+			own = append(own, f)
+		} else {
+			inModules = append(inModules, f)
+		}
+	}
+	return own, inModules
+}
+
+// githubConfigs returns the GitHub provider configurations (github or github.<alias>) a module
+// block's `providers` map gives it.
+func githubConfigs(body string) []string {
+	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
+	var out []string
+	for _, m := range regexp.MustCompile(`=\s*(github(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// attr is the value of a block's one-line attribute `<name> = <value>`, trimmed, or "".
+func attr(body, name string) string {
+	m := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(name) + `\s*=\s*(.+?)\s*$`).FindStringSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// Scenario: Stage 2 has no default GitHub provider configuration
+// (every provider "github" block under tofu/2-workloads/, modules included, has an alias, and
+// the module of that name is given github.<alias>.)
+func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "2-workloads")
+	own, _ := stageOwnFiles(files, "2-workloads")
+	given := map[string][]string{}
+	for _, m := range hclBlocks(own, "module") {
+		given[m.name] = githubConfigs(m.body)
+	}
+	configs := 0
+	for _, p := range hclBlocks(files, "provider") {
+		if p.name != "github" {
+			continue
+		}
+		configs++
+		alias := strings.Trim(attr(p.body, "alias"), `"`)
+		if alias == "" {
+			t.Errorf("%s:%d: provider \"github\" has no alias: a default configuration", p.file, p.line)
+			continue
+		}
+		if !slices.Contains(given[alias], "github."+alias) {
+			t.Errorf("%s:%d: provider github.%s is not given to a module %q", p.file, p.line, alias, alias)
+		}
+	}
+	if configs == 0 {
+		t.Errorf("tofu/2-workloads/ has no provider \"github\" configuration: the check read none")
+	}
+}
+
+// Scenario: Code that would borrow a credential fails the check
+// (as the authoritative-IAM check: one case per planted violation, each on a copy of
+// tofu/2-workloads/, and the unchanged copy passes, so the check can't rot into reading
+// nothing or refusing everything.)
+func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
+	t.Parallel()
+	t.Run("the stage as it is", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+		if problems := borrowedCredentials(copied); len(problems) != 0 {
+			t.Errorf("the check found %q in tofu/2-workloads/ as it is, want nothing", problems)
+		}
+	})
+	for _, c := range []struct {
+		name string
+		edit func(t *testing.T, stage string)
+		want string
+	}{
+		{"a github_label resource in the stage's own code", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "resource \"github_label\" \"planted\" {\n  name = \"x\"\n}\n")
+		}, `resource "github_label" "planted"`},
+		{"a module with a github_label resource called without a provider configuration", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "modules", "planted", "main.tf"), "resource \"github_label\" \"this\" {\n  name = \"x\"\n}\n")
+			plant(t, filepath.Join(stage, "planted.tf"), "module \"planted\" {\n  source = \"./modules/planted\"\n}\n")
+		}, `module "planted"`},
+		{"a GitHub provider configuration without an alias", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "provider \"github\" {\n  owner = var.owner\n  token = var.token_labels\n}\n")
+		}, `planted.tf:1: provider "github"`},
+		{"the labels configuration's token set to the input token_repos", func(t *testing.T, stage string) {
+			replaceIn(t, filepath.Join(stage, "providers.tf"), "var.token_labels", "var.token_repos")
+		}, "github.labels"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
+			problems := borrowedCredentials(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
+			}
+		})
+	}
+}
+
+// replaceIn replaces every old with new in the file at path, failing when there is none.
+func replaceIn(t *testing.T, path, old, new string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), old) {
+		t.Fatalf("%s holds no %q to replace", path, old)
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), old, new)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// borrowedCredentials reads tofu/2-workloads/ under repo as text and returns a problem for each
+// piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
+// stage's own code, a module holding GitHub resources that is not given exactly its own
+// configuration github.<module>, and a GitHub provider configuration without an alias or whose
+// token is not its module's input token_<alias>.
+func borrowedCredentials(repo string) []string {
+	const stage = "2-workloads"
+	files, err := readStageAt(repo, stage)
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/%s/: %v", stage, err)}
+	}
+	own, inModules := stageOwnFiles(files, stage)
+	var problems []string
+	for _, b := range blocks(own) {
+		if b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
+			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is in the stage's own code, outside any module", b.file, b.line, b.typ, b.name))
+		}
+	}
+	for _, m := range hclBlocks(own, "module") {
+		dir := path.Join("tofu", stage, strings.Trim(attr(m.body, "source"), `"`)) + "/"
+		github := false
+		for _, b := range blocks(inModules) {
+			if strings.HasPrefix(b.file, dir) && b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
+				github = true
+			}
+		}
+		if given := githubConfigs(m.body); github && (len(given) != 1 || given[0] != "github."+m.name) {
+			problems = append(problems, fmt.Sprintf("%s:%d: module %q holds GitHub resources and is given %q, want exactly [github.%s]", m.file, m.line, m.name, given, m.name))
+		}
+	}
+	for _, p := range hclBlocks(files, "provider") {
+		if p.name != "github" {
+			continue
+		}
+		alias := strings.Trim(attr(p.body, "alias"), `"`)
+		if alias == "" {
+			problems = append(problems, fmt.Sprintf("%s:%d: provider \"github\" has no alias: a default configuration", p.file, p.line))
+			continue
+		}
+		if token := attr(p.body, "token"); token != "var.token_"+alias {
+			problems = append(problems, fmt.Sprintf("%s:%d: provider github.%s's token is %q, want var.token_%s", p.file, p.line, alias, token, alias))
+		}
+	}
+	return problems
+}
+
+// Requirement: Module tokens are ephemeral inputs
+
+// Scenario: The labels token is ephemeral
+// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels among
+// them.)
+func TestTheLabelsTokenIsEphemeral(t *testing.T) {
+	t.Parallel()
+	labels := false
+	for _, v := range hclBlocks(readStage(t, "2-workloads"), "variable") {
+		if !strings.HasPrefix(v.name, "token_") {
+			continue
+		}
+		labels = labels || v.name == "token_labels"
+		for _, a := range []string{"ephemeral", "sensitive"} {
+			if got := attr(v.body, a); got != "true" {
+				t.Errorf("%s:%d: variable %q has %s = %q, want true", v.file, v.line, v.name, a, got)
+			}
+		}
+	}
+	if !labels {
+		t.Errorf("tofu/2-workloads/ declares no variable \"token_labels\"")
+	}
 }

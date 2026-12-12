@@ -310,9 +310,69 @@ func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
 	}
 	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
 	for _, l := range lines {
-		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"} {
+		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID", "GITHUB_REPOSITORY_OWNER"} {
 			if l.key == name || strings.Contains(l.text, name+"=") {
 				t.Errorf("line %d sets %s: %q", l.n, name, l.text)
+			}
+		}
+	}
+}
+
+// --- Requirement: Plan builds Tackler's provider from the checked-out code
+// (openspec/specs/plan-run/spec.md; design.md Decision 1) ---
+
+// buildProvider is what a step's run: holds when it builds the provider from the checked-out
+// code: the build tool in the workspace, not one fetched by version.
+const buildProvider = "./cmd/build-provider"
+
+// fetches are the ways a step's run: could download something.
+var fetches = regexp.MustCompile(`\b(curl|wget)\b|gh\s+release\s+download|go\s+install\s+\S+@`)
+
+// Scenario: The workflow builds the provider before signing in
+func TestTheWorkflowBuildsTheProviderBeforeSigningIn(t *testing.T) {
+	buildsTheProviderBeforeSigningIn(t, planWorkflow)
+}
+
+// buildsTheProviderBeforeSigningIn checks that exactly one step of workflow builds Tackler's
+// provider from the checked-out code, after the toolchain and before the Google sign-in, and
+// that no step downloads it.
+func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
+	t.Helper()
+	_, lines := read(t, workflow)
+	ss := steps(lines)
+	build := stepRunning(t, ss, buildProvider)
+	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
+	auth := stepUsing(t, ss, "google-github-actions/auth")
+	if build >= 0 && toolchain >= 0 && build < toolchain {
+		t.Errorf("the provider is built (line %d) before the toolchain is installed (line %d)", ss[build].start, ss[toolchain].start)
+	}
+	if build >= 0 && auth >= 0 && build > auth {
+		t.Errorf("the provider is built (line %d) after the sign-in (line %d)", ss[build].start, ss[auth].start)
+	}
+	if build >= 0 {
+		if uses, ok := ss[build].field("uses"); ok {
+			t.Errorf("the build step at line %d also uses %s", ss[build].start, uses)
+		}
+	}
+
+	// AND no step downloads Tackler's provider: nothing fetched by a run: line, no downloaded
+	// artifact but the sealed plan, and no step but the build names the provider.
+	for i, s := range ss {
+		uses, _ := s.field("uses")
+		run, _ := s.field("run")
+		// Apply fetches the sealed plan (artifact plan), which its own scenarios cover.
+		if name, _ := s.with("name"); strings.HasPrefix(uses, "actions/download-artifact") && name != "plan" {
+			t.Errorf("the step at line %d downloads artifact %q", s.start, name)
+		}
+		if fetches.MatchString(run) {
+			t.Errorf("the step at line %d downloads something: %q", s.start, run)
+		}
+		if i == build {
+			continue
+		}
+		for _, l := range s.lines {
+			if strings.Contains(l.text, "terraform-provider-github") || strings.Contains(l.text, "tunnel49.local") {
+				t.Errorf("line %d, outside the build step, names Tackler's provider: %q", l.n, l.text)
 			}
 		}
 	}

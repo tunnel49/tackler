@@ -32,7 +32,8 @@ old implementation, which still owns the live state until the cut-over.
 .github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
-config/              what to manage, as data: github/ (repos, labels, apps/<module>.json),
+config/              what to manage, as data: github/ (repos, labels.yaml (exists),
+                     apps/<module>.json),
                      gandi/dns.yaml, gcp/ (org.yaml: approver_github_id and stages:, the
                      read-write identities' roles; units.yaml: the units, stage 1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
@@ -42,7 +43,9 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
-                     there, outputs/1-resman.json; lock file committed)
+                     there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
+                     exists (versions, variables, providers (one per module, no default), main,
+                     moved .tf; modules/labels; lock file committed, version only, no hashes)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
@@ -52,6 +55,7 @@ tests/behaviour/<command>/  behaviour tests that run only the built binary
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/github-provider/  the provider built into a mirror, real tofu against the
                             fake GitHub API
+tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
 tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
@@ -81,8 +85,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
-  `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, the runner's `GITHUB_REPOSITORY_ID`
-  and `GITHUB_REPOSITORY_OWNER_ID`), a declared one missing stops it before any call, and a
+  `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, the runner's `GITHUB_REPOSITORY_ID`,
+  `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
@@ -106,7 +110,11 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
   `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
-  `internal/githubprovider`; `internal/run` runs an external command. Test
+  `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
+  builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
+  `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
+  `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
+  source); `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
@@ -136,6 +144,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   the resources grants refer to stand-in values (`override_resource`), mostly the same set;
   a resource added later gets one only in the files that check it (as `key_lister`),
   since tofu 1.13 refuses an override of a resource the stage doesn't have yet.
+  `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
+  `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block; no
+  data source; each module only its own `github.<module>` and ephemeral `token_<module>`): the
+  harness builds the provider once into a mirror and gives stage 2's tofu a CLI configuration
+  installing `tunnel49.local/*/*` from it, for `mock_provider "github"`; `liveStage` runs plain
+  tofu with the real provider against the fake GitHub API.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no

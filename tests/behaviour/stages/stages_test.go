@@ -4,18 +4,29 @@
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
-// own and config/gcp/units.yaml when it names its own units, add the scenario's .tftest.hcl
+// own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
+// names its own labels, add the scenario's .tftest.hcl
 // from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each directory there, a
 // helper module a run names as `./tests/<dir>`), run `tofu init -backend=false`
 // and `tofu test` on that one file, and read the exit status and output. Nothing here calls
 // Google Cloud, GitHub or Gandi: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
 // variable, and `tofu test` with every proxy variable pointing at a closed port, so a request
 // that tried to leave would fail.
+//
+// A scenario that changes the configuration between two runs (applied, then planned again with
+// other labels) stays under `tofu test`: a helper module (set-labels/) rewrites the copy's
+// configuration between runs, and the scenario's planRun names the run whose plan, printed by
+// `tofu test -verbose`, it checks (an assertion can't see a plan's actions). A scenario that
+// changes the stage's code between two runs (a rename note added after the first apply) can't:
+// `tofu test` reads the code once. It runs on a liveStage instead (newLiveStage below), plain
+// tofu on a copy of the stage, where plant puts a file of tests/behaviour/stages/<stage>/ into
+// the copy between commands.
 package stages_test
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,10 +34,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/providerbuild"
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // root is the repository, from tests/behaviour/stages.
@@ -69,11 +86,17 @@ type scenario struct {
 	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
 	// config/gcp/units.yaml; "" keeps the repository's.
 	units string
+	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
+	// config/github/labels.yaml; "" keeps the repository's.
+	labels string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
-	// want are texts the failing run's output must hold (whitespace runs compared as one
-	// space, since OpenTofu wraps messages), and wantRE regular expressions it must match
-	// (on the output with whitespace runs made one space).
+	// planRun, when set (with failingRun ""), is a run whose plan want and wantRE check:
+	// `tofu test` runs with -verbose, which prints each run's plan after the run's line.
+	planRun string
+	// want are texts the failing run's output (or planRun's plan) must hold (whitespace runs
+	// compared as one space, since OpenTofu wraps messages), and wantRE regular expressions it
+	// must match (on the output with whitespace runs made one space).
 	want   []string
 	wantRE []string
 }
@@ -89,7 +112,14 @@ var (
 
 	initMu sync.Mutex
 	inits  = map[string]*stageInit{}
+
+	providerOnce sync.Once
+	providerDir  string // the filesystem mirror holding Tackler's provider, and its CLI configuration
+	providerErr  error
 )
+
+// providerSource is Tackler's own provider's source address.
+const providerSource = providerbuild.Source
 
 type stageInit struct {
 	once sync.Once
@@ -107,6 +137,9 @@ func TestMain(m *testing.M) {
 	if cacheDir != "" {
 		os.RemoveAll(cacheDir)
 	}
+	if providerDir != "" {
+		os.RemoveAll(providerDir)
+	}
 	os.Exit(code)
 }
 
@@ -119,6 +152,64 @@ func pluginCache(t *testing.T) string {
 		t.Fatalf("plugin cache: %v", cacheErr)
 	}
 	return cacheDir
+}
+
+// providerConfig builds Tackler's provider once per `go test` run into an unpacked filesystem
+// mirror, as tests/behaviour/github-provider/ does (`mock_provider` takes the provider's schema
+// from the installed provider, so `tofu init` must install it), and returns a CLI configuration
+// that installs tunnel49.local/*/* from that mirror and everything else directly.
+func providerConfig(t *testing.T) string {
+	t.Helper()
+	providerOnce.Do(func() {
+		bin, err := clitest.Build("./cmd/terraform-provider-github")
+		if err != nil {
+			providerErr = err
+			return
+		}
+		data, err := os.ReadFile(bin)
+		if err != nil {
+			providerErr = err
+			return
+		}
+		if providerDir, providerErr = os.MkdirTemp("", "tackler-stage-tests-provider-"); providerErr != nil {
+			return
+		}
+		// The version stage 2 requires, from its one source.
+		root, err := fakecli.ModuleRoot()
+		if err != nil {
+			providerErr = err
+			return
+		}
+		version, err := providerbuild.Version(root)
+		if err != nil {
+			providerErr = err
+			return
+		}
+		mirror := filepath.Join(providerDir, "mirror")
+		dir := filepath.Join(mirror, filepath.FromSlash(providerSource), version, runtime.GOOS+"_"+runtime.GOARCH)
+		if providerErr = os.MkdirAll(dir, 0o755); providerErr != nil {
+			return
+		}
+		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
+			return
+		}
+		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(providerbuild.CLIConfig(mirror)), 0o644)
+	})
+	if providerErr != nil {
+		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)
+	}
+	return filepath.Join(providerDir, "tofu.tfrc")
+}
+
+// usesTacklersProvider reports whether the stage's code requires Tackler's own provider.
+func usesTacklersProvider(t *testing.T, stage string) bool {
+	t.Helper()
+	for _, f := range readStage(t, stage) {
+		if strings.Contains(strings.Join(f.lines, "\n"), `"`+providerSource+`"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageDir is tofu/<stage> in the repository; the test fails when the stage doesn't exist.
@@ -304,6 +395,15 @@ func prepare(t *testing.T, sc scenario) string {
 			t.Fatal(err)
 		}
 	}
+	if sc.labels != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.labels))
+		if err != nil {
+			t.Fatalf("test labels: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "config", "github", "labels.yaml"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +516,11 @@ func initStage(t *testing.T, stage string) string {
 				return
 			}
 		}
-		out, code := tofu(t, in.dir, tofuEnv(t, false), "init", "-backend=false", "-input=false", "-no-color")
+		env := tofuEnv(t, false)
+		if usesTacklersProvider(t, stage) {
+			env = append(env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+		}
+		out, code := tofu(t, in.dir, env, "init", "-backend=false", "-input=false", "-no-color")
 		in.fail = ""
 		if code != 0 {
 			in.fail = fmt.Sprintf("tofu init -backend=false failed (exit %d):\n%s", code, out)
@@ -458,10 +562,17 @@ func runScenario(t *testing.T, sc scenario) {
 		t.Fatal(err)
 	}
 
-	out, code := tofu(t, dir, tofuEnv(t, true), "test", "-no-color", "-filter=tests/"+sc.file)
+	args := []string{"test", "-no-color", "-filter=tests/" + sc.file}
+	if sc.planRun != "" {
+		args = append(args, "-verbose")
+	}
+	out, code := tofu(t, dir, tofuEnv(t, true), args...)
 	if sc.failingRun == "" {
 		if code != 0 {
 			t.Fatalf("Scenario %q: tofu test failed (exit %d), want it to pass:\n%s", sc.name, code, out)
+		}
+		if sc.planRun != "" {
+			checkPlan(t, sc, out)
 		}
 		return
 	}
@@ -487,6 +598,31 @@ func runScenario(t *testing.T, sc scenario) {
 	for _, re := range sc.wantRE {
 		if !regexp.MustCompile(re).MatchString(flat) {
 			t.Errorf("Scenario %q: run %q says nothing matching %s:\n%s", sc.name, sc.failingRun, re, out)
+		}
+	}
+}
+
+// checkPlan checks that the plan `tofu test -verbose` printed for sc.planRun (after the run's
+// line, before the next run's) holds sc.want and matches sc.wantRE.
+func checkPlan(t *testing.T, sc scenario, out string) {
+	t.Helper()
+	start := regexp.MustCompile(`run "` + regexp.QuoteMeta(sc.planRun) + `"\.\.\. pass`).FindStringIndex(out)
+	if start == nil {
+		t.Fatalf("Scenario %q: run %q did not pass:\n%s", sc.name, sc.planRun, out)
+	}
+	section := out[start[1]:]
+	if next := regexp.MustCompile(`(?m)^\s*run "`).FindStringIndex(section); next != nil {
+		section = section[:next[0]]
+	}
+	flat := strings.Join(strings.Fields(section), " ")
+	for _, w := range sc.want {
+		if !strings.Contains(flat, strings.Join(strings.Fields(w), " ")) {
+			t.Errorf("Scenario %q: run %q's plan does not say %q:\n%s", sc.name, sc.planRun, w, section)
+		}
+	}
+	for _, re := range sc.wantRE {
+		if !regexp.MustCompile(re).MatchString(flat) {
+			t.Errorf("Scenario %q: run %q's plan says nothing matching %s:\n%s", sc.name, sc.planRun, re, section)
 		}
 	}
 }
@@ -579,4 +715,92 @@ func blocks(files []codeFile) []block {
 		}
 	}
 	return out
+}
+
+// liveStage is a copy of a stage run with plain tofu, not `tofu test`, for a scenario that
+// changes the stage's code between two runs: `tofu test` reads the code once, and a `moved`
+// note present from the first run is refused while its old entry is still configured ("Moved
+// object still exists"). Tackler's real provider, from the harness's mirror, stands in for
+// GitHub with the fake GitHub API (GITHUB_API_URL), on a local backend (backend_override.tf,
+// written into the copy) with the test encryption, without credentials and with every proxy
+// pointing at a closed port (the fake is on the loopback address, which no proxy serves).
+type liveStage struct {
+	t    *testing.T
+	tree string // the temporary tree: tofu/<stage>/ and config/
+	dir  string // the stage's copy in it
+	env  []string
+}
+
+// backendOverride makes the stage copy's state a local file: an override file replaces the
+// stage's gcs backend without touching its code.
+const backendOverride = `terraform {
+  backend "local" {}
+}
+`
+
+// newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
+// with the fake GitHub API.
+func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage {
+	t.Helper()
+	initStage(t, stage) // fills the plugin cache once, so this init only reads it
+	tree := t.TempDir()
+	s := &liveStage{t: t, tree: tree, dir: buildTree(t, stageDir(t, stage), tree, stage)}
+	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.env = append(tofuEnv(t, true), "GITHUB_API_URL="+api.URL())
+	if usesTacklersProvider(t, stage) {
+		s.env = append(s.env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+	}
+	s.must("init", "-input=false")
+	return s
+}
+
+// plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the
+// tree, such as config/github/labels.yaml or tofu/2-workloads/moved.tf), replacing what is
+// there: a scenario's own configuration, or a scenario's own `.tf` file added to the stage
+// copy, as a rename note.
+func (s *liveStage) plant(stage, name, path string) {
+	s.t.Helper()
+	data, err := os.ReadFile(filepath.Join(stage, name))
+	if err != nil {
+		s.t.Fatalf("tests/behaviour/stages/%s/%s: %v", stage, name, err)
+	}
+	if err := os.WriteFile(filepath.Join(s.tree, filepath.FromSlash(path)), data, 0o644); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// must runs tofu in the stage copy and fails the test unless it exits 0.
+func (s *liveStage) must(args ...string) string {
+	s.t.Helper()
+	out, code := tofu(s.t, s.dir, s.env, append(args, "-no-color")...)
+	if code != 0 {
+		s.t.Fatalf("tofu %s exited %d, want 0:\n%s", strings.Join(args, " "), code, out)
+	}
+	return out
+}
+
+// planChange is one resource change of `tofu show -json <plan>`.
+type planChange struct {
+	Address         string `json:"address"`
+	PreviousAddress string `json:"previous_address"`
+	Change          struct {
+		Actions []string       `json:"actions"`
+		Before  map[string]any `json:"before"`
+		After   map[string]any `json:"after"`
+	} `json:"change"`
+}
+
+// changes are the resource changes of the saved plan file plan in the stage copy.
+func (s *liveStage) changes(plan string) []planChange {
+	s.t.Helper()
+	out := s.must("show", "-json", plan)
+	var doc struct {
+		ResourceChanges []planChange `json:"resource_changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		s.t.Fatalf("tofu show -json %s is not a plan document: %v\n%s", plan, err, out)
+	}
+	return doc.ResourceChanges
 }

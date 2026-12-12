@@ -1,0 +1,231 @@
+// Behaviour tests for stage 2's labels, one per scenario of the github-labels spec
+// (openspec/specs/github-labels/spec.md). Each runs the scenario's
+// .tftest.hcl in tests/behaviour/stages/2-workloads/ with stand-in providers, as
+// stages_test.go describes; Tackler's provider comes from the harness's mirror. The rename
+// scenario runs on a liveStage instead, with the fake GitHub API (stages_test.go says why).
+package stages_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+)
+
+// Requirement: Stage 2 plans the configured labels
+
+// Scenario: Main's smoke label stays
+func TestMainsSmokeLabelStays(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Main's smoke label stays",
+		stage: "2-workloads",
+		file:  "main-smoke-label-stays.tftest.hcl",
+	})
+}
+
+// Scenario: Each configured label is planned
+func TestEachConfiguredLabelIsPlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "Each configured label is planned",
+		stage:  "2-workloads",
+		file:   "configured-labels.tftest.hcl",
+		labels: "tackler-and-loom.labels.yaml",
+	})
+}
+
+// Scenario: A label without a description gets an empty one
+func TestALabelWithoutADescriptionGetsAnEmptyOne(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "A label without a description gets an empty one",
+		stage:  "2-workloads",
+		file:   "empty-description.tftest.hcl",
+		labels: "tackler-and-loom.labels.yaml",
+	})
+}
+
+// Requirement: A changed label is corrected in place
+
+// Scenario: A new colour updates the label in place
+// (Stage 2 reads its labels with file(), so the scenario file's helper module set-labels/
+// writes the stage copy's labels.yaml between the apply and the plan; see new-colour.tftest.hcl.
+// The plan is read as `tofu test -verbose` prints it: an update in place of tackler:smoke that
+// keeps its ID and changes its colour only (repository and description hidden as unchanged),
+// and nothing else.)
+func TestANewColourUpdatesTheLabelInPlace(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A new colour updates the label in place",
+		stage:   "2-workloads",
+		file:    "new-colour.tftest.hcl",
+		labels:  "tackler-and-loom.labels.yaml",
+		planRun: "plan_with_the_new_colour",
+		want: []string{
+			`# module.labels.github_label.this["tackler/tackler:smoke"] will be updated in-place
+			~ resource "github_label" "this" {
+			    ~ color = "0e8a16" -> "ff0000"
+			      id    = "1"
+			      name  = "tackler:smoke"
+			      # (2 unchanged attributes hidden)
+			  }`,
+			"Plan: 0 to add, 1 to change, 0 to destroy.",
+		},
+	})
+}
+
+// Requirement: Only a label taken out of the configuration is deleted
+
+// Scenario: A label taken out is deleted, the others kept
+// (As "A new colour updates the label in place": the helper module set-labels/ writes the
+// stage copy's labels.yaml without loom:test between the apply and the plan, and the plan is
+// read as `tofu test -verbose` prints it; see label-taken-out.tftest.hcl.)
+func TestALabelTakenOutIsDeletedTheOthersKept(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A label taken out is deleted, the others kept",
+		stage:   "2-workloads",
+		file:    "label-taken-out.tftest.hcl",
+		labels:  "tackler-and-loom.labels.yaml",
+		planRun: "plan_without_loom_test",
+		want: []string{
+			`# module.labels.github_label.this["loom/loom:test"] will be destroyed`,
+			"Plan: 0 to add, 0 to change, 1 to destroy.",
+		},
+	})
+}
+
+// Requirement: A label is renamed in place with a rename note
+
+// Scenario: A rename with its note renames in place
+func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
+	t.Parallel()
+	// The note can't be in the code from the first run (see liveStage), so this scenario runs
+	// on plain tofu with Tackler's provider and the fake GitHub API as the stand-in.
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	api.SetRepo("tunnel49/loom")
+	s := newLiveStage(t, "2-workloads", api)
+	testInputs := []string{"-input=false", "-var=owner=tunnel49", "-var=token_labels=none"}
+
+	// Applied with the test inputs and the test labels.
+	s.plant("2-workloads", "tackler-and-loom.labels.yaml", "config/github/labels.yaml")
+	s.must(append([]string{"apply", "-auto-approve"}, testInputs...)...)
+
+	// Planned again with tackler:smoke renamed to tackler:proof and the rename note.
+	s.plant("2-workloads", "tackler-proof-and-loom.labels.yaml", "config/github/labels.yaml")
+	s.plant("2-workloads", "rename-smoke-to-proof.moved.tf", "tofu/2-workloads/moved.tf")
+	s.must(append([]string{"plan", "-out=rename"}, testInputs...)...)
+
+	const (
+		from = `module.labels.github_label.this["tackler/tackler:smoke"]`
+		to   = `module.labels.github_label.this["tackler/tackler:proof"]`
+	)
+	var renamed *planChange
+	changes := s.changes("rename")
+	for i, c := range changes {
+		switch {
+		case c.Address == to:
+			renamed = &changes[i]
+		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
+			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
+		}
+	}
+	if renamed == nil {
+		t.Fatalf("the plan has no change for %s, want the label renamed in place: %+v", to, changes)
+	}
+	if renamed.PreviousAddress != from || !slices.Equal(renamed.Change.Actions, []string{"update"}) {
+		t.Fatalf("the plan proposes %v for %s (previous address %q), want an in-place update of the label at %s, not a delete and a create",
+			renamed.Change.Actions, to, renamed.PreviousAddress, from)
+	}
+	if renamed.Change.Before["name"] != "tackler:smoke" || renamed.Change.After["name"] != "tackler:proof" {
+		t.Errorf("the update changes the name from %v to %v, want tackler:smoke to tackler:proof", renamed.Change.Before["name"], renamed.Change.After["name"])
+	}
+	// Its name only: the ID, which the provider computes, is left out.
+	for _, k := range []string{"repository", "color", "description"} {
+		if !reflect.DeepEqual(renamed.Change.Before[k], renamed.Change.After[k]) {
+			t.Errorf("the update changes %s from %v to %v, want the name changed only", k, renamed.Change.Before[k], renamed.Change.After[k])
+		}
+	}
+}
+
+// Scenario: The configuration says how to rename
+// (Read as text, comments joined into one line. The file it names in tofu/2-workloads/ must
+// exist and hold a commented example of the note, as main's moved.tf: design.md, Decision 3.)
+func TestTheConfigurationSaysHowToRename(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, "config", "github", "labels.yaml"))
+	if err != nil {
+		t.Fatalf("config/github/labels.yaml: %v", err)
+	}
+	var comments []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if c, ok := strings.CutPrefix(strings.TrimSpace(l), "#"); ok {
+			comments = append(comments, c)
+		}
+	}
+	text := strings.Join(strings.Fields(strings.Join(comments, " ")), " ")
+	for _, want := range []*regexp.Regexp{
+		regexp.MustCompile(`(?i)renam\w* a label`),
+		regexp.MustCompile(`moved block`),
+		regexp.MustCompile(`(?i)same (PR|change|pull request)`),
+		regexp.MustCompile(`(?i)deleted and created again`),
+		regexp.MustCompile(`(?i)comes off every issue`),
+	} {
+		if !want.MatchString(text) {
+			t.Errorf("config/github/labels.yaml's comments say nothing matching %s: %q", want, text)
+		}
+	}
+	named := regexp.MustCompile(`tofu/2-workloads/([\w.-]+\.tf)`).FindStringSubmatch(text)
+	if named == nil {
+		t.Fatalf("config/github/labels.yaml names no file in tofu/2-workloads/ for the moved block: %q", text)
+	}
+	example, err := os.ReadFile(filepath.Join(root, "tofu", "2-workloads", named[1]))
+	if err != nil {
+		t.Fatalf("config/github/labels.yaml names tofu/2-workloads/%s for the moved block: %v", named[1], err)
+	}
+	if !regexp.MustCompile(`(?m)^#\s*moved\s*\{`).Match(example) {
+		t.Errorf("tofu/2-workloads/%s holds no commented example of a moved block (`# moved {`)", named[1])
+	}
+}
+
+// Requirement: Stage 2 is planned without GitHub
+
+// Scenario: Stage 2 is planned with Tackler's provider and no network
+func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
+	t.Parallel()
+	// Tackler's provider built from this repository, from the harness's mirror (newLiveStage
+	// initialises the copy with it), on an empty local state, with the repository's
+	// config/github/labels.yaml as copied, the proxies at a closed port and GITHUB_API_URL
+	// naming the fake, which serves no repository: any request would be recorded.
+	api := githubapi.New(t)
+	s := newLiveStage(t, "2-workloads", api)
+	s.must("plan", "-refresh=false", "-input=false", "-var=owner=tunnel49", "-var=token_labels=none", "-out=plan")
+
+	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
+	var created *planChange
+	changes := s.changes("plan")
+	for i, c := range changes {
+		switch {
+		case c.Address == smoke && slices.Equal(c.Change.Actions, []string{"create"}):
+			created = &changes[i]
+		default:
+			t.Errorf("the plan proposes %v for %s, want only tackler:smoke created", c.Change.Actions, c.Address)
+		}
+	}
+	if created == nil {
+		t.Fatalf("the plan does not create %s, want tackler:smoke created in tackler: %+v", smoke, changes)
+	}
+	if created.Change.After["repository"] != "tackler" || created.Change.After["name"] != "tackler:smoke" {
+		t.Errorf("the plan creates %v in %v, want tackler:smoke in tackler", created.Change.After["name"], created.Change.After["repository"])
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)
+	}
+}

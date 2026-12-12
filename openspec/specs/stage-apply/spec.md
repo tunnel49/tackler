@@ -45,7 +45,7 @@ each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
 signed it with that App's key, and makes a token only for permissions the App has; Secret
 Manager in `example-seed` holds `example-gandi-read` in `gandi-read` and `example-gandi-write`
 in `gandi-write`; and the approved plan and the new plan both update
-`module.labels.github_issue_label.bug` (its `color`) and `module.dns.gandi_livedns_record.www`
+`module.labels.github_label.bug` (its `color`) and `module.dns.gandi_livedns_record.www`
 (its `values`), so the approved plan changes the modules `dns` and `labels`. "A read token for
 `<module>`" is a token the fake GitHub API made for `tunnel49-tackler-readonly` with exactly the
 permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
@@ -276,7 +276,7 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** after the checkout and the toolchain, its steps are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **THEN** after the checkout and the toolchain, its steps other than the one that builds Tackler's GitHub provider are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
 - **AND** no `run:` contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
@@ -342,7 +342,7 @@ changes, and only after the plans agree. No argument, setting or inherited value
 The Gandi write token SHALL be read only when `dns` gets write access.
 
 #### Scenario: Nothing set when Apply starts widens write access
-- **WHEN** a valid stage 2 apply is made in which both plans change only `module.labels.github_issue_label.bug`, with `MODULES=repos,labels,planning,dns`, `PLANNED_MODULES=repos,dns`, `TF_VAR_token_repos=ghs_example` and `TF_VAR_token_gandi=example-gandi` in its environment
+- **WHEN** a valid stage 2 apply is made in which both plans change only `module.labels.github_label.bug`, with `MODULES=repos,labels,planning,dns`, `PLANNED_MODULES=repos,dns`, `TF_VAR_token_repos=ghs_example` and `TF_VAR_token_gandi=example-gandi` in its environment
 - **THEN** the stage is applied, and the only write token made is one for `labels`
 - **AND** no token of `tunnel49-tackler-repos` or `tunnel49-tackler-planning` is made, `gandi-write` is not read, and OpenTofu applied with read tokens for `repos` and `planning` and `example-gandi-read` as the Gandi token
 
@@ -555,3 +555,12 @@ OpenTofu.
 #### Scenario: Apply passes only the declared settings
 - **WHEN** a valid apply is made in which `tofu/1-resman/` declares no input of `stage-plan`'s table, with `ORG_ID=111122223333` set
 - **THEN** the stage is applied and no `tofu` call gets any input of the table
+
+### Requirement: Apply installs Tackler's provider from the checked-out code
+The Apply workflow SHALL build Tackler's GitHub provider from the checked-out code before the
+Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from that build only.
+
+#### Scenario: Apply installs Tackler's provider from the checked-out code
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** exactly one step builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **AND** no step downloads Tackler's provider

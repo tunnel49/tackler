@@ -24,16 +24,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
-// source is the provider's source address, and mirrorVersion the version it is put in the
-// mirror under.
-const (
-	source        = "tunnel49.local/tackler/github"
-	mirrorVersion = "0.0.1"
-)
+// source is the provider's source address.
+const source = providerbuild.Source
 
 // tofuTimeout bounds one tofu command.
 const tofuTimeout = 5 * time.Minute
@@ -109,7 +107,18 @@ func mirror(t *testing.T) string {
 		if mirrorErr != nil {
 			return
 		}
-		dir := filepath.Join(mirrorDir, filepath.FromSlash(source), mirrorVersion, runtime.GOOS+"_"+runtime.GOARCH)
+		// The version stage 2 requires, from its one source.
+		root, err := fakecli.ModuleRoot()
+		if err != nil {
+			mirrorErr = err
+			return
+		}
+		version, err := providerbuild.Version(root)
+		if err != nil {
+			mirrorErr = err
+			return
+		}
+		dir := filepath.Join(mirrorDir, filepath.FromSlash(source), version, runtime.GOOS+"_"+runtime.GOARCH)
 		if mirrorErr = os.MkdirAll(dir, 0o755); mirrorErr != nil {
 			return
 		}

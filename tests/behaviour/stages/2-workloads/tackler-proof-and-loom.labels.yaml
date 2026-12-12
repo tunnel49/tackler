@@ -1,0 +1,13 @@
+# The test labels (openspec/specs/github-labels/spec.md) with
+# tackler:smoke renamed to tackler:proof, for the scenario "A rename with its note renames in
+# place"; planted together with rename-smoke-to-proof.moved.tf.
+tackler:
+  "tackler:proof":
+    color: "0e8a16"
+    description: "Proves the path"
+  "tackler:other":
+    color: "1d76db"
+loom:
+  "loom:test":
+    color: "fbca04"
+    description: "A test label"

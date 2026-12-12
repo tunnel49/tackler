@@ -179,6 +179,37 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
+## Stage 2 (specs: `github-labels`, `stage-code`)
+
+`tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
+module per kind of object; so far only `modules/labels`.
+
+- **Labels:** `config/github/labels.yaml` (repository → label name → `color`, `description`),
+  read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
+  only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
+  Taking a label out deletes it; a rename needs a `moved` block in the same change
+  (`tofu/2-workloads/moved.tf` holds the commented example, `labels.yaml` says so), or the
+  label is deleted and created again and comes off every issue. Existing labels (Loom's) are
+  not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
+  over.
+- **One credential per module:** no default `github` provider configuration; the labels module
+  gets `github.labels`, whose token is `var.token_labels`, an ephemeral input (`none` at Plan,
+  the labels App's token at Apply). A text check fails code where a module would borrow
+  another's provider or token.
+- **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan") and the module tokens.
+- **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
+  `versions.tf` (its one source), `backend "gcs"` with prefix `2-workloads`, enforced
+  encryption as the other stages. The committed lock pins the version with no hashes: a hash is
+  of one build, and `tofu init` records the build at hand's, which the sealed plan carries.
+- **The provider for Plan and Apply:** a step runs `go run ./cmd/build-provider` (standard
+  library only, logic in `internal/providerbuild`) after install-toolchain and before the
+  Google sign-in, so no credential is in the job while Go modules are fetched. It builds the
+  provider from the checked-out code (`go build -trimpath -buildvcs=false`, so the same commit
+  builds the same bytes, as Apply's rebuild must) into a packed mirror (a zip) under
+  `RUNNER_TEMP`, and appends `TF_CLI_CONFIG_FILE` to `GITHUB_ENV`: a CLI configuration that
+  installs `tunnel49.local/*/*` from there only. Packed, so `tofu init` puts the provider in
+  `.terraform/` as a regular file, which the sealed plan carries to Apply.
+
 ## Plan (spec: `stage-plan`)
 
 `stage plan <stage>` (`cmd/stage`, logic in `internal/stage`) shows what a stage's code would
@@ -201,8 +232,9 @@ impersonation; the job's sign-in itself is left as it is.
   OpenTofu gets `TF_VAR_<input>` from the setting beside it: `seed_project` ← `SEED_PROJECT`,
   `seed_project_number` ← `SEED_PROJECT_NUMBER`, `state_bucket` ← `STATE_BUCKET`, `kms_key_ring`
   ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `repo_id` ←
-  `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID` (the last two are the
-  runner's own, which a workflow can't override). An input the stage doesn't declare gets
+  `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID`, `owner` ←
+  `GITHUB_REPOSITORY_OWNER` (the last three are the runner's own, which a workflow can't
+  override; `owner` is stage 2's, the owner Apply makes App tokens on). An input the stage doesn't declare gets
   nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
   A declared setting that is missing or empty stops before any call, every such setting named in
   one message; one the stage doesn't declare may be missing. The values' form is checked by the
@@ -278,8 +310,9 @@ that order, each exactly as `stage plan` does, and stops at the first stage with
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only signs
-in once and runs it, with no inputs and no conditions.
+by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
+Tackler's provider (before the sign-in; see "Stage 2"), signs in once and runs it, with no
+inputs and no conditions.
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
@@ -289,7 +322,8 @@ in once and runs it, with no inputs and no conditions.
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`; `SEED_PROJECT`, `STATE_BUCKET`
   from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
   reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
-  neither `GITHUB_REPOSITORY_ID` nor `GITHUB_REPOSITORY_OWNER_ID`: the runner's own reach it.
+  none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
+  the runner's own reach it.
 - **Keys:** each stage lists the ring once, as `stage plan` does. Stage 0, reached first, needs
   every state and App key (its inputs name them all), so a key missing or doubled anywhere stops
   the run before any stage is planned.
@@ -370,7 +404,8 @@ shell line, no step that gets an App or DNS token, no secret; only `stage apply`
 credentials); it runs the commands in this order, and a step that fails stops the job:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
-   the toolchain: settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
+   the toolchain and the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
+   init` fails): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
    re-run checks the re-runner), `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN` (the
    job's). A name that is not a GitHub login (a bot's) is role `none` without a request;
    otherwise one request, `GET /repos/<repo>/collaborators/<login>/permission`, read as
@@ -622,8 +657,8 @@ For an organization set up from main, at the cut-over:
 Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
 providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
-(the only Go code with dependencies). Stage 2's labels module and the build for Plan and Apply
-come in change 9b.
+(the only Go code with dependencies). Stage 2's labels module uses it; the build for Plan and
+Apply is in "Stage 2".
 
 - **Source and installation:** `tunnel49.local/tackler/github`, a hostname no registry answers.
   OpenTofu installs it from a filesystem mirror through `tofu init` like any provider (so it is
@@ -709,6 +744,10 @@ with its etag: they change one binding and fail on a concurrent change rather th
   another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
   and the endings are unit tests in `internal/bootstrap`.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
+- `build-provider`'s behaviour tests (`tests/behaviour/build-provider/`) run the built command
+  with real Go, then real `tofu init` of a copy of stage 2 with only the settings it handed on
+  and closed proxies; and build twice from one copy of the checkout, an untracked file added
+  between, expecting identical bytes.
 - Stage tests in `tests/behaviour/stages/` run each scenario's `.tftest.hcl`
   (`tests/behaviour/stages/<stage>/`) with `tofu test` and `mock_provider "google"` on a
   temporary copy of `tofu/<stage>/` and `config/`, after one `tofu init -backend=false` per run
@@ -728,6 +767,12 @@ with its etag: they change one binding and fail on a concurrent change rather th
   copy's `units.yaml` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by
   reference with stand-ins no input could build, the APIs' `depends_on`) are
   `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
+- Stage 2's: the harness builds Tackler's provider once per run into an unpacked mirror and
+  gives stage 2's `tofu` a CLI configuration installing `tunnel49.local/*/*` from it (the
+  `mock_provider "github"` takes its schema from the installed provider). A scenario may name
+  its own `labels.yaml`; plans between runs are read with `tofu test -verbose`; the rename runs
+  plain `tofu` on a copy with the real provider, the fake GitHub API and a local backend
+  (`liveStage`), as does "planned with no network".
 - Targeted stage scenarios (spec `bootstrap-targets`) hold the marker
   `target = [terraform_data.BOOTSTRAP_TARGETS]` in a run's `plan_options`; the harness replaces it
   with the addresses of the copied stage's `bootstrap.targets` (comments and blank lines left

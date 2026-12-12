@@ -35,6 +35,10 @@ func TestOnlyTheStagesOwnStateIsReadEveryStageKeepsItsStateInTheBucket(t *testin
 			t.Parallel()
 			var text strings.Builder
 			for _, f := range readStage(t, stage) {
+				// The stage's own terraform block, not a module's (a module has no backend).
+				if strings.Contains(f.path, "/modules/") {
+					continue
+				}
 				text.WriteString(strings.Join(f.lines, "\n"))
 				text.WriteString("\n")
 			}
@@ -69,7 +73,7 @@ func TestOnlyTheStagesOwnStateIsReadEveryStageKeepsItsStateInTheBucket(t *testin
 			}
 		})
 	}
-	for _, stage := range []string{"0-bootstrap", "1-resman"} {
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
 		if !read[stage] {
 			t.Errorf("tofu/%s/ was not read", stage)
 		}

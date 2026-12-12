@@ -1,0 +1,66 @@
+# Scenario: A label taken out is deleted, the others kept
+# (openspec/specs/github-labels/spec.md.)
+# Run 1 applies stage 2 with the test labels (tackler-and-loom.labels.yaml). Stage 2 reads its
+# labels from config/github/labels.yaml with file(), not from an input, so run 2 applies the
+# helper module set-labels/, which writes the copy's labels.yaml without loom:test (and so
+# without the repository loom). Run 3 plans stage 2 again on run 1's state; the Go test reads
+# its plan (tofu test -verbose prints it).
+
+# Tackler's provider, stood in for, under the local name the stage gives the labels module.
+mock_provider "github" {
+  alias = "labels"
+}
+
+# The test inputs: owner tunnel49 and the placeholder token none for the labels module.
+variables {
+  owner        = "tunnel49"
+  token_labels = "none"
+}
+
+run "apply_with_the_test_labels" {
+  command = apply
+
+  # Every label's ID is 1, in each run of the stage (not the helper module's, which has no
+  # labels): the stand-in provider would otherwise plan a new made-up ID for each label at
+  # each plan, an update that is the stand-in's, not the stage's.
+  override_resource {
+    target = module.labels.github_label.this
+    values = { id = "1" }
+  }
+}
+
+run "take_loom_test_out" {
+  command = apply
+
+  module {
+    source = "./tests/set-labels"
+  }
+
+  variables {
+    labels = <<-YAML
+      tackler:
+        "tackler:smoke":
+          color: "0e8a16"
+          description: "Proves the path"
+        "tackler:other":
+          color: "1d76db"
+    YAML
+  }
+}
+
+run "plan_without_loom_test" {
+  command = plan
+
+  # Every label's ID is 1, in each run of the stage (not the helper module's, which has no
+  # labels): the stand-in provider would otherwise plan a new made-up ID for each label at
+  # each plan, an update that is the stand-in's, not the stage's.
+  override_resource {
+    target = module.labels.github_label.this
+    values = { id = "1" }
+  }
+
+  assert {
+    condition     = toset(keys(module.labels.labels)) == toset(["tackler/tackler:smoke", "tackler/tackler:other"])
+    error_message = "the plan does not keep exactly tackler:smoke and tackler:other"
+  }
+}

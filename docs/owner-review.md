@@ -131,6 +131,28 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   `"description": ""`, which GitHub returns as `""` too, so the next plan shows no change.
   Alternative: leave the field out of the request.
 
+## Change stage-2-labels
+
+- **The provider is built before the Google sign-in** (design.md, Decision 1): a step after
+  install-toolchain runs `cmd/build-provider`, in Plan and in Apply, so no credential is in the
+  job while Go modules are fetched. Departs from main, which built after the sign-in.
+  Alternative: `stage plan-run` builds it itself, after the sign-in.
+- **`owner` is a declared setting from the runner's `GITHUB_REPOSITORY_OWNER`** (Decision 2):
+  Plan and Apply give it alike, and it is the owner Apply makes App tokens on. Main passed it
+  from the workflow. Alternative: an owner in `config/github/`.
+- **A9 is still open**: a plan that deletes a label doesn't fail unless the deletion is meant;
+  a rename without its `moved` note deletes and recreates the label, guarded only by
+  `labels.yaml`'s comment.
+- **No `imports.tf`, existing labels not adopted**: main's import blocks for Loom's labels are
+  not brought over; adopting them waits for the adopt mode (tackler#48). Only `tackler:smoke`
+  is managed.
+- **The committed lock pins the provider's version, with no hashes**: a hash is of one build,
+  so a committed one would fail `tofu init` on another; `tofu init` records the build at
+  hand's, which the sealed plan carries into Apply.
+- **Apply rebuilds the provider and must get the same bytes**: built with `-trimpath
+  -buildvcs=false`, so the same commit builds identically whatever the checkout's path or
+  state. A different Go toolchain would still differ (install-toolchain pins it).
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
