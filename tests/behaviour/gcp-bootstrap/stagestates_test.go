@@ -144,3 +144,41 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 		t.Errorf("the run gave the repository variables, as if the organization were set up, though reading back the state of 2-workloads failed:\n%s", out)
 	}
 }
+
+// Scenario: Each state uses its own stage's key only
+func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
+	stages := []string{"1-resman", "2-workloads"}
+	res := runNew(t, newOrg{})
+	exitZero(t, res.Result)
+	n := planNames(t, res)
+	apply, _ := firstCall(res, isApply)
+	pass := encryptionOf(t, apply).passphrase()
+	if pass == "" {
+		t.Fatalf("no passphrase given to stage 0's apply")
+	}
+	for _, s := range stages {
+		calls, writes := stateCalls(res, n.bucket, s)
+		if !writes {
+			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", n.bucket, s)
+			continue
+		}
+		forbidden := map[string]string{"the local state's passphrase": pass}
+		for _, other := range append([]string{"0-bootstrap"}, stages...) {
+			if other != s {
+				forbidden["the key of "+other] = n.state[other]
+			}
+		}
+		for _, c := range calls {
+			// What the call is given: its arguments and its environment, TF_VAR_* included.
+			given := append(append([]string{}, c.Args...), c.Env...)
+			for what, v := range forbidden {
+				for _, g := range given {
+					if v != "" && strings.Contains(g, v) {
+						t.Errorf("%s (state of %s) is given %s", c.Line(), s, what)
+						break
+					}
+				}
+			}
+		}
+	}
+}
