@@ -112,30 +112,47 @@ resource "google_storage_bucket_iam_member" "outputs" {
   depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
+# What each stage's read-write service account may do beyond its state (config/gcp/org.yaml,
+# stages:). checks.tf refuses an entry for a read-only or unknown identity before anything is
+# planned. Roles for resman and workloads on their own folders are granted where those folders
+# are made.
+locals {
+  # scope -> { "<identity> <role>" = { identity, role } }
+  configured = {
+    for scope in ["seed_project", "organization", "units_folder", "billing_account"] : scope => merge([
+      for identity, roles in try(local.org.stages[scope], {}) : { for r in roles : "${identity} ${r}" => { identity = identity, role = r } }
+    ]...)
+  }
+}
+
 resource "google_project_iam_member" "stage" {
-  for_each = {}
-  project  = each.value
-  role     = each.value
-  member   = each.value
+  for_each   = local.configured.seed_project
+  project    = var.seed_project
+  role       = each.value.role
+  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
+  depends_on = [google_service_account.tackler]
 }
 
 resource "google_organization_iam_member" "stage" {
-  for_each = {}
-  org_id   = each.value
-  role     = each.value
-  member   = each.value
+  for_each   = local.configured.organization
+  org_id     = var.org_id
+  role       = each.value.role
+  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
+  depends_on = [google_service_account.tackler]
 }
 
 resource "google_folder_iam_member" "stage" {
-  for_each = {}
-  folder   = each.value
-  role     = each.value
-  member   = each.value
+  for_each   = local.configured.units_folder
+  folder     = "folders/${var.units_folder}"
+  role       = each.value.role
+  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
+  depends_on = [google_service_account.tackler]
 }
 
 resource "google_billing_account_iam_member" "stage" {
-  for_each           = {}
-  billing_account_id = each.value
-  role               = each.value
-  member             = each.value
+  for_each           = local.configured.billing_account
+  billing_account_id = var.billing_account
+  role               = each.value.role
+  member             = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
+  depends_on         = [google_service_account.tackler]
 }
