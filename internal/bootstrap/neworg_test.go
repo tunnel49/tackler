@@ -146,8 +146,10 @@ func TestNewOrgRunCalls(t *testing.T) {
 		// The states of 1-resman and 2-workloads (change bootstrap-starts-stage-states).
 		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=1-resman",
 		"tofu apply -input=false -no-color -auto-approve",
+		"tofu state list",
 		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=2-workloads",
 		"tofu apply -input=false -no-color -auto-approve",
+		"tofu state list",
 	)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -158,11 +160,10 @@ func TestNewOrgRunCalls(t *testing.T) {
 		for _, s := range []string{"1-resman", "2-workloads"} {
 			if strings.Contains(c.Line(), "prefix="+s) {
 				stateDir = filepath.Join(u.work(), "code", "states", s)
-				inStage = c.Dir == stateDir
 			}
 		}
-		if c.Is("tofu", "apply", "-input=false", "-no-color", "-auto-approve") {
-			inStage = stateDir != "" && c.Dir == stateDir
+		if stateDir != "" { // every tofu call after a stage's state was started is that state's
+			inStage = c.Dir == stateDir
 		}
 		if c.Program == "tofu" && !inStage {
 			t.Errorf("%s ran in %s", c.Line(), c.Dir)

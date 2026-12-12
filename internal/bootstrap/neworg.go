@@ -517,7 +517,10 @@ func (r *newRun) startState(stage string) error {
 		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
 		return err
 	}
-	return r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, "apply", "-input=false", "-no-color", "-auto-approve")
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
+		return err
+	}
+	return r.tofuStepIn(dir, "reading the state of "+stage+" back with its stage's key", enc, "state", "list")
 }
 
 // cleanUp removes the local state, its passphrase, the plan and the code, and marks the run
