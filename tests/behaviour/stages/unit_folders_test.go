@@ -28,3 +28,16 @@ func TestMainsUnitStays(t *testing.T) {
 		file:  "main-unit-stays.tftest.hcl",
 	})
 }
+
+// Requirement: Stage 2's read-write identity works inside each unit folder
+
+// Scenario: The four roles on each unit folder
+func TestTheFourRolesOnEachUnitFolder(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The four roles on each unit folder",
+		stage: "1-resman",
+		file:  "unit-folder-roles.tftest.hcl",
+		units: "weave-and-lab.units.yaml",
+	})
+}
