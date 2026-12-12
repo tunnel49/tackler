@@ -1,0 +1,85 @@
+package githubapi_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+)
+
+func post(t *testing.T, url, token, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(data)
+}
+
+func TestServesALabelAsGitHubDoes(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+
+	code, body := get(t, api.URL()+"/repos/tunnel49/tackler/labels/BUG", "t")
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", code, body)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["name"] != "bug" || got["color"] != "d73a4a" || got["description"] != nil {
+		t.Errorf("label = %v", got)
+	}
+
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/tackler/labels/missing", "t"); code != http.StatusNotFound {
+		t.Errorf("a missing label: status %d, want 404", code)
+	}
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/hidden/labels", "t"); code != http.StatusNotFound {
+		t.Errorf("an unknown repository's labels: status %d, want 404", code)
+	}
+	code, body = get(t, api.URL()+"/repos/tunnel49/tackler/labels", "t")
+	if code != http.StatusOK || !strings.Contains(body, `"name":"bug"`) {
+		t.Errorf("the list: status %d, body %s", code, body)
+	}
+}
+
+func TestCreatesALabelAndRecordsTheRequest(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	body := `{"name":"tackler:smoke","color":"0e8a16","description":"Proves the path"}`
+
+	code, out := post(t, api.URL()+"/repos/tunnel49/tackler/labels", "write-token", body)
+	if code != http.StatusCreated {
+		t.Fatalf("status = %d, body %s", code, out)
+	}
+	want := []githubapi.Label{{Name: "tackler:smoke", Color: "0e8a16", Description: "Proves the path"}}
+	if got := api.Labels("tunnel49/tackler"); !reflect.DeepEqual(got, want) {
+		t.Errorf("labels = %v, want %v", got, want)
+	}
+	reqs := api.Requests()
+	if len(reqs) != 1 || reqs[0].Method != http.MethodPost || reqs[0].Body != body || reqs[0].Token != "write-token" {
+		t.Errorf("requests = %+v", reqs)
+	}
+
+	if code, _ := post(t, api.URL()+"/repos/tunnel49/tackler/labels", "t", body); code != http.StatusUnprocessableEntity {
+		t.Errorf("a label that exists: status %d, want 422", code)
+	}
+	if code, _ := post(t, api.URL()+"/repos/tunnel49/hidden/labels", "t", body); code != http.StatusNotFound {
+		t.Errorf("an unknown repository: status %d, want 404", code)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // source is the provider's source address, and mirrorVersion the version it is put in the
@@ -188,6 +190,43 @@ func droppedVar(name string) bool {
 		}
 	}
 	return false
+}
+
+// newAPI is the spec's fake GitHub API: tunnel49/tackler exists and holds the labels bug and
+// loom:working.
+func newAPI(t *testing.T) *githubapi.Server {
+	t.Helper()
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "loom:working", Color: "fbca04"})
+	return api
+}
+
+// at points the provider at api through GITHUB_API_URL (design.md, Decision 3).
+func (w *workDir) at(api *githubapi.Server) *workDir {
+	w.env = append(w.env, "GITHUB_API_URL="+api.URL())
+	return w
+}
+
+// writes are the requests that aren't GET.
+func writes(requests []githubapi.Request) []githubapi.Request {
+	var out []githubapi.Request
+	for _, r := range requests {
+		if r.Method != http.MethodGet {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// must runs tofu and fails the test unless it exits 0.
+func (w *workDir) must(args ...string) string {
+	w.t.Helper()
+	out, code := w.tofu(args...)
+	if code != 0 {
+		w.t.Fatalf("tofu %s exited %d, want 0:\n%s", strings.Join(args, " "), code, out)
+	}
+	return out
 }
 
 // tofu runs tofu in the directory and returns its combined output and exit code.

@@ -1,0 +1,204 @@
+package githubapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// Label is one label of a repository, as GitHub keeps it.
+type Label struct {
+	Name        string
+	Color       string // six hex digits, no #
+	Description string
+}
+
+// repository is one repository's labels, in the order they were made.
+type repository struct {
+	labels []Label
+}
+
+var (
+	labelsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels$`)
+	labelPath  = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels/(.+)$`)
+)
+
+// SetRepo makes repo ("<owner>/<name>") exist, with no labels if it is new.
+func (s *Server) SetRepo(repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo)
+}
+
+// SetLabel puts l in repo ("<owner>/<name>"), which it makes exist, replacing the label of the
+// same name (names compare without case, as GitHub's do).
+func (s *Server) SetLabel(repo string, l Label) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.repoLocked(repo)
+	if i := r.find(l.Name); i >= 0 {
+		r.labels[i] = l
+		return
+	}
+	r.labels = append(r.labels, l)
+}
+
+// Labels are repo's labels, sorted by name; nil for a repository that doesn't exist.
+func (s *Server) Labels(repo string) []Label {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok {
+		return nil
+	}
+	out := append([]Label{}, r.labels...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (s *Server) repoLocked(repo string) *repository {
+	if s.repos == nil {
+		s.repos = map[string]*repository{}
+	}
+	key := strings.ToLower(repo)
+	r, ok := s.repos[key]
+	if !ok {
+		r = &repository{}
+		s.repos[key] = r
+	}
+	return r
+}
+
+func (r *repository) find(name string) int {
+	for i, l := range r.labels {
+		if strings.EqualFold(l.Name, name) {
+			return i
+		}
+	}
+	return -1
+}
+
+// serveLabels answers the label paths (GET one label, GET the list, POST a new label) and
+// reports whether path was one of them.
+func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
+	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
+		switch r.Method {
+		case http.MethodGet:
+			s.listLabels(w, m[1])
+		case http.MethodPost:
+			s.createLabel(w, m[1], body)
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+		return true
+	}
+	if m := labelPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if !allow(w, r, http.MethodGet) {
+			return true
+		}
+		s.getLabel(w, m[1], m[2])
+		return true
+	}
+	return false
+}
+
+func (s *Server) listLabels(w http.ResponseWriter, repo string) {
+	s.mu.Lock()
+	rp, ok := s.repos[strings.ToLower(repo)]
+	var labels []map[string]any
+	if ok {
+		for _, l := range rp.labels {
+			labels = append(labels, labelJSON(repo, l))
+		}
+	}
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	if labels == nil {
+		labels = []map[string]any{}
+	}
+	writeJSON(w, http.StatusOK, labels)
+}
+
+func (s *Server) getLabel(w http.ResponseWriter, repo, name string) {
+	s.mu.Lock()
+	rp, ok := s.repos[strings.ToLower(repo)]
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	var l Label
+	if i >= 0 {
+		l = rp.labels[i]
+	}
+	s.mu.Unlock()
+	if i < 0 {
+		notFound(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, labelJSON(repo, l))
+}
+
+func (s *Server) createLabel(w http.ResponseWriter, repo string, body []byte) {
+	var in struct {
+		Name        *string `json:"name"`
+		Color       *string `json:"color"`
+		Description *string `json:"description"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		return
+	}
+	if in.Name == nil || *in.Name == "" {
+		validationFailed(w, "missing_field", "name")
+		return
+	}
+	l := Label{Name: *in.Name, Color: "ededed"}
+	if in.Color != nil {
+		l.Color = strings.TrimPrefix(*in.Color, "#")
+	}
+	if in.Description != nil {
+		l.Description = *in.Description
+	}
+	s.mu.Lock()
+	rp, ok := s.repos[strings.ToLower(repo)]
+	exists := ok && rp.find(l.Name) >= 0
+	if ok && !exists {
+		rp.labels = append(rp.labels, l)
+	}
+	s.mu.Unlock()
+	switch {
+	case !ok:
+		notFound(w)
+	case exists:
+		validationFailed(w, "already_exists", "name")
+	default:
+		writeJSON(w, http.StatusCreated, labelJSON(repo, l))
+	}
+}
+
+func validationFailed(w http.ResponseWriter, code, field string) {
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+		"message": "Validation Failed",
+		"errors":  []map[string]string{{"resource": "Label", "code": code, "field": field}},
+	})
+}
+
+func labelJSON(repo string, l Label) map[string]any {
+	var description any
+	if l.Description != "" {
+		description = l.Description
+	}
+	return map[string]any{
+		"name":        l.Name,
+		"color":       l.Color,
+		"description": description,
+		"default":     false,
+		"url":         "https://api.github.com/repos/" + repo + "/labels/" + l.Name,
+	}
+}

@@ -5,13 +5,17 @@
 // It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
-// for the Apps given to SetApp), and answers 404 for an unknown run or login and for any other
-// path (405 for another method), so a stray request shows up in Requests. Fail makes it answer
-// every request with one status and body.
+// for the Apps given to SetApp), and the label paths of labels.go (GET one label or the list,
+// POST a new one, for the repositories given to SetRepo and SetLabel). It answers 404 for an
+// unknown run, login, repository or label and for any other path (405 for another method), so a
+// stray request shows up in Requests, bodies included. Fail makes it answer every request with
+// one status and body.
 package githubapi
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -45,6 +49,8 @@ type Request struct {
 	// when it is not "Bearer <token>".
 	Authorization string
 	Token         string
+	// Body is the request's body as sent.
+	Body string
 }
 
 // Server is a running fake.
@@ -65,6 +71,9 @@ type Server struct {
 	made       int
 	revoked    map[string]bool
 	revokeFail int
+
+	// Repositories and their labels (labels.go): lower-cased "<owner>/<repo>" -> repository.
+	repos map[string]*repository
 }
 
 var (
@@ -130,10 +139,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if rest, ok := strings.CutPrefix(auth, "Bearer "); ok {
 		token = rest
 	}
+	sent, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(sent))
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{
 		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
-		Authorization: auth, Token: token,
+		Authorization: auth, Token: token, Body: string(sent),
 	})
 	failCode, failBody := s.failCode, s.failBody
 	s.mu.Unlock()
@@ -144,6 +155,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveApps(w, r, token) {
+		return
+	}
+	if s.serveLabels(w, r, sent) {
 		return
 	}
 	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {
