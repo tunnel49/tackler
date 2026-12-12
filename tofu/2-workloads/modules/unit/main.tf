@@ -74,6 +74,15 @@ resource "google_project" "this" {
   }
 }
 
+# Each listed API of each project, one object per API, keyed "<project> <API>".
+resource "google_project_service" "this" {
+  for_each = merge([
+    for name, p in var.projects : { for api in p.apis : "${name} ${api}" => { project = name, api = api } }
+  ]...)
+  project = google_project.this[each.value.project].project_id
+  service = each.value.api
+}
+
 output "projects" {
   description = "The unit's projects, by name."
   value       = google_project.this
