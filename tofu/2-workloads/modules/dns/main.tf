@@ -55,3 +55,8 @@ output "records" {
   description = "The record sets planned, keyed \"<zone>/<name>/<type>\"."
   value       = gandi_livedns_record.this
 }
+
+output "markers" {
+  description = "The markers planned, keyed by zone."
+  value       = gandi_livedns_record.marker
+}
