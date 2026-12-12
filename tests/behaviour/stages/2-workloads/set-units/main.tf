@@ -6,11 +6,15 @@
 
 # The scenario file's stand-in provider "github" is offered to every run, this one too, and
 # OpenTofu resolves the local name github in this module: it must name Tackler's provider, which
-# the harness installs, not hashicorp/github. Nothing here uses it.
+# the harness installs, not hashicorp/github. Likewise gandi, stage 2's go-gandi/gandi. Nothing
+# here uses either.
 terraform {
   required_providers {
     github = {
       source = "tunnel49.local/tackler/github"
+    }
+    gandi = {
+      source = "go-gandi/gandi"
     }
   }
 }
