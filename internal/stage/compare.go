@@ -87,7 +87,7 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 	for _, k := range keys {
 		x, y := ac[k], fc[k]
 		attrs := differingAttributes(x.changed, y.changed)
-		if x.actions == y.actions && len(attrs) == 0 {
+		if x.actions == y.actions && x.importing == y.importing && x.from == y.from && len(attrs) == 0 {
 			continue
 		}
 		diffs = append(diffs, Difference{Object: k, Approved: x.label(), New: y.label(), Attributes: attrs})
@@ -98,30 +98,55 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 // described is one change as the comparison sees it: its action and its changed attributes,
 // each path with its planned value.
 type described struct {
-	actions string // change.actions, exactly
-	changed map[string]string
+	actions   string // change.actions, exactly
+	importing string // the import ID, with a marker so that an empty ID still counts
+	from      string // previous_address
+	changed   map[string]string
 }
 
-// label names a change's action for people: replace for either order; none for no change.
+// label names a change's action for people: import and move first, then the action, replace
+// for either order; none for no change.
 func (d described) label() string {
-	switch d.actions {
-	case "":
-		return "none"
-	case "delete,create", "create,delete":
-		return "replace"
+	var parts []string
+	if d.importing != "" {
+		parts = append(parts, "import")
 	}
-	return d.actions
+	if d.from != "" {
+		parts = append(parts, "move")
+	}
+	switch d.actions {
+	case "", "no-op":
+	case "delete,create", "create,delete":
+		parts = append(parts, "replace")
+	default:
+		parts = append(parts, strings.ReplaceAll(d.actions, ",", "+"))
+	}
+	if len(parts) == 0 {
+		return "none"
+	}
+	return strings.Join(parts, "+")
 }
 
 // changes are a plan's changes by key; a key not there has action "none".
 func (p showPlan) changes() map[string]described {
 	out := map[string]described{}
 	for _, rc := range p.ResourceChanges {
-		action := strings.Join(rc.Change.Actions, ",")
-		if action == "no-op" || action == "read" {
+		if rc.Mode == "data" {
 			continue
 		}
-		out[rc.Address] = described{actions: action, changed: changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)}
+		d := described{actions: strings.Join(rc.Change.Actions, ","), from: rc.PreviousAddress}
+		if rc.Change.Importing != nil {
+			d.importing = "id:" + rc.Change.Importing.ID
+		}
+		if (d.actions == "no-op" || d.actions == "read") && d.importing == "" && d.from == "" {
+			continue
+		}
+		d.changed = changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)
+		key := rc.Address
+		if rc.Deposed != "" {
+			key += " (deposed " + rc.Deposed + ")"
+		}
+		out[key] = d
 	}
 	return out
 }

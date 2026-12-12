@@ -190,3 +190,58 @@ func TestActionsAreNamedAndCompared(t *testing.T) {
 		t.Errorf("same delete: %+v", d)
 	}
 }
+
+// Scenario: Another action on the same object
+func TestImportsAndMovesAreChanges(t *testing.T) {
+	same := map[string]any{"display_name": "Units"}
+	imported := func(id string) tofuplan.Change {
+		return tofuplan.Change{Address: "google_folder.units", Actions: []string{"no-op"}, Before: same, After: same,
+			Importing: &tofuplan.Importing{ID: id}}
+	}
+	moved := func(from string) tofuplan.Change {
+		return tofuplan.Change{Address: "google_folder.units", Actions: []string{"no-op"}, Before: same, After: same, PreviousAddress: from}
+	}
+	unchanged := tofuplan.Change{Address: "google_folder.units", Actions: []string{"no-op"}, Before: same, After: same}
+	wantDiffs(t, compare(t, one(imported("folders/1")), one(unchanged)),
+		stage.Difference{Object: "google_folder.units", Approved: "import", New: "none"})
+	wantDiffs(t, compare(t, one(imported("folders/1")), one(imported("folders/2"))),
+		stage.Difference{Object: "google_folder.units", Approved: "import", New: "import"})
+	wantDiffs(t, compare(t, one(unchanged), one(moved("google_folder.old"))),
+		stage.Difference{Object: "google_folder.units", Approved: "none", New: "move"})
+	wantDiffs(t, compare(t, one(moved("google_folder.a")), one(moved("google_folder.b"))),
+		stage.Difference{Object: "google_folder.units", Approved: "move", New: "move"})
+	for _, p := range []tofuplan.Change{imported("folders/1"), moved("google_folder.a")} {
+		if d := compare(t, one(p), one(p)); len(d) != 0 {
+			t.Errorf("same: %+v", d)
+		}
+	}
+	both := folderUpdate("Units", "Business units")
+	both.Importing = &tofuplan.Importing{ID: "folders/1"}
+	both.PreviousAddress = "google_folder.old"
+	wantDiffs(t, compare(t, one(both), tofuplan.Plan{}),
+		stage.Difference{Object: "google_folder.units", Approved: "import+move+update", New: "none", Attributes: []string{"display_name"}})
+}
+
+// Scenario: The live objects need a change the approver did not see
+func TestADeposedObjectIsAChangeOfItsOwn(t *testing.T) {
+	deposed := tofuplan.Change{Address: "google_folder.units", Deposed: "00000001", Actions: []string{"delete"},
+		Before: map[string]any{"display_name": "Units"}}
+	upd := folderUpdate("Units", "Business units")
+	wantDiffs(t, compare(t, one(upd), tofuplan.Plan{Changes: []tofuplan.Change{upd, deposed}}),
+		stage.Difference{Object: "google_folder.units (deposed 00000001)", Approved: "none", New: "delete", Attributes: []string{"display_name"}})
+}
+
+// Scenario: Changes outside Tackler to what the code doesn't set are ignored
+func TestDataSourcesReadsAndNoOpsAreIgnored(t *testing.T) {
+	data := tofuplan.Change{Address: "data.google_project.seed", Actions: []string{"read"},
+		After: map[string]any{"number": "1"}}
+	dataUpdate := tofuplan.Change{Address: "data.google_project.other", Actions: []string{"update"},
+		Before: map[string]any{"number": "1"}, After: map[string]any{"number": "2"}}
+	noop := tofuplan.Change{Address: "google_folder.weave", Actions: []string{"no-op"},
+		Before: map[string]any{"labels": map[string]any{"a": "1"}}, After: map[string]any{"labels": map[string]any{"a": "1"}}}
+	read := tofuplan.Change{Address: "google_folder.read", Actions: []string{"read"}, After: map[string]any{"x": "1"}}
+	upd := folderUpdate("Units", "Business units")
+	if d := compare(t, one(upd), tofuplan.Plan{Changes: []tofuplan.Change{upd, data, dataUpdate, noop, read}}); len(d) != 0 {
+		t.Errorf("differences: %+v", d)
+	}
+}
