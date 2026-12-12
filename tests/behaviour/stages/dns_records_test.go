@@ -114,6 +114,26 @@ func TestANewValueUpdatesTheRecordSetInPlace(t *testing.T) {
 	})
 }
 
+// Scenario: A new lifetime updates the record set in place
+// (As "A new value updates the record set in place": set-dns/ writes the stage copy's dns.yaml
+// with www CNAME in example.org given lifetime 1800 between the apply and the plan; see
+// new-lifetime.tftest.hcl. The plan updates that record set in place, its lifetime the one
+// attribute that changes, and nothing else.)
+func TestANewLifetimeUpdatesTheRecordSetInPlace(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A new lifetime updates the record set in place",
+		stage:   "2-workloads",
+		file:    "new-lifetime.tftest.hcl",
+		dns:     "test-zones.dns.yaml",
+		planRun: "plan_with_the_new_lifetime",
+		want:    []string{"Plan: 0 to add, 1 to change, 0 to destroy."},
+		wantRE: []string{
+			`# module\.dns\.gandi_livedns_record\.this\["example\.org/www/CNAME"\] will be updated in-place ~ resource "gandi_livedns_record" "this" \{ [^~{}]*~ ttl = 600 -> 1800 [^~{}]*\}`,
+		},
+	})
+}
+
 // Requirement: Each managed zone carries the marker
 
 // Scenario: Each listed zone gets the marker
