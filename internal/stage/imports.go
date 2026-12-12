@@ -74,6 +74,11 @@ func tokens(src string) []token {
 			}
 			line += strings.Count(src[i:i+2+end], "\n")
 			i += end + 4
+		case strings.HasPrefix(src[i:], "<<") && heredocMarker(src[i:]) != "":
+			j := endOfHeredoc(src, i, heredocMarker(src[i:]))
+			out = append(out, token{'h', src[i:j], line})
+			line += strings.Count(src[i:j], "\n")
+			i = j
 		case c == '"':
 			j := endOfString(src, i+1)
 			out = append(out, token{'s', src[i:j], line})
@@ -92,6 +97,43 @@ func tokens(src string) []token {
 		}
 	}
 	return out
+}
+
+// heredocMarker is the marker of the heredoc that src starts with (`<<EOF` or `<<-EOF` and
+// the end of the line), or "".
+func heredocMarker(src string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(src, "<<"), "-")
+	j := 0
+	for j < len(rest) && isIdentPart(rest[j]) {
+		j++
+	}
+	if j == 0 || !isIdentStart(rest[0]) {
+		return ""
+	}
+	if after := strings.TrimPrefix(rest[j:], "\r"); after != "" && after[0] != '\n' {
+		return ""
+	}
+	return rest[:j]
+}
+
+// endOfHeredoc is the index of the end of the line that ends the heredoc starting at i (a line
+// holding only its marker), or len(src) when no line does.
+func endOfHeredoc(src string, i int, marker string) int {
+	nl := strings.IndexByte(src[i:], '\n')
+	if nl < 0 {
+		return len(src)
+	}
+	for at := i + nl + 1; at < len(src); {
+		end := strings.IndexByte(src[at:], '\n')
+		if end < 0 {
+			end = len(src) - at
+		}
+		if strings.TrimSpace(src[at:at+end]) == marker {
+			return at + end
+		}
+		at += end + 1
+	}
+	return len(src)
 }
 
 // endOfString is the index after the quoted string whose contents start at i, templates

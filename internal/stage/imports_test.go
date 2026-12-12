@@ -92,3 +92,30 @@ import { # a comment after the brace
 	})
 	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 18, To: "google_folder.e"})
 }
+
+// Scenario: A commented-out import block does not count
+func TestFinderSkipsHeredocsAndNestedBlocks(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"main.tf": `locals {
+  a = <<EOF
+}
+import {
+  to = google_folder.a
+EOF
+  b = <<-EOT
+    }]) import {
+      to = google_folder.b
+    EOT
+}
+resource "terraform_data" "x" {
+  import {
+    to = google_folder.c
+  }
+}
+import {
+  to = google_folder.d
+}
+`,
+	})
+	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 17, To: "google_folder.d"})
+}
