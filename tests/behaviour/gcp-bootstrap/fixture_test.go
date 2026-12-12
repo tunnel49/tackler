@@ -1,8 +1,10 @@
 // Behaviour tests for `gcp-bootstrap`, one per scenario of the bootstrap-program spec
-// (openspec/specs/bootstrap-program/spec.md). They run only
-// the built binary (clitest) against the fake gcloud (fakecli). Settings, reads, the two
-// managed members and their wanted bindings, command forms and output lines are design.md's
-// Decisions 2 to 6; the test values and the "set up from main" fixture are Decision 7.
+// (openspec/specs/bootstrap-program/spec.md, with the change bootstrap-cleans-all-read-only).
+// They run only the built binary (clitest) against the fake gcloud (fakecli). Settings, command
+// forms and output lines are bootstrap-minimal-access's design.md Decisions 2 to 7; the four
+// managed members and their wanted bindings, the new reads (the units folder, the key listing
+// role, the two other read-only accounts) and the grown "set up from main" fixture are
+// bootstrap-cleans-all-read-only's design.md Decisions 1, 2 and 6.
 package gcpbootstrap_test
 
 import (
@@ -15,7 +17,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
-// Test values (design.md, Decision 7).
+// Test values (bootstrap-minimal-access design.md Decision 7; this change's Decision 6).
 const (
 	seed          = "t49-seedaa"
 	orgID         = "100000000001"
@@ -27,6 +29,8 @@ const (
 	bucket        = "t49-tackler-state-aaaaaa"
 	st0Key        = "t49-st0aaa"
 	appReadonly   = "t49-apprdo"
+	unitsFolder   = "200000000001"
+	keyLister     = "projects/" + seed + "/roles/tacklerKeyLister"
 	pool          = "projects/" + projectNumber + "/locations/global/workloadIdentityPools/github"
 )
 
@@ -41,6 +45,14 @@ var keys = []struct{ name, role string }{
 	{"t49-applan", "app-planning"},
 }
 
+// stages are the three stages: the read-only identity's name, its bucket prefix and its state
+// key (labelled tackler-role=state-<prefix>).
+var stages = []struct{ name, prefix, key string }{
+	{"bootstrap", "0-bootstrap", "t49-st0aaa"},
+	{"resman", "1-resman", "t49-st1aaa"},
+	{"workloads", "2-workloads", "t49-st2aaa"},
+}
+
 // Members.
 func sa(name string) string {
 	return "serviceAccount:" + saEmail(name)
@@ -53,28 +65,37 @@ func envMember(attr, r, env string) string {
 }
 
 var (
-	ro         = sa("bootstrap-ro")
-	plan       = envMember("repo_env", repo, "plan")
-	apply      = envMember("approved", repo, "apply")
-	appImport  = envMember("approved", repo, "app-import")
-	otherPlan  = envMember("repo_env", "example/other", "plan")
-	orgAdmins  = "group:org-admins@example.com"
-	billAdmins = "group:billing-admins@example.com"
+	ro          = sa("bootstrap-ro")
+	roResman    = sa("resman-ro")
+	roWorkloads = sa("workloads-ro")
+	plan        = envMember("repo_env", repo, "plan")
+	apply       = envMember("approved", repo, "apply")
+	appImport   = envMember("approved", repo, "app-import")
+	otherPlan   = envMember("repo_env", "example/other", "plan")
+	orgAdmins   = "group:org-admins@example.com"
+	billAdmins  = "group:billing-admins@example.com"
 )
 
-// Objects, named as the program's output names them (design.md, Decision 6): "<kind> <id>".
+// managed are the four members the program manages (this change's design.md, Decision 1).
+var managed = []string{ro, roResman, roWorkloads, plan}
+
+// Objects, named as the program's output names them: "<kind> <id>".
 var (
 	objProject = "project " + seed
 	objOrg     = "organization " + orgID
 	objBilling = "billing account " + billing
+	objFolder  = "folder " + unitsFolder
 	objRing    = "key ring " + ring
 	objBucket  = "bucket gs://" + bucket
 	objGRead   = "secret gandi-read"
 	objGWrite  = "secret gandi-write"
-	objROSA    = "service account " + saEmail("bootstrap-ro")
+	objROSA    = objSA("bootstrap-ro")
 )
 
 func objKey(name string) string { return "key " + name }
+
+// objSA is the account of tackler-<name> as an object.
+func objSA(name string) string { return "service account " + saEmail(name) }
 
 // grant is one member's binding: role, member and condition (none when title and expr are "").
 type grant struct {
@@ -107,6 +128,17 @@ func (o org) with(obj string, gs ...grant) org {
 	return c
 }
 
+// withAll adds every grant of each map.
+func (o org) withAll(ms ...map[string][]grant) org {
+	c := o.clone()
+	for _, m := range ms {
+		for obj, gs := range m {
+			c[obj] = append(c[obj], gs...)
+		}
+	}
+	return c
+}
+
 // without removes the grants on obj that equal g.
 func (o org) without(obj string, gs ...grant) org {
 	c := o.clone()
@@ -122,13 +154,28 @@ func (o org) without(obj string, gs ...grant) org {
 	return c
 }
 
-// withoutMember removes every grant naming member, on every object.
-func (o org) withoutMember(member string) org {
+// withoutAll removes every grant of each map.
+func (o org) withoutAll(ms ...map[string][]grant) org {
+	c := o.clone()
+	for _, m := range ms {
+		for obj, gs := range m {
+			c = c.without(obj, gs...)
+		}
+	}
+	return c
+}
+
+// withoutMember removes every grant naming one of members, on every object.
+func (o org) withoutMember(members ...string) org {
+	drop := map[string]bool{}
+	for _, m := range members {
+		drop[m] = true
+	}
 	c := org{}
 	for k, v := range o {
 		var kept []grant
 		for _, g := range v {
-			if g.member != member {
+			if !drop[g.member] {
 				kept = append(kept, g)
 			}
 		}
@@ -204,37 +251,97 @@ func (o org) policyJSON(obj string) string {
 	return string(data) + "\n"
 }
 
-// Bucket conditions as stage 0 writes them (tofu/0-bootstrap/access.tf).
-const bucketObject = "projects/_/buckets/" + bucket + "/objects/"
+// Bucket conditions as stage 0 writes them (tofu/0-bootstrap/access.tf): read-write identities
+// get the bucket-level clause (listing object names), read-only identities don't.
+const (
+	bucketObject = "projects/_/buckets/" + bucket + "/objects/"
+	bucketClause = `resource.type == "storage.googleapis.com/Bucket"`
+)
 
-func prefixCond(prefixes ...string) (title, expr string) {
-	parts := []string{`resource.type == "storage.googleapis.com/Bucket"`}
-	for _, p := range prefixes {
-		parts = append(parts, `resource.name.startsWith("`+bucketObject+p+`")`)
-	}
-	return strings.TrimSuffix(prefixes[0], "/") + " only", strings.Join(parts, " || ")
+func startsWith(prefix string) string {
+	return `resource.name.startsWith("` + bucketObject + prefix + `")`
 }
 
-func prefixGrant(role, member string, prefixes ...string) grant {
-	title, expr := prefixCond(prefixes...)
-	return grant{role, member, title, expr}
+// rwGrant is a read-write identity's object user on its prefixes, with the bucket-level clause.
+func rwGrant(member string, prefixes ...string) grant {
+	parts := []string{bucketClause}
+	for _, p := range prefixes {
+		parts = append(parts, startsWith(p))
+	}
+	return grant{"roles/storage.objectUser", member, strings.TrimSuffix(prefixes[0], "/") + " only", strings.Join(parts, " || ")}
+}
+
+// wantROBucket is the read-only identity's read of its stage's prefix, as stage 0 gives it:
+// prefix only, no bucket-level clause.
+func wantROBucket(stage string) grant {
+	p := prefixOf(stage)
+	return grant{"roles/storage.objectViewer", sa(stage + "-ro"), p + " only", startsWith(p + "/")}
+}
+
+// mainROBucket is main's read of the same prefix: same title, with the bucket-level clause
+// (it also lists the bucket).
+func mainROBucket(stage string) grant {
+	p := prefixOf(stage)
+	return grant{"roles/storage.objectViewer", sa(stage + "-ro"), p + " only", bucketClause + " || " + startsWith(p+"/")}
+}
+
+func prefixOf(stage string) string {
+	for _, s := range stages {
+		if s.name == stage {
+			return s.prefix
+		}
+	}
+	panic("no stage " + stage)
+}
+
+func keyOf(stage string) string {
+	for _, s := range stages {
+		if s.name == stage {
+			return s.key
+		}
+	}
+	panic("no stage " + stage)
 }
 
 func objectGrant(role, member, title, object string) grant {
 	return grant{role, member, title, `resource.name == "` + bucketObject + object + `"`}
 }
 
-// The wanted bindings of the two managed members (design.md, Decision 4).
+func outputsGrant(member string) grant {
+	return grant{"roles/storage.objectViewer", member, "outputs only", startsWith("outputs/")}
+}
+
+// The wanted bindings of the four managed members (this change's design.md, Decision 1).
 var (
-	wantROBucket = prefixGrant("roles/storage.objectViewer", ro, "0-bootstrap/")
-	wantROKey    = grant{role: "roles/cloudkms.cryptoKeyEncrypterDecrypter", member: ro}
+	wantOutputs  = outputsGrant(roWorkloads)
 	wantPlanSA   = grant{role: "roles/iam.serviceAccountTokenCreator", member: plan}
+	wantPlanRing = grant{role: keyLister, member: plan}
 )
 
-// minimalOrg is an organization set up from main in which tackler-bootstrap-ro and the plan
-// environment already hold exactly their minimal access; every other member's grants are as
-// main leaves them.
-func minimalOrg() org {
+func wantROKey(stage string) grant {
+	return grant{role: "roles/cloudkms.cryptoKeyEncrypterDecrypter", member: sa(stage + "-ro")}
+}
+
+// wanted is every wanted binding, by object.
+func wanted() map[string][]grant {
+	w := map[string][]grant{}
+	for _, s := range stages {
+		w[objBucket] = append(w[objBucket], wantROBucket(s.name))
+		w[objKey(s.key)] = append(w[objKey(s.key)], wantROKey(s.name))
+		w[objSA(s.name+"-ro")] = append(w[objSA(s.name+"-ro")], wantPlanSA)
+	}
+	w[objBucket] = append(w[objBucket], wantOutputs)
+	w[objRing] = append(w[objRing], wantPlanRing)
+	return w
+}
+
+// wantedOf is member's wanted bindings, as "object: grant" lines, sorted.
+func wantedOf(member string) []string {
+	return org(wanted()).of(member)
+}
+
+// othersOrg holds every grant of a member the program doesn't manage, as main leaves them.
+func othersOrg() org {
 	o := org{}
 	add := func(obj string, gs ...grant) { o[obj] = append(o[obj], gs...) }
 	g := func(role, member string) grant { return grant{role: role, member: member} }
@@ -268,6 +375,12 @@ func minimalOrg() org {
 		g("roles/billing.admin", billAdmins),
 	)
 
+	// Folder units: stage 1's read-write identity, an admin group.
+	add(objFolder,
+		g("roles/resourcemanager.folderAdmin", sa("resman-rw")),
+		g("roles/resourcemanager.folderViewer", orgAdmins),
+	)
+
 	// Key ring: approved apply and app-import runs list it; app-import's import jobs.
 	add(objRing,
 		g("roles/cloudkms.viewer", apply),
@@ -275,13 +388,9 @@ func minimalOrg() org {
 		g("projects/"+seed+"/roles/tacklerImportJobs", appImport),
 	)
 
-	// Keys: each state key to its stage's two accounts; App keys to apply and app-import.
-	for i, stage := range []string{"bootstrap", "resman", "workloads"} {
-		k := objKey(keys[i].name)
-		add(k,
-			g("roles/cloudkms.cryptoKeyEncrypterDecrypter", sa(stage+"-ro")),
-			g("roles/cloudkms.cryptoKeyEncrypterDecrypter", sa(stage+"-rw")),
-		)
+	// Keys: each state key to its stage's read-write account; App keys to apply and app-import.
+	for _, s := range stages {
+		add(objKey(s.key), g("roles/cloudkms.cryptoKeyEncrypterDecrypter", sa(s.name+"-rw")))
 	}
 	for _, k := range keys[3:] {
 		add(objKey(k.name),
@@ -290,57 +399,79 @@ func minimalOrg() org {
 		)
 	}
 
-	// Bucket: each -ro's prefix read, each -rw's object user, first-state and lock grants of
-	// the other two -ro, outputs/ reads, the legacy owner.
-	for i, stage := range []string{"bootstrap", "resman", "workloads"} {
-		prefix := []string{"0-bootstrap/", "1-resman/", "2-workloads/"}[i]
-		add(objBucket, prefixGrant("roles/storage.objectViewer", sa(stage+"-ro"), prefix))
-		if stage == "resman" {
-			add(objBucket, prefixGrant("roles/storage.objectUser", sa(stage+"-rw"), prefix, "outputs/"))
+	// Bucket: each -rw's object user (resman-rw also on outputs/), the legacy owner.
+	for _, s := range stages {
+		if s.name == "resman" {
+			add(objBucket, rwGrant(sa(s.name+"-rw"), s.prefix+"/", "outputs/"))
 		} else {
-			add(objBucket, prefixGrant("roles/storage.objectUser", sa(stage+"-rw"), prefix))
-		}
-		if stage != "bootstrap" {
-			name := strings.TrimSuffix(prefix, "/")
-			add(objBucket,
-				objectGrant("roles/storage.objectCreator", sa(stage+"-ro"), name+" first state", prefix+"default.tfstate"),
-				objectGrant("roles/storage.objectUser", sa(stage+"-ro"), name+" lock", prefix+"default.tflock"),
-			)
+			add(objBucket, rwGrant(sa(s.name+"-rw"), s.prefix+"/"))
 		}
 	}
-	outputs := `resource.name.startsWith("` + bucketObject + `outputs/")`
-	add(objBucket,
-		grant{"roles/storage.objectViewer", sa("resman-ro"), "outputs only", outputs},
-		grant{"roles/storage.objectViewer", sa("workloads-ro"), "outputs only", outputs},
-		g("roles/storage.legacyBucketOwner", "projectOwner:"+seed),
-	)
+	add(objBucket, g("roles/storage.legacyBucketOwner", "projectOwner:"+seed))
 
 	// Gandi tokens: both to apply.
 	add(objGRead, g("roles/secretmanager.secretAccessor", apply))
 	add(objGWrite, g("roles/secretmanager.secretAccessor", apply))
 
-	// The plan environment acts as the first stage's read-only identity. (That identity's stage
-	// access, wantROBucket and wantROKey, is among the bucket and key grants above.)
-	add(objROSA, wantPlanSA)
+	// The three read-only accounts' policies exist (empty for the program's members).
+	for _, s := range stages {
+		if _, ok := o[objSA(s.name+"-ro")]; !ok {
+			o[objSA(s.name+"-ro")] = nil
+		}
+	}
 	return o
 }
 
-// roExtras are main's grants to tackler-bootstrap-ro beyond its stage access: thirteen viewer
-// roles (seed project six, organization six, billing one), its first-state and lock grants.
+// minimalOrg is an organization in which the three read-only identities and the plan
+// environment already hold exactly their minimal access; every other member's grants are as
+// main leaves them.
+func minimalOrg() org { return othersOrg().withAll(wanted()) }
+
+// roExtras are main's grants to the read-only identities beyond their stage access:
+// tackler-bootstrap-ro's thirteen viewer roles (seed project six, organization six, billing
+// one); each one's first-state and lock grants; tackler-resman-ro's outputs/ read and its roles
+// on the units folder.
 var roExtras = func() map[string][]grant {
 	g := func(role string) grant { return grant{role: role, member: ro} }
-	return map[string][]grant{
+	m := map[string][]grant{
 		objProject: {g("roles/viewer"), g("roles/iam.securityReviewer"), g("roles/cloudkms.viewer"),
 			g("roles/secretmanager.viewer"), g("roles/iam.workloadIdentityPoolViewer"),
 			g("roles/serviceusage.serviceUsageViewer")},
 		objOrg: {g("roles/browser"), g("roles/iam.securityReviewer"), g("roles/orgpolicy.policyViewer"),
 			g("roles/logging.viewer"), g("roles/essentialcontacts.viewer"), g("roles/bigquery.metadataViewer")},
 		objBilling: {g("roles/billing.viewer")},
-		objBucket: {
-			objectGrant("roles/storage.objectCreator", ro, "0-bootstrap first state", "0-bootstrap/default.tfstate"),
-			objectGrant("roles/storage.objectUser", ro, "0-bootstrap lock", "0-bootstrap/default.tflock"),
+		objFolder: {
+			{role: "roles/browser", member: roResman},
+			{role: "roles/iam.securityReviewer", member: roResman},
 		},
 	}
+	for _, s := range stages {
+		m[objBucket] = append(m[objBucket],
+			objectGrant("roles/storage.objectCreator", sa(s.name+"-ro"), s.prefix+" first state", s.prefix+"/default.tfstate"),
+			objectGrant("roles/storage.objectUser", sa(s.name+"-ro"), s.prefix+" lock", s.prefix+"/default.tflock"),
+		)
+	}
+	m[objBucket] = append(m[objBucket], outputsGrant(roResman))
+	return m
+}()
+
+// mainReads are main's reads of each stage's prefix that also list the bucket; a run replaces
+// each with wantROBucket.
+var mainReads = func() map[string][]grant {
+	m := map[string][]grant{}
+	for _, s := range stages {
+		m[objBucket] = append(m[objBucket], mainROBucket(s.name))
+	}
+	return m
+}()
+
+// wantReads are the prefix-only reads a run adds in place of mainReads.
+var wantReads = func() map[string][]grant {
+	m := map[string][]grant{}
+	for _, s := range stages {
+		m[objBucket] = append(m[objBucket], wantROBucket(s.name))
+	}
+	return m
 }()
 
 // planExtras are main's grants to the plan environment: listing the key ring, signing with the
@@ -351,45 +482,74 @@ var planExtras = map[string][]grant{
 	objGRead:            {{role: "roles/secretmanager.secretAccessor", member: plan}},
 }
 
-// mainOrg is "an organization set up from main" (design.md, Decision 7).
+// planMissing is what main doesn't give the plan environment: the key listing role on the ring.
+var planMissing = map[string][]grant{objRing: {wantPlanRing}}
+
+// mainOrg is "an organization set up from main" (this change's design.md, Decision 6): the
+// read-only identities read their prefixes with the bucket-level clause and hold roExtras, the
+// plan environment holds planExtras and not the key listing role.
 func mainOrg() org {
-	o := minimalOrg()
-	for _, extras := range []map[string][]grant{roExtras, planExtras} {
-		for obj, gs := range extras {
-			o = o.with(obj, gs...)
-		}
-	}
-	return o
+	return minimalOrg().withoutAll(wantReads, planMissing).withAll(mainReads, roExtras, planExtras)
 }
 
-// extraCount is how many grants a run removes from mainOrg.
-func extraCount() int {
-	n := 0
-	for _, extras := range []map[string][]grant{roExtras, planExtras} {
-		for _, gs := range extras {
-			n += len(gs)
-		}
+// mainChanges are the changes a run makes on mainOrg: every removal and every addition.
+func mainChanges() []change {
+	out := removalsOf(roExtras, mainReads, planExtras)
+	for _, c := range removalsOf(wantReads, planMissing) {
+		c.add = true
+		out = append(out, c)
 	}
-	return n
+	return out
 }
 
-// readsOf is the argv prefix of each policy read, by object (design.md, Decision 3, step 5).
+// readsOf is the argv prefix of each policy read, by object (bootstrap-minimal-access's design.md
+// Decision 3, step 5; this change's Decision 2, step 4).
 func readsOf() map[string][]string {
 	r := map[string][]string{
 		objProject: {"projects", "get-iam-policy", seed},
 		objOrg:     {"organizations", "get-iam-policy", orgID},
 		objBilling: {"billing", "accounts", "get-iam-policy", billing},
+		objFolder:  {"resource-manager", "folders", "get-iam-policy", unitsFolder},
 		objRing:    {"kms", "keyrings", "get-iam-policy", ring},
 		objBucket:  {"storage", "buckets", "get-iam-policy", "gs://" + bucket},
 		objGRead:   {"secrets", "get-iam-policy", "gandi-read"},
 		objGWrite:  {"secrets", "get-iam-policy", "gandi-write"},
-		objROSA:    {"iam", "service-accounts", "get-iam-policy", saEmail("bootstrap-ro")},
+	}
+	for _, s := range stages {
+		r[objSA(s.name+"-ro")] = []string{"iam", "service-accounts", "get-iam-policy", saEmail(s.name + "-ro")}
 	}
 	for _, k := range keys {
 		r[objKey(k.name)] = []string{"kms", "keys", "get-iam-policy", k.name}
 	}
 	return r
 }
+
+// roleJSON is `gcloud iam roles describe tacklerKeyLister --format=json` for a role with
+// perms; deleted marks it deleted.
+func roleJSON(deleted bool, perms ...string) string {
+	role := map[string]any{
+		"name":                keyLister,
+		"title":               "tackler key lister",
+		"description":         "List the keys of the key ring with their labels; no key versions, no key material, no use of a key",
+		"includedPermissions": perms,
+		"stage":               "GA",
+		"etag":                "BwYAAAAAAAA=",
+	}
+	if deleted {
+		role["deleted"] = true
+	}
+	data, err := json.MarshalIndent(role, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return string(data) + "\n"
+}
+
+// Argv prefixes of the new reads (this change's design.md, Decision 2).
+var (
+	roleDescribe = []string{"iam", "roles", "describe"}
+	foldersList  = []string{"resource-manager", "folders", "list"}
+)
 
 // keysJSON is `gcloud kms keys list --format=json` for the given keys.
 func keysJSON(ks []struct{ name, role string }) string {
@@ -413,18 +573,20 @@ func keysJSON(ks []struct{ name, role string }) string {
 
 // changeGroups are the gcloud groups whose policies the program may change.
 var changeGroups = [][]string{
-	{"projects"}, {"organizations"}, {"billing", "accounts"}, {"kms", "keyrings"},
+	{"projects"}, {"organizations"}, {"billing", "accounts"}, {"resource-manager", "folders"}, {"kms", "keyrings"},
 	{"kms", "keys"}, {"storage", "buckets"}, {"secrets"}, {"iam", "service-accounts"},
 }
 
-// readRules answer every read of design.md Decision 3 from o.
+// readRules answer every read from o, the role as stage 0 leaves it and one folder units.
 func readRules(o org) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	rules := []fakecli.Rule{
 		fakecli.Prefix(ok(projectNumber+"\n"), "gcloud", "projects", "describe", seed),
+		fakecli.Prefix(ok(roleJSON(false, "cloudkms.cryptoKeys.list")), "gcloud", roleDescribe...),
 		fakecli.Prefix(ok(ring+"\n"), "gcloud", "kms", "keyrings", "list"),
 		fakecli.Prefix(ok(keysJSON(keys)), "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(ok(bucket+"\n"), "gcloud", "storage", "buckets", "list"),
+		fakecli.Prefix(ok("folders/"+unitsFolder+"\n"), "gcloud", foldersList...),
 	}
 	for obj, argv := range readsOf() {
 		rules = append(rules, fakecli.Prefix(ok(o.policyJSON(obj)), "gcloud", argv...))
