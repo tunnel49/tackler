@@ -151,3 +151,24 @@ func TestCutoverPreviewListsMoves(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: Objects the rebuild doesn't manage leave the state and stay live.
+
+// Scenario: Main-only objects are removed from the state and left live
+func TestCutoverPreviewListsRemovals(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, a := range []string{
+		`google_folder.foundation`,
+		`google_project.logs`,
+		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
+		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
+		`google_project_service.seed["logging.googleapis.com"]`,
+		`random_string.key["state-1-resman"]`,
+	} {
+		if !hasLineWith(section, a, "stays live") {
+			t.Errorf("under the heading of 0-bootstrap, no line removing %s from the state, saying it stays live\nstdout:\n%s", a, res.Stdout)
+		}
+	}
+}
