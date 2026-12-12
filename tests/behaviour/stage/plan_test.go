@@ -535,7 +535,8 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 }
 
 // --- Requirement: The plan reads nothing but its own stage's state and the names of the keys
-// (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+// (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md;
+// modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md) ---
 
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
@@ -557,13 +558,28 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	}
 }
 
+// readsObject reports whether a gcloud storage call names object.
+func readsObject(res clitest.Result, object string) bool {
+	for _, c := range calls(res, "gcloud", "storage") {
+		if names(c, object) {
+			return true
+		}
+	}
+	return false
+}
+
 // Scenario: Only the stage's own state is read
+// (modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md: the only other
+// object of the bucket read is the one stage 0 hands on.)
 func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 	res := startRO(t, run{})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	onlyStateRead(t, res, stageNamed(stage))
+	if !readsObject(res, handedOn) {
+		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+	}
 	for _, c := range tofuCalls(t, res) {
 		if rel := res.Rel(c.Dir); rel != stageDir {
 			t.Errorf("OpenTofu is run in %s: %s", rel, c.Line())
