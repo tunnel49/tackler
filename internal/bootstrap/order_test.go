@@ -15,7 +15,7 @@ import (
 func TestAdditionsBeforeRemovals(t *testing.T) {
 	const ro = "serviceAccount:tackler-bootstrap-ro@p.iam.gserviceaccount.com"
 	plan := "principalSet://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/github/attribute.repo_env/o/r:plan"
-	bucketCond := bootstrap.BucketCondition("b")
+	bucketCond := bootstrap.ReadOnlyBucketCondition("b", "0-bootstrap")
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	empty := ok("{}\n")
 	fake := fakecli.New(t)
@@ -39,6 +39,10 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 		fakecli.Prefix(ok(`{"bindings":[{"role":"roles/iam.serviceAccountTokenCreator","members":["`+plan+`"]}]}`), "gcloud", "iam", "service-accounts", "get-iam-policy"),
 		fakecli.Prefix(ok(""), "gcloud", "projects", "remove-iam-policy-binding"),
 		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "add-iam-policy-binding"),
+		fakecli.Prefix(ok(""), "gcloud", "kms", "keyrings", "add-iam-policy-binding"),
+		fakecli.Prefix(ok(""), "gcloud", "storage", "buckets", "add-iam-policy-binding"),
+		fakecli.Prefix(ok(""), "gcloud", "storage", "buckets", "remove-iam-policy-binding"),
+		fakecli.Prefix(ok(""), "gcloud", "iam", "service-accounts", "add-iam-policy-binding"),
 	)
 	t.Setenv("PATH", fake.BinDir())
 	var errb strings.Builder
@@ -61,9 +65,18 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 			}
 		}
 	}
-	want := "kms keys add-iam-policy-binding, projects remove-iam-policy-binding"
-	if got := strings.Join(verbs, ", "); got != want {
-		t.Errorf("changes in order %q, want %q", got, want)
+	// The project's removal comes last, after every addition (on keys, the ring, the bucket
+	// and the accounts, all read after the project).
+	if len(verbs) < 2 || verbs[len(verbs)-1] != "projects remove-iam-policy-binding" {
+		t.Fatalf("changes in order %q, want the project's removal last", verbs)
+	}
+	seenRemove := false
+	for _, v := range verbs {
+		isRemove := strings.Contains(v, "remove-")
+		if seenRemove && !isRemove {
+			t.Errorf("an addition after a removal: %q", verbs)
+		}
+		seenRemove = seenRemove || isRemove
 	}
 }
 

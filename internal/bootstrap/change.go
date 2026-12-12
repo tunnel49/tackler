@@ -45,14 +45,21 @@ type Condition struct {
 	Expression string `json:"expression"`
 }
 
-// BucketCondition is the condition of tackler-bootstrap-ro's read of the state bucket, stage
-// 0's text character for character (design.md Decision 4).
-func BucketCondition(bucket string) Condition {
-	return Condition{
-		Title: "0-bootstrap only",
-		Expression: `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/` +
-			bucket + `/objects/0-bootstrap/")`,
-	}
+// ReadOnlyBucketCondition is the condition of a read-only identity's read of its stage's
+// prefix in the state bucket: stage 0's text character for character, prefix only, no
+// bucket-level clause (design.md Decision 1).
+func ReadOnlyBucketCondition(bucket, prefix string) Condition {
+	return Condition{Title: prefix + " only", Expression: startsWith(bucket, prefix+"/")}
+}
+
+// OutputsCondition is the condition of tackler-workloads-ro's read of outputs/ (design.md
+// Decision 1).
+func OutputsCondition(bucket string) Condition {
+	return Condition{Title: "outputs only", Expression: startsWith(bucket, "outputs/")}
+}
+
+func startsWith(bucket, prefix string) string {
+	return `resource.name.startsWith("projects/_/buckets/` + bucket + `/objects/` + prefix + `")`
 }
 
 // Compare gives the bindings of wanted that held lacks (adds) and the bindings of held that

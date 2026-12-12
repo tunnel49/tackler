@@ -57,11 +57,12 @@ func (s Stage) Account(project string) string {
 
 // world is everything a run reads (design.md Decision 3).
 type world struct {
-	planMember, roMember string
-	roAccount            string
-	stateKeys            map[string]string // stage name -> its state key
-	bucket               string
-	objects              []*Object
+	project    string
+	planMember string
+	roMembers  map[string]string // stage name -> its read-only identity's member
+	stateKeys  map[string]string // stage name -> its state key
+	bucket     string
+	objects    []*Object
 }
 
 // read reads everything the program needs, before any change.
@@ -73,8 +74,11 @@ func read(g gcloud, s Settings) (*world, error) {
 	}
 	pool := "projects/" + strings.TrimSpace(number) + "/locations/global/workloadIdentityPools/github"
 	w.planMember = "principalSet://iam.googleapis.com/" + pool + "/attribute.repo_env/" + s.Repo + ":plan"
-	w.roAccount = "tackler-bootstrap-ro@" + s.Project + ".iam.gserviceaccount.com"
-	w.roMember = "serviceAccount:" + w.roAccount
+	w.project = s.Project
+	w.roMembers = map[string]string{}
+	for _, st := range Stages {
+		w.roMembers[st.Name] = "serviceAccount:" + st.Account(s.Project)
+	}
 
 	// The program grants the key listing role only once it has checked it (design.md Decision 3).
 	out, err := g.call("iam", "roles", "describe", KeyLister, "--project="+s.Project, "--format=json")

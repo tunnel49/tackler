@@ -22,36 +22,36 @@ case red, green, refactor, next case. Run the whole suite (`go test ./...` and
 
 ## 3. bootstrap-program: Each read-only identity ends with its stage access and no more
 
-- [ ] 3.1 Scenario "Missing stage access is given" passes (wanted table of design.md Decision 1; unit tests pin each condition's text to stage 0's, no bucket-level clause)
-- [ ] 3.2 Scenario "An organization set up from main loses the read-only identities' extra access" passes (folder object and its command forms, `--condition=None`)
-- [ ] 3.3 Scenario "Any other grant naming a read-only identity is removed" passes
-- [ ] 3.4 Scenario "Minimal access is left as it is" passes
+- [x] 3.1 Scenario "Missing stage access is given" passes (wanted table of design.md Decision 1; unit tests pin each condition's text to stage 0's, no bucket-level clause)
+- [x] 3.2 Scenario "An organization set up from main loses the read-only identities' extra access" passes (folder object and its command forms, `--condition=None`)
+- [x] 3.3 Scenario "Any other grant naming a read-only identity is removed" passes
+- [x] 3.4 Scenario "Minimal access is left as it is" passes
 
 ## 4. bootstrap-program: The plan environment ends able to act as the read-only identities and list the keys, and holding nothing else
 
-- [ ] 4.1 Scenario "Main's extra grants to the plan environment are removed" passes (`tacklerKeyLister` added before `roles/cloudkms.viewer` is removed)
-- [ ] 4.2 Scenario "The plan environment is let act as the read-only identities" passes
-- [ ] 4.3 Scenario "The plan environment is given the key listing" passes
+- [x] 4.1 Scenario "Main's extra grants to the plan environment are removed" passes (`tacklerKeyLister` added before `roles/cloudkms.viewer` is removed)
+- [x] 4.2 Scenario "The plan environment is let act as the read-only identities" passes
+- [x] 4.3 Scenario "The plan environment is given the key listing" passes
 
 ## 5. bootstrap-program: The bootstrap program leaves other access alone
 
-- [ ] 5.1 Scenario "Other identities and principals keep their grants" passes (the read-write identities on folder `units` and the stage 1 and 2 keys included)
-- [ ] 5.2 Scenario "The plan environment of another repository is not touched" passes
+- [x] 5.1 Scenario "Other identities and principals keep their grants" passes (the read-write identities on folder `units` and the stage 1 and 2 keys included)
+- [x] 5.2 Scenario "The plan environment of another repository is not touched" passes
 
 ## 6. bootstrap-program: The preview shows the changes and makes none
 
-- [ ] 6.1 Scenario "The preview lists the removals" passes
-- [ ] 6.2 Scenario "The preview lists the additions" passes
-- [ ] 6.3 Scenario "The preview of minimal access shows no changes" passes
-- [ ] 6.4 Scenario "A run prints what the preview showed" passes
+- [x] 6.1 Scenario "The preview lists the removals" passes
+- [x] 6.2 Scenario "The preview lists the additions" passes
+- [x] 6.3 Scenario "The preview of minimal access shows no changes" passes
+- [x] 6.4 Scenario "A run prints what the preview showed" passes
 
 ## 7. bootstrap-program: The bootstrap program changes one grant at a time
 
-- [ ] 7.1 Scenario "A run adds and removes single grants only" passes (design.md Decision 4; unit test that only add and remove commands of one binding are built)
+- [x] 7.1 Scenario "A run adds and removes single grants only" passes (design.md Decision 4; unit test that only add and remove commands of one binding are built)
 
 ## 8. bootstrap-program: The bootstrap program is tested without Google Cloud
 
-- [ ] 8.1 Scenario "The bootstrap tests run without credentials" still passes with the grown fixture
+- [x] 8.1 Scenario "The bootstrap tests run without credentials" still passes with the grown fixture
 
 ## 9. Documentation
 

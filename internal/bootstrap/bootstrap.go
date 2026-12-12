@@ -1,7 +1,7 @@
 // Package bootstrap is the logic of the gcp-bootstrap command
 // (openspec/specs/bootstrap-program): the one-time bootstrap program, run by hand by an
-// organization admin, that leaves tackler-bootstrap-ro and the plan environment with exactly
-// stage 0's minimal access. PLAN=1 previews the changes and makes none.
+// organization admin, that leaves the three read-only identities and the plan environment with
+// exactly stage 0's minimal access. PLAN=1 previews the changes and makes none.
 package bootstrap
 
 import (
