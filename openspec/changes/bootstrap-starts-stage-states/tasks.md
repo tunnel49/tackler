@@ -5,7 +5,7 @@
 - [x] 1.3 Scenario "A new organization's run starts both states": each is read back with that encryption alone before the run says it is set up
 - [x] 1.4 Scenario "Each state uses its own stage's key only"
 - [x] 1.5 Scenario "A state already there is left as it is"
-- [ ] 1.6 Scenario "A state that can't be looked up is not created"
+- [x] 1.6 Scenario "A state that can't be looked up is not created"
 - [ ] 1.7 Scenario "A failed creation is picked up"
 - [ ] 1.8 Scenario "A finished run starts no state"
 - [ ] 1.9 Scenario "The preview names the states a run would start"
