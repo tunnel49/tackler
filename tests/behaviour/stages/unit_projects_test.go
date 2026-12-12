@@ -412,3 +412,26 @@ func stateResource(module, typ, name, provider string, schemaVersion int, attrib
 		}},
 	}
 }
+
+// Requirement: A unit stage 1 has not handed on gets no projects, by name
+
+// Scenario: A unit not yet handed on is named
+// (A plan's warning is a check block that fails; tofu test fails a run with it, as an error. So
+// unit-not-handed-on.tftest.hcl's first run, which must pass (tofu test's summary: 1 passed,
+// 1 failed), expects the check to fail and checks that the plan otherwise succeeds with
+// t49-weave-example only; its second run doesn't expect it, and its message must name lab and
+// say that stage 1 has not handed it on.)
+func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A unit not yet handed on is named",
+		stage:      "2-workloads",
+		file:       "unit-not-handed-on.tftest.hcl",
+		units:      "test-projects.units.yaml",
+		failingRun: "warning_names_lab",
+		want:       []string{"1 passed, 1 failed"},
+		wantRE: []string{
+			`Error: Check block assertion failed [^!]*\blab\b[^!]*\bnot (yet )?handed\b|Error: Check block assertion failed [^!]*\bnot (yet )?handed\b[^!]*\blab\b`,
+		},
+	})
+}
