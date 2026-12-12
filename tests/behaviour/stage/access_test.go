@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // roStage is one stage as the fakes see it.
@@ -116,7 +116,7 @@ func names(c fakecli.Call, s string) bool {
 }
 
 // stateReads are the gcloud calls that read s's state object.
-func stateReads(res clitest.Result, s roStage) []fakecli.Call {
+func stateReads(res inproc.Result, s roStage) []fakecli.Call {
 	var out []fakecli.Call
 	for _, c := range calls(res, "gcloud", "storage") {
 		if names(c, s.object()) {
@@ -127,7 +127,7 @@ func stateReads(res clitest.Result, s roStage) []fakecli.Call {
 }
 
 // tofuIn are the tofu calls made in s's directory.
-func tofuIn(res clitest.Result, s roStage) []fakecli.Call {
+func tofuIn(res inproc.Result, s roStage) []fakecli.Call {
 	var out []fakecli.Call
 	for _, c := range calls(res, "tofu") {
 		if res.Rel(c.Dir) == s.dir() {
@@ -138,7 +138,7 @@ func tofuIn(res clitest.Result, s roStage) []fakecli.Call {
 }
 
 // planned are the stages planned, in order: those OpenTofu planned in their directory.
-func planned(res clitest.Result) []string {
+func planned(res inproc.Result) []string {
 	var out []string
 	for _, c := range calls(res, "tofu", "plan") {
 		out = append(out, strings.TrimPrefix(res.Rel(c.Dir), "tofu/"))
@@ -146,7 +146,7 @@ func planned(res clitest.Result) []string {
 	return out
 }
 
-func wantPlanned(t *testing.T, res clitest.Result, want ...string) {
+func wantPlanned(t *testing.T, res inproc.Result, want ...string) {
 	t.Helper()
 	got := planned(res)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -156,7 +156,7 @@ func wantPlanned(t *testing.T, res clitest.Result, want ...string) {
 
 // plannedWithOnly checks that s's state was read and its plan made with only s's read-only
 // access.
-func plannedWithOnly(t *testing.T, res clitest.Result, s roStage) {
+func plannedWithOnly(t *testing.T, res inproc.Result, s roStage) {
 	t.Helper()
 	reads := stateReads(res, s)
 	if len(reads) == 0 {
@@ -198,7 +198,7 @@ func plannedWithOnly(t *testing.T, res clitest.Result, s roStage) {
 }
 
 // obtainedAt is the index of the first call that acts as s's read-only account (names it), or -1.
-func obtainedAt(res clitest.Result, s roStage) int {
+func obtainedAt(res inproc.Result, s roStage) int {
 	for i, c := range res.Calls {
 		if names(c, s.account) {
 			return i
@@ -210,7 +210,7 @@ func obtainedAt(res clitest.Result, s roStage) int {
 // notUsed checks that nothing was done for s: no call names its account, its state object, its
 // directory or its key (key is its key's full name, "" not to check it), runs in its directory
 // or gets its key in its environment.
-func notUsed(t *testing.T, res clitest.Result, s roStage, key string) {
+func notUsed(t *testing.T, res inproc.Result, s roStage, key string) {
 	t.Helper()
 	for _, c := range res.Calls {
 		for _, what := range []string{s.account, s.object(), s.name, s.dir()} {
@@ -253,7 +253,7 @@ var readOnlyGcloud = [][]string{
 
 // onlyReads checks that every gcloud call only reads and that tofu is only initialised, asked
 // for a plan or asked to show one.
-func onlyReads(t *testing.T, res clitest.Result) {
+func onlyReads(t *testing.T, res inproc.Result) {
 	t.Helper()
 	allowed := map[string][][]string{
 		"gcloud": readOnlyGcloud,
@@ -313,7 +313,7 @@ func (s scratch) env(env map[string]string) map[string]string {
 // new in its working directory but tofu/<stage>/plan.tfplan and, from change seal-the-plan on,
 // what a run with a stage to apply seals under sealed-plan/ (whose contents seal_test.go
 // checks).
-func (s scratch) noFileWritten(t *testing.T, res clitest.Result, before []string) {
+func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string) {
 	t.Helper()
 	for what, dir := range map[string]string{"home": s.home, "temporary directory": s.tmp} {
 		if got := files(t, dir); len(got) != 0 {

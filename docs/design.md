@@ -771,18 +771,19 @@ with its etag: they change one binding and fail on a concurrent change rather th
 ## Tests
 
 - Unit tests next to the code, on exported names only (`package x_test`).
-- Behaviour tests in `tests/behaviour/<command>/` run the built command with a fake `gcloud` and
-  `tofu` on PATH (`internal/testsupport/fakecli`, driven by `internal/testsupport/clitest`). The
-  fake records every call with its directory and environment and fails on any call a test didn't
+- Behaviour tests in `tests/behaviour/<command>/` call the command's entry point in-process
+  (`internal/testsupport/inproc`: a fresh working directory, the test's environment only,
+  temporary `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY`), with the in-process fake `gcloud` and
+  `tofu` as its `run.Runner` (`fakecli.InProcess(t).Runner()`). The fake records every call with its directory and environment and fails on any call a test didn't
   script (`fakecli.Rule.Dir` matches a call's working directory, e.g. `tofu/1-resman`). Each test
   names the spec scenario it covers in a `// Scenario: <name>` comment. Behaviour tests check
   outcomes (which stages were planned, with whose access, what is reported); the exact calls
   and environments are pinned by unit tests in `internal/stage`.
 - `plan-id check-run`'s behaviour tests give it a fake GitHub API
   (`internal/testsupport/githubapi`, a local HTTP server that serves the runs a test sets and
-  records every request). Tests make "a sealed plan" by running the built `stage plan-run` with
-  the fakes and copying its `sealed-plan/` into the next run's directory with
-  `clitest.Options.Prepare`; they read plan IDs from the run page and never compute a hash.
+  records every request). Tests make "a sealed plan" by calling `stage plan-run` with the fakes
+  and copying its `sealed-plan/` into the next run's directory with
+  `inproc.Invocation.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
   `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`). Stage 2's use its

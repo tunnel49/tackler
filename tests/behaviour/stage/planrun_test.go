@@ -1,9 +1,9 @@
 // Behaviour tests for `stage plan-run`, one per scenario of the plan-run spec
 // (openspec/specs/plan-run/spec.md, as changed by
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md; the scenarios of
-// openspec/changes/seal-the-plan are in seal_test.go). They run only the built binary, with fake gcloud and tofu on PATH, and check
-// outcomes: which stages were planned, with whose access (access_test.go), the exit status,
-// messages, results and saved plans.
+// openspec/changes/seal-the-plan are in seal_test.go). They call stage.Main in-process, with the
+// in-process fake gcloud and tofu, and check outcomes: which stages were planned, with whose
+// access (access_test.go), the exit status, messages, results and saved plans.
 package behaviour_test
 
 import (
@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // The run's number and commit in a valid run, from change seal-the-plan on.
@@ -85,7 +85,7 @@ func runEnv() map[string]string {
 	return env
 }
 
-func startRun(t *testing.T, r planRun) clitest.Result {
+func startRun(t *testing.T, r planRun) inproc.Result {
 	t.Helper()
 	if r.args == nil {
 		r.args = []string{"plan-run"}
@@ -104,12 +104,10 @@ func startRun(t *testing.T, r planRun) clitest.Result {
 			dirs = append(dirs, s.dir())
 		}
 	}
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	fake.Answer(t, runRules(r)...)
-	return clitest.Run(t, fake, clitest.Options{
-		Command: "stage",
-		Args:    r.args,
+	return runStage(t, fake, r.args, inproc.Invocation{
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    dirs,
@@ -126,7 +124,7 @@ func keyOf(_ planRun, s roStage) string {
 }
 
 // runStopped checks "Stops" as the plan-run spec defines it and returns the ::error:: line.
-func runStopped(t *testing.T, res clitest.Result) string {
+func runStopped(t *testing.T, res inproc.Result) string {
 	t.Helper()
 	msg := stopped(t, res, "")
 	for _, s := range roStages {
@@ -137,7 +135,7 @@ func runStopped(t *testing.T, res clitest.Result) string {
 	return msg
 }
 
-func succeeded(t *testing.T, res clitest.Result) {
+func succeeded(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
@@ -145,7 +143,7 @@ func succeeded(t *testing.T, res clitest.Result) {
 }
 
 // usesNoStage checks that no stage is used: nothing is run at all.
-func usesNoStage(t *testing.T, res clitest.Result) {
+func usesNoStage(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, s := range roStages {
 		notUsed(t, res, s, s.key)
@@ -502,7 +500,7 @@ func TestAStagesReadOnlyAccessCantBeObtained(t *testing.T) {
 
 // notReached checks that stage s was not used: its read-only access was not obtained, its
 // state not read, OpenTofu not run in its directory, and no tofu call's encryption uses its key.
-func notReached(t *testing.T, res clitest.Result, s roStage) {
+func notReached(t *testing.T, res inproc.Result, s roStage) {
 	t.Helper()
 	if i := obtainedAt(res, s); i >= 0 {
 		t.Errorf("stage %s's read-only access is obtained: %s", s.name, res.Calls[i].Line())
@@ -791,7 +789,7 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 
 // outcome is what a run did, as far as the spec states it: which stages were planned in which
 // order, with whose access and which key, and its results.
-func outcome(res clitest.Result) string {
+func outcome(res inproc.Result) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "exit %d\n", res.Code)
 	for _, c := range res.Calls {
