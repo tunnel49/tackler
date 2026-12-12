@@ -18,11 +18,12 @@ rules:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
   design:
-    - Write design.md only for a real choice the specs leave open (an approach picked over another,
+    - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
+      design emerges through TDD. Write design.md only for a real choice the specs leave open (an approach picked over another,
       a risk, a migration); otherwise skip it. Never fix file names, functions, flags or call
       shapes in advance; the code's design comes out of the TDD loop.
   tasks:
-    - tasks.md is the test list, rough and allowed to change - one line per behaviour to show
+    - tasks.md is the test list, taken from the spec scenarios and their cases - one line per behaviour to show
       ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items as it learns
     - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects the change
@@ -31,7 +32,8 @@ operations:
   apply:
     guidance:
       - >-
-        Canon TDD (Kent Beck): take one item from the test list in tasks.md, turn it into one
+        The behaviour is known in advance: the change's spec scenarios. Only the implementation
+        design emerges here. Canon TDD (Kent Beck): take one item from the test list in tasks.md, turn it into one
         concrete, runnable test, and watch it fail for the expected reason (red). Decide how the
         behaviour is invoked while writing that test. Never write the tests for several items
         ahead.
