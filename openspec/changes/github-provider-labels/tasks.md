@@ -3,9 +3,9 @@
 Behaviour tests build the provider and run real OpenTofu against the fake GitHub API
 (`tests/behaviour/`); the fake learns labels and issues as the items need them.
 
-- [ ] 1.1 github-provider, Scenario "OpenTofu installs the provider from a local directory" (first dependencies in `go.mod`, versions checked on proxy.golang.org)
+- [x] 1.1 github-provider, Scenario "OpenTofu installs the provider from a local directory" (first dependency in `go.mod`: the plugin framework, version checked on proxy.golang.org)
 - [ ] 1.2 github-provider, Scenario "The provider offers labels only"
-- [ ] 1.3 github-provider, Scenario "A missing label is created"
+- [ ] 1.3 github-provider, Scenario "A missing label is created" (go-github enters `go.mod` here, the first call to GitHub; version checked on proxy.golang.org)
 - [ ] 1.4 github-provider, Scenario "A label carries no mark of Tackler"
 - [ ] 1.5 github-provider, Scenario "A saved plan is applied with the apply's token"
 - [ ] 1.6 github-provider, Scenario "Planning from the state alone makes no request"
