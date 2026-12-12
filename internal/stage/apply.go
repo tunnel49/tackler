@@ -58,9 +58,12 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if generation != cfg.generation {
 		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
 	}
-	tofuEnv := TofuEnvironment(env, token, key, nil)
+	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
+	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, key, creds), Stdout: out, Stderr: errw}.Run()
+	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: out, Stderr: errw}.Run()
+		return tofuWith(nil, out, errw, args...)
 	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
@@ -71,7 +74,22 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if _, err := readPlan(approved); err != nil {
 		return stop(stderr, cantRead)
 	}
-	plan, err := tofu(nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	// Stage 2's modules plan with read credentials; the ones the approved plan changes apply
+	// with write credentials, got only once the plans agree. Every token is revoked at the end.
+	var creds *credentials
+	var write []string
+	var readCreds map[string]string
+	if stage == workloads {
+		if write, err = WriteSet(approved); err != nil {
+			return stop(stderr, cantRead)
+		}
+		creds = newCredentials(cfg, gcloudEnv, stdout, stderr)
+		defer creds.revoke()
+		if readCreds, err = creds.read(); err != nil {
+			return stop(stderr, err.Error())
+		}
+	}
+	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage)
 	}
@@ -96,7 +114,16 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		return stop(stderr, msg)
 	}
-	if res, err := tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
+	applyCreds := readCreds
+	if creds != nil {
+		if applyCreds, err = creds.write(write, readCreds); err != nil {
+			return stop(stderr, err.Error())
+		}
+		if err := appendTo(cfg.summary, writeAccess(write)); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
+		}
+	}
+	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
 		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
 	}
 	if err := appendTo(cfg.summary, applied(stage)); err != nil {
