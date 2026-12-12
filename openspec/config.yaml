@@ -17,33 +17,37 @@ rules:
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
+  design:
+    - Write design.md only for a real choice the specs leave open (an approach picked over another,
+      a risk, a migration); otherwise skip it. Never fix file names, functions, flags or call
+      shapes in advance; the code's design comes out of the TDD loop.
   tasks:
-    - Group tasks by spec requirement, with one task per scenario ("Scenario <name> passes")
-    - Put a first task "Behaviour tests for every scenario written, failing" before any implementation task
-    - Don't add tasks for code that no scenario asks for
+    - tasks.md is the test list, rough and allowed to change - one line per behaviour to show
+      ("Scenario <name>", or a case under it), in the order they will be taken
+    - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items as it learns
     - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects the change
 
 operations:
   apply:
     guidance:
       - >-
-        Behaviour tests first. Before implementing, spawn a subagent to write the behaviour tests
-        for every scenario in the change, from the change's specs and the test helpers in
-        internal/testsupport only, without reading the implementation. Each test names its
-        scenario. Run them and check that each fails for the expected reason, then commit them.
+        Canon TDD (Kent Beck): take one item from the test list in tasks.md, turn it into one
+        concrete, runnable test, and watch it fail for the expected reason (red). Decide how the
+        behaviour is invoked while writing that test. Never write the tests for several items
+        ahead.
       - >-
-        Then implement one scenario at a time with strict TDD from a test list. For the
-        scenario, write a test list: the cases (including edge and error cases) that will show
-        the behaviour works. Pick one case, write it as a concrete, runnable test, and watch it
-        fail (red). Write the least code that makes it and every earlier test pass (green).
-        Refactor while everything stays green, then pick the next case. Never write production
-        code without a failing test that needs it, and never refactor while a test is red.
+        Write the least code that makes that test and every earlier test pass (green). Don't
+        refactor while making it pass, never delete an assertion, and never paste a computed
+        value in as the expected one.
       - >-
-        When a new case comes up while working, add it to the test list instead of handling it
-        right away. When it is outside the spec, stop and propose a spec change rather than
-        implementing it.
+        Refactor while everything stays green, only as far as this change needs; duplication is
+        a hint, not a command. Commit and push after each cycle, then tick the item.
       - >-
-        A scenario's task is done when its test list is empty and its behaviour test passes
-        unchanged. Never edit a behaviour test to make it pass; if it is wrong, fix the spec
-        or the test in a separate, explained step.
-      - Run the whole suite (go test ./...) before marking a task done
+        Add cases you discover to the test list instead of handling them right away; remove items
+        the design made moot. When a case is outside the spec, stop and propose a spec change
+        rather than implementing it.
+      - >-
+        Overlap is allowed one test ahead only: while one test goes green, the next item's test
+        may be drafted assuming that green lands as planned. Before it is run, rewrite it if the
+        green step changed what it relies on.
+      - Every test names the spec scenario it covers. Run the whole suite (go test -count=1 ./...) before ticking the last item
