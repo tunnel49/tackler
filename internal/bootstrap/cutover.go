@@ -84,10 +84,16 @@ func (c *cutover) run() error {
 		return fmt.Errorf("getting your access token: %v", err)
 	}
 	c.token = strings.TrimSpace(token)
+	// The copies of the states are the run's own: none is left behind (design.md Decision 2).
+	defer os.RemoveAll(filepath.Join(c.work, "read"))
 	for _, stage := range StateKeyStages {
 		if err := c.readState(stage); err != nil {
 			return err
 		}
+	}
+	if c.s.Plan {
+		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
+		return nil
 	}
 	return errors.New("the cut-over is not built yet")
 }
