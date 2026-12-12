@@ -2,7 +2,7 @@
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a subagent, from this change's
+- [x] 1.1 Behaviour tests for every scenario written, failing: a subagent, from this change's
   specs and design.md Decision 2 and the test helpers only (not `tofu/0-bootstrap/*.tf`),
   (a) adds the stand-in values to every `.tftest.hcl` in `tests/behaviour/stages/0-bootstrap/`
   that reads a planned grant, and to `tofu/0-bootstrap/tests/*.tftest.hcl` where they read
