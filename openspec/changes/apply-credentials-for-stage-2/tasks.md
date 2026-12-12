@@ -31,7 +31,7 @@ Cloud, GitHub or Gandi. Run the whole suite (`go test ./...`, and `go test -coun
 
 ## 4. stage-apply: Stage 2 is not applied yet (removed)
 
-- [ ] 4.1 The stage 2 refusal is gone from `internal/stage/apply.go` together with its unit test, and the removed scenario's behaviour test is gone (task 1.4); verified by `grep -rn "can't be applied yet" internal tests` finding nothing and every other test still passing
+- [x] 4.1 The stage 2 refusal is gone from `internal/stage/apply.go` together with its unit test, and the removed scenario's behaviour test is gone (task 1.4); verified by `grep -rn "can't be applied yet" internal tests` finding nothing and every other test still passing
 
 ## 5. stage-apply: Stage 2 is applied with a credential for each module
 
