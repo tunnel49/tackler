@@ -2,7 +2,7 @@
 // (openspec/specs/stage-plan/spec.md, as changed by
 // openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md and
-// openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md). They run only
+// openspec/specs/stage-plan/spec.md). They run only
 // the built binary, with fake gcloud and tofu on PATH.
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
@@ -536,7 +536,7 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 
 // --- Requirement: The plan reads nothing but its own stage's state and the names of the keys
 // (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md;
-// modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md) ---
+// modified by openspec/specs/stage-plan/spec.md) ---
 
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
@@ -569,7 +569,7 @@ func readsObject(res clitest.Result, object string) bool {
 }
 
 // Scenario: Only the stage's own state is read
-// (modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md: the only other
+// (modified by openspec/specs/stage-plan/spec.md: the only other
 // object of the bucket read is the one stage 0 hands on.)
 func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 	res := startRO(t, run{})
@@ -614,7 +614,7 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 }
 
 // Scenario: Another stage's state is not read
-// (modified by openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md: stage 2 doesn't
+// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't
 // read the object stage 0 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})

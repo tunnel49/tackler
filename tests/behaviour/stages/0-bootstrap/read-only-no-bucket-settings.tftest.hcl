@@ -1,6 +1,6 @@
 # Scenario: A read-only identity can't read the bucket's settings or another stage's state
 # (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/: no listing allowance;
-# modified by openspec/changes/stage-0-hands-on-units/specs/stage-access/spec.md: or the values handed on to
+# modified by openspec/specs/stage-access/spec.md: or the values handed on to
 # its stage, for stage 1 the object outputs/0-bootstrap.json, for stage 2 the objects under outputs/.)
 
 mock_provider "google" {}

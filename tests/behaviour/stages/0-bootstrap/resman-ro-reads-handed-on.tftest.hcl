@@ -1,5 +1,5 @@
 # Scenario: Stage 1's read-only identity reads what stage 0 hands on
-# (openspec/changes/stage-0-hands-on-units/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

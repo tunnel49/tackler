@@ -97,10 +97,10 @@ no download from the internet.
 - **THEN** the bootstrap program's tests of both jobs run against the fake `gcloud` and the fake `tofu` and pass
 
 ### Requirement: Each read-only identity ends with its stage access and no more
-After a run of the access sweep, each of `tackler-bootstrap-ro`, `tackler-resman-ro` and
-`tackler-workloads-ro` SHALL be able to read the objects under its own stage's prefix in the
-state bucket (and, for `tackler-workloads-ro`, under `outputs/`) and encrypt and decrypt with its
-own stage's state key.
+After an access sweep, each read-only identity `tackler-<name>-ro` SHALL be able to
+read the objects under its own stage's prefix in the state bucket and the values handed on to
+its stage (`outputs/0-bootstrap.json` for stage 1, `outputs/` for stage 2), and encrypt and
+decrypt with its own stage's state key.
 It SHALL hold no other grant on the seed project, the organization, the billing account,
 the `units` folder, the key ring, its keys, the bucket, the Gandi secrets or the three accounts.
 
@@ -108,13 +108,13 @@ the `units` folder, the key ring, its keys, the bucket, the Gandi secrets or the
 - **WHEN** the access sweep runs against an organization set up from main
 - **THEN** afterwards `tackler-bootstrap-ro` holds no role on the seed project, the organization or the billing account, and `tackler-resman-ro` holds no role on the `units` folder
 - **AND** none of the three can create its stage's `default.tfstate`, use its stage's `default.tflock` or list the state bucket's object names
-- **AND** `tackler-resman-ro` can no longer read the objects under `outputs/`
+- **AND** `tackler-resman-ro` can no longer read the objects under `outputs/` other than `outputs/0-bootstrap.json`
 - **AND** each still reads the objects under its own stage's prefix (`0-bootstrap/`, `1-resman/`, `2-workloads/`) and encrypts and decrypts with the key labelled `tackler-role=state-<stage>` of its own stage
-- **AND** `tackler-workloads-ro` still reads the objects under `outputs/`
+- **AND** `tackler-resman-ro` reads the object `outputs/0-bootstrap.json`, and `tackler-workloads-ro` still reads the objects under `outputs/`
 
 #### Scenario: Missing stage access is given
 - **WHEN** the access sweep runs against an organization where none of the three read-only identities holds anything
-- **THEN** afterwards each may read the objects under its own stage's prefix in the state bucket and encrypt and decrypt with its own stage's state key, and `tackler-workloads-ro` may read the objects under `outputs/`
+- **THEN** afterwards each may read the objects under its own stage's prefix in the state bucket and encrypt and decrypt with its own stage's state key, `tackler-resman-ro` may read the object `outputs/0-bootstrap.json` and `tackler-workloads-ro` may read the objects under `outputs/`
 - **AND** none of them holds anything else, and none may list the state bucket's object names
 
 #### Scenario: Any other grant naming a read-only identity is removed

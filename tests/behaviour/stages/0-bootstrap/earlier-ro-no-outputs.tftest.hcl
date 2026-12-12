@@ -1,6 +1,6 @@
 # Scenario: Earlier read-only identities don't read the handed-on values
 # (openspec/specs/stage-access/spec.md, modified by
-# openspec/changes/stage-0-hands-on-units/specs/stage-access/spec.md: tackler-resman-ro may read
+# openspec/specs/stage-access/spec.md: tackler-resman-ro may read
 # outputs/0-bootstrap.json, and nothing else under outputs/.)
 
 mock_provider "google" {}

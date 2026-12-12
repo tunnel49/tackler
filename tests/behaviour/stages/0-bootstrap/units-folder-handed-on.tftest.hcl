@@ -1,5 +1,5 @@
 # Scenario: The units folder's ID is handed on
-# (openspec/changes/stage-0-hands-on-units/specs/stage-code/spec.md.)
+# (openspec/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
 

@@ -10,10 +10,10 @@ must not widen a read-only identity.
 
 ### Requirement: A read-only identity reaches only its own stage's state
 Each stage's read-only identity `tackler-<name>-ro` SHALL be able to read its own stage's state
-object and use its own stage's state key (decrypt the state, encrypt the saved plan), and
-nothing else: no role on any project, folder, the organization or the billing account, no access
-to the bucket's settings, no listing of the bucket's object names, no access to another stage's
-state or key, and no create, replace or delete.
+object, use its own stage's state key (decrypt the state, encrypt the saved plan) and read the
+values handed on to its stage, and nothing else: no role on any project, folder, the
+organization or the billing account, no bucket settings or listing, no other stage's state or
+key, and no create, replace or delete.
 
 #### Scenario: A read-only identity reads its own state with its own key
 - **WHEN** stage 0 is planned with the test inputs
@@ -26,7 +26,7 @@ state or key, and no create, replace or delete.
 
 #### Scenario: A read-only identity can't read the bucket's settings or another stage's state
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix (and, for stage 2, the handed-on values)
+- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix, or to the values handed on to its stage (for stage 1, the object `outputs/0-bootstrap.json`; for stage 2, the objects under `outputs/`)
 - **AND** none of them lets it read the bucket's settings
 
 #### Scenario: A read-only identity can't list the state bucket
@@ -40,7 +40,8 @@ state or key, and no create, replace or delete.
 
 ### Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
 The read-only identity of the last stage, `tackler-workloads-ro`, SHALL be able to read the
-values stage 1 hands on in the bucket (`outputs/`); no other read-only identity SHALL.
+values stage 1 hands on in the bucket (`outputs/`); no other read-only identity SHALL, and
+`tackler-resman-ro` SHALL read under `outputs/` only what stage 0 hands on.
 
 #### Scenario: Stage 2's read-only identity reads the handed-on values
 - **WHEN** stage 0 is planned with the test inputs
@@ -48,7 +49,8 @@ values stage 1 hands on in the bucket (`outputs/`); no other read-only identity 
 
 #### Scenario: Earlier read-only identities don't read the handed-on values
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** neither `tackler-bootstrap-ro` nor `tackler-resman-ro` may read the objects under `outputs/`
+- **THEN** `tackler-bootstrap-ro` may read no object under `outputs/`
+- **AND** every planned grant of the state bucket to `tackler-resman-ro` that reaches `outputs/` is limited to the object `outputs/0-bootstrap.json`, so it may read no other object under `outputs/`
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each of the three
@@ -134,3 +136,18 @@ SHALL be planned.
 #### Scenario: The repository's configuration gives no read-only identity a role
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** the plan succeeds
+
+### Requirement: Stage 0 hands on to stage 1 alone
+Stage 0's read-write identity `tackler-bootstrap-rw` SHALL be able to write the object stage 0
+hands on, `outputs/0-bootstrap.json`, and no other object under `outputs/`. Stage 1's read-only
+identity `tackler-resman-ro` SHALL be able to read that object. Each SHALL get it from one grant
+of one member, limited by its condition to that object.
+
+#### Scenario: Stage 0's read-write identity writes what stage 0 hands on
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-bootstrap-rw` may create and overwrite the object `outputs/0-bootstrap.json` in the state bucket
+- **AND** every planned grant of the state bucket to `tackler-bootstrap-rw` that reaches `outputs/` is limited to that object
+
+#### Scenario: Stage 1's read-only identity reads what stage 0 hands on
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-resman-ro` may read the object `outputs/0-bootstrap.json` in the state bucket, with `roles/storage.objectViewer` limited by its condition to that object
