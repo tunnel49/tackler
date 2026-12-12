@@ -330,7 +330,15 @@ var fetches = regexp.MustCompile(`\b(curl|wget)\b|gh\s+release\s+download|go\s+i
 
 // Scenario: The workflow builds the provider before signing in
 func TestTheWorkflowBuildsTheProviderBeforeSigningIn(t *testing.T) {
-	_, lines := read(t, planWorkflow)
+	buildsTheProviderBeforeSigningIn(t, planWorkflow)
+}
+
+// buildsTheProviderBeforeSigningIn checks that exactly one step of workflow builds Tackler's
+// provider from the checked-out code, after the toolchain and before the Google sign-in, and
+// that no step downloads it.
+func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
+	t.Helper()
+	_, lines := read(t, workflow)
 	ss := steps(lines)
 	build := stepRunning(t, ss, buildProvider)
 	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
@@ -348,12 +356,13 @@ func TestTheWorkflowBuildsTheProviderBeforeSigningIn(t *testing.T) {
 	}
 
 	// AND no step downloads Tackler's provider: nothing fetched by a run: line, no downloaded
-	// artifact, and no step but the build names the provider.
+	// artifact but the sealed plan, and no step but the build names the provider.
 	for i, s := range ss {
 		uses, _ := s.field("uses")
 		run, _ := s.field("run")
-		if strings.HasPrefix(uses, "actions/download-artifact") {
-			t.Errorf("the step at line %d downloads an artifact", s.start)
+		// Apply fetches the sealed plan (artifact plan), which its own scenarios cover.
+		if name, _ := s.with("name"); strings.HasPrefix(uses, "actions/download-artifact") && name != "plan" {
+			t.Errorf("the step at line %d downloads artifact %q", s.start, name)
 		}
 		if fetches.MatchString(run) {
 			t.Errorf("the step at line %d downloads something: %q", s.start, run)

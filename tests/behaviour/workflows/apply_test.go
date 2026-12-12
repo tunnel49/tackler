@@ -280,12 +280,15 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 			break
 		}
 	}
-	if len(ss) != len(order) {
-		var all []int
-		for _, s := range ss {
+	// The step that builds Tackler's provider is left out (its own scenario places it).
+	var all []int
+	for _, s := range ss {
+		if run, _ := s.field("run"); !strings.Contains(run, buildProvider) {
 			all = append(all, s.start)
 		}
-		t.Errorf("the workflow has %d steps (at lines %v), want exactly the %d named", len(ss), all, len(order))
+	}
+	if len(all) != len(order) {
+		t.Errorf("the workflow has %d steps besides the provider build (at lines %v), want exactly the %d named", len(all), all, len(order))
 	}
 
 	if download >= 0 {
@@ -492,4 +495,12 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 // Scenario: Apply's workflow passes the key ring only
 func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 	keyRingOnly(t, applyWorkflow, "stage apply")
+}
+
+// --- Requirement: Apply installs Tackler's provider from the checked-out code
+// (openspec/changes/stage-2-labels/specs/stage-apply/spec.md) ---
+
+// Scenario: Apply installs Tackler's provider from the checked-out code
+func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
+	buildsTheProviderBeforeSigningIn(t, applyWorkflow)
 }
