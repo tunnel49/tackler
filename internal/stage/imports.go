@@ -51,22 +51,12 @@ var errUnterminated = errors.New("unterminated comment, string or heredoc")
 
 // FindImports lists the `import` blocks in the code files directly in dir, by file and line.
 func FindImports(dir string) ([]ImportBlock, error) {
-	entries, err := os.ReadDir(dir)
+	names, err := codeFiles(dir)
 	if err != nil {
 		return nil, err
 	}
-	regular := map[string]bool{}
-	for _, e := range entries {
-		if e.Type().IsRegular() {
-			regular[e.Name()] = true
-		}
-	}
 	var blocks []ImportBlock
-	for _, e := range entries {
-		name := e.Name()
-		if !regular[name] || !isCode(name) || regular[tofuTwin(name)] {
-			continue
-		}
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		var found []ImportBlock
 		if err == nil && strings.HasSuffix(name, ".json") {
@@ -84,6 +74,28 @@ func FindImports(dir string) ([]ImportBlock, error) {
 	}
 	sort.SliceStable(blocks, func(i, j int) bool { return blocks[i].File < blocks[j].File })
 	return blocks, nil
+}
+
+// codeFiles lists the base names of the code files directly in dir that OpenTofu reads.
+func codeFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	regular := map[string]bool{}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			regular[e.Name()] = true
+		}
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if regular[name] && isCode(name) && !regular[tofuTwin(name)] {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // isCode reports whether OpenTofu reads a file of this name as native code.
@@ -386,20 +398,13 @@ func nativeImports(src string) ([]ImportBlock, error) {
 // FindVariables lists the names of the inputs (`variable` blocks) declared in the native code
 // files directly in dir.
 func FindVariables(dir string) (map[string]bool, error) {
-	entries, err := os.ReadDir(dir)
+	names, err := codeFiles(dir)
 	if err != nil {
 		return nil, err
 	}
-	regular := map[string]bool{}
-	for _, e := range entries {
-		if e.Type().IsRegular() {
-			regular[e.Name()] = true
-		}
-	}
 	declared := map[string]bool{}
-	for _, e := range entries {
-		name := e.Name()
-		if !regular[name] || !isCode(name) || regular[tofuTwin(name)] || strings.HasSuffix(name, ".json") {
+	for _, name := range names {
+		if strings.HasSuffix(name, ".json") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, name))
