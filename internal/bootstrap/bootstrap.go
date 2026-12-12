@@ -59,12 +59,14 @@ func Main(args, environ []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stopped(stderr, err)
 	}
-	for _, c := range w.changes() {
+	changes := w.changes()
+	for _, c := range changes {
 		fmt.Fprintln(stdout, c.Line())
 		if err := g.make(c); err != nil {
 			return stopped(stderr, err)
 		}
 	}
+	fmt.Fprintln(stdout, "\n"+Ending(len(changes), s.Plan))
 	return 0
 }
 
@@ -79,4 +81,9 @@ func stopped(stderr io.Writer, err error) int {
 	fmt.Fprintln(stderr, "Stopped:", err)
 	fmt.Fprintln(stderr, "Fix the cause and run it again; it picks up from what exists.")
 	return 1
+}
+
+// Ending is the run's last line (main's words, design.md Decision 6).
+func Ending(changes int, preview bool) string {
+	return "No changes: everything already matches."
 }
