@@ -67,6 +67,29 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   (only the read-back and clean-up are left), and the code copy has no local backend then, so
   the preview says what is left without a plan.
 
+## Change stage-0-hands-on-units
+
+- **Owner to decide: how stage 1 gets the `units` folder's ID.** The recommended option, as
+  built: stage 0 hands the ID on through the state bucket, as `outputs/0-bootstrap.json`
+  (`{"units_folder":"<id>"}`, nothing secret), and `stage plan 1-resman` stops, saying so, until
+  it exists. That widens a rule accepted in the 2026-12-12 review ("stage 1's read-only identity
+  does not read the handed-on values"): `tackler-resman-ro` now reads that one object, and
+  nothing else under `outputs/`. The other option is main's: a person copies the ID into a
+  repository variable after stage 0's first Apply (a manual step; no new grant).
+- **`tackler-resman-rw` can still overwrite `outputs/0-bootstrap.json`** (design.md, Risks): its
+  grant, kept from main, covers all of `outputs/`, and the stage 2 identities can read the
+  object (harmless: not secret). Narrowing `resman-rw` to its own object belongs with stage 1's
+  hand-on, when that object is named.
+- **Plan stops when the handed-on object can't be read for any other reason** (scenario "The
+  handed-on object can't be read", added during the change): access denied, say, stops the run
+  naming the object and the error, as a state that can't be read does, rather than going on to
+  OpenTofu.
+- **Open: the access sweep would remove `tackler-resman-ro`'s new read.** `gcp-bootstrap
+  access` (spec `bootstrap-program`, unchanged by this change) keeps only each read-only
+  identity's prefix read and `tackler-workloads-ro`'s read of `outputs/`, and removes every
+  other grant of the three; it runs after stage 0's Apply, which makes this grant. Needs a
+  change to the sweep's spec (keep the read of `outputs/0-bootstrap.json`), before the cut-over.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

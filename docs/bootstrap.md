@@ -105,6 +105,13 @@ All seven are read by Plan and Apply; a stage gets the settings it declares, and
 left unset stops the run with a message naming it. The repository's and owner's IDs are not
 variables: the runner's own reach stage 0. Then run **Setup · Plan** for stage 0.
 
+The first Plan shows stage 0's changes outside the bootstrap set, among them the folder `units`
+and the object stage 0 hands on to stage 1, `outputs/0-bootstrap.json` (the folder's ID);
+Apply writes them. Until then a Plan of stage 1 stops with `stage 0 has handed nothing on yet`;
+the run after that Apply reaches stage 1. On an organization whose stage 0 was applied before
+stage 0 handed anything on, a Plan run likewise shows a stage 0 change first (the object and its
+two grants) and stops there; stage 1 is planned in the run after its Apply.
+
 ### The work directory
 
 `~/.tackler-bootstrap/<PROJECT>/`, readable only by you (Cloud Shell keeps your home directory
@@ -158,6 +165,10 @@ from main:
   `1-resman/`, `2-workloads/`) in the state bucket, without listing the bucket's object names,
   and encrypt and decrypt with their own stage's state key (the key labelled
   `tackler-role=state-<n>-<name>`). `tackler-workloads-ro` also reads `outputs/`.
+  **Not yet:** `tackler-resman-ro`'s read of `outputs/0-bootstrap.json`, which stage 0 now grants,
+  is not among what the sweep keeps, so a sweep after stage 0's Apply would remove it and stage
+  1's Plan would stop with `can't read …/outputs/0-bootstrap.json` until stage 0 is applied again.
+  Open item (`docs/owner-review.md`, change `stage-0-hands-on-units`).
 - **The `plan` environment** of the repository ends able to act as the three read-only
   identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
   on the key ring.

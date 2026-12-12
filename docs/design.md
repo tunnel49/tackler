@@ -26,7 +26,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   role on any project, folder, the organization or the billing account; nothing on the bucket's
   settings, another stage's state or key; no create, overwrite or delete, so no first state and
   no lock; no other identity, key or secret.
-  The one exception: `tackler-workloads-ro` also reads `outputs/`, the values stage 1 hands on.
+  Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
+  stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
+  that object's name only), and `tackler-workloads-ro` reads `outputs/`, the values stage 1 hands
+  on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   three read-only identities and list the key ring's keys with their labels (custom role
   `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
@@ -47,7 +50,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
 - **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
   their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
   names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
-  `resman-rw` also writes `outputs/`, `workloads-rw` reads it; and the roles
+  `bootstrap-rw` also writes `outputs/0-bootstrap.json` and nothing else under `outputs/`
+  (`roles/storage.objectUser`, with a condition on that object's name only); `resman-rw` also
+  writes `outputs/` (all of it, so `outputs/0-bootstrap.json` too: kept from main, to narrow
+  with stage 1's own hand-on), `workloads-rw` reads it; and the roles
   `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
   `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
   makes).
@@ -60,7 +66,8 @@ Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the s
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
 a first state and the lock, the `plan` environment's key ring viewer role (only listing the keys
 is kept, through `tacklerKeyLister`), its signer role on
-the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
+the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of all of
+`outputs/` (it reads only `outputs/0-bootstrap.json`).
 Grants main made stay in Google Cloud until removed at the cut-over: those of the three `-ro`
 identities and of the `plan` environment by the bootstrap program's access sweep (below), the rest by the owner
 (`docs/owner-review.md`, Changes 5a and 5c).
@@ -72,7 +79,8 @@ identity pool `github` and its provider `tackler`, the key ring with the three s
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
-project's APIs those objects use, and the folder `units` under the organization. Other
+project's APIs those objects use, the folder `units` under the organization, and the object
+`outputs/0-bootstrap.json` it hands on to stage 1. Other
 organization objects (org policies, logs project, billing export, contacts, groups) are not in
 it yet.
 
@@ -85,6 +93,12 @@ it yet.
   `essentialcontacts` come with the organization baseline.
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
   `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
+- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
+  JSON object `outputs/0-bootstrap.json` in the state bucket, `{"units_folder":"<id>"}`, the
+  `units` folder's numeric ID, and nothing else (nothing secret). Stage 1 needs the ID, which
+  exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
+  `handed_on` lets `bootstrap-rw` write it and `resman-ro` read it. Not in the bootstrap set,
+  as the folder isn't.
 - **Bootstrap set** (spec: `bootstrap-targets`): `tofu/0-bootstrap/bootstrap.targets` names, one
   whole-resource address per line in `tofu … -target-file` form, what the first run on a new
   organization creates: the APIs, the pool and provider, the ring, the three state keys and four
@@ -93,7 +107,8 @@ it yet.
   `find_keys`, state keys and bucket, the configured roles on the seed project, organization and
   billing account). OpenTofu adds each target's dependencies, so `terraform_data.config` (the
   configuration check) comes too. The first normal Apply creates the rest (Gandi secrets, folder
-  `units`, `outputs/`, App key grants, the app-import roles). The bootstrap program's
+  `units` and the object stage 0 hands on, the `outputs/` grants, App key grants, the app-import
+  roles). The bootstrap program's
   new-organization run applies it (below; `docs/bootstrap.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
@@ -166,7 +181,9 @@ impersonation; the job's sign-in itself is left as it is.
   --project=<p> --format=json(name,labels)` with the job's own sign-in (no impersonation), after
   the `import`-block check, then `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
-  describe` of the stage's state object (its generation), impersonating the same account, then
+  describe` of the stage's state object (its generation), impersonating the same account, for
+  stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
+  (what stage 0 hands on), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
   code has `import` blocks), `tofu plan -refresh=false -lock=false`, and `tofu show -json
   plan.tfplan` when there are changes. Nothing else. `gcloud` gets the job's environment without
@@ -193,8 +210,13 @@ impersonation; the job's sign-in itself is left as it is.
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
   them: …"), a key the stage needs missing or doubled ("no key labelled tackler-role=<x> on key
   ring <ring>", "<n> keys labelled …: <names>"), all before the `-ro` access; the `-ro` account
-  can't be impersonated, no state yet, a state that can't be read, an object to adopt (in the code or the
-  saved plan), OpenTofu failing.
+  can't be impersonated, no state yet, a state that can't be read, for stage `1-resman` nothing
+  handed on by stage 0 yet ("stage 0 has handed nothing on yet (<object>); apply stage 0 first",
+  when gcloud says the object matched no objects) or the handed-on object can't be read for any
+  other reason ("can't read <object>: <error>"), an object to adopt (in the code or the
+  saved plan), OpenTofu failing. The hand-on check is the command's, before OpenTofu, so a
+  missing object is named as the cause rather than surfacing as a provider error from stage 1's
+  code.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
 and nothing can turn it on), lists the ring's keys (names and labels), nothing more of the ring,
@@ -203,7 +225,7 @@ nothing, not even a lock or a first state. It never adopts an object: an `import
 object not in the state would make `tofu plan` read the live object even with refresh off, so
 Plan stops before OpenTofu plans. A stage without state, or one that would adopt, needs an
 approved run that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
-their own state.
+their own state and what is handed on to their stage.
 
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
 the key ring by label (owner's review, replacing the state key settings; repository variables
