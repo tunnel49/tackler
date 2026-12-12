@@ -45,6 +45,20 @@ func (s *Server) SetLabel(repo string, l Label) {
 	r.labels = append(r.labels, l)
 }
 
+// DeleteLabel takes the label named name (compared without case) out of repo, as a change made
+// outside Tackler: no request is recorded. A missing label or repository is left as it is.
+func (s *Server) DeleteLabel(repo, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok {
+		return
+	}
+	if i := r.find(name); i >= 0 {
+		r.labels = append(r.labels[:i], r.labels[i+1:]...)
+	}
+}
+
 // Labels are repo's labels, sorted by name; nil for a repository that doesn't exist.
 func (s *Server) Labels(repo string) []Label {
 	s.mu.Lock()

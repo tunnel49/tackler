@@ -115,3 +115,27 @@ func TestEditsOnlyTheFieldsAPatchNames(t *testing.T) {
 		t.Errorf("a PUT: status %d, want 405", code)
 	}
 }
+
+func TestDeleteLabelTakesALabelOutWithoutARequest(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "tackler:smoke", Color: "0e8a16", Description: "Proves the path"})
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+
+	api.DeleteLabel("tunnel49/tackler", "TACKLER:SMOKE")
+	api.DeleteLabel("tunnel49/tackler", "missing")
+	api.DeleteLabel("tunnel49/hidden", "bug")
+
+	want := []githubapi.Label{{Name: "bug", Color: "d73a4a"}}
+	if got := api.Labels("tunnel49/tackler"); !reflect.DeepEqual(got, want) {
+		t.Errorf("labels = %v, want %v", got, want)
+	}
+	if got := api.Labels("tunnel49/hidden"); got != nil {
+		t.Errorf("a repository that didn't exist holds %v, want none made", got)
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("requests = %+v, want none", reqs)
+	}
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/tackler/labels/tackler:smoke", "t"); code != http.StatusNotFound {
+		t.Errorf("the deleted label: status %d, want 404", code)
+	}
+}
