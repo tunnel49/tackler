@@ -17,10 +17,10 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.10 github-provider, Scenario "A label deleted outside Tackler is created again" (Read takes the label out of the state on any 404 for now)
 - [x] 1.11 github-provider, Scenario "A hidden repository fails the read" (Read, which now drops the label on any 404, reads the repository after a 404 and fails when that is a 404 too: design.md Decision 5)
 - [x] 1.12 github-provider, Scenario "A new name renames the label in place" (Update sends `new_name`; the id, `<repository>/<name>`, is planned unknown on a rename and follows the new name; the fake GitHub API keeps issues' labels through a rename and a deletion)
-- [ ] 1.13 github-provider, Scenario "A new repository replaces the label"
+- [x] 1.13 github-provider, Scenario "A new repository replaces the label" (`repository` requires replacement; Delete sends a `DELETE` of the label in the state's repository; on a replace the id is planned unknown by the create, so 1.12's ModifyPlan needs no change; the fake GitHub API learns `DELETE`)
 - [ ] 1.14 github-provider, Scenario "Other labels are left alone"
 - [ ] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted"
-- [ ] 1.16 github-provider, Scenario "A label already gone is deleted without error"
+- [ ] 1.16 github-provider, Scenario "A label already gone is deleted without error" (Delete fails on any error so far, a 404 included)
 - [ ] 1.17 github-provider, Scenario "A refused token" and "A missing permission"
 - [ ] 1.18 github-provider, Scenario "An import of a label fails"
 - [ ] 1.19 github-provider, Scenario "No write replaces a whole object" (a check after every provider test that the fake got no `PUT` and no write naming more than one label); object-writes' existing text check covers the provider's code with no new test
