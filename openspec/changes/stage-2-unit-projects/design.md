@@ -41,6 +41,20 @@ main's grant), which covers `outputs/1-resman.json`; `-rw` already has its roles
 folder and the billing account. Narrowing `-ro` to that one object is left out: it would change
 stage 0, which the cut-over adopts as main left it.
 
+### 4. One module per project, inside its unit's
+
+`modules/unit` (one per unit, its folder and the checks of its entries) calls `modules/project`
+once per project entry: its random ID, the project and its APIs. A rename then needs one `moved`
+block for the entry (`module.unit["<unit>"].module.project["<old>"]` to `["<new>"]`), which
+moves all three; with the three resources keyed by name in `modules/unit`, a rename would need a
+block for each (the ID's forgotten, the project would be replaced, which `prevent_destroy`
+refuses).
+
+- Over one flat `module "project"` at the top, keyed `<unit>/<name>`: the unit's folder and the
+  checks naming the unit stay with the unit. The cost is test-side: OpenTofu 1.13's `tofu test`
+  gives an apply run's assertions a nested module's outputs as unknown, so a scenario reads
+  them in a plan run after the apply.
+
 ## Risks / Trade-offs
 
 - Redoing stage 2's state loses the random IDs → from the first real project on, that needs the

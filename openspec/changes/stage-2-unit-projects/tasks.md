@@ -17,7 +17,7 @@
 - [x] 1.15 unit-projects, Scenario "An API taken out stays on"
 - [x] 1.16 unit-projects, Scenario "A project taken out of the configuration"
 - [x] 1.17 unit-projects, Scenario "A rename without its moved block fails"
-- [ ] 1.18 unit-projects, Scenario "A rename with its moved block keeps the project"
+- [x] 1.18 unit-projects, Scenario "A rename with its moved block keeps the project"
 - [ ] 1.19 unit-projects, Scenario "A unit not yet handed on is named"
 - [ ] 1.20 unit-projects, Scenario "No warning when every unit is handed on"
 - [ ] 1.21 stage-code, Scenario "The projects' module holds no GitHub credential"
