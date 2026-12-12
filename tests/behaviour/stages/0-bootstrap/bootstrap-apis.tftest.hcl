@@ -1,5 +1,5 @@
 # Scenario: The seed project's APIs are in the bootstrap set
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Planned and applied with stand-in providers, limited to
 # tofu/0-bootstrap/bootstrap.targets.
 

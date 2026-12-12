@@ -1,5 +1,5 @@
 # Scenario: Stage 0 needs no units folder input
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/stage-code/spec.md; design.md,
+# (openspec/specs/stage-code/spec.md; design.md,
 # Decision 4.) The test inputs name no units
 # folder; the plan must succeed.
 

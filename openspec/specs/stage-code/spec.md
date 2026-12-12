@@ -70,3 +70,28 @@ a change of its own that names the need.
 - **WHEN** the code under every `tofu/<n>-<name>/` directory, its modules included, is read
 - **THEN** it declares no `google_*_iam_policy`, `google_*_iam_binding` or `google_*_iam_audit_config` resource, no `google_iam_policy` data source, and no `google_storage_bucket_acl`, `google_storage_object_acl` or `google_storage_default_object_acl` resource
 - **AND** it declares at least one grant, each of type `google_*_iam_member`
+
+### Requirement: Stage 0 turns on the seed project's APIs its objects use
+Stage 0 SHALL turn on, in the seed project, each API its objects use, one API per object, and
+a plan of stage 0 SHALL never turn an API off.
+
+#### Scenario: The APIs stage 0 uses are turned on in the seed project
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the APIs `iam.googleapis.com`, `iamcredentials.googleapis.com`, `sts.googleapis.com`, `cloudkms.googleapis.com`, `storage.googleapis.com`, `secretmanager.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudbilling.googleapis.com` and `serviceusage.googleapis.com` are turned on in the seed project the inputs name, each as its own planned object
+
+#### Scenario: An API stage 0 stops managing stays on
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** every planned API object is set to leave its API on when the object is removed from stage 0 or destroyed, and to leave on the APIs that depend on it
+
+### Requirement: Stage 0 makes the `units` folder
+Stage 0 SHALL make the folder `units` directly under the organization its inputs name, and
+SHALL grant the roles `config/gcp/org.yaml` gives under `units_folder` on that folder. It SHALL
+take no input naming the folder.
+
+#### Scenario: The units folder is made under the organization
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** a folder named `units` is planned directly under the organization the inputs name
+
+#### Scenario: Stage 0 needs no units folder input
+- **WHEN** stage 0 is planned with the test inputs, which name no `units` folder
+- **THEN** the plan succeeds

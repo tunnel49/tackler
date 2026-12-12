@@ -1,5 +1,5 @@
 # Scenario: Created objects carry stage 0's labels
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Planned and applied with stand-in providers, limited to
 # tofu/0-bootstrap/bootstrap.targets. managed-by and tackler-stage come from the provider's
 # default_labels, which mock_provider doesn't apply: here no created object may set them to

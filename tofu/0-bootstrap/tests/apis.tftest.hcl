@@ -1,4 +1,4 @@
-# The seed project's APIs come first (openspec/changes/stage-0-declares-its-bootstrap/design.md,
+# The seed project's APIs come first (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
 # Decision 3): every resource in the seed project depends on google_project_service.seed, so a
 # plan limited to that resource (as the first, targeted run is) turns the APIs on with it. A plan
 # limited to one resource holds only it and what it depends on, so the assertion can't be

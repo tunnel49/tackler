@@ -1,4 +1,4 @@
-// Mechanics of the harness itself (openspec/changes/stage-0-declares-its-bootstrap/design.md,
+// Mechanics of the harness itself (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
 // Decision 5): a targeted scenario file's marker is replaced with the copied stage's bootstrap
 // set. Left in place, the marker targets a resource no stage has and plans nothing, so a
 // targeted scenario would check nothing.

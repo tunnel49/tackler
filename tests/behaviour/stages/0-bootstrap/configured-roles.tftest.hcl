@@ -1,12 +1,12 @@
 # Scenario: Configured roles reach the read-write identities
 # (openspec/specs/stage-access/spec.md, as modified by
-# openspec/changes/stage-0-declares-its-bootstrap/specs/stage-access/spec.md.)
+# openspec/specs/stage-access/spec.md.)
 # Runs with configured-roles.org.yaml.
 
 mock_provider "google" {}
 
 # The test inputs (design.md, Decision 1), with no units folder
-# (openspec/changes/stage-0-declares-its-bootstrap/design.md, Decision 4).
+# (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md, Decision 4).
 variables {
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
@@ -116,7 +116,7 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 
-# The units folder stage 0 makes (openspec/changes/stage-0-declares-its-bootstrap/design.md,
+# The units folder stage 0 makes (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
 # Decision 5): the old test input's ID, so a grant on it is planned on folders/300000000003.
 override_resource {
   target = google_folder.units

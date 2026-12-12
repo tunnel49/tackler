@@ -195,7 +195,7 @@ run "configured_roles_name_the_account_by_reference" {
   }
 }
 
-# The units folder stage 0 makes (openspec/changes/stage-0-declares-its-bootstrap/design.md,
+# The units folder stage 0 makes (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
 # Decision 4): its configured roles are granted on google_folder.units.name.
 run "units_folder_is_granted_by_reference" {
   command = plan

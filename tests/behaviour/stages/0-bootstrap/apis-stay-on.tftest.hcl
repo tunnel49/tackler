@@ -1,5 +1,5 @@
 # Scenario: An API stage 0 stops managing stays on
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/stage-code/spec.md; design.md, Decision 3.)
+# (openspec/specs/stage-code/spec.md; design.md, Decision 3.)
 
 mock_provider "google" {}
 

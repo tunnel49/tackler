@@ -1,5 +1,5 @@
 # Scenario: A role for a read-only identity is refused in a limited plan
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Runs with refuse-read-only-role.org.yaml, planned limited to
 # tofu/0-bootstrap/bootstrap.targets. The plan must fail: the Go test checks the message.
 

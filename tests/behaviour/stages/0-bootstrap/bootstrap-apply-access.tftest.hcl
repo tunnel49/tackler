@@ -1,5 +1,5 @@
 # Scenario: Approved Apply runs act as the read-write identities and find the keys
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Planned and applied with stand-in providers, limited to
 # tofu/0-bootstrap/bootstrap.targets.
 

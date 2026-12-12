@@ -114,7 +114,7 @@ handed-on values, and the roles `config/gcp/org.yaml` gives it.
 
 #### Scenario: Configured roles reach the read-write identities
 - **WHEN** stage 0 is planned with the test inputs and a configuration giving `bootstrap-rw` one role on the seed project, one on the organization and one on the billing account, and `resman-rw` one on the `units` folder
-- **THEN** exactly those four grants are planned, each on the object the test inputs name
+- **THEN** exactly those four grants are planned, the first three each on the object the test inputs name and `resman-rw`'s on the `units` folder stage 0 makes
 
 ### Requirement: The configuration cannot widen a read-only identity
 An entry in `config/gcp/org.yaml` that would give a read-only identity, or an identity that is not

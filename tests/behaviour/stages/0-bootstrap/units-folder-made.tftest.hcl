@@ -1,5 +1,5 @@
 # Scenario: The units folder is made under the organization
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/stage-code/spec.md; design.md, Decision 4.)
+# (openspec/specs/stage-code/spec.md; design.md, Decision 4.)
 
 mock_provider "google" {}
 

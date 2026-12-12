@@ -1,5 +1,5 @@
 // Behaviour tests for stage 0's bootstrap set, one per scenario of the bootstrap-targets spec
-// (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md), and for
+// (openspec/specs/bootstrap-targets/spec.md), and for
 // the stage-code scenarios that change adds (the seed project's APIs, folder `units`).
 //
 // The targeted scenarios run their .tftest.hcl like any other scenario; each file holds the
@@ -233,7 +233,7 @@ func TestARoleForAReadOnlyIdentityIsRefusedInALimitedPlan(t *testing.T) {
 }
 
 // Requirement: Stage 0 turns on the seed project's APIs its objects use
-// (openspec/changes/stage-0-declares-its-bootstrap/specs/stage-code/spec.md)
+// (openspec/specs/stage-code/spec.md)
 
 // Scenario: The APIs stage 0 uses are turned on in the seed project
 func TestTheAPIsStage0UsesAreTurnedOnInTheSeedProject(t *testing.T) {

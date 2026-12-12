@@ -1,5 +1,5 @@
 # Scenario: The bootstrap read-write identity gets its configured roles
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Runs with bootstrap-configured-roles.org.yaml; planned and applied
 # with stand-in providers, limited to tofu/0-bootstrap/bootstrap.targets.
 

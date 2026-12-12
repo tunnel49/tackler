@@ -1,5 +1,5 @@
 # Scenario: The APIs stage 0 uses are turned on in the seed project
-# (openspec/changes/stage-0-declares-its-bootstrap/specs/stage-code/spec.md; the address is that change's design.md, Decision 3.)
+# (openspec/specs/stage-code/spec.md; the address is that change's design.md, Decision 3.)
 
 mock_provider "google" {}
 

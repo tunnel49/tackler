@@ -305,7 +305,7 @@ func prepare(t *testing.T, sc scenario) string {
 
 // withBootstrapTargets writes the bootstrap set of the stage copy in dir (its bootstrap.targets:
 // one address per line, `#` comments and blank lines left out) into a targeted scenario file,
-// in place of bootstrapTargetsMarker (openspec/changes/stage-0-declares-its-bootstrap/design.md,
+// in place of bootstrapTargetsMarker (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
 // Decision 5). A file without the marker is returned as it is.
 func withBootstrapTargets(body []byte, dir string) ([]byte, error) {
 	if !bytes.Contains(body, []byte(bootstrapTargetsMarker)) {
