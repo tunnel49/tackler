@@ -182,3 +182,75 @@ func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: A stage's state is never touched once it exists.
+
+// stageObject is the object of stage s's state in bucket.
+func stageObject(bucket, s string) string { return "gs://" + bucket + "/" + s + "/default.tfstate" }
+
+// objectFound and objectNotFound are the fake gcloud's answers to looking up the object of
+// stage s's state in bucket.
+func objectFound(bucket, s string) fakecli.Rule {
+	return fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "` + s + `/default.tfstate", "size": 1024}` + "\n"},
+		"gcloud", "storage", "objects", "describe", stageObject(bucket, s))
+}
+
+func objectNotFound(bucket, s string) fakecli.Rule {
+	return fakecli.Prefix(fakecli.Answer{
+		Stderr: "ERROR: (gcloud.storage.objects.describe) " + stageObject(bucket, s) + " not found: 404.\n",
+		Exit:   1,
+	}, "gcloud", "storage", "objects", "describe", stageObject(bucket, s))
+}
+
+// Scenario: A state already there is left as it is
+func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
+	// A preview draws the names (the runs after it keep them), so the lookups can be answered
+	// by object. A first run then stops while starting the state of 2-workloads: stage 0's
+	// state is in the bucket and so is the state of 1-resman.
+	preview := runNew(t, newOrg{preview: true})
+	exitZero(t, preview.Result)
+	n := planNames(t, preview)
+	stopped := runNew(t, newOrg{home: preview.home, first: []fakecli.Rule{
+		objectNotFound(n.bucket, "1-resman"),
+		objectNotFound(n.bucket, "2-workloads"),
+		fakecli.Prefix(fakecli.Answer{
+			Stderr: "Error: writing the state: permission denied (creation refused)\n",
+			Exit:   1,
+		}, "tofu", "apply").In("2-workloads"),
+	}})
+	exitNonZero(t, stopped.Result)
+	mentions(t, stopped.Result, "2-workloads")
+
+	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
+		objectFound(n.bucket, "1-resman"),
+		objectNotFound(n.bucket, "2-workloads"),
+	}})
+	exitZero(t, res.Result)
+	noUnscriptedGcloud(t, res)
+	onlyReads(t, res)
+
+	// The state of 1-resman was looked up, and nothing ran OpenTofu with its backend.
+	lookedUp := false
+	for _, c := range callsOf(res, "gcloud") {
+		lookedUp = lookedUp || hasArg(c, stageObject(n.bucket, "1-resman"))
+	}
+	if !lookedUp {
+		t.Errorf("the run didn't look up %s before deciding to leave it", stageObject(n.bucket, "1-resman"))
+	}
+	for _, c := range callsOf(res, "tofu") {
+		if strings.HasSuffix(c.Dir, "1-resman") || hasArg(c, "-backend-config=prefix=1-resman") {
+			t.Errorf("a tofu call for the state of 1-resman, which exists: %s", c.Line())
+		}
+	}
+
+	// The state of 2-workloads, missing, is started with its stage's encryption.
+	calls, writes := stateCalls(res, n.bucket, "2-workloads")
+	if !writes {
+		t.Errorf("no tofu apply wrote the missing state with the backend gs://%s/2-workloads/\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+	}
+	for _, c := range calls {
+		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
+	}
+	wantVariables(t, res.Result, newSeed, n)
+	goneLocal(t, res.home)
+}
