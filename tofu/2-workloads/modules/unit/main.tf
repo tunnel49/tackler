@@ -28,6 +28,15 @@ resource "google_project" "this" {
   name            = "t49-${var.unit}-${each.key}"
   folder_id       = var.folder_id
   billing_account = var.billing_account
+
+  labels = {
+    "managed-by"     = "tackler"
+    "tackler-stage"  = "2-workloads"
+    "tackler-unit"   = var.unit
+    "tackler-role"   = each.key
+    "integrity-tier" = each.value.integrity_tier
+    "data-class"     = each.value.data_class
+  }
 }
 
 output "projects" {
