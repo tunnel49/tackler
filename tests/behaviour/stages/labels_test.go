@@ -194,3 +194,38 @@ func TestTheConfigurationSaysHowToRename(t *testing.T) {
 		t.Errorf("tofu/2-workloads/%s holds no commented example of a moved block (`# moved {`)", named[1])
 	}
 }
+
+// Requirement: Stage 2 is planned without GitHub
+
+// Scenario: Stage 2 is planned with Tackler's provider and no network
+func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
+	t.Parallel()
+	// Tackler's provider built from this repository, from the harness's mirror (newLiveStage
+	// initialises the copy with it), on an empty local state, with the repository's
+	// config/github/labels.yaml as copied, the proxies at a closed port and GITHUB_API_URL
+	// naming the fake, which serves no repository: any request would be recorded.
+	api := githubapi.New(t)
+	s := newLiveStage(t, "2-workloads", api)
+	s.must("plan", "-refresh=false", "-input=false", "-var=owner=tunnel49", "-var=token_labels=none", "-out=plan")
+
+	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
+	var created *planChange
+	changes := s.changes("plan")
+	for i, c := range changes {
+		switch {
+		case c.Address == smoke && slices.Equal(c.Change.Actions, []string{"create"}):
+			created = &changes[i]
+		default:
+			t.Errorf("the plan proposes %v for %s, want only tackler:smoke created", c.Change.Actions, c.Address)
+		}
+	}
+	if created == nil {
+		t.Fatalf("the plan does not create %s, want tackler:smoke created in tackler: %+v", smoke, changes)
+	}
+	if created.Change.After["repository"] != "tackler" || created.Change.After["name"] != "tackler:smoke" {
+		t.Errorf("the plan creates %v in %v, want tackler:smoke in tackler", created.Change.After["name"], created.Change.After["repository"])
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)
+	}
+}
