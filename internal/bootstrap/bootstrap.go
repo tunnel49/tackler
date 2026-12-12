@@ -49,10 +49,26 @@ func SettingsFrom(environ []string) (Settings, error) {
 
 // Main runs the program with environ as its environment and returns its exit code.
 func Main(args, environ []string, stdout, stderr io.Writer) int {
-	_, err := SettingsFrom(environ)
+	s, err := SettingsFrom(environ)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if _, err := read(newGcloud(environ, s.Project), s); err != nil {
+		return stopped(stderr, err)
+	}
 	return 0
+}
+
+// IsNotFound reports whether gcloud's error output says the object doesn't exist (main's test).
+func IsNotFound(stderr string) bool {
+	s := strings.ToLower(stderr)
+	return strings.Contains(s, "not_found") || strings.Contains(s, "not found")
+}
+
+// stopped reports why the run stopped (main's words) and gives the exit code.
+func stopped(stderr io.Writer, err error) int {
+	fmt.Fprintln(stderr, "Stopped:", err)
+	fmt.Fprintln(stderr, "Fix the cause and run it again; it picks up from what exists.")
+	return 1
 }

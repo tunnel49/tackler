@@ -17,9 +17,9 @@ done. Nobody runs the program for real.
 ## 2. bootstrap-program: The bootstrap program stops rather than guess
 
 - [x] 2.1 Scenario "A missing setting stops it before any call" passes (`cmd/gcp-bootstrap`, `internal/bootstrap` settings, design.md Decision 2; unit tests for the message and exit 2)
-- [ ] 2.2 Scenario "A kept object that can't be found stops it" passes (reads of design.md Decision 3 through `internal/run`, `CLOUDSDK_CORE_PROJECT`; unit test for the not-found test)
-- [ ] 2.3 Scenario "A kept object found twice stops it" passes
-- [ ] 2.4 Scenario "A failed read stops it before any change" passes (every read before any change)
+- [x] 2.2 Scenario "A kept object that can't be found stops it" passes (reads of design.md Decision 3 through `internal/run`, `CLOUDSDK_CORE_PROJECT`; unit test for the not-found test)
+- [x] 2.3 Scenario "A kept object found twice stops it" passes
+- [x] 2.4 Scenario "A failed read stops it before any change" passes (every read before any change)
 - [ ] 2.5 Scenario "A failed change stops it" passes (exit 1, `Stopped:` naming the grant, no later change; needs the changes of group 3, so done after 3.2)
 
 ## 3. bootstrap-program: The first stage's read-only identity ends with its stage access and no more
