@@ -17,3 +17,14 @@ func TestCutoverMissingSettingsStopBeforeAnyCall(t *testing.T) {
 	noCalls(t, res)
 	noDownload(t, res)
 }
+
+// Scenario: A release that doesn't match its pin stops it
+func TestCutoverReleaseNotMatchingItsPinStops(t *testing.T) {
+	res := runCutover(t, cutoverOrg{pin: sha([]byte("another release"))})
+	exitNonZero(t, res.Result)
+	mentionsFold(t, res.Result, "doesn't match its pinned SHA-256")
+	if len(res.downloads) == 0 {
+		t.Errorf("downloaded nothing; want the pinned release downloaded and checked")
+	}
+	noTofu(t, res)
+}
