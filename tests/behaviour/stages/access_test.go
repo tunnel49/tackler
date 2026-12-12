@@ -1,0 +1,226 @@
+// Behaviour tests for stage 0's access, one per scenario of the stage-access spec
+// (openspec/changes/stage-0-access/specs/stage-access/spec.md). Each runs the scenario's
+// .tftest.hcl in tests/behaviour/stages/0-bootstrap/ with stand-in providers, as
+// stages_test.go describes; the grants are read by the addresses of design.md, Decision 6.
+package stages_test
+
+import "testing"
+
+// Requirement: A read-only identity reaches only its own stage's state
+
+// Scenario: A read-only identity reads its own state with its own key
+func TestAReadOnlyIdentityReadsItsOwnStateWithItsOwnKey(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-only identity reads its own state with its own key",
+		stage: "0-bootstrap",
+		file:  "read-only-reads-own-state.tftest.hcl",
+	})
+}
+
+// Scenario: A read-only identity holds no role on a project, folder, the organization or billing
+func TestAReadOnlyIdentityHoldsNoRoleOnAProjectFolderTheOrganizationOrBilling(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-only identity holds no role on a project, folder, the organization or billing",
+		stage: "0-bootstrap",
+		file:  "read-only-no-role.tftest.hcl",
+	})
+}
+
+// Scenario: A read-only identity can't read the bucket's settings or another stage's state
+func TestAReadOnlyIdentityCantReadTheBucketsSettingsOrAnotherStagesState(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-only identity can't read the bucket's settings or another stage's state",
+		stage: "0-bootstrap",
+		file:  "read-only-no-bucket-settings.tftest.hcl",
+	})
+}
+
+// Scenario: A read-only identity can create, replace or delete nothing
+func TestAReadOnlyIdentityCanCreateReplaceOrDeleteNothing(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-only identity can create, replace or delete nothing",
+		stage: "0-bootstrap",
+		file:  "read-only-changes-nothing.tftest.hcl",
+	})
+}
+
+// Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
+
+// Scenario: Stage 2's read-only identity reads the handed-on values
+func TestStage2sReadOnlyIdentityReadsTheHandedOnValues(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 2's read-only identity reads the handed-on values",
+		stage: "0-bootstrap",
+		file:  "workloads-ro-reads-outputs.tftest.hcl",
+	})
+}
+
+// Scenario: Earlier read-only identities don't read the handed-on values
+func TestEarlierReadOnlyIdentitiesDontReadTheHandedOnValues(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Earlier read-only identities don't read the handed-on values",
+		stage: "0-bootstrap",
+		file:  "earlier-ro-no-outputs.tftest.hcl",
+	})
+}
+
+// Requirement: The plan environment can act only as the read-only identities
+
+// Scenario: The plan environment acts as each read-only identity
+func TestThePlanEnvironmentActsAsEachReadOnlyIdentity(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The plan environment acts as each read-only identity",
+		stage: "0-bootstrap",
+		file:  "plan-acts-as-read-only.tftest.hcl",
+	})
+}
+
+// Scenario: The plan environment holds nothing else
+func TestThePlanEnvironmentHoldsNothingElse(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The plan environment holds nothing else",
+		stage: "0-bootstrap",
+		file:  "plan-holds-nothing-else.tftest.hcl",
+	})
+}
+
+// Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a
+// Gandi token
+
+// Scenario: Approved Apply runs act as every read-write identity
+func TestApprovedApplyRunsActAsEveryReadWriteIdentity(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Approved Apply runs act as every read-write identity",
+		stage: "0-bootstrap",
+		file:  "apply-acts-as-read-write.tftest.hcl",
+	})
+}
+
+// Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
+func TestApprovedApplyRunsSignWithEveryAppsKeyAndReadBothGandiTokens(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Approved Apply runs sign with every App's key and read both Gandi tokens",
+		stage: "0-bootstrap",
+		file:  "apply-signs-and-reads-gandi.tftest.hcl",
+	})
+}
+
+// Scenario: Approved app-import runs import App keys and never touch a state key
+func TestApprovedAppImportRunsImportAppKeysAndNeverTouchAStateKey(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Approved app-import runs import App keys and never touch a state key",
+		stage: "0-bootstrap",
+		file:  "app-import-imports-app-keys.tftest.hcl",
+	})
+}
+
+// Scenario: A run counts as approved only when the approver started its first attempt
+func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "A run counts as approved only when the approver started its first attempt",
+		stage:  "0-bootstrap",
+		file:   "approved-run.tftest.hcl",
+		config: "approved-run.org.yaml",
+	})
+}
+
+// Scenario: Only this repository's main branch is trusted
+func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Only this repository's main branch is trusted",
+		stage: "0-bootstrap",
+		file:  "only-main-trusted.tftest.hcl",
+	})
+}
+
+// Requirement: Read-write identities keep main's access
+
+// Scenario: A read-write identity reads and writes its own state
+func TestAReadWriteIdentityReadsAndWritesItsOwnState(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A read-write identity reads and writes its own state",
+		stage: "0-bootstrap",
+		file:  "read-write-own-state.tftest.hcl",
+	})
+}
+
+// Scenario: Stage 1 writes the handed-on values and stage 2 reads them
+func TestStage1WritesTheHandedOnValuesAndStage2ReadsThem(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 1 writes the handed-on values and stage 2 reads them",
+		stage: "0-bootstrap",
+		file:  "handed-on-values.tftest.hcl",
+	})
+}
+
+// Scenario: Configured roles reach the read-write identities
+func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "Configured roles reach the read-write identities",
+		stage:  "0-bootstrap",
+		file:   "configured-roles.tftest.hcl",
+		config: "configured-roles.org.yaml",
+	})
+}
+
+// Requirement: The configuration cannot widen a read-only identity
+
+// Scenario: A role for a read-only identity is refused
+func TestARoleForAReadOnlyIdentityIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A role for a read-only identity is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-read-only-role.tftest.hcl",
+		config:     "refuse-read-only-role.org.yaml",
+		failingRun: "read_only_role_is_refused",
+		// design.md, Decision 8: the precondition's message.
+		want: []string{
+			"config/gcp/org.yaml gives bootstrap-ro a role under stages.seed_project",
+			"read-only identities hold no role",
+		},
+	})
+}
+
+// Scenario: A role for an unknown identity is refused
+func TestARoleForAnUnknownIdentityIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A role for an unknown identity is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-unknown-identity.tftest.hcl",
+		config:     "refuse-unknown-identity.org.yaml",
+		failingRun: "unknown_identity_is_refused",
+		// design.md, Decision 8: the precondition's message.
+		want: []string{
+			"config/gcp/org.yaml names audit-rw under stages.organization",
+			"not an identity of Tackler",
+		},
+	})
+}
+
+// Scenario: The repository's configuration gives no read-only identity a role
+func TestTheRepositorysConfigurationGivesNoReadOnlyIdentityARole(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The repository's configuration gives no read-only identity a role",
+		stage: "0-bootstrap",
+		file:  "repository-config.tftest.hcl",
+	})
+}

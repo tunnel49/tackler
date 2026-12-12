@@ -1,0 +1,62 @@
+# Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
+# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+
+mock_provider "google" {}
+
+# The test inputs (design.md, Decision 1).
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys          = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys            = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo                = "example/tackler"
+  repo_id             = "1001"
+  owner_id            = "2002"
+  org_id              = "100000000001"
+  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
+  units_folder        = "300000000003"
+}
+
+run "approved_apply_runs_sign_and_read_gandi" {
+  command = plan
+
+  assert {
+    condition     = try(google_kms_key_ring_iam_member.find_keys["apply"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_kms_key_ring_iam_member.find_keys["apply"].role == "roles/cloudkms.viewer" && google_kms_key_ring_iam_member.find_keys["apply"].key_ring_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", false)
+    error_message = "approved apply runs may not list the key ring (google_kms_key_ring_iam_member.find_keys[\"apply\"]: roles/cloudkms.viewer)"
+  }
+  assert {
+    condition     = try(google_kms_crypto_key_iam_member.app_sign["readonly"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_kms_crypto_key_iam_member.app_sign["readonly"].role == "roles/cloudkms.signer" && google_kms_crypto_key_iam_member.app_sign["readonly"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo", false)
+    error_message = "approved apply runs may not sign with the readonly App's key t49-apprdo (google_kms_crypto_key_iam_member.app_sign[\"readonly\"])"
+  }
+  assert {
+    condition     = try(google_kms_crypto_key_iam_member.app_sign["repos"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_kms_crypto_key_iam_member.app_sign["repos"].role == "roles/cloudkms.signer" && google_kms_crypto_key_iam_member.app_sign["repos"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep", false)
+    error_message = "approved apply runs may not sign with the repos App's key t49-apprep (google_kms_crypto_key_iam_member.app_sign[\"repos\"])"
+  }
+  assert {
+    condition     = try(google_kms_crypto_key_iam_member.app_sign["labels"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_kms_crypto_key_iam_member.app_sign["labels"].role == "roles/cloudkms.signer" && google_kms_crypto_key_iam_member.app_sign["labels"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab", false)
+    error_message = "approved apply runs may not sign with the labels App's key t49-applab (google_kms_crypto_key_iam_member.app_sign[\"labels\"])"
+  }
+  assert {
+    condition     = try(google_kms_crypto_key_iam_member.app_sign["planning"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_kms_crypto_key_iam_member.app_sign["planning"].role == "roles/cloudkms.signer" && google_kms_crypto_key_iam_member.app_sign["planning"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan", false)
+    error_message = "approved apply runs may not sign with the planning App's key t49-applan (google_kms_crypto_key_iam_member.app_sign[\"planning\"])"
+  }
+  assert {
+    condition     = try(google_secret_manager_secret_iam_member.gandi["gandi-read"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_secret_manager_secret_iam_member.gandi["gandi-read"].role == "roles/secretmanager.secretAccessor" && can(regex("^(projects/t49-seedaa/secrets/)?gandi-read$", google_secret_manager_secret_iam_member.gandi["gandi-read"].secret_id)), false)
+    error_message = "approved apply runs may not read gandi-read (google_secret_manager_secret_iam_member.gandi[\"gandi-read\"])"
+  }
+  assert {
+    condition     = try(google_secret_manager_secret_iam_member.gandi["gandi-write"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply" && google_secret_manager_secret_iam_member.gandi["gandi-write"].role == "roles/secretmanager.secretAccessor" && can(regex("^(projects/t49-seedaa/secrets/)?gandi-write$", google_secret_manager_secret_iam_member.gandi["gandi-write"].secret_id)), false)
+    error_message = "approved apply runs may not read gandi-write (google_secret_manager_secret_iam_member.gandi[\"gandi-write\"])"
+  }
+}

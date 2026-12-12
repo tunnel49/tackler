@@ -1,0 +1,19 @@
+# Test configuration for the scenario "A role for a read-only identity is refused": next to
+# valid entries, bootstrap-ro gets a role on the seed project.
+approver_github_id: "424242"
+
+stages:
+  seed_project:
+    bootstrap-ro:
+      - roles/viewer
+    bootstrap-rw:
+      - roles/cloudkms.admin
+  organization:
+    bootstrap-rw:
+      - roles/resourcemanager.organizationAdmin
+  units_folder:
+    resman-rw:
+      - roles/resourcemanager.folderAdmin
+  billing_account:
+    bootstrap-rw:
+      - roles/billing.admin

@@ -1,0 +1,18 @@
+# Test configuration for the scenario "Configured roles reach the read-write identities":
+# bootstrap-rw gets one role on the seed project, one on the organization and one on the
+# billing account, resman-rw one on the units folder.
+approver_github_id: "424242"
+
+stages:
+  seed_project:
+    bootstrap-rw:
+      - roles/cloudkms.admin
+  organization:
+    bootstrap-rw:
+      - roles/resourcemanager.organizationAdmin
+  units_folder:
+    resman-rw:
+      - roles/resourcemanager.folderAdmin
+  billing_account:
+    bootstrap-rw:
+      - roles/billing.admin
