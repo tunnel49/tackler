@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -284,4 +285,16 @@ func (w *workDir) changes(plan string) []planChange {
 		w.t.Fatalf("tofu show -json %s is not a plan document: %v\n%s", plan, err, out)
 	}
 	return doc.ResourceChanges
+}
+
+// proposed are the changes of the saved plan file that do something, leaving out no-ops.
+func (w *workDir) proposed(plan string) []planChange {
+	w.t.Helper()
+	var proposed []planChange
+	for _, c := range w.changes(plan) {
+		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
+			proposed = append(proposed, c)
+		}
+	}
+	return proposed
 }

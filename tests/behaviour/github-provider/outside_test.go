@@ -58,12 +58,7 @@ func expectSetBack(t *testing.T, outside githubapi.Label, attribute, value strin
 	before := len(api.Requests())
 	w.must("plan", "-input=false", "-refresh=true", "-out=drift", "-var=token=read-token")
 
-	var smoke []planChange
-	for _, c := range w.changes("drift") {
-		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
-			smoke = append(smoke, c)
-		}
-	}
+	smoke := w.proposed("drift")
 	if len(smoke) != 1 || smoke[0].Address != "github_label.smoke" || !slices.Equal(smoke[0].Change.Actions, []string{"update"}) {
 		t.Fatalf("the plan proposes %+v, want one in-place update of github_label.smoke", smoke)
 	}

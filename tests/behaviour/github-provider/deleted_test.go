@@ -16,12 +16,7 @@ func TestALabelDeletedOutsideTacklerIsCreatedAgain(t *testing.T) {
 	api.DeleteLabel("tunnel49/tackler", "tackler:smoke")
 	w.must("plan", "-input=false", "-refresh=true", "-out=drift", "-var=token=read-token")
 
-	var proposed []planChange
-	for _, c := range w.changes("drift") {
-		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
-			proposed = append(proposed, c)
-		}
-	}
+	proposed := w.proposed("drift")
 	if len(proposed) != 1 || proposed[0].Address != "github_label.smoke" || !slices.Equal(proposed[0].Change.Actions, []string{"create"}) {
 		t.Fatalf("the plan proposes %+v, want to create github_label.smoke", proposed)
 	}
