@@ -13,6 +13,9 @@ import (
 // apply applies one stage from the sealed plan `plan-id open` placed in it
 // (openspec/specs/stage-apply).
 func apply(stage string, env []string, stdout, stderr io.Writer) int {
+	if !known(stage) {
+		return stop(stderr, "unknown stage "+stage)
+	}
 	get := lookup(env)
 	seed, bucket := get("SEED_PROJECT"), get("STATE_BUCKET")
 	key := get(keySetting(stage))

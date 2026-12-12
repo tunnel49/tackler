@@ -37,3 +37,20 @@ func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
 		noCalls(t, res)
 	}
 }
+
+func TestAnUnknownStageIsNamedBeforeTheSettings(t *testing.T) {
+	for _, stage := range []string{"3-nothing", "resman", "1-RESMAN", "../1-resman"} {
+		res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+			o.Args = []string{"apply", stage}
+			o.Env = map[string]string{}
+			o.Files["tofu/3-nothing.txt"] = ""
+			o.Files["fresh.tfplan"] = "not a stage's"
+			o.Files["tofu/fresh.tfplan"] = "not a stage's"
+		})
+		wantStop(t, res, "unknown stage "+stage)
+		noCalls(t, res)
+		if !res.Exists("fresh.tfplan") || !res.Exists("tofu/fresh.tfplan") {
+			t.Errorf("%s: a file outside the stages was removed", stage)
+		}
+	}
+}
