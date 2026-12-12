@@ -130,7 +130,7 @@ resource "google_project_iam_member" "stage" {
   project    = var.seed_project
   role       = each.value.role
   member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [google_service_account.tackler]
+  depends_on = [terraform_data.config, google_service_account.tackler]
 }
 
 resource "google_organization_iam_member" "stage" {
@@ -138,7 +138,7 @@ resource "google_organization_iam_member" "stage" {
   org_id     = var.org_id
   role       = each.value.role
   member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [google_service_account.tackler]
+  depends_on = [terraform_data.config, google_service_account.tackler]
 }
 
 resource "google_folder_iam_member" "stage" {
@@ -146,7 +146,7 @@ resource "google_folder_iam_member" "stage" {
   folder     = "folders/${var.units_folder}"
   role       = each.value.role
   member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [google_service_account.tackler]
+  depends_on = [terraform_data.config, google_service_account.tackler]
 }
 
 resource "google_billing_account_iam_member" "stage" {
@@ -154,5 +154,5 @@ resource "google_billing_account_iam_member" "stage" {
   billing_account_id = var.billing_account
   role               = each.value.role
   member             = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on         = [google_service_account.tackler]
+  depends_on         = [terraform_data.config, google_service_account.tackler]
 }

@@ -62,9 +62,9 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 10. stage-access: The configuration cannot widen a read-only identity
 
-- [ ] 10.1 Scenario "A role for a read-only identity is refused" passes (`checks.tf`, design.md Decision 8)
-- [ ] 10.2 Scenario "A role for an unknown identity is refused" passes
-- [ ] 10.3 Scenario "The repository's configuration gives no read-only identity a role" passes
+- [x] 10.1 Scenario "A role for a read-only identity is refused" passes (`checks.tf`, design.md Decision 8)
+- [x] 10.2 Scenario "A role for an unknown identity is refused" passes
+- [x] 10.3 Scenario "The repository's configuration gives no read-only identity a role" passes
 
 ## 11. stage-code: A stage's access is tested without Google Cloud
 
