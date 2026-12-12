@@ -63,7 +63,22 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-func (*labelResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
+func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m labelModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	l, _, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Reading label", err.Error())
+		return
+	}
+	m.Name = types.StringValue(l.GetName())
+	m.Color = types.StringValue(l.GetColor())
+	m.Description = types.StringValue(l.GetDescription())
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 
 func (*labelResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
 
