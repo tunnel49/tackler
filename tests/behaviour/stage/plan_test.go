@@ -1,7 +1,8 @@
 // Behaviour tests for `stage plan <stage>`, one per scenario of the stage-plan spec
 // (openspec/specs/stage-plan/spec.md, as changed by
 // openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
-// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md). They run only
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md and
+// openspec/changes/stage-0-hands-on-units/specs/stage-plan/spec.md). They run only
 // the built binary, with fake gcloud and tofu on PATH.
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
@@ -956,6 +957,30 @@ func TestTheStageHasNoStateYet(t *testing.T) {
 	msg := stopped(t, res, savedPlan)
 	mentions(t, msg, "stage 1-resman has no state yet", "needs an approved run that reads the live objects")
 	noTofu(t, res)
+}
+
+// --- Requirement: Stage 1 is not planned before stage 0 has handed on (change stage-0-hands-on-units) ---
+
+// handedOn is the object stage 0 hands on, which stage 1's plan reads first.
+const handedOn = "gs://example-state/outputs/0-bootstrap.json"
+
+// handedOnMissing answers a read of the handed-on object as gcloud does when it doesn't exist.
+var handedOnMissing = fakecli.Answer{
+	Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + handedOn + "\n",
+	Exit:   1,
+}
+
+// Scenario: Stage 0 has handed nothing on yet
+func TestStage0HasHandedNothingOnYet(t *testing.T) {
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "objects", "describe", handedOn),
+		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "cat", handedOn),
+	}})
+	msg := stopped(t, res, savedPlan)
+	mentions(t, msg, "stage 0 has handed nothing on yet", "apply stage 0 first")
+	for _, c := range calls(res, "tofu", "plan") {
+		t.Errorf("tofu plan run: %s", c.Line())
+	}
 }
 
 // --- Requirement: The result is reported for the workflow and the person ---
