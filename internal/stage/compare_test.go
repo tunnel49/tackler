@@ -78,3 +78,53 @@ func TestAChangeOnlyInTheApprovedPlanDiffers(t *testing.T) {
 	wantDiffs(t, compare(t, approved, tofuplan.Plan{}),
 		stage.Difference{Object: "google_folder.units", Approved: "update", New: "none", Attributes: []string{"display_name"}})
 }
+
+// Scenario: Another planned value
+func TestAnotherPlannedValueDiffers(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units")}}
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Other units")}}
+	wantDiffs(t, compare(t, approved, fresh),
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "update", Attributes: []string{"display_name"}})
+}
+
+// Scenario: An attribute the code sets was changed outside Tackler
+func TestAnAttributeChangedBackInTheNewPlanDiffers(t *testing.T) {
+	approved := folderUpdate("Units", "Business units")
+	approved.Before.(map[string]any)["labels"] = map[string]any{"team": "core"}
+	approved.After.(map[string]any)["labels"] = map[string]any{"team": "core"}
+	fresh := folderUpdate("Units", "Business units")
+	fresh.Before.(map[string]any)["labels"] = map[string]any{"team": "other"}
+	fresh.After.(map[string]any)["labels"] = map[string]any{"team": "core"}
+	wantDiffs(t, compare(t, tofuplan.Plan{Changes: []tofuplan.Change{approved}}, tofuplan.Plan{Changes: []tofuplan.Change{fresh}}),
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "update", Attributes: []string{"labels"}})
+}
+
+// Scenario: Changes outside Tackler to what the code doesn't set are ignored
+func TestBeforeValuesThatNeitherPlanChangesDontCount(t *testing.T) {
+	approved := folderUpdate("Units", "Business units")
+	approved.Before.(map[string]any)["etag"] = "etag-state"
+	approved.After.(map[string]any)["etag"] = "etag-state"
+	fresh := folderUpdate("Old units", "Business units")
+	fresh.Before.(map[string]any)["etag"] = "etag-live"
+	fresh.After.(map[string]any)["etag"] = "etag-live"
+	if d := compare(t, tofuplan.Plan{Changes: []tofuplan.Change{approved}}, tofuplan.Plan{Changes: []tofuplan.Change{fresh}}); len(d) != 0 {
+		t.Errorf("differences: %+v", d)
+	}
+}
+
+// Scenario: An empty map where the state had none is ignored
+func TestNullEmptyObjectEmptyListAndAbsentAreAlike(t *testing.T) {
+	for name, empty := range map[string]any{"null": nil, "empty object": map[string]any{}, "empty list": []any{}} {
+		for _, inBefore := range []bool{true, false} {
+			fresh := folderUpdate("Units", "Business units")
+			fresh.After.(map[string]any)["labels"] = empty
+			if inBefore {
+				fresh.Before.(map[string]any)["labels"] = empty
+			}
+			approved := tofuplan.Plan{Changes: []tofuplan.Change{folderUpdate("Units", "Business units")}}
+			if d := compare(t, approved, tofuplan.Plan{Changes: []tofuplan.Change{fresh}}); len(d) != 0 {
+				t.Errorf("%s (before too: %t): differences: %+v", name, inBefore, d)
+			}
+		}
+	}
+}
