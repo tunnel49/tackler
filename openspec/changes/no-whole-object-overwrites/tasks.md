@@ -2,7 +2,7 @@
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a subagent, from this change's
+- [x] 1.1 Behaviour tests for every scenario written, failing: a subagent, from this change's
   specs, design.md Decisions 2 to 5 and the test helpers only (not `tofu/` or the commands'
   code), writes `tests/behaviour/object-writes/` (scenarios "No program holds a whole-policy
   call" and "No program replaces a whole object over the GitHub API"), the scenario "No stage

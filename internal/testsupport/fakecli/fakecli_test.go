@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
@@ -345,5 +346,59 @@ func TestArgFilesWritesNothingWithoutTheArgument(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Errorf("files written: %v", entries)
+	}
+}
+
+// Scenario: A whole-policy call fails under test
+// (openspec/changes/no-whole-object-overwrites/specs/object-writes/spec.md; design.md,
+// Decision 4: the stand-in gcloud refuses set-iam-policy before any scripted rule.)
+func TestAWholePolicyCallFailsUnderTest(t *testing.T) {
+	for _, args := range [][]string{
+		{"projects", "set-iam-policy", "example-seed", "policy.json"},
+		{"organizations", "set-iam-policy", "123", "policy.json", "--format=json"},
+		{"storage", "buckets", "set-iam-policy", "gs://example-state", "policy.json"},
+		{"kms", "keys", "set-iam-policy", "key-1", "policy.json", "--keyring=ring", "--location=europe-west1"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			f := fakecli.New(t)
+			scripted := fakecli.Answer{Stdout: "scripted answer\n"}
+			f.Answer(t,
+				fakecli.Exact(scripted, "gcloud", args...),
+				fakecli.Prefix(scripted, "gcloud", args[0]),
+				fakecli.Prefix(scripted, "gcloud"),
+			)
+			stdout, stderr, code := run(t, f, t.TempDir(), nil, "gcloud", args...)
+			if code != fakecli.RefusedExit {
+				t.Errorf("exit code = %d, want %d (RefusedExit)", code, fakecli.RefusedExit)
+			}
+			if strings.Contains(stdout, "scripted answer") {
+				t.Errorf("stdout = %q: the scripted answer was given, want the call refused", stdout)
+			}
+			if !strings.Contains(stderr, "set-iam-policy") || !strings.Contains(stderr, "object-writes") {
+				t.Errorf("stderr = %q, want it to name set-iam-policy and the rule (spec object-writes)", stderr)
+			}
+			calls := f.Calls(t)
+			if len(calls) != 1 {
+				t.Fatalf("calls = %+v, want one", calls)
+			}
+			want := strings.Join(append([]string{"gcloud"}, args...), " ")
+			if calls[0].Line() != want || !calls[0].Refused {
+				t.Errorf("call = %+v, want %q recorded as refused", calls[0], want)
+			}
+		})
+	}
+}
+
+// Scenario: A whole-policy call fails under test
+// (a per-item call is not refused: the scripted answer is given.)
+func TestAWholePolicyCallFailsUnderTestNotAPerItemCall(t *testing.T) {
+	f := fakecli.New(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "added\n"}, "gcloud", "projects"))
+	stdout, _, code := run(t, f, t.TempDir(), nil, "gcloud", "projects", "add-iam-policy-binding", "example-seed", "--member=user:a@example.com", "--role=roles/viewer")
+	if code != 0 || stdout != "added\n" {
+		t.Errorf("exit %d, stdout %q; want the scripted answer", code, stdout)
+	}
+	if calls := f.Calls(t); len(calls) != 1 || calls[0].Refused {
+		t.Errorf("calls = %+v, want one call not refused", calls)
 	}
 }
