@@ -15,14 +15,17 @@ type Label struct {
 	Description string
 }
 
-// repository is one repository's labels, in the order they were made.
+// repository is one repository's labels, in the order they were made; a hidden one answers
+// not found, as GitHub does for a repository the token can't see.
 type repository struct {
 	labels []Label
+	hidden bool
 }
 
 var (
 	labelsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels$`)
 	labelPath  = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels/(.+)$`)
+	repoPath   = regexp.MustCompile(`^/repos/([^/]+)/([^/]+)$`)
 )
 
 // SetRepo makes repo ("<owner>/<name>") exist, with no labels if it is new.
@@ -30,6 +33,15 @@ func (s *Server) SetRepo(repo string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.repoLocked(repo)
+}
+
+// HideRepo makes repo ("<owner>/<name>"), which it makes exist, answer not found on every path,
+// as GitHub does for a repository the token can't see; its labels are kept, and Labels still
+// shows them.
+func (s *Server) HideRepo(repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo).hidden = true
 }
 
 // SetLabel puts l in repo ("<owner>/<name>"), which it makes exist, replacing the label of the
@@ -85,6 +97,15 @@ func (s *Server) repoLocked(repo string) *repository {
 	return r
 }
 
+// visibleLocked is repo's repository, unless it doesn't exist or is hidden.
+func (s *Server) visibleLocked(repo string) (*repository, bool) {
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok || r.hidden {
+		return nil, false
+	}
+	return r, true
+}
+
 func (r *repository) find(name string) int {
 	for i, l := range r.labels {
 		if strings.EqualFold(l.Name, name) {
@@ -94,9 +115,18 @@ func (r *repository) find(name string) int {
 	return -1
 }
 
-// serveLabels answers the label paths (GET one label, GET the list, POST a new label, PATCH a
-// label) and reports whether path was one of them.
+// serveLabels answers the repository path (GET) and the label paths (GET one label, GET the
+// list, POST a new label, PATCH a label) and reports whether path was one of them.
 func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
+	if m := repoPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return true
+		}
+		s.getRepo(w, m[1], m[2])
+		return true
+	}
 	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
 		switch r.Method {
 		case http.MethodGet:
@@ -124,9 +154,24 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 	return false
 }
 
+func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
+	s.mu.Lock()
+	_, ok := s.visibleLocked(owner + "/" + name)
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":      name,
+		"full_name": owner + "/" + name,
+		"owner":     map[string]any{"login": owner},
+	})
+}
+
 func (s *Server) listLabels(w http.ResponseWriter, repo string) {
 	s.mu.Lock()
-	rp, ok := s.repos[strings.ToLower(repo)]
+	rp, ok := s.visibleLocked(repo)
 	var labels []map[string]any
 	if ok {
 		for _, l := range rp.labels {
@@ -146,7 +191,7 @@ func (s *Server) listLabels(w http.ResponseWriter, repo string) {
 
 func (s *Server) getLabel(w http.ResponseWriter, repo, name string) {
 	s.mu.Lock()
-	rp, ok := s.repos[strings.ToLower(repo)]
+	rp, ok := s.visibleLocked(repo)
 	i := -1
 	if ok {
 		i = rp.find(name)
@@ -185,7 +230,7 @@ func (s *Server) createLabel(w http.ResponseWriter, repo string, body []byte) {
 		l.Description = *in.Description
 	}
 	s.mu.Lock()
-	rp, ok := s.repos[strings.ToLower(repo)]
+	rp, ok := s.visibleLocked(repo)
 	exists := ok && rp.find(l.Name) >= 0
 	if ok && !exists {
 		rp.labels = append(rp.labels, l)
@@ -214,7 +259,7 @@ func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte
 		return
 	}
 	s.mu.Lock()
-	rp, ok := s.repos[strings.ToLower(repo)]
+	rp, ok := s.visibleLocked(repo)
 	i := -1
 	if ok {
 		i = rp.find(name)

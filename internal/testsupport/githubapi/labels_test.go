@@ -139,3 +139,60 @@ func TestDeleteLabelTakesALabelOutWithoutARequest(t *testing.T) {
 		t.Errorf("the deleted label: status %d, want 404", code)
 	}
 }
+
+func TestServesARepository(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+
+	code, body := get(t, api.URL()+"/repos/tunnel49/tackler", "t")
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", code, body)
+	}
+	var got struct {
+		FullName string `json:"full_name"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("body %s: %v", body, err)
+	}
+	if got.FullName != "tunnel49/tackler" {
+		t.Errorf("full_name = %q, want tunnel49/tackler", got.FullName)
+	}
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/missing", "t"); code != http.StatusNotFound {
+		t.Errorf("a repository that doesn't exist: status %d, want 404", code)
+	}
+	if code, _ := post(t, api.URL()+"/repos/tunnel49/tackler", "t", `{}`); code != http.StatusMethodNotAllowed {
+		t.Errorf("a POST to the repository: status %d, want 405", code)
+	}
+}
+
+func TestAHiddenRepositoryAnswersNotFoundAndKeepsItsLabels(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+	api.SetLabel("tunnel49/other", githubapi.Label{Name: "bug", Color: "d73a4a"})
+
+	api.HideRepo("TUNNEL49/Tackler")
+
+	for _, path := range []string{"/repos/tunnel49/tackler", "/repos/tunnel49/tackler/labels", "/repos/tunnel49/tackler/labels/bug"} {
+		if code, body := get(t, api.URL()+path, "t"); code != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404 (body %s)", path, code, body)
+		}
+	}
+	if code, _ := post(t, api.URL()+"/repos/tunnel49/tackler/labels", "t", `{"name":"new"}`); code != http.StatusNotFound {
+		t.Errorf("a POST of a label: status %d, want 404", code)
+	}
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler/labels/bug", "t", `{"color":"000000"}`); code != http.StatusNotFound {
+		t.Errorf("a PATCH of a label: status %d, want 404", code)
+	}
+	want := []githubapi.Label{{Name: "bug", Color: "d73a4a"}}
+	if got := api.Labels("tunnel49/tackler"); !reflect.DeepEqual(got, want) {
+		t.Errorf("the hidden repository's labels = %v, want %v kept", got, want)
+	}
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/other/labels/bug", "t"); code != http.StatusOK {
+		t.Errorf("another repository's label: status %d, want 200", code)
+	}
+
+	api.HideRepo("tunnel49/new")
+	if got := api.Labels("tunnel49/new"); got == nil {
+		t.Error("HideRepo of a new repository made none, want it to exist with no labels")
+	}
+}
