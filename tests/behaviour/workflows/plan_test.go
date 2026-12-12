@@ -288,7 +288,7 @@ func TestTheWorkflowPassesTheKeyRingOnly(t *testing.T) {
 }
 
 // --- Requirement: The Plan workflow passes the bootstrap's settings
-// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/plan-run/spec.md) ---
+// (openspec/specs/plan-run/spec.md) ---
 
 // Scenario: The workflow passes the settings the bootstrap printed
 func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {

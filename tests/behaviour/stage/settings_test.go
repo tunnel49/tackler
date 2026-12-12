@@ -1,7 +1,7 @@
 package behaviour_test
 
 // Behaviour tests of the settings a stage gets as OpenTofu inputs
-// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/stage-plan/spec.md,
+// (openspec/specs/stage-plan/spec.md,
 // specs/plan-run/spec.md and, for Apply, specs/stage-apply/spec.md).
 
 import (
@@ -200,7 +200,7 @@ func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
 }
 
 // --- Requirement: Each stage reached gets the settings it declares
-// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/plan-run/spec.md) ---
+// (openspec/specs/plan-run/spec.md) ---
 
 // Scenario: Each stage gets its own settings
 func TestEachStageGetsItsOwnSettings(t *testing.T) {
