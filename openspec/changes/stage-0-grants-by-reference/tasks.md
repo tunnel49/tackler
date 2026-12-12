@@ -15,9 +15,9 @@
 
 ## 2. Grants by reference (no scenario changes: refactor under green tests)
 
-- [ ] 2.1 `tofu/0-bootstrap/tests/references.tftest.hcl` (design.md Decision 3) written and seen
+- [x] 2.1 `tofu/0-bootstrap/tests/references.tftest.hcl` (design.md Decision 3) written and seen
   failing against the current grants (red)
-- [ ] 2.2 Grants in `tofu/0-bootstrap/access.tf` take members and objects from the resources as in
+- [x] 2.2 Grants in `tofu/0-bootstrap/access.tf` take members and objects from the resources as in
   design.md Decision 1, order-only `depends_on` removed, `depends_on = [terraform_data.config]`
   kept on the config-driven grants, unused locals in `locals.tf` removed; verified by 2.1 passing
   and `go test -count=1 ./tests/behaviour/stages/...` passing unchanged (the refusal scenarios

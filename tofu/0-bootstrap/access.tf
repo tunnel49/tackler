@@ -1,5 +1,8 @@
 # Who may use what (docs/design.md, Access). Additive bindings (*_iam_member). Every grant
 # resource here is one of design.md Decision 6's addresses: the stage tests read them by address.
+# A grant names its members and objects by reference to the resources of stage 0 they are
+# (tests/references.tftest.hcl); objects outside stage 0 and the pool's principals come from
+# inputs.
 
 # GitHub environments → service accounts: any plan run may act as every -ro; only the
 # approver's own run of apply.yaml as every -rw.

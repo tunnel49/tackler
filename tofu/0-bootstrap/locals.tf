@@ -15,13 +15,10 @@ locals {
       for mode in ["ro", "rw"] : "${name}-${mode}" => { stage = name, prefix = prefix, mode = mode }
     }
   ]...)
-  # Names and IDs are built from the inputs, not read from the objects (design.md, Decision 4):
-  # every planned grant shows who gets what before anything is applied.
-  sa_email   = { for k, _ in local.service_accounts : k => "tackler-${k}@${var.seed_project}.iam.gserviceaccount.com" }
-  sa_name    = { for k, email in local.sa_email : k => "projects/${var.seed_project}/serviceAccounts/${email}" }
-  app_key_id = { for role, name in var.app_keys : role => "${var.kms_key_ring}/cryptoKeys/${name}" }
 
-  # The identity pool, named by the seed project's number (an input: nothing is looked up).
+  # The identity pool, named by the seed project's number (an input: nothing is looked up). Its
+  # principals are members, not an object a grant names, so they are built from the input, not
+  # read from google_iam_workload_identity_pool.github.
   pool = "projects/${var.seed_project_number}/locations/global/workloadIdentityPools/github"
   # Who Google lets act for each of this repository's GitHub environments. plan: any run of it
   # on main (attribute.repo_env). apply and app-import: only the approver's own manual run of
