@@ -1,0 +1,178 @@
+package bootstrap
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Finding the live object of a create in the rehearsal's plan, and the ID OpenTofu imports it
+// with (mapping §1, Import ID; google 8.12.0's importers). A value OpenTofu takes from an object
+// that is created too is unknown in the plan, so missing from After: each is then built from
+// the names the cut-over found and the address's key, as stage 0's code builds it.
+
+// liveRead is the answer of one gcloud read: its output, or that the object isn't there.
+type liveRead struct {
+	out   string
+	found bool
+}
+
+// readLive runs a gcloud read once per run; an object not found is not an error.
+func (c *cutover) readLive(what string, args ...string) (liveRead, error) {
+	line := strings.Join(args, " ")
+	if r, ok := c.reads[line]; ok {
+		return r, nil
+	}
+	out, err := c.g.call(args...)
+	var ge gcloudError
+	r := liveRead{out: out, found: true}
+	if errors.As(err, &ge) && IsNotFound(ge.stderr) {
+		r = liveRead{}
+	} else if err != nil {
+		return liveRead{}, fmt.Errorf("reading %s: %v", what, err)
+	}
+	if c.reads == nil {
+		c.reads = map[string]liveRead{}
+	}
+	c.reads[line] = r
+	return r, nil
+}
+
+// account is the email of tackler-<identity> in the seed project.
+func (c *cutover) account(identity string) string {
+	return "tackler-" + identity + "@" + c.s.Project + ".iam.gserviceaccount.com"
+}
+
+// stateKeyOf is the name of the state key of identity's stage ("bootstrap-rw" → stage 0's).
+func (c *cutover) stateKeyOf(identity string) string {
+	name, _, _ := strings.Cut(identity, "-")
+	for _, s := range Stages {
+		if s.Name == name {
+			return c.names.StateKeys[s.Prefix]
+		}
+	}
+	return ""
+}
+
+// liveID finds the live object a planned create would make, and its import ID.
+func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
+	resource, key := splitAddress(pc.Address)
+	str := func(k string) string { s, _ := pc.After[k].(string); return s }
+	or := func(v, otherwise string) string {
+		if v != "" {
+			return v
+		}
+		return otherwise
+	}
+	p := c.s.Project
+	ring := KeyRingPath(p, c.names.KeyRing)
+	describe := func(what, id string, args ...string) (string, bool, error) {
+		r, err := c.readLive(what, args...)
+		return id, r.found, err
+	}
+	switch pc.Type {
+	case "google_folder":
+		out, err := c.g.call("resource-manager", "folders", "list", "--organization="+c.s.Org,
+			"--filter=displayName="+str("display_name"), "--format=value(name)")
+		if err != nil {
+			return "", false, fmt.Errorf("reading the folders of organization %s: %v", c.s.Org, err)
+		}
+		found := strings.Fields(out)
+		if len(found) == 0 {
+			return "", false, nil
+		}
+		id, err := exactlyOne("folder named "+str("display_name"), found, "")
+		return id, err == nil, err
+	case "google_project_service":
+		r, err := c.readLive("the seed project's services", "services", "list", "--enabled", "--project="+p, "--format=value(config.name)")
+		return p + "/" + str("service"), slices.Contains(strings.Fields(r.out), str("service")), err
+	case "google_iam_workload_identity_pool":
+		pool := str("workload_identity_pool_id")
+		return describe("workload identity pool "+pool, "projects/"+p+"/locations/global/workloadIdentityPools/"+pool,
+			"iam", "workload-identity-pools", "describe", pool, "--location=global", "--project="+p, "--format=value(name)")
+	case "google_iam_workload_identity_pool_provider":
+		pool, provider := str("workload_identity_pool_id"), str("workload_identity_pool_provider_id")
+		return describe("workload identity provider "+provider, "projects/"+p+"/locations/global/workloadIdentityPools/"+pool+"/providers/"+provider,
+			"iam", "workload-identity-pools", "providers", "describe", provider, "--workload-identity-pool="+pool,
+			"--location=global", "--project="+p, "--format=value(name)")
+	case "google_kms_key_ring":
+		// Found by findKeys, or the cut-over had stopped.
+		return ring, true, nil
+	case "google_kms_crypto_key":
+		// The seven keys were found by label, or the cut-over had stopped.
+		name := str("name")
+		var found []string
+		for _, m := range []map[string]string{c.names.StateKeys, c.names.AppKeys} {
+			for _, n := range m {
+				found = append(found, n)
+			}
+		}
+		return ring + "/cryptoKeys/" + name, slices.Contains(found, name), nil
+	case "google_storage_bucket":
+		// Found by its label, or the cut-over had stopped.
+		return p + "/" + c.names.Bucket, str("name") == c.names.Bucket, nil
+	case "google_service_account":
+		email := str("account_id") + "@" + p + ".iam.gserviceaccount.com"
+		return "projects/" + p + "/serviceAccounts/" + email, slices.Contains(c.accounts, email), nil
+	}
+
+	// A grant: the object it is on, how to read that object's policy, and the binding.
+	identity, _, _ := strings.Cut(key, " ")
+	b := Binding{Role: str("role"), Member: or(str("member"), "serviceAccount:"+c.account(identity))}
+	var on, what string
+	var policy []string
+	switch pc.Type {
+	case "google_billing_account_iam_member":
+		on = str("billing_account_id")
+		what, policy = "billing account "+on, []string{"billing", "accounts", "get-iam-policy", on}
+	case "google_project_iam_member":
+		on = str("project")
+		what, policy = "project "+on, []string{"projects", "get-iam-policy", on}
+	case "google_organization_iam_member":
+		on = str("org_id")
+		what, policy = "organization "+on, []string{"organizations", "get-iam-policy", on}
+	case "google_service_account_iam_member":
+		email := c.account(key)
+		on = "projects/" + p + "/serviceAccounts/" + email
+		what, policy = "service account "+email, []string{"iam", "service-accounts", "get-iam-policy", email, "--project=" + p}
+	case "google_kms_key_ring_iam_member":
+		on = ring
+		what, policy = "key ring "+c.names.KeyRing, []string{"kms", "keyrings", "get-iam-policy", c.names.KeyRing, "--location=" + Location, "--project=" + p}
+	case "google_kms_crypto_key_iam_member":
+		name := c.stateKeyOf(key)
+		if resource != "google_kms_crypto_key_iam_member.state" {
+			name = c.names.AppKeys[key]
+		}
+		on = or(str("crypto_key_id"), ring+"/cryptoKeys/"+name)
+		name = on[strings.LastIndex(on, "/")+1:]
+		what, policy = "key "+name, []string{"kms", "keys", "get-iam-policy", name, "--keyring=" + c.names.KeyRing, "--location=" + Location, "--project=" + p}
+	case "google_storage_bucket_iam_member":
+		on = or(str("bucket"), c.names.Bucket)
+		what, policy = "bucket "+on, []string{"storage", "buckets", "get-iam-policy", "gs://" + on}
+		if conds, _ := pc.After["condition"].([]any); len(conds) == 1 {
+			m, _ := conds[0].(map[string]any)
+			title, _ := m["title"].(string)
+			expr, _ := m["expression"].(string)
+			b.Condition = &Condition{Title: title, Expression: expr}
+		}
+	default:
+		return "", false, nil
+	}
+	r, err := c.readLive("the policy of "+what, append(policy, "--format=json")...)
+	if err != nil || !r.found {
+		return "", false, err
+	}
+	held, err := parsePolicy(r.out)
+	if err != nil {
+		return "", false, fmt.Errorf("reading the policy of %s: %v", what, err)
+	}
+	if !contains(held, b) {
+		return "", false, nil
+	}
+	id := on + " " + b.Role + " " + b.Member
+	if b.Condition != nil {
+		id += " " + b.Condition.Title
+	}
+	return id, true, nil
+}

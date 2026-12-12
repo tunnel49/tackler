@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,42 +141,4 @@ func (c *cutover) tofu0(dir, enc string, inputs []string, stdin, step string, ar
 		return "", fmt.Errorf("rehearsing on a copy of the state of 0-bootstrap: %s failed (tofu exited %d); nothing was changed", step, res.Code)
 	}
 	return res.Stdout, nil
-}
-
-// liveID finds the live object a planned create would make, and the ID OpenTofu imports it
-// with (mapping §1, Import ID).
-func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
-	str := func(k string) string { s, _ := pc.After[k].(string); return s }
-	switch pc.Type {
-	case "google_folder":
-		out, err := c.g.call("resource-manager", "folders", "list", "--organization="+c.s.Org,
-			"--filter=displayName="+str("display_name"), "--format=value(name)")
-		if err != nil {
-			return "", false, fmt.Errorf("reading the folders of organization %s: %v", c.s.Org, err)
-		}
-		found := strings.Fields(out)
-		if len(found) == 0 {
-			return "", false, nil
-		}
-		id, err := exactlyOne("folder named "+str("display_name"), found, "")
-		return id, err == nil, err
-	case "google_billing_account_iam_member":
-		account := str("billing_account_id")
-		out, err := c.g.call("billing", "accounts", "get-iam-policy", account, "--format=json")
-		var ge gcloudError
-		if errors.As(err, &ge) && IsNotFound(ge.stderr) {
-			return "", false, nil
-		}
-		if err != nil {
-			return "", false, fmt.Errorf("reading the policy of billing account %s: %v", account, err)
-		}
-		held, err := parsePolicy(out)
-		if err != nil {
-			return "", false, fmt.Errorf("reading the policy of billing account %s: %v", account, err)
-		}
-		if contains(held, Binding{Role: str("role"), Member: str("member")}) {
-			return account + " " + str("role") + " " + str("member"), true, nil
-		}
-	}
-	return "", false, nil
 }

@@ -46,6 +46,10 @@ type cutover struct {
 	number string
 	// imports are the live objects stage 0 declares that are in no state.
 	imports []Import
+	// accounts are the emails of the seed project's tackler- service accounts.
+	accounts []string
+	// reads are the answers of gcloud reads made while finding imports, by command line.
+	reads map[string]liveRead
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -234,14 +238,15 @@ func (c *cutover) findKeys() error {
 	return nil
 }
 
-// checkBootstrapAccounts stops the cut-over when tackler-bootstrap-ro or -rw is missing: stage
+// checkBootstrapAccounts lists the seed project's tackler- accounts and stops the cut-over when tackler-bootstrap-ro or -rw is missing: stage
 // 0's Plan and Apply run as them, so its first Apply can't create them.
 func (c *cutover) checkBootstrapAccounts() error {
-	out, err := c.g.call("iam", "service-accounts", "list", "--project="+c.s.Project, "--filter=email~^tackler-bootstrap-", "--format=value(email)")
+	out, err := c.g.call("iam", "service-accounts", "list", "--project="+c.s.Project, "--filter=email~^tackler-", "--format=value(email)")
 	if err != nil {
 		return fmt.Errorf("reading the seed project's service accounts: %v", err)
 	}
 	found := strings.Fields(out)
+	c.accounts = found
 	var missing []string
 	for _, k := range []string{"ro", "rw"} {
 		a := "tackler-bootstrap-" + k + "@" + c.s.Project + ".iam.gserviceaccount.com"
