@@ -48,6 +48,9 @@ type cutover struct {
 	imports []Import
 	// creates are the objects stage 0 declares that aren't live: its first Apply creates them.
 	creates []string
+	// handedOn is what becomes of stage 1's handed-on object, when its state doesn't hold it:
+	// a line of the preview.
+	handedOn string
 	// accounts are the emails of the seed project's tackler- service accounts.
 	accounts []string
 	// reads are the answers of gcloud reads made while finding imports, by command line.
@@ -113,6 +116,9 @@ func (c *cutover) run() error {
 	if err := c.rehearse(); err != nil {
 		return err
 	}
+	if err := c.findHandedOn(); err != nil {
+		return err
+	}
 	c.printChanges()
 	if c.s.Plan {
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
@@ -156,6 +162,9 @@ func (c *cutover) printChanges() {
 				fmt.Fprintf(c.stdout, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
 			}
 		}
+		if stage == "1-resman" && c.handedOn != "" {
+			fmt.Fprintln(c.stdout, c.handedOn)
+		}
 		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
 			return "  remove  " + a + " (from the state only: the object stays live, unmanaged)"
 		})
@@ -163,6 +172,29 @@ func (c *cutover) printChanges() {
 			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
 		})
 	}
+}
+
+// HandedOnAddress is stage 1's handed-on object, outputs/1-resman.json.
+const HandedOnAddress = "google_storage_bucket_object.outputs"
+
+// findHandedOn finds whether stage 1's first Apply creates its handed-on object, when main's
+// state doesn't hold it. Main's placeholder is never imported (design.md Decision 3): the
+// first Apply writes over it.
+func (c *cutover) findHandedOn() error {
+	if slices.Contains(c.held["1-resman"], HandedOnAddress) {
+		return nil
+	}
+	object := "gs://" + c.names.Bucket + "/outputs/1-resman.json"
+	there, err := objectExists(c.g, object)
+	if err != nil {
+		return err
+	}
+	c.handedOn = "  create  " + HandedOnAddress + " (1-resman's first Apply creates it"
+	if there {
+		c.handedOn += ", and writes over the existing " + object + ", main's placeholder: it is not imported"
+	}
+	c.handedOn += ")"
+	return nil
 }
 
 // printPlaced prints a line for each entry of main's state of stage placed so.

@@ -22,7 +22,7 @@
 - [ ] 1.16b Scenario "A program-made object outside main's state is imported": the types the program doesn't make but main's Apply may have left out of its state (secrets and their grants, the custom roles' grants on key ring and keys, the units folder's grants); a planned create of a type it can't look up live stops it rather than leaving it for the first Apply
 - [x] 1.17 Scenario "An object that isn't live is left for the first Apply"
 - [x] 1.18 Scenario "Other missing accounts are left for the first Apply"
-- [ ] 1.19 Scenario "The placeholder handed-on object is not imported"
+- [x] 1.19 Scenario "The placeholder handed-on object is not imported"
 - [ ] 1.20 Scenario "The preview lists the changes per stage": in-place changes and destinations (bucket, key, kept version)
 - [ ] 1.21 Scenario "The intended replacements are flagged"
 - [ ] 1.22 Scenario "A planned replacement of a kept object stops it"
