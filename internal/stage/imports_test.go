@@ -188,3 +188,39 @@ func TestFinderNamesAFileItCantRead(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An import block with for_each or a computed address
+func TestLiteralAddresses(t *testing.T) {
+	for _, to := range []string{
+		"google_folder.units",
+		"google_folder.f[0]",
+		`google_folder.f["a b"]`,
+		`module.repos.github_repository.repo["loom"]`,
+		`module.a[1].module.b["x"].t_y.n-z`,
+	} {
+		if !stage.LiteralAddress(to) {
+			t.Errorf("%s is not taken for a literal address", to)
+		}
+	}
+	for _, to := range []string{
+		"",
+		"google_folder",
+		"google_folder.f[each.key]",
+		"google_folder.f[local.name]",
+		`google_folder.f["${var.x}"]`,
+		`google_folder.f["%{if true}x%{endif}"]`,
+		`google_folder.f["a\"b"]`,
+		"google_folder.f[-1]",
+		"google_folder.f.g",
+		"data.google_project.p.x",
+		"module.m",
+		"data.x",
+		"module.m.google_folder",
+		"google_folder.f[0][1]",
+		"1x.y",
+	} {
+		if stage.LiteralAddress(to) {
+			t.Errorf("%q is taken for a literal address", to)
+		}
+	}
+}
