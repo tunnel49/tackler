@@ -29,7 +29,7 @@ files, not `modules/` (a module's `terraform` block came first).
 ## 2. One credential per module
 
 - [x] 2.1 stage-code, Scenario "The labels module holds only the labels credential" (passed at once with 1.1's code; text check in `code_test.go` with `hclBlocks`, `githubConfigs` and `attr` for module, provider and variable blocks)
-- [ ] 2.2 stage-code, Scenario "Stage 2 has no default GitHub provider configuration"
+- [x] 2.2 stage-code, Scenario "Stage 2 has no default GitHub provider configuration" (passed at once with 1.1's code; text check, modules included)
 - [ ] 2.3 stage-code, Scenario "Code that would borrow a credential fails the check" (one case per planted violation, as the authoritative-IAM check does)
 - [ ] 2.4 stage-code, Scenario "The labels token is ephemeral"
 
