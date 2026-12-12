@@ -71,7 +71,7 @@ jobs:
           mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
           if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
           go vet ./...
-          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test -cover "${pkgs[@]}"
+          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true GODEBUG=gocachetest=1 go test -cover "${pkgs[@]}"
 
       # The commands' entry points in-process with the fakes, and the stages and the provider
       # under real OpenTofu against a fake GitHub API: OpenTofu is installed above. Skipped
@@ -79,7 +79,7 @@ jobs:
       - name: Behaviour tests (tests/behaviour)
         run: |
           if [ ! -d tests ]; then echo "no behaviour tests yet"; exit 0; fi
-          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test ./tests/...
+          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true GODEBUG=gocachetest=1 go test ./tests/...
 
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
