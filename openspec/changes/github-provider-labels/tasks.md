@@ -8,7 +8,7 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.3 github-provider, Scenario "A missing label is created" (go-github enters `go.mod` here, the first call to GitHub; version checked on proxy.golang.org)
 - [x] 1.4 github-provider, Scenario "A label carries no mark of Tackler"
 - [x] 1.5 github-provider, Scenario "A saved plan is applied with the apply's token"
-- [ ] 1.6 github-provider, Scenario "Planning from the state alone makes no request"
+- [x] 1.6 github-provider, Scenario "Planning from the state alone makes no request"
 - [ ] 1.7 github-provider, Scenario "An empty token stops before any request"
 - [ ] 1.8 github-provider, Scenario "A matching label is left as it is"
 - [ ] 1.9 github-provider, Scenario "A label changed outside Tackler is set back"
