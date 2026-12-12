@@ -97,3 +97,57 @@ func TestCutoverEntriesAtTheSameAddressAreKept(t *testing.T) {
 		}
 	}
 }
+
+// stageSection is the part of out under the heading of stage: from the line that starts with
+// "Stage <stage>" to the next line that starts with "Stage ".
+func stageSection(out, stage string) string {
+	var b strings.Builder
+	in := false
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "Stage ") {
+			in = strings.HasPrefix(line, "Stage "+stage)
+			continue
+		}
+		if in {
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
+}
+
+// hasLineWith reports whether a line of text holds every part.
+func hasLineWith(text string, parts ...string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		all := true
+		for _, p := range parts {
+			all = all && strings.Contains(line, p)
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: The preview lists the changes per stage
+func TestCutoverPreviewListsMoves(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true})
+	exitZero(t, res.Result)
+	for stage, moves := range map[string][][2]string{
+		"0-bootstrap": {
+			{`google_kms_crypto_key_iam_member.app_sign["labels apply"]`, `google_kms_crypto_key_iam_member.app_sign["labels"]`},
+			{`google_secret_manager_secret_iam_member.gandi["gandi-write apply"]`, `google_secret_manager_secret_iam_member.gandi["gandi-write"]`},
+			{`google_project_iam_member.seed["bootstrap-rw roles/iam.serviceAccountAdmin"]`, `google_project_iam_member.stage["bootstrap-rw roles/iam.serviceAccountAdmin"]`},
+		},
+		"1-resman": {
+			{`google_folder_iam_member.workloads["weave rw roles/resourcemanager.projectCreator"]`, `google_folder_iam_member.unit["weave roles/resourcemanager.projectCreator"]`},
+		},
+	} {
+		section := stageSection(res.Stdout, stage)
+		for _, m := range moves {
+			if !strings.Contains(section, m[0]+" → "+m[1]) {
+				t.Errorf("under the heading of %s, no line %s → %s\nstdout:\n%s", stage, m[0], m[1], res.Stdout)
+			}
+		}
+	}
+}
