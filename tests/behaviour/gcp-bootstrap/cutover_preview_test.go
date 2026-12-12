@@ -172,3 +172,23 @@ func TestCutoverPreviewListsRemovals(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: Grants the rebuild drops stay in the state.
+
+// Scenario: A dropped read-only grant stays for the first Apply
+func TestCutoverPreviewListsDroppedGrantsAsDestroyed(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, a := range []string{
+		`google_project_iam_member.seed["bootstrap-ro roles/viewer"]`,
+		`google_kms_crypto_key_iam_member.app_sign["readonly plan"]`,
+	} {
+		if !hasLineWith(section, a, "destroy", "⚠") {
+			t.Errorf("under the heading of 0-bootstrap, no flagged line saying the first Apply destroys %s\nstdout:\n%s", a, res.Stdout)
+		}
+		if hasLineWith(section, a, "→") || hasLineWith(section, a, "stays live") {
+			t.Errorf("%s is moved or removed from the state, where it stays at its address\nstdout:\n%s", a, res.Stdout)
+		}
+	}
+}
