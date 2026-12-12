@@ -1,7 +1,7 @@
 package gcpbootstrap_test
 
 // Behaviour tests of the new-organization run, one per scenario of the change
-// bootstrap-runs-stage-0 (openspec/changes/bootstrap-runs-stage-0/specs/bootstrap-program).
+// bootstrap-runs-stage-0 (openspec/specs/bootstrap-program/spec.md).
 // The fixture is in neworg_fixture_test.go.
 
 import (
