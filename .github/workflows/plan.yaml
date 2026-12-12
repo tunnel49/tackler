@@ -1,7 +1,8 @@
 # Plan: plans the stages in order, each with only its own read-only access, and stops at the
 # first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`,
 # including whether to seal a stage for Apply; this file only signs in once, as environment
-# plan, runs it, and keeps what it sealed for one day. No inputs, no conditions, no App token
+# plan, runs it, and keeps what it sealed for one day. It names the key ring: the command finds
+# each stage's key on it by label. No inputs, no conditions, no App token
 # or DNS token, no secret.
 name: "Setup · Plan"
 
@@ -41,9 +42,7 @@ jobs:
         env:
           SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
           STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
-          STATE_KEY_0_BOOTSTRAP: ${{ vars.GCP_STATE_KEY_0_BOOTSTRAP }}
-          STATE_KEY_1_RESMAN: ${{ vars.GCP_STATE_KEY_1_RESMAN }}
-          STATE_KEY_2_WORKLOADS: ${{ vars.GCP_STATE_KEY_2_WORKLOADS }}
+          KEYRING: ${{ vars.GCP_KMS_KEYRING }}
         run: go run ./cmd/stage plan-run
 
       # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command

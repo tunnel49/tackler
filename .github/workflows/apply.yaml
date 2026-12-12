@@ -2,12 +2,12 @@
 # exactly the changes that plan proposes (openspec/specs/stage-apply). Starting this run is the
 # approval. Every decision is in a command: require-operator (who started the run), plan-id
 # check-run and plan-id open (the plan ID and the files it names), then stage apply (the stage's
-# read-write access, the state version, the new plan and the comparison, and for stage 2 each
-# module's credential). Only stage apply obtains module credentials, after the Google sign-in:
-# App tokens through logins that Cloud KMS signs with the keys in KEYRING (revoked when it
-# ends), and the DNS tokens from Secret Manager. This file only runs the commands in order; a
-# step that fails stops the job. No conditions, no inputs in shell lines, no stored credential,
-# no secret.
+# key, found on the key ring KEYRING by label, its read-write access, the state version, the new
+# plan and the comparison, and for stage 2 each module's credential). Only stage apply obtains
+# module credentials, after the Google sign-in: App tokens through logins that Cloud KMS signs
+# with the keys in KEYRING (revoked when it ends), and the DNS tokens from Secret Manager. This
+# file only runs the commands in order; a step that fails stops the job. No conditions, no
+# inputs in shell lines, no stored credential, no secret.
 name: "Setup · Apply"
 run-name: "Apply ${{ inputs.plan }}"
 
@@ -83,9 +83,6 @@ jobs:
         env:
           SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
           STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
-          STATE_KEY_0_BOOTSTRAP: ${{ vars.GCP_STATE_KEY_0_BOOTSTRAP }}
-          STATE_KEY_1_RESMAN: ${{ vars.GCP_STATE_KEY_1_RESMAN }}
-          STATE_KEY_2_WORKLOADS: ${{ vars.GCP_STATE_KEY_2_WORKLOADS }}
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           STAGE: ${{ steps.open.outputs.stage }}
           PLANNED_GENERATION: ${{ steps.open.outputs.state-generation }}
