@@ -1096,6 +1096,23 @@ func TestStage1sHandedOnObjectIsReadWithStage2sReadOnlyAccess(t *testing.T) {
 	wantPlanned(t, res, "2-workloads")
 }
 
+// Scenario: Stage 1's handed-on object can't be read
+func TestStage1sHandedOnObjectCantBeRead(t *testing.T) {
+	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-workloads-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
+	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
+	res := startRO(t, run{
+		args: []string{"plan", "2-workloads"},
+		dirs: []string{"tofu/2-workloads"},
+		answers: []fakecli.Rule{
+			fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+			fakecli.Prefix(answer, "gcloud", "storage", "cat", resmanHandedOn),
+		},
+	})
+	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	mentions(t, msg, resmanHandedOn, "storage.objects.get denied")
+	noPlanCall(t, res)
+}
+
 // --- Requirement: The result is reported for the workflow and the person ---
 
 // Scenario: Outputs of a plan with changes
