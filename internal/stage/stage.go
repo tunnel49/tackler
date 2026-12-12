@@ -194,6 +194,15 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
+	var missing []string
+	for _, in := range inputs {
+		if declared[in.input] && lookup(env)(in.setting) == "" {
+			missing = append(missing, in.setting)
+		}
+	}
+	if len(missing) > 0 {
+		return planned{}, "stage " + stage + " is missing settings it declares: " + strings.Join(missing, ", ")
+	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
