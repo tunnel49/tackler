@@ -1,7 +1,10 @@
 # Scenario: A new project gets a random ID
 # (openspec/specs/unit-projects/spec.md.)
 # Runs with the test projects (test-projects.units.yaml). The random part comes from the real
-# hashicorp/random (it reads nothing live); Google and GitHub are stand-ins.
+# hashicorp/random (it reads nothing live); Google and GitHub are stand-ins. Run 1 applies; run 2
+# plans on its state and reads the IDs there: OpenTofu 1.13's `tofu test` gives an apply run's
+# assertions the outputs of a module inside a module (each project's module in its unit's) as
+# still unknown.
 
 mock_provider "github" {
   alias = "labels"
@@ -25,8 +28,12 @@ override_data {
   values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
 }
 
-run "a_new_project_gets_a_random_id" {
+run "apply_with_the_test_projects" {
   command = apply
+}
+
+run "a_new_project_gets_a_random_id" {
+  command = plan
 
   assert {
     condition = alltrue([

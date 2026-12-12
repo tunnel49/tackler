@@ -1,4 +1,5 @@
-# unit: one unit's projects, in the unit's folder, linked to billing.
+# unit: one unit's projects (modules/project, one per entry), in the unit's folder, linked to
+# billing.
 
 variable "unit" {
   type = string
@@ -46,54 +47,21 @@ locals {
   }
 }
 
-# The random part of each project's ID: made at the first apply, kept in state for the
-# project's life.
-resource "random_string" "id" {
+# Each project, its ID and its APIs (modules/project), by name.
+module "project" {
+  source   = "../project"
   for_each = var.projects
-  length   = 6
-  lower    = true
-  numeric  = true
-  upper    = false
-  special  = false
-}
 
-resource "google_project" "this" {
-  for_each        = var.projects
-  project_id      = "t49-${random_string.id[each.key].result}"
-  name            = "t49-${var.unit}-${each.key}"
+  unit            = var.unit
+  name            = each.key
   folder_id       = var.folder_id
   billing_account = var.billing_account
-
-  labels = {
-    "managed-by"     = "tackler"
-    "tackler-stage"  = "2-workloads"
-    "tackler-unit"   = var.unit
-    "tackler-role"   = each.key
-    "integrity-tier" = each.value.integrity_tier
-    "data-class"     = each.value.data_class
-  }
-
-  # A plan that would destroy or replace a project fails, naming it.
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-# Each listed API of each project, one object per API, keyed "<project> <API>".
-resource "google_project_service" "this" {
-  for_each = merge([
-    for name, p in var.projects : { for api in p.apis : "${name} ${api}" => { project = name, api = api } }
-  ]...)
-  project = google_project.this[each.value.project].project_id
-  service = each.value.api
-
-  # An API taken out of the configuration, or destroyed with its object, stays on, and so do
-  # the APIs that depend on it.
-  disable_on_destroy         = false
-  disable_dependent_services = false
+  apis            = each.value.apis
+  integrity_tier  = each.value.integrity_tier
+  data_class      = each.value.data_class
 }
 
 output "projects" {
   description = "The unit's projects, by name."
-  value       = google_project.this
+  value       = { for name, p in module.project : name => p.project }
 }

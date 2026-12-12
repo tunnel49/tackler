@@ -102,7 +102,7 @@ func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
 		units:   "test-projects.units.yaml",
 		planRun: "plan_with_example_confidential",
 		want: []string{
-			`# module.unit["weave"].google_project.this["example"] will be updated in-place`,
+			`# module.unit["weave"].module.project["example"].google_project.this will be updated in-place`,
 			`~ "data-class" = "internal" -> "confidential"`,
 			"Plan: 0 to add, 1 to change, 0 to destroy.",
 		},
@@ -181,15 +181,18 @@ func TestADisplayNameOf30CharactersIsAccepted(t *testing.T) {
 
 // Requirement: Stage 2 turns on a project's APIs and never turns one off
 
+// weaveExampleAPI matches the address of an API object of weave's example in a plan as
+// `tofu test -verbose` prints it: in weave's module, with example in its address.
+const weaveExampleAPI = `# module\.unit\["weave"\]\S*(example\S*google_project_service|google_project_service\S*example)\S*`
+
 // Scenario: The listed APIs are turned on
-// (Each API is its own google_project_service in weave's module, keyed by the project and the
-// API. The plan adds the repository's label, two random IDs, two projects and the two APIs,
-// seven objects: so no other API, none in t49-lab-trial.)
+// (Each API is its own google_project_service in weave's module, with example in its address.
+// The plan adds the repository's label, two random IDs, two projects and the two APIs, seven
+// objects: so no other API, none in t49-lab-trial.)
 func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 	t.Parallel()
 	api := func(name string) string {
-		return `# module\.unit\["weave"\]\.google_project_service\.\w+\["[^"]*example[^"]*` + regexp.QuoteMeta(name) +
-			`[^"]*"\] will be created [^#]*? service = "` + regexp.QuoteMeta(name) + `"`
+		return weaveExampleAPI + ` will be created [^#]*? service = "` + regexp.QuoteMeta(name) + `"`
 	}
 	runScenario(t, scenario{
 		name:    "The listed APIs are turned on",
@@ -211,8 +214,8 @@ func TestAnAPITakenOutStaysOn(t *testing.T) {
 	var wantRE []string
 	for _, name := range []string{"run.googleapis.com", "storage.googleapis.com"} {
 		for _, setting := range []string{"disable_on_destroy", "disable_dependent_services"} {
-			wantRE = append(wantRE, `# module\.unit\["weave"\]\.google_project_service\.\w+\["[^"]*`+regexp.QuoteMeta(name)+
-				`[^"]*"\] will be created [^#]*? `+setting+` = false`)
+			// The plan lists an object's attributes by name: both settings before service.
+			wantRE = append(wantRE, weaveExampleAPI+` will be created [^#]*? `+setting+` = false [^#]*? service = "`+regexp.QuoteMeta(name)+`"`)
 		}
 	}
 	runScenario(t, scenario{
@@ -366,7 +369,7 @@ func appliedTestProjects(t *testing.T, s *liveStage) {
 				"id": "projects/" + projectID, "project_id": projectID, "name": "t49-" + p.unit + "-" + p.name,
 				"folder_id": p.folder, "billing_account": "0A0A0A-1B1B1B-2C2C2C", "number": "123456789012",
 				"labels": labels, "effective_labels": labels, "terraform_labels": labels,
-				"deletion_policy": "PREVENT", "auto_create_network": nil, "org_id": nil, "tags": nil, "timeouts": nil,
+				"deletion_policy": "PREVENT", "auto_create_network": true, "org_id": nil, "tags": nil, "timeouts": nil,
 			}),
 		)
 		if len(p.apis) > 0 {
@@ -377,7 +380,7 @@ func appliedTestProjects(t *testing.T, s *liveStage) {
 					"attributes": map[string]any{
 						"id": projectID + "/" + api, "project": projectID, "service": api,
 						"disable_on_destroy": false, "disable_dependent_services": false,
-						"deletion_policy": nil, "timeouts": nil,
+						"deletion_policy": "DELETE", "timeouts": nil,
 					},
 				})
 			}

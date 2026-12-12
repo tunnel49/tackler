@@ -8,3 +8,13 @@
 #   from = module.labels.github_label.this["tackler/tackler:smoke"]
 #   to   = module.labels.github_label.this["tackler/tackler:canary"]
 # }
+#
+# Projects are keyed by their name in config/gcp/units.yaml (modules/unit, one modules/project
+# per entry), so renaming one changes its address, and without a moved block the plan fails (a
+# project is never destroyed). One block per renamed project, in the same change; the project
+# keeps its ID and APIs, and only its display name and labels change:
+#
+# moved {
+#   from = module.unit["weave"].module.project["example"]
+#   to   = module.unit["weave"].module.project["demo"]
+# }
