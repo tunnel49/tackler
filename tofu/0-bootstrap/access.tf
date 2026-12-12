@@ -120,30 +120,30 @@ resource "google_project_iam_member" "stage" {
   for_each   = local.configured.seed_project
   project    = var.seed_project
   role       = each.value.role
-  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [terraform_data.config, google_service_account.tackler]
+  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  depends_on = [terraform_data.config]
 }
 
 resource "google_organization_iam_member" "stage" {
   for_each   = local.configured.organization
   org_id     = var.org_id
   role       = each.value.role
-  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [terraform_data.config, google_service_account.tackler]
+  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  depends_on = [terraform_data.config]
 }
 
 resource "google_folder_iam_member" "stage" {
   for_each   = local.configured.units_folder
   folder     = "folders/${var.units_folder}"
   role       = each.value.role
-  member     = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on = [terraform_data.config, google_service_account.tackler]
+  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  depends_on = [terraform_data.config]
 }
 
 resource "google_billing_account_iam_member" "stage" {
   for_each           = local.configured.billing_account
   billing_account_id = var.billing_account
   role               = each.value.role
-  member             = "serviceAccount:tackler-${each.value.identity}@${var.seed_project}.iam.gserviceaccount.com"
-  depends_on         = [terraform_data.config, google_service_account.tackler]
+  member             = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  depends_on         = [terraform_data.config]
 }

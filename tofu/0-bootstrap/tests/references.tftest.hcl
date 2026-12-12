@@ -173,3 +173,21 @@ run "state_bucket_grants_name_the_account_by_reference" {
     error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email"
   }
 }
+
+run "configured_roles_name_the_account_by_reference" {
+  command = plan
+
+  assert {
+    condition = alltrue([for k, g in merge(
+      google_project_iam_member.stage,
+      google_organization_iam_member.stage,
+      google_folder_iam_member.stage,
+      google_billing_account_iam_member.stage,
+    ) : g.member == "serviceAccount:stand-in-${split(" ", k)[0]}@example.invalid"])
+    error_message = "a configured role (config/gcp/org.yaml, stages:) doesn't take its member from google_service_account.tackler[identity].email"
+  }
+  assert {
+    condition     = length(google_project_iam_member.stage) > 0 && length(google_organization_iam_member.stage) > 0 && length(google_folder_iam_member.stage) > 0 && length(google_billing_account_iam_member.stage) > 0
+    error_message = "config/gcp/org.yaml has no role in one of the four scopes, so this test checks nothing there"
+  }
+}
