@@ -51,7 +51,7 @@ marking any task done. The stage is never planned or applied for real.
 - [x] 8.1 Scenario "Approved Apply runs act as every read-write identity" passes
 - [x] 8.2 Scenario "Approved Apply runs sign with every App's key and read both Gandi tokens" passes
 - [x] 8.3 Scenario "Approved app-import runs import App keys and never touch a state key" passes (custom roles in `seed.tf`)
-- [ ] 8.4 Scenario "A run counts as approved only when the approver started its first attempt" passes
+- [x] 8.4 Scenario "A run counts as approved only when the approver started its first attempt" passes
 - [ ] 8.5 Scenario "Only this repository's main branch is trusted" passes
 
 ## 9. stage-access: Read-write identities keep main's access

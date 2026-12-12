@@ -30,6 +30,8 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
     "attribute.environment" = "assertion.environment"
     "attribute.ref"         = "assertion.ref"
     "attribute.repo_env"    = "assertion.repository + ':' + assertion.environment"
+    # The approval (locals.tf, approved_mapping).
+    "attribute.approved" = local.approved_mapping
   }
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
