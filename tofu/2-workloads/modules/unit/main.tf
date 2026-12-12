@@ -81,6 +81,11 @@ resource "google_project_service" "this" {
   ]...)
   project = google_project.this[each.value.project].project_id
   service = each.value.api
+
+  # An API taken out of the configuration, or destroyed with its object, stays on, and so do
+  # the APIs that depend on it.
+  disable_on_destroy         = false
+  disable_dependent_services = false
 }
 
 output "projects" {
