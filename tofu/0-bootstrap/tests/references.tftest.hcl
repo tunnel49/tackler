@@ -27,7 +27,6 @@ variables {
   owner_id        = "2002"
   org_id          = "100000000001"
   billing_account = "AAAAAA-BBBBBB-CCCCCC"
-  units_folder    = "300000000003"
 }
 
 # Stand-ins no input could build.
@@ -113,6 +112,10 @@ override_resource {
   target = google_project_iam_custom_role.key_importer
   values = { name = "stand-in/roles/key-importer" }
 }
+override_resource {
+  target = google_folder.units
+  values = { name = "stand-in/folders/units" }
+}
 
 run "service_accounts_are_impersonated_by_name" {
   command = plan
@@ -189,5 +192,16 @@ run "configured_roles_name_the_account_by_reference" {
   assert {
     condition     = length(google_project_iam_member.stage) > 0 && length(google_organization_iam_member.stage) > 0 && length(google_folder_iam_member.stage) > 0 && length(google_billing_account_iam_member.stage) > 0
     error_message = "config/gcp/org.yaml has no role in one of the four scopes, so this test checks nothing there"
+  }
+}
+
+# The units folder stage 0 makes (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
+# Decision 4): its configured roles are granted on google_folder.units.name.
+run "units_folder_is_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_folder_iam_member.stage) > 0 && alltrue([for g in google_folder_iam_member.stage : g.folder == "stand-in/folders/units"])
+    error_message = "a configured role on the units folder doesn't take the folder from google_folder.units.name"
   }
 }

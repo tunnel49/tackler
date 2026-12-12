@@ -9,6 +9,29 @@ locals {
   key_ring_name     = element(split("/", var.kms_key_ring), 5)
 }
 
+# The APIs stage 0's objects use, turned on in the seed project, one object per API. Every
+# resource in the seed project depends on them, so a run limited to the bootstrap set turns them
+# on first. Removing one from this list, or destroying it, never turns its API off, nor the APIs
+# that depend on it. serviceusage must already be on to turn anything on (new projects have it);
+# it is listed so that it stays managed.
+resource "google_project_service" "seed" {
+  for_each = toset([
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
+    "cloudkms.googleapis.com",
+    "storage.googleapis.com",
+    "secretmanager.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
+    "cloudbilling.googleapis.com",
+    "serviceusage.googleapis.com",
+  ])
+  project                    = var.seed_project
+  service                    = each.key
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}
+
 # Workload Identity: GitHub's OIDC tokens. Roles are granted to one repository's GitHub
 # environments (attribute.repo_env, attribute.approved), never to a key.
 resource "google_iam_workload_identity_pool" "github" {
@@ -16,6 +39,7 @@ resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github"
   display_name              = "GitHub Actions"
   description               = local.description
+  depends_on                = [google_project_service.seed]
 }
 
 resource "google_iam_workload_identity_pool_provider" "tackler" {
@@ -39,16 +63,17 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
-  depends_on = [google_iam_workload_identity_pool.github]
+  depends_on = [google_project_service.seed, google_iam_workload_identity_pool.github]
 }
 
 # Keys, the ring and the bucket are permanent: a plan that would destroy or replace one fails
 # (prevent_destroy). Names that can never be deleted or changed are opaque (t49-<6>), given once and kept as
 # inputs; what a key is for lives in its label tackler-role, which can change.
 resource "google_kms_key_ring" "tackler" {
-  project  = var.seed_project
-  name     = local.key_ring_name
-  location = local.key_ring_location
+  project    = var.seed_project
+  name       = local.key_ring_name
+  location   = local.key_ring_location
+  depends_on = [google_project_service.seed]
   lifecycle {
     prevent_destroy = true
   }
@@ -61,7 +86,7 @@ resource "google_kms_crypto_key" "state" {
   labels     = { tackler-role = "state-${each.value}" }
   key_ring   = var.kms_key_ring
   purpose    = "ENCRYPT_DECRYPT"
-  depends_on = [google_kms_key_ring.tackler]
+  depends_on = [google_project_service.seed, google_kms_key_ring.tackler]
   lifecycle {
     prevent_destroy = true
   }
@@ -80,7 +105,7 @@ resource "google_kms_crypto_key" "app" {
     algorithm        = "RSA_SIGN_PKCS1_2048_SHA256"
     protection_level = "SOFTWARE"
   }
-  depends_on = [google_kms_key_ring.tackler]
+  depends_on = [google_project_service.seed, google_kms_key_ring.tackler]
   lifecycle {
     prevent_destroy = true
   }
@@ -96,6 +121,7 @@ resource "google_storage_bucket" "state" {
   versioning {
     enabled = true
   }
+  depends_on = [google_project_service.seed]
   lifecycle {
     prevent_destroy = true
   }
@@ -112,6 +138,7 @@ resource "google_secret_manager_secret" "gandi" {
       }
     }
   }
+  depends_on = [google_project_service.seed]
 }
 
 resource "google_service_account" "tackler" {
@@ -120,6 +147,7 @@ resource "google_service_account" "tackler" {
   account_id   = "tackler-${each.key}"
   display_name = "Tackler ${each.value.stage} (${each.value.mode})"
   description  = local.description
+  depends_on   = [google_project_service.seed]
 }
 
 # Importing an App key takes two grants: import jobs live on the key ring, key versions on a
@@ -134,6 +162,7 @@ resource "google_project_iam_custom_role" "key_importer" {
     "cloudkms.cryptoKeys.get", "cloudkms.cryptoKeyVersions.create", "cloudkms.cryptoKeyVersions.get",
     "cloudkms.cryptoKeyVersions.list",
   ]
+  depends_on = [google_project_service.seed]
 }
 
 resource "google_project_iam_custom_role" "import_jobs" {
@@ -142,6 +171,7 @@ resource "google_project_iam_custom_role" "import_jobs" {
   title       = "tackler import jobs"
   description = "Create and use KMS import jobs on the key ring; no access to any key"
   permissions = ["cloudkms.importJobs.create", "cloudkms.importJobs.get", "cloudkms.importJobs.useToImport"]
+  depends_on  = [google_project_service.seed]
 }
 
 resource "google_project_iam_custom_role" "key_lister" {
@@ -150,4 +180,5 @@ resource "google_project_iam_custom_role" "key_lister" {
   title       = "tackler key lister"
   description = "List the keys of the key ring with their labels; no key versions, no key material, no use of a key"
   permissions = ["cloudkms.cryptoKeys.list"]
+  depends_on  = [google_project_service.seed]
 }

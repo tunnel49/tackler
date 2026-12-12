@@ -1,10 +1,12 @@
 # Scenario: Configured roles reach the read-write identities
-# (openspec/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md, as modified by
+# openspec/specs/stage-access/spec.md.)
 # Runs with configured-roles.org.yaml.
 
 mock_provider "google" {}
 
-# The test inputs (design.md, Decision 1).
+# The test inputs (design.md, Decision 1), with no units folder
+# (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md, Decision 4).
 variables {
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
@@ -26,7 +28,6 @@ variables {
   owner_id            = "2002"
   org_id              = "100000000001"
   billing_account     = "AAAAAA-BBBBBB-CCCCCC"
-  units_folder        = "300000000003"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
@@ -115,6 +116,13 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 
+# The units folder stage 0 makes (openspec/changes/archive/2026-12-12-stage-0-declares-its-bootstrap/design.md,
+# Decision 5): the old test input's ID, so a grant on it is planned on folders/300000000003.
+override_resource {
+  target = google_folder.units
+  values = { name = "folders/300000000003" }
+}
+
 run "configured_roles_reach_read_write_identities" {
   command = plan
 
@@ -132,6 +140,6 @@ run "configured_roles_reach_read_write_identities" {
   }
   assert {
     condition     = [for g in google_folder_iam_member.stage : { on = trimprefix(g.folder, "folders/"), role = g.role, member = g.member }] == [{ on = "300000000003", role = "roles/resourcemanager.folderAdmin", member = "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com" }]
-    error_message = "the planned grants on the units folder 300000000003 are not exactly roles/resourcemanager.folderAdmin for tackler-resman-rw"
+    error_message = "the planned grants on the units folder stage 0 makes (google_folder.units, stand-in folders/300000000003) are not exactly roles/resourcemanager.folderAdmin for tackler-resman-rw"
   }
 }

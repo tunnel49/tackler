@@ -146,7 +146,7 @@ resource "google_organization_iam_member" "stage" {
 
 resource "google_folder_iam_member" "stage" {
   for_each   = local.configured.units_folder
-  folder     = "folders/${var.units_folder}"
+  folder     = google_folder.units.name
   role       = each.value.role
   member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
   depends_on = [terraform_data.config]

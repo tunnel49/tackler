@@ -34,6 +34,19 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   not an object a grant names, main built them from the project number too, and spec
   `stage-code` keeps its input. Alternative: take them from the pool's `.name` and drop the input.
 
+## Change stage-0-declares-its-bootstrap
+
+- **The four App keys are in the bootstrap set** (design.md, Decision 2): Plan names every key
+  stage 0 takes from the ring and stops when one is missing, so the first run creates them,
+  empty (import-only, no version); their grants wait for the first normal Apply. Alternative:
+  let Plan go on without App keys (changes to specs `stage-plan` and `stage-apply`).
+- **Folder `units` moves into stage 0 now** (Decision 4): the input `units_folder` can't be
+  given on a new organization, and OpenTofu needs it even for a targeted plan. It was meant to
+  come with the organization baseline (tackler#49).
+- **The first run's local state is encrypted with a one-time passphrase** (Decision 7, decided
+  in the change that makes the program run stage 0): stage 0 enforces encryption, so an
+  unencrypted local state is refused.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -64,3 +77,6 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   `includedPermissions` and `deleted`), `resource-manager folders list` (`value(name)` as
   `folders/<id>`) and `folders get-iam-policy`; and `--condition=None` on a folder's
   `add-`/`remove-iam-policy-binding`.
+- From change `stage-0-declares-its-bootstrap`: that the nine APIs stage 0 turns on are all its
+  objects need (a missing one fails with Google's "API not enabled"), and that a run right after
+  turning them on may need running again while they spread.

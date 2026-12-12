@@ -86,6 +86,13 @@ Main's program also enabled the seed project's APIs, created (or undeleted and s
 identity pool and provider, created the key ring, stage 0's state key, the state bucket (with its
 settings, `outputs/1-resman.json` and the removal of the legacy reader bindings), folder `units`
 and stage 0's two accounts, granted `tackler-bootstrap-rw` its impersonation and roles, set two
-org policies and printed the repository variables. None of that is here yet; it comes back as a
-later change ("the bootstrap program from nothing"). Until then this program needs an
+org policies and printed the repository variables.
+
+Stage 0 now declares all of these objects itself, the seed project's APIs and folder `units`
+included, and names in `tofu/0-bootstrap/bootstrap.targets` the ones a first run on a new
+organization creates (design.md, "Stage 0"; spec `bootstrap-targets`). The program does not run
+it yet: a later change ("the bootstrap program from nothing") makes it run stage 0's own code
+once, `tofu plan`/`apply -target-file=bootstrap.targets` on a temporary local backend, move the
+state into the new bucket and print the repository variables, with no creation logic of its
+own. The org policies come with the organization baseline. Until then this program needs an
 organization set up from main.
