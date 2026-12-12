@@ -5,13 +5,19 @@
 // It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
-// for the Apps given to SetApp), and answers 404 for an unknown run or login and for any other
-// path (405 for another method), so a stray request shows up in Requests. Fail makes it answer
-// every request with one status and body.
+// for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
+// repository, GET one label or the list, POST a new one, PATCH or DELETE one, for the
+// repositories given to SetRepo and SetLabel; the labels issues carry, given by LabelIssue,
+// follow a rename and a deletion). It answers 404 for an unknown run, login, repository or
+// label, for a repository given to HideRepo, and for any other path (405 for another method),
+// so a stray request shows up in Requests, bodies included. Fail makes it answer every request
+// with one status and body, and FailWrites every request but a GET.
 package githubapi
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -45,6 +51,8 @@ type Request struct {
 	// when it is not "Bearer <token>".
 	Authorization string
 	Token         string
+	// Body is the request's body as sent.
+	Body string
 }
 
 // Server is a running fake.
@@ -57,6 +65,9 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+	// writeFailCode and writeFailBody answer every request but a GET (FailWrites).
+	writeFailCode int
+	writeFailBody string
 
 	// GitHub Apps (apps.go).
 	apps       map[string]App // client ID -> App
@@ -65,6 +76,9 @@ type Server struct {
 	made       int
 	revoked    map[string]bool
 	revokeFail int
+
+	// Repositories and their labels (labels.go): lower-cased "<owner>/<repo>" -> repository.
+	repos map[string]*repository
 }
 
 var (
@@ -117,6 +131,15 @@ func (s *Server) Fail(status int, body string) {
 	s.failCode, s.failBody = status, body
 }
 
+// FailWrites makes every later request that isn't a GET get status and body, whatever it asks
+// for, and change nothing; GETs are answered as before, as GitHub does for a token that may
+// read but lacks the permission to write.
+func (s *Server) FailWrites(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writeFailCode, s.writeFailBody = status, body
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -130,12 +153,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if rest, ok := strings.CutPrefix(auth, "Bearer "); ok {
 		token = rest
 	}
+	sent, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(sent))
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{
 		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
-		Authorization: auth, Token: token,
+		Authorization: auth, Token: token, Body: string(sent),
 	})
 	failCode, failBody := s.failCode, s.failBody
+	if failCode == 0 && r.Method != http.MethodGet {
+		failCode, failBody = s.writeFailCode, s.writeFailBody
+	}
 	s.mu.Unlock()
 
 	if failCode != 0 {
@@ -144,6 +172,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveApps(w, r, token) {
+		return
+	}
+	if s.serveLabels(w, r, sent) {
 		return
 	}
 	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {

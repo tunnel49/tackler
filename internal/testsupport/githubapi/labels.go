@@ -1,0 +1,403 @@
+package githubapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// Label is one label of a repository, as GitHub keeps it.
+type Label struct {
+	Name        string
+	Color       string // six hex digits, no #
+	Description string
+}
+
+// repository is one repository's labels, in the order they were made, and the labels its
+// issues carry, by name; a hidden one answers not found, as GitHub does for a repository the
+// token can't see.
+type repository struct {
+	labels []Label
+	issues map[int][]string // issue number -> names of the labels it carries
+	hidden bool
+}
+
+var (
+	labelsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels$`)
+	labelPath  = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/labels/(.+)$`)
+	repoPath   = regexp.MustCompile(`^/repos/([^/]+)/([^/]+)$`)
+)
+
+// SetRepo makes repo ("<owner>/<name>") exist, with no labels if it is new.
+func (s *Server) SetRepo(repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo)
+}
+
+// HideRepo makes repo ("<owner>/<name>"), which it makes exist, answer not found on every path,
+// as GitHub does for a repository the token can't see; its labels are kept, and Labels still
+// shows them.
+func (s *Server) HideRepo(repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo).hidden = true
+}
+
+// SetLabel puts l in repo ("<owner>/<name>"), which it makes exist, replacing the label of the
+// same name (names compare without case, as GitHub's do).
+func (s *Server) SetLabel(repo string, l Label) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.repoLocked(repo)
+	if i := r.find(l.Name); i >= 0 {
+		r.labels[i] = l
+		return
+	}
+	r.labels = append(r.labels, l)
+}
+
+// LabelIssue gives issue number of repo the label named name (compared without case), as a
+// change made outside Tackler: no request is recorded. The label must be one of repo's; the
+// issue carries it under the label's name from then on, so a rename (a PATCH with new_name)
+// keeps it on the issue and a deletion takes it off.
+func (s *Server) LabelIssue(repo string, number int, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	i := -1
+	if ok {
+		i = r.find(name)
+	}
+	if i < 0 {
+		panic("githubapi: LabelIssue: " + repo + " has no label " + name)
+	}
+	if r.issues == nil {
+		r.issues = map[int][]string{}
+	}
+	for _, n := range r.issues[number] {
+		if strings.EqualFold(n, name) {
+			return
+		}
+	}
+	r.issues[number] = append(r.issues[number], r.labels[i].Name)
+}
+
+// IssueLabels are the names of the labels issue number of repo carries, sorted; nil when it
+// carries none.
+func (s *Server) IssueLabels(repo string, number int) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok || len(r.issues[number]) == 0 {
+		return nil
+	}
+	out := append([]string{}, r.issues[number]...)
+	sort.Strings(out)
+	return out
+}
+
+// DeleteLabel takes the label named name (compared without case) out of repo and off its
+// issues, as a change made outside Tackler: no request is recorded. A missing label or
+// repository is left as it is.
+func (s *Server) DeleteLabel(repo, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok {
+		return
+	}
+	if i := r.find(name); i >= 0 {
+		r.renameOnIssues(r.labels[i].Name, "")
+		r.labels = append(r.labels[:i], r.labels[i+1:]...)
+	}
+}
+
+// renameOnIssues puts to in place of the label named from on every issue; an empty to takes
+// it off.
+func (r *repository) renameOnIssues(from, to string) {
+	for number, names := range r.issues {
+		kept := names[:0]
+		for _, n := range names {
+			switch {
+			case !strings.EqualFold(n, from):
+				kept = append(kept, n)
+			case to != "":
+				kept = append(kept, to)
+			}
+		}
+		r.issues[number] = kept
+	}
+}
+
+// Labels are repo's labels, sorted by name; nil for a repository that doesn't exist.
+func (s *Server) Labels(repo string) []Label {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok {
+		return nil
+	}
+	out := append([]Label{}, r.labels...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (s *Server) repoLocked(repo string) *repository {
+	if s.repos == nil {
+		s.repos = map[string]*repository{}
+	}
+	key := strings.ToLower(repo)
+	r, ok := s.repos[key]
+	if !ok {
+		r = &repository{}
+		s.repos[key] = r
+	}
+	return r
+}
+
+// visibleLocked is repo's repository, unless it doesn't exist or is hidden.
+func (s *Server) visibleLocked(repo string) (*repository, bool) {
+	r, ok := s.repos[strings.ToLower(repo)]
+	if !ok || r.hidden {
+		return nil, false
+	}
+	return r, true
+}
+
+func (r *repository) find(name string) int {
+	for i, l := range r.labels {
+		if strings.EqualFold(l.Name, name) {
+			return i
+		}
+	}
+	return -1
+}
+
+// serveLabels answers the repository path (GET) and the label paths (GET one label, GET the
+// list, POST a new label, PATCH or DELETE a label) and reports whether path was one of them.
+func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
+	if m := repoPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return true
+		}
+		s.getRepo(w, m[1], m[2])
+		return true
+	}
+	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
+		switch r.Method {
+		case http.MethodGet:
+			s.listLabels(w, m[1])
+		case http.MethodPost:
+			s.createLabel(w, m[1], body)
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+		return true
+	}
+	if m := labelPath.FindStringSubmatch(r.URL.Path); m != nil {
+		switch r.Method {
+		case http.MethodGet:
+			s.getLabel(w, m[1], m[2])
+		case http.MethodPatch:
+			s.editLabel(w, m[1], m[2], body)
+		case http.MethodDelete:
+			s.deleteLabel(w, m[1], m[2])
+		default:
+			w.Header().Set("Allow", "GET, PATCH, DELETE")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+		return true
+	}
+	return false
+}
+
+func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
+	s.mu.Lock()
+	_, ok := s.visibleLocked(owner + "/" + name)
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":      name,
+		"full_name": owner + "/" + name,
+		"owner":     map[string]any{"login": owner},
+	})
+}
+
+func (s *Server) listLabels(w http.ResponseWriter, repo string) {
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	var labels []map[string]any
+	if ok {
+		for _, l := range rp.labels {
+			labels = append(labels, labelJSON(repo, l))
+		}
+	}
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	if labels == nil {
+		labels = []map[string]any{}
+	}
+	writeJSON(w, http.StatusOK, labels)
+}
+
+func (s *Server) getLabel(w http.ResponseWriter, repo, name string) {
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	var l Label
+	if i >= 0 {
+		l = rp.labels[i]
+	}
+	s.mu.Unlock()
+	if i < 0 {
+		notFound(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, labelJSON(repo, l))
+}
+
+func (s *Server) createLabel(w http.ResponseWriter, repo string, body []byte) {
+	var in struct {
+		Name        *string `json:"name"`
+		Color       *string `json:"color"`
+		Description *string `json:"description"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		return
+	}
+	if in.Name == nil || *in.Name == "" {
+		validationFailed(w, "missing_field", "name")
+		return
+	}
+	l := Label{Name: *in.Name, Color: "ededed"}
+	if in.Color != nil {
+		l.Color = strings.TrimPrefix(*in.Color, "#")
+	}
+	if in.Description != nil {
+		l.Description = *in.Description
+	}
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	exists := ok && rp.find(l.Name) >= 0
+	if ok && !exists {
+		rp.labels = append(rp.labels, l)
+	}
+	s.mu.Unlock()
+	switch {
+	case !ok:
+		notFound(w)
+	case exists:
+		validationFailed(w, "already_exists", "name")
+	default:
+		writeJSON(w, http.StatusCreated, labelJSON(repo, l))
+	}
+}
+
+// editLabel changes the fields the body names (new_name, color, description) and leaves the
+// others as they are, as GitHub's PATCH does; a new name keeps the label on its issues.
+func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte) {
+	var in struct {
+		NewName     *string `json:"new_name"`
+		Color       *string `json:"color"`
+		Description *string `json:"description"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		return
+	}
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	taken := false
+	var l Label
+	if i >= 0 {
+		l = rp.labels[i]
+		if in.NewName != nil && *in.NewName != "" {
+			if j := rp.find(*in.NewName); j >= 0 && j != i {
+				taken = true
+			} else {
+				l.Name = *in.NewName
+			}
+		}
+		if in.Color != nil {
+			l.Color = strings.TrimPrefix(*in.Color, "#")
+		}
+		if in.Description != nil {
+			l.Description = *in.Description
+		}
+		if !taken {
+			rp.renameOnIssues(rp.labels[i].Name, l.Name)
+			rp.labels[i] = l
+		}
+	}
+	s.mu.Unlock()
+	switch {
+	case i < 0:
+		notFound(w)
+	case taken:
+		validationFailed(w, "already_exists", "name")
+	default:
+		writeJSON(w, http.StatusOK, labelJSON(repo, l))
+	}
+}
+
+// deleteLabel takes the label out of the repository and off its issues, answering 204 with no
+// body, as GitHub does; 404 when the label or the repository isn't there.
+func (s *Server) deleteLabel(w http.ResponseWriter, repo, name string) {
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	if i >= 0 {
+		rp.renameOnIssues(rp.labels[i].Name, "")
+		rp.labels = append(rp.labels[:i], rp.labels[i+1:]...)
+	}
+	s.mu.Unlock()
+	if i < 0 {
+		notFound(w)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func validationFailed(w http.ResponseWriter, code, field string) {
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+		"message": "Validation Failed",
+		"errors":  []map[string]string{{"resource": "Label", "code": code, "field": field}},
+	})
+}
+
+func labelJSON(repo string, l Label) map[string]any {
+	var description any
+	if l.Description != "" {
+		description = l.Description
+	}
+	return map[string]any{
+		"name":        l.Name,
+		"color":       l.Color,
+		"description": description,
+		"default":     false,
+		"url":         "https://api.github.com/repos/" + repo + "/labels/" + l.Name,
+	}
+}
