@@ -2,7 +2,7 @@
 
 ## 1. Behaviour tests
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes them from this change's specs and `internal/testsupport` / `tests/behaviour/stages/` helpers only (scenario files in `tests/behaviour/stages/0-bootstrap/`, Go tests in `tests/behaviour/stages/`), each naming its scenario; run `go test -count=1 ./tests/...` and check each new test fails for the expected reason (no `bootstrap.targets`, no APIs, no folder), then commit them
+- [x] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes them from this change's specs and `internal/testsupport` / `tests/behaviour/stages/` helpers only (scenario files in `tests/behaviour/stages/0-bootstrap/`, Go tests in `tests/behaviour/stages/`), each naming its scenario; run `go test -count=1 ./tests/...` and check each new test fails for the expected reason (no `bootstrap.targets`, no APIs, no folder), then commit them
 
 ## 2. Stage 0 names its bootstrap set in a committed file (`bootstrap-targets`)
 
