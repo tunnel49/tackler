@@ -2,9 +2,11 @@
 // that serves the workflow runs a test sets and records every request it gets. It never
 // forwards anything.
 //
-// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun and
-// answers 404 for an unknown run and for any other path (405 for another method), so a stray
-// request shows up in Requests. Fail makes it answer every request with one status and body.
+// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
+// GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
+// and answers 404 for an unknown run or login and for any other path (405 for another method),
+// so a stray request shows up in Requests. Fail makes it answer every request with one status
+// and body.
 package githubapi
 
 import (
@@ -49,18 +51,32 @@ type Server struct {
 	srv *httptest.Server
 
 	mu       sync.Mutex
-	runs     map[string]Run // "<owner>/<repo>/<id>" -> run
+	runs     map[string]Run    // "<owner>/<repo>/<id>" -> run
+	roles    map[string]string // "<owner>/<repo>/<login>" -> role
 	requests []Request
 	failCode int
 	failBody string
 }
 
-var runPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/runs/([0-9]+)$`)
+var (
+	runPath  = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/runs/([0-9]+)$`)
+	rolePath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/collaborators/([^/]+)/permission$`)
+)
+
+// permissions are the legacy permission GitHub gives with each role: maintain is reported as
+// write and triage as read.
+var permissions = map[string]string{
+	"admin":    "admin",
+	"maintain": "write",
+	"write":    "write",
+	"triage":   "read",
+	"read":     "read",
+}
 
 // New starts a fake with no runs; it is closed when the test ends.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{runs: map[string]Run{}}
+	s := &Server{runs: map[string]Run{}, roles: map[string]string{}}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
 	return s
@@ -74,6 +90,15 @@ func (s *Server) SetRun(repo string, r Run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.runs[repo+"/"+strconv.FormatInt(r.ID, 10)] = r
+}
+
+// SetRole serves login's role on repo ("<owner>/<name>"), such as admin, maintain, write,
+// triage or read, replacing any earlier one. A login without a role is answered with 404, as
+// GitHub answers for someone who is not a collaborator.
+func (s *Server) SetRole(repo, login, role string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.roles[repo+"/"+login] = role
 }
 
 // Fail makes every later request get status and body, whatever it asks for.
@@ -109,6 +134,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(failBody))
 		return
 	}
+	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {
+		s.serveRole(w, r, m[1], m[2])
+		return
+	}
 	m := runPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		notFound(w)
@@ -132,6 +161,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write([]byte(body))
+}
+
+func (s *Server) serveRole(w http.ResponseWriter, r *http.Request, repo, login string) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	role, ok := s.roles[repo+"/"+login]
+	s.mu.Unlock()
+	if !ok {
+		notFound(w)
+		return
+	}
+	data, err := json.Marshal(struct {
+		Permission string `json:"permission"`
+		RoleName   string `json:"role_name"`
+	}{permissions[role], role})
+	if err != nil {
+		panic(err)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(data)
 }
 
 func notFound(w http.ResponseWriter) {
