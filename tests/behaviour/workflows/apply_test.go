@@ -463,8 +463,10 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatalf("the step that runs stage plan-run sets nothing from repository variables")
 	}
-	if _, ok := want["KEYRING"]; ok {
-		t.Errorf("Plan sets KEYRING; this scenario has only Apply set it")
+	// From change plan-finds-keys-by-label, Plan sets KEYRING too (Decision 7); either way
+	// Apply's comes from vars.GCP_KMS_KEYRING.
+	if v, ok := want["KEYRING"]; ok && v != "${{ vars.GCP_KMS_KEYRING }}" {
+		t.Errorf("Plan sets KEYRING from %q, want ${{ vars.GCP_KMS_KEYRING }}", v)
 	}
 	want["KEYRING"] = "${{ vars.GCP_KMS_KEYRING }}"
 	for k, v := range want {
@@ -482,4 +484,12 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 			t.Errorf("line %d: the step that runs stage apply gets github.token: %q", l.n, l.text)
 		}
 	}
+}
+
+// --- Requirement: The Apply workflow names the key ring, not the keys
+// (openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
+
+// Scenario: Apply's workflow passes the key ring only
+func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
+	keyRingOnly(t, applyWorkflow, "stage apply")
 }

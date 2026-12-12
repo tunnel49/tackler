@@ -1,6 +1,7 @@
 // Behaviour tests for `stage plan <stage>`, one per scenario of the stage-plan spec
 // (openspec/specs/stage-plan/spec.md, as changed by
-// openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md). They run only
+// openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
+// openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md). They run only
 // the built binary, with fake gcloud and tofu on PATH.
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
@@ -404,11 +405,13 @@ func TestWrongArguments(t *testing.T) {
 	}
 }
 
-// --- Requirement: Settings and the stage are checked before anything is called ---
+// --- Requirement: The settings, the key ring among them, and the stage are checked before
+// anything is called (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md,
+// replacing "Settings and the stage are checked before anything is called") ---
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, setting := range []string{"SEED_PROJECT", "STATE_BUCKET", "STATE_KEY", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"} {
+	for _, setting := range []string{"SEED_PROJECT", "STATE_BUCKET", "KEYRING", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"} {
 		for _, how := range []string{"unset", "empty"} {
 			t.Run(setting+" "+how, func(t *testing.T) {
 				r := run{}
@@ -428,17 +431,17 @@ func TestASettingIsMissing(t *testing.T) {
 
 // Scenario: Several settings are missing
 func TestSeveralSettingsAreMissing(t *testing.T) {
-	res := start(t, run{unset: []string{"STATE_BUCKET", "STATE_KEY"}})
+	res := start(t, run{unset: []string{"STATE_BUCKET", "KEYRING"}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "STATE_BUCKET", "STATE_KEY")
+	mentions(t, msg, "STATE_BUCKET", "KEYRING")
 	noExternalCalls(t, res)
 }
 
-// Scenario: The state key is malformed
-func TestTheStateKeyIsMalformed(t *testing.T) {
-	res := start(t, run{env: map[string]string{"STATE_KEY": "example-key"}})
+// Scenario: The key ring is malformed
+func TestTheKeyRingIsMalformed(t *testing.T) {
+	res := start(t, run{env: map[string]string{"KEYRING": "example-ring"}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "STATE_KEY", "projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
+	mentions(t, msg, "KEYRING", "projects/<project>/locations/<location>/keyRings/<ring>")
 	noExternalCalls(t, res)
 }
 
@@ -528,7 +531,8 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 	}
 }
 
-// --- Requirement: The plan reads nothing but its own stage's state (added) ---
+// --- Requirement: The plan reads nothing but its own stage's state and the names of the keys
+// (renamed and modified by openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
@@ -572,9 +576,11 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 			}
 		}
 	}
+	// The only Cloud KMS read is one listing of the key ring's keys, with the job's own sign-in.
+	onlyListedAsJob(t, res)
 	for _, c := range res.Calls {
 		for _, w := range keyOrBucketReads {
-			if names(c, w) {
+			if !isRingListing(c) && names(c, w) {
 				t.Errorf("%s names a key ring, key or the bucket's settings (%s)", c.Line(), w)
 			}
 		}
@@ -870,7 +876,9 @@ func TestNoWritingCommandIsCalled(t *testing.T) {
 	}
 }
 
-// --- Requirement: The state and the saved plan are encrypted with the stage's key ---
+// --- Requirement: The state and the saved plan are encrypted with the stage's key (modified by
+// openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md: the key is key-1, found
+// on the ring by its label) ---
 
 func checkEncryption(t *testing.T, c fakecli.Call) {
 	t.Helper()
@@ -929,10 +937,13 @@ state {
 
 // Scenario: No key, no run
 func TestNoKeyNoRun(t *testing.T) {
-	res := start(t, run{unset: []string{"STATE_KEY"}})
+	res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "STATE_KEY")
-	noExternalCalls(t, res)
+	mentions(t, msg, "tackler-role=state-1-resman")
+	noTofu(t, res)
+	if reads := stateReads(res, stageNamed(stage)); len(reads) != 0 {
+		t.Errorf("the stage's state is read: %s", reads[0].Line())
+	}
 }
 
 // --- Requirement: A stage with no state is not planned (modified) ---
@@ -1180,5 +1191,188 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// --- Requirement: The stage's key is found on the key ring by its label
+// (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+
+// Scenario: The key is found by its label, not its name
+func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
+	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-1", "retired"}, {"t49-k3y1rs", "state-1-resman"}, {"key-2", "state-2-workloads"}}
+	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	want := encryptionWith("t49-k3y1rs")
+	for _, c := range tofuCalls(t, res) {
+		values := c.Lookup("TF_ENCRYPTION")
+		if len(values) != 1 || strings.TrimSuffix(values[0], "\n") != want {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want only the configuration with %s", c.Line(), values, keyPath("t49-k3y1rs"))
+		}
+	}
+}
+
+// Scenario: The keys are listed with the job's own sign-in, before the read-only access
+func TestTheKeysAreListedWithTheJobsOwnSignInBeforeTheReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	listed := onlyListedAsJob(t, res)
+	obtained := obtainedAt(res, stageNamed(stage))
+	if obtained < 0 {
+		t.Errorf("the read-only access of %s is never obtained; calls:\n%s", account, callList(res))
+	}
+	if listed >= 0 && obtained >= 0 && listed > obtained {
+		t.Errorf("the key ring is listed after the read-only access of %s is obtained; calls:\n%s", account, callList(res))
+	}
+}
+
+// keyStopped checks a stop on the key ring's listing: the read-only access is not obtained,
+// the state is not read and no tofu is called.
+func keyStopped(t *testing.T, res clitest.Result, s roStage) string {
+	t.Helper()
+	msg := stopped(t, res, s.plan())
+	if i := obtainedAt(res, s); i >= 0 {
+		t.Errorf("the read-only access of %s is obtained: %s", s.account, res.Calls[i].Line())
+	}
+	if reads := stateReads(res, s); len(reads) != 0 {
+		t.Errorf("the stage's state is read: %s", reads[0].Line())
+	}
+	noTofu(t, res)
+	return msg
+}
+
+// Scenario: The stage's key is missing or doubled
+func TestTheStagesKeyIsMissingOrDoubled(t *testing.T) {
+	t.Run("missing", func(t *testing.T) {
+		res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}})
+		msg := keyStopped(t, res, stageNamed(stage))
+		mentions(t, msg, "tackler-role=state-1-resman", "example-ring")
+	})
+	t.Run("doubled", func(t *testing.T) {
+		ring := append(validRing(), ringKey{"key-1b", "state-1-resman"})
+		res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
+		msg := keyStopped(t, res, stageNamed(stage))
+		mentions(t, msg, "2 keys labelled tackler-role=state-1-resman", "key-1", "key-1b")
+	})
+}
+
+// Scenario: The key ring can't be listed
+func TestTheKeyRingCantBeListed(t *testing.T) {
+	for name, rule := range map[string]fakecli.Rule{"access denied": listRefused, "not JSON": listNotJSON} {
+		t.Run(name, func(t *testing.T) {
+			res := startRO(t, run{answers: []fakecli.Rule{rule}})
+			msg := keyStopped(t, res, stageNamed(stage))
+			mentions(t, msg, cantList)
+		})
+	}
+}
+
+// Scenario: Main's state key settings have no effect
+func TestMainsStateKeySettingsHaveNoEffect(t *testing.T) {
+	shape := func(res clitest.Result) []string {
+		var out []string
+		for _, c := range res.Calls {
+			out = append(out, fmt.Sprintf("[%s] %q", res.Rel(c.Dir), append([]string{c.Program}, c.Args...)))
+		}
+		return out
+	}
+	other := "projects/x/locations/y/keyRings/z/cryptoKeys/other"
+	without := startRO(t, run{})
+	// The run without them must be a valid run, or comparing proves nothing.
+	if without.Code != 0 {
+		t.Errorf("exit code without them = %d, want 0\nstderr:\n%s", without.Code, without.Stderr)
+	}
+	tofuCalls(t, without)
+	with := startRO(t, run{env: map[string]string{"STATE_KEY": other, "STATE_KEY_1_RESMAN": other}})
+	if a, b := shape(without), shape(with); !reflect.DeepEqual(a, b) {
+		t.Errorf("external calls differ\nwithout:\n%s\nwith STATE_KEY and STATE_KEY_1_RESMAN:\n%s", strings.Join(a, "\n"), strings.Join(b, "\n"))
+	}
+	for _, c := range with.Calls {
+		for _, name := range []string{"STATE_KEY", "STATE_KEY_1_RESMAN"} {
+			if _, ok := c.Getenv(name); ok {
+				t.Errorf("%s sees %s", c.Line(), name)
+			}
+		}
+		if where := reachesTofu(c, other); where != "" {
+			t.Errorf("%s sees the caller's key (in %s)", c.Line(), where)
+		}
+	}
+}
+
+// --- Requirement: Stage 0 is given the names of its keys
+// (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+
+var bootstrapRun = run{args: []string{"plan", "0-bootstrap"}, dirs: []string{"tofu/0-bootstrap"}}
+
+// Scenario: Stage 0 gets its key names from the ring
+func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
+	res := startRO(t, bootstrapRun)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		keyInput(t, c, "state_keys", wantStateKeys)
+		keyInput(t, c, "app_keys", wantAppKeys)
+		values := c.Lookup("TF_ENCRYPTION")
+		if len(values) != 1 || strings.TrimSuffix(values[0], "\n") != encryptionWith("key-0") {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want only the configuration with %s", c.Line(), values, keyPath("key-0"))
+		}
+	}
+}
+
+// Scenario: A key stage 0 names is missing
+func TestAKeyStage0NamesIsMissing(t *testing.T) {
+	for _, role := range []string{"app-planning", "state-2-workloads"} {
+		t.Run(role, func(t *testing.T) {
+			r := bootstrapRun
+			r.answers = []fakecli.Rule{listing(ringWithout(role))}
+			res := startRO(t, r)
+			msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+			mentions(t, msg, "tackler-role="+role)
+			if i := obtainedAt(res, stageNamed("0-bootstrap")); i >= 0 {
+				t.Errorf("the read-only access of %s is obtained: %s", stageNamed("0-bootstrap").account, res.Calls[i].Line())
+			}
+			noTofu(t, res)
+		})
+	}
+}
+
+// Scenario: A caller's key inputs are replaced
+func TestACallersKeyInputsAreReplaced(t *testing.T) {
+	r := bootstrapRun
+	r.env = map[string]string{
+		"TF_VAR_state_keys": `{"0-bootstrap" = "t49-other0", "1-resman" = "t49-other1", "2-workloads" = "t49-other2"}`,
+		"TF_VAR_app_keys":   `{"readonly" = "t49-otherr", "repos" = "t49-otherp", "labels" = "t49-otherl", "planning" = "t49-othern"}`,
+	}
+	res := startRO(t, r)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		keyInput(t, c, "state_keys", wantStateKeys)
+		keyInput(t, c, "app_keys", wantAppKeys)
+		if where := reachesTofu(c, "t49-other"); where != "" {
+			t.Errorf("%s gets the caller's key names (in %s)", c.Line(), where)
+		}
+	}
+}
+
+// Scenario: Other stages need and get no other key
+func TestOtherStagesNeedAndGetNoOtherKey(t *testing.T) {
+	res := startRO(t, run{
+		answers: []fakecli.Rule{listing([]ringKey{{"key-1", "state-1-resman"}})},
+		env: map[string]string{
+			"TF_VAR_state_keys": `{"1-resman" = "t49-other1"}`,
+			"TF_VAR_app_keys":   `{"readonly" = "t49-otherr"}`,
+		},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		noKeyInputs(t, c)
 	}
 }

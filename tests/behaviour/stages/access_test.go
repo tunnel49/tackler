@@ -80,7 +80,9 @@ func TestEarlierReadOnlyIdentitiesDontReadTheHandedOnValues(t *testing.T) {
 	})
 }
 
-// Requirement: The plan environment can act only as the read-only identities
+// Requirement: The plan environment can act as the read-only identities and list the keys
+// (renamed from "… can act only as the read-only identities" by
+// openspec/changes/plan-finds-keys-by-label/specs/stage-access/spec.md)
 
 // Scenario: The plan environment acts as each read-only identity
 func TestThePlanEnvironmentActsAsEachReadOnlyIdentity(t *testing.T) {
@@ -89,6 +91,16 @@ func TestThePlanEnvironmentActsAsEachReadOnlyIdentity(t *testing.T) {
 		name:  "The plan environment acts as each read-only identity",
 		stage: "0-bootstrap",
 		file:  "plan-acts-as-read-only.tftest.hcl",
+	})
+}
+
+// Scenario: The plan environment lists the keys and nothing more
+func TestThePlanEnvironmentListsTheKeysAndNothingMore(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The plan environment lists the keys and nothing more",
+		stage: "0-bootstrap",
+		file:  "plan-lists-keys.tftest.hcl",
 	})
 }
 

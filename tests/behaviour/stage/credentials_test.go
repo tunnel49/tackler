@@ -546,7 +546,9 @@ func accessSection(t *testing.T, res s2result) string {
 	return sec
 }
 
-// --- Requirement: Stage 2's settings are checked before anything is called ---
+// --- Requirement: Stage 2's settings are checked before anything is called (modified by
+// openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md: KEYRING is every
+// stage's setting, so the malformed case is GITHUB_API_URL) ---
 
 // Scenario: Stage 2's settings are missing or malformed
 func TestStage2sSettingsAreMissingOrMalformed(t *testing.T) {
@@ -555,7 +557,7 @@ func TestStage2sSettingsAreMissingOrMalformed(t *testing.T) {
 		want []string
 	}{
 		"missing":   {stage2{unset: []string{"KEYRING", "GITHUB_REPOSITORY_OWNER"}}, []string{"KEYRING", "GITHUB_REPOSITORY_OWNER"}},
-		"malformed": {stage2{env: map[string]string{"KEYRING": "example-ring"}}, []string{"KEYRING"}},
+		"malformed": {stage2{env: map[string]string{"GITHUB_API_URL": "example-api"}}, []string{"GITHUB_API_URL"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startStage2(t, tc.s)

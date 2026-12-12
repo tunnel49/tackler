@@ -214,7 +214,9 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 	})
 }
 
-// grantAddresses are design.md Decision 6's grant resources: the stage's test interface.
+// grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
+// google_kms_key_ring_iam_member.list_keys from openspec/changes/plan-finds-keys-by-label
+// (design.md, Decision 3).
 var grantAddresses = map[string]bool{
 	"google_service_account_iam_member.impersonate": true,
 	"google_kms_crypto_key_iam_member.state":        true,
@@ -224,6 +226,7 @@ var grantAddresses = map[string]bool{
 	"google_storage_bucket_iam_member.outputs":      true,
 	"google_kms_key_ring_iam_member.find_keys":      true,
 	"google_kms_key_ring_iam_member.app_import":     true,
+	"google_kms_key_ring_iam_member.list_keys":      true,
 	"google_secret_manager_secret_iam_member.gandi": true,
 	"google_project_iam_member.stage":               true,
 	"google_organization_iam_member.stage":          true,

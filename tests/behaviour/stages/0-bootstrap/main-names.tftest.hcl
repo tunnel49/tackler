@@ -1,5 +1,7 @@
 # Scenario: Accounts, pool, provider and secrets have main's names
-# (openspec/specs/stage-code/spec.md.)
+# (openspec/specs/stage-code/spec.md, as changed by
+# openspec/changes/plan-finds-keys-by-label/specs/stage-code/spec.md: the custom role
+# tacklerKeyLister joins the other two.)
 
 mock_provider "google" {}
 
@@ -113,6 +115,10 @@ override_resource {
   target = google_project_iam_custom_role.key_importer
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
+override_resource {
+  target = google_project_iam_custom_role.key_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
+}
 
 run "accounts_pool_provider_and_secrets_have_mains_names" {
   command = plan
@@ -136,5 +142,13 @@ run "accounts_pool_provider_and_secrets_have_mains_names" {
   assert {
     condition     = try(google_kms_key_ring_iam_member.app_import.role == "projects/t49-seedaa/roles/tacklerImportJobs" && alltrue([for g in google_kms_crypto_key_iam_member.app_import : g.role == "projects/t49-seedaa/roles/tacklerKeyImporter"]), false)
     error_message = "the custom roles app-import is granted are not tacklerImportJobs and tacklerKeyImporter in the seed project"
+  }
+  assert {
+    condition     = try(google_project_iam_custom_role.key_lister.role_id == "tacklerKeyLister" && google_project_iam_custom_role.key_lister.project == "t49-seedaa", false)
+    error_message = "the custom role google_project_iam_custom_role.key_lister is not tacklerKeyLister in the seed project"
+  }
+  assert {
+    condition     = try(google_kms_key_ring_iam_member.list_keys.role == "projects/t49-seedaa/roles/tacklerKeyLister", false)
+    error_message = "the custom role the plan environment is granted on the key ring is not tacklerKeyLister in the seed project"
   }
 }

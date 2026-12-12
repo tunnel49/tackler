@@ -12,7 +12,7 @@ real.
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from
+- [x] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from
   this change's specs (the `stage-plan`, `plan-run`, `stage-apply`, `stage-access`, `stage-code`
   deltas), design.md (Decision 1's conventions, Decision 4's call and output form, Decision 5's
   input variables, Decision 3's role and grant addresses) and `internal/testsupport` only,
