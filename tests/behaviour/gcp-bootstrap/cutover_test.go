@@ -92,6 +92,35 @@ func TestCutoverMissingBootstrapAccountStops(t *testing.T) {
 	mentions(t, res.Result, "tackler-bootstrap-rw")
 }
 
+// Scenario: Other missing accounts are left for the first Apply
+func TestCutoverOtherMissingAccountsAreLeftForFirstApply(t *testing.T) {
+	const addr = `google_service_account.tackler["resman-ro"]`
+	resmanRO := "tackler-resman-ro@" + seed + ".iam.gserviceaccount.com"
+	var accounts []string
+	for _, a := range allAccounts() {
+		if a != resmanRO {
+			accounts = append(accounts, a)
+		}
+	}
+	// Stage 0's rehearsal plan creates the account, which main's state doesn't hold.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: addr,
+		Actions: []string{"create"},
+		After:   map[string]any{"project": seed, "account_id": "tackler-resman-ro"},
+	}}}
+	res := runCutover(t, cutoverOrg{preview: true, accounts: accounts, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+	}})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	if !hasLineWith(section, addr, "creates") {
+		t.Errorf("under the heading of 0-bootstrap, no line saying the first Apply creates %s\nstdout:\n%s\nstderr:\n%s", addr, res.Stdout, res.Stderr)
+	}
+	if strings.Contains(section, addr+" =") {
+		t.Errorf("listed %s as imported\nstdout:\n%s", addr, res.Stdout)
+	}
+}
+
 // Requirement: A state that can't be taken over safely stops it.
 
 // Scenario: A bucket without versions stops it
