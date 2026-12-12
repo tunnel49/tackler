@@ -24,7 +24,7 @@
 - [x] 1.18 Scenario "Other missing accounts are left for the first Apply"
 - [x] 1.19 Scenario "The placeholder handed-on object is not imported"
 - [x] 1.20 Scenario "The preview lists the changes per stage": in-place changes and destinations (bucket, key, kept version)
-- [ ] 1.21 Scenario "The intended replacements are flagged"
+- [x] 1.21 Scenario "The intended replacements are flagged"
 - [ ] 1.22 Scenario "A planned replacement of a kept object stops it"
 - [ ] 1.23 Scenario "A plan that fails stops it"
 - [ ] 1.24 Scenario "A run without a preview stops"

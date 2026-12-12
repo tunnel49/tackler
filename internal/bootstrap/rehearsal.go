@@ -133,8 +133,11 @@ func (c *cutover) rehearse() error {
 		return fmt.Errorf("rehearsing stage 0: reading its plan: %v", err)
 	}
 	for _, pc := range changes {
-		if pc.Kind == Update {
+		switch pc.Kind {
+		case Update:
 			c.updates = append(c.updates, pc.Address)
+		case Replace:
+			c.replaces = append(c.replaces, pc.Address)
 		}
 		if pc.Kind != Create {
 			continue

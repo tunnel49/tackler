@@ -48,6 +48,8 @@ type cutover struct {
 	imports []Import
 	// updates are the objects stage 0's first Plan changes in place.
 	updates []string
+	// replaces are the grants stage 0's first Apply replaces.
+	replaces []string
 	// generations are the generations of main's states, by stage: the versions kept.
 	generations map[string]string
 	// creates are the objects stage 0 declares that aren't live: its first Apply creates them.
@@ -169,6 +171,9 @@ func (c *cutover) printChanges() {
 		if stage == "0-bootstrap" {
 			for _, a := range c.updates {
 				fmt.Fprintf(c.stdout, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
+			}
+			for _, a := range c.replaces {
+				fmt.Fprintf(c.stdout, "  ⚠ replace %s (a grant whose condition changes: %s's first Apply destroys it and creates it again)\n", a, stage)
 			}
 		}
 		if stage == "1-resman" && c.handedOn != "" {
