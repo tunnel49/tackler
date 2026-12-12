@@ -84,11 +84,12 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   handed-on object can't be read", added during the change): access denied, say, stops the run
   naming the object and the error, as a state that can't be read does, rather than going on to
   OpenTofu.
-- **Open: the access sweep would remove `tackler-resman-ro`'s new read.** `gcp-bootstrap
-  access` (spec `bootstrap-program`, unchanged by this change) keeps only each read-only
-  identity's prefix read and `tackler-workloads-ro`'s read of `outputs/`, and removes every
-  other grant of the three; it runs after stage 0's Apply, which makes this grant. Needs a
-  change to the sweep's spec (keep the read of `outputs/0-bootstrap.json`), before the cut-over.
+- **The access sweep keeps `tackler-resman-ro`'s new read** (delta to spec `bootstrap-program`,
+  added during the change): `gcp-bootstrap access` runs after stage 0's Apply and removes every
+  grant of the three read-only identities it doesn't keep, so it now keeps (and gives, if
+  missing) `tackler-resman-ro`'s read of `outputs/0-bootstrap.json`, with stage 0's condition
+  character for character, and still removes main's read of all of `outputs/`. Alternative: the
+  sweep leaving that grant alone, which would let a wider grant with the same role through.
 
 ## To check on the first real run
 

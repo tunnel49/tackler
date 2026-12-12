@@ -164,11 +164,9 @@ from main:
   exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
   `1-resman/`, `2-workloads/`) in the state bucket, without listing the bucket's object names,
   and encrypt and decrypt with their own stage's state key (the key labelled
-  `tackler-role=state-<n>-<name>`). `tackler-workloads-ro` also reads `outputs/`.
-  **Not yet:** `tackler-resman-ro`'s read of `outputs/0-bootstrap.json`, which stage 0 now grants,
-  is not among what the sweep keeps, so a sweep after stage 0's Apply would remove it and stage
-  1's Plan would stop with `can't read …/outputs/0-bootstrap.json` until stage 0 is applied again.
-  Open item (`docs/owner-review.md`, change `stage-0-hands-on-units`).
+  `tackler-role=state-<n>-<name>`). `tackler-resman-ro` also reads the object stage 0 hands on,
+  `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
+  `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
   identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
   on the key ring.
@@ -177,7 +175,7 @@ Every other grant naming one of them on the seed project, the organization, the 
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
 `gandi-write` and the three read-only accounts is removed: `tackler-bootstrap-ro`'s thirteen
 viewer roles, every read-only identity's first-state and lock grants and its read that also
-lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of `outputs/` and
+lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of all of `outputs/` and
 its `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, the `plan`
 environment's `roles/cloudkms.viewer` on the ring, its signing with the read-only App's key and
 its `gandi-read` access. Nothing else is touched: the read-write identities, approved runs, the

@@ -551,8 +551,8 @@ For an organization set up from main, at the cut-over:
   pool from the seed project's number). Wanted (the stage table is written once in
   `internal/bootstrap`): each `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
   `tackler-role=state-<n>-<name>` and its `objectViewer` on the bucket with the `<n>-<name> only`
-  prefix-only condition (no bucket listing), `tackler-workloads-ro`'s `outputs only` read,
-  `plan`'s `serviceAccountTokenCreator` on each `-ro` account and the custom role
+  prefix-only condition (no bucket listing), `tackler-resman-ro`'s `outputs/0-bootstrap.json
+  only` read of that one object, `tackler-workloads-ro`'s `outputs only` read, `plan`'s `serviceAccountTokenCreator` on each `-ro` account and the custom role
   `projects/<seed>/roles/tacklerKeyLister` on the ring: character for character stage 0's
   grants, so stage 0 holds them unchanged.
 - **A sweep:** every other binding naming one of the four on the policies it reads (seed project,
