@@ -5,6 +5,9 @@ locals {
 
   # The unit folders' IDs, as stage 1 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units
+
+  # The units the configuration lists that stage 1 has not handed on yet: no projects for them.
+  not_handed_on = sort(setsubtract(keys(local.units), keys(local.unit_folders)))
 }
 
 module "labels" {
@@ -23,7 +26,7 @@ data "google_storage_bucket_object_content" "handed_on" {
 # Each unit's projects, in its folder: only the units stage 1 has handed on.
 module "unit" {
   source   = "./modules/unit"
-  for_each = { for unit, u in local.units : unit => u if contains(keys(local.unit_folders), unit) }
+  for_each = { for unit, u in local.units : unit => u if !contains(local.not_handed_on, unit) }
 
   unit            = each.key
   folder_id       = local.unit_folders[each.key]
@@ -34,7 +37,7 @@ module "unit" {
 # A unit the configuration lists that stage 1 has not handed on gets no projects; the plan says so.
 check "units_handed_on" {
   assert {
-    condition     = length(setsubtract(keys(local.units), keys(local.unit_folders))) == 0
-    error_message = "stage 1 has not handed on yet: ${join(", ", sort(setsubtract(keys(local.units), keys(local.unit_folders))))}. These units get no projects until stage 1 is applied."
+    condition     = length(local.not_handed_on) == 0
+    error_message = "stage 1 has not handed on yet: ${join(", ", local.not_handed_on)}. These units get no projects until stage 1 is applied."
   }
 }
