@@ -1,7 +1,8 @@
 package behaviour_test
 
 // Behaviour tests of the settings a stage gets as OpenTofu inputs
-// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/stage-plan/spec.md).
+// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/stage-plan/spec.md and
+// specs/plan-run/spec.md).
 
 import (
 	"fmt"
@@ -193,5 +194,43 @@ func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// --- Requirement: Each stage reached gets the settings it declares
+// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/plan-run/spec.md) ---
+
+// Scenario: Each stage gets its own settings
+func TestEachStageGetsItsOwnSettings(t *testing.T) {
+	res := startRun(t, planRun{
+		changes: resman.name,
+		env:     map[string]string{"ORG_ID": "111122223333", "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C"},
+		files: map[string]string{
+			bootstrap.dir() + "/variables.tf": declaring("org_id"),
+			resman.dir() + "/variables.tf":    declaring("billing_account"),
+		},
+	})
+	succeeded(t, res)
+	wantPlanned(t, res, bootstrap.name, resman.name)
+	for _, c := range []struct {
+		s           roStage
+		input, want string
+		not         string
+	}{
+		{bootstrap, "org_id", "111122223333", "billing_account"},
+		{resman, "billing_account", "0A0A0A-1B1B1B-2C2C2C", "org_id"},
+	} {
+		tofus := tofuIn(res, c.s)
+		if len(tofus) == 0 {
+			t.Errorf("no tofu call in %s; calls:\n%s", c.s.dir(), callList(res))
+		}
+		for _, call := range tofus {
+			if v := call.Lookup("TF_VAR_" + c.input); len(v) != 1 || v[0] != c.want {
+				t.Errorf("%s in %s gets %s = %q, want only %q", call.Line(), c.s.dir(), c.input, v, c.want)
+			}
+			if v := call.Lookup("TF_VAR_" + c.not); len(v) != 0 {
+				t.Errorf("%s in %s gets %s = %q, which the stage doesn't declare", call.Line(), c.s.dir(), c.not, v)
+			}
+		}
 	}
 }
