@@ -112,6 +112,10 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 	case "google_storage_bucket":
 		// Found by its label, or the cut-over had stopped.
 		return p + "/" + c.names.Bucket, str("name") == c.names.Bucket, nil
+	case "google_project_iam_custom_role":
+		role := str("role_id")
+		return describe("custom role "+role, "projects/"+p+"/roles/"+role,
+			"iam", "roles", "describe", role, "--project="+p, "--format=value(name)")
 	case "google_service_account":
 		email := str("account_id") + "@" + p + ".iam.gserviceaccount.com"
 		return "projects/" + p + "/serviceAccounts/" + email, slices.Contains(c.accounts, email), nil

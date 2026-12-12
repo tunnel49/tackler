@@ -121,6 +121,8 @@ func (c *cutover) rehearse() error {
 		}
 		if live {
 			c.imports = append(c.imports, Import{Address: pc.Address, ID: id})
+		} else {
+			c.creates = append(c.creates, pc.Address)
 		}
 	}
 	return nil

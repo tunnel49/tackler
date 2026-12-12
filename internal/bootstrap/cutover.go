@@ -46,6 +46,8 @@ type cutover struct {
 	number string
 	// imports are the live objects stage 0 declares that are in no state.
 	imports []Import
+	// creates are the objects stage 0 declares that aren't live: its first Apply creates them.
+	creates []string
 	// accounts are the emails of the seed project's tackler- service accounts.
 	accounts []string
 	// reads are the answers of gcloud reads made while finding imports, by command line.
@@ -149,6 +151,9 @@ func (c *cutover) printChanges() {
 		if stage == "0-bootstrap" {
 			for _, i := range c.imports {
 				fmt.Fprintf(c.stdout, "  import  %s = %s\n", i.Address, i.ID)
+			}
+			for _, a := range c.creates {
+				fmt.Fprintf(c.stdout, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
 			}
 		}
 		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
