@@ -1,0 +1,49 @@
+## 1. Stage 2's labels (test list, in order)
+
+Harness note: stage 2 requires `tunnel49.local/tackler/github`, and `mock_provider "github"`
+(with `alias = "labels"`, the local name the stage requires it under) takes its schema from the
+installed provider, so `tofu init` must install it. `tests/behaviour/stages/` builds the
+provider once per `go test` run (`clitest.Build("./cmd/terraform-provider-github")`) into a
+mirror, as `tests/behaviour/github-provider/` does, and `initStage` gets a CLI configuration
+(`TF_CLI_CONFIG_FILE`) that installs `tunnel49.local/*` from it and everything else directly;
+the mirror goes in `TestMain`'s cleanup. If tofu 1.13 can mock it without installing it, drop
+the mirror for the mock scenarios (the real-provider scenarios 1.10 and 3.4 still need it).
+
+- [ ] 1.1 github-labels, Scenario "Main's smoke label stays" (first stage 2 code: versions with backend and encryption as stage 1, `owner` and ephemeral `token_labels`, the labels provider configuration, the labels module; `config/github/labels.yaml` from main; the harness learns the mirror; lock file committed)
+- [ ] 1.2 github-labels, Scenario "Each configured label is planned" (a scenario's own labels file, as `units` replaces `units.yaml`)
+- [ ] 1.3 github-labels, Scenario "A label without a description gets an empty one"
+- [ ] 1.4 github-labels, Scenario "A new colour updates the label in place"
+- [ ] 1.5 github-labels, Scenario "A label taken out is deleted, the others kept"
+- [ ] 1.6 github-labels, Scenario "A rename with its note renames in place" (a scenario's own `moved` file planted in the copy)
+- [ ] 1.7 github-labels, Scenario "The configuration says how to rename" (text check of `labels.yaml`; the commented example in `tofu/2-workloads/`)
+- [ ] 1.8 stage-code, Scenario "Stage 2 has no data source"
+- [ ] 1.9 stage-plan, Scenario "Only the stage's own state is read" for stage 2: `2-workloads` joins the stage list of `state_test.go` (backend prefix, enforced encryption)
+- [ ] 1.10 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (real provider from the mirror, `tofu plan -refresh=false` on a local backend, fake GitHub API records no request)
+
+## 2. One credential per module
+
+- [ ] 2.1 stage-code, Scenario "The labels module holds only the labels credential"
+- [ ] 2.2 stage-code, Scenario "Stage 2 has no default GitHub provider configuration"
+- [ ] 2.3 stage-code, Scenario "Code that would borrow a credential fails the check" (one case per planted violation, as the authoritative-IAM check does)
+- [ ] 2.4 stage-code, Scenario "The labels token is ephemeral"
+
+## 3. Owner and provider for Plan
+
+- [ ] 3.1 stage-plan, Scenario "Stage 2 gets the owner's login" (the `owner` row in `internal/stage`'s settings table; unit test next to it)
+- [ ] 3.2 stage-plan, Scenario "Stage 0 gets its settings" still passes with the new row (stage 0 declares every input but `owner`)
+- [ ] 3.3 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (no `GITHUB_REPOSITORY_OWNER` in plan.yaml)
+- [ ] 3.4 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" (the build tool, standard library only; packed mirror, design.md Decision 1)
+- [ ] 3.5 plan-run, Scenario "The workflow builds the provider before signing in" (plan.yaml step between install-toolchain and auth; check the existing plan.yaml scenarios still hold)
+
+## 4. Rename in stage-apply
+
+- [ ] 4.1 stage-apply, Scenario "Nothing set when Apply starts widens write access": `module.labels.github_issue_label.bug` becomes `module.labels.github_label.bug` in `internal/stage/apply2_test.go` and `tests/behaviour/stage/credentials_test.go` (no code change expected)
+
+## 5. Whole suite and documentation
+
+- [ ] 5.1 Whole suite green: `go test -count=1 ./...` with `tofu` on PATH, `openspec validate --all --strict`
+- [ ] 5.2 Update `docs/design.md` (stage 2, the labels module, the provider build for Plan, `owner`), `CLAUDE.md` (layout: `tofu/2-workloads/`, `config/github/labels.yaml`, the build tool, the settings list, the stage harness's mirror), `docs/owner-review.md` (build before sign-in; owner as a setting; A9 still open; no `imports.tf`); check by reading them against the specs
+
+## Workflow follow-up
+
+- At archive, also rename `module.labels.github_issue_label.bug` to `module.labels.github_label.bug` in `openspec/specs/stage-apply/spec.md`'s conventions paragraph ("a valid stage 2 apply"), which a delta can't carry.
