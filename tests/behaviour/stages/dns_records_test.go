@@ -158,6 +158,17 @@ func TestAZoneListedWithNoRecordSetStillGetsTheMarker(t *testing.T) {
 	})
 }
 
+// Scenario: A zone written with nothing after it is a zone with no record set
+func TestAZoneWrittenWithNothingAfterItIsAZoneWithNoRecordSet(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A zone written with nothing after it is a zone with no record set",
+		stage: "2-workloads",
+		file:  "null-zone-marker.tftest.hcl",
+		dns:   "null-zone.dns.yaml",
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked

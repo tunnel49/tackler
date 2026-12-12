@@ -1,0 +1,4 @@
+# Only zone example.net, written with nothing after it: YAML null (openspec/specs/dns-records/
+# spec.md, in the change stage-2-dns-records, "A zone written with nothing after it is a zone
+# with no record set").
+example.net:
