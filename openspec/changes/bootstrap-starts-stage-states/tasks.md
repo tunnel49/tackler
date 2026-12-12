@@ -7,7 +7,7 @@
 - [x] 1.5 Scenario "A state already there is left as it is"
 - [x] 1.6 Scenario "A state that can't be looked up is not created"
 - [x] 1.7 Scenario "A failed creation is picked up"
-- [ ] 1.8 Scenario "A finished run starts no state"
+- [x] 1.8 Scenario "A finished run starts no state"
 - [ ] 1.9 Scenario "The preview names the states a run would start"
 - [ ] 1.10 Scenario "The preview of a picked-up run names only the missing states"
 - [ ] 1.11 Scenario "The new-organization run changes objects only through stage 0's code": still passes with the states started (every `gcloud` call only reads)
