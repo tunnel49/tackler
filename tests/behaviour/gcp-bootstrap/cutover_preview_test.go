@@ -451,3 +451,43 @@ func TestCutoverPreviewListsImportsOfTypesMainsApplyMayHaveLeftOut(t *testing.T)
 		})
 	}
 }
+
+// Scenario: The preview lists the changes per stage
+func TestCutoverPreviewListsInPlaceChangesAndDestinations(t *testing.T) {
+	// What OpenTofu plans for stage 0 once main's entries are moved and removed: the bucket
+	// changed in place (a value the refresh wrote in a form other than the rebuild's).
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `google_storage_bucket.state`, Actions: []string{"update"},
+			Before: map[string]any{"name": bucket, "labels": map[string]any{}},
+			After:  map[string]any{"name": bucket, "labels": map[string]any{"managed-by": "tackler"}}},
+	}}
+	res := runCutover(t, cutoverOrg{
+		preview: true,
+		first:   []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json")},
+	})
+	exitZero(t, res.Result)
+	changesNothing(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	if !hasLineWith(section, `google_storage_bucket.state`, "in-place") {
+		t.Errorf("under the heading of 0-bootstrap, no line saying the first Plan changes google_storage_bucket.state in place\nstdout:\n%s", res.Stdout)
+	}
+	if hasLineWith(section, `google_storage_bucket.state`, "⚠") || hasLineWith(section, `google_storage_bucket.state`, " = ") {
+		t.Errorf("google_storage_bucket.state is flagged or imported, where the first Plan only changes it in place\nstdout:\n%s", res.Stdout)
+	}
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
+		section := stageSection(res.Stdout, stage)
+		if !strings.Contains(section, stateObject(stage)) {
+			t.Errorf("under the heading of %s, no line naming where its state is written, %s\nstdout:\n%s", stage, stateObject(stage), res.Stdout)
+		}
+		if !strings.Contains(section, "tackler-role=state-"+stage) {
+			t.Errorf("under the heading of %s, no line naming the key labelled tackler-role=state-%s\nstdout:\n%s", stage, stage, res.Stdout)
+		}
+	}
+	// The fixture's states of 0-bootstrap and 1-resman are at generation 1700000000000001;
+	// 2-workloads has none of main's.
+	for _, stage := range []string{"0-bootstrap", "1-resman"} {
+		if !hasLineWith(stageSection(res.Stdout, stage), "1700000000000001") {
+			t.Errorf("under the heading of %s, no line naming the version of main's state that is kept (generation 1700000000000001)\nstdout:\n%s", stage, res.Stdout)
+		}
+	}
+}
