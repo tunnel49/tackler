@@ -143,17 +143,26 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+bucket,
 		"tofu state list",
 		"gcloud storage objects describe gs://"+bucket+"/0-bootstrap/default.tfstate --format=json",
-		// The state of 1-resman (change bootstrap-starts-stage-states).
+		// The states of 1-resman and 2-workloads (change bootstrap-starts-stage-states).
 		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=1-resman",
+		"tofu apply -input=false -no-color -auto-approve",
+		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=2-workloads",
 		"tofu apply -input=false -no-color -auto-approve",
 	)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	stateDir := "" // the directory of the state the last tofu init started
 	for _, c := range u.fake.Calls(t) {
 		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-bootstrap")
-		if strings.Contains(c.Line(), "prefix=1-resman") || c.Is("tofu", "apply", "-input=false", "-no-color", "-auto-approve") {
-			inStage = c.Dir == filepath.Join(u.work(), "code", "states", "1-resman")
+		for _, s := range []string{"1-resman", "2-workloads"} {
+			if strings.Contains(c.Line(), "prefix="+s) {
+				stateDir = filepath.Join(u.work(), "code", "states", s)
+				inStage = c.Dir == stateDir
+			}
+		}
+		if c.Is("tofu", "apply", "-input=false", "-no-color", "-auto-approve") {
+			inStage = stateDir != "" && c.Dir == stateDir
 		}
 		if c.Program == "tofu" && !inStage {
 			t.Errorf("%s ran in %s", c.Line(), c.Dir)

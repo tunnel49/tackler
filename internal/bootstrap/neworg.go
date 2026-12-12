@@ -218,8 +218,10 @@ func (r *newRun) run() error {
 		return err
 	}
 	if !inBucket {
-		if err := r.startState("1-resman"); err != nil {
-			return err
+		for _, stage := range []string{"1-resman", "2-workloads"} {
+			if err := r.startState(stage); err != nil {
+				return err
+			}
 		}
 	}
 	if err := r.cleanUp(); err != nil {
