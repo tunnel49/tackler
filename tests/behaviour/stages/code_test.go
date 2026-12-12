@@ -5,6 +5,7 @@
 package stages_test
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -707,6 +708,27 @@ func TestTheDNSModuleHoldsOnlyTheGandiCredential(t *testing.T) {
 	for _, b := range blocks(code) {
 		if strings.HasPrefix(b.typ, "github_") || strings.HasPrefix(b.typ, "google_") {
 			t.Errorf("%s:%d: the dns module declares %s %q %q", b.file, b.line, b.kind, b.typ, b.name)
+		}
+	}
+}
+
+// Scenario: Stage 2 has no default Gandi provider configuration
+// (every provider "gandi" block under tofu/2-workloads/, modules included: exactly one, aliased
+// dns.)
+func TestStage2HasNoDefaultGandiProviderConfiguration(t *testing.T) {
+	t.Parallel()
+	var configs []hclBlock
+	for _, p := range hclBlocks(readStage(t, "2-workloads"), "provider") {
+		if p.name == "gandi" {
+			configs = append(configs, p)
+		}
+	}
+	if len(configs) != 1 {
+		t.Errorf("tofu/2-workloads/ declares %d provider \"gandi\" configurations, want exactly 1", len(configs))
+	}
+	for _, p := range configs {
+		if alias := attr(p.body, "alias"); alias != `"dns"` {
+			t.Errorf("%s:%d: provider \"gandi\" has the alias %s, want \"dns\"", p.file, p.line, cmp.Or(alias, "(none)"))
 		}
 	}
 }

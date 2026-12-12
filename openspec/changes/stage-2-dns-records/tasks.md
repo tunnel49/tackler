@@ -4,7 +4,7 @@
 - [x] 1.2 dns-records, Scenario "Main's configuration manages no zone" (labels and unit projects scenarios keep passing)
 - [x] 1.3 dns-records, Scenario "The provider's version is exact and locked" (lock hashes from the OpenTofu registry's metadata: every platform's `h1:` and the release's `zh:` sums; never HashiCorp's registry)
 - [x] 1.4 stage-code, Scenario "The dns module holds only the Gandi credential"
-- [ ] 1.5 stage-code, Scenario "Stage 2 has no default Gandi provider configuration"
+- [x] 1.5 stage-code, Scenario "Stage 2 has no default Gandi provider configuration"
 - [ ] 1.6 stage-code, Scenario "Code that would borrow the Gandi credential fails the check" (outside any module, labels given it, no alias, token `token_labels`)
 - [ ] 1.7 dns-records, Scenario "Each listed record set is planned" (a scenario's own `dns.yaml` with the test zones, as unit-projects does with `units.yaml`)
 - [ ] 1.8 dns-records, Scenario "A record set without a lifetime gets an hour"
