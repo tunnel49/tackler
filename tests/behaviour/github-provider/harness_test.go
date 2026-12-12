@@ -272,6 +272,8 @@ type planChange struct {
 		Before       map[string]any `json:"before"`
 		After        map[string]any `json:"after"`
 		AfterUnknown map[string]any `json:"after_unknown"`
+		// ReplacePaths are the attributes that force a replacement, each as a path.
+		ReplacePaths [][]any `json:"replace_paths"`
 	} `json:"change"`
 }
 

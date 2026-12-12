@@ -177,7 +177,7 @@ func (r *repository) find(name string) int {
 }
 
 // serveLabels answers the repository path (GET) and the label paths (GET one label, GET the
-// list, POST a new label, PATCH a label) and reports whether path was one of them.
+// list, POST a new label, PATCH or DELETE a label) and reports whether path was one of them.
 func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
 	if m := repoPath.FindStringSubmatch(r.URL.Path); m != nil {
 		if r.Method != http.MethodGet {
@@ -206,8 +206,10 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 			s.getLabel(w, m[1], m[2])
 		case http.MethodPatch:
 			s.editLabel(w, m[1], m[2], body)
+		case http.MethodDelete:
+			s.deleteLabel(w, m[1], m[2])
 		default:
-			w.Header().Set("Allow", "GET, PATCH")
+			w.Header().Set("Allow", "GET, PATCH, DELETE")
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
 		return true
@@ -356,6 +358,27 @@ func (s *Server) editLabel(w http.ResponseWriter, repo, name string, body []byte
 	default:
 		writeJSON(w, http.StatusOK, labelJSON(repo, l))
 	}
+}
+
+// deleteLabel takes the label out of the repository and off its issues, answering 204 with no
+// body, as GitHub does; 404 when the label or the repository isn't there.
+func (s *Server) deleteLabel(w http.ResponseWriter, repo, name string) {
+	s.mu.Lock()
+	rp, ok := s.visibleLocked(repo)
+	i := -1
+	if ok {
+		i = rp.find(name)
+	}
+	if i >= 0 {
+		rp.renameOnIssues(rp.labels[i].Name, "")
+		rp.labels = append(rp.labels[:i], rp.labels[i+1:]...)
+	}
+	s.mu.Unlock()
+	if i < 0 {
+		notFound(w)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func validationFailed(w http.ResponseWriter, code, field string) {

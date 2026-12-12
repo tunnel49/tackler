@@ -252,3 +252,44 @@ func TestLabelIssueRefusesALabelTheRepositoryDoesNotHave(t *testing.T) {
 	}()
 	api.LabelIssue("tunnel49/tackler", 1, "missing")
 }
+
+func TestDeletesALabelAndTakesItOffItsIssues(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "tackler:smoke", Color: "0e8a16"})
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+	api.LabelIssue("tunnel49/tackler", 1, "tackler:smoke")
+	api.LabelIssue("tunnel49/tackler", 1, "bug")
+	api.SetLabel("tunnel49/loom", githubapi.Label{Name: "tackler:smoke", Color: "0e8a16"})
+
+	code, out := do(t, http.MethodDelete, api.URL()+"/repos/tunnel49/tackler/labels/TACKLER:SMOKE", "write-token", "")
+	if code != http.StatusNoContent || out != "" {
+		t.Fatalf("the deletion: status %d, body %q, want 204 and no body", code, out)
+	}
+	if got, want := api.Labels("tunnel49/tackler"), []githubapi.Label{{Name: "bug", Color: "d73a4a"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tunnel49/tackler holds %v, want %v", got, want)
+	}
+	if got, want := api.IssueLabels("tunnel49/tackler", 1), []string{"bug"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("issue 1 carries %v, want %v", got, want)
+	}
+	if got, want := api.Labels("tunnel49/loom"), []githubapi.Label{{Name: "tackler:smoke", Color: "0e8a16"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tunnel49/loom holds %v, want %v untouched", got, want)
+	}
+	reqs := api.Requests()
+	if len(reqs) != 1 || reqs[0].Method != http.MethodDelete || reqs[0].Path != "/repos/tunnel49/tackler/labels/TACKLER:SMOKE" || reqs[0].Token != "write-token" {
+		t.Errorf("requests = %+v, want the one DELETE", reqs)
+	}
+
+	if code, _ := do(t, http.MethodDelete, api.URL()+"/repos/tunnel49/tackler/labels/tackler:smoke", "t", ""); code != http.StatusNotFound {
+		t.Errorf("deleting a label already gone: status %d, want 404", code)
+	}
+	if code, _ := do(t, http.MethodDelete, api.URL()+"/repos/tunnel49/missing/labels/bug", "t", ""); code != http.StatusNotFound {
+		t.Errorf("deleting in a repository that doesn't exist: status %d, want 404", code)
+	}
+	api.HideRepo("tunnel49/loom")
+	if code, _ := do(t, http.MethodDelete, api.URL()+"/repos/tunnel49/loom/labels/tackler:smoke", "t", ""); code != http.StatusNotFound {
+		t.Errorf("deleting in a hidden repository: status %d, want 404", code)
+	}
+	if got := api.Labels("tunnel49/loom"); len(got) != 1 {
+		t.Errorf("a refused deletion changed tunnel49/loom to %v", got)
+	}
+}
