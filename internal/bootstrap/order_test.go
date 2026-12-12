@@ -1,0 +1,66 @@
+package bootstrap_test
+
+import (
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/bootstrap"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+)
+
+// Scenario: A run prints what the preview showed (design.md Decision 5: all additions first,
+// then all removals, so access never falls below the minimal during a run). The project,
+// read first, has a removal; stage 0's key, read later, an addition.
+func TestAdditionsBeforeRemovals(t *testing.T) {
+	const ro = "serviceAccount:tackler-bootstrap-ro@p.iam.gserviceaccount.com"
+	plan := "principalSet://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/github/attribute.repo_env/o/r:plan"
+	bucketCond := bootstrap.BucketCondition("b")
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+	empty := ok("{}\n")
+	fake := fakecli.New(t)
+	fake.Answer(t,
+		fakecli.Prefix(ok("1\n"), "gcloud", "projects", "describe", "p"),
+		fakecli.Prefix(ok("r\n"), "gcloud", "kms", "keyrings", "list"),
+		fakecli.Prefix(ok(`[{"name":"projects/p/locations/europe-north1/keyRings/r/cryptoKeys/k0","labels":{"tackler-role":"state-0-bootstrap"}}]`), "gcloud", "kms", "keys", "list"),
+		fakecli.Prefix(ok("b\n"), "gcloud", "storage", "buckets", "list"),
+		fakecli.Prefix(ok(`{"bindings":[{"role":"roles/viewer","members":["`+ro+`"]}]}`), "gcloud", "projects", "get-iam-policy", "p"),
+		fakecli.Prefix(empty, "gcloud", "organizations", "get-iam-policy"),
+		fakecli.Prefix(empty, "gcloud", "billing", "accounts", "get-iam-policy"),
+		fakecli.Prefix(empty, "gcloud", "kms", "keyrings", "get-iam-policy"),
+		fakecli.Prefix(empty, "gcloud", "kms", "keys", "get-iam-policy"),
+		fakecli.Prefix(ok(`{"bindings":[{"role":"roles/storage.objectViewer","members":["`+ro+`"],"condition":{"title":"`+
+			bucketCond.Title+`","expression":`+quote(bucketCond.Expression)+`}}]}`), "gcloud", "storage", "buckets", "get-iam-policy"),
+		fakecli.Prefix(empty, "gcloud", "secrets", "get-iam-policy"),
+		fakecli.Prefix(ok(`{"bindings":[{"role":"roles/iam.serviceAccountTokenCreator","members":["`+plan+`"]}]}`), "gcloud", "iam", "service-accounts", "get-iam-policy"),
+		fakecli.Prefix(ok(""), "gcloud", "projects", "remove-iam-policy-binding"),
+		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "add-iam-policy-binding"),
+	)
+	t.Setenv("PATH", fake.BinDir())
+	var errb strings.Builder
+	code := bootstrap.Main(nil, []string{"PROJECT=p", "ORG=o1", "BILLING=b1", "REPO=o/r"}, io.Discard, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var verbs []string
+	for _, c := range fake.Calls(t) {
+		if c.Unscripted {
+			t.Errorf("unscripted: %s", c.Line())
+		}
+		// design.md Decision 2: the seed project for the program's calls only.
+		if v, ok := c.Getenv("CLOUDSDK_CORE_PROJECT"); !ok || v != "p" {
+			t.Errorf("CLOUDSDK_CORE_PROJECT = %q (%v): %s", v, ok, c.Line())
+		}
+		for i, a := range c.Args {
+			if strings.HasSuffix(a, "-iam-policy-binding") {
+				verbs = append(verbs, strings.Join(c.Args[:i+1], " "))
+			}
+		}
+	}
+	want := "kms keys add-iam-policy-binding, projects remove-iam-policy-binding"
+	if got := strings.Join(verbs, ", "); got != want {
+		t.Errorf("changes in order %q, want %q", got, want)
+	}
+}
+
+func quote(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }

@@ -21,3 +21,10 @@ func TestEndingPreview(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// Scenario: A run prints what the preview showed (design.md Decision 6: main's run ending).
+func TestEndingRun(t *testing.T) {
+	if got, want := bootstrap.Ending(23, false), "23 changes made."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

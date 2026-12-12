@@ -102,5 +102,5 @@ func Ending(changes int, preview bool) string {
 	case preview:
 		return fmt.Sprintf("%d changes to make. Run it again without PLAN=1 to make them.", changes)
 	}
-	return ""
+	return fmt.Sprintf("%d changes made.", changes)
 }
