@@ -59,10 +59,9 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
 # saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {
   for_each      = local.service_accounts
-  crypto_key_id = "${var.kms_key_ring}/cryptoKeys/${var.state_keys[each.value.prefix]}"
+  crypto_key_id = google_kms_crypto_key.state[each.value.stage].id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:${local.sa_email[each.key]}"
-  depends_on    = [google_kms_crypto_key.state, google_service_account.tackler]
+  member        = "serviceAccount:${google_service_account.tackler[each.key].email}"
 }
 
 # State bucket: each stage's objects under its own prefix; -ro reads them, -rw reads, writes and

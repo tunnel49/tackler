@@ -122,3 +122,15 @@ run "service_accounts_are_impersonated_by_name" {
     error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name"
   }
 }
+
+run "state_keys_are_granted_by_reference" {
+  command = plan
+
+  assert {
+    condition = length(google_kms_crypto_key_iam_member.state) == 6 && alltrue([
+      for k, g in google_kms_crypto_key_iam_member.state :
+      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${split("-", k)[0]}"
+    ])
+    error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email or its key from google_kms_crypto_key.state[<stage>].id"
+  }
+}
