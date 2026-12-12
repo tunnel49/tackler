@@ -310,7 +310,7 @@ func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
 	}
 	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
 	for _, l := range lines {
-		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"} {
+		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID", "GITHUB_REPOSITORY_OWNER"} {
 			if l.key == name || strings.Contains(l.text, name+"=") {
 				t.Errorf("line %d sets %s: %q", l.n, name, l.text)
 			}

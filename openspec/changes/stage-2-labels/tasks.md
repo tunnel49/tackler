@@ -38,7 +38,7 @@ files, not `modules/` (a module's `terraform` block came first).
 - [x] 3.1 stage-plan, Scenario "Stage 2 gets the owner's login" (the `owner` row in `internal/stage`'s settings table; behaviour test in `tests/behaviour/stage/settings_test.go`, as the other settings scenarios)
 - [x] 3.2 stage-plan, Scenario "Stage 0 gets its settings" still passes with the new row (stage 0 declares every input but `owner`; passed at once, shown failing when `owner` was required undeclared; `tableInputs` is the table but `owner`)
 - [ ] 3.2a stage-plan, Scenario "A stage gets only the settings it declares" for `owner` (discovered: the test checks the absence of `tableInputs` only, which leaves `owner` out)
-- [ ] 3.3 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (no `GITHUB_REPOSITORY_OWNER` in plan.yaml)
+- [x] 3.3 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (no `GITHUB_REPOSITORY_OWNER` in plan.yaml; passed at once, shown failing with it planted as an `env:` key and as a `$GITHUB_ENV` line; apply.yaml sets none of the three either, so Apply gets the runner's owner)
 - [ ] 3.4 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" (the build tool, standard library only; packed mirror, design.md Decision 1)
 - [ ] 3.5 plan-run, Scenario "The workflow builds the provider before signing in" (plan.yaml step between install-toolchain and auth; check the existing plan.yaml scenarios still hold)
 
