@@ -202,11 +202,11 @@ func objectNotFound(bucket, s string) fakecli.Rule {
 	}, "gcloud", "storage", "objects", "describe", stageObject(bucket, s))
 }
 
-// Scenario: A state already there is left as it is
-func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
-	// A preview draws the names (the runs after it keep them), so the lookups can be answered
-	// by object. A first run then stops while starting the state of 2-workloads: stage 0's
-	// state is in the bucket and so is the state of 1-resman.
+// stopStartingWorkloads draws the names with a preview (the runs after it keep them, so the
+// lookups can be answered by object), then makes a first run whose creation of the state of
+// 2-workloads fails, and returns the names and that run. Both stages' states are missing.
+func stopStartingWorkloads(t *testing.T) (names, newRun) {
+	t.Helper()
 	preview := runNew(t, newOrg{preview: true})
 	exitZero(t, preview.Result)
 	n := planNames(t, preview)
@@ -220,6 +220,14 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	}})
 	exitNonZero(t, stopped.Result)
 	mentions(t, stopped.Result, "2-workloads")
+	return n, stopped
+}
+
+// Scenario: A state already there is left as it is
+func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
+	// A first run stops while starting the state of 2-workloads: stage 0's state is in the
+	// bucket and so is the state of 1-resman.
+	n, stopped := stopStartingWorkloads(t)
 
 	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
 		objectFound(n.bucket, "1-resman"),
@@ -293,4 +301,49 @@ func TestStageStateThatCantBeLookedUpIsNotCreated(t *testing.T) {
 	if out := output(res.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
 		t.Errorf("the run gave the repository variables, as if the organization were set up, though looking up the state of 1-resman failed:\n%s", out)
 	}
+}
+
+// Scenario: A failed creation is picked up
+func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
+	n, stopped := stopStartingWorkloads(t)
+	if out := output(stopped.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
+		t.Errorf("the run gave the repository variables, as if the organization were set up, though creating the state of 2-workloads failed:\n%s", out)
+	}
+
+	// The run made again finds what the first one left: the state of 1-resman if it started it
+	// before it stopped, never that of 2-workloads, whose creation failed.
+	_, resmanStarted := stateCalls(stopped, n.bucket, "1-resman")
+	resman := objectNotFound(n.bucket, "1-resman")
+	if resmanStarted {
+		resman = objectFound(n.bucket, "1-resman")
+	}
+	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
+		resman,
+		objectNotFound(n.bucket, "2-workloads"),
+	}})
+	exitZero(t, res.Result)
+	noUnscriptedGcloud(t, res)
+	onlyReads(t, res)
+
+	// The state of 2-workloads is started with its stage's encryption.
+	calls, writes := stateCalls(res, n.bucket, "2-workloads")
+	if !writes {
+		t.Errorf("the run made again didn't start the state of 2-workloads (no tofu apply with the backend gs://%s/2-workloads/)\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+	}
+	for _, c := range calls {
+		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
+	}
+
+	// The state of 1-resman, started by the first run, is left as it is.
+	if resmanStarted {
+		for _, c := range callsOf(res, "tofu") {
+			if strings.HasSuffix(c.Dir, "1-resman") || hasArg(c, "-backend-config=prefix=1-resman") {
+				t.Errorf("a tofu call for the state of 1-resman, which the first run started: %s", c.Line())
+			}
+		}
+	} else if _, w := stateCalls(res, n.bucket, "1-resman"); !w {
+		t.Errorf("the state of 1-resman was started by neither run")
+	}
+	wantVariables(t, res.Result, newSeed, n)
+	goneLocal(t, res.home)
 }
