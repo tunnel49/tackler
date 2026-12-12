@@ -56,37 +56,8 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// Build the provider as the Plan workflow's step does: from the checked-out code
-	// (GITHUB_WORKSPACE), into the runner's temporary directory, handing the settings on to
-	// the later steps through GITHUB_ENV.
-	runnerTemp := t.TempDir()
-	githubEnv := filepath.Join(t.TempDir(), "github-env")
-	if err := os.WriteFile(githubEnv, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	fake := fakecli.New(t)
-	env := map[string]string{
-		"PATH":               fake.BinDir() + string(os.PathListSeparator) + filepath.Dir(goBin),
-		"GITHUB_WORKSPACE":   root,
-		"RUNNER_TEMP":        runnerTemp,
-		"GITHUB_ENV":         githubEnv,
-		"GITHUB_ACTIONS":     "true",
-		"TF_IN_AUTOMATION":   "1",
-		"CHECKPOINT_DISABLE": "1",
-	}
-	for _, name := range goEnv {
-		if v, ok := os.LookupEnv(name); ok {
-			env[name] = v
-		}
-	}
-	res := clitest.Run(t, fake, clitest.Options{Command: "build-provider", Env: env})
-	if res.Code != 0 {
-		t.Fatalf("build-provider exited %d\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
-	}
-	settings := readGitHubEnv(t, githubEnv)
-	if len(settings) == 0 {
-		t.Fatalf("build-provider handed no setting on through GITHUB_ENV\nstdout:\n%s", res.Stdout)
-	}
+	// Build the provider as the Plan workflow's step does.
+	runnerTemp, settings := build(t, goBin, root)
 
 	// Initialise a copy of tofu/2-workloads/ (with config/, which its code reads) with only
 	// those settings, and every proxy pointing at a closed port.
@@ -134,6 +105,82 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	// AND nothing in .terraform/ links outside tofu/2-workloads/.
 	for _, l := range linksOutside(t, stage) {
 		t.Errorf("%s links outside tofu/2-workloads/", l)
+	}
+}
+
+// build runs build-provider as the workflows' step does: from the checked-out code at
+// workspace (GITHUB_WORKSPACE), into a new runner temporary directory, handing the settings on
+// to the later steps through GITHUB_ENV. It returns that directory and the settings.
+func build(t *testing.T, goBin, workspace string) (string, map[string]string) {
+	t.Helper()
+	runnerTemp := t.TempDir()
+	githubEnv := filepath.Join(t.TempDir(), "github-env")
+	if err := os.WriteFile(githubEnv, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake := fakecli.New(t)
+	path := []string{fake.BinDir(), filepath.Dir(goBin)}
+	if gitBin, err := exec.LookPath("git"); err == nil {
+		path = append(path, filepath.Dir(gitBin))
+	}
+	env := map[string]string{
+		"PATH":               strings.Join(path, string(os.PathListSeparator)),
+		"GITHUB_WORKSPACE":   workspace,
+		"RUNNER_TEMP":        runnerTemp,
+		"GITHUB_ENV":         githubEnv,
+		"GITHUB_ACTIONS":     "true",
+		"TF_IN_AUTOMATION":   "1",
+		"CHECKPOINT_DISABLE": "1",
+	}
+	for _, name := range goEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			env[name] = v
+		}
+	}
+	res := clitest.Run(t, fake, clitest.Options{Command: "build-provider", Env: env})
+	if res.Code != 0 {
+		t.Fatalf("build-provider exited %d\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
+	}
+	settings := readGitHubEnv(t, githubEnv)
+	if len(settings) == 0 {
+		t.Fatalf("build-provider handed no setting on through GITHUB_ENV\nstdout:\n%s", res.Stdout)
+	}
+	return runnerTemp, settings
+}
+
+// Scenario: Stage 2 is initialised with the built provider and nothing fetched
+// (Plan's tofu init records the build's hash and Apply builds again from the same commit, so
+// two builds must be identical, whatever the workspace holds beside the code.)
+func TestTwoBuildsOfTheSameCommitAreIdentical(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal("go is not on PATH: the build needs the Go toolchain")
+	}
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A copy of the checkout, with its history, so the test can leave a file in it.
+	workspace := filepath.Join(t.TempDir(), "workspace")
+	if out, err := exec.Command("cp", "-a", root, workspace).CombinedOutput(); err != nil {
+		t.Fatalf("copy the checkout: %v\n%s", err, out)
+	}
+
+	first, _ := build(t, goBin, workspace)
+	// An earlier step left a file in the workspace (as Plan's run writes sealed-plan/).
+	if err := os.MkdirAll(filepath.Join(workspace, "sealed-plan"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "sealed-plan", "plan.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := build(t, goBin, workspace)
+
+	if a, b := builtBinary(t, first), builtBinary(t, second); !bytes.Equal(a, b) {
+		t.Errorf("two builds of the same commit differ: %d and %d bytes", len(a), len(b))
+	}
+	if a, b := builtZip(t, first), builtZip(t, second); !bytes.Equal(a, b) {
+		t.Errorf("the two builds' packed mirrors differ: %d and %d bytes", len(a), len(b))
 	}
 }
 
@@ -217,9 +264,19 @@ func runTofu(t *testing.T, bin, dir string, env []string, args ...string) (strin
 	}
 }
 
-// builtBinary is the provider binary in the build's packed mirror: the one
-// terraform-provider-github* entry of the one zip under the runner's temporary directory.
-func builtBinary(t *testing.T, runnerTemp string) []byte {
+// builtZip is the content of the build's packed mirror: the one zip under the runner's
+// temporary directory.
+func builtZip(t *testing.T, runnerTemp string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(zipUnder(t, runnerTemp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// zipUnder is the path of the one zip under the runner's temporary directory.
+func zipUnder(t *testing.T, runnerTemp string) string {
 	t.Helper()
 	var zips []string
 	err := filepath.WalkDir(runnerTemp, func(path string, d fs.DirEntry, err error) error {
@@ -234,7 +291,15 @@ func builtBinary(t *testing.T, runnerTemp string) []byte {
 	if len(zips) != 1 {
 		t.Fatalf("want one packed mirror zip under RUNNER_TEMP (design.md Decision 1), found %v", zips)
 	}
-	r, err := zip.OpenReader(zips[0])
+	return zips[0]
+}
+
+// builtBinary is the provider binary in the build's packed mirror: the one
+// terraform-provider-github* entry of the one zip under the runner's temporary directory.
+func builtBinary(t *testing.T, runnerTemp string) []byte {
+	t.Helper()
+	path := zipUnder(t, runnerTemp)
+	r, err := zip.OpenReader(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +319,7 @@ func builtBinary(t *testing.T, runnerTemp string) []byte {
 		}
 		return data
 	}
-	t.Fatalf("%s holds no terraform-provider-github binary", zips[0])
+	t.Fatalf("%s holds no terraform-provider-github binary", path)
 	return nil
 }
 
