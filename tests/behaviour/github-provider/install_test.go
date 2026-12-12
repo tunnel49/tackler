@@ -5,11 +5,26 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/providerbuild"
+	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // Scenario: OpenTofu installs the provider from a local directory
+// (The one scenario about the provider's installation: it builds the provider with
+// providerbuild.Build, as Plan's step does, and gives tofu no attached provider.)
 func TestOpenTofuInstallsTheProviderFromALocalDirectory(t *testing.T) {
 	w := newWorkDir(t, labelConfiguration)
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := providerbuild.Build(run.Exec{}, root, filepath.Join(t.TempDir(), "provider"), os.Environ())
+	if err != nil {
+		t.Fatalf("building the provider into a local directory: %v", err)
+	}
+	w.env = tofuEnv(rc)
 
 	out, code := w.tofu("init", "-input=false")
 	if code != 0 {
