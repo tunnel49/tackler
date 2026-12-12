@@ -1,5 +1,5 @@
 // Behaviour tests for `gcp-bootstrap`, one per scenario of the bootstrap-program spec
-// (openspec/changes/bootstrap-minimal-access/specs/bootstrap-program/spec.md). They run only
+// (openspec/specs/bootstrap-program/spec.md). They run only
 // the built binary (clitest) against the fake gcloud (fakecli). Settings, reads, the two
 // managed members and their wanted bindings, command forms and output lines are design.md's
 // Decisions 2 to 6; the test values and the "set up from main" fixture are Decision 7.
