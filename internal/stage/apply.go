@@ -52,8 +52,11 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, "stage "+stage+" has no state: Apply can't tell whether it is the planned one; run Setup · Plan again")
 	}
 	generation := strings.TrimSpace(state.Stdout)
-	if err != nil || state.Code != 0 || !isNumber(generation) {
-		return stop(stderr, "can't read the state of stage "+stage)
+	if err != nil || state.Code != 0 {
+		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
+	}
+	if !isNumber(generation) {
+		return stop(stderr, "can't read the state of stage "+stage+": its generation is not a number")
 	}
 	if generation != cfg.generation {
 		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
@@ -88,6 +91,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, cantRead)
 	}
 	if len(diffs) > 0 {
+		_ = appendTo(cfg.summary, notApplied(stage, diffs))
 		return stop(stderr, "nothing was applied to stage "+stage+": the live objects need other changes than the plan you approved (listed on the run page). "+
 			"If a data source or the code it reads changed, run Setup · Plan again. "+
 			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.")
@@ -95,6 +99,8 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if res, err := tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
 		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
 	}
+	_ = appendTo(cfg.summary, "## Stage "+stage+": applied\n\n"+
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n")
 	return 0
 }
 

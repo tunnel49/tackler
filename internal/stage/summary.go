@@ -51,3 +51,48 @@ func toApplyStage(p planned) string {
 	return fmt.Sprintf("## Stage to apply: %s\n\nNot planned: %s. The next Plan run plans them, after %s is applied.\n",
 		p.stage, strings.Join(rest, ", "), p.stage)
 }
+
+// notApplied is the run page section for plans that differ: each object and output by name,
+// with its action in each plan and the top-level names of the attributes that differ; never a
+// value.
+func notApplied(stage string, diffs []Difference) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
+	b.WriteString("Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n")
+	b.WriteString("| Object | Approved plan | New plan | Attributes that differ |\n|---|---|---|---|\n")
+	for _, d := range diffs {
+		object := code(d.Object)
+		if name, ok := strings.CutPrefix(d.Object, "output "); ok {
+			object = "output " + code(name)
+		}
+		var attrs []string
+		for _, a := range d.Attributes {
+			attrs = append(attrs, code(a))
+		}
+		row := "| " + strings.Join([]string{object, d.Approved, d.New, strings.Join(attrs, ", ")}, " | ")
+		b.WriteString(strings.TrimRight(row, " ") + " |\n") // an empty last cell is "| |"
+	}
+	b.WriteString("\nIf a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
+		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n")
+	return b.String()
+}
+
+// code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
+// in s answered with a longer fence.
+func code(s string) string {
+	s = strings.ReplaceAll(s, "|", `\|`)
+	if !strings.Contains(s, "`") {
+		return "`" + s + "`"
+	}
+	longest, run := 0, 0
+	for _, r := range s {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	return fence + " " + s + " " + fence
+}
