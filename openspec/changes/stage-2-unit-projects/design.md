@@ -1,7 +1,7 @@
 ## Context
 
 See proposal.md (Why). Stage 2 today has Tackler's GitHub provider only; this change brings in
-`hashicorp/google` and a data source reading `outputs/1-resman.json`, as stage 1 reads stage 0's
+`hashicorp/google`, `hashicorp/random` and a data source reading `outputs/1-resman.json`, as stage 1 reads stage 0's
 object. Main makes the random part of a project ID with `hashicorp/random`'s `random_string`.
 
 ## Goals / Non-Goals
@@ -14,19 +14,16 @@ issue 48); IAM inside projects.
 
 ## Decisions
 
-### 1. The random ID comes from OpenTofu itself, not from `hashicorp/random`
+### 1. The random ID comes from `hashicorp/random`, as on main
 
-The six characters are made by a built-in `terraform_data` object whose input is taken from
-`uuid()` and then ignored for changes, so the value is made once at the first apply and kept in
-stage 2's state (checked by hand with tofu 1.13: a second plan shows no change).
+The six characters are main's `random_string` (6, lowercase letters and digits, no special
+characters), one per project, made at the first apply and kept in stage 2's state; the project's
+`project_id` refers to it. `hashicorp/random` is pinned exactly to main's 3.9.1; the lock file
+carries the OpenTofu registry's hashes for it (from the registry's metadata, as stage 0's lock
+does for `hashicorp/google`). The local test mirror holds it too (container-local).
 
-- Over `random_string` (main): no third provider in stage 2, so nothing more to pin, lock, mirror
-  for local runs or carry in the sealed plan; the registry is not reachable locally, and the local
-  mirror holds `hashicorp/google` only.
-- Cost: the characters are hexadecimal (`[0-9a-f]`, about 16.7 million IDs) instead of main's
-  `[a-z0-9]`; still within the spec's "lowercase letters or digits". A taken ID makes Google
-  refuse the create, and the kept value would then need its `terraform_data` replaced by hand
-  (`-replace`), as main's `random_string` would.
+- Over a built-in `terraform_data` with `uuid()`: that would only give hexadecimal characters,
+  departing from main's ID alphabet to avoid a provider; IDs are what is expensive to change.
 - No live project exists on main, so there is no state to carry over.
 
 ### 2. A missing hand-on stops `stage plan`; a missing unit only warns
@@ -51,4 +48,4 @@ stage 0, which the cut-over adopts as main left it.
 - Stage 2's labels tests now need a stand-in Google provider and a handed-on value → the harness
   gives them one; the labels scenarios themselves don't change.
 - Owner review: the stop on a missing `outputs/1-resman.json` and the named warning are new
-  compared with main; the hexadecimal ID alphabet departs from main.
+  compared with main.
