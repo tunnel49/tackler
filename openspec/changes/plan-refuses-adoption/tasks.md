@@ -46,13 +46,13 @@ the state's addresses (Decision 4).
 
 ## 7. stage-apply: Apply adopts nothing
 
-- [ ] 7.1 Scenario "The new plan adopts an object" passes (design.md Decision 7)
-- [ ] 7.2 Scenario "The approved plan adopts an object" passes
-- [ ] 7.3 Scenario "Stage 2 gets no write access for a plan that adopts" passes
+- [x] 7.1 Scenario "The new plan adopts an object" passes (design.md Decision 7)
+- [x] 7.2 Scenario "The approved plan adopts an object" passes
+- [x] 7.3 Scenario "Stage 2 gets no write access for a plan that adopts" passes
 
 ## 8. stage-apply: Plans that propose the same changes agree
 
-- [ ] 8.1 Scenarios "Changes outside Tackler to what the code doesn't set are ignored", "An empty map where the state had none is ignored" and "Values known only after apply agree" still pass unchanged (the requirement text only drops import; no code change)
+- [x] 8.1 Scenarios "Changes outside Tackler to what the code doesn't set are ignored", "An empty map where the state had none is ignored" and "Values known only after apply agree" still pass unchanged (the requirement text only drops import; no code change)
 
 ## 9. Documentation
 

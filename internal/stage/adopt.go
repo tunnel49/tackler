@@ -3,7 +3,7 @@ package stage
 import (
 	"encoding/json"
 	"errors"
-	"sort"
+	"slices"
 )
 
 // stateModule is a module of `tofu show -json` of a state.
@@ -67,6 +67,20 @@ func Importing(plan []byte) ([]string, error) {
 			addresses = append(addresses, rc.Address)
 		}
 	}
-	sort.Strings(addresses)
+	slices.Sort(addresses)
 	return addresses, nil
+}
+
+// importedBy lists, sorted and once each, the objects any of the plans imports.
+func importedBy(plans ...[]byte) ([]string, error) {
+	var all []string
+	for _, p := range plans {
+		addresses, err := Importing(p)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, addresses...)
+	}
+	slices.Sort(all)
+	return slices.Compact(all), nil
 }

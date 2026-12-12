@@ -234,11 +234,12 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 		}
 		var adopt []string
 		for _, b := range imports {
-			if !inState[b.To] && !slices.Contains(adopt, b.To) {
+			if !inState[b.To] {
 				adopt = append(adopt, b.To)
 			}
 		}
 		slices.Sort(adopt)
+		adopt = slices.Compact(adopt)
 		if len(adopt) > 0 {
 			return planned{}, adoptMessage(stage, adopt)
 		}

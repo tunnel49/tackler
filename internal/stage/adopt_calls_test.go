@@ -9,6 +9,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 var stateShowCall = []string{"show", "-json"}
@@ -81,4 +82,30 @@ func TestASavedPlanThatImportsIsDiscarded(t *testing.T) {
 	if res.Exists("tofu/1-resman/plan.tfplan") {
 		t.Error("the saved plan is kept")
 	}
+}
+
+// importingPlan is unitsPlan("Business units") that also imports the given addresses.
+func importingPlan(addresses ...string) string {
+	p := tofuplan.Plan{Changes: []tofuplan.Change{{Address: "google_folder.units", Actions: []string{"update"},
+		Before: map[string]any{"display_name": "Units"}, After: map[string]any{"display_name": "Business units"}}}}
+	for _, a := range addresses {
+		p.Changes = append(p.Changes, tofuplan.Change{Address: a, Actions: []string{"no-op"},
+			Before: map[string]any{"display_name": "X"}, After: map[string]any{"display_name": "X"},
+			Importing: &tofuplan.Importing{ID: "folders/1"}})
+	}
+	return p.JSON()
+}
+
+// Scenario: The approved plan adopts an object
+func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
+	f := applyFake(t,
+		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.z", "google_folder.b")}, "tofu", showApprovedCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.b", "google_folder.c")}, "tofu", showFreshCall...))
+	res := applyResman(t, f)
+	want := "::error::nothing was applied to stage 1-resman: the plan would adopt google_folder.b, google_folder.c, google_folder.z; " +
+		"Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)\n"
+	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
+		t.Fatalf("exit %d: %q", res.Code, res.Stderr)
+	}
+	wantProgramCalls(t, res, validApplyCalls[:5]...)
 }
