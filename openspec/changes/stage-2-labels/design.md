@@ -26,7 +26,8 @@ own credential.
    **Departs from main**: main built after the sign-in; here the build (which downloads Go
    modules) runs before it, as install-toolchain does, so no credential is in the job while
    anything is fetched. Alternative: `stage plan-run` builds it itself; rejected, it runs after
-   the sign-in. Apply builds nothing: it runs the sealed binary. The tool is standard library
+   the sign-in. Apply builds it the same way, before its own sign-in (spec `stage-apply`), or its
+   `tofu init` of stage 2 fails. The tool is standard library
    only (`cmd/build-provider`, logic in `internal/providerbuild`): it reads `GITHUB_WORKSPACE`,
    writes the mirror and its CLI configuration under `RUNNER_TEMP`, and appends
    `TF_CLI_CONFIG_FILE=<path>` to `GITHUB_ENV`. Checked with tofu 1.13: from the packed mirror,
