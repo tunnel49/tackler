@@ -22,7 +22,7 @@ files, not `modules/` (a module's `terraform` block came first).
 - [x] 1.5 github-labels, Scenario "A label taken out is deleted, the others kept" (passed with 1.1's module; as 1.4, with `set-labels/` and `planRun`)
 - [x] 1.6 github-labels, Scenario "A rename with its note renames in place" (passed with 1.1's module; not under `tofu test`, which reads the code once and refuses a `moved` block whose old entry is still configured: the harness's `liveStage` runs plain tofu on a copy with Tackler's provider, the fake GitHub API and a local backend, and `plant`s the scenario's labels and `moved` file between the apply and the plan, read with `tofu show -json`)
 - [x] 1.7 github-labels, Scenario "The configuration says how to rename" (text check of `labels.yaml`'s comments; the file they name, `tofu/2-workloads/moved.tf`, holds the commented example, as main's; the rename scenario's `plant` replaces it in its copy)
-- [ ] 1.8 stage-code, Scenario "Stage 2 has no data source"
+- [x] 1.8 stage-code, Scenario "Stage 2 has no data source" (passed at once; stage 0's text check became `noLiveDataSource(stage)`, modules included)
 - [ ] 1.9 stage-plan, Scenario "Only the stage's own state is read" for stage 2: `2-workloads` joins the stage list of `state_test.go` (backend prefix, enforced encryption)
 - [ ] 1.10 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (real provider from the mirror, `tofu plan -refresh=false` on a local backend, fake GitHub API records no request)
 
