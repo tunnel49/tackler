@@ -37,12 +37,16 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
   depends_on = [google_iam_workload_identity_pool.github]
 }
 
-# Names that can never be deleted or changed are opaque (t49-<6>), given once and kept as
+# Keys, the ring and the bucket are permanent: a plan that would destroy or replace one fails
+# (prevent_destroy). Names that can never be deleted or changed are opaque (t49-<6>), given once and kept as
 # inputs; what a key is for lives in its label tackler-role, which can change.
 resource "google_kms_key_ring" "tackler" {
   project  = var.seed_project
   name     = local.key_ring_name
   location = local.key_ring_location
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # One state key per stage: a stage's service accounts can use only their own.
@@ -53,6 +57,9 @@ resource "google_kms_crypto_key" "state" {
   key_ring   = var.kms_key_ring
   purpose    = "ENCRYPT_DECRYPT"
   depends_on = [google_kms_key_ring.tackler]
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # GitHub App keys: import-only, Cloud KMS signs with them (.github/actions/mint-app-token).
@@ -69,6 +76,9 @@ resource "google_kms_crypto_key" "app" {
     protection_level = "SOFTWARE"
   }
   depends_on = [google_kms_key_ring.tackler]
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "google_storage_bucket" "state" {
@@ -80,6 +90,9 @@ resource "google_storage_bucket" "state" {
   labels                      = { tackler-role = "state" }
   versioning {
     enabled = true
+  }
+  lifecycle {
+    prevent_destroy = true
   }
 }
 

@@ -27,7 +27,7 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 4. stage-code: Permanent objects can't be destroyed by a plan
 
-- [ ] 4.1 Scenario "Destroying a key or the bucket fails" passes
+- [x] 4.1 Scenario "Destroying a key or the bucket fails" passes
 
 ## 5. stage-access: A read-only identity reaches only its own stage's state
 
