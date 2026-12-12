@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // Requirement: The cut-over needs its settings and the pinned OpenTofu.
@@ -87,4 +89,14 @@ func TestCutoverMissingBootstrapAccountStops(t *testing.T) {
 	res := runCutover(t, cutoverOrg{accounts: accounts})
 	stoppedChangingNothing(t, res)
 	mentions(t, res.Result, "tackler-bootstrap-rw")
+}
+
+// Requirement: A state that can't be taken over safely stops it.
+
+// Scenario: A bucket without versions stops it
+func TestCutoverBucketWithoutVersionsStops(t *testing.T) {
+	off := fakecli.Prefix(fakecli.Answer{Stdout: "\n"}, "gcloud", "storage", "buckets", "describe")
+	res := runCutover(t, cutoverOrg{first: []fakecli.Rule{off}})
+	stoppedChangingNothing(t, res)
+	mentionsFold(t, res.Result, "main's states could not be kept")
 }
