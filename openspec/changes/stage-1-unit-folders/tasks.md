@@ -9,12 +9,12 @@
 - [x] 1.7 unit-folders, Scenario "The unit folders' IDs are handed on"
 - [x] 1.8 unit-folders, Scenario "Stage 1 hands on nothing else"
 - [x] 1.9 unit-folders, Scenario "A unit taken out of the configuration"
-- [ ] 1.10 stage-code, Scenario "The stage tests run without credentials" (stage 1's tests run with no credential); existing "No stage uses an authoritative IAM or ACL resource" covers `tofu/1-resman/`
+- [x] 1.10 stage-code, Scenario "The stage tests run without credentials" (stage 1's tests run with no credential); existing "No stage uses an authoritative IAM or ACL resource" already covers `tofu/1-resman/` (it reads every stage under `tofu/`; seen failing on a planted `google_folder_iam_binding` there), so it needs no new test
 - [ ] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`; grant address list changes)
 - [ ] 1.12 stage-access, Scenario "Stage 1's read-write identity reads what stage 0 hands on"
 - [ ] 1.13 Existing stage-plan and plan-run scenarios still pass with a real `tofu/1-resman/` present; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 - [ ] 1.14 Stage 1 keeps its state like stage 0 (`backend "gcs"` with prefix `1-resman`, encryption enforced from `TF_ENCRYPTION`; the 1.1 skeleton has only `required_providers`): mechanics, a text check of `tofu/1-resman/` next to stage 0's, or covered by 1.13 if the stage-plan scenarios read it
-- [ ] 1.15 Stage 1's own tests (`tofu/1-resman/tests/`) run in `TestStagesOwnTests` once stage 1 has inputs to validate (that test's stage list names `0-bootstrap` only)
+- ~~1.15 Stage 1's own tests (`tofu/1-resman/tests/`) run in `TestStagesOwnTests`~~ moot: stage 1 has no `tofu/1-resman/tests/` (its inputs, `seed_project` and `state_bucket`, are plain strings with no validation to test); every stage 1 scenario lives in `tests/behaviour/stages/1-resman/`. Add stage 1 to that test's list if it ever gets its own tests
 
 ## 2. Documentation
 
