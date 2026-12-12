@@ -7,13 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // refusedCheck checks a refused check-run (no tofu/ is ever there) and returns its message.
-func refusedCheck(t *testing.T, res clitest.Result, initial string) string {
+func refusedCheck(t *testing.T, res result, initial string) string {
 	t.Helper()
 	msg := refused(t, res, initial, nil)
 	if got := listFiles(t, res.Dir); len(got) != 0 {
@@ -57,18 +55,16 @@ func TestWrongArgumentsToPlanID(t *testing.T) {
 		t.Run(strings.Join(append([]string{"plan-id"}, args...), " "), func(t *testing.T) {
 			api := githubapi.New(t)
 			api.SetRun(repo, acceptableRun())
-			res := clitest.Run(t, fakecli.New(t), clitest.Options{
-				Command: "plan-id",
-				Args:    args,
-				Env: map[string]string{
+			res := invoke(t, invocation{
+				env: map[string]string{
 					"PLAN_ID":           checkID,
 					"GITHUB_REPOSITORY": repo,
 					"GITHUB_SHA":        commit,
 					"GITHUB_API_URL":    api.URL(),
 					"GITHUB_TOKEN":      ghToken,
 				},
-				Files: checkout,
-			})
+				files: checkout,
+			}, planIDCommand(args))
 			if res.Code != 2 {
 				t.Errorf("exit code = %d, want 2\nstderr:\n%s", res.Code, res.Stderr)
 			}
@@ -107,7 +103,7 @@ func TestASettingIsMissing(t *testing.T) {
 	}
 	t.Run("open without GITHUB_SHA", func(t *testing.T) {
 		o := runOpen(t, open{unset: []string{"GITHUB_SHA"}})
-		msg := refused(t, o.Result, "", o.before)
+		msg := refused(t, o.result, "", o.before)
 		mentions(t, msg, "GITHUB_SHA")
 		noRequest(t, o.api)
 	})
