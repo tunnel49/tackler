@@ -12,7 +12,7 @@ done. Nobody runs the program for real.
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from this change's spec (`bootstrap-program`), design.md (Decisions 2 to 7 for settings, reads, the two members and wanted bindings, command forms, output lines and the "set up from main" fixture) and `internal/testsupport` only, without reading any implementation: `tests/behaviour/gcp-bootstrap/` with the fixture, the replay helper ("afterwards X holds Y") and one test per scenario, each naming its scenario in a `// Scenario: <name>` comment; `go test -count=1 ./tests/...` fails for every new test for the expected reason (no `./cmd/gcp-bootstrap`) and every other test still passes; commit them
+- [x] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from this change's spec (`bootstrap-program`), design.md (Decisions 2 to 7 for settings, reads, the two members and wanted bindings, command forms, output lines and the "set up from main" fixture) and `internal/testsupport` only, without reading any implementation: `tests/behaviour/gcp-bootstrap/` with the fixture, the replay helper ("afterwards X holds Y") and one test per scenario, each naming its scenario in a `// Scenario: <name>` comment; `go test -count=1 ./tests/...` fails for every new test for the expected reason (no `./cmd/gcp-bootstrap`) and every other test still passes; commit them
 
 ## 2. bootstrap-program: The bootstrap program stops rather than guess
 
