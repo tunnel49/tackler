@@ -110,3 +110,7 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   fallback, and `tofu state list` with `cmd/stage`'s configuration alone reads it; the
   `gh api … --jq` line in `docs/bootstrap.md`; the download of the release through Cloud Shell's
   network.
+- From change `bootstrap-starts-stage-states`: whether `tofu init` with the gcs backend creates
+  the default workspace's state by itself, before the apply (possibly unencrypted); the
+  read-back with the stage's encryption alone would stop the run then. Also that the operator
+  can encrypt with stages 1 and 2's state keys.

@@ -254,6 +254,12 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-bootstrap/default.tfstate not found: 404.\n",
 		Exit:   1,
 	}
+	// The other stages' states are not in the bucket unless a test's first rules say so (the
+	// gcloud wrapper looks them up from stageObjectsDir).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{
+		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/<stage>/default.tfstate not found: 404.\n",
+		Exit:   1,
+	}, "gcloud", "storage", "objects", "describe").In(stageObjectsDir))
 	switch r.bucket {
 	case afterMove:
 		rules = append(rules,
@@ -275,6 +281,10 @@ const planText = "OpenTofu will perform the following actions:\n\n" +
 	"  # google_storage_bucket.state will be created\n" +
 	"  + resource \"google_storage_bucket\" \"state\" {}\n\n" + planMarker + "\n"
 
+// stage0Dir is where the run's copy of stage 0's code ends: only an apply there writes the
+// local state.
+const stage0Dir = "code/tofu/0-bootstrap"
+
 // tofuRules are the fake tofu's answers: r's failure, then success for every step.
 func tofuRules(r newOrg) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
@@ -287,7 +297,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 			Stderr: "Error: Error creating KeyRing: googleapi: Error 403: permission denied (apply refused)\n",
 			Exit:   1,
 			Files:  state,
-		}, "tofu", "apply"))
+		}, "tofu", "apply").In(stage0Dir))
 	case stopMove:
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{
 			Stderr: "Error: Error copying state to the new backend: permission denied (move refused)\n",
@@ -303,7 +313,10 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		fakecli.Prefix(ok("OpenTofu has been successfully initialized!\n"), "tofu", "init"),
 		fakecli.Prefix(ok(planText), "tofu", "plan"),
 		fakecli.Prefix(ok(planText), "tofu", "show"),
-		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply"),
+		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply").In(stage0Dir),
+		// A started state of another stage holds no resource; stage 0's state holds its own.
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("1-resman"),
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-workloads"),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
 		fakecli.Prefix(ok("OpenTofu v1.13.11\non linux_amd64\n"), "tofu", "version"),
 		// Any other tofu call (mechanics the specs leave open) succeeds quietly.
@@ -316,8 +329,14 @@ func tofuRules(r newOrg) []fakecli.Rule {
 // the fake gcloud once a move was made, so that a rule .In(afterMoveDir) answers.
 const afterMoveDir = "after-move"
 
-// wrapGcloud installs, ahead of the fake gcloud, a gcloud that runs the fake from afterMoveDir
-// for `storage objects describe` once the fake has recorded a `-migrate-state` call.
+// stageObjectsDir is the working directory in which the gcloud wrapper runs the fake gcloud to
+// look up the state of a stage other than 0-bootstrap, so that a rule .In(stageObjectsDir)
+// answers for the objects of a bucket whose name the run draws.
+const stageObjectsDir = "stage-objects"
+
+// wrapGcloud installs, ahead of the fake gcloud, a gcloud that runs the fake from
+// stageObjectsDir for `storage objects describe` of another stage's state, and from afterMoveDir
+// for that of stage 0's once the fake has recorded a `-migrate-state` call.
 func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	t.Helper()
 	grep, err := exec.LookPath("grep")
@@ -326,7 +345,8 @@ func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	}
 	wrap := filepath.Join(t.TempDir(), "wrap")
 	moved := filepath.Join(t.TempDir(), afterMoveDir)
-	for _, d := range []string{wrap, moved} {
+	stages := filepath.Join(t.TempDir(), stageObjectsDir)
+	for _, d := range []string{wrap, moved, stages} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -334,8 +354,12 @@ func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
 	// The fake's call log (fakecli's calls.jsonl next to its bin directory).
 	log := filepath.Join(filepath.Dir(fake.BinDir()), "calls.jsonl")
 	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = storage ] && [ \"$2\" = objects ] && [ \"$3\" = describe ] && '" + grep + "' -q -e '-migrate-state' '" + log + "' 2>/dev/null; then\n" +
-		"  cd '" + moved + "' || exit 97\n" +
+		"if [ \"$1\" = storage ] && [ \"$2\" = objects ] && [ \"$3\" = describe ]; then\n" +
+		"  case \"$4\" in\n" +
+		"  */0-bootstrap/default.tfstate)\n" +
+		"    if '" + grep + "' -q -e '-migrate-state' '" + log + "' 2>/dev/null; then cd '" + moved + "' || exit 97; fi ;;\n" +
+		"  *) cd '" + stages + "' || exit 97 ;;\n" +
+		"  esac\n" +
 		"fi\n" +
 		"exec '" + filepath.Join(fake.BinDir(), "gcloud") + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(wrap, "gcloud"), []byte(script), 0o755); err != nil {
@@ -400,9 +424,7 @@ func runNew(t *testing.T, r newOrg) newRun {
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}
-	if r.bucket == afterMove {
-		env["PATH"] = wrapGcloud(t, fake) + string(os.PathListSeparator) + fake.BinDir()
-	}
+	env["PATH"] = wrapGcloud(t, fake) + string(os.PathListSeparator) + fake.BinDir()
 	if r.preview {
 		env["PLAN"] = "1"
 	}
@@ -490,9 +512,16 @@ func noDownload(t *testing.T, res newRun) {
 	}
 }
 
-func noApplyNoMove(t *testing.T, res newRun) {
+func noApplyNoMove(t *testing.T, res newRun) { t.Helper(); noApplyNoMoveIn(t, res, "") }
+
+// noApplyNoMoveIn checks only the calls made in a working directory ending with dir ("" is
+// any): noApplyNoMoveIn(t, res, stage0Dir) is about stage 0's state alone.
+func noApplyNoMoveIn(t *testing.T, res newRun, dir string) {
 	t.Helper()
 	for _, c := range res.Calls {
+		if dir != "" && !strings.HasSuffix(filepath.ToSlash(c.Dir), "/"+dir) {
+			continue
+		}
 		if isApply(c) || isMove(c) || c.Is("tofu", "state", "push") {
 			t.Errorf("applied or moved the state: %s", c.Line())
 		}

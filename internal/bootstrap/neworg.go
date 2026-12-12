@@ -102,6 +102,9 @@ func newOrgMain(environ []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// startedStages are the stages whose empty states the run starts: every stage but stage 0.
+var startedStages = StateKeyStages[1:]
+
 // WorkDir is the run's work directory for a seed project under home (design.md Decision 6).
 func WorkDir(home, project string) string {
 	return filepath.Join(home, ".tackler-bootstrap", project)
@@ -217,6 +220,19 @@ func (r *newRun) run() error {
 	if err := r.readBack(); err != nil {
 		return err
 	}
+	for _, stage := range startedStages {
+		there, err := r.objectInBucket(stage)
+		if err != nil {
+			return err
+		}
+		if there {
+			fmt.Fprintln(r.stdout, "\nThe state of "+stage+" is already in gs://"+r.names.Bucket+"/"+stage+"/: it is left as it is.")
+			continue
+		}
+		if err := r.startState(stage); err != nil {
+			return err
+		}
+	}
 	if err := r.cleanUp(); err != nil {
 		return err
 	}
@@ -226,7 +242,7 @@ func (r *newRun) run() error {
 	return nil
 }
 
-func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names) }
+func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, "0-bootstrap") }
 
 func (r *newRun) destination() string { return "gs://" + r.names.Bucket + "/0-bootstrap/" }
 
@@ -303,8 +319,11 @@ func (r *newRun) checkNewOrganization() error {
 }
 
 // stateInBucket reports whether stage 0's state is in the bucket.
-func (r *newRun) stateInBucket() (bool, error) {
-	object := "gs://" + r.names.Bucket + "/0-bootstrap/default.tfstate"
+func (r *newRun) stateInBucket() (bool, error) { return r.objectInBucket("0-bootstrap") }
+
+// objectInBucket reports whether the stage's state is in the bucket.
+func (r *newRun) objectInBucket(stage string) (bool, error) {
+	object := "gs://" + r.names.Bucket + "/" + stage + "/default.tfstate"
 	_, err := r.g.call("storage", "objects", "describe", object, "--format=json")
 	var ge gcloudError
 	switch {
@@ -401,15 +420,26 @@ func copyDir(src, dst string) error {
 
 // tofuStep runs the pinned tofu in the copy of stage 0 with encryption; a failure names step.
 func (r *newRun) tofuStep(step, encryption string, args ...string) error {
-	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, Stage0Inputs(r.s, r.number, r.names))
-	res, err := run.Command{Name: r.tofu, Args: args, Dir: r.code(), Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
+	return r.tofuStepIn(r.code(), step, encryption, Stage0Inputs(r.s, r.number, r.names), args...)
+}
+
+// tofuStepIn runs the pinned tofu in dir with encryption and inputs; a failure names step.
+func (r *newRun) tofuStepIn(dir, step, encryption string, inputs []string, args ...string) error {
+	_, err := r.tofuOutputIn(dir, step, encryption, inputs, args...)
+	return err
+}
+
+// tofuOutputIn is tofuStepIn that also returns what tofu wrote to its standard output.
+func (r *newRun) tofuOutputIn(dir, step, encryption string, inputs []string, args ...string) (string, error) {
+	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, inputs)
+	res, err := run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
 	if err != nil {
-		return fmt.Errorf("%s: %v", step, err)
+		return "", fmt.Errorf("%s: %v", step, err)
 	}
 	if res.Code != 0 {
-		return fmt.Errorf("%s failed (tofu exited %d); %s", step, res.Code, r.keptNote())
+		return "", fmt.Errorf("%s failed (tofu exited %d); %s", step, res.Code, r.keptNote())
 	}
-	return nil
+	return res.Stdout, nil
 }
 
 func (r *newRun) keptNote() string {
@@ -447,6 +477,20 @@ func (r *newRun) preview(local, inBucket bool) error {
 		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.destination()+": only the read-back and the clean-up are left. The state is read there")
 	}
 	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
+	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
+	for _, stage := range startedStages {
+		if inBucket {
+			there, err := r.objectInBucket(stage)
+			if err != nil {
+				return err
+			}
+			if there {
+				continue
+			}
+		}
+		fmt.Fprintln(r.stdout, "  gs://"+r.names.Bucket+"/"+stage+"/, encrypted with the key "+
+			StateKeyPath(r.s.Project, r.names, stage)+" (labelled tackler-role=state-"+stage+").")
+	}
 	r.printVariables()
 	fmt.Fprintln(r.stdout, "\nRun it again without PLAN=1 to apply.")
 	return nil
@@ -485,6 +529,35 @@ func (r *newRun) readBack() error {
 	}
 	if !in {
 		return fmt.Errorf("reading the moved state back: no %s0-bootstrap/default.tfstate; %s", strings.TrimSuffix(r.destination(), "0-bootstrap/"), r.keptNote())
+	}
+	return nil
+}
+
+// startState writes the stage's state as an empty state: a configuration with no resource,
+// applied with the gcs backend at the stage's prefix and the encryption Plan gives that stage
+// (design.md of bootstrap-starts-stage-states).
+func (r *newRun) startState(stage string) error {
+	dir := filepath.Join(r.work, "code", "states", stage)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return err
+	}
+	enc := StageEncryption(StateKeyPath(r.s.Project, r.names, stage))
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, nil, "init", "-input=false", "-no-color",
+		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
+		return err
+	}
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, nil, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
+		return err
+	}
+	held, err := r.tofuOutputIn(dir, "reading the state of "+stage+" back with its stage's key", enc, nil, "state", "list")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(held) != "" {
+		return fmt.Errorf("reading the state of %s back: it holds resources, where a started state holds none; %s", stage, r.keptNote())
 	}
 	return nil
 }
