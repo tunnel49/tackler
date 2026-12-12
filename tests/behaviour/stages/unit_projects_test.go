@@ -120,7 +120,7 @@ func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
 // trial's integrity tier critical, once with its data class secret.)
 func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 	t.Parallel()
-	for _, units := range []string{"critical-tier.units.yaml"} {
+	for _, units := range []string{"critical-tier.units.yaml", "secret-class.units.yaml"} {
 		t.Run(units, func(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
