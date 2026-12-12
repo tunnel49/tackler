@@ -36,8 +36,8 @@
 
 ## 7. Whole suite
 
-- [ ] 7.1 `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` (with `tofu` on PATH) pass, every earlier stage scenario unchanged except the removed `units_folder` line and the folder stand-in; `npx -y @fission-ai/openspec@2.3.0 validate --all --strict` passes
+- [x] 7.1 `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` (with `tofu` on PATH) pass, every earlier stage scenario unchanged except the removed `units_folder` line and the folder stand-in; `npx -y @fission-ai/openspec@2.3.0 validate --all --strict` passes
 
 ## 8. Documentation
 
-- [ ] 8.1 `docs/design.md` (Stage 0: APIs, folder `units`, inputs without `units_folder`; a "Bootstrap set" paragraph pointing at spec `bootstrap-targets`; Tests: the targeted scenarios), `docs/bootstrap.md` ("What main's program did that waits for a later change": the APIs and folder now in stage 0, the first run through `bootstrap.targets` coming in follow-up 1) and `CLAUDE.md` (layout: `tofu/0-bootstrap/` with `organization.tf` and `bootstrap.targets`) describe the change; checked by reading them against the specs
+- [x] 8.1 `docs/design.md` (Stage 0: APIs, folder `units`, inputs without `units_folder`; a "Bootstrap set" paragraph pointing at spec `bootstrap-targets`; Tests: the targeted scenarios), `docs/bootstrap.md` ("What main's program did that waits for a later change": the APIs and folder now in stage 0, the first run through `bootstrap.targets` coming in follow-up 1) and `CLAUDE.md` (layout: `tofu/0-bootstrap/` with `organization.tf` and `bootstrap.targets`) describe the change; checked by reading them against the specs

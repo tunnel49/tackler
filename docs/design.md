@@ -48,7 +48,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
   `resman-rw` also writes `outputs/`, `workloads-rw` reads it; and the roles
   `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
-  `units_folder`, `billing_account`).
+  `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
+  makes).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
   read-only identity, or for any name that is not one of the three read-write identities, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
@@ -69,21 +70,42 @@ identities and of the `plan` environment by the bootstrap program (below), the r
 identity pool `github` and its provider `tackler`, the key ring with the three state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
-`tacklerKeyLister` the `plan` environment lists the keys with, and every grant above.
-Organization objects (folders, org policies, logs project, billing export, contacts, groups)
-and the seed project's APIs are not in it yet.
+`tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
+project's APIs those objects use, and the folder `units` under the organization. Other
+organization objects (org policies, logs project, billing export, contacts, groups) are not in
+it yet.
+
+- **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
+  `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
+  `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
+  `disable_dependent_services` false: no plan turns an API off. Every resource in the seed
+  project has `depends_on` on them, so a run limited to a few resources turns them on first
+  (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). Main's `orgpolicy`, `logging` and
+  `essentialcontacts` come with the organization baseline.
+- **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
+  `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
+- **Bootstrap set** (spec: `bootstrap-targets`): `tofu/0-bootstrap/bootstrap.targets` names, one
+  whole-resource address per line in `tofu … -target-file` form, what the first run on a new
+  organization creates: the APIs, the pool and provider, the ring, the three state keys and four
+  App keys (empty; Plan finds every key by label), the bucket, the six accounts,
+  `tacklerKeyLister`, and the grants Plan and Apply of stage 0 need (impersonation, `list_keys`,
+  `find_keys`, state keys and bucket, the configured roles on the seed project, organization and
+  billing account). OpenTofu adds each target's dependencies, so `terraform_data.config` (the
+  configuration check) comes too. The first normal Apply creates the rest (Gandi secrets, folder
+  `units`, `outputs/`, App key grants, the app-import roles). The program that runs it comes in
+  a later change (`docs/bootstrap.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
   comes from its inputs (`variables.tf`): `seed_project`, `seed_project_number` (the pool is
   named by it), `state_bucket`, `kms_key_ring`, `state_keys` and `app_keys` (maps of opaque key
   names, `t49-<6>`, by stage and by App), `repo`, `repo_id`, `owner_id`, `org_id`,
-  `billing_account`, `units_folder`, `location`. Each input's form is checked before anything is
+  `billing_account`, `location`. Each input's form is checked before anything is
   planned, the message naming the input. A grant names the service accounts, keys, key ring,
   bucket, secrets and custom roles of stage 0 by reference to those resources (`.email`, `.name`,
   `.id`, as main did), so until request 6 adopts them a real plan shows those members and
   objects as known after apply; objects outside stage 0 (seed project, organization, `units`
   folder, billing account) and the pool's principals (built from `seed_project_number`) come
-  from inputs.
+  from inputs. The `units` folder is stage 0's own (no input names it).
 - **Grants per member:** every grant is a `google_*_iam_member` (one member, one role, one
   object); no stage uses `_iam_policy`, `_iam_binding`, `_iam_audit_config`, the
   `google_iam_policy` data source or a whole-ACL resource, because those replace whatever someone
@@ -512,5 +534,11 @@ with its etag: they change one binding and fail on a concurrent change rather th
   its message. They also read the stage's `.tf` files as text: no data source, no `random_`
   resource, and every grant resource one of the addresses the tests read, so a new grant can't
   escape them. The stage's own mechanics tests (input validations, custom roles, grants by
-  reference with stand-ins no input could build) are `tofu/<stage>/tests/*.tftest.hcl`, run by
-  the same harness (`own_tests_test.go`).
+  reference with stand-ins no input could build, the APIs' `depends_on`) are
+  `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
+- Targeted stage scenarios (spec `bootstrap-targets`) hold the marker
+  `target = [terraform_data.BOOTSTRAP_TARGETS]` in a run's `plan_options`; the harness replaces it
+  with the addresses of the copied stage's `bootstrap.targets` (comments and blank lines left
+  out; an empty set is refused), so the run plans and applies only the bootstrap set and an
+  assertion on anything outside it fails. A stale address would plan nothing and still succeed,
+  so a text check compares each address with the stage's `resource` blocks.
