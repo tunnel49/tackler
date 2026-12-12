@@ -1,5 +1,5 @@
 // Behaviour tests for stage 2's DNS at Gandi, one per scenario of the dns-records spec
-// (openspec/changes/stage-2-dns-records/specs/dns-records/spec.md). Each runs the scenario's
+// (openspec/specs/dns-records/spec.md). Each runs the scenario's
 // .tftest.hcl in tests/behaviour/stages/2-workloads/ with stand-in providers, as stages_test.go
 // describes.
 package stages_test
