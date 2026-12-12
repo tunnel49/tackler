@@ -142,6 +142,7 @@ func TestANameThatDoesntFitIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ units, project string }{
 		{"upper-name.units.yaml", "Example"},
+		{"long-name.units.yaml", "twenty-one-characters"},
 	} {
 		t.Run(c.units, func(t *testing.T) {
 			t.Parallel()
