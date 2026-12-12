@@ -3,10 +3,10 @@
 - [x] 1.1 Local runs use both mirrors: stage 2 now needs `hashicorp/google` (8.12.0, exact, as stages 0 and 1) and `hashicorp/random` (3.9.1, exact, as main; design.md Decision 1; the local mirror already holds it) beside Tackler's provider. The stages harness gives stage 2 a CLI configuration that installs `tunnel49.local/*/*` from its own mirror and sends everything else direct to the registry; locally the registry is blocked, so that configuration must also take `hashicorp/*` from the filesystem mirror `/home/user/tofu-mirror.tfrc` names (`/home/user/tofu-mirror`) when one is given, and CI keeps going direct. Do this first; check that the existing labels scenarios still run and pass
 - [x] 1.2 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network" (stand-in Google provider handing on `weave`); the other labels scenarios keep passing with a stand-in Google provider and a handed-on value
 - [x] 1.3 unit-projects, Scenario "Main's unit lists no project"
-- [ ] 1.4 unit-projects, Scenario "Each listed project is planned in its unit's folder"
+- [x] 1.4 unit-projects, Scenario "Each listed project is planned in its unit's folder"
 - [ ] 1.5 stage-code, Scenario "Stage 2 reads only what stage 1 handed on"
 - [ ] 1.6 unit-projects, Scenario "Display name and labels of a planned project"
-- [ ] 1.7 unit-projects, Scenario "A new project gets a random ID"
+- [ ] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
 - [ ] 1.8 unit-projects, Scenario "The ID is kept"
 - [ ] 1.9 unit-projects, Scenario "A changed class changes the labels in place"
 - [ ] 1.10 unit-projects, Scenario "A project without a data class is refused"
