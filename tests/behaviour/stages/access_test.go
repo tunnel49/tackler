@@ -82,7 +82,7 @@ func TestEarlierReadOnlyIdentitiesDontReadTheHandedOnValues(t *testing.T) {
 
 // Requirement: The plan environment can act as the read-only identities and list the keys
 // (renamed from "… can act only as the read-only identities" by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-access/spec.md)
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md)
 
 // Scenario: The plan environment acts as each read-only identity
 func TestThePlanEnvironmentActsAsEachReadOnlyIdentity(t *testing.T) {

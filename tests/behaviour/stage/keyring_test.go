@@ -1,6 +1,6 @@
 package behaviour_test
 
-// How the fakes give the key ring's listing (openspec/changes/plan-finds-keys-by-label,
+// How the fakes give the key ring's listing (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label,
 // design.md Decisions 1 and 4). In a valid run, plan-run or apply, KEYRING names
 // projects/example-seed/locations/europe-north1/keyRings/example-ring and the fake gcloud answers
 // any `gcloud kms keys list` that has no --filter (Apply's App key lookups of stage 2 have one,

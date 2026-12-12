@@ -1,6 +1,6 @@
 # Scenario: Accounts, pool, provider and secrets have main's names
 # (openspec/specs/stage-code/spec.md, as changed by
-# openspec/changes/plan-finds-keys-by-label/specs/stage-code/spec.md: the custom role
+# openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-code/spec.md: the custom role
 # tacklerKeyLister joins the other two.)
 
 mock_provider "google" {}

@@ -1,6 +1,6 @@
 // Behaviour tests for `stage plan-run`, one per scenario of the plan-run spec
 // (openspec/specs/plan-run/spec.md, as changed by
-// openspec/changes/plan-finds-keys-by-label/specs/plan-run/spec.md; the scenarios of
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md; the scenarios of
 // openspec/changes/seal-the-plan are in seal_test.go). They run only the built binary, with fake gcloud and tofu on PATH, and check
 // outcomes: which stages were planned, with whose access (access_test.go), the exit status,
 // messages, results and saved plans.
@@ -493,7 +493,7 @@ func TestAStagesReadOnlyAccessCantBeObtained(t *testing.T) {
 }
 
 // --- Requirement: A later stage is not used before it is reached
-// (openspec/changes/plan-finds-keys-by-label/specs/plan-run/spec.md, replacing "A later stage
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md, replacing "A later stage
 // needs nothing before it is reached") ---
 
 // notReached checks that stage s was not used: its read-only access was not obtained, its

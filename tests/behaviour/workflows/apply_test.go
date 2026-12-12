@@ -487,7 +487,7 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 }
 
 // --- Requirement: The Apply workflow names the key ring, not the keys
-// (openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
 
 // Scenario: Apply's workflow passes the key ring only
 func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {

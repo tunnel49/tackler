@@ -215,7 +215,7 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 }
 
 // grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
-// google_kms_key_ring_iam_member.list_keys from openspec/changes/plan-finds-keys-by-label
+// google_kms_key_ring_iam_member.list_keys from openspec/changes/archive/2026-12-12-plan-finds-keys-by-label
 // (design.md, Decision 3).
 var grantAddresses = map[string]bool{
 	"google_service_account_iam_member.impersonate": true,

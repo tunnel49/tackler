@@ -259,7 +259,7 @@ func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
 }
 
 // --- Requirement: The Plan workflow names the key ring, not the keys
-// (openspec/changes/plan-finds-keys-by-label/specs/plan-run/spec.md) ---
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md) ---
 
 // keyRingOnly checks "<workflow>'s workflow passes the key ring only": the step that runs
 // command sets KEYRING from vars.GCP_KMS_KEYRING, and the file names no state key.

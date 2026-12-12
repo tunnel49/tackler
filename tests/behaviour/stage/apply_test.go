@@ -1,6 +1,6 @@
 // Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
 // (openspec/specs/stage-apply/spec.md, as changed by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
 // scenarios are in tests/behaviour/workflows/apply_test.go). They run only the built binary,
 // with fake gcloud and tofu on PATH, and check outcomes: whether the stage was applied, with
 // whose access, what is refused and why, and what the run page and the log show.
@@ -302,7 +302,7 @@ func TestWrongArgumentsToApply(t *testing.T) {
 }
 
 // --- Requirement: Settings, the key ring among them, and the approved plan are checked before
-// anything is called (openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md,
+// anything is called (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md,
 // replacing "Settings and the approved plan are checked before anything is called") ---
 
 // Scenario: Apply settings are missing
@@ -954,7 +954,7 @@ func TestTheApplyFails(t *testing.T) {
 }
 
 // --- Requirement: The state and plans are encrypted with the stage's key (modified by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md: key-1 from the ring) ---
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md: key-1 from the ring) ---
 
 // Scenario: Apply's encryption uses the stage's key
 func TestApplysEncryptionUsesTheStagesKey(t *testing.T) {
@@ -1037,7 +1037,7 @@ func TestNoRootInApplysText(t *testing.T) {
 }
 
 // --- Requirement: Apply finds the stage's key on the key ring by its label
-// (openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
 
 // rwObtainedAt is the index of the first call that acts as account, or -1.
 func rwObtainedAt(res clitest.Result, account string) int {
@@ -1141,7 +1141,7 @@ func TestStage0sApplyGetsTheNamesOfItsKeys(t *testing.T) {
 }
 
 // --- Requirement: Stage 2's settings are checked before anything is called (modified by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md; the stage 2 scenarios
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the stage 2 scenarios
 // are in credentials_test.go) ---
 
 // Scenario: Other stages need no GitHub settings

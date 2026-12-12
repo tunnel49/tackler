@@ -1,7 +1,7 @@
 // Behaviour tests for `stage plan <stage>`, one per scenario of the stage-plan spec
 // (openspec/specs/stage-plan/spec.md, as changed by
 // openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
-// openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md). They run only
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md). They run only
 // the built binary, with fake gcloud and tofu on PATH.
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
@@ -406,7 +406,7 @@ func TestWrongArguments(t *testing.T) {
 }
 
 // --- Requirement: The settings, the key ring among them, and the stage are checked before
-// anything is called (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md,
+// anything is called (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md,
 // replacing "Settings and the stage are checked before anything is called") ---
 
 // Scenario: A setting is missing
@@ -532,7 +532,7 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 }
 
 // --- Requirement: The plan reads nothing but its own stage's state and the names of the keys
-// (renamed and modified by openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+// (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
@@ -877,7 +877,7 @@ func TestNoWritingCommandIsCalled(t *testing.T) {
 }
 
 // --- Requirement: The state and the saved plan are encrypted with the stage's key (modified by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md: the key is key-1, found
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md: the key is key-1, found
 // on the ring by its label) ---
 
 func checkEncryption(t *testing.T, c fakecli.Call) {
@@ -1195,7 +1195,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 }
 
 // --- Requirement: The stage's key is found on the key ring by its label
-// (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
@@ -1303,7 +1303,7 @@ func TestMainsStateKeySettingsHaveNoEffect(t *testing.T) {
 }
 
 // --- Requirement: Stage 0 is given the names of its keys
-// (openspec/changes/plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
 var bootstrapRun = run{args: []string{"plan", "0-bootstrap"}, dirs: []string{"tofu/0-bootstrap"}}
 

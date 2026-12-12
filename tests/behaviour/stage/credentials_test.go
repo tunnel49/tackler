@@ -547,7 +547,7 @@ func accessSection(t *testing.T, res s2result) string {
 }
 
 // --- Requirement: Stage 2's settings are checked before anything is called (modified by
-// openspec/changes/plan-finds-keys-by-label/specs/stage-apply/spec.md: KEYRING is every
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md: KEYRING is every
 // stage's setting, so the malformed case is GITHUB_API_URL) ---
 
 // Scenario: Stage 2's settings are missing or malformed

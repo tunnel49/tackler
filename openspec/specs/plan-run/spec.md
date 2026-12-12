@@ -11,10 +11,8 @@ Conventions used in the scenarios below. "The stages" are `0-bootstrap`, `1-resm
 account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is
 `stage plan-run`, started in a directory that holds `tofu/0-bootstrap/`, `tofu/1-resman/` and
 `tofu/2-workloads/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`STATE_KEY_0_BOOTSTRAP`, `STATE_KEY_1_RESMAN`, `STATE_KEY_2_WORKLOADS` set to
-`projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-0`, `…/key-1`
-and `…/key-2`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`, and
-`GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run every stage's
+`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`, and
+`GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`); every stage's
 read-only access can be obtained, every stage has a state, with generation
 `170000000000000<n+1>` for stage `<n>-<name>`, OpenTofu succeeds (its initialization leaves a
 dependency lock and a provider binary naming the stage), and no stage has changes unless the
@@ -46,10 +44,11 @@ no further argument and no flag.
 - **AND** it uses no stage and writes nothing to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`
 
 ### Requirement: The run's settings are checked before anything is called
-Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `GITHUB_OUTPUT`,
-`GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID` and commit `GITHUB_SHA`, and SHALL
-stop naming every one that is missing or malformed. From this change on, a valid run also has
-`GITHUB_RUN_ID=555` and `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`.
+Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`,
+`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID` and commit
+`GITHUB_SHA`, and SHALL stop naming every one that is missing or malformed. A valid run has
+`GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333` and `KEYRING`, and no
+`STATE_KEY_<N>_<NAME>` setting (design.md, Decision 1).
 
 #### Scenario: Run settings are missing
 - **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
@@ -57,9 +56,14 @@ stop naming every one that is missing or malformed. From this change on, a valid
 - **AND** it uses no stage
 
 #### Scenario: A run setting is malformed
-- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`
-- **THEN** it stops with a message that names `STATE_BUCKET`
+- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`, and again with `KEYRING=example-ring`
+- **THEN** it stops with a message that names `STATE_BUCKET` (the first time) or `KEYRING` (the second)
 - **AND** it uses no stage
+
+#### Scenario: The key ring is missing
+- **WHEN** a valid run is made with `KEYRING` unset
+- **THEN** it stops with a message that names `KEYRING`
+- **AND** it uses no stage and calls neither `gcloud` nor `tofu`
 
 #### Scenario: The run's number or commit is missing or malformed
 - **WHEN** a valid run is made with `GITHUB_RUN_ID` unset and `GITHUB_SHA=main`, or with `GITHUB_RUN_ID=12a` and `GITHUB_SHA` unset
@@ -82,7 +86,8 @@ changes.
 
 #### Scenario: Each stage is planned with its own key
 - **WHEN** a valid run is made and no stage has changes
-- **THEN** each stage `<n>-<name>`'s state and plan are encrypted with its own key, `STATE_KEY_<N>_<NAME>`'s value (`…/key-<n>`), as `stage-plan` encrypts them, and with no other stage's key
+- **THEN** each stage `<n>-<name>`'s state and plan are encrypted with its own key, the one labelled `tackler-role=state-<n>-<name>` on the key ring (`…/key-<n>`), as `stage-plan` encrypts them, and with no other stage's key
+- **AND** only stage `0-bootstrap` is given the inputs `state_keys` and `app_keys`, as `stage-plan` gives them
 
 #### Scenario: The stopping stage keeps its saved plan and no other does
 - **WHEN** a valid run is made, stage `1-resman` has changes, and `tofu/0-bootstrap/plan.tfplan` and `tofu/2-workloads/plan.tfplan` exist before the run
@@ -122,31 +127,6 @@ sign-in or write a credential file, and SHALL NOT pass the job's own credentials
 - **WHEN** a valid run is made and stage `0-bootstrap` is planned, but the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
 - **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
 - **AND** stage `1-resman` is not planned and its state is not read, and stage `2-workloads` is not used
-
-### Requirement: A later stage needs nothing before it is reached
-A stage's state key setting `STATE_KEY_<N>_<NAME>` and its directory SHALL be checked only when
-the run reaches that stage, and no later stage's key, read-only access, state or directory SHALL
-be used before then.
-
-#### Scenario: Bootstrapping, stage 0 has changes and the later stages don't exist yet
-- **WHEN** a valid run is made with `STATE_KEY_1_RESMAN` and `STATE_KEY_2_WORKLOADS` unset and `tofu/1-resman/` and `tofu/2-workloads/` missing, and stage `0-bootstrap` has changes
-- **THEN** the command exits 0 and only stage `0-bootstrap` is planned
-- **AND** stages `1-resman` and `2-workloads` are not used: nothing that is run names `resman`, `workloads`, `key-1` or `key-2`
-
-#### Scenario: A reached stage has no key setting
-- **WHEN** a valid run is made with `STATE_KEY_1_RESMAN` unset
-- **THEN** it stops with a message that names `STATE_KEY_1_RESMAN`
-- **AND** only stage `0-bootstrap` was planned, and stages `1-resman` and `2-workloads` are not used
-
-#### Scenario: A reached stage's key setting is malformed
-- **WHEN** a valid run is made with `STATE_KEY_1_RESMAN=key-1`
-- **THEN** it stops with a message that names `STATE_KEY_1_RESMAN` and the expected form
-- **AND** only stage `0-bootstrap` was planned, and stages `1-resman` and `2-workloads` are not used
-
-#### Scenario: A reached stage's directory is missing
-- **WHEN** a valid run is made with `tofu/2-workloads/` missing
-- **THEN** it stops with a message `unknown stage 2-workloads`
-- **AND** stages `0-bootstrap` and `1-resman` were planned, and stage `2-workloads`'s read-only access, key and state are not used
 
 ### Requirement: A stage that can't be planned fails the run
 When `stage plan` would stop for a stage the run has reached, the run SHALL stop with that stage's
@@ -323,3 +303,37 @@ stage's code SHALL NOT stop a run that stops at an earlier stage with changes.
 - **WHEN** a valid run is made, stage `0-bootstrap` has changes, and `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units` that stage `1-resman`'s state does not hold
 - **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-bootstrap`, and stage `0-bootstrap` is sealed
 - **AND** stage `1-resman` is not used
+
+### Requirement: A later stage is not used before it is reached
+A stage's directory, read-only access and state, and OpenTofu's use of its key, SHALL come only
+when the run reaches that stage. Every key's name and label SHALL be on the key ring from the
+start, as stage 0, planned first, is given every key's name.
+
+#### Scenario: Bootstrapping, stage 0 has changes and the later stages don't exist yet
+- **WHEN** a valid run is made with `tofu/1-resman/` and `tofu/2-workloads/` missing, and stage `0-bootstrap` has changes
+- **THEN** the command exits 0 and only stage `0-bootstrap` is planned
+- **AND** stages `1-resman` and `2-workloads` are not used: their read-only access is not obtained, their state is not read, OpenTofu is not run in their directories, and no `tofu` call's encryption uses `key-1` or `key-2`
+
+#### Scenario: A key is missing from the ring
+- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-2-workloads`
+- **THEN** it stops with a message that contains `tackler-role=state-2-workloads`
+- **AND** no stage is planned: stage `0-bootstrap`'s read-only access is not obtained, and stages `1-resman` and `2-workloads` are not used
+
+#### Scenario: A key is doubled on the ring
+- **WHEN** a valid run is made but the key ring holds two keys labelled `tackler-role=state-1-resman`, `key-1` and `key-1b`
+- **THEN** it stops with a message that contains `2 keys labelled tackler-role=state-1-resman`
+- **AND** no stage is planned, and stages `1-resman` and `2-workloads` are not used
+
+#### Scenario: A reached stage's directory is missing
+- **WHEN** a valid run is made with `tofu/2-workloads/` missing
+- **THEN** it stops with a message `unknown stage 2-workloads`
+- **AND** stages `0-bootstrap` and `1-resman` were planned, and stage `2-workloads`'s read-only access, key and state are not used
+
+### Requirement: The Plan workflow names the key ring, not the keys
+`.github/workflows/plan.yaml` SHALL give `stage plan-run` the key ring from repository variable
+`GCP_KMS_KEYRING` and SHALL read no state key variable.
+
+#### Scenario: The workflow passes the key ring only
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** the step that runs `stage plan-run` sets `KEYRING` from `vars.GCP_KMS_KEYRING`
+- **AND** the file contains neither `STATE_KEY` nor `GCP_STATE_KEY`

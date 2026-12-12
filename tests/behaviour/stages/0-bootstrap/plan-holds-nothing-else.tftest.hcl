@@ -1,6 +1,6 @@
 # Scenario: The plan environment holds nothing else
 # (openspec/specs/stage-access/spec.md, as changed by
-# openspec/changes/plan-finds-keys-by-label/specs/stage-access/spec.md: the key ring's
+# openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md: the key ring's
 # tacklerKeyLister grant joins the three read-only identities.)
 
 mock_provider "google" {}

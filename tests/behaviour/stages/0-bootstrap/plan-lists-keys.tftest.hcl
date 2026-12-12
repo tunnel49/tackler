@@ -1,5 +1,5 @@
 # Scenario: The plan environment lists the keys and nothing more
-# (openspec/changes/plan-finds-keys-by-label/specs/stage-access/spec.md; the role and grant
+# (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md; the role and grant
 # addresses are that change's design.md, Decision 3.)
 
 mock_provider "google" {}
