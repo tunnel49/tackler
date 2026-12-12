@@ -110,7 +110,11 @@ and the object stage 0 hands on to stage 1, `outputs/0-bootstrap.json` (the fold
 Apply writes them. Until then a Plan of stage 1 stops with `stage 0 has handed nothing on yet`;
 the run after that Apply reaches stage 1. On an organization whose stage 0 was applied before
 stage 0 handed anything on, a Plan run likewise shows a stage 0 change first (the object and its
-two grants) and stops there; stage 1 is planned in the run after its Apply.
+two grants) and stops there; stage 1 is planned in the run after its Apply. The same goes for an
+organization whose stage 0 was applied before `tackler-resman-rw`'s `outputs/` grants were
+narrowed (it now writes only `outputs/1-resman.json` and reads `outputs/0-bootstrap.json`). Stage
+1's first Plan shows a folder inside `units` for each unit in `config/gcp/units.yaml` (`weave`),
+its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
 
 ### The work directory
 
@@ -180,7 +184,9 @@ its `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, the 
 environment's `roles/cloudkms.viewer` on the ring, its signing with the read-only App's key and
 its `gandi-read` access. Nothing else is touched: the read-write identities, approved runs, the
 admin groups and every other principal. Each change adds or removes one grant; the program never
-replaces a whole policy.
+replaces a whole policy. Main's viewer roles of `tackler-workloads-ro` on the unit folders inside
+`units` (stage 1 no longer grants them) are not among them: the owner removes those at the
+cut-over.
 
 It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. It stops,
 changing nothing, when a setting is missing; when the key ring, a stage's state key, the state

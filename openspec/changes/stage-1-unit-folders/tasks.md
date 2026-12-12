@@ -18,4 +18,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/design.md` (stage 1: folders, stage 2's roles, the hand-on, no deletes; resman-rw's narrowed `outputs/` grants), `docs/owner-review.md` (A7 stop; workloads-ro's viewer roles gone; Decisions 1 and 2), `docs/bootstrap.md` if the first runs change, and `CLAUDE.md` (layout: `tofu/1-resman/`, `config/gcp/units.yaml`); check by reading them against the specs
+- [x] 2.1 Update `docs/design.md` (stage 1: folders, stage 2's roles, the hand-on, no deletes; resman-rw's narrowed `outputs/` grants), `docs/owner-review.md` (A7 stop; workloads-ro's viewer roles gone; Decisions 1 and 2), `docs/bootstrap.md` if the first runs change, and `CLAUDE.md` (layout: `tofu/1-resman/`, `config/gcp/units.yaml`); check by reading them against the specs
