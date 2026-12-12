@@ -275,6 +275,10 @@ const planText = "OpenTofu will perform the following actions:\n\n" +
 	"  # google_storage_bucket.state will be created\n" +
 	"  + resource \"google_storage_bucket\" \"state\" {}\n\n" + planMarker + "\n"
 
+// stage0Dir is where the run's copy of stage 0's code ends: only an apply there writes the
+// local state.
+const stage0Dir = "code/tofu/0-bootstrap"
+
 // tofuRules are the fake tofu's answers: r's failure, then success for every step.
 func tofuRules(r newOrg) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
@@ -287,7 +291,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 			Stderr: "Error: Error creating KeyRing: googleapi: Error 403: permission denied (apply refused)\n",
 			Exit:   1,
 			Files:  state,
-		}, "tofu", "apply"))
+		}, "tofu", "apply").In(stage0Dir))
 	case stopMove:
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{
 			Stderr: "Error: Error copying state to the new backend: permission denied (move refused)\n",
@@ -303,7 +307,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		fakecli.Prefix(ok("OpenTofu has been successfully initialized!\n"), "tofu", "init"),
 		fakecli.Prefix(ok(planText), "tofu", "plan"),
 		fakecli.Prefix(ok(planText), "tofu", "show"),
-		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply"),
+		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply").In(stage0Dir),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
 		fakecli.Prefix(ok("OpenTofu v1.13.11\non linux_amd64\n"), "tofu", "version"),
 		// Any other tofu call (mechanics the specs leave open) succeeds quietly.
