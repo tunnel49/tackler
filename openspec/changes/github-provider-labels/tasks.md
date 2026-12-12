@@ -19,7 +19,7 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.12 github-provider, Scenario "A new name renames the label in place" (Update sends `new_name`; the id, `<repository>/<name>`, is planned unknown on a rename and follows the new name; the fake GitHub API keeps issues' labels through a rename and a deletion)
 - [x] 1.13 github-provider, Scenario "A new repository replaces the label" (`repository` requires replacement; Delete sends a `DELETE` of the label in the state's repository; on a replace the id is planned unknown by the create, so 1.12's ModifyPlan needs no change; the fake GitHub API learns `DELETE`)
 - [x] 1.14 github-provider, Scenario "Other labels are left alone" (passed at once: every request names only the configured label; shown red by a Read fetching `bug` and a Create patching every label)
-- [ ] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted"
+- [x] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted" (passed at once: 1.13's Delete; shown red by a Delete that does nothing and one in the wrong repository)
 - [ ] 1.16 github-provider, Scenario "A label already gone is deleted without error" (Delete fails on any error so far, a 404 included)
 - [ ] 1.17 github-provider, Scenario "A refused token" and "A missing permission"
 - [ ] 1.18 github-provider, Scenario "An import of a label fails"
