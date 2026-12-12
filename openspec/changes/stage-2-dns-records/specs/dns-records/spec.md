@@ -79,8 +79,9 @@ since Gandi records take no labels. No other zone SHALL get it.
 
 ### Requirement: A record set listed twice is refused
 A configuration that lists the same name and type twice in one zone, or lists the marker's own
-name and type, SHALL be refused when the stage is checked, naming the zone, name and type, and
-nothing SHALL be planned.
+name and type, whatever their letter case (DNS compares names and types case-insensitively),
+SHALL be refused when the stage is checked, naming the zone, name and type, and nothing SHALL be
+planned.
 
 #### Scenario: The same name and type twice is refused
 - **WHEN** stage 2 is planned with the test inputs and the test zones with a second `www` `A` entry in `example.net`, with the value `192.0.2.20`
@@ -89,6 +90,14 @@ nothing SHALL be planned.
 #### Scenario: An entry for the marker is refused
 - **WHEN** stage 2 is planned with the test inputs and the test zones with an entry `_tackler` `TXT` in `example.org`
 - **THEN** the plan fails with a message that names `example.org`, `_tackler` and `TXT`, and nothing is planned
+
+#### Scenario: The same name and type in another letter case is refused
+- **WHEN** stage 2 is planned with the test inputs and the test zones with a second entry `WWW` `a` in `example.net`, with the value `192.0.2.20`
+- **THEN** the plan fails with a message that names `example.net`, `www` and `A`, in any letter case, and nothing is planned
+
+#### Scenario: An entry for the marker in another letter case is refused
+- **WHEN** stage 2 is planned with the test inputs and the test zones with an entry `_TACKLER` `txt` in `example.org`
+- **THEN** the plan fails with a message that names `example.org`, `_tackler` and `TXT`, in any letter case, and nothing is planned
 
 ### Requirement: The configuration says what may be listed
 `config/gandi/dns.yaml` SHALL say that one entry holds every value of its name and type, and
