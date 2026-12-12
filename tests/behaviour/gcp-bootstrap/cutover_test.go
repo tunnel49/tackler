@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // Requirement: The cut-over needs its settings and the pinned OpenTofu.
@@ -122,5 +123,44 @@ func TestCutoverUnreadableStateStops(t *testing.T) {
 	mentions(t, res.Result, "0-bootstrap")
 	if len(callsOf(res, "tofu")) == 0 {
 		t.Errorf("no tofu call: the state was not read")
+	}
+}
+
+// Requirement: Live objects in no state are imported.
+
+// Scenario: An object that isn't live is left for the first Apply
+func TestCutoverObjectNotLiveIsLeftForFirstApply(t *testing.T) {
+	const addr = "google_project_iam_custom_role.key_lister"
+	// Stage 0's rehearsal plan creates the custom role; the live read doesn't find it.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: addr,
+		Actions: []string{"create"},
+		After:   map[string]any{"project": seed, "role_id": "tacklerKeyLister"},
+	}}}
+	rules := []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+		fakecli.Prefix(notFoundAnswer("projects/"+seed+"/roles/tacklerKeyLister"), "gcloud", "iam", "roles", "describe", "tacklerKeyLister"),
+	}
+	res := runCutover(t, cutoverOrg{preview: true, first: rules})
+	exitZero(t, res.Result)
+
+	created := false
+	for _, l := range strings.Split(output(res.Result), "\n") {
+		if strings.Contains(l, addr+" =") {
+			t.Errorf("listed %s as imported: %q", addr, l)
+		}
+		if strings.Contains(l, addr) && strings.Contains(strings.ToLower(l), "creat") {
+			created = true
+		}
+	}
+	if !created {
+		t.Errorf("doesn't list %s among the objects stage 0's first Apply will create\nstdout:\n%s\nstderr:\n%s", addr, res.Stdout, res.Stderr)
+	}
+	mentions(t, res.Result, "0-bootstrap")
+	// The rehearsal is what a run writes (design.md Decision 2): no import of it there.
+	for _, c := range callsOf(res, "tofu") {
+		if c.Is("tofu", "import") && slices.Contains(c.Args, addr) {
+			t.Errorf("imported an object that isn't live: %s", c.Line())
+		}
 	}
 }
