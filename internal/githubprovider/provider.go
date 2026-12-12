@@ -4,16 +4,32 @@ package githubprovider
 
 import (
 	"context"
+	"os"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // Address is the provider's source address.
 const Address = "tunnel49.local/tackler/github"
 
+// client is what each resource gets: a GitHub client with the provider's token, and the owner
+// of the repositories it addresses.
+type client struct {
+	gh    *github.Client
+	owner string
+}
+
 type githubProvider struct{}
+
+type providerModel struct {
+	Owner types.String `tfsdk:"owner"`
+	Token types.String `tfsdk:"token"`
+}
 
 // New returns the provider.
 func New() provider.Provider { return githubProvider{} }
@@ -22,9 +38,33 @@ func (githubProvider) Metadata(_ context.Context, _ provider.MetadataRequest, re
 	resp.TypeName = "github"
 }
 
-func (githubProvider) Schema(context.Context, provider.SchemaRequest, *provider.SchemaResponse) {}
+func (githubProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Attributes: map[string]schema.Attribute{
+			"owner": schema.StringAttribute{Required: true},
+			"token": schema.StringAttribute{Required: true, Sensitive: true},
+		},
+	}
+}
 
-func (githubProvider) Configure(context.Context, provider.ConfigureRequest, *provider.ConfigureResponse) {
+// Configure makes the client, sending requests to GITHUB_API_URL, by default
+// https://api.github.com (design.md, Decision 3).
+func (githubProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	var m providerModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	opts := []github.ClientOptionsFunc{github.WithAuthToken(m.Token.ValueString())}
+	if u := os.Getenv("GITHUB_API_URL"); u != "" {
+		opts = append(opts, github.WithURLs(&u, nil))
+	}
+	gh, err := github.NewClient(opts...)
+	if err != nil {
+		resp.Diagnostics.AddError("Setting up the GitHub client", err.Error())
+		return
+	}
+	resp.ResourceData = &client{gh: gh, owner: m.Owner.ValueString()}
 }
 
 func (githubProvider) Resources(context.Context) []func() resource.Resource {

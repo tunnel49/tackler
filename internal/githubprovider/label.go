@@ -3,20 +3,30 @@ package githubprovider
 import (
 	"context"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // labelResource is github_label: one label in one of the owner's repositories.
-type labelResource struct{}
+type labelResource struct{ c *client }
 
-func newLabelResource() resource.Resource { return labelResource{} }
+type labelModel struct {
+	ID          types.String `tfsdk:"id"`
+	Repository  types.String `tfsdk:"repository"`
+	Name        types.String `tfsdk:"name"`
+	Color       types.String `tfsdk:"color"`
+	Description types.String `tfsdk:"description"`
+}
 
-func (labelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+func newLabelResource() resource.Resource { return &labelResource{} }
+
+func (*labelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_label"
 }
 
-func (labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (*labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Computed: true},
@@ -28,10 +38,33 @@ func (labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *r
 	}
 }
 
-func (labelResource) Create(context.Context, resource.CreateRequest, *resource.CreateResponse) {}
+func (r *labelResource) Configure(_ context.Context, req resource.ConfigureRequest, _ *resource.ConfigureResponse) {
+	if c, ok := req.ProviderData.(*client); ok {
+		r.c = c
+	}
+}
 
-func (labelResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
+func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m labelModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	_, _, err := r.c.gh.Issues.CreateLabel(ctx, r.c.owner, m.Repository.ValueString(), github.CreateIssueLabelRequest{
+		Name:        m.Name.ValueString(),
+		Color:       github.Ptr(m.Color.ValueString()),
+		Description: github.Ptr(m.Description.ValueString()),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Creating label", err.Error())
+		return
+	}
+	m.ID = types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 
-func (labelResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
+func (*labelResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
 
-func (labelResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
+func (*labelResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
+
+func (*labelResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
