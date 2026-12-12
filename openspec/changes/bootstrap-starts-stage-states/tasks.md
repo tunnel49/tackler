@@ -17,4 +17,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/bootstrap.md`, `docs/design.md` (Bootstrap program) and `CLAUDE.md` (`cmd/gcp-bootstrap`) for the stages' states the run starts
+- [x] 2.1 Update `docs/bootstrap.md`, `docs/design.md` (Bootstrap program) and `CLAUDE.md` (`cmd/gcp-bootstrap`) for the stages' states the run starts

@@ -38,10 +38,15 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-bootstrap`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Prints the repository variables to set.
+7. Starts the states of `1-resman` and `2-workloads`: for each one not yet in the bucket, writes
+   an empty state at `gs://<bucket>/<stage>/` with OpenTofu, encrypted with that stage's own
+   state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
+   alone; it must hold no resource. A state already there is left as it is, and the program
+   never runs OpenTofu against it. From then on Plan and Apply manage each state.
+8. Prints the repository variables to set.
 
-It creates nothing itself: every object comes from stage 0's code, and its own `gcloud` calls
-only read. It needs your access: organization admin and owner of the seed project (as on main).
+It creates nothing itself: every object comes from stage 0's code, the stages' states from
+OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main).
 
 ### How to run it
 
@@ -69,7 +74,8 @@ PLAN=1 go run ./cmd/gcp-bootstrap
 naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 
 `PLAN=1` previews: it prints the names, stage 0's plan limited to the bootstrap set, where the
-state will go (bucket and key) and the repository variables, and changes nothing in Google
+state will go (bucket and key), the stages' states it would start (only the missing ones) and the
+repository variables, and changes nothing in Google
 Cloud (it does write its work directory, below: the names, the downloaded release, a copy of the
 code). Read the plan. Then run it:
 
@@ -113,7 +119,8 @@ them back under a state.
 
 ### When it stops
 
-A failed step stops it naming the step (planning, applying, moving the state, reading it back),
+A failed step stops it naming the step (planning, applying, moving the state, reading it back,
+starting a stage's state, naming the stage),
 with OpenTofu's or gcloud's own error above. Fix the cause and **run it again**: it picks up
 from what the work directory and the bucket hold.
 
@@ -122,6 +129,10 @@ from what the work directory and the bucket hold.
   state and applies what is left.
 - A stopped move or read-back keeps the local state; the next run moves it, or, if the state is
   already in the bucket, never moves it again: it only reads it back and cleans up.
+- A stopped start of a stage's state (you can't encrypt with that stage's key, say): stage 0's
+  state is already in the bucket; fix the cause and run again: it starts only the states still
+  missing. A stage's state that can't be looked up, or that holds a resource once started, stops
+  it naming the stage.
 - `PLAN=1` on a stopped run shows what is left.
 - A local state without its passphrase stops it: don't delete one without the other.
 - Run again after it finished, it says the organization is already set up, prints the variables

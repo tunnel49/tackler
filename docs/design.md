@@ -480,6 +480,15 @@ read.
   (5) `state list` with the stage key alone, then `gcloud storage objects describe
   gs://<bucket>/0-bootstrap/default.tfstate`; (6) the passphrase, local state, plan and `code/`
   deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
+- **Stages' states** (change `bootstrap-starts-stage-states`), after (5) and before (6): for
+  `1-resman` and `2-workloads`, `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate`;
+  only "not found" goes on (found: left as it is, no tofu call against it; any other answer
+  stops). Then, in `code/states/<stage>/` (a `main.tf` with only an empty `gcs` backend), with
+  that stage's own encryption (`stage.Encryption` of the key `state-<stage>`, the names Plan uses)
+  and no `TF_VAR_*`: `init -backend-config=bucket=<bucket> -backend-config=prefix=<stage>`,
+  `apply -auto-approve` (writes an empty, encrypted state), `state list`, which must succeed and
+  list nothing. Created only if missing, never touched afterwards: Plan and Apply manage it.
+  `PLAN=1` names the missing ones and runs no tofu for them.
 - **Resume**, from what the work directory and bucket hold: `done` prints "already set up" and
   the variables, no tofu call; a local state without its passphrase stops it; a local state with
   the state already in the bucket runs (5) and (6) only, after `init -reconfigure` on a copy
