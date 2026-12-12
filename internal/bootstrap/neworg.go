@@ -102,6 +102,9 @@ func newOrgMain(environ []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// startedStages are the stages whose empty states the run starts: every stage but stage 0.
+var startedStages = StateKeyStages[1:]
+
 // WorkDir is the run's work directory for a seed project under home (design.md Decision 6).
 func WorkDir(home, project string) string {
 	return filepath.Join(home, ".tackler-bootstrap", project)
@@ -217,7 +220,7 @@ func (r *newRun) run() error {
 	if err := r.readBack(); err != nil {
 		return err
 	}
-	for _, stage := range []string{"1-resman", "2-workloads"} {
+	for _, stage := range startedStages {
 		there, err := r.objectInBucket(stage)
 		if err != nil {
 			return err
@@ -469,7 +472,7 @@ func (r *newRun) preview(local, inBucket bool) error {
 	}
 	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
 	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
-	for _, stage := range []string{"1-resman", "2-workloads"} {
+	for _, stage := range startedStages {
 		if inBucket {
 			there, err := r.objectInBucket(stage)
 			if err != nil {
