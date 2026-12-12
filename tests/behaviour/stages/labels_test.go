@@ -68,3 +68,24 @@ func TestANewColourUpdatesTheLabelInPlace(t *testing.T) {
 		},
 	})
 }
+
+// Requirement: Only a label taken out of the configuration is deleted
+
+// Scenario: A label taken out is deleted, the others kept
+// (As "A new colour updates the label in place": the helper module set-labels/ writes the
+// stage copy's labels.yaml without loom:test between the apply and the plan, and the plan is
+// read as `tofu test -verbose` prints it; see label-taken-out.tftest.hcl.)
+func TestALabelTakenOutIsDeletedTheOthersKept(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A label taken out is deleted, the others kept",
+		stage:   "2-workloads",
+		file:    "label-taken-out.tftest.hcl",
+		labels:  "tackler-and-loom.labels.yaml",
+		planRun: "plan_without_loom_test",
+		want: []string{
+			`# module.labels.github_label.this["loom/loom:test"] will be destroyed`,
+			"Plan: 0 to add, 0 to change, 1 to destroy.",
+		},
+	})
+}
