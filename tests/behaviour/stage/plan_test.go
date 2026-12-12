@@ -1115,6 +1115,20 @@ func TestStage1sHandedOnObjectCantBeRead(t *testing.T) {
 	noPlanCall(t, res)
 }
 
+// Scenario: Stage 1 doesn't need stage 2's object
+func TestStage1DoesntNeedStage2sObject(t *testing.T) {
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+		fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "cat", resmanHandedOn),
+	}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if readsObject(res, resmanHandedOn) {
+		t.Errorf("%s is read; calls:\n%s", resmanHandedOn, callList(res))
+	}
+}
+
 // --- Requirement: The result is reported for the workflow and the person ---
 
 // Scenario: Outputs of a plan with changes
