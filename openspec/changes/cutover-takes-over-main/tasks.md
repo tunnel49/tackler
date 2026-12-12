@@ -25,7 +25,7 @@
 - [x] 1.19 Scenario "The placeholder handed-on object is not imported"
 - [x] 1.20 Scenario "The preview lists the changes per stage": in-place changes and destinations (bucket, key, kept version)
 - [x] 1.21 Scenario "The intended replacements are flagged"
-- [ ] 1.22 Scenario "A planned replacement of a kept object stops it"
+- [x] 1.22 Scenario "A planned replacement of a kept object stops it"
 - [ ] 1.23 Scenario "A plan that fails stops it"
 - [ ] 1.24 Scenario "A run without a preview stops"
 - [ ] 1.25 Scenario "Main's states end in the rebuild's layout"

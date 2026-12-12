@@ -132,7 +132,13 @@ func (c *cutover) rehearse() error {
 	if err != nil {
 		return fmt.Errorf("rehearsing stage 0: reading its plan: %v", err)
 	}
+	var refused []string
 	for _, pc := range changes {
+		grant := strings.HasSuffix(pc.Type, "_iam_member")
+		if (pc.Kind == Replace || pc.Kind == Destroy) && !grant {
+			refused = append(refused, fmt.Sprintf("%s (%s)", pc.Address, map[string]string{Replace: "replaced", Destroy: "destroyed"}[pc.Kind]))
+			continue
+		}
 		switch pc.Kind {
 		case Update:
 			c.updates = append(c.updates, pc.Address)
@@ -151,6 +157,10 @@ func (c *cutover) rehearse() error {
 		} else {
 			c.creates = append(c.creates, pc.Address)
 		}
+	}
+	if len(refused) > 0 {
+		return fmt.Errorf("stage 0's first Plan after the rewrite would replace or destroy %s: only a grant may be; nothing was changed (docs/bootstrap.md)",
+			strings.Join(refused, ", "))
 	}
 	return nil
 }
