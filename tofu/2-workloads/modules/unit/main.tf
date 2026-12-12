@@ -21,14 +21,23 @@ variable "projects" {
     data_class     = string
   }))
 
+  # Main's classes (locals.allowed).
   validation {
-    condition     = alltrue([for p in values(var.projects) : contains(["control", "product", "sandbox"], p.integrity_tier)])
-    error_message = "unit ${var.unit}: projects ${join(", ", [for name, p in var.projects : name if !contains(["control", "product", "sandbox"], p.integrity_tier)])} have an integrity tier that is not control, product or sandbox."
+    condition     = alltrue([for p in values(var.projects) : contains(local.allowed.integrity_tier, p.integrity_tier)])
+    error_message = "unit ${var.unit}, projects ${join(", ", [for name, p in var.projects : name if !contains(local.allowed.integrity_tier, p.integrity_tier)])}: the integrity tier is not one of ${join(", ", local.allowed.integrity_tier)}."
   }
 
   validation {
-    condition     = alltrue([for p in values(var.projects) : contains(["public", "internal", "confidential", "restricted"], p.data_class)])
-    error_message = "unit ${var.unit}: projects ${join(", ", [for name, p in var.projects : name if !contains(["public", "internal", "confidential", "restricted"], p.data_class)])} have a data class that is not public, internal, confidential or restricted."
+    condition     = alltrue([for p in values(var.projects) : contains(local.allowed.data_class, p.data_class)])
+    error_message = "unit ${var.unit}, projects ${join(", ", [for name, p in var.projects : name if !contains(local.allowed.data_class, p.data_class)])}: the data class is not one of ${join(", ", local.allowed.data_class)}."
+  }
+}
+
+locals {
+  # The classes a project may have, as main allows them.
+  allowed = {
+    integrity_tier = ["control", "product", "sandbox"]
+    data_class     = ["public", "internal", "confidential", "restricted"]
   }
 }
 
