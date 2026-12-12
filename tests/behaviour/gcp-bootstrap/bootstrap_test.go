@@ -336,7 +336,7 @@ func TestPreviewListsAdditions(t *testing.T) {
 			change{add: true, obj: objKey(s.key), g: wantROKey(s.name)},
 		)
 	}
-	want = append(want, change{add: true, obj: objBucket, g: wantOutputs})
+	want = append(want, change{add: true, obj: objBucket, g: wantOutputs}, change{add: true, obj: objBucket, g: wantHandedOn})
 	wantChangeLines(t, res, want)
 	mentions(t, res, fmt.Sprintf("%d changes to make", len(want)))
 }

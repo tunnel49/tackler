@@ -21,6 +21,9 @@ func (w *world) wanted(obj *Object) []Binding {
 		}
 		c := OutputsCondition(w.bucket)
 		out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers["workloads"], Condition: &c})
+		h := Condition{Title: "outputs/0-bootstrap.json only",
+			Expression: `resource.name == "projects/_/buckets/` + w.bucket + `/objects/outputs/0-bootstrap.json"`}
+		out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers["resman"], Condition: &h})
 	case "service account":
 		out = append(out, Binding{Role: "roles/iam.serviceAccountTokenCreator", Member: w.planMember})
 	}
