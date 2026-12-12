@@ -126,13 +126,13 @@ operator request, the run page table) get unit tests in `internal/stage` and
 
 ## 21. stage-apply: The Apply workflow only runs the commands
 
-- [ ] 21.1 Scenario "Apply starts by hand with a plan ID" passes (`.github/workflows/apply.yaml` as in design.md Decision 11, block style)
-- [ ] 21.2 Scenario "Apply's workflow holds no GitHub or Gandi credential" passes
-- [ ] 21.3 Scenario "Apply's steps run in order" passes (`actions/download-artifact` pinned by the commit hash of a release checked against its releases page, not memory; `checkout` and `google-github-actions/auth` pinned as in `plan.yaml`)
-- [ ] 21.4 Scenario "The plan ID never reaches a shell line" passes
-- [ ] 21.5 Scenario "Apply is told the stage by the opened plan" passes
-- [ ] 21.6 Scenario "Plan and Apply never run at the same time" passes
-- [ ] 21.7 Scenario "Apply gets the same inputs as Plan" passes, and actionlint passes on `apply.yaml`
+- [x] 21.1 Scenario "Apply starts by hand with a plan ID" passes (`.github/workflows/apply.yaml` as in design.md Decision 11, block style)
+- [x] 21.2 Scenario "Apply's workflow holds no GitHub or Gandi credential" passes
+- [x] 21.3 Scenario "Apply's steps run in order" passes (`actions/download-artifact` pinned by the commit hash of a release checked against its releases page, not memory; `checkout` and `google-github-actions/auth` pinned as in `plan.yaml`)
+- [x] 21.4 Scenario "The plan ID never reaches a shell line" passes
+- [x] 21.5 Scenario "Apply is told the stage by the opened plan" passes
+- [x] 21.6 Scenario "Plan and Apply never run at the same time" passes
+- [x] 21.7 Scenario "Apply gets the same inputs as Plan" passes, and actionlint passes on `apply.yaml`
 
 ## 22. Whole suite and documentation
 

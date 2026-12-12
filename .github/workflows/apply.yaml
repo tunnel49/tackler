@@ -1,0 +1,88 @@
+# Apply: applies the stage whose sealed plan the approver names, if the live objects still need
+# exactly the changes that plan proposes (openspec/specs/stage-apply). Starting this run is the
+# approval. Every decision is in a command: require-operator (who started the run), plan-id
+# check-run and plan-id open (the plan ID and the files it names), then stage apply (the stage's
+# read-write access, the state version, the new plan and the comparison). This file only runs
+# them in order; a step that fails stops the job. No conditions, no inputs in shell lines, no
+# App token, no DNS token, no secret.
+name: "Setup · Apply"
+run-name: "Apply ${{ inputs.plan }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: Plan ID (from the Setup · Plan run's page)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Shared with Plan: a Plan and an Apply never run at the same time.
+concurrency:
+  group: tackler-state
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: apply
+    permissions:
+      contents: read
+      actions: read # the Plan run and its artifact
+      id-token: write # OIDC token for Google Cloud (environment apply)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      # The person who started this attempt (a re-run checks the re-runner), before anything
+      # else reads a plan or takes a credential.
+      - name: Require an operator (Admin or Maintain)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/require-operator
+
+      - name: Check the plan run
+        id: run
+        env:
+          PLAN_ID: ${{ inputs.plan }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/plan-id check-run
+
+      - name: Fetch the sealed plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+          run-id: ${{ steps.run.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Open the sealed plan
+        id: open
+        env:
+          PLAN_ID: ${{ inputs.plan }}
+        run: go run ./cmd/plan-id open "$RUNNER_TEMP/plan"
+
+      # As no stage's account: stage apply acts as the stage's read-write account, which Google
+      # gives only to the approver's own first attempt of this workflow.
+      - name: Sign in to Google Cloud (environment apply)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Apply the stage, if the live objects still match the plan
+        env:
+          SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+          STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+          STATE_KEY_0_BOOTSTRAP: ${{ vars.GCP_STATE_KEY_0_BOOTSTRAP }}
+          STATE_KEY_1_RESMAN: ${{ vars.GCP_STATE_KEY_1_RESMAN }}
+          STATE_KEY_2_WORKLOADS: ${{ vars.GCP_STATE_KEY_2_WORKLOADS }}
+          STAGE: ${{ steps.open.outputs.stage }}
+          PLANNED_GENERATION: ${{ steps.open.outputs.state-generation }}
+        run: go run ./cmd/stage apply "$STAGE"
