@@ -361,19 +361,23 @@ func TestAStageWithoutChangesIsPlanned(t *testing.T) {
 }
 
 // Scenario: Wrong arguments
+//
+// As modified by openspec/changes/apply-verifies-the-plan: `apply` is no longer a wrong first
+// argument (its own wrong arguments are in apply_test.go).
 func TestWrongArguments(t *testing.T) {
 	for name, args := range map[string][]string{
-		"no arguments":                 {},
-		"only plan":                    {"plan"},
-		"first not plan or plan-run":   {"apply", stage},
-		"first a near miss":            {"plans", stage},
-		"plan and two further":         {"plan", stage, "extra"},
-		"plan and three further":       {"plan", stage, "2-workloads", "extra"},
-		"flag as stage":                {"plan", "-refresh=true"},
-		"flag after the stage":         {"plan", stage, "-refresh-only"},
-		"flag before plan":             {"-h", "plan"},
-		"double-dash flag only":        {"--help"},
-		"double-dash flag after stage": {"plan", stage, "--all"},
+		"no arguments":                      {},
+		"only plan":                         {"plan"},
+		"first not plan, plan-run or apply": {"applies", stage},
+		"first a command not known":         {"destroy", stage},
+		"first a near miss":                 {"plans", stage},
+		"plan and two further":              {"plan", stage, "extra"},
+		"plan and three further":            {"plan", stage, "2-workloads", "extra"},
+		"flag as stage":                     {"plan", "-refresh=true"},
+		"flag after the stage":              {"plan", stage, "-refresh-only"},
+		"flag before plan":                  {"-h", "plan"},
+		"double-dash flag only":             {"--help"},
+		"double-dash flag after stage":      {"plan", stage, "--all"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startRO(t, run{args: args})

@@ -30,8 +30,9 @@ const keyFormMessage = " must be projects/<project>/locations/<location>/keyRing
 var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
 const (
-	usage    = "usage: stage plan <stage>"
-	runUsage = "usage: stage plan-run"
+	usage      = "usage: stage plan <stage>"
+	runUsage   = "usage: stage plan-run"
+	applyUsage = "usage: stage apply <stage>"
 )
 
 // noObject is how gcloud says the state object doesn't exist. Plan creates nothing, so a stage
@@ -46,6 +47,13 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return planRun(env, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "apply" {
+		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
+			fmt.Fprintln(stderr, applyUsage)
+			return 2
+		}
+		return apply(args[1], env, stdout, stderr)
 	}
 	if len(args) != 2 || args[0] != "plan" || strings.HasPrefix(args[1], "-") {
 		fmt.Fprintln(stderr, usage)
@@ -110,7 +118,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
 	for _, stage := range stages {
-		setting := "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
+		setting := keySetting(stage)
 		key := get(setting)
 		if key == "" {
 			return stop(stderr, "missing setting "+setting+" for stage "+stage)

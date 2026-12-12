@@ -122,16 +122,90 @@ binaries that made it, the commit and the state generation.
   record's generation or modules.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
-- **How Apply is meant to wire them** (a later change): checkout at main; `plan-id check-run`
-  with `PLAN_ID` from the input through `env:` and `permissions: actions: read`;
-  `actions/download-artifact` of artifact `plan` from the run it reports, into an empty
-  directory outside `tofu/` (e.g. `$RUNNER_TEMP/plan`); `plan-id open` on it; only then the
-  Google sign-in.
+- **How Apply wires them:** see "Apply": checkout at main; `plan-id check-run` with `PLAN_ID`
+  from the input through `env:` and `permissions: actions: read`; `actions/download-artifact`
+  of artifact `plan` from the run it reports into `$RUNNER_TEMP/plan`; `plan-id open` on it;
+  only then the Google sign-in.
 
 Not carried over from main: the refresh kind in the record and in what Apply learns, a record
 shaped for three stages, ignoring files outside the seal, and `plan-id seal` as a separate
 workflow step behind an `if:`. The choices made without the owner are listed in
 `docs/owner-review.md` (Change 3).
+
+## Apply (specs: `stage-apply`, `require-operator`)
+
+Starting "Setup · Apply" (`.github/workflows/apply.yaml`, by hand, input `plan`, environment
+`apply`) with a plan ID is the approval. The workflow decides nothing (no `if:`, no input in a
+shell line, no App or DNS token, no secret); it runs the commands in this order, and a step that
+fails stops the job:
+
+1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
+   the toolchain: settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
+   re-run checks the re-runner), `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN` (the
+   job's). A name that is not a GitHub login (a bot's) is role `none` without a request;
+   otherwise one request, `GET /repos/<repo>/collaborators/<login>/permission`, read as
+   `role_name` (`permission` maps maintain to write), 404 as `none`, no redirect followed,
+   30-second timeout. Only `admin` and `maintain` go on; anything unreadable stops ("can't read
+   the role of …"). The token is never shown.
+2. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
+   **`plan-id open`** on it (see "Seal and plan ID").
+3. **The Google sign-in**, once, with the workload identity provider only.
+4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
+   outputs through `env:`, with the same repository variables as Plan.
+
+`apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
+Apply never run at once.
+
+`stage apply <stage>` (`internal/stage`):
+
+- **Checks before any call**, in order: one stage argument, no flag (exit 2); the stage
+  (`unknown stage`); the settings `SEED_PROJECT`, `STATE_BUCKET`, the stage's own
+  `STATE_KEY_<N>_<NAME>`, `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, every
+  problem in one message; stage 2 (below); `tofu/<stage>/plan.tfplan` present. A
+  `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
+- **The read-write account:** `tackler-<name>-rw@<seed>.iam.gserviceaccount.com`, by
+  impersonation from the job's sign-in (`gcloud auth print-access-token
+  --impersonate-service-account=<rw>`); every `gcloud` call names it, no read-only account is
+  used. Google gives it only to the approver's own first attempt of `apply.yaml` (stage 0's
+  `approved` mapping, not on this branch yet); any other run gets nothing, and Apply stops:
+  "can't act as <rw>: only the approver's own first attempt of Setup · Apply may act as it".
+  The token is masked at once and reaches OpenTofu as its only credential (`TofuEnvironment`,
+  as Plan: `none` for the module and DNS tokens, the stage's encryption, no `TF_CLI_ARGS*`).
+- **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
+  missing object ("has no state"), an unreadable one, or another generation ("has changed since
+  it was planned … run Setup · Plan again") stops before OpenTofu runs.
+- **The new plan:** `tofu show -json plan.tfplan` (the approved plan), then `tofu plan
+  -detailed-exitcode -out=fresh.tfplan` with refresh and lock on (no `-refresh*`, `-lock*` or
+  `-target`), against the live objects, with the sealed `.terraform/` and lock as `plan-id
+  open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
+  (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
+  nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
+- **The comparison** (`stage.ComparePlans`): the plans agree when they have the same changes
+  (managed objects, by address and deposed key, whose actions are not no-op or read, or that are
+  imported or moved), each with the same actions (exact order), import ID, previous address,
+  the same set of changed attribute paths and the same planned value at each (or both known
+  only after apply), and the same output changes. Before values and attributes neither plan
+  changes don't count; `null`, `{}`, `[]` and absent are the same, so issue 35's empty `labels`
+  map where the state had none doesn't stop Apply. An outside change to something the code sets
+  adds a changed path to the new plan and stops it, in either direction.
+- **What is shown on a difference:** nothing is applied; the run page gets
+  "## Stage <S>: not applied" with a table of each differing object (or output), its action in
+  each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`, joined with
+  `+`, or `none`) and the top-level names of the differing attributes (never a map key, never a
+  value), and the message says what next: plan again if a data source or the code changed, or
+  set the objects back and start Apply again with the same plan ID. Every other stop writes
+  nothing to the run page.
+- **Applying:** the new plan, `fresh.tfplan`, never the sealed one, with OpenTofu's lock held;
+  its output is passed through. Success appends "## Stage <S>: applied". A failed apply says
+  "tofu apply failed for stage <S>; the state records what was done", and to plan again.
+- **Stage 2 is refused for now** before any call ("can't be applied yet"): its new plan needs
+  read tokens for every module and write tokens for the changed ones, which a later change
+  mints and revokes. Plan still plans and seals it.
+
+Not carried over from main: the refresh-only drift check and its messages, the "undo them" and
+"keep them" options, applying the sealed plan, the vendored shell `require-operator` action, and
+giving unchanged modules no credential. The choices made without the owner are listed in
+`docs/owner-review.md` (Change 4).
 
 ## Tests
 
@@ -148,4 +222,7 @@ workflow step behind an `if:`. The choices made without the owner are listed in
   records every request). Tests make "a sealed plan" by running the built `stage plan-run` with
   the fakes and copying its `sealed-plan/` into the next run's directory with
   `clitest.Options.Prepare`; they read plan IDs from the run page and never compute a hash.
+- `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
+  approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
+  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`).
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.

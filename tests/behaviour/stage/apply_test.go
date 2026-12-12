@@ -1,0 +1,1025 @@
+// Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
+// (openspec/changes/apply-verifies-the-plan/specs/stage-apply/spec.md; the workflow's
+// scenarios are in tests/behaviour/workflows/apply_test.go). They run only the built binary,
+// with fake gcloud and tofu on PATH, and check outcomes: whether the stage was applied, with
+// whose access, what is refused and why, and what the run page and the log show.
+//
+// How the fakes are used (design.md, Decision 12): the stage directory is made as `plan-id
+// open` leaves it; the fake gcloud gives a token only when the command acts as the stage's
+// read-write account (ya29.token-rw), each read-only account's token as access_test.go does,
+// and refuses any other account; "the approved plan" and "the new plan" are tofuplan documents
+// that answer `tofu show -json plan.tfplan` and `tofu show -json fresh.tfplan`, the two plans
+// the design names. The stage was applied when OpenTofu was asked to apply a saved plan in
+// tofu/1-resman/.
+package behaviour_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
+)
+
+// "A valid apply", as the stage-apply spec's conventions define it.
+const (
+	freshPlan    = "tofu/1-resman/fresh.tfplan"
+	rwAccount    = "tackler-resman-rw@example-seed.iam.gserviceaccount.com"
+	rwToken      = "ya29.token-rw"
+	plannedGen   = "1700000000000002"
+	stateObject  = "gs://example-state/1-resman/default.tfstate"
+	applyStdout  = "Apply complete! Resources: 0 added, 1 changed, 0 destroyed.\n"
+	newPlanText  = "OpenTofu will perform the following actions:\n  # google_folder.units will be updated in-place\nPlan: 0 to add, 1 to change, 0 to destroy.\n"
+	newPlanNone  = "No changes. Your infrastructure matches the configuration.\n"
+	stateChanged = "1700000000000009"
+	stateGone    = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/1-resman/default.tfstate\n"
+	stateDenied  = "ERROR: (gcloud.storage.objects.describe) HTTPError 403: tackler-resman-rw@example-seed.iam.gserviceaccount.com does not have storage.objects.get access\n"
+	applyMainTF  = "resource \"google_folder\" \"units\" {\n  display_name = \"Business units\"\n  parent       = \"folders/1\"\n}\n"
+)
+
+// The other stages' read-write accounts, which Apply of 1-resman must never act as.
+var otherRWAccounts = []string{
+	"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
+	"tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+}
+
+// sealedFiles are what `plan-id open` lays over tofu/<stage>/ (the saved plan, the dependency
+// lock and a provider binary), with the stage's code.
+func sealedFiles(stageName string) map[string]string {
+	dir := "tofu/" + stageName + "/"
+	return map[string]string{
+		dir + "main.tf":     applyMainTF,
+		dir + "plan.tfplan": "approved plan of " + stageName,
+		dir + lockFile:      "lock of " + stageName,
+		dir + provider:      "provider binary of " + stageName,
+	}
+}
+
+var (
+	updateAction  = []string{"update"}
+	createAction  = []string{"create"}
+	noOpAction    = []string{"no-op"}
+	replaceAction = []string{"delete", "create"}
+)
+
+// folder is a google_folder object's attributes.
+func folder(displayName string, more ...any) map[string]any {
+	o := map[string]any{"display_name": displayName, "parent": "folders/1"}
+	for i := 0; i+1 < len(more); i += 2 {
+		o[more[i].(string)] = more[i+1]
+	}
+	return o
+}
+
+// unitsUpdate updates google_folder.units by changing its display_name to to.
+func unitsUpdate(to string) tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_folder.units",
+		Actions: updateAction,
+		Before:  folder("Units"),
+		After:   folder(to),
+	}
+}
+
+// validPlan is the approved plan of a valid apply, and the new plan that agrees with it.
+func validPlan() tofuplan.Plan {
+	return tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units")}}
+}
+
+// apply describes one run: a valid apply of `stage apply 1-resman` unless changed.
+type apply struct {
+	args    []string          // default: apply 1-resman
+	env     map[string]string // added to (or replacing) the valid settings
+	unset   []string
+	files   map[string]string // added to (or replacing) sealedFiles("1-resman")
+	remove  []string          // files of the valid apply left out
+	summary string
+	// approved and fresh are the approved plan and the new plan; nil is validPlan().
+	approved, fresh *tofuplan.Plan
+	// planText is what the new plan's `tofu plan` prints; "" is newPlanText.
+	planText string
+	answers  []fakecli.Rule // tried before the defaults
+}
+
+func applyEnv() map[string]string {
+	return map[string]string{
+		"SEED_PROJECT":       seed,
+		"STATE_BUCKET":       bucket,
+		"STATE_KEY_1_RESMAN": resman.key,
+		"PLANNED_GENERATION": plannedGen,
+	}
+}
+
+// applyRules answer as in a valid apply.
+func applyRules(a apply) []fakecli.Rule {
+	approved, fresh := validPlan(), validPlan()
+	if a.approved != nil {
+		approved = *a.approved
+	}
+	if a.fresh != nil {
+		fresh = *a.fresh
+	}
+	text := a.planText
+	if text == "" {
+		text = newPlanText
+	}
+	rules := []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(rwAccount)...),
+		fakecli.Prefix(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe"),
+		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stageDir),
+		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stageDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
+	}
+	return append(rules, accessRules()...)
+}
+
+func startApply(t *testing.T, a apply) clitest.Result {
+	t.Helper()
+	if a.args == nil {
+		a.args = []string{"apply", stage}
+	}
+	env := applyEnv()
+	for k, v := range a.env {
+		env[k] = v
+	}
+	files := sealedFiles(stage)
+	for k, v := range a.files {
+		files[k] = v
+	}
+	for _, f := range a.remove {
+		delete(files, f)
+	}
+	fake := fakecli.New(t)
+	fake.Answer(t, a.answers...)
+	fake.Answer(t, applyRules(a)...)
+	return clitest.Run(t, fake, clitest.Options{
+		Command: "stage",
+		Args:    a.args,
+		Env:     env,
+		Unset:   a.unset,
+		Files:   files,
+		Summary: a.summary,
+	})
+}
+
+// applies are the calls that ask OpenTofu to apply, wherever they run.
+func applies(res clitest.Result) []fakecli.Call {
+	return calls(res, "tofu", "apply")
+}
+
+// savedPlanArg is the argument of an apply call that names a saved plan, or "".
+func savedPlanArg(c fakecli.Call) string {
+	for _, a := range c.Args[1:] {
+		if strings.HasSuffix(a, ".tfplan") {
+			return a
+		}
+	}
+	return ""
+}
+
+// wantApplied checks that the command exited 0 and the stage was applied exactly once.
+func wantApplied(t *testing.T, res clitest.Result) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	as := applies(res)
+	if len(as) != 1 {
+		t.Errorf("OpenTofu applied %d times, want once; calls:\n%s", len(as), callList(res))
+	}
+	for _, c := range as {
+		if res.Rel(c.Dir) != stageDir {
+			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), stageDir)
+		}
+		if savedPlanArg(c) == "" {
+			t.Errorf("%s applies no saved plan", c.Line())
+		}
+	}
+}
+
+// nothingApplied checks that OpenTofu was never asked to apply.
+func nothingApplied(t *testing.T, res clitest.Result) {
+	t.Helper()
+	for _, c := range applies(res) {
+		t.Errorf("OpenTofu was asked to apply: %s", c.Line())
+	}
+}
+
+// applyStopped checks "Stops" as the stage-apply spec defines it and returns the ::error::
+// line.
+func applyStopped(t *testing.T, res clitest.Result) string {
+	t.Helper()
+	msg := stopped(t, res, freshPlan)
+	nothingApplied(t, res)
+	return msg
+}
+
+const notApplied = "## Stage 1-resman: not applied"
+
+// refusedForDifference checks "Refused for a difference" as the spec defines it and returns
+// the ::error:: line.
+func refusedForDifference(t *testing.T, res clitest.Result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (refused)\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	nothingApplied(t, res)
+	if sectionFrom(res.Summary, notApplied) == "" {
+		t.Errorf("GITHUB_STEP_SUMMARY has no section %q:\n%s", notApplied, res.Summary)
+	}
+	if res.Exists(freshPlan) {
+		t.Errorf("%s left behind", freshPlan)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	mentions(t, lines[0], "nothing was applied to stage 1-resman")
+	return lines[0]
+}
+
+// tofuSees reports whether a tofu call sees a variable whose name starts with prefix.
+func tofuSees(c fakecli.Call, prefix string) bool {
+	for _, kv := range c.Env {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// rowFor is the first line of text that contains s, or "".
+func rowFor(text, s string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if strings.Contains(l, s) {
+			return l
+		}
+	}
+	return ""
+}
+
+// --- Requirement: Apply one stage with `stage apply <stage>` ---
+
+// Scenario: Plans that agree are applied
+func TestPlansThatAgreeAreApplied(t *testing.T) {
+	res := startApply(t, apply{})
+	wantApplied(t, res)
+}
+
+// Scenario: Wrong arguments to apply
+func TestWrongArgumentsToApply(t *testing.T) {
+	for name, args := range map[string][]string{
+		"no stage":        {"apply"},
+		"two stages":      {"apply", stage, "2-workloads"},
+		"a flag":          {"apply", "-auto-approve"},
+		"a flag as stage": {"apply", "--stage=1-resman"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{args: args})
+			if res.Code != 2 {
+				t.Errorf("exit code = %d, want 2\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			found := false
+			for _, l := range strings.Split(res.Stderr, "\n") {
+				found = found || strings.TrimSpace(l) == "usage: stage apply <stage>"
+			}
+			if !found {
+				t.Errorf("stderr has no line `usage: stage apply <stage>`:\n%s", res.Stderr)
+			}
+			noExternalCalls(t, res)
+			if res.Summary != "" {
+				t.Errorf("GITHUB_STEP_SUMMARY written: %q", res.Summary)
+			}
+		})
+	}
+}
+
+// --- Requirement: Settings and the approved plan are checked before anything is called ---
+
+// Scenario: Apply settings are missing
+func TestApplySettingsAreMissing(t *testing.T) {
+	res := startApply(t, apply{unset: []string{"STATE_KEY_1_RESMAN", "PLANNED_GENERATION"}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "STATE_KEY_1_RESMAN", "PLANNED_GENERATION")
+	noExternalCalls(t, res)
+}
+
+// Scenario: An apply setting is malformed
+func TestAnApplySettingIsMalformed(t *testing.T) {
+	for setting, value := range map[string]string{
+		"PLANNED_GENERATION": "latest",
+		"STATE_KEY_1_RESMAN": "key-1",
+		"STATE_BUCKET":       "gs://example-state",
+	} {
+		t.Run(setting, func(t *testing.T) {
+			res := startApply(t, apply{env: map[string]string{setting: value}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, setting)
+			noExternalCalls(t, res)
+		})
+	}
+}
+
+// Scenario: Only the stage's own key is needed
+func TestOnlyTheStagesOwnKeyIsNeeded(t *testing.T) {
+	res := startApply(t, apply{unset: []string{"STATE_KEY_0_BOOTSTRAP", "STATE_KEY_2_WORKLOADS"}})
+	wantApplied(t, res)
+	for _, c := range res.Calls {
+		for _, key := range []string{"key-0", "key-2"} {
+			if where := reachesTofu(c, key); where != "" {
+				t.Errorf("%s names %s (in %s)", c.Line(), key, where)
+			}
+		}
+	}
+}
+
+// Scenario: Unknown stage to apply
+func TestUnknownStageToApply(t *testing.T) {
+	for _, name := range []string{"3-nothing", "resman"} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{args: []string{"apply", name}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, "unknown stage "+name)
+			noExternalCalls(t, res)
+		})
+	}
+}
+
+// Scenario: No approved plan in the stage
+func TestNoApprovedPlanInTheStage(t *testing.T) {
+	res := startApply(t, apply{remove: []string{savedPlan}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "no approved plan for stage 1-resman", "plan-id open")
+	noExternalCalls(t, res)
+}
+
+// --- Requirement: Stage 2 is not applied yet ---
+
+// Scenario: Stage 2 is refused
+func TestStage2IsRefused(t *testing.T) {
+	files := sealedFiles(workloads.name)
+	res := startApply(t, apply{
+		args:  []string{"apply", workloads.name},
+		env:   map[string]string{workloads.setting: workloads.key},
+		files: files,
+	})
+	msg := stopped(t, res, "tofu/2-workloads/fresh.tfplan")
+	nothingApplied(t, res)
+	mentions(t, msg, "stage 2-workloads can't be applied yet")
+	noExternalCalls(t, res)
+}
+
+// --- Requirement: Apply uses only the stage's read-write access ---
+
+// Scenario: The stage is applied with its read-write access
+func TestTheStageIsAppliedWithItsReadWriteAccess(t *testing.T) {
+	res := startApply(t, apply{})
+	wantApplied(t, res)
+
+	reads := calls(res, "gcloud", "storage")
+	if len(reads) == 0 {
+		t.Errorf("the state of stage 1-resman was not read; calls:\n%s", callList(res))
+	}
+	for _, c := range reads {
+		if !names(c, stateObject) {
+			t.Errorf("a storage call that does not read %s: %s", stateObject, c.Line())
+		}
+		if !names(c, rwAccount) {
+			t.Errorf("the state is not read as %s: %s", rwAccount, c.Line())
+		}
+	}
+	for _, c := range res.Calls {
+		for _, s := range roStages {
+			if names(c, s.account) {
+				t.Errorf("%s acts as the read-only account %s", c.Line(), s.account)
+			}
+		}
+		for _, other := range otherRWAccounts {
+			if names(c, other) {
+				t.Errorf("%s acts as another stage's account %s", c.Line(), other)
+			}
+		}
+	}
+	for _, c := range tofuCalls(t, res) {
+		if got := c.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+			t.Errorf("%s got access token(s) %q, want only %s's (%q)", c.Line(), got, rwAccount, rwToken)
+		}
+		for _, other := range allTokens() {
+			if where := reachesTofu(c, other); where != "" {
+				t.Errorf("%s sees another access (%s in %s)", c.Line(), other, where)
+			}
+		}
+	}
+}
+
+// Scenario: The job's own credentials don't reach OpenTofu during Apply
+func TestTheJobsOwnCredentialsDontReachOpenTofuDuringApply(t *testing.T) {
+	ambient := map[string]string{
+		"GOOGLE_APPLICATION_CREDENTIALS": "/tmp/job-creds.json",
+		"GOOGLE_OAUTH_ACCESS_TOKEN":      "ya29.ambient",
+		"ACTIONS_ID_TOKEN_REQUEST_URL":   "https://token.example/request",
+		"ACTIONS_ID_TOKEN_REQUEST_TOKEN": "example-request-token",
+		"GITHUB_TOKEN":                   "ghs_ambient",
+		"TF_VAR_token_repos":             "ghs_example",
+		"GANDI_PERSONAL_ACCESS_TOKEN":    "example-pat",
+	}
+	res := startApply(t, apply{env: ambient})
+	wantApplied(t, res)
+	for _, c := range tofuCalls(t, res) {
+		placeholdersSet(t, c)
+		for _, secret := range []string{"job-creds.json", "ya29.ambient", "token.example", "example-request-token", "ghs_ambient", "ghs_example", "example-pat"} {
+			if where := reachesTofu(c, secret); where != "" {
+				t.Errorf("%s: %s reaches OpenTofu (in %s)", c.Line(), secret, where)
+			}
+		}
+	}
+}
+
+// Scenario: The read-write token is masked and not shown
+//
+// OpenTofu's stdout is passed through only when it applies, so the order is seen against
+// apply's output: the mask line must come before it (and before any other output).
+func TestTheReadWriteTokenIsMaskedAndNotShown(t *testing.T) {
+	res := startApply(t, apply{})
+	tofuCalls(t, res)
+	mask := "::add-mask::" + rwToken
+	if !hasLine(res.Stdout, mask) {
+		t.Fatalf("stdout has no line %q:\n%s", mask, res.Stdout)
+	}
+	maskAt := strings.Index(res.Stdout, mask)
+	if applyAt := strings.Index(res.Stdout, applyStdout); applyAt >= 0 && maskAt > applyAt {
+		t.Errorf("the mask line comes after OpenTofu's output (mask at %d, apply output at %d)", maskAt, applyAt)
+	}
+	if n := strings.Count(res.Stdout, rwToken); n != 1 {
+		t.Errorf("the token appears %d times in stdout, want once (in the mask line)", n)
+	}
+	for name, text := range map[string]string{"stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if strings.Contains(text, rwToken) {
+			t.Errorf("the token appears in %s", name)
+		}
+	}
+	for _, c := range res.Calls {
+		if names(c, rwToken) {
+			t.Errorf("the token appears in an argument of %s", c.Line())
+		}
+	}
+}
+
+// Scenario: Only the approver's own first run can act as the stage
+func TestOnlyTheApproversOwnFirstRunCanActAsTheStage(t *testing.T) {
+	for name, empty := range map[string]bool{"refused": false, "no credential": true} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{answers: []fakecli.Rule{refuse(rwAccount, empty)}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, "can't act as "+rwAccount, "only the approver's own first attempt of Setup · Apply")
+			for _, c := range calls(res, "gcloud", "storage") {
+				t.Errorf("the state is read: %s", c.Line())
+			}
+			noTofu(t, res)
+		})
+	}
+}
+
+// --- Requirement: Apply goes on only from the state version that was planned ---
+
+// Scenario: The state has changed since the plan
+func TestTheStateHasChangedSinceThePlan(t *testing.T) {
+	res := startApply(t, apply{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
+	}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "the state of stage 1-resman has changed since it was planned", "run Setup · Plan again")
+	noTofu(t, res)
+}
+
+// Scenario: The state is gone
+func TestTheStateIsGone(t *testing.T) {
+	res := startApply(t, apply{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: stateGone, Exit: 1}, "gcloud", "storage", "objects", "describe"),
+	}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "stage 1-resman has no state")
+	noTofu(t, res)
+}
+
+// Scenario: The state's version can't be read
+func TestTheStatesVersionCantBeRead(t *testing.T) {
+	for name, answer := range map[string]fakecli.Answer{
+		"denied":         {Stderr: stateDenied, Exit: 1},
+		"not a number":   {Stdout: "latest\n"},
+		"a fraction":     {Stdout: "1700000000000002.5\n"},
+		"nothing at all": {Stdout: "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{answers: []fakecli.Rule{
+				fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe"),
+			}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, "can't read the state of stage 1-resman")
+			noTofu(t, res)
+		})
+	}
+}
+
+// --- Requirement: Apply plans again against the live objects with the sealed providers ---
+
+// Scenario: The new plan reads the live objects
+func TestTheNewPlanReadsTheLiveObjects(t *testing.T) {
+	res := startApply(t, apply{env: map[string]string{
+		"TF_CLI_ARGS":      "-refresh=false",
+		"TF_CLI_ARGS_plan": "-refresh-only",
+	}})
+	plans := calls(res, "tofu", "plan")
+	if len(plans) == 0 {
+		t.Fatalf("no tofu plan call; calls:\n%s\nstderr:\n%s", callList(res), res.Stderr)
+	}
+	for _, c := range plans {
+		for _, a := range c.Args {
+			if a == "-refresh=false" || a == "-refresh-only" {
+				t.Errorf("%s: the new plan does not read the live objects (%s)", c.Line(), a)
+			}
+		}
+	}
+	for _, c := range tofuCalls(t, res) {
+		if tofuSees(c, "TF_CLI_ARGS") {
+			t.Errorf("%s sees a TF_CLI_ARGS variable", c.Line())
+		}
+	}
+}
+
+// Scenario: The sealed providers are used
+func TestTheSealedProvidersAreUsed(t *testing.T) {
+	res := startApply(t, apply{})
+	for _, c := range tofuCalls(t, res) {
+		if res.Rel(c.Dir) != stageDir {
+			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), stageDir)
+		}
+		for _, a := range c.Args {
+			if a == "init" {
+				t.Errorf("%s initialises the stage", c.Line())
+			}
+		}
+	}
+	sealed := sealedFiles(stage)
+	if got, want := readFiles(t, res.Path(stageDir+"/.terraform")), map[string]string{
+		strings.TrimPrefix(provider, ".terraform/"): sealed[stageDir+"/"+provider],
+	}; !sameMap(got, want) {
+		t.Errorf("tofu/1-resman/.terraform/ holds %q afterwards, want it unchanged (%q)", got, want)
+	}
+	got := readFiles(t, res.Path(stageDir))[lockFile]
+	if got != sealed[stageDir+"/"+lockFile] {
+		t.Errorf("the dependency lock is %q afterwards, want it unchanged", got)
+	}
+}
+
+func sameMap(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if w, ok := b[k]; !ok || w != v {
+			return false
+		}
+	}
+	return true
+}
+
+// Scenario: The new plan fails
+func TestTheNewPlanFails(t *testing.T) {
+	res := startApply(t, apply{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example plan failure\n", Exit: 1}, "tofu", "plan"),
+	}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "tofu plan failed for stage 1-resman")
+}
+
+// Scenario: A plan can't be read
+func TestAPlanCantBeRead(t *testing.T) {
+	for name, rule := range map[string]fakecli.Rule{
+		"approved plan, show fails":   fakecli.Exact(fakecli.Answer{Stderr: "Error: example show failure\n", Exit: 1}, "tofu", "show", "-json", "plan.tfplan"),
+		"approved plan, not JSON":     fakecli.Exact(fakecli.Answer{Stdout: "approved plan as text\n"}, "tofu", "show", "-json", "plan.tfplan"),
+		"new plan, show fails":        fakecli.Exact(fakecli.Answer{Stderr: "Error: example show failure\n", Exit: 1}, "tofu", "show", "-json", "fresh.tfplan"),
+		"new plan, not JSON":          fakecli.Exact(fakecli.Answer{Stdout: "new plan as text\n"}, "tofu", "show", "-json", "fresh.tfplan"),
+		"approved plan, JSON garbage": fakecli.Exact(fakecli.Answer{Stdout: "{\"resource_changes\": \n"}, "tofu", "show", "-json", "plan.tfplan"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, apply{answers: []fakecli.Rule{rule}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, "can't read the plan of stage 1-resman")
+		})
+	}
+}
+
+// --- Requirement: Plans that propose the same changes agree ---
+
+// Scenario: Changes outside Tackler to what the code doesn't set are ignored
+func TestChangesOutsideTacklerToWhatTheCodeDoesntSetAreIgnored(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{
+		{
+			Address: "google_folder.units", Actions: updateAction,
+			Before: folder("Units", "etag", "etag-state", "update_time", "2026-01-01T00:00:00Z"),
+			After:  folder("Business units", "etag", "etag-state", "update_time", "2026-01-01T00:00:00Z"),
+		},
+		{
+			Address: "google_folder.weave", Actions: noOpAction,
+			Before: folder("Weave", "labels", map[string]any{"team": "core"}),
+			After:  folder("Weave", "labels", map[string]any{"team": "core"}),
+		},
+	}}
+	fresh := tofuplan.Plan{
+		Changes: []tofuplan.Change{
+			{
+				Address: "google_folder.units", Actions: updateAction,
+				Before: folder("Units", "etag", "etag-live", "update_time", "2026-06-01T00:00:00Z"),
+				After:  folder("Business units", "etag", "etag-live", "update_time", "2026-06-01T00:00:00Z"),
+			},
+			{
+				Address: "google_folder.weave", Actions: noOpAction,
+				Before: folder("Weave", "labels", map[string]any{"team": "other", "cost": "x"}),
+				After:  folder("Weave", "labels", map[string]any{"team": "other", "cost": "x"}),
+			},
+		},
+		Drift: []tofuplan.Change{
+			{
+				Address: "google_folder.units", Actions: updateAction,
+				Before: folder("Units", "etag", "etag-state", "update_time", "2026-01-01T00:00:00Z"),
+				After:  folder("Units", "etag", "etag-live", "update_time", "2026-06-01T00:00:00Z"),
+			},
+			{
+				Address: "google_folder.weave", Actions: updateAction,
+				Before: folder("Weave", "labels", map[string]any{"team": "core"}),
+				After:  folder("Weave", "labels", map[string]any{"team": "other", "cost": "x"}),
+			},
+		},
+	}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	wantApplied(t, res)
+}
+
+// Scenario: An empty map where the state had none is ignored
+//
+// Issue 35: the state has no labels for google_folder.units, the live object has an empty map,
+// and the code doesn't set labels, so neither plan changes them.
+func TestAnEmptyMapWhereTheStateHadNoneIsIgnored(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: updateAction,
+		Before: folder("Units"),
+		After:  folder("Business units"),
+	}}}
+	fresh := tofuplan.Plan{
+		Changes: []tofuplan.Change{{
+			Address: "google_folder.units", Actions: updateAction,
+			Before: folder("Units", "labels", map[string]any{}),
+			After:  folder("Business units", "labels", map[string]any{}),
+		}},
+		Drift: []tofuplan.Change{{
+			Address: "google_folder.units", Actions: updateAction,
+			Before: folder("Units"),
+			After:  folder("Units", "labels", map[string]any{}),
+		}},
+	}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	wantApplied(t, res)
+}
+
+// Scenario: Values known only after apply agree
+func TestValuesKnownOnlyAfterApplyAgree(t *testing.T) {
+	audit := tofuplan.Change{
+		Address:      "google_folder.audit",
+		Actions:      createAction,
+		After:        map[string]any{"display_name": "Audit", "parent": "folders/1"},
+		AfterUnknown: map[string]any{"id": true, "name": true},
+	}
+	p := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units"), audit}}
+	q := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units"), audit}}
+	res := startApply(t, apply{approved: &p, fresh: &q})
+	wantApplied(t, res)
+}
+
+// --- Requirement: Plans that propose different changes stop Apply ---
+
+// weaveLabels updates google_folder.weave by changing its labels from {} to to.
+func weaveLabels(to map[string]any) tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_folder.weave", Actions: updateAction,
+		Before: folder("Weave", "labels", map[string]any{}),
+		After:  folder("Weave", "labels", to),
+	}
+}
+
+// Scenario: The live objects need a change the approver did not see
+func TestTheLiveObjectsNeedAChangeTheApproverDidNotSee(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{
+		unitsUpdate("Business units"),
+		weaveLabels(map[string]any{"team": "core"}),
+	}}
+	res := startApply(t, apply{fresh: &fresh})
+	refusedForDifference(t, res)
+}
+
+// Scenario: The live objects no longer need a change the approver saw
+func TestTheLiveObjectsNoLongerNeedAChangeTheApproverSaw(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: noOpAction,
+		Before: folder("Business units"),
+		After:  folder("Business units"),
+	}}}
+	res := startApply(t, apply{fresh: &fresh, answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan"),
+	}})
+	refusedForDifference(t, res)
+}
+
+// Scenario: An attribute the code sets was changed outside Tackler
+func TestAnAttributeTheCodeSetsWasChangedOutsideTackler(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: updateAction,
+		Before: folder("Units", "labels", map[string]any{"team": "core"}),
+		After:  folder("Business units", "labels", map[string]any{"team": "core"}),
+	}}}
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: updateAction,
+		Before: folder("Units", "labels", map[string]any{"team": "other"}),
+		After:  folder("Business units", "labels", map[string]any{"team": "core"}),
+	}}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	refusedForDifference(t, res)
+}
+
+// Scenario: Another action on the same object
+func TestAnotherActionOnTheSameObject(t *testing.T) {
+	replace := unitsUpdate("Business units")
+	replace.Actions = replaceAction
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{replace}}
+	res := startApply(t, apply{fresh: &fresh})
+	refusedForDifference(t, res)
+}
+
+// Scenario: Another planned value
+func TestAnotherPlannedValue(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Other units")}}
+	res := startApply(t, apply{fresh: &fresh})
+	refusedForDifference(t, res)
+}
+
+// Scenario: Another output change
+func TestAnotherOutputChange(t *testing.T) {
+	fresh := validPlan()
+	fresh.Outputs = map[string]tofuplan.Output{
+		"folders": {Actions: updateAction, Before: "folders/1", After: "folders/2"},
+	}
+	res := startApply(t, apply{fresh: &fresh})
+	refusedForDifference(t, res)
+}
+
+// --- Requirement: A difference is shown by name, never by value ---
+
+// Scenario: The run page lists the differences
+func TestTheRunPageListsTheDifferences(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{
+		unitsUpdate("Business units"),
+		{
+			Address: "google_folder.weave", Actions: noOpAction,
+			Before: folder("Weave", "labels", map[string]any{}),
+			After:  folder("Weave", "labels", map[string]any{}),
+		},
+	}}
+	replace := unitsUpdate("Business units")
+	replace.Actions = replaceAction
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{replace, weaveLabels(map[string]any{"team": "core"})}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	refusedForDifference(t, res)
+
+	if !strings.HasPrefix(res.Summary, notApplied+"\n") && !strings.Contains(res.Summary, "\n"+notApplied+"\n") {
+		t.Fatalf("GITHUB_STEP_SUMMARY has no section that starts with the line %q:\n%s", notApplied, res.Summary)
+	}
+	sec := sectionFrom(res.Summary, notApplied)
+
+	units := rowFor(sec, "google_folder.units")
+	if units == "" {
+		t.Errorf("the section does not name google_folder.units:\n%s", sec)
+	} else {
+		u, r := strings.Index(units, "update"), strings.Index(units, "replace")
+		if u < 0 || r < 0 || u > r {
+			t.Errorf("google_folder.units is not shown with update in the approved plan and replace in the new plan: %q", units)
+		}
+	}
+	weave := rowFor(sec, "google_folder.weave")
+	if weave == "" {
+		t.Errorf("the section does not name google_folder.weave:\n%s", sec)
+	} else {
+		if n := strings.Count(weave, "update"); n != 1 {
+			t.Errorf("google_folder.weave is not shown with no action in the approved plan and update in the new plan (%d times update): %q", n, weave)
+		}
+		if !strings.Contains(weave, "labels") {
+			t.Errorf("google_folder.weave is not shown with the attribute labels: %q", weave)
+		}
+	}
+}
+
+// Scenario: No value is shown
+func TestNoValueIsShown(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("value-approved")}}
+	live := unitsUpdate("value-live")
+	live.After = folder("value-live", "labels", map[string]any{"label-live": "label-live"})
+	fresh := tofuplan.Plan{
+		Changes: []tofuplan.Change{live},
+		Outputs: map[string]tofuplan.Output{
+			"folders": {Actions: updateAction, Before: "folders/1", After: "output-live"},
+		},
+	}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh, planText: "Plan text: plan-text-live\n"})
+	refusedForDifference(t, res)
+
+	sec := sectionFrom(res.Summary, notApplied)
+	for _, name := range []string{"display_name", "labels", "folders"} {
+		if !strings.Contains(sec, name) {
+			t.Errorf("the section does not name %s:\n%s", name, sec)
+		}
+	}
+	for _, value := range []string{"value-approved", "value-live", "label-live", "output-live", "plan-text-live"} {
+		for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+			if strings.Contains(text, value) {
+				t.Errorf("%s shows the value %s:\n%s", where, value, text)
+			}
+		}
+	}
+}
+
+// Scenario: The message says what to do next
+func TestTheMessageSaysWhatToDoNext(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Other units")}}
+	res := startApply(t, apply{fresh: &fresh})
+	msg := refusedForDifference(t, res)
+	mentions(t, msg, "Setup · Plan", "Setup · Apply")
+	for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+		for _, s := range []string{"undo them", "keep them", "Changes made outside Tackler"} {
+			if strings.Contains(text, s) {
+				t.Errorf("%s contains %q:\n%s", where, s, text)
+			}
+		}
+	}
+}
+
+// --- Requirement: Apply applies its own plan, never the sealed one ---
+
+// Scenario: The new plan is what is applied
+func TestTheNewPlanIsWhatIsApplied(t *testing.T) {
+	res := startApply(t, apply{})
+	wantApplied(t, res)
+	as := applies(res)
+	n := 0
+	for _, c := range as {
+		for _, a := range c.Args[1:] {
+			switch {
+			case a == "fresh.tfplan" || strings.HasSuffix(a, "/fresh.tfplan"):
+				if res.Rel(c.Dir) == stageDir {
+					n++
+				}
+			case a == "plan.tfplan" || strings.HasSuffix(a, "/plan.tfplan"):
+				t.Errorf("the sealed plan is applied: %s", c.Line())
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("fresh.tfplan applied in %s %d times, want once; calls:\n%s", stageDir, n, callList(res))
+	}
+}
+
+// Scenario: The state lock is held
+func TestTheStateLockIsHeld(t *testing.T) {
+	res := startApply(t, apply{env: map[string]string{"TF_CLI_ARGS_apply": "-lock=false"}})
+	wantApplied(t, res)
+	for _, c := range tofuCalls(t, res) {
+		for _, a := range c.Args {
+			if a == "-lock=false" {
+				t.Errorf("%s does not hold the lock", c.Line())
+			}
+		}
+		if tofuSees(c, "TF_CLI_ARGS") {
+			t.Errorf("%s sees a TF_CLI_ARGS variable", c.Line())
+		}
+	}
+}
+
+// Scenario: The run page says the stage was applied
+func TestTheRunPageSaysTheStageWasApplied(t *testing.T) {
+	earlier := "## Earlier step\n\nSomething an earlier step wrote.\n"
+	res := startApply(t, apply{summary: earlier})
+	wantApplied(t, res)
+	if !strings.HasPrefix(res.Summary, earlier) {
+		t.Fatalf("the earlier text is not kept at the start of GITHUB_STEP_SUMMARY:\n%s", res.Summary)
+	}
+	rest := strings.TrimLeft(strings.TrimPrefix(res.Summary, earlier), "\n")
+	if !strings.HasPrefix(rest, "## Stage 1-resman: applied\n") && rest != "## Stage 1-resman: applied" {
+		t.Errorf("the earlier text is not followed by a section that starts with the line `## Stage 1-resman: applied`:\n%s", res.Summary)
+	}
+}
+
+// --- Requirement: A failed apply says what was done ---
+
+// Scenario: The apply fails
+func TestTheApplyFails(t *testing.T) {
+	res := startApply(t, apply{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply"),
+	}})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	found := false
+	for _, l := range errorLines(res.Stderr) {
+		found = found || strings.Contains(l, "tofu apply failed for stage 1-resman") && strings.Contains(l, "the state records what was done")
+	}
+	if !found {
+		t.Errorf("stderr has no ::error:: line that says `tofu apply failed for stage 1-resman` and `the state records what was done`:\n%s", res.Stderr)
+	}
+	if !strings.Contains(res.Stderr, "Error: example failure") {
+		t.Errorf("OpenTofu's own output is not passed through:\n%s", res.Stderr)
+	}
+}
+
+// --- Requirement: The state and plans are encrypted with the stage's key ---
+
+// Scenario: Apply's encryption uses the stage's key
+func TestApplysEncryptionUsesTheStagesKey(t *testing.T) {
+	callers := `method "unencrypted" "plain" {}
+state {
+  method = method.unencrypted.plain
+}`
+	want := strings.ReplaceAll(encryption, stateKey, resman.key)
+	res := startApply(t, apply{env: map[string]string{"TF_ENCRYPTION": callers}})
+	for _, c := range tofuCalls(t, res) {
+		values := c.Lookup("TF_ENCRYPTION")
+		if len(values) != 1 {
+			t.Errorf("%s: TF_ENCRYPTION set %d times, want once", c.Line(), len(values))
+		}
+		for _, v := range values {
+			if strings.TrimSuffix(v, "\n") != want {
+				t.Errorf("%s: TF_ENCRYPTION =\n%s\nwant exactly\n%s", c.Line(), v, want)
+			}
+		}
+	}
+}
+
+// --- Requirement: People read "stage", never "root", in Apply's text ---
+
+// Scenario: No "root" in Apply's text
+//
+// The runs are those of this file whose fakes print neither "root" nor "drift" (the plans
+// with resource_drift are left out).
+func TestNoRootInApplysText(t *testing.T) {
+	replace := unitsUpdate("Business units")
+	replace.Actions = replaceAction
+	differ := tofuplan.Plan{Changes: []tofuplan.Change{replace, weaveLabels(map[string]any{"team": "core"})}}
+	runs := map[string]apply{
+		"applied":          {},
+		"wrong arguments":  {args: []string{"apply"}},
+		"missing settings": {unset: []string{"STATE_KEY_1_RESMAN", "PLANNED_GENERATION"}},
+		"malformed":        {env: map[string]string{"PLANNED_GENERATION": "latest"}},
+		"unknown stage":    {args: []string{"apply", "3-nothing"}},
+		"no approved plan": {remove: []string{savedPlan}},
+		"stage 2":          {args: []string{"apply", workloads.name}, env: map[string]string{workloads.setting: workloads.key}, files: sealedFiles(workloads.name)},
+		"can't act":        {answers: []fakecli.Rule{refuse(rwAccount, false)}},
+		"state changed":    {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe")}},
+		"state gone":       {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateGone, Exit: 1}, "gcloud", "storage", "objects", "describe")}},
+		"state unreadable": {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateDenied, Exit: 1}, "gcloud", "storage", "objects", "describe")}},
+		"plan fails":       {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: example plan failure\n", Exit: 1}, "tofu", "plan")}},
+		"plan unreadable":  {answers: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "new plan as text\n"}, "tofu", "show", "-json", "fresh.tfplan")}},
+		"plans differ":     {fresh: &differ},
+		"apply fails":      {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply")}},
+	}
+	for name, a := range runs {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, a)
+			// The run must be one of this spec's: applied (0), wrong arguments (2) or stopped (1).
+			want := 1
+			switch name {
+			case "applied":
+				want = 0
+			case "wrong arguments":
+				want = 2
+			}
+			if res.Code != want {
+				t.Errorf("exit code = %d, want %d (not a run of stage apply as this spec has it)\nstderr:\n%s", res.Code, want, res.Stderr)
+			}
+			for what, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+				lower := strings.ToLower(text)
+				for _, s := range []string{"root", "drift"} {
+					if strings.Contains(lower, s) {
+						t.Errorf("%s contains %q:\n%s", what, s, text)
+					}
+				}
+				for _, s := range []string{"undo them", "keep them", "Changes made outside Tackler"} {
+					if strings.Contains(text, s) {
+						t.Errorf("%s contains %q:\n%s", what, s, text)
+					}
+				}
+			}
+		})
+	}
+}

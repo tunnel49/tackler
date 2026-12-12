@@ -36,7 +36,7 @@ SHALL take exactly the two arguments `plan` and a stage, and no flags.
 - **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards
 
 #### Scenario: Wrong arguments
-- **WHEN** the command is run with no arguments, with only `plan`, with a first argument other than `plan` and `plan-run`, with `plan` and more than one further argument, or with any argument starting with `-`
+- **WHEN** the command is run with no arguments, with only `plan`, with a first argument other than `plan`, `plan-run` and `apply`, with `plan` and more than one further argument, or with any argument starting with `-`
 - **THEN** it exits 2 and prints a usage line `usage: stage plan <stage>` on stderr
 - **AND** it calls neither `gcloud` nor `tofu` and writes nothing to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`
 

@@ -1,0 +1,221 @@
+package stage_test
+
+// Unit tests of Apply's settings order (design.md Decision 3), its messages (Decisions 2, 4, 7
+// and 9) and its run page sections.
+
+import (
+	"strings"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+)
+
+// wantStop checks that the run stopped with exactly msg, before any call, and wrote nothing to
+// the run page.
+func wantStop(t *testing.T, res clitest.Result, msg string) {
+	t.Helper()
+	if res.Code != 1 || res.Stderr != "::error::"+msg+"\n" {
+		t.Errorf("exit %d, stderr:\n%s\nwant:\n::error::%s", res.Code, res.Stderr, msg)
+	}
+	if res.Summary != "" {
+		t.Errorf("run page written: %q", res.Summary)
+	}
+}
+
+func noCalls(t *testing.T, res clitest.Result) {
+	t.Helper()
+	for _, c := range res.Calls {
+		t.Errorf("called %s", c.Line())
+	}
+}
+
+func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
+	for _, args := range [][]string{{"apply"}, {"apply", "1-resman", "2-workloads"}, {"apply", "-auto-approve"}, {"apply", "--stage=1-resman"}} {
+		res := applyResman(t, applyFake(t), func(o *clitest.Options) { o.Args = args })
+		if res.Code != 2 || res.Stderr != "usage: stage apply <stage>\n" {
+			t.Errorf("%q: exit %d, stderr %q", args, res.Code, res.Stderr)
+		}
+		noCalls(t, res)
+	}
+}
+
+func TestAnUnknownStageIsNamedBeforeTheSettings(t *testing.T) {
+	for _, stage := range []string{"3-nothing", "resman", "1-RESMAN", "../1-resman"} {
+		res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+			o.Args = []string{"apply", stage}
+			o.Env = map[string]string{}
+			o.Files["tofu/3-nothing.txt"] = ""
+			o.Files["fresh.tfplan"] = "not a stage's"
+			o.Files["tofu/fresh.tfplan"] = "not a stage's"
+		})
+		wantStop(t, res, "unknown stage "+stage)
+		noCalls(t, res)
+		if !res.Exists("fresh.tfplan") || !res.Exists("tofu/fresh.tfplan") {
+			t.Errorf("%s: a file outside the stages was removed", stage)
+		}
+	}
+}
+
+func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		unset []string
+		want  string
+	}{
+		"all missing": {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "STATE_KEY_1_RESMAN", "PLANNED_GENERATION", "GITHUB_STEP_SUMMARY"},
+			want: "missing settings: SEED_PROJECT, STATE_BUCKET, STATE_KEY_1_RESMAN, PLANNED_GENERATION, GITHUB_STEP_SUMMARY"},
+		"another stage's key only": {unset: []string{"STATE_KEY_1_RESMAN"}, env: map[string]string{"STATE_KEY": stateKey, "STATE_KEY_0_BOOTSTRAP": stateKey},
+			want: "missing settings: STATE_KEY_1_RESMAN"},
+		"malformed": {env: map[string]string{"SEED_PROJECT": "Seed", "STATE_BUCKET": "gs://example-state", "STATE_KEY_1_RESMAN": "key-1", "PLANNED_GENERATION": "latest"},
+			want: `SEED_PROJECT is not a project ID: "Seed"; STATE_BUCKET is not a bucket name (no gs://): "gs://example-state"; ` +
+				`STATE_KEY_1_RESMAN must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>; PLANNED_GENERATION is not a state generation (digits only): "latest"`},
+		"missing and malformed": {unset: []string{"STATE_BUCKET"}, env: map[string]string{"PLANNED_GENERATION": "-1"},
+			want: `missing settings: STATE_BUCKET; PLANNED_GENERATION is not a state generation (digits only): "-1"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+				for k, v := range tc.env {
+					o.Env[k] = v
+				}
+				o.Unset = tc.unset
+			})
+			wantStop(t, res, tc.want)
+			noCalls(t, res)
+		})
+	}
+}
+
+func workloads(o *clitest.Options) {
+	o.Args = []string{"apply", "2-workloads"}
+	o.Files["tofu/2-workloads/main.tf"] = ""
+	o.Files["tofu/2-workloads/plan.tfplan"] = "approved plan"
+	o.Env["STATE_KEY_2_WORKLOADS"] = stateKey
+}
+
+func TestStage2IsRefusedAfterTheSettingsAndBeforeAnyCall(t *testing.T) {
+	res := applyResman(t, applyFake(t), workloads)
+	wantStop(t, res, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
+	noCalls(t, res)
+	res = applyResman(t, applyFake(t), workloads, func(o *clitest.Options) { o.Unset = []string{"STATE_KEY_2_WORKLOADS"} })
+	wantStop(t, res, "missing settings: STATE_KEY_2_WORKLOADS")
+}
+
+func TestNoApprovedPlanStopsAfterTheStage2Refusal(t *testing.T) {
+	res := applyResman(t, applyFake(t), func(o *clitest.Options) { delete(o.Files, "tofu/1-resman/plan.tfplan") })
+	wantStop(t, res, "no approved plan for stage 1-resman in tofu/1-resman/; plan-id open places it")
+	noCalls(t, res)
+	res = applyResman(t, applyFake(t), workloads, func(o *clitest.Options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
+	wantStop(t, res, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
+}
+
+func TestApplysStopMessages(t *testing.T) {
+	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed on the run page). " +
+		"If a data source or the code it reads changed, run Setup · Plan again. " +
+		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
+	for name, tc := range map[string]struct {
+		rule fakecli.Rule
+		want string
+	}{
+		"can't act": {fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...),
+			"can't act as " + resmanRW + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing)"},
+		"no state": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", rwDescribeCall...),
+			"stage 1-resman has no state: Apply can't tell whether it is the planned one; run Setup · Plan again"},
+		"state denied": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: HTTPError 403: denied\nmore\n", Exit: 1}, "gcloud", rwDescribeCall...),
+			"can't read the state of stage 1-resman: ERROR: HTTPError 403: denied"},
+		"not a generation": {fakecli.Exact(fakecli.Answer{Stdout: "12.5\n"}, "gcloud", rwDescribeCall...),
+			"can't read the state of stage 1-resman: its generation is not a number"},
+		"state changed": {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...),
+			"the state of stage 1-resman has changed since it was planned (generation 1700000000000009, planned at 1700000000000002): run Setup · Plan again"},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), "can't read the plan of stage 1-resman"},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...), "tofu plan failed for stage 1-resman"},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), "can't read the plan of stage 1-resman"},
+		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), differ},
+		"apply fails": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
+			"tofu apply failed for stage 1-resman; the state records what was done (see this step's log). Run Setup · Plan again to see what is left."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t, tc.rule))
+			var errs []string
+			for _, l := range strings.Split(res.Stderr, "\n") {
+				if strings.HasPrefix(l, "::error::") {
+					errs = append(errs, l)
+				}
+			}
+			if res.Code != 1 || len(errs) != 1 || errs[0] != "::error::"+tc.want {
+				t.Errorf("exit %d, errors %q\nwant ::error::%s", res.Code, errs, tc.want)
+			}
+		})
+	}
+}
+
+const earlier = "## Earlier step\n\nKept.\n"
+
+func withEarlierSummary(o *clitest.Options) { o.Summary = earlier }
+
+func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: "google_folder.units", Actions: []string{"update"}, Before: map[string]any{"display_name": "a"}, After: map[string]any{"display_name": "b"}},
+	}}
+	fresh := tofuplan.Plan{
+		Changes: []tofuplan.Change{
+			{Address: "google_folder.units", Actions: []string{"delete", "create"}, Before: map[string]any{"display_name": "a"}, After: map[string]any{"display_name": "b"}},
+			{Address: "google_folder.weave", Actions: []string{"update"}, Before: map[string]any{}, After: map[string]any{"labels": map[string]any{"k": "v"}, "display_name": "w"}},
+			{Address: "module.m[\"a|b`c\"].google_folder.x", Actions: []string{"create"}, After: map[string]any{"display_name": "x"}},
+		},
+		Outputs: map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "x", After: "y"}},
+	}
+	res := applyResman(t, applyFake(t,
+		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", showApprovedCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)), withEarlierSummary)
+	want := earlier + "## Stage 1-resman: not applied\n\n" +
+		"Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n" +
+		"| Object | Approved plan | New plan | Attributes that differ |\n" +
+		"|---|---|---|---|\n" +
+		"| `google_folder.units` | update | replace | |\n" +
+		"| `google_folder.weave` | none | update | `display_name`, `labels` |\n" +
+		"| `` module.m[\"a\\|b`c\"].google_folder.x `` | none | create | `display_name` |\n" +
+		"| output `folders` | none | update | |\n\n" +
+		"If a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
+		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n"
+	if res.Summary != want {
+		t.Errorf("run page:\n%s\nwant:\n%s", res.Summary, want)
+	}
+}
+
+func TestTheRunPageSaysTheStageWasApplied(t *testing.T) {
+	res := applyResman(t, applyFake(t), withEarlierSummary)
+	want := earlier + "## Stage 1-resman: applied\n\n" +
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+	if res.Code != 0 || res.Summary != want {
+		t.Errorf("exit %d, run page:\n%s\nwant:\n%s", res.Code, res.Summary, want)
+	}
+}
+
+func TestOtherStopsWriteNothingToTheRunPage(t *testing.T) {
+	for name, rule := range map[string]fakecli.Rule{
+		"state changed": fakecli.Exact(fakecli.Answer{Stdout: "1\n"}, "gcloud", rwDescribeCall...),
+		"plan fails":    fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...),
+		"apply fails":   fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
+	} {
+		res := applyResman(t, applyFake(t, rule), withEarlierSummary)
+		if res.Code != 1 || res.Summary != earlier {
+			t.Errorf("%s: exit %d, run page %q", name, res.Code, res.Summary)
+		}
+	}
+}
+
+func TestARunPageThatCantBeWrittenIsSaid(t *testing.T) {
+	unwritable := func(o *clitest.Options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" }
+	res := applyResman(t, applyFake(t), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::stage 1-resman was applied, but the run page can't be written: ") {
+		t.Errorf("applied: exit %d, stderr %q", res.Code, res.Stderr)
+	}
+	res = applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::nothing was applied to stage 1-resman: ") ||
+		!strings.Contains(res.Stderr, " (the run page can't be written: ") {
+		t.Errorf("differ: exit %d, stderr %q", res.Code, res.Stderr)
+	}
+}

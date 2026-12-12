@@ -190,3 +190,92 @@ func TestATokenThatIsNotBearerIsNotTheToken(t *testing.T) {
 		t.Errorf("requests = %+v", r)
 	}
 }
+
+func TestServesARoleAsGitHubDoes(t *testing.T) {
+	for role, permission := range map[string]string{
+		"admin":    "admin",
+		"maintain": "write",
+		"write":    "write",
+		"triage":   "read",
+		"read":     "read",
+	} {
+		t.Run(role, func(t *testing.T) {
+			api := githubapi.New(t)
+			api.SetRole("tunnel49/tackler", "octo", role)
+			code, body := get(t, api.URL()+"/repos/tunnel49/tackler/collaborators/octo/permission", "ghs_example")
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", code, body)
+			}
+			var got struct {
+				Permission string `json:"permission"`
+				RoleName   string `json:"role_name"`
+			}
+			if err := json.Unmarshal([]byte(body), &got); err != nil {
+				t.Fatalf("body is not JSON: %v\n%s", err, body)
+			}
+			if got.RoleName != role || got.Permission != permission {
+				t.Errorf("got %+v, want role_name %q and permission %q", got, role, permission)
+			}
+		})
+	}
+}
+
+func TestAnUnknownLoginOrRepositoryHasNoRole(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRole("tunnel49/tackler", "octo", "admin")
+	for _, p := range []string{
+		"/repos/tunnel49/tackler/collaborators/other/permission",
+		"/repos/tunnel49/other/collaborators/octo/permission",
+		"/repos/tunnel49/tackler/collaborators/octo",
+	} {
+		if code, _ := get(t, api.URL()+p, ""); code != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404", p, code)
+		}
+	}
+}
+
+func TestSetRoleReplacesTheRole(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRole("tunnel49/tackler", "octo", "admin")
+	api.SetRole("tunnel49/tackler", "octo", "read")
+	_, body := get(t, api.URL()+"/repos/tunnel49/tackler/collaborators/octo/permission", "")
+	if !strings.Contains(body, `"role_name":"read"`) {
+		t.Errorf("body = %s, want role_name read", body)
+	}
+}
+
+func TestRoleRequestsAreRecorded(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRole("tunnel49/tackler", "octo", "admin")
+	get(t, api.URL()+"/repos/tunnel49/tackler/collaborators/octo/permission", "ghs_example")
+	get(t, api.URL()+"/repos/tunnel49/tackler/collaborators/nobody/permission", "ghs_example")
+	reqs := api.Requests()
+	if len(reqs) != 2 || reqs[0].Path != "/repos/tunnel49/tackler/collaborators/octo/permission" ||
+		reqs[0].Method != "GET" || reqs[0].Token != "ghs_example" ||
+		reqs[1].Path != "/repos/tunnel49/tackler/collaborators/nobody/permission" {
+		t.Errorf("requests = %+v", reqs)
+	}
+}
+
+func TestOnlyGETIsServedForARole(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRole("tunnel49/tackler", "octo", "admin")
+	resp, err := http.Post(api.URL()+"/repos/tunnel49/tackler/collaborators/octo/permission", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		t.Errorf("POST answered 200")
+	}
+}
+
+func TestFailAnswersARoleRequestToo(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRole("tunnel49/tackler", "octo", "admin")
+	api.Fail(http.StatusInternalServerError, "boom")
+	code, body := get(t, api.URL()+"/repos/tunnel49/tackler/collaborators/octo/permission", "")
+	if code != http.StatusInternalServerError || body != "boom" {
+		t.Errorf("status %d, body %q", code, body)
+	}
+}

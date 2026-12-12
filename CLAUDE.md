@@ -54,14 +54,18 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, and `stage plan-run`, the whole Plan run,
-  run by `.github/workflows/plan.yaml`, which seals the stage to apply), logic in
-  `internal/stage`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of
-  a plan ID), logic in `internal/planid` (also the seal); `internal/run` runs an external
-  command. Test support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls;
-  `Rule.Dir` matches a working directory), `internal/testsupport/githubapi` (fake GitHub API:
-  serves workflow runs, records requests) and `internal/testsupport/clitest` (build a command
-  and run it with the fakes; `Options.Prepare` sets up the working directory for what `Files`
-  can't express). Workflow tests read `.github/workflows/` as text in
+  run by `.github/workflows/plan.yaml`, which seals the stage to apply; `stage apply <stage>`,
+  which plans again against the live objects and applies only when that plan agrees with the
+  sealed one, run by `.github/workflows/apply.yaml`), logic in `internal/stage` (also the plan
+  comparison); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
+  plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
+  Maintain only), logic in `internal/operator`; `internal/run` runs an external command. Test
+  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; `Rule.Dir`
+  matches a working directory), `internal/testsupport/githubapi` (fake GitHub API: serves
+  workflow runs and roles (`SetRole`), records requests), `internal/testsupport/tofuplan`
+  (builds `tofu show -json` documents for the fake tofu) and `internal/testsupport/clitest`
+  (build a command and run it with the fakes; `Options.Prepare` sets up the working directory
+  for what `Files` can't express). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
