@@ -56,7 +56,7 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 9. stage-access: Read-write identities keep main's access
 
-- [ ] 9.1 Scenario "A read-write identity reads and writes its own state" passes
+- [x] 9.1 Scenario "A read-write identity reads and writes its own state" passes
 - [ ] 9.2 Scenario "Stage 1 writes the handed-on values and stage 2 reads them" passes
 - [ ] 9.3 Scenario "Configured roles reach the read-write identities" passes
 

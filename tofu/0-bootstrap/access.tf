@@ -59,23 +59,24 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
 # Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
 # saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {
-  for_each      = { for k, sa in local.service_accounts : k => sa if sa.mode == "ro" }
+  for_each      = local.service_accounts
   crypto_key_id = "${var.kms_key_ring}/cryptoKeys/${var.state_keys[each.value.prefix]}"
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${local.sa_email[each.key]}"
   depends_on    = [google_kms_crypto_key.state, google_service_account.tackler]
 }
 
-# State bucket: each stage's objects under its own prefix; -ro reads them. The bucket-level
+# State bucket: each stage's objects under its own prefix; -ro reads them, -rw reads, writes and
+# deletes them (object user covers the lock object). The bucket-level
 # clause allows listing object names (the gcs backend lists at init), which IAM conditions can't
 # narrow by prefix; object names are not secret. It gives no access to the bucket's settings.
 locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
     for k, sa in local.service_accounts : k => {
-      role     = "roles/storage.objectViewer"
+      role     = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
       prefixes = ["${sa.prefix}/"]
-    } if sa.mode == "ro"
+    }
   }
 }
 
