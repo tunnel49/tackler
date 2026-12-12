@@ -1,0 +1,57 @@
+locals {
+  # The units (config/gcp/units.yaml): read from the repository, not from Google Cloud.
+  units = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
+
+  # The units folder's ID, as stage 0 hands it on.
+  units_folder = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units_folder
+
+  # Stage 2's read-write identity, named as stage 0 names its service accounts.
+  workloads_rw = "serviceAccount:tackler-workloads-rw@${var.seed_project}.iam.gserviceaccount.com"
+
+  # The roles stage 2's read-write identity gets on each unit folder.
+  unit_roles = [
+    "roles/resourcemanager.projectCreator",
+    "roles/resourcemanager.projectIamAdmin",
+    "roles/serviceusage.serviceUsageAdmin",
+    "roles/resourcemanager.folderViewer",
+  ]
+}
+
+# What stage 0 hands on (tofu/0-bootstrap/organization.tf), read from the state bucket.
+data "google_storage_bucket_object_content" "handed_on" {
+  bucket = var.state_bucket
+  name   = "outputs/0-bootstrap.json"
+}
+
+# One folder for each unit, directly inside the folder units.
+resource "google_folder" "unit" {
+  for_each     = local.units
+  display_name = each.key
+  parent       = "folders/${local.units_folder}"
+
+  # A unit taken out of config/gcp/units.yaml keeps its folder: a plan that would delete one fails.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# Stage 2's read-write identity works inside each unit folder: one member at a time.
+resource "google_folder_iam_member" "unit" {
+  for_each = {
+    for pair in setproduct(keys(local.units), local.unit_roles) : "${pair[0]} ${pair[1]}" => {
+      unit = pair[0]
+      role = pair[1]
+    }
+  }
+  folder = google_folder.unit[each.value.unit].name
+  role   = each.value.role
+  member = local.workloads_rw
+}
+
+# The unit folders' IDs, handed on to stage 2 by the unit's name.
+resource "google_storage_bucket_object" "outputs" {
+  bucket       = var.state_bucket
+  name         = "outputs/1-resman.json"
+  content_type = "application/json"
+  content      = jsonencode({ units = { for unit, folder in google_folder.unit : unit => folder.folder_id } })
+}

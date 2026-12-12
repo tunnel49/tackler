@@ -74,16 +74,15 @@ resource "google_kms_crypto_key_iam_member" "state" {
 # deletes them (object user covers the lock object). Only -rw gets the bucket-level clause, which
 # allows listing object names (the gcs backend may list at init; IAM conditions can't narrow a
 # list by prefix): listing is checked against the bucket, so -ro can't list. The clause gives no
-# access to the bucket's settings.
+# access to the bucket's settings. resman-rw also writes the one object stage 1 hands on,
+# outputs/1-resman.json, and nothing else under outputs/.
 locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
     for k, sa in local.service_accounts : k => {
-      role = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
-      prefixes = concat(
-        ["${sa.prefix}/"],
-        sa.stage == "resman" && sa.mode == "rw" ? ["outputs/"] : [],
-      )
+      role     = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
+      prefixes = ["${sa.prefix}/"]
+      objects  = sa.stage == "resman" && sa.mode == "rw" ? ["outputs/1-resman.json"] : []
     }
   }
 }
@@ -98,12 +97,13 @@ resource "google_storage_bucket_iam_member" "state" {
     expression = join(" || ", concat(
       local.service_accounts[each.key].mode == "rw" ? ["resource.type == \"storage.googleapis.com/Bucket\""] : [],
       [for p in each.value.prefixes : "resource.name.startsWith(\"${local.bucket_object}${p}\")"],
+      [for o in each.value.objects : "resource.name == \"${local.bucket_object}${o}\""],
     ))
   }
 }
 
-# outputs/ carries the values stage 1 hands on (resman-rw writes them, above); the last stage
-# reads them, in Plan too. No earlier read-only identity does.
+# outputs/ carries the values stage 1 hands on (resman-rw writes outputs/1-resman.json, above);
+# the last stage reads them, in Plan too. No earlier read-only identity does.
 resource "google_storage_bucket_iam_member" "outputs" {
   for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
   bucket   = google_storage_bucket.state.name
@@ -115,13 +115,17 @@ resource "google_storage_bucket_iam_member" "outputs" {
   }
 }
 
-# The object stage 0 hands on to stage 1 (organization.tf): its read-write identity writes it,
-# and nothing else under outputs/.
+# The object stage 0 hands on to stage 1 (organization.tf): stage 0's read-write identity writes
+# it, and nothing else under outputs/; both of stage 1's identities read it.
 resource "google_storage_bucket_iam_member" "handed_on" {
-  for_each = { bootstrap-rw = "roles/storage.objectUser", resman-ro = "roles/storage.objectViewer" }
-  bucket   = google_storage_bucket.state.name
-  role     = each.value
-  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  for_each = {
+    bootstrap-rw = "roles/storage.objectUser"
+    resman-ro    = "roles/storage.objectViewer"
+    resman-rw    = "roles/storage.objectViewer"
+  }
+  bucket = google_storage_bucket.state.name
+  role   = each.value
+  member = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
     title      = "outputs/0-bootstrap.json only"
     expression = "resource.name == \"${local.bucket_object}${google_storage_bucket_object.handed_on.name}\""

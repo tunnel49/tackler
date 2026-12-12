@@ -52,8 +52,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
   `bootstrap-rw` also writes `outputs/0-bootstrap.json` and nothing else under `outputs/`
   (`roles/storage.objectUser`, with a condition on that object's name only); `resman-rw` also
-  writes `outputs/` (all of it, so `outputs/0-bootstrap.json` too: kept from main, to narrow
-  with stage 1's own hand-on), `workloads-rw` reads it; and the roles
+  writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
+  `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
+  (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
+  `workloads-rw` reads `outputs/`; and the roles
   `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
   `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
   makes).
@@ -97,8 +99,8 @@ it yet.
   JSON object `outputs/0-bootstrap.json` in the state bucket, `{"units_folder":"<id>"}`, the
   `units` folder's numeric ID, and nothing else (nothing secret). Stage 1 needs the ID, which
   exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
-  `handed_on` lets `bootstrap-rw` write it and `resman-ro` read it. Not in the bootstrap set,
-  as the folder isn't.
+  `handed_on` lets `bootstrap-rw` write it and `resman-ro` and `resman-rw` read it (`resman-rw`
+  for the new plan Apply makes). Not in the bootstrap set, as the folder isn't.
 - **Bootstrap set** (spec: `bootstrap-targets`): `tofu/0-bootstrap/bootstrap.targets` names, one
   whole-resource address per line in `tofu … -target-file` form, what the first run on a new
   organization creates: the APIs, the pool and provider, the ring, the three state keys and four
@@ -140,6 +142,42 @@ it yet.
   (see "Plan"). It is applied to nothing, and must not be planned or applied against the live
   organization or main's stage 0 state, until request 6 adopts the existing objects. Applying it would not remove what main granted beyond it (additive grants); those
   removals are cut-over items.
+
+## Stage 1 (spec: `unit-folders`)
+
+`tofu/1-resman/` decides where each unit lives and what stage 2 may do there. Planned as
+`tackler-resman-ro`, applied as `tackler-resman-rw`, like stage 0.
+
+- **Folders:** one `google_folder.unit` per unit in `config/gcp/units.yaml` (read with `file()`,
+  from the repository, not from Google Cloud), directly inside the folder `units`, the unit's
+  name as display name. Main's one unit, `weave`, stays.
+- **The `units` folder's ID, from stage 0:** a data source reads `outputs/0-bootstrap.json` from
+  the state bucket (`google_storage_bucket_object_content`, the stage's only data source), as
+  main's stage 2 reads what stage 1 hands on. Not an input the command passes: the code can read
+  it itself, and `stage plan`'s check that the object exists stays the clear stop when it
+  doesn't (see "Plan").
+- **Inputs:** `seed_project` and `state_bucket`, the settings it declares (`SEED_PROJECT`,
+  `STATE_BUCKET`).
+- **Stage 2's roles:** on each unit folder, `tackler-workloads-rw` gets main's four roles
+  (`resourcemanager.projectCreator`, `resourcemanager.projectIamAdmin`,
+  `serviceusage.serviceUsageAdmin`, `resourcemanager.folderViewer`), one
+  `google_folder_iam_member` each, and nothing outside unit folders. No read-only identity gets
+  anything from stage 1: main's three viewer roles for `tackler-workloads-ro` on each unit folder
+  are gone, since Plan reads nothing live.
+- **The hand-on:** `outputs/1-resman.json` in the state bucket,
+  `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage 2 reads it.
+- **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
+  one (a unit taken out of `units.yaml`) fails, naming it. New compared with main. Removing a
+  unit is by hand: a person deletes the folder and removes it from stage 1's state; there is no
+  exception path in the code.
+- **Labels:** stage 1 makes nothing that takes labels (folders take none).
+- **Versions and state:** as stage 0: OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 with the
+  lock file committed, `backend "gcs"` with prefix `1-resman`, enforced encryption of state and
+  plan from `TF_ENCRYPTION`.
+
+On an organization where stage 0 was applied before this change, stage 0 shows a change first
+(`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
+the run after its Apply.
 
 ## Plan (spec: `stage-plan`)
 
@@ -650,9 +688,15 @@ with its etag: they change one binding and fail on a concurrent change rather th
   closed port; nothing calls Google Cloud. Each file gives the attributes grants refer to
   stand-in values in the provider's form for the test inputs (`override_resource`), since the
   mock provider would make them random. A refusal scenario expects `tofu test` to fail with
-  its message. They also read the stage's `.tf` files as text: no data source, no `random_`
-  resource, and every grant resource one of the addresses the tests read, so a new grant can't
-  escape them. The stage's own mechanics tests (input validations, custom roles, grants by
+  its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
+  the read of `outputs/0-bootstrap.json` in stage 1, no `random_` resource, every grant resource
+  one of the addresses the tests read, so a new grant can't escape them, and every stage's
+  `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
+  name its own `units.yaml` (stage 1), which replaces the copy's `config/gcp/units.yaml`; a
+  directory beside its `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). Stage 1
+  reads its units with `file()`, not from an input, so "A unit taken out of the configuration"
+  applies the helper module `take-lab-out/` between two runs of the stage: it rewrites the test
+  copy's `units.yaml` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by
   reference with stand-ins no input could build, the APIs' `depends_on`) are
   `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
 - Targeted stage scenarios (spec `bootstrap-targets`) hold the marker

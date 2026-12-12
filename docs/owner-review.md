@@ -76,10 +76,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   does not read the handed-on values"): `tackler-resman-ro` now reads that one object, and
   nothing else under `outputs/`. The other option is main's: a person copies the ID into a
   repository variable after stage 0's first Apply (a manual step; no new grant).
-- **`tackler-resman-rw` can still overwrite `outputs/0-bootstrap.json`** (design.md, Risks): its
-  grant, kept from main, covers all of `outputs/`, and the stage 2 identities can read the
-  object (harmless: not secret). Narrowing `resman-rw` to its own object belongs with stage 1's
-  hand-on, when that object is named.
+- **`tackler-resman-rw` could overwrite `outputs/0-bootstrap.json`** (design.md, Risks): its
+  grant, kept from main, covered all of `outputs/`. Narrowed in change `stage-1-unit-folders`
+  to the object stage 1 hands on, `outputs/1-resman.json`.
 - **Plan stops when the handed-on object can't be read for any other reason** (scenario "The
   handed-on object can't be read", added during the change): access denied, say, stops the run
   naming the object and the error, as a state that can't be read does, rather than going on to
@@ -90,6 +89,27 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   missing) `tackler-resman-ro`'s read of `outputs/0-bootstrap.json`, with stage 0's condition
   character for character, and still removes main's read of all of `outputs/`. Alternative: the
   sweep leaving that grant alone, which would let a wider grant with the same role through.
+
+## Change stage-1-unit-folders
+
+- **A plan never deletes a unit folder** (A7; spec `unit-folders`): unit folders have
+  `prevent_destroy`, so taking a unit out of `config/gcp/units.yaml` makes stage 1's plan fail,
+  naming the unit. Main would have deleted the folder. Removing a unit is by hand: a person
+  deletes the folder and removes it from stage 1's state. Alternative: main's behaviour.
+- **`tackler-workloads-ro`'s viewer roles on the unit folders are gone**: main gave it three on
+  each unit folder; stage 1 grants no read-only identity anything, since Plan reads nothing
+  live. Alternative: keep main's three roles.
+- **Stage 1 reads the `units` folder's ID through a data source** (design.md, Decision 1): its
+  code reads `outputs/0-bootstrap.json` itself, as main's stage 2 reads `outputs/1-resman.json`.
+  Alternative: `stage plan` and `stage apply` read the object and pass the ID in as an input.
+- **`tackler-resman-rw` reads `outputs/0-bootstrap.json`** (Decision 2): Apply plans stage 1
+  again as `resman-rw`, and that plan reads the object, so narrowing its write to
+  `outputs/1-resman.json` keeps this read. It writes only its own object.
+- **A test helper module rewrites `units.yaml` inside a test copy** (scenario "A unit taken out
+  of the configuration"): stage 1 reads its units with `file()`, not from an input, so the test
+  applies `tests/behaviour/stages/1-resman/take-lab-out/` between two runs, which writes the
+  temporary copy's `config/gcp/units.yaml` with a `local-exec`. Alternative: the units as
+  an input, which the stage command would fill.
 
 ## To check on the first real run
 

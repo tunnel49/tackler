@@ -212,6 +212,16 @@ func TestStage1WritesTheHandedOnValuesAndStage2ReadsThem(t *testing.T) {
 	})
 }
 
+// Scenario: Stage 1's read-write identity reads what stage 0 hands on
+func TestStage1sReadWriteIdentityReadsWhatStage0HandsOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 1's read-write identity reads what stage 0 hands on",
+		stage: "0-bootstrap",
+		file:  "resman-rw-reads-handed-on.tftest.hcl",
+	})
+}
+
 // Scenario: Configured roles reach the read-write identities
 func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
 	t.Parallel()

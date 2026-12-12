@@ -34,13 +34,15 @@ old implementation, which still owns the live state until the cut-over.
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels, apps/<module>.json),
                      gandi/dns.yaml, gcp/ (org.yaml: approver_github_id and stages:, the
-                     read-write identities' roles; units.yaml)
+                     read-write identities' roles; units.yaml: the units, stage 1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
                      tofu/0-bootstrap/ exists (access only: versions, variables, locals, seed
                      (with the seed project's APIs), organization (folder units and
                      outputs/0-bootstrap.json, its ID handed on to stage 1), access,
                      checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
-                     mechanics; lock file committed)
+                     mechanics; lock file committed); tofu/1-resman/ exists (versions,
+                     variables, units .tf: a folder per unit inside units, stage 2's roles
+                     there, outputs/1-resman.json; lock file committed)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
@@ -50,7 +52,8 @@ tests/behaviour/<command>/  behaviour tests that run only the built binary
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
-                            (<stage>/*.tftest.hcl), plus text checks of tofu/<stage>/*.tf
+                            (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
+                            in directories beside them), plus text checks of tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
 docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
                      made without the owner, to review)
@@ -112,7 +115,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `tests/behaviour/workflows/`.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud; no data source, every name
   from an input or main's fixed name, grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
-  tested only until request 6 adopts it). Its tests run under
+  tested only until request 6 adopts it); `tofu/1-resman/` (unit folders; its only data source
+  reads `outputs/0-bootstrap.json`, unit folders have `prevent_destroy`). Their tests run under
   `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
   tree, runs `tofu init -backend=false` once (provider `hashicorp/google` from the registry,
   plugin cache) and `tofu test` with `mock_provider` per scenario file, with no Google

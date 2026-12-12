@@ -1,0 +1,3 @@
+# Units: isolated parts of tunnel49's Google Cloud, one folder each inside the folder units,
+# made by stage 1 (tofu/1-resman). A unit's projects come with stage 2.
+weave: {}
