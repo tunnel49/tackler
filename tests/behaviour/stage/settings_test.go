@@ -33,7 +33,8 @@ func declaring(names ...string) string {
 	return b.String()
 }
 
-// tableInputs are the inputs of the table in "A stage gets the settings it declares".
+// tableInputs are the inputs of the table in "A stage gets the settings it declares" but `owner`:
+// what stage 0 declares in "Stage 0 gets its settings".
 var tableInputs = []string{"seed_project", "seed_project_number", "state_bucket", "kms_key_ring",
 	"org_id", "billing_account", "repo_id", "owner_id"}
 
