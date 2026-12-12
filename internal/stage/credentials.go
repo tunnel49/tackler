@@ -1,8 +1,16 @@
 package stage
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/apptoken"
 )
 
 // Module is a stage 2 module with a GitHub or Gandi credential (design.md of
@@ -48,4 +56,73 @@ func WriteSet(approved []byte) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// workloads is the stage whose modules get GitHub and Gandi credentials.
+const workloads = "2-workloads"
+
+// appsDir holds each App's manifest (<role>.json, main's) and client ID (<role>.client-id).
+const appsDir = "config/github/apps"
+
+// appRoles are the Apps stage 2 needs: the readonly App, then each GitHub module's own.
+var appRoles = []string{"readonly", "repos", "labels", "planning"}
+
+var (
+	keyringForm  = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+$`)
+	loginForm    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
+	clientIDForm = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+)
+
+// checkStage2 checks stage 2's settings and reads each App's manifest and client ID, listing
+// every problem.
+func (c *applyConfig) checkStage2() []string {
+	var problems []string
+	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
+		problems = append(problems, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>")
+	}
+	if u, err := url.Parse(c.api); c.api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", c.api))
+	}
+	if c.owner != "" && !loginForm.MatchString(c.owner) {
+		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY_OWNER is not a GitHub login: %q", c.owner))
+	}
+	c.apps, c.permissions = map[string]apptoken.App{}, map[string]map[string]string{}
+	for _, role := range appRoles {
+		app := apptoken.App{Role: role, Name: "tunnel49-tackler-" + role}
+		path := appsDir + "/" + role + ".json"
+		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+			problems = append(problems, path+" can't be read")
+		} else if perms, ok := manifestPermissions(data, app.Name); !ok {
+			problems = append(problems, path+" is not the App manifest of "+app.Name)
+		} else {
+			c.permissions[role] = perms
+		}
+		path = appsDir + "/" + role + ".client-id"
+		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+			problems = append(problems, path+" can't be read")
+		} else if id := strings.TrimSpace(string(data)); !clientIDForm.MatchString(id) {
+			problems = append(problems, path+" does not hold a client ID")
+		} else {
+			app.ClientID = id
+		}
+		c.apps[role] = app
+	}
+	return problems
+}
+
+// manifestPermissions are the default permissions of name's App manifest, if data is one.
+func manifestPermissions(data []byte, name string) (map[string]string, bool) {
+	var m struct {
+		Name        string            `json:"name"`
+		Permissions map[string]string `json:"default_permissions"`
+	}
+	if json.Unmarshal(data, &m) != nil || m.Name != name || len(m.Permissions) == 0 {
+		return nil, false
+	}
+	for _, level := range m.Permissions {
+		if level != "read" && level != "write" {
+			return nil, false
+		}
+	}
+	return m.Permissions, true
 }

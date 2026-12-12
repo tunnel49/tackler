@@ -26,8 +26,8 @@ Cloud, GitHub or Gandi. Run the whole suite (`go test ./...`, and `go test -coun
 
 ## 3. stage-apply: Stage 2's settings are checked before anything is called
 
-- [ ] 3.1 Scenario "Stage 2's settings are missing or malformed" passes (with unit test 2.5)
-- [ ] 3.2 Scenario "An App's manifest or client ID is missing" passes
+- [x] 3.1 Scenario "Stage 2's settings are missing or malformed" passes (with unit test 2.5)
+- [x] 3.2 Scenario "An App's manifest or client ID is missing" passes
 
 ## 4. stage-apply: Stage 2 is not applied yet (removed)
 

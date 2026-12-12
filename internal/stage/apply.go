@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -116,6 +117,10 @@ func keySetting(stage string) string {
 // applyConfig holds Apply's checked settings.
 type applyConfig struct {
 	seed, bucket, key, generation, summary string
+	// Stage 2's only.
+	keyring, api, owner string
+	apps                map[string]apptoken.App // by role
+	permissions         map[string]map[string]string
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -125,10 +130,16 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), key: get(keyName),
 		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
 	var missing, problems []string
-	for _, s := range []struct{ name, value string }{
+	required := []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {keyName, c.key},
 		{"PLANNED_GENERATION", c.generation}, {"GITHUB_STEP_SUMMARY", c.summary},
-	} {
+	}
+	if stage == workloads {
+		c.keyring, c.api, c.owner = get("KEYRING"), get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
+		required = append(required, []struct{ name, value string }{
+			{"KEYRING", c.keyring}, {"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
+	}
+	for _, s := range required {
 		if s.value == "" {
 			missing = append(missing, s.name)
 		}
@@ -147,6 +158,9 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 	}
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
+	}
+	if stage == workloads {
+		problems = append(problems, c.checkStage2()...)
 	}
 	return c, problems
 }

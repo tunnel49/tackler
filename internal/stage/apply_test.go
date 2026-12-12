@@ -96,10 +96,10 @@ func workloads(o *clitest.Options) {
 }
 
 func TestStage2IsRefusedAfterTheSettingsAndBeforeAnyCall(t *testing.T) {
-	res := applyResman(t, applyFake(t), workloads)
+	res := applyResman(t, applyFake(t), workloads, stage2Config(t))
 	wantStop(t, res, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
 	noCalls(t, res)
-	res = applyResman(t, applyFake(t), workloads, func(o *clitest.Options) { o.Unset = []string{"STATE_KEY_2_WORKLOADS"} })
+	res = applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) { o.Unset = []string{"STATE_KEY_2_WORKLOADS"} })
 	wantStop(t, res, "missing settings: STATE_KEY_2_WORKLOADS")
 }
 
@@ -107,7 +107,7 @@ func TestNoApprovedPlanStopsAfterTheStage2Refusal(t *testing.T) {
 	res := applyResman(t, applyFake(t), func(o *clitest.Options) { delete(o.Files, "tofu/1-resman/plan.tfplan") })
 	wantStop(t, res, "no approved plan for stage 1-resman in tofu/1-resman/; plan-id open places it")
 	noCalls(t, res)
-	res = applyResman(t, applyFake(t), workloads, func(o *clitest.Options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
+	res = applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
 	wantStop(t, res, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
 }
 
