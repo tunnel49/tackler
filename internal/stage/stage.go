@@ -203,7 +203,7 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := TofuEnvironment(env, token, key)
+	tofuEnv := TofuEnvironment(env, token, key, nil)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}

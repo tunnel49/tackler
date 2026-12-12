@@ -58,7 +58,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if generation != cfg.generation {
 		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
 	}
-	tofuEnv := TofuEnvironment(env, token, key)
+	tofuEnv := TofuEnvironment(env, token, key, nil)
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: out, Stderr: errw}.Run()
 	}
