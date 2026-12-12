@@ -63,3 +63,32 @@ func TestFinderRecordsForEach(t *testing.T) {
 	})
 	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.f[each.key]", ForEach: true})
 }
+
+// Scenario: A commented-out import block does not count
+func TestFinderSkipsCommentsAndStrings(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"main.tf": `# import {
+#   to = google_folder.a
+# }
+// import {
+//   to = google_folder.b
+// }
+/*
+import {
+  to = google_folder.c
+}
+*/
+locals {
+  note  = "import { to = google_folder.d }"
+  quote = "a \" import {"
+  tmpl  = "${ {x = "}"} } import {"
+  lit   = "$${ import { %%{"
+}
+import { # a comment after the brace
+  to = google_folder.e // a trailing comment
+  id = "folders/1" /* and a block comment */
+}
+`,
+	})
+	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 18, To: "google_folder.e"})
+}

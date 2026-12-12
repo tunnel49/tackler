@@ -63,6 +63,22 @@ func tokens(src string) []token {
 			i++
 		case c == ' ' || c == '\t' || c == '\r':
 			i++
+		case c == '#' || strings.HasPrefix(src[i:], "//"):
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+		case strings.HasPrefix(src[i:], "/*"):
+			end := strings.Index(src[i+2:], "*/")
+			if end < 0 {
+				end = len(src) - i - 2
+			}
+			line += strings.Count(src[i:i+2+end], "\n")
+			i += end + 4
+		case c == '"':
+			j := endOfString(src, i+1)
+			out = append(out, token{'s', src[i:j], line})
+			line += strings.Count(src[i:j], "\n")
+			i = j
 		case isIdentStart(c):
 			j := i + 1
 			for j < len(src) && isIdentPart(src[j]) {
@@ -76,6 +92,50 @@ func tokens(src string) []token {
 		}
 	}
 	return out
+}
+
+// endOfString is the index after the quoted string whose contents start at i, templates
+// included, or len(src) when it is not terminated.
+func endOfString(src string, i int) int {
+	for i < len(src) {
+		switch {
+		case src[i] == '\\':
+			i += 2
+		case src[i] == '"':
+			return i + 1
+		case src[i] == '\n':
+			return len(src)
+		case strings.HasPrefix(src[i:], "$${") || strings.HasPrefix(src[i:], "%%{"):
+			i += 3
+		case strings.HasPrefix(src[i:], "${") || strings.HasPrefix(src[i:], "%{"):
+			i = endOfTemplate(src, i+2)
+		default:
+			i++
+		}
+	}
+	return len(src)
+}
+
+// endOfTemplate is the index after the `}` that closes the template expression starting at i,
+// or len(src) when it is not closed.
+func endOfTemplate(src string, i int) int {
+	depth := 0
+	for i < len(src) {
+		switch src[i] {
+		case '"':
+			i = endOfString(src, i+1)
+			continue
+		case '{':
+			depth++
+		case '}':
+			if depth == 0 {
+				return i + 1
+			}
+			depth--
+		}
+		i++
+	}
+	return len(src)
 }
 
 func isIdentStart(c byte) bool {
