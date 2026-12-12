@@ -34,15 +34,15 @@ the state's addresses (Decision 4).
 
 ## 4. stage-plan: A saved plan that adopts is never kept
 
-- [ ] 4.1 Scenario "A saved plan that adopts is not kept" passes (design.md Decision 5)
+- [x] 4.1 Scenario "A saved plan that adopts is not kept" passes (design.md Decision 5)
 
 ## 5. plan-run: A stage that can't be planned fails the run
 
-- [ ] 5.1 Scenario "A reached stage would adopt an object" passes; the scenarios "A stage's plan fails", "A reached stage has no state" and "The first stage can't be planned" still pass unchanged
+- [x] 5.1 Scenario "A reached stage would adopt an object" passes; the scenarios "A stage's plan fails", "A reached stage has no state" and "The first stage can't be planned" still pass unchanged
 
 ## 6. plan-run: An adoption in a stage not reached does not stop the run
 
-- [ ] 6.1 Scenario "A later stage's adoption waits for that stage" passes
+- [x] 6.1 Scenario "A later stage's adoption waits for that stage" passes
 
 ## 7. stage-apply: Apply adopts nothing
 

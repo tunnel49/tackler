@@ -260,6 +260,15 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 	if err != nil || res.Code != 0 {
 		return planned{}, "can't read the plan of stage " + stage
 	}
+	// A plan that imports is never kept, even if the code check missed it (Decision 5); the
+	// caller's stop removes the saved plan.
+	adopt, err := Importing([]byte(res.Stdout))
+	if err != nil {
+		return planned{}, "can't read the plan of stage " + stage
+	}
+	if len(adopt) > 0 {
+		return planned{}, adoptMessage(stage, adopt)
+	}
 	return p, ""
 }
 

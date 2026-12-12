@@ -68,3 +68,17 @@ func TestAnImportBlockPlanCantCheckStopsBeforeAnyCall(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A saved plan that adopts is not kept
+func TestASavedPlanThatImportsIsDiscarded(t *testing.T) {
+	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: `{"resource_changes":[` +
+		`{"address":"google_folder.units","change":{"actions":["no-op"],"importing":{"id":"folders/123"}}}]}`}, "tofu", showCall...))
+	res := clitest.Run(t, f, clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
+		Env: planSettings(), Files: map[string]string{"tofu/1-resman/plan.tfplan": "saved"}})
+	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.units (not in its state yet)") {
+		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
+	}
+	if res.Exists("tofu/1-resman/plan.tfplan") {
+		t.Error("the saved plan is kept")
+	}
+}
