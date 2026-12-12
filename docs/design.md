@@ -84,6 +84,10 @@ and the seed project's APIs are not in it yet.
   objects as known after apply; objects outside stage 0 (seed project, organization, `units`
   folder, billing account) and the pool's principals (built from `seed_project_number`) come
   from inputs.
+- **Grants per member:** every grant is a `google_*_iam_member` (one member, one role, one
+  object); no stage uses `_iam_policy`, `_iam_binding`, `_iam_audit_config`, the
+  `google_iam_policy` data source or a whole-ACL resource, because those replace whatever someone
+  or something else granted on the object (see "Object writes").
 - **Kept names:** every object's name comes from an input or is main's fixed name; there is no
   `random_string`. Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
   destroy or replace one fails.
@@ -438,6 +442,36 @@ outside any stage's state, so it takes away what stage 0's additive grants can't
   key, bucket, folder and accounts, `-rw`'s grants, org policies, the repository variables).
 - **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
   before that it stops on the missing role.
+
+## Object writes (spec: `object-writes`)
+
+Tackler changes live objects one grant or item at a time; it never replaces a whole access
+policy or a whole object, since that drops whatever someone or something else added since it
+was read. A real need for a whole-object write is a change of its own that amends the spec.
+Three checks hold the rule:
+
+- **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
+  `cmd/` and `internal/` (not `_test.go`, not `internal/testsupport/`, which name the refused
+  calls on purpose), `.github/workflows/*.yaml`, `.github/actions/**` and `tofu/**/*.tf` (a
+  `local-exec` could call `gcloud`). No file holds `set-iam-policy` or `setIamPolicy`; no Go file
+  holds `http.MethodPut` or `"PUT"`, and no workflow or action `-X PUT`, `--method PUT`,
+  `--method=PUT` or `--request PUT` (any case). `PUT` is banned outright, not by a list of
+  whole-object endpoints: such a list silently misses an endpoint not on it, and today nothing
+  sends a `PUT`. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
+  secret); the first change that needs one narrows the check to allowed paths. Each check fails
+  if it read no `.go` file or no workflow, and planted violations in temporary copies keep it
+  from rotting into reading nothing.
+- **Text check of the stages** (`tests/behaviour/stages/code_test.go`): every block of every
+  `tofu/<n>-<name>/`, modules included, against the refused types of "Stage 0" (`google` and
+  `google-beta` prefixes); it also requires an `_iam_member` in `0-bootstrap`. A text check sees
+  blocks a `count = 0` hides, which a plan wouldn't.
+- **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
+  `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
+  `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
+  suite. The fake GitHub API serves no `PUT` route, so it needs no counterpart.
+
+Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
+with its etag: they change one binding and fail on a concurrent change rather than dropping it.
 
 ## Tests
 

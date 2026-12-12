@@ -5,6 +5,10 @@
 package stages_test
 
 import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -248,4 +252,209 @@ func TestTheStageTestsRunWithoutCredentialsCoverEveryGrant(t *testing.T) {
 			t.Errorf("%s:%d: grant %s is not one of design.md Decision 6's addresses, so no stage test reads it", b.file, b.line, addr)
 		}
 	}
+}
+
+// Requirement: Stage code grants access one member at a time
+
+// Scenario: No stage uses an authoritative IAM or ACL resource
+func TestNoStageUsesAnAuthoritativeIAMOrACLResource(t *testing.T) {
+	t.Parallel()
+	for _, problem := range authoritativeAccess(root) {
+		t.Error(problem)
+	}
+}
+
+// Scenario: No stage uses an authoritative IAM or ACL resource
+// (design.md of no-whole-object-overwrites, Decision 5: the check is seen failing on a copy of
+// the stages with one planted violation, one case per refused type, so it can't rot into
+// reading nothing.)
+func TestNoStageUsesAnAuthoritativeIAMOrACLResourceRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, file, code, want string }{
+		{"a whole policy", "0-bootstrap/planted.tf",
+			`resource "google_project_iam_policy" "planted" {}`, "google_project_iam_policy"},
+		{"a whole policy, google-beta", "0-bootstrap/planted.tf",
+			`resource "google-beta_folder_iam_policy" "planted" {}`, "google-beta_folder_iam_policy"},
+		{"every member of a role", "0-bootstrap/planted.tf",
+			`resource "google_project_iam_binding" "planted" {}`, "google_project_iam_binding"},
+		{"every member of a role, google-beta", "0-bootstrap/planted.tf",
+			`resource "google-beta_organization_iam_binding" "planted" {}`, "google-beta_organization_iam_binding"},
+		{"a whole audit-log configuration", "0-bootstrap/planted.tf",
+			`resource "google_organization_iam_audit_config" "planted" {}`, "google_organization_iam_audit_config"},
+		{"the google_iam_policy data source", "0-bootstrap/planted.tf",
+			`data "google_iam_policy" "planted" {}`, "google_iam_policy"},
+		{"a whole bucket ACL", "0-bootstrap/planted.tf",
+			`resource "google_storage_bucket_acl" "planted" {}`, "google_storage_bucket_acl"},
+		{"a whole object ACL", "0-bootstrap/planted.tf",
+			`resource "google_storage_object_acl" "planted" {}`, "google_storage_object_acl"},
+		{"a whole default object ACL", "0-bootstrap/planted.tf",
+			`resource "google_storage_default_object_acl" "planted" {}`, "google_storage_default_object_acl"},
+		{"in a module", "0-bootstrap/modules/planted/main.tf",
+			`resource "google_kms_key_ring_iam_binding" "planted" {}`, "google_kms_key_ring_iam_binding"},
+		{"in another stage", "2-workloads/modules/planted/main.tf",
+			`resource "google_secret_manager_secret_iam_policy" "planted" {}`, "google_secret_manager_secret_iam_policy"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			plant(t, filepath.Join(copied, "tofu", filepath.FromSlash(c.file)), "\n  "+c.code+"\n")
+			problems := authoritativeAccess(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted %s in tofu/%s; the check found %q, want a problem naming %s", c.code, c.file, problems, c.want)
+			}
+		})
+	}
+	t.Run("a commented-out block is not code", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+		plant(t, filepath.Join(copied, "tofu", "0-bootstrap", "planted.tf"), "# resource \"google_project_iam_binding\" \"planted\" {}\n")
+		if problems := authoritativeAccess(copied); len(problems) != 0 {
+			t.Errorf("the check found %q in a comment, want nothing", problems)
+		}
+	})
+}
+
+// Scenario: No stage uses an authoritative IAM or ACL resource
+// (its "AND it declares at least one grant, each of type google_*_iam_member": a check that read
+// no grant in 0-bootstrap fails; design.md of no-whole-object-overwrites, Decision 2.)
+func TestNoStageUsesAnAuthoritativeIAMOrACLResourceFailsWithoutAGrant(t *testing.T) {
+	t.Parallel()
+	t.Run("0-bootstrap holds no _iam_member", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		plant(t, filepath.Join(copied, "tofu", "0-bootstrap", "main.tf"),
+			"resource \"google_service_account\" \"only\" {}\n# resource \"google_project_iam_member\" \"commented\" {}\n")
+		problems := authoritativeAccess(copied)
+		if !mentions(problems, "_iam_member") {
+			t.Errorf("the check found %q, want a problem saying 0-bootstrap declares no _iam_member grant", problems)
+		}
+	})
+	t.Run("no stage at all", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(copied, "tofu"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if problems := authoritativeAccess(copied); len(problems) == 0 {
+			t.Errorf("the check passed on a tree with no stage, want it to fail")
+		}
+	})
+}
+
+// authoritativeIAM are the refused resource types of design.md Decision 2
+// (no-whole-object-overwrites): a whole policy, every member of a role, a whole audit-log
+// configuration.
+var authoritativeIAM = regexp.MustCompile(`^google(-beta)?_.+_iam_(policy|binding|audit_config)$`)
+
+// wholeACL are the refused whole-ACL resource types (`*_access_control` is the per-entity form).
+var wholeACL = map[string]bool{
+	"google_storage_bucket_acl":         true,
+	"google_storage_object_acl":         true,
+	"google_storage_default_object_acl": true,
+}
+
+// stageDirRE is a stage directory's name: tofu/<n>-<name>/.
+var stageDirRE = regexp.MustCompile(`^[0-9]+-[a-z0-9-]+$`)
+
+// authoritativeAccess reads every tofu/<n>-<name>/ under repo (modules included; .terraform/ and
+// the stage's own tests/ left out) as text, comments blanked out, and returns a problem for each
+// authoritative IAM or whole-ACL block, plus one when it read no stage, a stage with no .tf
+// file, or no google_*_iam_member grant in 0-bootstrap.
+func authoritativeAccess(repo string) []string {
+	var problems []string
+	entries, err := os.ReadDir(filepath.Join(repo, "tofu"))
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/: %v", err)}
+	}
+	stages := 0
+	members := 0
+	for _, e := range entries {
+		if !e.IsDir() || !stageDirRE.MatchString(e.Name()) {
+			continue
+		}
+		stages++
+		files, err := readStageAt(repo, e.Name())
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("read tofu/%s/: %v", e.Name(), err))
+			continue
+		}
+		if len(files) == 0 {
+			problems = append(problems, fmt.Sprintf("tofu/%s/ has no .tf file", e.Name()))
+		}
+		for _, b := range blocks(files) {
+			switch {
+			case b.kind == "resource" && authoritativeIAM.MatchString(b.typ):
+				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is authoritative: grant one member at a time (google_*_iam_member)", b.file, b.line, b.typ, b.name))
+			case b.kind == "resource" && wholeACL[b.typ]:
+				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q sets a whole ACL", b.file, b.line, b.typ, b.name))
+			case b.kind == "data" && b.typ == "google_iam_policy":
+				problems = append(problems, fmt.Sprintf("%s:%d: data %q %q builds a whole policy", b.file, b.line, b.typ, b.name))
+			case b.kind == "resource" && e.Name() == "0-bootstrap" && strings.HasSuffix(b.typ, "_iam_member"):
+				members++
+			}
+		}
+	}
+	if stages == 0 {
+		problems = append(problems, "tofu/ holds no <n>-<name>/ stage directory")
+	}
+	if members == 0 {
+		problems = append(problems, "tofu/0-bootstrap/ declares no google_*_iam_member grant: the check read no grant")
+	}
+	return problems
+}
+
+// readStageAt is readStage for tofu/<stage>/ under repo, returning an error instead of failing.
+func readStageAt(repo, stage string) ([]codeFile, error) {
+	dir := filepath.Join(repo, "tofu", stage)
+	var files []codeFile
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".terraform" || (d.Name() == "tests" && filepath.Dir(path) == dir)) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".tf") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(repo, path)
+		files = append(files, codeFile{path: filepath.ToSlash(rel), lines: uncommented(string(data))})
+		return nil
+	})
+	return files, err
+}
+
+// plant appends text to the file at path, creating it and its directories.
+func plant(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(text); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mentions reports whether any problem holds s.
+func mentions(problems []string, s string) bool {
+	for _, p := range problems {
+		if strings.Contains(p, s) {
+			return true
+		}
+	}
+	return false
 }

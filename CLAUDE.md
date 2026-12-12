@@ -40,6 +40,7 @@ internal/            the logic, plus internal/testsupport/ (shared fakes and hel
 tests/behaviour/<command>/  behaviour tests that run only the built binary
                             (gcp-bootstrap/: against a fixture "set up from main")
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
+tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl), plus text checks of tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
@@ -76,7 +77,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
   program, run by hand in Cloud Shell at the cut-over: only the access of the three read-only
   identities and the `plan` environment; `PLAN=1` previews), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
-  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; `Rule.Dir`
+  support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
+  `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
@@ -100,6 +102,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   since tofu 1.13 refuses an override of a resource the stage doesn't have yet.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
+- No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no
+  GitHub `PUT`, stage code grants only with `google_*_iam_member`. Checked by
+  `tests/behaviour/object-writes/`, the stage text check and the stand-in `gcloud`.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`, except the OpenSpec files it names itself.
