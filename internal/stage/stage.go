@@ -255,6 +255,12 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
+	if stage == "1-resman" {
+		handedOn, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/outputs/0-bootstrap.json", "--format=value(generation)", as)
+		if err == nil && handedOn.Code != 0 && strings.Contains(handedOn.Stderr, noObject) {
+			return planned{}, "stage 0 has handed nothing on yet (gs://" + cfg.bucket + "/outputs/0-bootstrap.json); apply stage 0 first"
+		}
+	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()

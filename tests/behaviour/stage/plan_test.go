@@ -137,6 +137,8 @@ func readOnlyDefaults() []fakecli.Rule {
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
+	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
 	rules = append(rules,
 		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
 		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
@@ -538,8 +540,9 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
-// onlyStateRead checks that every object a gcloud call names is s's state object, and that at
-// least one call read it.
+// onlyStateRead checks that every object a gcloud call names is s's state object (or, for stage
+// 1-resman, the object stage 0 hands on: change stage-0-hands-on-units), and that at least one
+// call read it.
 func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	t.Helper()
 	if len(stateReads(res, s)) == 0 {
@@ -547,7 +550,7 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	}
 	for _, c := range calls(res, "gcloud") {
 		for _, a := range c.Args {
-			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() {
+			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && (s.name != "1-resman" || a[i:] != handedOn) {
 				t.Errorf("another object is read: %s", c.Line())
 			}
 		}
@@ -586,7 +589,8 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 			}
 		}
 		for _, o := range roStages {
-			if o.name != stage && (names(c, o.name) || names(c, o.short)) {
+			// The handed-on object names stage 0 (change stage-0-hands-on-units).
+			if o.name != stage && !names(c, handedOn) && (names(c, o.name) || names(c, o.short)) {
 				t.Errorf("%s names another stage, %s", c.Line(), o.name)
 			}
 		}
