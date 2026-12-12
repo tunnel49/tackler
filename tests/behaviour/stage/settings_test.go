@@ -301,3 +301,19 @@ func TestApplysDeclaredSettingIsMissing(t *testing.T) {
 	mentions(t, msg, "BILLING_ACCOUNT")
 	noExternalCalls(t, res)
 }
+
+// Scenario: Apply passes only the declared settings
+func TestApplyPassesOnlyTheDeclaredSettings(t *testing.T) {
+	res := startApply(t, apply{
+		env:   map[string]string{"ORG_ID": "111122223333"},
+		files: map[string]string{stageDir + "/variables.tf": declaring()},
+	})
+	wantApplied(t, res)
+	for _, c := range tofuCalls(t, res) {
+		for _, input := range tableInputs {
+			if v := c.Lookup("TF_VAR_" + input); len(v) != 0 {
+				t.Errorf("%s gets TF_VAR_%s = %q, which the stage doesn't declare", c.Line(), input, v)
+			}
+		}
+	}
+}
