@@ -84,3 +84,16 @@ func TestCutoverPreviewChangesNothing(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: The cut-over takes main's states over.
+
+// Scenario: Entries at the same address are kept
+func TestCutoverEntriesAtTheSameAddressAreKept(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true})
+	exitZero(t, res.Result)
+	for _, a := range []string{`google_folder.units`, `google_kms_crypto_key.state["resman"]`} {
+		if strings.Contains(res.Stdout, a) {
+			t.Errorf("the preview has a line for %s, which is kept at the same address\n%s", a, res.Stdout)
+		}
+	}
+}

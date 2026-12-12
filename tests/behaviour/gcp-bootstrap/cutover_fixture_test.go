@@ -53,6 +53,51 @@ type cutoverOrg struct {
 	accounts []string
 	// pin replaces the pinned SHA-256.
 	pin string
+	// states are the addresses main's state of each stage holds; nil is mainStates.
+	states map[string][]string
+}
+
+// mainStates are the addresses main's states hold in an organization set up from main: some of
+// each kind of stage 0's entries (openspec/changes/cutover-takes-over-main/design.md
+// Decision 3), and stage 1's folder with two of its grants.
+var mainStates = map[string][]string{
+	"0-bootstrap": {
+		`data.google_project.seed`,
+		`google_folder.units`,
+		`google_kms_crypto_key.state["bootstrap"]`,
+		`google_kms_crypto_key.state["resman"]`,
+		`google_storage_bucket.state`,
+		`google_project_service.seed["iam.googleapis.com"]`,
+		`google_kms_crypto_key_iam_member.app_sign["labels apply"]`,
+		`google_kms_crypto_key_iam_member.app_sign["readonly plan"]`,
+		`google_secret_manager_secret_iam_member.gandi["gandi-write apply"]`,
+		`google_project_iam_member.seed["bootstrap-rw roles/iam.serviceAccountAdmin"]`,
+		`google_project_iam_member.seed["bootstrap-ro roles/viewer"]`,
+		`google_folder.foundation`,
+		`google_project.logs`,
+		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
+		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
+		`google_project_service.seed["logging.googleapis.com"]`,
+		`random_string.key["state-1-resman"]`,
+	},
+	"1-resman": {
+		`google_folder.unit["weave"]`,
+		`google_folder_iam_member.workloads["weave rw roles/resourcemanager.projectCreator"]`,
+		`google_folder_iam_member.workloads["weave ro roles/browser"]`,
+	},
+}
+
+// stateList is the fake tofu's answer to state list for stage's state.
+func stateList(r cutoverOrg, stage string) fakecli.Rule {
+	states := r.states
+	if states == nil {
+		states = mainStates
+	}
+	out := ""
+	for _, a := range states[stage] {
+		out += a + "\n"
+	}
+	return fakecli.Prefix(fakecli.Answer{Stdout: out}, "tofu", "state", "list").In(stage)
 }
 
 func allKeys() []struct{ name, role string } {
@@ -138,9 +183,12 @@ func cutoverGcloud(r cutoverOrg) []fakecli.Rule {
 const backendState = `{"version": 3, "serial": 1, "lineage": "0c0ffee0-0000-4000-8000-000000000000", "backend": {"type": "gcs", "config": {"bucket": "` + bucket + `"}}}` + "\n"
 
 // cutoverTofu are the fake tofu's answers: every step succeeds; init leaves its backend state
-// behind, as OpenTofu does.
-func cutoverTofu() []fakecli.Rule {
+// behind, as OpenTofu does; state list answers with r's states.
+func cutoverTofu(r cutoverOrg) []fakecli.Rule {
 	return []fakecli.Rule{
+		stateList(r, "0-bootstrap"),
+		stateList(r, "1-resman"),
+		stateList(r, "2-workloads"),
 		fakecli.Prefix(fakecli.Answer{
 			Stdout: "OpenTofu has been successfully initialized!\n",
 			Files:  map[string]string{".terraform/terraform.tfstate": backendState},
@@ -184,7 +232,7 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	}
 	fake.Answer(t, r.first...)
 	fake.Answer(t, cutoverGcloud(r)...)
-	fake.Answer(t, cutoverTofu()...)
+	fake.Answer(t, cutoverTofu(r)...)
 
 	env := map[string]string{
 		"PROJECT":               seed,
