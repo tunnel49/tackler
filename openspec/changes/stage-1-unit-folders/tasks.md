@@ -1,6 +1,6 @@
 ## 1. Test list (one red-green-refactor cycle each, in this order; the list changes as the design emerges)
 
-- [ ] 1.1 unit-folders, Scenario "Each unit gets a folder inside units" (stage 1 planned in the stage test harness with stand-in providers)
+- [x] 1.1 unit-folders, Scenario "Each unit gets a folder inside units" (stage 1 planned in the stage test harness with stand-in providers)
 - [ ] 1.2 unit-folders, Scenario "Main's unit stays" (repository's `config/gcp/units.yaml`)
 - [ ] 1.3 stage-code, Scenario "Stage 1 reads only what stage 0 handed on"
 - [ ] 1.4 unit-folders, Scenario "The four roles on each unit folder"
@@ -13,6 +13,8 @@
 - [ ] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`; grant address list changes)
 - [ ] 1.12 stage-access, Scenario "Stage 1's read-write identity reads what stage 0 hands on"
 - [ ] 1.13 Existing stage-plan and plan-run scenarios still pass with a real `tofu/1-resman/` present; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
+- [ ] 1.14 Stage 1 keeps its state like stage 0 (`backend "gcs"` with prefix `1-resman`, encryption enforced from `TF_ENCRYPTION`; the 1.1 skeleton has only `required_providers`): mechanics, a text check of `tofu/1-resman/` next to stage 0's, or covered by 1.13 if the stage-plan scenarios read it
+- [ ] 1.15 Stage 1's own tests (`tofu/1-resman/tests/`) run in `TestStagesOwnTests` once stage 1 has inputs to validate (that test's stage list names `0-bootstrap` only)
 
 ## 2. Documentation
 
