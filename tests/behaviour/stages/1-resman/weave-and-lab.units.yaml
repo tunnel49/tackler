@@ -1,0 +1,5 @@
+# Units weave and lab (the unit-folders spec's "units `weave` and `lab`").
+weave:
+  projects: {}
+lab:
+  projects: {}

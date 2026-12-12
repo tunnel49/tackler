@@ -2,10 +2,11 @@
 // runs a stage's code under `tofu test` with stand-in providers (mock_provider), in a temporary
 // copy of the repository's stage and configuration, and reads the stage's code as text.
 //
-// "Stage 0 is planned with the test inputs" means: copy tofu/0-bootstrap/ (without .terraform/)
+// "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
-// own, add the scenario's .tftest.hcl from tests/behaviour/stages/0-bootstrap/ to the copy's
-// tests/, run `tofu init -backend=false` and `tofu test` on that one file, and read the exit
+// own and config/gcp/units.yaml when it names its own units, add the scenario's .tftest.hcl
+// from tests/behaviour/stages/<stage>/ to the copy's tests/, run `tofu init -backend=false`
+// and `tofu test` on that one file, and read the exit
 // status and output. Nothing here calls Google Cloud, GitHub or Gandi: tofu runs without any
 // GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token variable, and `tofu test` with every proxy variable
 // pointing at a closed port, so a request that tried to leave would fail.
@@ -64,6 +65,9 @@ type scenario struct {
 	// config is the org.yaml under tests/behaviour/stages/<stage>/ that replaces
 	// config/gcp/org.yaml; "" keeps the repository's.
 	config string
+	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
+	// config/gcp/units.yaml; "" keeps the repository's.
+	units string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
 	// want are texts the failing run's output must hold (whitespace runs compared as one
@@ -289,6 +293,15 @@ func prepare(t *testing.T, sc scenario) string {
 		}
 	} else if _, err := os.Stat(orgYAML); err != nil {
 		t.Fatalf("config/gcp/org.yaml doesn't exist in the repository: the scenario runs with it")
+	}
+	if sc.units != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.units))
+		if err != nil {
+			t.Fatalf("test units: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "config", "gcp", "units.yaml"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
 		t.Fatal(err)
