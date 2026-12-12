@@ -54,3 +54,32 @@ func TestAnUnknownStageIsNamedBeforeTheSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		unset []string
+		want  string
+	}{
+		"all missing": {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "STATE_KEY_1_RESMAN", "PLANNED_GENERATION", "GITHUB_STEP_SUMMARY"},
+			want: "missing settings: SEED_PROJECT, STATE_BUCKET, STATE_KEY_1_RESMAN, PLANNED_GENERATION, GITHUB_STEP_SUMMARY"},
+		"another stage's key only": {unset: []string{"STATE_KEY_1_RESMAN"}, env: map[string]string{"STATE_KEY": stateKey, "STATE_KEY_0_BOOTSTRAP": stateKey},
+			want: "missing settings: STATE_KEY_1_RESMAN"},
+		"malformed": {env: map[string]string{"SEED_PROJECT": "Seed", "STATE_BUCKET": "gs://example-state", "STATE_KEY_1_RESMAN": "key-1", "PLANNED_GENERATION": "latest"},
+			want: `SEED_PROJECT is not a project ID: "Seed"; STATE_BUCKET is not a bucket name (no gs://): "gs://example-state"; ` +
+				`STATE_KEY_1_RESMAN must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>; PLANNED_GENERATION is not a state generation (digits only): "latest"`},
+		"missing and malformed": {unset: []string{"STATE_BUCKET"}, env: map[string]string{"PLANNED_GENERATION": "-1"},
+			want: `missing settings: STATE_BUCKET; PLANNED_GENERATION is not a state generation (digits only): "-1"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+				for k, v := range tc.env {
+					o.Env[k] = v
+				}
+				o.Unset = tc.unset
+			})
+			wantStop(t, res, tc.want)
+			noCalls(t, res)
+		})
+	}
+}

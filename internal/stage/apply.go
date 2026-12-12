@@ -16,14 +16,17 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if !known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
-	get := lookup(env)
-	seed, bucket := get("SEED_PROJECT"), get("STATE_BUCKET")
-	key := get(keySetting(stage))
 	dir := filepath.Join("tofu", stage)
 	// No new plan of an earlier run survives, and none of this run's outlives it.
 	freshPlan := filepath.Join(dir, "fresh.tfplan")
 	_ = os.Remove(freshPlan)
 	defer os.Remove(freshPlan)
+	get := lookup(env)
+	cfg, problems := applySettings(stage, get)
+	if len(problems) > 0 {
+		return stop(stderr, strings.Join(problems, "; "))
+	}
+	seed, bucket, key := cfg.seed, cfg.bucket, cfg.key
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
 	as := "--impersonate-service-account=" + account
@@ -45,8 +48,8 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return stop(stderr, "can't read the state of stage "+stage)
 	}
-	if planned := get("PLANNED_GENERATION"); generation != planned {
-		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, planned))
+	if generation != cfg.generation {
+		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
 	}
 	tofuEnv := TofuEnvironment(env, token, key)
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
@@ -91,4 +94,42 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 // keySetting is the name of a stage's state key setting: STATE_KEY_<N>_<NAME>.
 func keySetting(stage string) string {
 	return "STATE_KEY_" + strings.ToUpper(strings.ReplaceAll(stage, "-", "_"))
+}
+
+// applyConfig holds Apply's checked settings.
+type applyConfig struct {
+	seed, bucket, key, generation, summary string
+}
+
+// applySettings reads Apply's settings for stage and lists every one that is missing or
+// malformed. Only the stage's own key setting is read.
+func applySettings(stage string, get func(string) string) (applyConfig, []string) {
+	keyName := keySetting(stage)
+	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), key: get(keyName),
+		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
+	var missing, problems []string
+	for _, s := range []struct{ name, value string }{
+		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {keyName, c.key},
+		{"PLANNED_GENERATION", c.generation}, {"GITHUB_STEP_SUMMARY", c.summary},
+	} {
+		if s.value == "" {
+			missing = append(missing, s.name)
+		}
+	}
+	if len(missing) > 0 {
+		problems = append(problems, "missing settings: "+strings.Join(missing, ", "))
+	}
+	if c.seed != "" && !seedForm.MatchString(c.seed) {
+		problems = append(problems, fmt.Sprintf("SEED_PROJECT is not a project ID: %q", c.seed))
+	}
+	if c.bucket != "" && !bucketForm.MatchString(c.bucket) {
+		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
+	}
+	if c.key != "" && !stateKeyForm.MatchString(c.key) {
+		problems = append(problems, keyName+keyFormMessage)
+	}
+	if c.generation != "" && !isNumber(c.generation) {
+		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
+	}
+	return c, problems
 }
