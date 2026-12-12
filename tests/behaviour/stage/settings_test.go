@@ -102,3 +102,19 @@ func TestAStageGetsOnlyTheSettingsItDeclares(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: A missing setting the stage declares stops the plan ---
+
+// Scenario: A declared setting is missing
+func TestADeclaredSettingIsMissing(t *testing.T) {
+	t.Run("two unset", func(t *testing.T) {
+		r := bootstrapRun
+		r.env = stage0Settings()
+		r.unset = []string{"ORG_ID", "GITHUB_REPOSITORY_OWNER_ID"}
+		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		res := startRO(t, r)
+		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		mentions(t, msg, "ORG_ID", "GITHUB_REPOSITORY_OWNER_ID")
+		noExternalCalls(t, res)
+	})
+}
