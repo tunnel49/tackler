@@ -82,8 +82,11 @@ jobs:
       - name: Apply the stage, if the live objects still match the plan
         env:
           SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+          SEED_PROJECT_NUMBER: ${{ vars.GCP_SEED_PROJECT_NUMBER }}
           STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+          ORG_ID: ${{ vars.GCP_ORG_ID }}
+          BILLING_ACCOUNT: ${{ vars.GCP_BILLING_ACCOUNT }}
           STAGE: ${{ steps.open.outputs.stage }}
           PLANNED_GENERATION: ${{ steps.open.outputs.state-generation }}
         run: go run ./cmd/stage apply "$STAGE"
