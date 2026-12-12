@@ -113,3 +113,38 @@ func TestTheUnitFoldersIDsAreHandedOn(t *testing.T) {
 		units: "weave-and-lab.units.yaml",
 	})
 }
+
+// Scenario: Stage 1 hands on nothing else
+// (read from the code, as TestStage0HandsOnNothingElse is, since `tofu test` can't list every
+// planned object: each google_storage_bucket_object stage 1 declares is one planned object, named
+// by its `name`; stage 1 writes to no bucket but the state bucket, so its only object must be
+// outputs/1-resman.json, and a check that finds no handed-on object at all fails, so it can't rot
+// into reading nothing.)
+func TestStage1HandsOnNothingElse(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "1-resman")
+	handedOn := 0
+	for _, b := range blocks(files) {
+		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
+			continue
+		}
+		body := blockBody(files, b)
+		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
+			t.Errorf("%s:%d: resource %q %q plans more than one object (count or for_each): stage 1 hands on one object", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
+		if m == nil {
+			t.Errorf("%s:%d: resource %q %q names its object with no fixed name: can't tell it is outputs/1-resman.json", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		if m[1] != "outputs/1-resman.json" {
+			t.Errorf("%s:%d: resource %q %q plans %s: stage 1 plans no object but outputs/1-resman.json in the state bucket", b.file, b.line, b.typ, b.name, m[1])
+			continue
+		}
+		handedOn++
+	}
+	if handedOn != 1 {
+		t.Errorf("stage 1 plans %d objects outputs/1-resman.json, want exactly 1", handedOn)
+	}
+}
