@@ -10,6 +10,8 @@ previous implementation, which still owns the live state until the cut-over.
   `plan-id open <dir>` check a plan ID for Apply; `require-operator` lets a run go on only for
   an Admin or Maintainer of the repository; `stage apply <stage>` plans the opened stage again
   against the live objects and applies that plan only when it proposes the same changes as the
-  approved one (the "Setup · Apply" workflow).
+  approved one (the "Setup · Apply" workflow). It applies every stage; stage 2 gets a
+  credential per module (read access for its new plan, write access only for the modules the
+  approved plan changes, after the plans agree), which it obtains and revokes itself.
 - Tests: `go test ./...` from the repository root; add `-count=1` for the behaviour tests in
   `tests/behaviour/`, which run the built commands with a fake gcloud and tofu and a fake GitHub API.
