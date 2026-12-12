@@ -96,6 +96,12 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 	switch pc.Type {
 	case "google_folder":
 		return c.folderNamed(str("display_name"))
+	case "terraform_data":
+		// No live object: OpenTofu's own.
+		return "", false, nil
+	case "google_storage_bucket_object":
+		on := or(str("bucket"), c.names.Bucket) + "/" + str("name")
+		return describe("object gs://"+on, on, "storage", "objects", "describe", "gs://"+on, "--format=json")
 	case "google_secret_manager_secret":
 		secret := str("secret_id")
 		return describe("secret "+secret, "projects/"+p+"/secrets/"+secret,
@@ -198,7 +204,7 @@ func (c *cutover) liveID(pc PlannedCreate) (string, bool, error) {
 			b.Condition = &Condition{Title: title, Expression: expr}
 		}
 	default:
-		return "", false, nil
+		return "", false, fmt.Errorf("stage 0's first Plan creates %s, and the cut-over can't look up whether a %s is live, to import it: nothing was changed (docs/bootstrap.md)", pc.Address, pc.Type)
 	}
 	r, err := c.readLive("the policy of "+what, append(policy, "--format=json")...)
 	if err != nil || !r.found {
