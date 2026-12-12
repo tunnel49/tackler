@@ -174,6 +174,23 @@ var inputs = []struct{ input, setting string }{
 	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"},
 }
 
+// withSettings is tofuEnv with the inputs of the table set from their settings: those declared
+// get their setting's value, and a caller's own value for any of them is removed.
+func withSettings(tofuEnv []string, declared map[string]bool, get func(string) string) []string {
+	out := slices.DeleteFunc(tofuEnv, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(inputs, func(in struct{ input, setting string }) bool {
+			return name == "TF_VAR_"+in.input
+		})
+	})
+	for _, in := range inputs {
+		if declared[in.input] {
+			out = append(out, "TF_VAR_"+in.input+"="+get(in.setting))
+		}
+	}
+	return out
+}
+
 // planStage plans one known stage with its key, found on the key ring, acting as the stage's
 // read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
 // the stage has changes.
@@ -229,22 +246,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := TofuEnvironment(env, token, keys, nil)
-	tofuEnv = slices.DeleteFunc(tofuEnv, func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		for _, in := range inputs {
-			if name == "TF_VAR_"+in.input {
-				return true
-			}
-		}
-		return false
-	})
-	for _, in := range inputs {
-		if !declared[in.input] {
-			continue
-		}
-		tofuEnv = append(tofuEnv, "TF_VAR_"+in.input+"="+get(in.setting))
-	}
+	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
