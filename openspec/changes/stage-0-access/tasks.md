@@ -38,8 +38,8 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 6. stage-access: Only stage 2's read-only identity reads the values stage 1 hands on
 
-- [ ] 6.1 Scenario "Stage 2's read-only identity reads the handed-on values" passes
-- [ ] 6.2 Scenario "Earlier read-only identities don't read the handed-on values" passes
+- [x] 6.1 Scenario "Stage 2's read-only identity reads the handed-on values" passes
+- [x] 6.2 Scenario "Earlier read-only identities don't read the handed-on values" passes
 
 ## 7. stage-access: The plan environment can act only as the read-only identities
 

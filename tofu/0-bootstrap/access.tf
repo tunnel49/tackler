@@ -94,11 +94,17 @@ resource "google_storage_bucket_iam_member" "state" {
   depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
+# outputs/ carries the values stage 1 hands on; the last stage reads them, in Plan too.
 resource "google_storage_bucket_iam_member" "outputs" {
-  for_each = {}
-  bucket   = each.value
-  role     = each.value
-  member   = each.value
+  for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" && sa.mode == "ro" }
+  bucket   = var.state_bucket
+  role     = "roles/storage.objectViewer"
+  member   = "serviceAccount:${local.sa_email[each.key]}"
+  condition {
+    title      = "outputs only"
+    expression = "resource.name.startsWith(\"${local.bucket_object}outputs/\")"
+  }
+  depends_on = [google_storage_bucket.state, google_service_account.tackler]
 }
 
 resource "google_project_iam_member" "stage" {
