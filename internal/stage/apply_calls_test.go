@@ -136,3 +136,37 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 		})
 	}
 }
+
+func withStaleFreshPlan(o *clitest.Options) { o.Files["tofu/1-resman/fresh.tfplan"] = "stale new plan" }
+
+func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
+	for name, rule := range map[string]fakecli.Rule{
+		"applied":       {},
+		"can't act":     fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...),
+		"state changed": fakecli.Exact(fakecli.Answer{Stdout: "1\n"}, "gcloud", rwDescribeCall...),
+		"plan fails":    fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...),
+		"no changes":    fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...),
+		"plans differ":  fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...),
+		"apply fails":   fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var rules []fakecli.Rule
+			if name != "applied" {
+				rules = append(rules, rule)
+			}
+			res := applyResman(t, applyFake(t, rules...), withStaleFreshPlan)
+			if res.Exists("tofu/1-resman/fresh.tfplan") {
+				t.Errorf("fresh.tfplan left behind (exit %d)", res.Code)
+			}
+		})
+	}
+}
+
+func TestAStaleNewPlanIsRemovedBeforeAnythingIsCalled(t *testing.T) {
+	// A stop on a malformed setting, before any call.
+	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...)),
+		withStaleFreshPlan, func(o *clitest.Options) { o.Env["PLANNED_GENERATION"] = "x" })
+	if res.Exists("tofu/1-resman/fresh.tfplan") {
+		t.Errorf("a stale fresh.tfplan survives a stop on the settings")
+	}
+}

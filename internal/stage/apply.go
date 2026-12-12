@@ -3,6 +3,7 @@ package stage
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -16,6 +17,10 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	seed, bucket := get("SEED_PROJECT"), get("STATE_BUCKET")
 	key := get(keySetting(stage))
 	dir := filepath.Join("tofu", stage)
+	// No new plan of an earlier run survives, and none of this run's outlives it.
+	freshPlan := filepath.Join(dir, "fresh.tfplan")
+	_ = os.Remove(freshPlan)
+	defer os.Remove(freshPlan)
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
 	as := "--impersonate-service-account=" + account
