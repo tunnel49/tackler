@@ -87,3 +87,16 @@ func TestStage1GrantsNothingOutsideUnitFolders(t *testing.T) {
 		units: "weave-and-lab.units.yaml",
 	})
 }
+
+// Scenario: Stage 2's read-only identity gets no role on a unit folder
+// (TestStage1GrantsNothingOutsideUnitFolders checks that google_folder_iam_member.unit is stage
+// 1's only grant resource, so the scenario file reads every planned grant.)
+func TestStage2sReadOnlyIdentityGetsNoRoleOnAUnitFolder(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 2's read-only identity gets no role on a unit folder",
+		stage: "1-resman",
+		file:  "workloads-ro-no-unit-role.tftest.hcl",
+		units: "weave-and-lab.units.yaml",
+	})
+}
