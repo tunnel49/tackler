@@ -14,14 +14,7 @@ environment's extra grants, and changes one binding per call; the organization b
 stage 0 later; the read-write identities' organization, folder and billing roles stay in stage
 0; stage 1's read-only identity does not read the handed-on values.
 
-Replaced, each as a change of its own:
-
-- **No whole-object overwrites** (Change 5c, Decision 5, extended): Tackler never uses calls
-  that replace a whole policy or resource at once (`gcloud … set-iam-policy` and the like;
-  authoritative `google_*_iam_policy` and `google_*_iam_binding` in stage code). Checked by
-  tests; can change if a real need comes up.
-
-Settled with it, as stories under tunnel49/loom#146 (Infrastructure as code setup):
+Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as code setup):
 
 - **Adoption** (Change 5b stays as built): stage code holds no `import` blocks for objects that
   already exist; Plan keeps stopping on an `import` whose object isn't in the state. Existing

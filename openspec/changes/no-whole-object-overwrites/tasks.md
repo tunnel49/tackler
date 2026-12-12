@@ -31,17 +31,17 @@
 
 ## 4. Whole suite
 
-- [ ] 4.1 `go test ./cmd/... ./internal/...`, `go test -count=1 ./tests/...` (with `tofu` on PATH)
+- [x] 4.1 `go test ./cmd/... ./internal/...`, `go test -count=1 ./tests/...` (with `tofu` on PATH)
   and `openspec validate --all --strict` pass
 
 ## 5. Documentation
 
-- [ ] 5.1 `CLAUDE.md`: a Rules line: no whole-object overwrites (no `set-iam-policy`, no GitHub
+- [x] 5.1 `CLAUDE.md`: a Rules line: no whole-object overwrites (no `set-iam-policy`, no GitHub
   `PUT`, stage code only `google_*_iam_member` grants), checked by `tests/behaviour/object-writes/`,
   the stage text check and the stand-in `gcloud`; the layout lists
   `tests/behaviour/object-writes/`; the `fakecli` description mentions the refusal. Kept short
-- [ ] 5.2 `docs/design.md`: a section "Object writes (spec: `object-writes`)" with the rule, what
+- [x] 5.2 `docs/design.md`: a section "Object writes (spec: `object-writes`)" with the rule, what
   each check reads and why `PUT` is banned outright; "Stage 0" notes grants are per member and
   why. Checked by reading against the tests
-- [ ] 5.3 `docs/owner-review.md`: the "No whole-object overwrites" entry leaves the "Replaced,
+- [x] 5.3 `docs/owner-review.md`: the "No whole-object overwrites" entry leaves the "Replaced,
   each as a change of its own" list; checked by grep not finding it
