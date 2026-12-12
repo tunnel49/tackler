@@ -207,7 +207,7 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := TofuEnvironment(env, token, keys, nil)
+	tofuEnv := append(TofuEnvironment(env, token, keys, nil), "TF_VAR_seed_project="+cfg.seed)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
