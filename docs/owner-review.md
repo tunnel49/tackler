@@ -52,3 +52,42 @@ plan is named `plan.tfplan`; the "matched no objects" text that marks a missing 
    `plan-meta.json`; `plan-id open` writes `stage`, `state-generation`, `modules`, and
    `check-run` writes `run`. Alternative: main's record with `refresh` and per-stage maps.
    Touches the seal, `open`'s strict reading and Apply's wiring.
+
+## Change 4: apply verifies the plan (`apply-verifies-the-plan`)
+
+1. **A mismatch on something the code sets has no way out inside Tackler yet.** Plan never reads
+   the live objects, so planning again gives the same plan; the message says to set the object
+   back by hand (or plan again when a data source changed). Alternative: request 6, an approved
+   plan that records the live object. Touches the message in `internal/stage/apply.go`.
+2. **The comparison rule:** changed attribute paths must match, not only planned values;
+   `null`, `{}`, `[]` and absent are the same; before values never count; the run page names
+   top-level attributes only (map keys may carry data). Alternative: compare planned values
+   only, or whole objects. Touches `internal/stage/compare.go` and its tests.
+3. **Stage 2 is refused** until its module tokens exist. Alternative: apply with `none`
+   placeholders, which fails unclearly at the first GitHub object. Touches one check in
+   `internal/stage/apply.go`.
+4. **No `tofu init` in Apply**; it uses `.terraform/` as `plan-id open` placed it. Fallback if a
+   real runner needs `init`: design.md Decision 5's read-only `init`. To check on the first run.
+5. **The new plan's text is not shown; `tofu apply`'s output is.** Alternative: show neither,
+   only errors. Touches `stage apply`'s calls.
+6. **The operator check is a Go command, `require-operator`,** after the toolchain step, reading
+   `GITHUB_TRIGGERING_ACTOR` (main: a vendored shell action right after checkout). Plan still
+   has no operator check. Touches `apply.yaml` and `internal/operator`.
+7. **Names:** `stage apply <stage>`, settings `PLANNED_GENERATION` and `STAGE` (workflow only),
+   `fresh.tfplan`, run page headings `## Stage <S>: applied` and `## Stage <S>: not applied`,
+   and the messages of design.md Decisions 2, 4, 7 and 9.
+8. **Every refusal except a difference writes nothing to the run page**; the `::error::` line
+   carries it, as in Plan.
+
+Settled while building it (no design decision named them): actions are named `import`, `move`,
+then the action, joined with `+` (`import+update`); a deposed object is listed as
+`<address> (deposed <key>)` and an output as `output <name>`; differences list objects by
+address, then outputs by name; an address with a backtick goes in a longer code-span fence;
+"can't read the state of stage <S>" carries gcloud's first error line (or "its generation is
+not a number"); a run page that can't be written is said in the message; `require-operator`
+also checks the forms of `GITHUB_REPOSITORY` and `GITHUB_API_URL`, as `plan-id` does, and has
+its own small HTTP client rather than sharing `internal/planid`'s.
+
+The follow-up change mints each changed module's App token and the DNS write token for stage
+2, gives every other module read access for the new plan, revokes them when the run ends, and
+removes "Stage 2 is not applied yet".
