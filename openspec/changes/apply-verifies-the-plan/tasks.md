@@ -24,105 +24,105 @@ operator request, the run page table) get unit tests in `internal/stage` and
 
 ## 3. stage-plan: Plan one stage with `stage plan <stage>` (modified)
 
-- [ ] 3.1 Scenario "Wrong arguments" passes as modified (`apply` is no longer a wrong first argument), and every other `stage-plan` scenario still passes
+- [x] 3.1 Scenario "Wrong arguments" passes as modified (`apply` is no longer a wrong first argument), and every other `stage-plan` scenario still passes
 
 ## 4. stage-apply: Apply one stage with `stage apply <stage>`
 
-- [ ] 4.1 Scenario "Plans that agree are applied" passes (with unit tests 2.1, 2.2)
-- [ ] 4.2 Scenario "Wrong arguments to apply" passes
+- [x] 4.1 Scenario "Plans that agree are applied" passes (with unit tests 2.1, 2.2)
+- [x] 4.2 Scenario "Wrong arguments to apply" passes
 
 ## 5. stage-apply: Settings and the approved plan are checked before anything is called
 
-- [ ] 5.1 Scenario "Apply settings are missing" passes (with unit test 2.3)
-- [ ] 5.2 Scenario "An apply setting is malformed" passes
-- [ ] 5.3 Scenario "Only the stage's own key is needed" passes
-- [ ] 5.4 Scenario "Unknown stage to apply" passes
-- [ ] 5.5 Scenario "No approved plan in the stage" passes
+- [x] 5.1 Scenario "Apply settings are missing" passes (with unit test 2.3)
+- [x] 5.2 Scenario "An apply setting is malformed" passes
+- [x] 5.3 Scenario "Only the stage's own key is needed" passes
+- [x] 5.4 Scenario "Unknown stage to apply" passes
+- [x] 5.5 Scenario "No approved plan in the stage" passes
 
 ## 6. stage-apply: Stage 2 is not applied yet
 
-- [ ] 6.1 Scenario "Stage 2 is refused" passes
+- [x] 6.1 Scenario "Stage 2 is refused" passes
 
 ## 7. stage-apply: Apply uses only the stage's read-write access
 
-- [ ] 7.1 Scenario "The stage is applied with its read-write access" passes (with unit test 2.2)
-- [ ] 7.2 Scenario "The job's own credentials don't reach OpenTofu during Apply" passes
-- [ ] 7.3 Scenario "The read-write token is masked and not shown" passes
-- [ ] 7.4 Scenario "Only the approver's own first run can act as the stage" passes
+- [x] 7.1 Scenario "The stage is applied with its read-write access" passes (with unit test 2.2)
+- [x] 7.2 Scenario "The job's own credentials don't reach OpenTofu during Apply" passes
+- [x] 7.3 Scenario "The read-write token is masked and not shown" passes
+- [x] 7.4 Scenario "Only the approver's own first run can act as the stage" passes
 
 ## 8. stage-apply: Apply goes on only from the state version that was planned
 
-- [ ] 8.1 Scenario "The state has changed since the plan" passes
-- [ ] 8.2 Scenario "The state is gone" passes
-- [ ] 8.3 Scenario "The state's version can't be read" passes
+- [x] 8.1 Scenario "The state has changed since the plan" passes
+- [x] 8.2 Scenario "The state is gone" passes
+- [x] 8.3 Scenario "The state's version can't be read" passes
 
 ## 9. stage-apply: Apply plans again against the live objects with the sealed providers
 
-- [ ] 9.1 Scenario "The new plan reads the live objects" passes
-- [ ] 9.2 Scenario "The sealed providers are used" passes
-- [ ] 9.3 Scenario "The new plan fails" passes
-- [ ] 9.4 Scenario "A plan can't be read" passes
+- [x] 9.1 Scenario "The new plan reads the live objects" passes
+- [x] 9.2 Scenario "The sealed providers are used" passes
+- [x] 9.3 Scenario "The new plan fails" passes
+- [x] 9.4 Scenario "A plan can't be read" passes
 
 ## 10. stage-apply: Plans that propose the same changes agree
 
-- [ ] 10.1 Scenario "Changes outside Tackler to what the code doesn't set are ignored" passes (with unit test 2.1)
-- [ ] 10.2 Scenario "An empty map where the state had none is ignored" passes
-- [ ] 10.3 Scenario "Values known only after apply agree" passes
+- [x] 10.1 Scenario "Changes outside Tackler to what the code doesn't set are ignored" passes (with unit test 2.1)
+- [x] 10.2 Scenario "An empty map where the state had none is ignored" passes
+- [x] 10.3 Scenario "Values known only after apply agree" passes
 
 ## 11. stage-apply: Plans that propose different changes stop Apply
 
-- [ ] 11.1 Scenario "The live objects need a change the approver did not see" passes
-- [ ] 11.2 Scenario "The live objects no longer need a change the approver saw" passes
-- [ ] 11.3 Scenario "An attribute the code sets was changed outside Tackler" passes
-- [ ] 11.4 Scenario "Another action on the same object" passes
-- [ ] 11.5 Scenario "Another planned value" passes
-- [ ] 11.6 Scenario "Another output change" passes
+- [x] 11.1 Scenario "The live objects need a change the approver did not see" passes
+- [x] 11.2 Scenario "The live objects no longer need a change the approver saw" passes
+- [x] 11.3 Scenario "An attribute the code sets was changed outside Tackler" passes
+- [x] 11.4 Scenario "Another action on the same object" passes
+- [x] 11.5 Scenario "Another planned value" passes
+- [x] 11.6 Scenario "Another output change" passes
 
 ## 12. stage-apply: A difference is shown by name, never by value
 
-- [ ] 12.1 Scenario "The run page lists the differences" passes (with unit test 2.3)
-- [ ] 12.2 Scenario "No value is shown" passes
-- [ ] 12.3 Scenario "The message says what to do next" passes
+- [x] 12.1 Scenario "The run page lists the differences" passes (with unit test 2.3)
+- [x] 12.2 Scenario "No value is shown" passes
+- [x] 12.3 Scenario "The message says what to do next" passes
 
 ## 13. stage-apply: Apply applies its own plan, never the sealed one
 
-- [ ] 13.1 Scenario "The new plan is what is applied" passes
-- [ ] 13.2 Scenario "The state lock is held" passes
-- [ ] 13.3 Scenario "The run page says the stage was applied" passes
+- [x] 13.1 Scenario "The new plan is what is applied" passes
+- [x] 13.2 Scenario "The state lock is held" passes
+- [x] 13.3 Scenario "The run page says the stage was applied" passes
 
 ## 14. stage-apply: A failed apply says what was done
 
-- [ ] 14.1 Scenario "The apply fails" passes
+- [x] 14.1 Scenario "The apply fails" passes
 
 ## 15. stage-apply: The state and plans are encrypted with the stage's key
 
-- [ ] 15.1 Scenario "Apply's encryption uses the stage's key" passes
+- [x] 15.1 Scenario "Apply's encryption uses the stage's key" passes
 
 ## 16. stage-apply: People read "stage", never "root", in Apply's text
 
-- [ ] 16.1 Scenario "No \"root\" in Apply's text" passes
+- [x] 16.1 Scenario "No \"root\" in Apply's text" passes
 
 ## 17. require-operator: Check the person who started the run with `require-operator`
 
-- [ ] 17.1 Scenario "An operator is let through" passes (`cmd/require-operator` thin, logic in `internal/operator`; with unit test 2.4)
-- [ ] 17.2 Scenario "Wrong arguments to require-operator" passes
-- [ ] 17.3 Scenario "A setting is missing for the operator check" passes
+- [x] 17.1 Scenario "An operator is let through" passes (`cmd/require-operator` thin, logic in `internal/operator`; with unit test 2.4)
+- [x] 17.2 Scenario "Wrong arguments to require-operator" passes
+- [x] 17.3 Scenario "A setting is missing for the operator check" passes
 
 ## 18. require-operator: Only an Admin or Maintainer may go on
 
-- [ ] 18.1 Scenario "A Maintainer is let through" passes
-- [ ] 18.2 Scenario "Someone without the role is stopped" passes
-- [ ] 18.3 Scenario "Someone GitHub doesn't know is stopped" passes
-- [ ] 18.4 Scenario "A bot is stopped without asking" passes
+- [x] 18.1 Scenario "A Maintainer is let through" passes
+- [x] 18.2 Scenario "Someone without the role is stopped" passes
+- [x] 18.3 Scenario "Someone GitHub doesn't know is stopped" passes
+- [x] 18.4 Scenario "A bot is stopped without asking" passes
 
 ## 19. require-operator: Only the person's role is read, with the job's token
 
-- [ ] 19.1 Scenario "Only the role is read" passes
-- [ ] 19.2 Scenario "The token is not shown by the operator check" passes
+- [x] 19.1 Scenario "Only the role is read" passes
+- [x] 19.2 Scenario "The token is not shown by the operator check" passes
 
 ## 20. require-operator: A role that can't be read stops the run
 
-- [ ] 20.1 Scenario "GitHub can't be read for the role" passes
+- [x] 20.1 Scenario "GitHub can't be read for the role" passes
 
 ## 21. stage-apply: The Apply workflow only runs the commands
 
