@@ -40,29 +40,13 @@ type gcloudError struct{ stderr string }
 
 func (e gcloudError) Error() string { return e.stderr }
 
-// object is one policy the program reads: how gcloud names it and how the output does.
-type object struct {
-	kind, id string   // printed as "<kind> <id>"
-	group    []string // gcloud group, e.g. kms keys
-	ref      string   // the ID gcloud takes
-	flags    []string // location flags
-	// noneCond: an unconditional binding is changed with --condition=None (project,
-	// organization, bucket; design.md Decision 5).
-	noneCond bool
-	// optional objects that don't exist are skipped (the Gandi secrets).
-	optional bool
-	policy   policy
-}
-
-func (o *object) name() string { return o.kind + " " + o.id }
-
 // world is everything a run reads (design.md Decision 3).
 type world struct {
 	planMember, roMember string
 	roAccount            string
 	st0Key               string
 	bucket               string
-	objects              []*object
+	objects              []*Object
 }
 
 // read reads everything the program needs, before any change.
@@ -120,39 +104,39 @@ func read(g gcloud, s Settings) (*world, error) {
 		return nil, err
 	}
 
-	w.objects = []*object{
-		{kind: "project", id: s.Project, group: []string{"projects"}, ref: s.Project, noneCond: true},
-		{kind: "organization", id: s.Org, group: []string{"organizations"}, ref: s.Org, noneCond: true},
-		{kind: "billing account", id: s.Billing, group: []string{"billing", "accounts"}, ref: s.Billing},
-		{kind: "key ring", id: ring, group: []string{"kms", "keyrings"}, ref: ring, flags: ringFlags},
+	w.objects = []*Object{
+		{Kind: "project", ID: s.Project, Group: []string{"projects"}, Ref: s.Project, NoneCondition: true},
+		{Kind: "organization", ID: s.Org, Group: []string{"organizations"}, Ref: s.Org, NoneCondition: true},
+		{Kind: "billing account", ID: s.Billing, Group: []string{"billing", "accounts"}, Ref: s.Billing},
+		{Kind: "key ring", ID: ring, Group: []string{"kms", "keyrings"}, Ref: ring, Flags: ringFlags},
 	}
 	for _, k := range keys {
-		w.objects = append(w.objects, &object{kind: "key", id: k, group: []string{"kms", "keys"}, ref: k,
-			flags: []string{"--keyring=" + ring, "--location=" + Location}})
+		w.objects = append(w.objects, &Object{Kind: "key", ID: k, Group: []string{"kms", "keys"}, Ref: k,
+			Flags: []string{"--keyring=" + ring, "--location=" + Location}})
 	}
 	w.objects = append(w.objects,
-		&object{kind: "bucket", id: "gs://" + w.bucket, group: []string{"storage", "buckets"}, ref: "gs://" + w.bucket, noneCond: true},
-		&object{kind: "secret", id: "gandi-read", group: []string{"secrets"}, ref: "gandi-read", optional: true},
-		&object{kind: "secret", id: "gandi-write", group: []string{"secrets"}, ref: "gandi-write", optional: true},
-		&object{kind: "service account", id: w.roAccount, group: []string{"iam", "service-accounts"}, ref: w.roAccount},
+		&Object{Kind: "bucket", ID: "gs://" + w.bucket, Group: []string{"storage", "buckets"}, Ref: "gs://" + w.bucket, NoneCondition: true},
+		&Object{Kind: "secret", ID: "gandi-read", Group: []string{"secrets"}, Ref: "gandi-read", Optional: true},
+		&Object{Kind: "secret", ID: "gandi-write", Group: []string{"secrets"}, Ref: "gandi-write", Optional: true},
+		&Object{Kind: "service account", ID: w.roAccount, Group: []string{"iam", "service-accounts"}, Ref: w.roAccount},
 	)
 
-	var kept []*object
+	var kept []*Object
 	for _, o := range w.objects {
-		args := append(append(append([]string{}, o.group...), "get-iam-policy", o.ref), o.flags...)
+		args := append(append(append([]string{}, o.Group...), "get-iam-policy", o.Ref), o.Flags...)
 		out, err := g.call(append(args, "--format=json")...)
 		var ge gcloudError
 		notFound := errors.As(err, &ge) && IsNotFound(ge.stderr)
 		switch {
-		case notFound && o.optional:
+		case notFound && o.Optional:
 			continue
 		case notFound:
-			return nil, fmt.Errorf("%s %s not found: %v", o.kind, o.id, err)
+			return nil, fmt.Errorf("%s %s not found: %v", o.Kind, o.ID, err)
 		case err != nil:
 			return nil, err
 		}
-		if o.policy, err = parsePolicy(out); err != nil {
-			return nil, fmt.Errorf("reading the policy of %s: %v", o.name(), err)
+		if o.held, err = parsePolicy(out); err != nil {
+			return nil, fmt.Errorf("reading the policy of %s: %v", o.Name(), err)
 		}
 		kept = append(kept, o)
 	}
@@ -171,23 +155,23 @@ func exactlyOne(what string, found []string, none string) (string, error) {
 	return "", fmt.Errorf("more than one %s found (%s)", what, strings.Join(found, ", "))
 }
 
-// policy is an IAM policy as get-iam-policy --format=json prints it.
-type policy struct {
-	Bindings []struct {
-		Role      string     `json:"role"`
-		Members   []string   `json:"members"`
-		Condition *Condition `json:"condition"`
-	} `json:"bindings"`
-}
-
-// Condition is an IAM condition: title and expression.
-type Condition struct {
-	Title      string `json:"title"`
-	Expression string `json:"expression"`
-}
-
-func parsePolicy(out string) (policy, error) {
-	var p policy
-	err := json.Unmarshal([]byte(out), &p)
-	return p, err
+// parsePolicy reads get-iam-policy --format=json's output as one Binding per member.
+func parsePolicy(out string) ([]Binding, error) {
+	var p struct {
+		Bindings []struct {
+			Role      string     `json:"role"`
+			Members   []string   `json:"members"`
+			Condition *Condition `json:"condition"`
+		} `json:"bindings"`
+	}
+	if err := json.Unmarshal([]byte(out), &p); err != nil {
+		return nil, err
+	}
+	var held []Binding
+	for _, b := range p.Bindings {
+		for _, m := range b.Members {
+			held = append(held, Binding{Role: b.Role, Member: m, Condition: b.Condition})
+		}
+	}
+	return held, nil
 }

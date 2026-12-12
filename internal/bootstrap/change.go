@@ -1,0 +1,106 @@
+package bootstrap
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Object is one policy the program reads and may change: how gcloud names it and how the
+// output does (design.md Decisions 3, 5 and 6).
+type Object struct {
+	Kind, ID string   // printed as "<kind> <id>"
+	Group    []string // gcloud group, e.g. kms keys
+	Ref      string   // the ID gcloud takes
+	Flags    []string // location flags, after the ID
+	// NoneCondition: an unconditional binding is changed with --condition=None (project,
+	// organization, bucket), since gcloud asks otherwise once the policy holds a condition.
+	NoneCondition bool
+	// Optional objects that don't exist are skipped (the Gandi secrets).
+	Optional bool
+
+	held []Binding
+}
+
+// Name is "<kind> <id>", as the output names the object.
+func (o Object) Name() string { return o.Kind + " " + o.ID }
+
+// Binding is one member's grant of a role, with or without a condition.
+type Binding struct {
+	Role, Member string
+	Condition    *Condition
+}
+
+// Condition is an IAM condition: title and expression.
+type Condition struct {
+	Title      string `json:"title"`
+	Expression string `json:"expression"`
+}
+
+// BucketCondition is the condition of tackler-bootstrap-ro's read of the state bucket, stage
+// 0's text character for character (design.md Decision 4).
+func BucketCondition(bucket string) Condition {
+	return Condition{
+		Title: "0-bootstrap only",
+		Expression: `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/` +
+			bucket + `/objects/0-bootstrap/")`,
+	}
+}
+
+// Compare gives the bindings of wanted that held lacks (adds) and the bindings of held that
+// name one of the managed members and aren't wanted (removes).
+func Compare(held []Binding, managed []string, wanted []Binding) (adds, removes []Binding) {
+	for _, w := range wanted {
+		if !contains(held, w) {
+			adds = append(adds, w)
+		}
+	}
+	return adds, removes
+}
+
+func contains(bs []Binding, b Binding) bool {
+	for _, h := range bs {
+		if h.Role == b.Role && h.Member == b.Member {
+			return true
+		}
+	}
+	return false
+}
+
+// Change is one binding to add to or remove from an object.
+type Change struct {
+	Add     bool
+	Object  Object
+	Binding Binding
+}
+
+// Line is the change as the output prints it (design.md Decision 6).
+func (c Change) Line() string {
+	sign := "-"
+	if c.Add {
+		sign = "+"
+	}
+	s := fmt.Sprintf("  %s %s on %s: %s", sign, c.Binding.Role, c.Object.Name(), c.Binding.Member)
+	if c.Binding.Condition != nil {
+		s += " (" + c.Binding.Condition.Title + ")"
+	}
+	return s
+}
+
+// Args are gcloud's arguments for the change (design.md Decision 5). cleanup removes anything
+// they need on disk; call it after the call.
+func (c Change) Args() (args []string, cleanup func(), err error) {
+	verb := "remove-iam-policy-binding"
+	if c.Add {
+		verb = "add-iam-policy-binding"
+	}
+	args = append(append([]string{}, c.Object.Group...), verb, c.Object.Ref)
+	args = append(args, c.Object.Flags...)
+	args = append(args, "--member="+c.Binding.Member, "--role="+c.Binding.Role)
+	if cond := c.Binding.Condition; cond != nil {
+		args = append(args, "--condition=title="+cond.Title+",expression="+cond.Expression)
+	}
+	return args, func() {}, nil
+}
+
+// String is the change for messages.
+func (c Change) String() string { return strings.TrimSpace(c.Line()) }

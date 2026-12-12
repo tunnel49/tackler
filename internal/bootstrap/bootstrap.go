@@ -54,8 +54,16 @@ func Main(args, environ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	if _, err := read(newGcloud(environ, s.Project), s); err != nil {
+	g := newGcloud(environ, s.Project)
+	w, err := read(g, s)
+	if err != nil {
 		return stopped(stderr, err)
+	}
+	for _, c := range w.changes() {
+		fmt.Fprintln(stdout, c.Line())
+		if err := g.make(c); err != nil {
+			return stopped(stderr, err)
+		}
 	}
 	return 0
 }
