@@ -63,8 +63,8 @@ func CLIConfig(mirror string) string {
 
 // Build builds the provider of the repository at repo for this machine into a packed mirror
 // under work (emptied first) and writes the CLI configuration beside it. It returns the
-// configuration's path, for TF_CLI_CONFIG_FILE. env is the Go toolchain's environment.
-func Build(repo, work string, env []string) (string, error) {
+// configuration's path, for TF_CLI_CONFIG_FILE. r runs the Go toolchain; env is its environment.
+func Build(r run.Runner, repo, work string, env []string) (string, error) {
 	version, err := Version(repo)
 	if err != nil {
 		return "", err
@@ -83,12 +83,12 @@ func Build(repo, work string, env []string) (string, error) {
 	// The same commit builds the same bytes: Plan's tofu init records the build's hash and
 	// Apply builds again, so neither the checkout's path nor its state (VCS stamp) goes in.
 	bin := filepath.Join(binDir, "terraform-provider-github_v"+version)
-	res, err := run.Command{
+	res, err := r.Run(run.Command{
 		Name: "go",
 		Args: []string{"build", "-trimpath", "-buildvcs=false", "-o", bin, "."},
 		Dir:  filepath.Join(repo, filepath.FromSlash(mainDir)),
-		Env:  append(env, "CGO_ENABLED=0"),
-	}.Run()
+		Env:  append(append([]string{}, env...), "CGO_ENABLED=0"),
+	})
 	if err != nil {
 		return "", fmt.Errorf("go build: %w", err)
 	}
