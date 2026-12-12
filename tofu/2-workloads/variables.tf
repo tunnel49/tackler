@@ -13,3 +13,8 @@ variable "token_labels" {
   sensitive   = true
   ephemeral   = true
 }
+
+variable "state_bucket" {
+  description = "The state bucket's name, where stage 1 hands its values on."
+  type        = string
+}

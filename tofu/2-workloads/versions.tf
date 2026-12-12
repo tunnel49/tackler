@@ -1,4 +1,4 @@
-# Stage 2, workloads: GitHub through Tackler's own provider (docs/design.md, Stage 2).
+# Stage 2, workloads: GitHub through Tackler's own provider, and Google (docs/design.md, Stage 2).
 terraform {
   required_version = "~> 1.13"
 
@@ -8,6 +8,10 @@ terraform {
     github = {
       source  = "tunnel49.local/tackler/github"
       version = "0.0.1"
+    }
+    google = {
+      source  = "hashicorp/google"
+      version = "8.12.0" # exact, as stages 0's and 1's: a new version comes in by PR
     }
   }
 
