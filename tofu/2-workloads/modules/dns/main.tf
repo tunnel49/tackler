@@ -41,6 +41,13 @@ resource "gandi_livedns_record" "marker" {
   type   = "TXT"
   ttl    = 3600
   values = ["\"managed-by=tackler repo=tunnel49/tackler\""]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(keys(local.rrsets), "${each.key}/_tackler/TXT")
+      error_message = "zone ${each.key}, record set _tackler TXT: this is the marker stage 2 writes in each zone; take the entry out of config/gandi/dns.yaml."
+    }
+  }
 }
 
 resource "gandi_livedns_record" "this" {
