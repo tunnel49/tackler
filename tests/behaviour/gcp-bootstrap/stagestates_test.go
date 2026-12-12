@@ -99,3 +99,48 @@ func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 		planEncryption(t, c, encryptionOf(t, c), key)
 	}
 }
+
+// Scenario: A new organization's run starts both states
+func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
+	stages := []string{"1-resman", "2-workloads"}
+	res := runNew(t, newOrg{})
+	exitZero(t, res.Result)
+	n := planNames(t, res)
+	for _, s := range stages {
+		calls, writes := stateCalls(res, n.bucket, s)
+		if !writes {
+			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", n.bucket, s)
+			continue
+		}
+		last := -1
+		for i, c := range calls {
+			if isApply(c) {
+				last = i
+			}
+		}
+		readBack := false
+		for _, c := range calls[last+1:] {
+			if c.Is("tofu", "init") || isApply(c) {
+				continue
+			}
+			planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, s))
+			readBack = true
+		}
+		if !readBack {
+			t.Errorf("the state of %s was not read back after it was written\nstdout:\n%s\nstderr:\n%s", s, res.Stdout, res.Stderr)
+		}
+	}
+
+	// A read-back that fails stops the run before it says the organization is set up: every
+	// tofu call with the backend of 2-workloads, other than its init and apply, fails.
+	failed := runNew(t, newOrg{first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: "OpenTofu has been successfully initialized!\n"}, "tofu", "init").In("2-workloads"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed.\n"}, "tofu", "apply").In("2-workloads"),
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: decrypting the state: permission denied (read-back refused)\n", Exit: 1}, "tofu").In("2-workloads"),
+	}})
+	exitNonZero(t, failed.Result)
+	mentions(t, failed.Result, "2-workloads")
+	if out := output(failed.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
+		t.Errorf("the run gave the repository variables, as if the organization were set up, though reading back the state of 2-workloads failed:\n%s", out)
+	}
+}
