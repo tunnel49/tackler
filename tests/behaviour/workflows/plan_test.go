@@ -286,3 +286,34 @@ func keyRingOnly(t *testing.T, workflow, command string) {
 func TestTheWorkflowPassesTheKeyRingOnly(t *testing.T) {
 	keyRingOnly(t, planWorkflow, "stage plan-run")
 }
+
+// --- Requirement: The Plan workflow passes the bootstrap's settings
+// (openspec/changes/stage-0-inputs-reach-plan-and-apply/specs/plan-run/spec.md) ---
+
+// Scenario: The workflow passes the settings the bootstrap printed
+func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	if at := planRunStep(t, ss); at >= 0 {
+		for setting, want := range map[string]string{
+			"SEED_PROJECT":        "${{ vars.GCP_SEED_PROJECT }}",
+			"SEED_PROJECT_NUMBER": "${{ vars.GCP_SEED_PROJECT_NUMBER }}",
+			"STATE_BUCKET":        "${{ vars.GCP_STATE_BUCKET }}",
+			"KEYRING":             "${{ vars.GCP_KMS_KEYRING }}",
+			"ORG_ID":              "${{ vars.GCP_ORG_ID }}",
+			"BILLING_ACCOUNT":     "${{ vars.GCP_BILLING_ACCOUNT }}",
+		} {
+			if v, ok := ss[at].block("env", setting); !ok || expr(v) != want {
+				t.Errorf("the step that runs stage plan-run sets %s to %q (set %v), want %s", setting, v, ok, want)
+			}
+		}
+	}
+	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
+	for _, l := range lines {
+		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"} {
+			if l.key == name || strings.Contains(l.text, name+"=") {
+				t.Errorf("line %d sets %s: %q", l.n, name, l.text)
+			}
+		}
+	}
+}
