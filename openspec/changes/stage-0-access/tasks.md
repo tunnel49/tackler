@@ -22,7 +22,7 @@ marking any task done. The stage is never planned or applied for real.
 
 - [x] 3.1 Scenario "Keys, ring, bucket and project come from the inputs" passes (`seed.tf`)
 - [x] 3.2 Scenario "Accounts, pool, provider and secrets have main's names" passes
-- [ ] 3.3 Scenario "A key name that is not opaque is refused" passes (variable validations, design.md Decision 3)
+- [x] 3.3 Scenario "A key name that is not opaque is refused" passes (variable validations, design.md Decision 3)
 - [ ] 3.4 Scenario "Objects are marked as stage 0's" passes
 
 ## 4. stage-code: Permanent objects can't be destroyed by a plan
