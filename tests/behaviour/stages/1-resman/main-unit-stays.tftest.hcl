@@ -1,5 +1,5 @@
 # Scenario: Main's unit stays
-# (openspec/changes/stage-1-unit-folders/specs/unit-folders/spec.md.)
+# (openspec/specs/unit-folders/spec.md.)
 # Runs with the repository's config/gcp/units.yaml.
 
 mock_provider "google" {}

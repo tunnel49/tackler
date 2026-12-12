@@ -1,5 +1,5 @@
 # Scenario: A unit taken out of the configuration
-# (openspec/changes/stage-1-unit-folders/specs/unit-folders/spec.md.)
+# (openspec/specs/unit-folders/spec.md.)
 # Run 1 applies stage 1 with units weave and lab (weave-and-lab.units.yaml). Stage 1 reads its
 # units from config/gcp/units.yaml with file(), not from an input, so run 2 applies the helper
 # module take-lab-out/ (built-in terraform_data only), which writes the copy's units.yaml with

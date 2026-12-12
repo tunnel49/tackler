@@ -1,5 +1,5 @@
 // Behaviour tests for stage 1, one per scenario of the unit-folders spec
-// (openspec/changes/stage-1-unit-folders/specs/unit-folders/spec.md). Each runs the scenario's
+// (openspec/specs/unit-folders/spec.md). Each runs the scenario's
 // .tftest.hcl in tests/behaviour/stages/1-resman/ with stand-in providers, as stages_test.go
 // describes.
 package stages_test

@@ -1,5 +1,5 @@
 # Scenario: Each unit gets a folder inside units
-# (openspec/changes/stage-1-unit-folders/specs/unit-folders/spec.md.)
+# (openspec/specs/unit-folders/spec.md.)
 # Runs with units weave and lab (weave-and-lab.units.yaml).
 
 mock_provider "google" {}

@@ -16,6 +16,10 @@ on in the state bucket.
 - **WHEN** the code under `tofu/0-bootstrap/` is read
 - **THEN** it declares no data source of the Google, GitHub or Gandi providers
 
+#### Scenario: Stage 1 reads only what stage 0 handed on
+- **WHEN** the code under `tofu/1-resman/` is read
+- **THEN** its only data source of the Google, GitHub or Gandi providers reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
+
 #### Scenario: The seed project's number comes from an input
 - **WHEN** stage 0 is planned with the test inputs, whose seed project number is `123456789012`
 - **THEN** every planned grant to the `plan` environment or to approved runs names the identity pool under `projects/123456789012/`
@@ -58,7 +62,7 @@ tests, with no Google, GitHub or Gandi credential and no call to them.
 
 #### Scenario: The stage tests run without credentials
 - **WHEN** the behaviour tests run with no Google credential in the environment
-- **THEN** the tests of stage 0's planned access run and pass
+- **THEN** the tests of stage 0's and stage 1's planned access run and pass
 
 ### Requirement: Stage code grants access one member at a time
 Every stage's code SHALL grant access only with resources that add one member to one role on

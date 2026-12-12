@@ -1,5 +1,5 @@
 # Scenario: Stage 1 grants nothing outside unit folders
-# (openspec/changes/stage-1-unit-folders/specs/unit-folders/spec.md.)
+# (openspec/specs/unit-folders/spec.md.)
 # Runs with units weave and lab (weave-and-lab.units.yaml). The grants are read by address:
 # google_folder_iam_member.unit is stage 1's only grant resource, which unit_folders_test.go
 # checks in the code, since `tofu test` can't list every planned object.
