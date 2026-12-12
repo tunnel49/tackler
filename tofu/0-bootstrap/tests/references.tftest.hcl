@@ -1,0 +1,124 @@
+# Grants follow the resources they name (openspec/changes/stage-0-grants-by-reference/design.md,
+# Decisions 1 and 3): the referenced attributes are given stand-in values no input could build,
+# and each grant must carry them. The scenario tests can't tell a reference from a string built
+# from the inputs, since their stand-ins have the provider's real form. Mechanics, not a spec
+# scenario; run by tests/behaviour/stages/own_tests_test.go.
+
+mock_provider "google" {}
+
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo            = "example/tackler"
+  repo_id         = "1001"
+  owner_id        = "2002"
+  org_id          = "100000000001"
+  billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  units_folder    = "300000000003"
+}
+
+# Stand-ins no input could build.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "stand-in-bootstrap-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "stand-in-bootstrap-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "stand-in-resman-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-resman-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "stand-in-resman-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-resman-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "stand-in-workloads-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "stand-in-workloads-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "stand-in/cryptoKeys/state-bootstrap" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "stand-in/cryptoKeys/state-resman" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "stand-in/cryptoKeys/state-workloads" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "stand-in/cryptoKeys/app-readonly" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "stand-in/cryptoKeys/app-repos" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "stand-in/cryptoKeys/app-labels" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "stand-in/cryptoKeys/app-planning" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "stand-in/keyRings/tackler" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "stand-in/roles/import-jobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "stand-in/roles/key-importer" }
+}
+
+run "service_accounts_are_impersonated_by_name" {
+  command = plan
+
+  assert {
+    condition     = length(google_service_account_iam_member.impersonate) == 6 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name"
+  }
+}

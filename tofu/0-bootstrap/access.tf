@@ -5,10 +5,9 @@
 # approver's own run of apply.yaml as every -rw.
 resource "google_service_account_iam_member" "impersonate" {
   for_each           = local.service_accounts
-  service_account_id = local.sa_name[each.key]
+  service_account_id = google_service_account.tackler[each.key].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = each.value.mode == "ro" ? local.environment.plan : local.environment.apply
-  depends_on         = [google_service_account.tackler]
 }
 
 # GitHub App keys: approved Apply runs sign with every App's key, the read-only App's included.
