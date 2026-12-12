@@ -85,9 +85,9 @@ Cloud, GitHub or Gandi. Run the whole suite (`go test ./...`, and `go test -coun
 
 ## 14. stage-apply: The Apply workflow only runs the commands (modified)
 
-- [ ] 14.1 Scenario "Apply's workflow holds no GitHub or Gandi credential" passes as modified (`apply.yaml`'s header reworded as design.md Decision 11)
-- [ ] 14.2 Scenario "Apply is told the stage by the opened plan" passes as modified
-- [ ] 14.3 Scenario "Apply gets the same inputs as Plan" passes as modified (`KEYRING: ${{ vars.GCP_KMS_KEYRING }}` in the `stage apply` step), the four unchanged scenarios still pass, and actionlint passes on `apply.yaml`
+- [x] 14.1 Scenario "Apply's workflow holds no GitHub or Gandi credential" passes as modified (`apply.yaml`'s header reworded as design.md Decision 11)
+- [x] 14.2 Scenario "Apply is told the stage by the opened plan" passes as modified
+- [x] 14.3 Scenario "Apply gets the same inputs as Plan" passes as modified (`KEYRING: ${{ vars.GCP_KMS_KEYRING }}` in the `stage apply` step), the four unchanged scenarios still pass, and actionlint passes on `apply.yaml`
 
 ## 15. Whole suite and documentation
 
