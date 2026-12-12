@@ -3,6 +3,7 @@ package stage
 import (
 	"encoding/json"
 	"errors"
+	"sort"
 )
 
 // stateModule is a module of `tofu show -json` of a state.
@@ -44,4 +45,28 @@ func collect(m stateModule, addresses map[string]bool) {
 	for _, c := range m.ChildModules {
 		collect(c, addresses)
 	}
+}
+
+// Importing lists, sorted, the addresses of the objects a plan (`tofu show -json` of a saved
+// plan) imports: those whose change has a non-null importing (design.md Decision 5).
+func Importing(plan []byte) ([]string, error) {
+	var doc struct {
+		ResourceChanges []struct {
+			Address string `json:"address"`
+			Change  struct {
+				Importing json.RawMessage `json:"importing"`
+			} `json:"change"`
+		} `json:"resource_changes"`
+	}
+	if err := json.Unmarshal(plan, &doc); err != nil {
+		return nil, err
+	}
+	var addresses []string
+	for _, rc := range doc.ResourceChanges {
+		if len(rc.Change.Importing) > 0 && string(rc.Change.Importing) != "null" {
+			addresses = append(addresses, rc.Address)
+		}
+	}
+	sort.Strings(addresses)
+	return addresses, nil
 }
