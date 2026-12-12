@@ -269,6 +269,13 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 			return planned{}, "can't read " + object + ": " + firstLine(res.Stderr, err)
 		}
 	}
+	if stage == "2-workloads" {
+		object := "gs://" + cfg.bucket + "/outputs/1-resman.json"
+		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
+		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, noObject) {
+			return planned{}, "stage 1 has handed nothing on yet (" + object + "); apply stage 1 first"
+		}
+	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()

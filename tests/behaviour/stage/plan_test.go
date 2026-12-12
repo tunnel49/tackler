@@ -541,9 +541,12 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
-// onlyStateRead checks that every object a gcloud call names is s's state object (or, for stage
-// 1-resman, the object stage 0 hands on: change stage-0-hands-on-units), and that at least one
-// call read it.
+// handedTo is the object each stage reads from the stage before it: stage 0's for 1-resman
+// (change stage-0-hands-on-units), stage 1's for 2-workloads (change stage-2-unit-projects).
+var handedTo = map[string]string{"1-resman": handedOn, "2-workloads": resmanHandedOn}
+
+// onlyStateRead checks that every object a gcloud call names is s's state object (or the object
+// handed on to s), and that at least one call read it.
 func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	t.Helper()
 	if len(stateReads(res, s)) == 0 {
@@ -551,7 +554,7 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	}
 	for _, c := range calls(res, "gcloud") {
 		for _, a := range c.Args {
-			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && (s.name != "1-resman" || a[i:] != handedOn) {
+			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && a[i:] != handedTo[s.name] {
 				t.Errorf("another object is read: %s", c.Line())
 			}
 		}
@@ -626,7 +629,8 @@ func TestAnotherStagesStateIsNotRead(t *testing.T) {
 		t.Errorf("%s is read; calls:\n%s", handedOn, callList(res))
 	}
 	for _, c := range res.Calls {
-		if names(c, "1-resman") || strings.Contains(res.Rel(c.Dir), "1-resman") {
+		// The handed-on object names stage 1 (change stage-2-unit-projects).
+		if (names(c, "1-resman") && !names(c, resmanHandedOn)) || strings.Contains(res.Rel(c.Dir), "1-resman") {
 			t.Errorf("%s names 1-resman", c.Line())
 		}
 	}
