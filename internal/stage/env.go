@@ -15,13 +15,15 @@ var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
 var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS",
 	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY"}
 
-// placeholders are the module and Gandi token variables: Plan holds no GitHub or Gandi
-// credential, so each is "none", whatever the caller's environment held.
+// placeholders are the module and Gandi token variables: each is "none" unless the command
+// gives that input a credential (stage 2 at Apply), whatever the caller's environment held.
 var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"}
 
 // TofuEnvironment is the environment every tofu call gets: env without other credentials or a
-// caller's encryption configuration, plus the stage's access token and encryption.
-func TofuEnvironment(env []string, token, stateKey string) []string {
+// caller's encryption configuration, plus the stage's access token and encryption, and creds
+// (token input -> module credential) in place of those inputs' placeholders. A credential for
+// any other name is not passed on.
+func TofuEnvironment(env []string, token, stateKey string, creds map[string]string) []string {
 	var out []string
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
@@ -32,7 +34,11 @@ func TofuEnvironment(env []string, token, stateKey string) []string {
 	out = append(out, "GOOGLE_OAUTH_ACCESS_TOKEN="+token, "TF_ENCRYPTION="+encryption(stateKey),
 		"TF_IN_AUTOMATION=1", "TF_INPUT=0")
 	for _, p := range placeholders {
-		out = append(out, p+"=none")
+		value := "none"
+		if c, ok := creds[p]; ok {
+			value = c
+		}
+		out = append(out, p+"="+value)
 	}
 	return out
 }

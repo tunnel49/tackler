@@ -220,6 +220,22 @@ func TestApplysWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 	if job != 1 {
 		t.Errorf("%d job permissions: blocks, want 1", job)
 	}
+	allowed := map[string]bool{
+		"actions/checkout":                    true,
+		"./.github/actions/install-toolchain": true,
+		"actions/download-artifact":           true,
+		"google-github-actions/auth":          true,
+	}
+	for _, st := range steps(lines) {
+		uses, ok := st.field("uses")
+		if !ok {
+			continue
+		}
+		action, _, _ := strings.Cut(uses, "@")
+		if !allowed[action] {
+			t.Errorf("line %d: a step uses %s, which is not actions/checkout, ./.github/actions/install-toolchain, actions/download-artifact or google-github-actions/auth", st.start, uses)
+		}
+	}
 }
 
 var (
@@ -367,6 +383,11 @@ func TestApplyIsToldTheStageByTheOpenedPlan(t *testing.T) {
 	if v := env["PLANNED_GENERATION"]; expr(v) != "${{ steps."+openID+".outputs.state-generation }}" {
 		t.Errorf("line %d: PLANNED_GENERATION is %q, want ${{ steps.%s.outputs.state-generation }}", ss[apply].start, v, openID)
 	}
+	for _, l := range ss[apply].lines {
+		if strings.Contains(l.text, "outputs.modules") {
+			t.Errorf("line %d: the step that runs stage apply takes the output modules: %q", l.n, l.text)
+		}
+	}
 }
 
 // concurrencyOf checks the workflow's concurrency group and cancel-in-progress.
@@ -442,6 +463,10 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatalf("the step that runs stage plan-run sets nothing from repository variables")
 	}
+	if _, ok := want["KEYRING"]; ok {
+		t.Errorf("Plan sets KEYRING; this scenario has only Apply set it")
+	}
+	want["KEYRING"] = "${{ vars.GCP_KMS_KEYRING }}"
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("Apply's %s is %q, want %q as in Plan", k, got[k], v)
@@ -450,6 +475,11 @@ func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
 	for k, v := range got {
 		if _, ok := want[k]; !ok {
 			t.Errorf("Apply sets %s from %q, which Plan does not set", k, v)
+		}
+	}
+	for _, l := range as[a].lines {
+		if strings.Contains(l.text, "github.token") {
+			t.Errorf("line %d: the step that runs stage apply gets github.token: %q", l.n, l.text)
 		}
 	}
 }

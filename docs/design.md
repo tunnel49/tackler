@@ -136,8 +136,8 @@ workflow step behind an `if:`. The choices made without the owner are listed in
 
 Starting "Setup · Apply" (`.github/workflows/apply.yaml`, by hand, input `plan`, environment
 `apply`) with a plan ID is the approval. The workflow decides nothing (no `if:`, no input in a
-shell line, no App or DNS token, no secret); it runs the commands in this order, and a step that
-fails stops the job:
+shell line, no step that gets an App or DNS token, no secret; only `stage apply` obtains module
+credentials); it runs the commands in this order, and a step that fails stops the job:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
    the toolchain: settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
@@ -151,7 +151,9 @@ fails stops the job:
    **`plan-id open`** on it (see "Seal and plan ID").
 3. **The Google sign-in**, once, with the workload identity provider only.
 4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
-   outputs through `env:`, with the same repository variables as Plan.
+   outputs through `env:` (not its output `modules`), with the same repository variables as
+   Plan and `KEYRING` from `vars.GCP_KMS_KEYRING`; `GITHUB_API_URL` and
+   `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 `apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
 Apply never run at once.
@@ -160,8 +162,13 @@ Apply never run at once.
 
 - **Checks before any call**, in order: one stage argument, no flag (exit 2); the stage
   (`unknown stage`); the settings `SEED_PROJECT`, `STATE_BUCKET`, the stage's own
-  `STATE_KEY_<N>_<NAME>`, `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, every
-  problem in one message; stage 2 (below); `tofu/<stage>/plan.tfplan` present. A
+  `STATE_KEY_<N>_<NAME>`, `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, and for
+  stage 2 only `KEYRING` (`projects/<p>/locations/<l>/keyRings/<r>`), `GITHUB_API_URL` (http or
+  https) and `GITHUB_REPOSITORY_OWNER` (a GitHub login) and, for each App `readonly`, `repos`,
+  `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
+  `tunnel49-tackler-<role>`, a non-empty `default_permissions` of `read`/`write`) and its client
+  ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
+  `tofu/<stage>/plan.tfplan` present. A
   `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
 - **The read-write account:** `tackler-<name>-rw@<seed>.iam.gserviceaccount.com`, by
   impersonation from the job's sign-in (`gcloud auth print-access-token
@@ -169,8 +176,10 @@ Apply never run at once.
   used. Google gives it only to the approver's own first attempt of `apply.yaml` (stage 0's
   `approved` mapping, not on this branch yet); any other run gets nothing, and Apply stops:
   "can't act as <rw>: only the approver's own first attempt of Setup · Apply may act as it".
-  The token is masked at once and reaches OpenTofu as its only credential (`TofuEnvironment`,
-  as Plan: `none` for the module and DNS tokens, the stage's encryption, no `TF_CLI_ARGS*`).
+  The token is masked at once and reaches OpenTofu as its only Google credential
+  (`TofuEnvironment`, as Plan: the stage's encryption, no `TF_CLI_ARGS*`, no inherited GitHub or
+  Gandi credential, and `none` for the module and DNS tokens except stage 2's credentials
+  below).
 - **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
   missing object ("has no state"), an unreadable one, or another generation ("has changed since
   it was planned … run Setup · Plan again") stops before OpenTofu runs.
@@ -198,14 +207,59 @@ Apply never run at once.
 - **Applying:** the new plan, `fresh.tfplan`, never the sealed one, with OpenTofu's lock held;
   its output is passed through. Success appends "## Stage <S>: applied". A failed apply says
   "tofu apply failed for stage <S>; the state records what was done", and to plan again.
-- **Stage 2 is refused for now** before any call ("can't be applied yet"): its new plan needs
-  read tokens for every module and write tokens for the changed ones, which a later change
-  mints and revokes. Plan still plans and seals it.
+- **Stage 2's module credentials** (`internal/stage`, `internal/apptoken`), obtained, scoped
+  and revoked by `stage apply` itself:
+
+  | Module | New plan (read) | Apply, when the approved plan changes it (write) | OpenTofu input |
+  |---|---|---|---|
+  | `labels` | readonly App, read half of `labels.json` | App `tunnel49-tackler-labels`, `labels.json`'s permissions | `TF_VAR_token_labels` |
+  | `planning` | readonly App, read half of `planning.json` | App `tunnel49-tackler-planning`, its permissions | `TF_VAR_token_planning` |
+  | `repos` | readonly App, read half of `repos.json` | App `tunnel49-tackler-repos`, its permissions | `TF_VAR_token_repos` |
+  | `dns` | secret `gandi-read` | secret `gandi-write` | `TF_VAR_token_gandi` |
+
+  Any other module gets no GitHub or Gandi credential. "The read half" is every permission of
+  the module's manifest as `read`. Order: after the approved plan is read, the write set is
+  `stage.WriteSet` of it (the modules of the table it changes; nothing set, typed or inherited
+  can widen it), then the read credentials (one readonly login, tokens for `labels`,
+  `planning`, `repos`, then `gandi-read`); the new plan is made with them; only once the plans
+  agree are the write credentials got (each changed module's own App login and token, then
+  `gandi-write` only when `dns` changes), and `tofu apply` gets them, the other modules keeping
+  their read credential. `tofu show` gets `none` for every module. A refused comparison makes
+  no write credential.
+- **App logins signed by Cloud KMS:** the key labelled `tackler-role=app-<role>` in `KEYRING`
+  (`gcloud kms keys list`, exactly one), its highest enabled version (`keys versions list`),
+  and `gcloud kms asymmetric-sign` (SHA-256) of an RS256 JWT (`iss` the client ID, `iat` now
+  − 60 s, `exp` now + 540 s) through a file in a fresh private temporary directory, removed
+  afterwards; no private key is ever fetched. Then `GET /orgs/<owner>/installation` and `POST
+  /app/installations/<id>/access_tokens` with exactly the permissions asked (an answer with
+  other permissions is refused and that token revoked); 30-second timeout, no redirect
+  followed. The Gandi tokens are `gcloud secrets versions access latest` in the seed project.
+  The KMS and Secret Manager calls use the job's own sign-in, not the `-rw` account.
+- **Masking and revocation:** every login, token and Gandi token is masked (`::add-mask::`) as
+  soon as it exists, and reaches OpenTofu only as its own module's input: never an argument, a
+  file or a line of output. Every GitHub token the run made is revoked (`DELETE
+  /installation/token`) when the command ends, applied, refused or failed; one that can't be is
+  a `::warning::` naming its module and kind ("could not be revoked; it expires within the
+  hour") and changes nothing else. A cancelled run's tokens are not revoked (they expire within
+  the hour).
+- **Stops naming the module:** "can't get read access for module <m>: <cause>" before the new
+  plan, "can't get write access for module <m>: <cause>; nothing was applied to stage
+  2-workloads" after the comparison, with a cause from a fixed list (no key labelled …, <n> keys
+  labelled …, no enabled version …, Cloud KMS did not sign for …, GitHub answered <status> for
+  the installation of / a token of …, GitHub can't be reached for …, GitHub gave other
+  permissions than asked, the secret <name> can't be read); never a credential, a response body
+  or gcloud's words. A readonly login that fails names the first module, `labels`.
+- **The run page** gets, once the write credentials are got and before `tofu apply`, "## Stage
+  2-workloads: write access" with "Write access: …" and "Read access only: …" (sorted, `none`
+  when empty); it stays when the apply fails. A run page that can't be written then stops
+  before anything is applied.
 
 Not carried over from main: the refresh-only drift check and its messages, the "undo them" and
-"keep them" options, applying the sealed plan, the vendored shell `require-operator` action, and
-giving unchanged modules no credential. The choices made without the owner are listed in
-`docs/owner-review.md` (Change 4).
+"keep them" options, applying the sealed plan, the vendored shell `require-operator` action,
+giving unchanged modules no credential, minting read tokens in Plan, main's composite actions
+`mint-app-token`, `mint-read-only-tokens`, `fetch-gandi-token` and `revoke-app-tokens` (and
+minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
+The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
 
 ## Tests
 
@@ -224,5 +278,9 @@ giving unchanged modules no credential. The choices made without the owner are l
   `clitest.Options.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
-  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`).
+  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`). Stage 2's use its
+  GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
+  signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
+  each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
+  each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.

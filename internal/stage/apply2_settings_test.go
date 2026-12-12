@@ -1,0 +1,118 @@
+package stage_test
+
+// Unit tests of stage 2's settings and config checks (design.md of
+// apply-credentials-for-stage-2, Decision 10).
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+)
+
+const ring = "projects/example-seed/locations/europe-north1/keyRings/example-ring"
+
+var appRoles = []string{"readonly", "repos", "labels", "planning"}
+
+// manifest is main's App manifest of role, from config/github/apps/.
+func manifest(t *testing.T, role string) string {
+	t.Helper()
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "config", "github", "apps", role+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// stage2Config adds stage 2's settings and the Apps' manifests and client IDs.
+func stage2Config(t *testing.T) func(*clitest.Options) {
+	return func(o *clitest.Options) {
+		o.Env["KEYRING"] = ring
+		o.Env["GITHUB_API_URL"] = "http://127.0.0.1:9"
+		o.Env["GITHUB_REPOSITORY_OWNER"] = "tunnel49"
+		for _, role := range appRoles {
+			o.Files["config/github/apps/"+role+".json"] = manifest(t, role)
+			o.Files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
+		}
+	}
+}
+
+func TestStage2sSettingsAreCheckedWithTheOthers(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		unset []string
+		want  string
+	}{
+		"missing": {unset: []string{"KEYRING", "GITHUB_API_URL", "GITHUB_REPOSITORY_OWNER", "STATE_BUCKET"},
+			want: "missing settings: STATE_BUCKET, KEYRING, GITHUB_API_URL, GITHUB_REPOSITORY_OWNER"},
+		"malformed": {env: map[string]string{"KEYRING": ring + "/cryptoKeys/k", "GITHUB_API_URL": "ftp://example", "GITHUB_REPOSITORY_OWNER": "tunnel49/tackler"},
+			want: "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>; " +
+				`GITHUB_API_URL is not an http or https URL: "ftp://example"; GITHUB_REPOSITORY_OWNER is not a GitHub login: "tunnel49/tackler"`},
+		"key ring name only": {env: map[string]string{"KEYRING": "example-ring"},
+			want: "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) {
+				for k, v := range tc.env {
+					o.Env[k] = v
+				}
+				o.Unset = tc.unset
+			})
+			wantStop(t, res, tc.want)
+			noCalls(t, res)
+		})
+	}
+}
+
+func TestTheAppsConfigIsChecked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files  map[string]string
+		remove []string
+		want   string
+	}{
+		"client ID missing": {remove: []string{"config/github/apps/labels.client-id"},
+			want: "config/github/apps/labels.client-id can't be read"},
+		"manifest missing": {remove: []string{"config/github/apps/repos.json"},
+			want: "config/github/apps/repos.json can't be read"},
+		"not a manifest": {files: map[string]string{"config/github/apps/readonly.json": "not a manifest\n"},
+			want: "config/github/apps/readonly.json is not the App manifest of tunnel49-tackler-readonly"},
+		"another App's": {files: map[string]string{"config/github/apps/repos.json": `{"name":"tunnel49-tackler-labels","default_permissions":{"issues":"write"}}`},
+			want: "config/github/apps/repos.json is not the App manifest of tunnel49-tackler-repos"},
+		"no permissions": {files: map[string]string{"config/github/apps/repos.json": `{"name":"tunnel49-tackler-repos","default_permissions":{}}`},
+			want: "config/github/apps/repos.json is not the App manifest of tunnel49-tackler-repos"},
+		"admin permission": {files: map[string]string{"config/github/apps/repos.json": `{"name":"tunnel49-tackler-repos","default_permissions":{"administration":"admin"}}`},
+			want: "config/github/apps/repos.json is not the App manifest of tunnel49-tackler-repos"},
+		"two client IDs": {files: map[string]string{"config/github/apps/planning.client-id": "Iv-a Iv-b\n", "config/github/apps/repos.client-id": " \n"},
+			want: "config/github/apps/repos.client-id does not hold a client ID; config/github/apps/planning.client-id does not hold a client ID"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) {
+				for k, v := range tc.files {
+					o.Files[k] = v
+				}
+				for _, f := range tc.remove {
+					delete(o.Files, f)
+				}
+			})
+			wantStop(t, res, tc.want)
+			noCalls(t, res)
+		})
+	}
+}
+
+func TestOtherStagesNeedNoneOfStage2sSettings(t *testing.T) {
+	res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+		o.Env["KEYRING"] = "example-ring"
+		o.Env["GITHUB_API_URL"] = "not a URL"
+		o.Files["config/github/apps/readonly.json"] = "not a manifest"
+	})
+	if res.Code != 0 {
+		t.Errorf("exit %d, stderr %s", res.Code, res.Stderr)
+	}
+}

@@ -358,22 +358,6 @@ func TestNoApprovedPlanInTheStage(t *testing.T) {
 	noExternalCalls(t, res)
 }
 
-// --- Requirement: Stage 2 is not applied yet ---
-
-// Scenario: Stage 2 is refused
-func TestStage2IsRefused(t *testing.T) {
-	files := sealedFiles(workloads.name)
-	res := startApply(t, apply{
-		args:  []string{"apply", workloads.name},
-		env:   map[string]string{workloads.setting: workloads.key},
-		files: files,
-	})
-	msg := stopped(t, res, "tofu/2-workloads/fresh.tfplan")
-	nothingApplied(t, res)
-	mentions(t, msg, "stage 2-workloads can't be applied yet")
-	noExternalCalls(t, res)
-}
-
 // --- Requirement: Apply uses only the stage's read-write access ---
 
 // Scenario: The stage is applied with its read-write access
@@ -983,7 +967,6 @@ func TestNoRootInApplysText(t *testing.T) {
 		"malformed":        {env: map[string]string{"PLANNED_GENERATION": "latest"}},
 		"unknown stage":    {args: []string{"apply", "3-nothing"}},
 		"no approved plan": {remove: []string{savedPlan}},
-		"stage 2":          {args: []string{"apply", workloads.name}, env: map[string]string{workloads.setting: workloads.key}, files: sealedFiles(workloads.name)},
 		"can't act":        {answers: []fakecli.Rule{refuse(rwAccount, false)}},
 		"state changed":    {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe")}},
 		"state gone":       {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateGone, Exit: 1}, "gcloud", "storage", "objects", "describe")}},

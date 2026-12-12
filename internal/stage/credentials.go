@@ -1,0 +1,297 @@
+package stage
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/run"
+)
+
+// Module is a stage 2 module with a GitHub or Gandi credential (design.md of
+// apply-credentials-for-stage-2, Decision 4): the OpenTofu input it gets the credential
+// through, and either its GitHub App's role (read through the readonly App, narrowed to the
+// read half of the App's permissions; written through its own App) or its Gandi secrets.
+type Module struct {
+	Module, Input           string
+	App                     string // the App's role, for a GitHub module
+	ReadSecret, WriteSecret string // the Secret Manager secrets, for dns
+}
+
+// Credentialed are the modules with a credential, in the order their credentials are got.
+// Any other module gets none.
+var Credentialed = []Module{
+	{Module: "labels", Input: "TF_VAR_token_labels", App: "labels"},
+	{Module: "planning", Input: "TF_VAR_token_planning", App: "planning"},
+	{Module: "repos", Input: "TF_VAR_token_repos", App: "repos"},
+	{Module: "dns", Input: "TF_VAR_token_gandi", ReadSecret: "gandi-read", WriteSecret: "gandi-write"},
+}
+
+// ReadHalf is permissions with every level read.
+func ReadHalf(permissions map[string]string) map[string]string {
+	out := make(map[string]string, len(permissions))
+	for name := range permissions {
+		out[name] = "read"
+	}
+	return out
+}
+
+// WriteSet are the modules with a credential that the approved plan (`tofu show -json`)
+// changes, sorted: the only modules given write access. Nothing else is read for it.
+func WriteSet(approved []byte) ([]string, error) {
+	changed, err := Modules(approved)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, m := range Credentialed {
+		if slices.Contains(strings.Split(changed, ","), m.Module) {
+			out = append(out, m.Module)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// workloads is the stage whose modules get GitHub and Gandi credentials.
+const workloads = "2-workloads"
+
+// appsDir holds each App's manifest (<role>.json, main's) and client ID (<role>.client-id).
+const appsDir = "config/github/apps"
+
+// appRoles are the Apps stage 2 needs: the readonly App, then each GitHub module's own.
+var appRoles = []string{"readonly", "repos", "labels", "planning"}
+
+var (
+	keyringForm  = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+$`)
+	loginForm    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
+	clientIDForm = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+)
+
+// checkStage2 checks stage 2's settings and reads each App's manifest and client ID, listing
+// every problem.
+func (c *applyConfig) checkStage2() []string {
+	var problems []string
+	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
+		problems = append(problems, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>")
+	}
+	if u, err := url.Parse(c.api); c.api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", c.api))
+	}
+	if c.owner != "" && !loginForm.MatchString(c.owner) {
+		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY_OWNER is not a GitHub login: %q", c.owner))
+	}
+	c.apps, c.permissions = map[string]apptoken.App{}, map[string]map[string]string{}
+	for _, role := range appRoles {
+		app := apptoken.App{Role: role, Name: "tunnel49-tackler-" + role}
+		path := appsDir + "/" + role + ".json"
+		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+			problems = append(problems, path+" can't be read")
+		} else if perms, ok := manifestPermissions(data, app.Name); !ok {
+			problems = append(problems, path+" is not the App manifest of "+app.Name)
+		} else {
+			c.permissions[role] = perms
+		}
+		path = appsDir + "/" + role + ".client-id"
+		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+			problems = append(problems, path+" can't be read")
+		} else if id := strings.TrimSpace(string(data)); !clientIDForm.MatchString(id) {
+			problems = append(problems, path+" does not hold a client ID")
+		} else {
+			app.ClientID = id
+		}
+		c.apps[role] = app
+	}
+	return problems
+}
+
+// manifestPermissions are the default permissions of name's App manifest, if data is one.
+func manifestPermissions(data []byte, name string) (map[string]string, bool) {
+	var m struct {
+		Name        string            `json:"name"`
+		Permissions map[string]string `json:"default_permissions"`
+	}
+	if json.Unmarshal(data, &m) != nil || m.Name != name || len(m.Permissions) == 0 {
+		return nil, false
+	}
+	for _, level := range m.Permissions {
+		if level != "read" && level != "write" {
+			return nil, false
+		}
+	}
+	return m.Permissions, true
+}
+
+// credentials gets, masks and revokes stage 2's module credentials (design.md of
+// apply-credentials-for-stage-2, Decisions 5 to 9).
+type credentials struct {
+	cfg       applyConfig
+	gcloudEnv []string
+	stdout    io.Writer
+	stderr    io.Writer
+	github    apptoken.GitHub
+	kms       apptoken.KMS
+	made      []madeToken
+}
+
+// madeToken is a GitHub token the run made, to revoke before it ends.
+type madeToken struct {
+	module, kind, value string
+}
+
+func newCredentials(cfg applyConfig, gcloudEnv []string, stdout, stderr io.Writer) *credentials {
+	c := &credentials{cfg: cfg, gcloudEnv: gcloudEnv, stdout: stdout, stderr: stderr}
+	c.github = apptoken.GitHub{API: cfg.api, Owner: cfg.owner, Mask: c.mask}
+	c.kms = apptoken.KMS{Keyring: cfg.keyring, Env: gcloudEnv}
+	return c
+}
+
+// mask asks the runner to hide value wherever it would show.
+func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"+value) }
+
+// read gets every module's read credential: a readonly App token narrowed to the read half of
+// the module's App, and gandi-read for dns. It gives token input -> credential, or why not.
+func (c *credentials) read() (map[string]string, error) {
+	out := map[string]string{}
+	var login *appLogin
+	for _, m := range Credentialed {
+		var value string
+		var err error
+		if m.App != "" {
+			if login == nil {
+				login, err = c.login("readonly")
+			}
+			if err == nil {
+				value, err = c.token(login, m.Module, "read", ReadHalf(c.cfg.permissions[m.App]))
+			}
+		} else {
+			value, err = c.secret(m.ReadSecret)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("can't get read access for module %s: %s", m.Module, err.Error())
+		}
+		out[m.Input] = value
+	}
+	return out, nil
+}
+
+// write gets the write credential of each module in w, in place of its read credential: a
+// token of the module's own App with its manifest's permissions, and gandi-write for dns.
+func (c *credentials) write(w []string, read map[string]string) (map[string]string, error) {
+	out := maps.Clone(read)
+	for _, m := range Credentialed {
+		if !slices.Contains(w, m.Module) {
+			continue
+		}
+		var value string
+		var err error
+		if m.App != "" {
+			var login *appLogin
+			login, err = c.login(m.App)
+			if err == nil {
+				value, err = c.token(login, m.Module, "write", c.cfg.permissions[m.App])
+			}
+		} else {
+			value, err = c.secret(m.WriteSecret)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("can't get write access for module %s: %s; nothing was applied to stage %s", m.Module, err.Error(), workloads)
+		}
+		out[m.Input] = value
+	}
+	return out, nil
+}
+
+// appLogin is an App's signed login and its installation.
+type appLogin struct {
+	app          apptoken.App
+	jwt          string
+	installation int64
+}
+
+// login has Cloud KMS sign role's App login and finds the App's installation.
+func (c *credentials) login(role string) (*appLogin, error) {
+	app := c.cfg.apps[role]
+	key, err := c.kms.Key(app)
+	if err != nil {
+		return nil, err
+	}
+	jwt, err := apptoken.NewJWT(app.ClientID, time.Now(), key.Sign)
+	if err != nil {
+		return nil, err
+	}
+	c.mask(jwt)
+	id, err := c.github.Installation(app, jwt)
+	if err != nil {
+		return nil, err
+	}
+	return &appLogin{app: app, jwt: jwt, installation: id}, nil
+}
+
+// token gets a token with permissions for module and records it for revocation.
+func (c *credentials) token(l *appLogin, module, kind string, permissions map[string]string) (string, error) {
+	value, err := c.github.Token(l.app, l.jwt, l.installation, permissions)
+	if pe, ok := err.(*apptoken.PermissionsError); ok && pe.Revoke != nil {
+		c.warnNotRevoked(module, kind)
+	}
+	if err != nil {
+		return "", err
+	}
+	c.made = append(c.made, madeToken{module, kind, value})
+	return value, nil
+}
+
+// secret reads a Gandi token from Secret Manager in the seed project.
+func (c *credentials) secret(name string) (string, error) {
+	res, err := run.Command{Name: "gcloud", Args: []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=" + c.cfg.seed},
+		Env: c.gcloudEnv}.Run()
+	value := strings.TrimSuffix(res.Stdout, "\n")
+	if err != nil || res.Code != 0 || strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("the secret %s can't be read", name)
+	}
+	c.mask(value)
+	return value, nil
+}
+
+// revoke asks GitHub to revoke every token the run made, once each; one that can't be is a
+// warning.
+func (c *credentials) revoke() {
+	for _, t := range c.made {
+		if err := c.github.Revoke(t.value); err != nil {
+			c.warnNotRevoked(t.module, t.kind)
+		}
+	}
+	c.made = nil
+}
+
+func (c *credentials) warnNotRevoked(module, kind string) {
+	fmt.Fprintf(c.stderr, "::warning::a GitHub token (module %s, %s) could not be revoked; it expires within the hour\n", module, kind)
+}
+
+// writeAccess is the run page section naming the modules given write access.
+func writeAccess(w []string) string {
+	var readOnly []string
+	for _, m := range Credentialed {
+		if !slices.Contains(w, m.Module) {
+			readOnly = append(readOnly, m.Module)
+		}
+	}
+	slices.Sort(readOnly)
+	return fmt.Sprintf("## Stage %s: write access\n\nWrite access: %s\nRead access only: %s\n\n", workloads, listOrNone(w), listOrNone(readOnly))
+}
+
+func listOrNone(names []string) string {
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, ", ")
+}

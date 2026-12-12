@@ -56,13 +56,20 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, and `stage plan-run`, the whole Plan run,
   run by `.github/workflows/plan.yaml`, which seals the stage to apply; `stage apply <stage>`,
   which plans again against the live objects and applies only when that plan agrees with the
-  sealed one, run by `.github/workflows/apply.yaml`), logic in `internal/stage` (also the plan
-  comparison); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
+  sealed one, run by `.github/workflows/apply.yaml`; stage 2 with a credential per module, read
+  for the new plan and write only after the plans agree, all revoked at the end), logic in
+  `internal/stage` (also the plan comparison and stage 2's module table); `internal/apptoken`
+  (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
+  revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
+  `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; `Rule.Dir`
-  matches a working directory), `internal/testsupport/githubapi` (fake GitHub API: serves
-  workflow runs and roles (`SetRole`), records requests), `internal/testsupport/tofuplan`
+  matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
+  signature), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
+  (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
+  App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
+  records requests), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu) and `internal/testsupport/clitest`
   (build a command and run it with the fakes; `Options.Prepare` sets up the working directory
   for what `Files` can't express). Workflow tests read `.github/workflows/` as text in

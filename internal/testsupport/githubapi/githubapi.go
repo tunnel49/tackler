@@ -4,9 +4,10 @@
 //
 // It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
-// and answers 404 for an unknown run or login and for any other path (405 for another method),
-// so a stray request shows up in Requests. Fail makes it answer every request with one status
-// and body.
+// and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
+// for the Apps given to SetApp), and answers 404 for an unknown run or login and for any other
+// path (405 for another method), so a stray request shows up in Requests. Fail makes it answer
+// every request with one status and body.
 package githubapi
 
 import (
@@ -56,6 +57,14 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+
+	// GitHub Apps (apps.go).
+	apps       map[string]App // client ID -> App
+	refusals   []refusal
+	tokens     []*Token
+	made       int
+	revoked    map[string]bool
+	revokeFail int
 }
 
 var (
@@ -132,6 +141,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if failCode != 0 {
 		w.WriteHeader(failCode)
 		_, _ = w.Write([]byte(failBody))
+		return
+	}
+	if s.serveApps(w, r, token) {
 		return
 	}
 	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {

@@ -45,6 +45,10 @@ type Answer struct {
 	// Files are created before answering, relative to the call's working directory
 	// (name -> content).
 	Files map[string]string `json:"files,omitempty"`
+	// ArgFiles are written to the paths that arguments name (argument prefix, such as
+	// "--signature-file=", -> content): for each argument that starts with a prefix, the rest
+	// of the argument is the path, relative to the call's working directory unless absolute.
+	ArgFiles map[string]string `json:"arg_files,omitempty"`
 }
 
 // Rule matches calls of one program by argv (and optionally working directory) and gives the
@@ -287,6 +291,21 @@ func Main() int {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
 			return UnscriptedExit
+		}
+	}
+	for prefix, content := range match.Answer.ArgFiles {
+		for _, a := range args {
+			name, ok := strings.CutPrefix(a, prefix)
+			if !ok || name == "" {
+				continue
+			}
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(cwd, name)
+			}
+			if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+				fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+				return UnscriptedExit
+			}
 		}
 	}
 	os.Stdout.WriteString(match.Answer.Stdout)

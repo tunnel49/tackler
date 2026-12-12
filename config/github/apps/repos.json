@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-tackler-repos",
+  "url": "https://github.com/tunnel49/tackler",
+  "description": "tackler module repos: repo settings, topics, rulesets, environments. Install on all repositories.",
+  "public": false,
+  "default_permissions": { "administration": "write", "metadata": "read" },
+  "default_events": []
+}

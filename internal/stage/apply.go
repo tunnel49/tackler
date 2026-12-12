@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -25,10 +26,6 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	cfg, problems := applySettings(stage, get)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
-	}
-	// Stage 2 needs GitHub and Gandi access that Apply doesn't get yet (design.md Decision 9).
-	if stage == "2-workloads" {
-		return stop(stderr, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "plan.tfplan")); err != nil {
 		return stop(stderr, "no approved plan for stage "+stage+" in "+dir+"/; plan-id open places it")
@@ -61,9 +58,12 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if generation != cfg.generation {
 		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
 	}
-	tofuEnv := TofuEnvironment(env, token, key)
+	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
+	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, key, creds), Stdout: out, Stderr: errw}.Run()
+	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: out, Stderr: errw}.Run()
+		return tofuWith(nil, out, errw, args...)
 	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
@@ -74,7 +74,22 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if _, err := readPlan(approved); err != nil {
 		return stop(stderr, cantRead)
 	}
-	plan, err := tofu(nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	// Stage 2's modules plan with read credentials; the ones the approved plan changes apply
+	// with write credentials, got only once the plans agree. Every token is revoked at the end.
+	var creds *credentials
+	var write []string
+	var readCreds map[string]string
+	if stage == workloads {
+		if write, err = WriteSet(approved); err != nil {
+			return stop(stderr, cantRead)
+		}
+		creds = newCredentials(cfg, gcloudEnv, stdout, stderr)
+		defer creds.revoke()
+		if readCreds, err = creds.read(); err != nil {
+			return stop(stderr, err.Error())
+		}
+	}
+	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage)
 	}
@@ -99,7 +114,16 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		return stop(stderr, msg)
 	}
-	if res, err := tofu(stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
+	applyCreds := readCreds
+	if creds != nil {
+		if applyCreds, err = creds.write(write, readCreds); err != nil {
+			return stop(stderr, err.Error())
+		}
+		if err := appendTo(cfg.summary, writeAccess(write)); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
+		}
+	}
+	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
 		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
 	}
 	if err := appendTo(cfg.summary, applied(stage)); err != nil {
@@ -116,6 +140,10 @@ func keySetting(stage string) string {
 // applyConfig holds Apply's checked settings.
 type applyConfig struct {
 	seed, bucket, key, generation, summary string
+	// Stage 2's only.
+	keyring, api, owner string
+	apps                map[string]apptoken.App // by role
+	permissions         map[string]map[string]string
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -125,10 +153,16 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), key: get(keyName),
 		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
 	var missing, problems []string
-	for _, s := range []struct{ name, value string }{
+	required := []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {keyName, c.key},
 		{"PLANNED_GENERATION", c.generation}, {"GITHUB_STEP_SUMMARY", c.summary},
-	} {
+	}
+	if stage == workloads {
+		c.keyring, c.api, c.owner = get("KEYRING"), get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
+		required = append(required, []struct{ name, value string }{
+			{"KEYRING", c.keyring}, {"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
+	}
+	for _, s := range required {
 		if s.value == "" {
 			missing = append(missing, s.name)
 		}
@@ -147,6 +181,9 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 	}
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
+	}
+	if stage == workloads {
+		problems = append(problems, c.checkStage2()...)
 	}
 	return c, problems
 }
