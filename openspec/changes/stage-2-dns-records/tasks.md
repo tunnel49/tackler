@@ -10,7 +10,7 @@
 - [x] 1.8 dns-records, Scenario "A record set without a lifetime gets an hour"
 - [x] 1.9 dns-records, Scenario "Each listed zone gets the marker"
 - [x] 1.10 dns-records, Scenario "A zone listed with no record set still gets the marker"
-- [ ] 1.10a dns-records, Scenario "A zone listed with no record set still gets the marker", the zone written `example.net:` with nothing after it (YAML null rather than `[]`): found in 1.10, the plan fails today (`for` over null); either take it as no record set or refuse it with a message naming the zone
+- [ ] 1.10a dns-records, Scenario "A zone written with nothing after it is a zone with no record set" (found in 1.10: `example.net:` is YAML null, and the plan fails today on `for` over null; decided for the owner: taken as no record set, like `example.net: []`)
 - [x] 1.11 dns-records, Scenario "A new value updates the record set in place"
 - [x] 1.12 dns-records, Scenario "A new lifetime updates the record set in place"
 - [ ] 1.13 dns-records, Scenario "A record set taken out is deleted, the others kept"

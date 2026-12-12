@@ -73,6 +73,10 @@ since Gandi records take no labels. No other zone SHALL get it.
 - **WHEN** stage 2 is planned with the test inputs and a configuration listing only zone `example.net`, with no record set
 - **THEN** exactly one record set is planned: the marker in `example.net`
 
+#### Scenario: A zone written with nothing after it is a zone with no record set
+- **WHEN** stage 2 is planned with the test inputs and a configuration listing only zone `example.net`, written with nothing after it (`example.net:`)
+- **THEN** exactly one record set is planned: the marker in `example.net`
+
 ### Requirement: A record set listed twice is refused
 A configuration that lists the same name and type twice in one zone, or lists the marker's own
 name and type, SHALL be refused when the stage is checked, naming the zone, name and type, and

@@ -177,6 +177,11 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 - **Projects are never deleted by a plan**: `prevent_destroy`, as stage 1's unit folders; a
   project taken out of `units.yaml` fails the plan, naming it. Removing one is by hand.
 
+## Change stage-2-dns-records
+
+- **A zone written with nothing after it (`example.net:`) is a zone with no record set**: like
+  `example.net: []`, it still gets the marker. Alternative: refuse it, naming the zone.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
