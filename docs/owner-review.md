@@ -181,6 +181,13 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 
 - **A zone written with nothing after it (`example.net:`) is a zone with no record set**: like
   `example.net: []`, it still gets the marker. Alternative: refuse it, naming the zone.
+- **An entry for the marker (`_tackler` TXT) is refused** (design.md, Decision 2), naming zone,
+  name and type, rather than merged into the marker or overriding it. New compared with main.
+- **Existing records at Gandi are not taken over**: `dns.yaml` says to list only names with no
+  records yet, since a record set made over one replaces its values; taking them over waits for
+  the adopt mode (tackler#48).
+- **The Gandi tokens go into Secret Manager by hand** (`gandi-read`, `gandi-write` in the seed
+  project); no change of the rebuild writes them.
 
 ## To check on the first real run
 
@@ -229,3 +236,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   the default workspace's state by itself, before the apply (possibly unencrypted); the
   read-back with the stage's encryption alone would stop the run then. Also that the operator
   can encrypt with stages 1 and 2's state keys.
+- From change `stage-2-dns-records` (the provider is not ours, so stand-ins can't show these;
+  main lists the first two as unproven too): that a plan from a state holding record sets,
+  refresh off, calls Gandi not at all; that a saved plan applies with the Gandi token given only
+  at Apply; that Gandi gives back what was written (quotes around TXT, a trailing dot, letter
+  case): if not, Apply's new plan differs from the sealed one and Apply refuses, which is safe,
+  and the value is then written as Gandi returns it.

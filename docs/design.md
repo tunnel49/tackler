@@ -179,11 +179,12 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
-## Stage 2 (specs: `github-labels`, `unit-projects`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `unit-projects`, `dns-records`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object (so far `modules/labels`), and each unit's Google projects
-(`modules/unit`, one per unit, calling `modules/project` once per project).
+module per kind of object (so far `modules/labels`), each unit's Google projects
+(`modules/unit`, one per unit, calling `modules/project` once per project) and DNS record sets
+at Gandi (`modules/dns`).
 
 - **Projects:** for each project a unit lists in `config/gcp/units.yaml` (`projects:` name →
   `apis`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
@@ -224,18 +225,35 @@ module per kind of object (so far `modules/labels`), and each unit's Google proj
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
-- **One credential per module:** no default `github` provider configuration; the labels module
-  gets `github.labels`, whose token is `var.token_labels`, an ephemeral input (`none` at Plan,
-  the labels App's token at Apply). A text check fails code where a module would borrow
-  another's provider or token.
+- **DNS:** `config/gandi/dns.yaml` (zone → list of `name`, `type`, `ttl`, `values`), one
+  `gandi_livedns_record` per zone, name and type, keyed `<zone>/<name>/<type>`, holding every
+  value of that name and type (Gandi stores them as one set, written whole; `ttl` 3600 when
+  left out). A changed value or lifetime updates in place; a set taken out is deleted; a set not
+  listed is left alone. Each listed zone (also one with no record set, or written `zone:` with
+  nothing after it) gets the public marker `_tackler` TXT `"managed-by=tackler
+  repo=tunnel49/tackler"`, since Gandi records take no labels; `{}` manages no zone. The same
+  name and type twice in a zone fails the plan (OpenTofu's duplicate key), and so does an entry
+  for the marker (a precondition), naming zone, name and type. A name that already has records
+  at Gandi must not be listed (they would be replaced; `dns.yaml` says so) until the adopt mode
+  (tackler#48).
+- **One credential per module:** no default `github` or `gandi` provider configuration; the
+  labels module gets `github.labels`, whose token is `var.token_labels`, and the dns module
+  `gandi.dns`, whose token is `var.token_gandi`, both ephemeral inputs (`none` at Plan; at
+  Apply the labels App's token, and `gandi-read`, or `gandi-write` when `dns` changes). A text
+  check fails code where a module would borrow another's provider or token.
+- **Planned without Gandi:** the Gandi provider is configured with `none` and stage 2 has no
+  Gandi data source, so planning (refresh off) calls Gandi not at all; a scenario plans the test
+  zones with the real provider and every proxy closed. Plan holds no Gandi token, so nothing in
+  Plan can write DNS.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
-  `billing_account` and the module tokens.
+  `billing_account` and the module tokens (`token_labels`, `token_gandi`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source), `hashicorp/google` 8.12.0 and `hashicorp/random` 3.9.1
-  (exact), `backend "gcs"` with prefix `2-workloads`, enforced encryption as the other stages.
-  The committed lock pins Tackler's provider's version with no hashes (a hash is of one build,
-  and `tofu init` records the build at hand's, which the sealed plan carries), and Google's and
-  random's with the OpenTofu registry's hashes; Plan fetches those two from the registry.
+  `versions.tf` (its one source), `hashicorp/google` 8.12.0, `hashicorp/random` 3.9.1 and the
+  community `go-gandi/gandi` 2.3.0 (main's; exact), `backend "gcs"` with prefix `2-workloads`,
+  enforced encryption as the other stages. The committed lock pins Tackler's provider's version
+  with no hashes (a hash is of one build, and `tofu init` records the build at hand's, which the
+  sealed plan carries), and the other three with the OpenTofu registry's hashes (from its
+  metadata, never HashiCorp's); Plan fetches those three from the registry.
 - **The provider for Plan and Apply:** a step runs `go run ./cmd/build-provider` (standard
   library only, logic in `internal/providerbuild`) after install-toolchain and before the
   Google sign-in, so no credential is in the job while Go modules are fetched. It builds the
@@ -722,7 +740,7 @@ Apply is in "Stage 2".
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
 policy or a whole object, since that drops whatever someone or something else added since it
 was read. A real need for a whole-object write is a change of its own that amends the spec.
-Three checks hold the rule:
+Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
   `cmd/` and `internal/` (not `_test.go`, not `internal/testsupport/`, which name the refused
@@ -739,6 +757,9 @@ Three checks hold the rule:
   `tofu/<n>-<name>/`, modules included, against the refused types of "Stage 0" (`google` and
   `google-beta` prefixes); it also requires an `_iam_member` in `0-bootstrap`. A text check sees
   blocks a `count = 0` hides, which a plan wouldn't.
+- **Text check of Gandi writes** (`tests/behaviour/object-writes/`): the only Gandi resource in
+  `tofu/**/*.tf` is `gandi_livedns_record`, one name and type of one zone; written whole, since
+  Gandi has no call for a single value (the spec allows it). No zone, domain or other resource.
 - **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
