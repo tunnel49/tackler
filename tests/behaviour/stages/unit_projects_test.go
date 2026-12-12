@@ -1,0 +1,24 @@
+// Behaviour tests for stage 2's projects, one per scenario of the unit-projects spec
+// (openspec/specs/unit-projects/spec.md). Each runs the scenario's .tftest.hcl in
+// tests/behaviour/stages/2-workloads/ with stand-in providers, as stages_test.go describes.
+package stages_test
+
+import "testing"
+
+// Requirement: Stage 2 makes each listed project in its unit's folder
+
+// Scenario: Main's unit lists no project
+// (The plan succeeds, and the one object it adds is the repository's label: no project.)
+func TestMainsUnitListsNoProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "Main's unit lists no project",
+		stage:   "2-workloads",
+		file:    "main-unit-no-project.tftest.hcl",
+		planRun: "mains_unit_lists_no_project",
+		want: []string{
+			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
+			"Plan: 1 to add, 0 to change, 0 to destroy.",
+		},
+	})
+}
