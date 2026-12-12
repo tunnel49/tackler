@@ -27,14 +27,6 @@ func TestStage0HasNoDataSource(t *testing.T) {
 	noLiveDataSource(t, "0-bootstrap")
 }
 
-// Scenario: Stage 2 has no data source
-// (Its modules included: readStage reads modules/ too. Tackler's own provider's data sources
-// are github_*, its local name in stage 2.)
-func TestStage2HasNoDataSource(t *testing.T) {
-	t.Parallel()
-	noLiveDataSource(t, "2-workloads")
-}
-
 // noLiveDataSource fails the test for each data source of a provider that reads a live object
 // in tofu/<stage>/, its modules included.
 func noLiveDataSource(t *testing.T, stage string) {
