@@ -16,7 +16,7 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 - [x] 1.9b github-provider, Scenario "A label changed outside Tackler is set back": a description changed outside Tackler is set back with a `PATCH` carrying only the description
 - [x] 1.10 github-provider, Scenario "A label deleted outside Tackler is created again" (Read takes the label out of the state on any 404 for now)
 - [x] 1.11 github-provider, Scenario "A hidden repository fails the read" (Read, which now drops the label on any 404, reads the repository after a 404 and fails when that is a 404 too: design.md Decision 5)
-- [ ] 1.12 github-provider, Scenario "A new name renames the label in place"
+- [x] 1.12 github-provider, Scenario "A new name renames the label in place" (Update sends `new_name`; the id, `<repository>/<name>`, is planned unknown on a rename and follows the new name; the fake GitHub API keeps issues' labels through a rename and a deletion)
 - [ ] 1.13 github-provider, Scenario "A new repository replaces the label"
 - [ ] 1.14 github-provider, Scenario "Other labels are left alone"
 - [ ] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted"
