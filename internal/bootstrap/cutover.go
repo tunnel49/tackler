@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -64,6 +65,9 @@ func (c *cutover) run() error {
 		return err
 	}
 	if err := c.findKeys(); err != nil {
+		return err
+	}
+	if err := c.checkBootstrapAccounts(); err != nil {
 		return err
 	}
 	return errors.New("the cut-over is not built yet")
@@ -134,6 +138,28 @@ func (c *cutover) findKeys() error {
 	}
 	for _, a := range AppKeyRoles {
 		c.names.AppKeys[a] = labelled["app-"+a][0]
+	}
+	return nil
+}
+
+// checkBootstrapAccounts stops the cut-over when tackler-bootstrap-ro or -rw is missing: stage
+// 0's Plan and Apply run as them, so its first Apply can't create them.
+func (c *cutover) checkBootstrapAccounts() error {
+	out, err := c.g.call("iam", "service-accounts", "list", "--project="+c.s.Project, "--filter=email~^tackler-bootstrap-", "--format=value(email)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's service accounts: %v", err)
+	}
+	found := strings.Fields(out)
+	var missing []string
+	for _, k := range []string{"ro", "rw"} {
+		a := "tackler-bootstrap-" + k + "@" + c.s.Project + ".iam.gserviceaccount.com"
+		if !slices.Contains(found, a) {
+			missing = append(missing, a)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("no service account %s: stage 0's Plan and Apply run as it, so its first Apply can't create it, and the cut-over creates none (docs/bootstrap.md)",
+			strings.Join(missing, ", "))
 	}
 	return nil
 }

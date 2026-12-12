@@ -7,7 +7,7 @@
 - [x] 1.3 Scenario "A release that doesn't match its pin stops it" (cut-over)
 - [x] 1.4 Scenario "A missing key stops it"
 - [x] 1.5 Scenario "A key found twice stops it"
-- [ ] 1.6 Scenario "A missing bootstrap account stops it"
+- [x] 1.6 Scenario "A missing bootstrap account stops it"
 - [ ] 1.7 Scenario "A bucket without versions stops it"
 - [ ] 1.8 Scenario "A locked state stops it"
 - [ ] 1.9 Scenario "An unreadable state stops it": main's encryption is read as a fallback; neither works → stop
