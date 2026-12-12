@@ -111,6 +111,26 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   temporary copy's `config/gcp/units.yaml` with a `local-exec`. Alternative: the units as
   an input, which the stage command would fill.
 
+## Change github-provider-labels
+
+- **Option A9, not built: a plan that deletes a label could fail unless the deletion is meant**
+  (proposal). Without it, a label whose configuration key changes without main's `moved` note
+  is deleted and created again, which strips it from every issue; only a comment guards that.
+  Alternative: build it, in 9b or a change of its own.
+- **No import** (design.md, Decision 4): an `import` of a label fails. Departs from main, whose
+  label resource could be imported; adopting waits for the adopt mode (tackler#48).
+- **`GITHUB_API_URL` instead of `TACKLER_API_URL`** (Decision 3): the address Actions sets and
+  `stage apply` already makes App tokens at, so tokens are made and used at one address.
+  Main read a test-only `TACKLER_API_URL`.
+- **Delete takes a 404 as done, even for a hidden repository** (scenario "A label already gone
+  is deleted without error"): unlike Read, it doesn't read the repository after a 404. The
+  label has already left the configuration, so nothing is lost by dropping it from the state;
+  a repository the token can't see still fails every plan that reads its other labels.
+  Alternative: Delete fails on a hidden repository as Read does.
+- **An empty description is sent as `""`**: a label with no `description` is created with
+  `"description": ""`, which GitHub returns as `""` too, so the next plan shows no change.
+  Alternative: leave the field out of the request.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

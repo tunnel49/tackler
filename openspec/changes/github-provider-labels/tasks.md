@@ -28,7 +28,7 @@ Behaviour tests build the provider and run real OpenTofu against the fake GitHub
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/design.md` (the provider: source address, mirror, label resource, no import, `GITHUB_API_URL`), `CLAUDE.md` (commands and layout: the provider command, its logic, its dependencies, the fake's labels), and `docs/owner-review.md` (A9 option; no import, a departure from main; `GITHUB_API_URL` instead of `TACKLER_API_URL`); check by reading them against the spec
+- [x] 2.1 Update `docs/design.md` (the provider: source address, mirror, label resource, no import, `GITHUB_API_URL`), `CLAUDE.md` (commands and layout: the provider command, its logic, its dependencies, the fake's labels), and `docs/owner-review.md` (A9 option; no import, a departure from main; `GITHUB_API_URL` instead of `TACKLER_API_URL`); check by reading them against the spec
 
 ## Workflow follow-up
 

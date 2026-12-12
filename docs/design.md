@@ -617,6 +617,35 @@ For an organization set up from main, at the cut-over:
 - **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
   before that it stops on the missing role.
 
+## GitHub provider (spec: `github-provider`)
+
+Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
+providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
+is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
+(the only Go code with dependencies). Stage 2's labels module and the build for Plan and Apply
+come in change 9b.
+
+- **Source and installation:** `tunnel49.local/tackler/github`, a hostname no registry answers.
+  OpenTofu installs it from a filesystem mirror through `tofu init` like any provider (so it is
+  in the lock and `.terraform/providers/`, which `plan-run` seals), not with `dev_overrides`.
+- **Configuration:** `owner` and `token` (given through an ephemeral variable, so a saved plan
+  and the state never hold it; Apply gives its own). Requests go to `GITHUB_API_URL` (default
+  `https://api.github.com`), the address Actions sets and `stage apply` makes App tokens at;
+  main read a test-only `TACKLER_API_URL`.
+- **`github_label`:** `repository`, `name`, `color`, `description` (empty by default, sent as
+  `""`), `id` `<repository>/<name>`. One label per request: Read `GET`s it, Create `POST`s it,
+  Update `PATCH`es only the changed fields (`new_name` for a rename, so issues keep the label),
+  Delete `DELETE`s it. A new `repository` replaces the label. A plan from the state alone sends no
+  request. A label not found is taken as gone only if its repository answers; a 404 for the
+  repository too fails the read, so a repository the token can't see never empties the state.
+  Delete takes a 404 as done. 401 and 403 are explained, the 403 naming what was attempted.
+- **No import:** the resource has no import, so OpenTofu refuses one before any call. Main's
+  could be imported; adopting waits for the adopt mode (tackler#48).
+- **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
+  mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
+  proxies and no credential, against the fake GitHub API's labels and issues. After every test,
+  the fake must have got no `PUT` and no write naming more than one label.
+
 ## Object writes (spec: `object-writes`)
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
@@ -642,7 +671,7 @@ Three checks hold the rule:
 - **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
-  suite. The fake GitHub API serves no `PUT` route, so it needs no counterpart.
+  suite. The fake GitHub API serves no `PUT` route, and the provider's tests fail on any `PUT` it gets.
 
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.

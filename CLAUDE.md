@@ -50,6 +50,8 @@ tests/behaviour/<command>/  behaviour tests that run only the built binary
                             the new-organization run against a fixture clone and a served
                             stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
+tests/behaviour/github-provider/  the provider built into a mirror, real tofu against the
+                            fake GitHub API
 tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
@@ -67,7 +69,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Agents never run Plan or Apply, and never call Google Cloud, GitHub or Gandi for real. Tests
   use fakes (fake gcloud/tofu/gh on PATH, a fake GitHub API).
 - Go: one module, pinned by the `toolchain` line in `go.mod`. Tools are standard library only;
-  only the provider has dependencies. Check versions against their registries, not memory.
+  only the provider has dependencies (`hashicorp/terraform-plugin-framework`,
+  `google/go-github`). Check versions against their registries, not memory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
@@ -100,7 +103,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `2-workloads` (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
-  read-only identities and the `plan` environment), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
+  read-only identities and the `plan` environment), logic in `internal/bootstrap`;
+  `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`, installed from a filesystem mirror; resource `github_label`
+  only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
+  `internal/githubprovider`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
@@ -108,7 +114,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   its SHA-256, whose `tofu` records calls in the same fake wherever it is extracted), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
-  records requests), `internal/testsupport/tofuplan`
+  repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
+  `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
+  non-GET), records requests), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu) and `internal/testsupport/clitest`
   (build a command and run it with the fakes; `Options.Prepare` sets up the working directory
   for what `Files` can't express). Workflow tests read `.github/workflows/` as text in
