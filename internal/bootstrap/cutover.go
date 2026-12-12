@@ -108,15 +108,25 @@ func (c *cutover) findKeys() error {
 		role := k.Labels["tackler-role"]
 		labelled[role] = append(labelled[role], path.Base(k.Name))
 	}
-	var missing []string
+	var missing, twice []string
 	for _, l := range KeyLabels() {
-		if len(labelled[l]) == 0 {
+		switch n := len(labelled[l]); {
+		case n == 0:
 			missing = append(missing, "tackler-role="+l)
+		case n > 1:
+			twice = append(twice, fmt.Sprintf("tackler-role=%s (%s)", l, strings.Join(labelled[l], ", ")))
 		}
 	}
+	var problems []string
 	if len(missing) > 0 {
-		return fmt.Errorf("no key labelled %s in key ring %s: stage 0 finds its keys by label, and the cut-over creates none (docs/bootstrap.md)",
-			strings.Join(missing, ", "), ring)
+		problems = append(problems, fmt.Sprintf("no key labelled %s in key ring %s", strings.Join(missing, ", "), ring))
+	}
+	if len(twice) > 0 {
+		problems = append(problems, "more than one key labelled "+strings.Join(twice, "; "))
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%s: stage 0 finds each of its keys by label, and the cut-over creates none (docs/bootstrap.md)",
+			strings.Join(problems, "; "))
 	}
 	c.names = Names{KeyRing: ring, StateKeys: map[string]string{}, AppKeys: map[string]string{}}
 	for _, s := range StateKeyStages {
