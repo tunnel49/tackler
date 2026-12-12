@@ -31,7 +31,7 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 5. stage-access: A read-only identity reaches only its own stage's state
 
-- [ ] 5.1 Scenario "A read-only identity reads its own state with its own key" passes (`access.tf`)
+- [x] 5.1 Scenario "A read-only identity reads its own state with its own key" passes (`access.tf`)
 - [ ] 5.2 Scenario "A read-only identity holds no role on a project, folder, the organization or billing" passes
 - [ ] 5.3 Scenario "A read-only identity can't read the bucket's settings or another stage's state" passes
 - [ ] 5.4 Scenario "A read-only identity can create, replace or delete nothing" passes
