@@ -14,7 +14,44 @@ variable "zones" {
   type        = any
 }
 
+locals {
+  # One record set per zone, name and type: all its values together.
+  rrsets = merge([
+    for zone, records in var.zones : {
+      for r in records : "${zone}/${r.name}/${r.type}" => {
+        zone   = zone
+        name   = r.name
+        type   = r.type
+        ttl    = lookup(r, "ttl", 3600)
+        values = r.values
+      }
+    }
+  ]...)
+}
+
+# Gandi records carry no labels, so each managed zone gets one marker record set saying that
+# Tackler manages it. It is public, like all DNS.
+resource "gandi_livedns_record" "marker" {
+  for_each = var.zones
+
+  zone   = each.key
+  name   = "_tackler"
+  type   = "TXT"
+  ttl    = 3600
+  values = ["\"managed-by=tackler repo=tunnel49/tackler\""]
+}
+
+resource "gandi_livedns_record" "this" {
+  for_each = local.rrsets
+
+  zone   = each.value.zone
+  name   = each.value.name
+  type   = each.value.type
+  ttl    = each.value.ttl
+  values = each.value.values
+}
+
 output "records" {
   description = "The record sets planned, keyed \"<zone>/<name>/<type>\"."
-  value       = {}
+  value       = gandi_livedns_record.this
 }
