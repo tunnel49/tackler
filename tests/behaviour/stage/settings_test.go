@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // stage0Settings are "the stage 0 settings": a valid run's plus the five the bootstrap program
@@ -272,42 +271,11 @@ func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) 
 
 // Scenario: Stage 0's Apply gets its settings
 func TestStage0sApplyGetsItsSettings(t *testing.T) {
-	const (
-		dir     = "tofu/0-bootstrap"
-		gen     = "1700000000000001"
-		account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
-		caller  = "999"
-	)
+	const caller = "999"
 	env := stage0Settings()
-	env["PLANNED_GENERATION"] = gen
 	env["TF_VAR_org_id"] = caller
-	files := sealedFiles("0-bootstrap")
-	files[dir+"/variables.tf"] = declaring(tableInputs...)
-	plan := validPlan()
-	res := startApply(t, apply{
-		args:  []string{"apply", "0-bootstrap"},
-		env:   env,
-		files: files,
-		answers: []fakecli.Rule{
-			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
-			fakecli.Prefix(fakecli.Answer{Stdout: gen + "\n"}, "gcloud", "storage", "objects", "describe"),
-			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(dir),
-			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(dir),
-		},
-	})
-	if res.Code != 0 {
-		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
-	}
-	if as := applies(res); len(as) != 1 {
-		t.Errorf("OpenTofu applied %d times, want once; calls:\n%s", len(as), callList(res))
-	}
-	plans := calls(res, "tofu", "plan")
-	if len(plans) == 0 {
-		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
-	}
-	for _, c := range plans {
+	res := startStage0Apply(t, env, map[string]string{stage0Dir + "/variables.tf": declaring(tableInputs...)})
+	for _, c := range calls(res, "tofu", "plan") {
 		for name, value := range stage0Values {
 			if v := c.Lookup("TF_VAR_" + name); len(v) != 1 || v[0] != value {
 				t.Errorf("%s gets %s = %q, want only %q", c.Line(), name, v, value)
