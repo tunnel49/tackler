@@ -89,6 +89,31 @@ func TestEachListedRecordSetIsPlanned(t *testing.T) {
 	})
 }
 
+// Requirement: A changed record set is corrected in place
+
+// Scenario: A new value updates the record set in place
+// (Stage 2 reads its zones with file(), so the scenario file's helper module set-dns/ writes the
+// stage copy's dns.yaml between the apply and the plan; see new-value.tftest.hcl. The plan is
+// read as `tofu test -verbose` prints it: an update in place of www A in example.net whose
+// values gain 192.0.2.12 and keep the other two, and nothing else.)
+func TestANewValueUpdatesTheRecordSetInPlace(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A new value updates the record set in place",
+		stage:   "2-workloads",
+		file:    "new-value.tftest.hcl",
+		dns:     "test-zones.dns.yaml",
+		planRun: "plan_with_the_new_value",
+		want: []string{
+			`# module.dns.gandi_livedns_record.this["example.net/www/A"] will be updated in-place`,
+			"Plan: 0 to add, 1 to change, 0 to destroy.",
+		},
+		wantRE: []string{
+			`~ values = \[ \+ "192\.0\.2\.12", # \(2 unchanged elements hidden\) \]`,
+		},
+	})
+}
+
 // Requirement: Each managed zone carries the marker
 
 // Scenario: Each listed zone gets the marker
