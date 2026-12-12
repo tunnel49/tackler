@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
@@ -141,6 +142,10 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	return 0
 }
+
+const keyFormMessage = " must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>"
+
+var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
 
 // keySetting is the name of a stage's state key setting: STATE_KEY_<N>_<NAME>.
 func keySetting(stage string) string {

@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // bootstrap is the stage that is given the names of every key (its inputs state_keys and
@@ -73,6 +75,22 @@ func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 	}
 	k.Inputs = []string{"TF_VAR_state_keys=" + hclMap(stateKeys), "TF_VAR_app_keys=" + hclMap(appKeys)}
 	return k, nil
+}
+
+// ListArgs are gcloud's arguments that list the keys of keyring with their labels.
+func ListArgs(keyring string) []string {
+	parts := strings.Split(keyring, "/")
+	return []string{"kms", "keys", "list", "--keyring=" + parts[5], "--location=" + parts[3], "--project=" + parts[1],
+		"--format=json(name,labels)"}
+}
+
+// listKeys lists the keys of keyring with gcloud (the job's own sign-in) and finds stage's keys.
+func listKeys(keyring, stage string, gcloud func(...string) (run.Result, error)) (Keys, error) {
+	res, err := gcloud(ListArgs(keyring)...)
+	if err != nil || res.Code != 0 {
+		return Keys{}, cantList(keyring, firstLine(res.Stderr, err))
+	}
+	return FindKeys([]byte(res.Stdout), keyring, stage)
 }
 
 // hclMap is m as an HCL object literal of strings, its keys sorted.

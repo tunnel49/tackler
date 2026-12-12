@@ -26,10 +26,6 @@ var (
 
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
-const keyFormMessage = " must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>"
-
-var stateKeyForm = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$`)
-
 const (
 	usage      = "usage: stage plan <stage>"
 	runUsage   = "usage: stage plan-run"
@@ -78,7 +74,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if !known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
-	p, msg := planStage(stage, cfg, cfg.key, env, stdout, stderr)
+	p, msg := planStage(stage, cfg, env, stdout, stderr)
 	if msg != "" {
 		return discard(msg)
 	}
@@ -115,22 +111,13 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		removeSaved()
 		return stop(stderr, msg)
 	}
-	get := lookup(env)
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
 	for _, stage := range stages {
-		setting := keySetting(stage)
-		key := get(setting)
-		if key == "" {
-			return stop(stderr, "missing setting "+setting+" for stage "+stage)
-		}
-		if !stateKeyForm.MatchString(key) {
-			return stop(stderr, setting+keyFormMessage)
-		}
 		if !known(stage) {
 			return stop(stderr, "unknown stage "+stage)
 		}
-		p, msg := planStage(stage, cfg, key, env, stdout, stderr)
+		p, msg := planStage(stage, cfg, env, stdout, stderr)
 		if msg != "" {
 			return discard(msg)
 		}
@@ -179,9 +166,10 @@ const sealedDir = "sealed-plan"
 
 func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.tfplan") }
 
-// planStage plans one known stage with key, acting as the stage's read-only account, and returns
-// the result, or why it stopped. It leaves a saved plan only when the stage has changes.
-func planStage(stage string, cfg config, key string, env []string, stdout, stderr io.Writer) (planned, string) {
+// planStage plans one known stage with its key, found on the key ring, acting as the stage's
+// read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
+// the stage has changes.
+func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
 	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
 	imports, err := FindImports(dir)
@@ -197,6 +185,10 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
+	}
+	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	if err != nil {
+		return planned{}, err.Error()
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
@@ -215,7 +207,7 @@ func planStage(stage string, cfg config, key string, env []string, stdout, stder
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	tofuEnv := TofuEnvironment(env, token, Keys{State: key}, nil)
+	tofuEnv := TofuEnvironment(env, token, keys, nil)
 	tofu := func(args ...string) (run.Result, error) {
 		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}.Run()
 	}
@@ -291,33 +283,25 @@ func known(stage string) bool {
 
 // config holds the checked settings.
 type config struct {
-	seed, bucket, key, output, summary string
-	runID, commit                      string // the Plan run's only
+	seed, bucket, keyring, output, summary string
+	runID, commit                          string // the Plan run's only
 }
 
-// settings reads the settings and lists every one that is missing or malformed. STATE_KEY is
-// a setting of stage plan only (withKey); the Plan run reads each stage's key on reaching it.
-func settings(env []string, withKey bool) (config, []string) {
+// settings reads the settings and lists every one that is missing or malformed. The run's
+// number and commit are settings of the Plan run only (not of stage plan, single).
+func settings(env []string, single bool) (config, []string) {
 	get := lookup(env)
-	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"),
+	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
 		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
-		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", get("STATE_KEY")},
+		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
 		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
 	} {
-		switch s.name {
-		case "STATE_KEY":
-			if !withKey {
-				continue
-			}
-			c.key = s.value
-		case "GITHUB_RUN_ID", "GITHUB_SHA":
-			if withKey {
-				continue
-			}
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA") {
+			continue
 		}
 		if s.value == "" {
 			missing = append(missing, s.name)
@@ -333,13 +317,13 @@ func settings(env []string, withKey bool) (config, []string) {
 	if c.bucket != "" && !bucketForm.MatchString(c.bucket) {
 		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
 	}
-	if c.key != "" && !stateKeyForm.MatchString(c.key) {
-		problems = append(problems, "STATE_KEY"+keyFormMessage)
+	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
+		problems = append(problems, keyringMessage)
 	}
-	if !withKey && c.runID != "" && !runIDForm.MatchString(c.runID) {
+	if !single && c.runID != "" && !runIDForm.MatchString(c.runID) {
 		problems = append(problems, fmt.Sprintf("GITHUB_RUN_ID is not a run number: %q", c.runID))
 	}
-	if !withKey && c.commit != "" && !commitForm.MatchString(c.commit) {
+	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
 	}
 	return c, problems

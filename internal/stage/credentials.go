@@ -71,6 +71,9 @@ const appsDir = "config/github/apps"
 // appRoles are the Apps stage 2 needs: the readonly App, then each GitHub module's own.
 var appRoles = []string{"readonly", "repos", "labels", "planning"}
 
+// keyringMessage is the stop for a malformed KEYRING.
+const keyringMessage = "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>"
+
 var (
 	keyringForm  = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+$`)
 	loginForm    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
@@ -82,7 +85,7 @@ var (
 func (c *applyConfig) checkStage2() []string {
 	var problems []string
 	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
-		problems = append(problems, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>")
+		problems = append(problems, keyringMessage)
 	}
 	if u, err := url.Parse(c.api); c.api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
 		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", c.api))
