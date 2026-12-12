@@ -3,7 +3,10 @@
 // tests/behaviour/stages/2-workloads/ with stand-in providers, as stages_test.go describes.
 package stages_test
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 // Requirement: Stage 2 makes each listed project in its unit's folder
 
@@ -166,5 +169,28 @@ func TestADisplayNameOf30CharactersIsAccepted(t *testing.T) {
 		stage: "2-workloads",
 		file:  "thirty-characters.tftest.hcl",
 		units: "thirty-characters.units.yaml",
+	})
+}
+
+// Requirement: Stage 2 turns on a project's APIs and never turns one off
+
+// Scenario: The listed APIs are turned on
+// (Each API is its own google_project_service in weave's module, keyed by the project and the
+// API. The plan adds the repository's label, two random IDs, two projects and the two APIs,
+// seven objects: so no other API, none in t49-lab-trial.)
+func TestTheListedAPIsAreTurnedOn(t *testing.T) {
+	t.Parallel()
+	api := func(name string) string {
+		return `# module\.unit\["weave"\]\.google_project_service\.\w+\["[^"]*example[^"]*` + regexp.QuoteMeta(name) +
+			`[^"]*"\] will be created [^#]*? service = "` + regexp.QuoteMeta(name) + `"`
+	}
+	runScenario(t, scenario{
+		name:    "The listed APIs are turned on",
+		stage:   "2-workloads",
+		file:    "listed-apis-on.tftest.hcl",
+		units:   "test-projects.units.yaml",
+		planRun: "the_listed_apis_are_turned_on",
+		want:    []string{"Plan: 7 to add, 0 to change, 0 to destroy."},
+		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }
