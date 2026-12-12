@@ -45,7 +45,16 @@ func TestStage0GetsItsSettings(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	want := map[string]string{"seed_project": seed}
+	want := map[string]string{
+		"seed_project":        seed,
+		"seed_project_number": "123456789012",
+		"state_bucket":        bucket,
+		"kms_key_ring":        keyring,
+		"org_id":              "111122223333",
+		"billing_account":     "0A0A0A-1B1B1B-2C2C2C",
+		"repo_id":             "987654321",
+		"owner_id":            "12345678",
+	}
 	for _, c := range tofuCalls(t, res) {
 		for name, value := range want {
 			if v := c.Lookup("TF_VAR_" + name); len(v) != 1 || v[0] != value {
