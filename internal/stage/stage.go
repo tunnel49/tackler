@@ -265,6 +265,9 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, noObject) {
 			return planned{}, "stage 0 has handed nothing on yet (" + object + "); apply stage 0 first"
 		}
+		if err != nil || res.Code != 0 {
+			return planned{}, "can't read " + object + ": " + firstLine(res.Stderr, err)
+		}
 	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
 	tofu := func(args ...string) (run.Result, error) {

@@ -67,6 +67,8 @@ func runRules(r planRun) []fakecli.Rule {
 			fakecli.Prefix(fakecli.Answer{Stdout: show}, "tofu", "show").In(s.dir()),
 		)
 	}
+	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
 	return append(rules, accessRules()...)
 }
 

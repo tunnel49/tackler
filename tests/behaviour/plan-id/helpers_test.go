@@ -159,8 +159,8 @@ type seal struct {
 func short(stage string) string { return stage[strings.Index(stage, "-")+1:] }
 
 // planRunRules answer as the fakes of a valid `stage plan-run` do (spec plan-run): each stage's
-// read-only access, its state at generation 170000000000000<n+1>, and OpenTofu, whose init
-// leaves a dependency lock and a provider binary that name the stage.
+// read-only access, its state at generation 170000000000000<n+1>, the object stage 0 hands on,
+// and OpenTofu, whose init leaves a dependency lock and a provider binary that name the stage.
 func planRunRules(s seal) []fakecli.Rule {
 	var rules []fakecli.Rule
 	for n, st := range stages {
@@ -182,6 +182,8 @@ func planRunRules(s seal) []fakecli.Rule {
 		)
 	}
 	return append(rules,
+		// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
+		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/outputs/0-bootstrap.json"),
 		fakecli.Prefix(fakecli.Answer{Stdout: ringListing()}, "gcloud", "kms", "keys", "list"),
 		fakecli.Exact(fakecli.Answer{Stdout: "ya29.job-token\n"}, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\n", Exit: 1}, "gcloud", "auth", "print-access-token"),
