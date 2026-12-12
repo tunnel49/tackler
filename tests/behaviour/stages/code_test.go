@@ -698,3 +698,34 @@ func attr(body, name string) string {
 	}
 	return m[1]
 }
+
+// Scenario: Stage 2 has no default GitHub provider configuration
+// (every provider "github" block under tofu/2-workloads/, modules included, has an alias, and
+// the module of that name is given github.<alias>.)
+func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "2-workloads")
+	own, _ := stageOwnFiles(files, "2-workloads")
+	given := map[string][]string{}
+	for _, m := range hclBlocks(own, "module") {
+		given[m.name] = githubConfigs(m.body)
+	}
+	configs := 0
+	for _, p := range hclBlocks(files, "provider") {
+		if p.name != "github" {
+			continue
+		}
+		configs++
+		alias := strings.Trim(attr(p.body, "alias"), `"`)
+		if alias == "" {
+			t.Errorf("%s:%d: provider \"github\" has no alias: a default configuration", p.file, p.line)
+			continue
+		}
+		if !slices.Contains(given[alias], "github."+alias) {
+			t.Errorf("%s:%d: provider github.%s is not given to a module %q", p.file, p.line, alias, alias)
+		}
+	}
+	if configs == 0 {
+		t.Errorf("tofu/2-workloads/ has no provider \"github\" configuration: the check read none")
+	}
+}
