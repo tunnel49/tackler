@@ -273,6 +273,19 @@ run's part), red first, in the task of the scenario they serve:
 - `plan-run`: `sealed-plan/` removed at the start and on every stop, written only when a stage
   has changes, after planning and before results; a failure writing results removes it.
 
+### 9. Settled while building
+
+Details the decisions above left open, as built (each pinned by unit tests):
+- `stage plan-run` removes `sealed-plan/` as its very first action, before the settings check,
+  so a stop on bad settings also leaves none (Decision 2 said "at the start, with the stale saved
+  plans", which come after the settings check).
+- `check-run`'s "can't read" causes: `status <n>`, `not JSON`, `the answer is not run <n>`, or
+  the transport error on one line.
+- Forms: `GITHUB_REPOSITORY` is `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`; module names in the record
+  are `^[a-z][a-z0-9_-]*$`; a record `run_id` or `head_sha` of the wrong form is "malformed".
+- `open` on a `<dir>` that is itself a symbolic link says it holds no sealed plan; a failure
+  while placing says `can't place <path>: <cause>`.
+
 ## Risks / Trade-offs
 
 - [The approver's GitHub token is the approval] → unchanged from main (docs/design.md on main,
