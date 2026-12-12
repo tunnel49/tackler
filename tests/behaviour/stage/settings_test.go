@@ -290,3 +290,14 @@ func TestStage0sApplyGetsItsSettings(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Apply's declared setting is missing
+func TestApplysDeclaredSettingIsMissing(t *testing.T) {
+	res := startApply(t, apply{
+		unset: []string{"BILLING_ACCOUNT"},
+		files: map[string]string{stageDir + "/variables.tf": declaring("billing_account")},
+	})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "BILLING_ACCOUNT")
+	noExternalCalls(t, res)
+}
