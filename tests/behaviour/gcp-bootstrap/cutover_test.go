@@ -277,3 +277,17 @@ func TestCutoverPlannedReplacementOfKeptObjectStops(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A plan that fails stops it
+func TestCutoverPlanThatFailsStops(t *testing.T) {
+	const tofuError = "Error: Instance cannot be destroyed: google_folder.units has lifecycle.prevent_destroy set"
+	for _, preview := range []bool{true, false} {
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, cutoverOrg{preview: preview, first: []fakecli.Rule{
+				fakecli.Prefix(fakecli.Answer{Stderr: tofuError + "\n", Exit: 1}, "tofu", "plan").In("0-bootstrap"),
+			}})
+			stoppedAfterRehearsal(t, res)
+			mentions(t, res.Result, "0-bootstrap", tofuError)
+		})
+	}
+}

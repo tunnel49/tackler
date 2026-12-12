@@ -26,7 +26,7 @@
 - [x] 1.20 Scenario "The preview lists the changes per stage": in-place changes and destinations (bucket, key, kept version)
 - [x] 1.21 Scenario "The intended replacements are flagged"
 - [x] 1.22 Scenario "A planned replacement of a kept object stops it"
-- [ ] 1.23 Scenario "A plan that fails stops it"
+- [x] 1.23 Scenario "A plan that fails stops it"
 - [ ] 1.24 Scenario "A run without a preview stops"
 - [ ] 1.25 Scenario "Main's states end in the rebuild's layout"
 - [ ] 1.26 Scenario "Entries the rebuild keys differently are moved"
