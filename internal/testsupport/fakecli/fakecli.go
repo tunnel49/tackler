@@ -1,19 +1,11 @@
-// Package fakecli provides fake command-line programs (gcloud, tofu) for tests.
-//
-// New builds one small Go program (./cmd/fakecli in this directory) and installs copies of it
-// under the names gcloud and tofu in a temporary bin directory. A test scripts each program's
-// answers with Fake.Answer; every call is recorded (program, argv, working directory, full
-// environment) and given back by Fake.Calls. A call that matches no scripted answer fails with
-// exit code 99, so unexpected calls show up as failures. A gcloud call with the argument
-// set-iam-policy is refused before any scripted answer (exit code 98, spec object-writes):
-// a test cannot script a whole-policy call into passing.
-//
-// The installed programs find their script and log next to their own bin directory, so they
-// work whatever environment the program under test gives them.
-//
-// Fake.Runner answers the same rules in-process, as a run.Runner the code under test is given
-// instead of starting programs: same refusal, same files, same Calls. InProcess makes a Fake for
-// the Runner alone, building and installing nothing; behaviour tests use it.
+// Package fakecli provides fake command-line programs (gcloud, tofu) for tests, answered
+// in-process: InProcess makes a Fake, and Fake.Runner is the run.Runner the code under test is
+// given instead of starting programs. A test scripts the answers with Fake.Answer; every call
+// is recorded (program, argv, working directory, full environment) and given back by
+// Fake.Calls. A call that matches no scripted answer fails with exit code 99, so unexpected
+// calls show up as failures. A gcloud call with the argument set-iam-policy is refused before
+// any scripted answer (exit code 98, spec object-writes): a test cannot script a whole-policy
+// call into passing.
 //
 // TofuArchive packs a stand-in OpenTofu release (a .tar.gz with tofu at its root) for a program
 // that downloads, checks and extracts its own tofu and then runs it through the Runner: the
@@ -43,9 +35,6 @@ import (
 	"github.com/tunnel49/tackler/internal/run"
 )
 
-// Programs are the names New installs.
-var Programs = []string{"gcloud", "tofu"}
-
 // UnscriptedExit is the exit code of a call that matches no scripted answer.
 const UnscriptedExit = 99
 
@@ -53,11 +42,7 @@ const UnscriptedExit = 99
 // sets a whole access policy (set-iam-policy; spec object-writes).
 const RefusedExit = 98
 
-const (
-	scriptFile = "script.json"
-	logFile    = "calls.jsonl"
-	binDir     = "bin"
-)
+const logFile = "calls.jsonl"
 
 // Answer is what a fake program does when a call matches.
 type Answer struct {
@@ -158,56 +143,20 @@ func (c Call) Lookup(name string) []string {
 	return values
 }
 
-// Fake is a set of installed fake programs with their script and call log.
+// Fake is a set of fake programs with their scripted answers and call log.
 type Fake struct {
 	dir   string
 	mu    sync.Mutex
 	rules []Rule
-	// logMu keeps in-process calls from writing the log at the same time.
+	// logMu keeps calls from writing the log at the same time.
 	logMu sync.Mutex
 }
 
-// New builds the fake program (once per test binary) and installs it as gcloud and tofu in a
-// fresh temporary directory. It starts with no answers: every call exits 99 until scripted.
-func New(t testing.TB) *Fake {
-	t.Helper()
-	prog, err := build()
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	f := &Fake{dir: t.TempDir()}
-	bin := filepath.Join(f.dir, binDir)
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	data, err := os.ReadFile(prog)
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	for _, name := range Programs {
-		if err := os.WriteFile(filepath.Join(bin, name), data, 0o755); err != nil {
-			t.Fatalf("fakecli: %v", err)
-		}
-	}
-	if err := f.writeScript(); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	return f
-}
-
-// InProcess is a Fake for Runner only: nothing is built or installed, so BinDir holds no
-// program. It starts with no answers, as New does.
+// InProcess is a Fake with no answers: every call exits 99 until scripted.
 func InProcess(t testing.TB) *Fake {
 	t.Helper()
-	f := &Fake{dir: t.TempDir()}
-	if err := f.writeScript(); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	return f
+	return &Fake{dir: t.TempDir()}
 }
-
-// BinDir is the directory holding the fake programs; put it on PATH.
-func (f *Fake) BinDir() string { return filepath.Join(f.dir, binDir) }
 
 // Answer adds rules after the ones already added (earlier rules win).
 func (f *Fake) Answer(t testing.TB, rules ...Rule) {
@@ -215,9 +164,6 @@ func (f *Fake) Answer(t testing.TB, rules ...Rule) {
 	f.mu.Lock()
 	f.rules = append(f.rules, rules...)
 	f.mu.Unlock()
-	if err := f.writeScript(); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
 }
 
 // StandInTofu is the tofu inside TofuArchive: a script that only says it is a stand-in, since
@@ -286,54 +232,7 @@ func (f *Fake) Calls(t testing.TB) []Call {
 	return calls
 }
 
-func (f *Fake) writeScript() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	rules := f.rules
-	if rules == nil {
-		rules = []Rule{}
-	}
-	data, err := json.Marshal(rules)
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(f.dir, scriptFile+".tmp")
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(f.dir, scriptFile))
-}
-
-// Main is the fake program itself: it records the call and answers as scripted.
-// It returns the exit code.
-func Main() int {
-	exe, err := os.Executable()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
-		return UnscriptedExit
-	}
-	dir := filepath.Dir(filepath.Dir(exe))
-	cwd, err := os.Getwd()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
-		return UnscriptedExit
-	}
-	script := func() []Rule {
-		var rules []Rule
-		data, err := os.ReadFile(filepath.Join(dir, scriptFile))
-		if err == nil {
-			err = json.Unmarshal(data, &rules)
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "fakecli: script: %v\n", err)
-		}
-		return rules
-	}
-	call := Call{Program: filepath.Base(exe), Args: os.Args[1:], Dir: cwd, Env: os.Environ()}
-	return respond(call, script, filepath.Join(dir, logFile), os.Stdout, os.Stderr)
-}
-
-// respond is what a fake program does with a call, installed or in-process: refuse a
+// respond is what a fake program does with a call: refuse a
 // whole-policy call, or answer from the first rule script gives that matches, record the call
 // in the log at logPath and return the exit code.
 func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.Writer) int {
@@ -399,7 +298,7 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 	return match.Answer.Exit
 }
 
-// Runner is a run.Runner that answers in-process, as the installed programs do: the program
+// Runner is a run.Runner that answers in-process: the program
 // is the base name of Command.Name, the call is recorded in Calls with Command's argv,
 // directory (the current one when empty) and environment, refused or answered from the rules,
 // with the answer's output also passed on to Command.Stdout and Command.Stderr. Command.Stdin
@@ -475,35 +374,6 @@ func appendCall(path string, c Call) error {
 		return err
 	}
 	return f.Close()
-}
-
-var (
-	buildOnce sync.Once
-	buildPath string
-	buildErr  error
-)
-
-// build compiles ./cmd/fakecli once per test binary, with the test's own environment.
-func build() (string, error) {
-	buildOnce.Do(func() {
-		root, err := ModuleRoot()
-		if err != nil {
-			buildErr = err
-			return
-		}
-		out, err := os.MkdirTemp("", "fakecli-")
-		if err != nil {
-			buildErr = err
-			return
-		}
-		buildPath = filepath.Join(out, "fakecli")
-		cmd := exec.Command("go", "build", "-o", buildPath, "./internal/testsupport/fakecli/cmd/fakecli")
-		cmd.Dir = root
-		if msg, err := cmd.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("building the fake program: %v\n%s", err, msg)
-		}
-	})
-	return buildPath, buildErr
 }
 
 // ModuleRoot is the directory of the main module's go.mod, as seen from the current directory.
