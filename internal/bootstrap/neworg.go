@@ -1,9 +1,18 @@
 package bootstrap
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // TofuReleases is where OpenTofu's releases are downloaded from, unless TACKLER_TOFU_RELEASES
@@ -86,7 +95,440 @@ func newOrgMain(environ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	_ = s
-	fmt.Fprintln(stderr, "not yet")
-	return 1
+	r := &newRun{s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
+	if err := r.run(); err != nil {
+		return stopped(stderr, err)
+	}
+	return 0
+}
+
+// WorkDir is the run's work directory for a seed project under home (design.md Decision 6).
+func WorkDir(home, project string) string {
+	return filepath.Join(home, ".tackler-bootstrap", project)
+}
+
+// newRun is one new-organization run.
+type newRun struct {
+	s              NewOrgSettings
+	environ        []string
+	stdout, stderr io.Writer
+	g              gcloud
+
+	clone, work string
+	pin         Pin
+	names       Names
+	number      string
+	token       string
+	tofu        string
+	passphrase  string
+}
+
+func (r *newRun) path(name string) string { return filepath.Join(r.work, name) }
+
+func (r *newRun) code() string { return filepath.Join(r.work, "code", "tofu", "0-bootstrap") }
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func (r *newRun) run() error {
+	if r.s.Home == "" {
+		return errors.New("HOME is not set: the run keeps its work directory under it")
+	}
+	clone, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	r.clone = clone
+	pinText, err := os.ReadFile(filepath.Join(clone, PinFile))
+	if err != nil {
+		return fmt.Errorf("run it from the root of a clone of the repository: %v", err)
+	}
+	if r.pin, err = ParsePin(string(pinText)); err != nil {
+		return err
+	}
+	r.work = WorkDir(r.s.Home, r.s.Project)
+
+	// Decision 9: what the work directory and the bucket hold.
+	if exists(r.path("done")) {
+		return r.finished()
+	}
+	local := exists(r.path("terraform.tfstate"))
+	kept := exists(r.path("passphrase"))
+	if local && !kept {
+		return fmt.Errorf("the local state %s is kept but its passphrase %s is missing: without it the state can't be read; don't delete either while a run is under way (docs/bootstrap.md)",
+			r.path("terraform.tfstate"), r.path("passphrase"))
+	}
+	inBucket := false
+	if local {
+		if r.names, err = r.keptNames(); err != nil {
+			return err
+		}
+		if inBucket, err = r.stateInBucket(); err != nil {
+			return err
+		}
+	} else if err := r.checkNewOrganization(); err != nil {
+		return err
+	}
+
+	if r.s.Plan {
+		fmt.Fprintln(r.stdout, "PLAN=1: nothing will be changed in Google Cloud.")
+	}
+	if err := os.MkdirAll(r.work, 0o700); err != nil {
+		return err
+	}
+	for _, d := range []string{filepath.Dir(r.work), r.work} {
+		if err := os.Chmod(d, 0o700); err != nil {
+			return err
+		}
+	}
+	if r.names, err = NamesIn(r.work, rand.Reader, r.s.Project); err != nil {
+		return err
+	}
+	r.printNames()
+	if err := r.readNumberAndToken(); err != nil {
+		return err
+	}
+	if r.tofu, err = InstallTofu(r.pin, r.s.Releases, r.work); err != nil {
+		return err
+	}
+	if err := r.preparePassphrase(kept); err != nil {
+		return err
+	}
+	if err := r.copyCode(!inBucket); err != nil {
+		return err
+	}
+
+	if r.s.Plan {
+		return r.preview(local, inBucket)
+	}
+	if !inBucket {
+		if err := r.applyAndMove(); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintln(r.stdout, "\nThe state is already in "+r.destination()+": it is not moved again, only read back.")
+		if err := r.tofuStep("reading the state in "+r.destination()+" with the state key", StageEncryption(r.stateKey()),
+			"init", "-input=false", "-no-color", "-reconfigure", "-backend-config=bucket="+r.names.Bucket); err != nil {
+			return err
+		}
+	}
+	if err := r.readBack(); err != nil {
+		return err
+	}
+	if err := r.cleanUp(); err != nil {
+		return err
+	}
+	fmt.Fprintln(r.stdout, "\nState moved into "+r.destination()+".")
+	r.printVariables()
+	fmt.Fprintln(r.stdout, "\nNext: set the variables above, then run Setup · Plan for stage 0 (docs/bootstrap.md).")
+	return nil
+}
+
+func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names) }
+
+func (r *newRun) destination() string { return "gs://" + r.names.Bucket + "/0-bootstrap/" }
+
+func (r *newRun) keptNames() (Names, error) {
+	var n Names
+	data, err := os.ReadFile(r.path("names.json"))
+	if err == nil {
+		err = json.Unmarshal(data, &n)
+	}
+	if err != nil {
+		return n, fmt.Errorf("the names of the run under way: %v", err)
+	}
+	return n, nil
+}
+
+// finished is a run where an earlier one finished: it reads, prints and changes nothing.
+func (r *newRun) finished() error {
+	var err error
+	if r.names, err = r.keptNames(); err != nil {
+		return err
+	}
+	number, err := r.g.call("projects", "describe", r.s.Project, "--format=value(projectNumber)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's number: %v", err)
+	}
+	r.number = strings.TrimSpace(number)
+	fmt.Fprintln(r.stdout, "Already set up: stage 0's state is in "+r.destination()+" ("+r.path("done")+"). Nothing to do.")
+	r.printVariables()
+	return nil
+}
+
+// checkNewOrganization refuses a seed project that already holds Tackler's objects
+// (Decision 4).
+func (r *newRun) checkNewOrganization() error {
+	p := "--project=" + r.s.Project
+	var found []string
+	buckets, err := r.g.call("storage", "buckets", "list", p, "--filter=labels.tackler-role=state", "--format=value(name)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's buckets: %v", err)
+	}
+	for _, b := range strings.Fields(buckets) {
+		found = append(found, "state bucket "+b+" (labelled tackler-role=state)")
+	}
+	pool, err := r.g.call("iam", "workload-identity-pools", "describe", "github", p, "--location=global", "--format=json")
+	var ge gcloudError
+	switch {
+	case err == nil:
+		var desc struct{ State string }
+		json.Unmarshal([]byte(pool), &desc)
+		what := "identity pool github"
+		if desc.State != "" {
+			what += " (" + desc.State + ")"
+		}
+		if desc.State == "DELETED" {
+			what += ", whose ID stays taken until it is purged 30 days after its deletion"
+		}
+		found = append(found, what)
+	case errors.As(err, &ge) && IsNotFound(ge.stderr):
+	default:
+		return fmt.Errorf("reading the identity pool github: %v", err)
+	}
+	accounts, err := r.g.call("iam", "service-accounts", "list", p, "--filter=email~^tackler-", "--format=value(email)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's service accounts: %v", err)
+	}
+	for _, a := range strings.Fields(accounts) {
+		found = append(found, "service account "+a)
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("the seed project %s already holds Tackler's objects: %s. This run is for a new organization only; an organization set up from main comes in through adoption (tunnel49/tackler#48)",
+			r.s.Project, strings.Join(found, "; "))
+	}
+	return nil
+}
+
+// stateInBucket reports whether stage 0's state is in the bucket.
+func (r *newRun) stateInBucket() (bool, error) {
+	object := "gs://" + r.names.Bucket + "/0-bootstrap/default.tfstate"
+	_, err := r.g.call("storage", "objects", "describe", object, "--format=json")
+	var ge gcloudError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &ge) && IsNotFound(ge.stderr):
+		return false, nil
+	}
+	return false, fmt.Errorf("reading %s: %v", object, err)
+}
+
+func (r *newRun) readNumberAndToken() error {
+	number, err := r.g.call("projects", "describe", r.s.Project, "--format=value(projectNumber)")
+	if err != nil {
+		return fmt.Errorf("reading the seed project's number: %v", err)
+	}
+	r.number = strings.TrimSpace(number)
+	token, err := r.g.call("auth", "print-access-token")
+	if err != nil {
+		return fmt.Errorf("getting your access token: %v", err)
+	}
+	r.token = strings.TrimSpace(token)
+	return nil
+}
+
+// preparePassphrase reads the kept passphrase or makes one: kept in the work directory for a
+// run, used once and forgotten for a preview (which writes no state).
+func (r *newRun) preparePassphrase(kept bool) error {
+	if kept {
+		data, err := os.ReadFile(r.path("passphrase"))
+		if err != nil {
+			return err
+		}
+		r.passphrase = strings.TrimSpace(string(data))
+		return nil
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return err
+	}
+	r.passphrase = hex.EncodeToString(b)
+	if r.s.Plan {
+		return nil
+	}
+	return os.WriteFile(r.path("passphrase"), []byte(r.passphrase+"\n"), 0o600)
+}
+
+// copyCode makes code/ a fresh copy of the clone's stage 0 and config/, with the override
+// that keeps the state local when local is true.
+func (r *newRun) copyCode(local bool) error {
+	code := filepath.Join(r.work, "code")
+	if err := os.RemoveAll(code); err != nil {
+		return err
+	}
+	for _, rel := range []string{"tofu/0-bootstrap", "config"} {
+		if err := copyDir(filepath.Join(r.clone, filepath.FromSlash(rel)), filepath.Join(code, filepath.FromSlash(rel))); err != nil {
+			return fmt.Errorf("copying %s: %v", rel, err)
+		}
+	}
+	if !local {
+		return nil
+	}
+	override := fmt.Sprintf("terraform {\n  backend \"local\" {\n    path = %q\n  }\n}\n", r.path("terraform.tfstate"))
+	return os.WriteFile(filepath.Join(r.code(), "bootstrap_override.tf"), []byte(override), 0o600)
+}
+
+// copyDir copies src to dst, without .terraform/ directories.
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			if d.Name() == ".terraform" {
+				return filepath.SkipDir
+			}
+			return os.MkdirAll(target, 0o700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o600)
+	})
+}
+
+// tofuStep runs the pinned tofu in the copy of stage 0 with encryption; a failure names step.
+func (r *newRun) tofuStep(step, encryption string, args ...string) error {
+	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, Stage0Inputs(r.s, r.number, r.names))
+	res, err := run.Command{Name: r.tofu, Args: args, Dir: r.code(), Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
+	if err != nil {
+		return fmt.Errorf("%s: %v", step, err)
+	}
+	if res.Code != 0 {
+		return fmt.Errorf("%s failed (tofu exited %d); %s", step, res.Code, r.keptNote())
+	}
+	return nil
+}
+
+func (r *newRun) keptNote() string {
+	if exists(r.path("terraform.tfstate")) {
+		return "the local state and its passphrase are kept in " + r.work
+	}
+	return "the names are kept in " + r.work
+}
+
+func (r *newRun) targets() string {
+	return "-target-file=" + filepath.Join(r.code(), "bootstrap.targets")
+}
+
+func (r *newRun) planFile() string { return r.path("bootstrap.tfplan") }
+
+// preview plans and says what is left (Decision 9).
+func (r *newRun) preview(local, inBucket bool) error {
+	// With the state already in the bucket a run plans nothing, so neither does its preview.
+	if !inBucket {
+		enc := LocalEncryption(r.passphrase)
+		if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
+			return err
+		}
+		if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets()); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(r.stdout)
+	switch {
+	case !local:
+		fmt.Fprintln(r.stdout, "A run applies that plan, then moves the state into "+r.destination()+",")
+	case !inBucket:
+		fmt.Fprintln(r.stdout, "A run stopped before the state moved: the plan above is from the kept local state. Left to do: the apply, then the move of the state into "+r.destination()+",")
+	default:
+		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.destination()+": only the read-back and the clean-up are left. The state is read there")
+	}
+	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
+	r.printVariables()
+	fmt.Fprintln(r.stdout, "\nRun it again without PLAN=1 to apply.")
+	return nil
+}
+
+// applyAndMove applies the saved plan and moves the state into the bucket (Decision 8, steps
+// 1 to 4).
+func (r *newRun) applyAndMove() error {
+	enc := LocalEncryption(r.passphrase)
+	if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
+		return err
+	}
+	if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets(), "-out="+r.planFile()); err != nil {
+		return err
+	}
+	if err := r.tofuStep("applying stage 0", enc, "apply", "-input=false", "-no-color", r.planFile()); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(r.code(), "bootstrap_override.tf")); err != nil {
+		return err
+	}
+	fmt.Fprintln(r.stdout, "\nMoving the state into "+r.destination()+" under the key "+r.stateKey()+".")
+	return r.tofuStep("moving the state into "+r.destination(), MoveEncryption(r.passphrase, r.stateKey()),
+		"init", "-input=false", "-no-color", "-migrate-state", "-force-copy", "-backend-config=bucket="+r.names.Bucket)
+}
+
+// readBack reads the state in the bucket with the state key alone and checks the object is
+// there (Decision 8, step 5).
+func (r *newRun) readBack() error {
+	if err := r.tofuStep("reading the moved state back with the state key", StageEncryption(r.stateKey()), "state", "list"); err != nil {
+		return err
+	}
+	in, err := r.stateInBucket()
+	if err != nil {
+		return err
+	}
+	if !in {
+		return fmt.Errorf("reading the moved state back: no %s0-bootstrap/default.tfstate; %s", strings.TrimSuffix(r.destination(), "0-bootstrap/"), r.keptNote())
+	}
+	return nil
+}
+
+// cleanUp removes the local state, its passphrase, the plan and the code, and marks the run
+// done (Decision 8, step 6).
+func (r *newRun) cleanUp() error {
+	for _, name := range []string{"passphrase", "terraform.tfstate", "terraform.tfstate.backup", "bootstrap.tfplan", "code"} {
+		if err := os.RemoveAll(r.path(name)); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(r.path("done"), []byte("stage 0's state is in "+r.destination()+"\n"), 0o600)
+}
+
+func (r *newRun) printNames() {
+	n := r.names
+	fmt.Fprintln(r.stdout, "Names (kept in "+r.path("names.json")+"):")
+	fmt.Fprintf(r.stdout, "  %-24s %s\n", "key ring", n.KeyRing)
+	for _, s := range StateKeyStages {
+		fmt.Fprintf(r.stdout, "  %-24s %s\n", "state key "+s, n.StateKeys[s])
+	}
+	for _, a := range AppKeyRoles {
+		fmt.Fprintf(r.stdout, "  %-24s %s\n", "App key "+a, n.AppKeys[a])
+	}
+	fmt.Fprintf(r.stdout, "  %-24s %s\n\n", "state bucket", n.Bucket)
+}
+
+// Variables are the repository variables to set, in order (Decision 10).
+func Variables(s Settings, number string, n Names) [][2]string {
+	return [][2]string{
+		{"GCP_WIF_PROVIDER", "projects/" + number + "/locations/global/workloadIdentityPools/github/providers/tackler"},
+		{"GCP_SEED_PROJECT", s.Project},
+		{"GCP_STATE_BUCKET", n.Bucket},
+		{"GCP_KMS_KEYRING", KeyRingPath(s.Project, n.KeyRing)},
+		{"GCP_SEED_PROJECT_NUMBER", number},
+		{"GCP_ORG_ID", s.Org},
+		{"GCP_BILLING_ACCOUNT", s.Billing},
+	}
+}
+
+func (r *newRun) printVariables() {
+	fmt.Fprintln(r.stdout, "\nRepository variables. In GitHub: "+r.s.Repo+" → Settings → Secrets and variables → Actions → Variables, once for each line (none is secret):")
+	for _, v := range Variables(r.s.Settings, r.number, r.names) {
+		fmt.Fprintf(r.stdout, "  %s %s\n", v[0], v[1])
+	}
 }
