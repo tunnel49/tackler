@@ -116,9 +116,23 @@ override_resource {
 run "resman_writes_and_workloads_reads_the_handed_on_values" {
   command = plan
 
+  # A grant's condition may hold other clauses (its own prefix, the bucket-level one), joined
+  # with " || "; each clause that names outputs/ is read on its own.
   assert {
-    condition     = try(google_storage_bucket_iam_member.state["resman-rw"].member == "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com" && google_storage_bucket_iam_member.state["resman-rw"].role == "roles/storage.objectUser" && strcontains(google_storage_bucket_iam_member.state["resman-rw"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/"), false)
-    error_message = "tackler-resman-rw may not write the objects under outputs/ (google_storage_bucket_iam_member.state[\"resman-rw\"]: roles/storage.objectUser, condition naming projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
+    condition     = anytrue([for x in concat(
+      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+    ) : x.on == "t49-tackler-state-aaaaaa" && x.role == "roles/storage.objectUser" && contains(split(" || ", x.cond), "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\"") if x.member == "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"])
+    error_message = "tackler-resman-rw may not create and overwrite outputs/1-resman.json (no grant of the state bucket to it with roles/storage.objectUser and the condition clause resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\")"
+  }
+  assert {
+    condition     = alltrue([for x in concat(
+      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+    ) : x.cond != "" && alltrue([for c in split(" || ", x.cond) : !strcontains(c, "/objects/outputs/") || c == "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\""]) if x.member == "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com" && x.role != "roles/storage.objectViewer"])
+    error_message = "a grant of the state bucket to tackler-resman-rw lets it create, overwrite or delete under outputs/ beyond outputs/1-resman.json (it has no condition, or a clause of its condition names outputs/ and is not resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\")"
   }
   assert {
     condition     = try(google_storage_bucket_iam_member.outputs["workloads-rw"].member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["workloads-rw"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["workloads-rw"].role == "roles/storage.objectViewer" && strcontains(google_storage_bucket_iam_member.outputs["workloads-rw"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/"), false)
