@@ -1008,6 +1008,19 @@ func TestStage0HasHandedNothingOnYet(t *testing.T) {
 	}
 }
 
+// Scenario: The handed-on object can't be read
+func TestTheHandedOnObjectCantBeRead(t *testing.T) {
+	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-resman-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
+	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", handedOn),
+		fakecli.Prefix(answer, "gcloud", "storage", "cat", handedOn),
+	}})
+	msg := stopped(t, res, savedPlan)
+	mentions(t, msg, handedOn, "storage.objects.get denied")
+	noPlanCall(t, res)
+}
+
 // Scenario: The handed-on object is read with the read-only access
 func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
 	res := startRO(t, run{})
