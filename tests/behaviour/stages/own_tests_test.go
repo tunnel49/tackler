@@ -1,5 +1,5 @@
 // The stages' own tests: tofu/<stage>/tests/*.tftest.hcl, the mechanics a stage's design asks
-// for (such as its inputs' validations; openspec/changes/stage-0-access/design.md, Decision 3),
+// for (such as its inputs' validations; openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 3),
 // next to the stage's code. Not spec scenarios: they run here only because this harness has
 // tofu, the plugin cache and the test encryption. Each file runs with stand-in providers, in a
 // temporary copy of the stage and config/, like a scenario.

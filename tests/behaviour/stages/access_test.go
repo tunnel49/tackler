@@ -1,5 +1,5 @@
 // Behaviour tests for stage 0's access, one per scenario of the stage-access spec
-// (openspec/changes/stage-0-access/specs/stage-access/spec.md). Each runs the scenario's
+// (openspec/specs/stage-access/spec.md). Each runs the scenario's
 // .tftest.hcl in tests/behaviour/stages/0-bootstrap/ with stand-in providers, as
 // stages_test.go describes; the grants are read by the addresses of design.md, Decision 6.
 package stages_test

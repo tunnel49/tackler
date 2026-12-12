@@ -1,4 +1,4 @@
-// The stage tests' harness (openspec/changes/stage-0-access/design.md, Decisions 1 and 7): it
+// The stage tests' harness (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decisions 1 and 7): it
 // runs a stage's code under `tofu test` with stand-in providers (mock_provider), in a temporary
 // copy of the repository's stage and configuration, and reads the stage's code as text.
 //

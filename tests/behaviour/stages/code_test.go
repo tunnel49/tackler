@@ -1,5 +1,5 @@
 // Behaviour tests for the rules every stage's code follows, one per scenario of the stage-code
-// spec (openspec/changes/stage-0-access/specs/stage-code/spec.md): with stand-in providers
+// spec (openspec/specs/stage-code/spec.md): with stand-in providers
 // (stages_test.go) and, where the scenario is about the code itself, by reading tofu/0-bootstrap/
 // as text (design.md, Decision 7).
 package stages_test
