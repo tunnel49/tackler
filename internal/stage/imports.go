@@ -1,6 +1,9 @@
 package stage
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -39,7 +42,14 @@ func FindImports(dir string) ([]ImportBlock, error) {
 		if err != nil {
 			return nil, err
 		}
-		found := nativeImports(string(data))
+		var found []ImportBlock
+		if strings.HasSuffix(name, ".json") {
+			if found, err = jsonImports(data); err != nil {
+				return nil, err
+			}
+		} else {
+			found = nativeImports(string(data))
+		}
 		for i := range found {
 			found[i].File = name
 		}
@@ -55,15 +65,66 @@ func isCode(name string) bool {
 		(strings.HasPrefix(name, "#") && strings.HasSuffix(name, "#")) {
 		return false
 	}
-	return strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tofu")
+	for _, ext := range []string{".tf", ".tofu", ".tf.json", ".tofu.json"} {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
 }
 
-// tofuTwin is the .tofu file that takes the place of a .tf file of this name, or "".
+// tofuTwin is the .tofu (.tofu.json) file that takes the place of a .tf (.tf.json) file of
+// this name, or "".
 func tofuTwin(name string) string {
 	if base, ok := strings.CutSuffix(name, ".tf"); ok {
 		return base + ".tofu"
 	}
+	if base, ok := strings.CutSuffix(name, ".tf.json"); ok {
+		return base + ".tofu.json"
+	}
 	return ""
+}
+
+// jsonImports finds the `import` blocks in JSON syntax: the top-level property "import", an
+// object or an array of objects. A `to` that is not a string is recorded as "".
+func jsonImports(data []byte) ([]ImportBlock, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("not a JSON object")
+	}
+	var blocks []ImportBlock
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		line := bytes.Count(data[:dec.InputOffset()], []byte("\n")) + 1
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		if key != "import" {
+			continue
+		}
+		var bodies []map[string]json.RawMessage
+		if err := json.Unmarshal(value, &bodies); err != nil {
+			var one map[string]json.RawMessage
+			if err := json.Unmarshal(value, &one); err != nil {
+				return nil, errors.New("import is neither an object nor an array of objects")
+			}
+			bodies = append(bodies, one)
+		}
+		for _, body := range bodies {
+			b := ImportBlock{Line: line}
+			_ = json.Unmarshal(body["to"], &b.To)
+			_, b.ForEach = body["for_each"]
+			blocks = append(blocks, b)
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	return blocks, nil
 }
 
 // token is one token of native syntax.

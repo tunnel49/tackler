@@ -145,3 +145,20 @@ func TestFinderReadsTheFilesOpenTofuReads(t *testing.T) {
 		stage.ImportBlock{File: "z.tf", Line: 6, To: "google_folder.z2"},
 	)
 }
+
+// Scenario: Import blocks in every kind of code file count
+func TestFinderReadsJSONCode(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"a.tf.json":   `{"import": {"to": "google_folder.a", "id": "x"}}`,
+		"b.tofu.json": "{\n  \"resource\": {},\n  \"import\": [\n    {\"to\": \"google_folder.b1\"},\n    {\"for_each\": \"${var.x}\", \"to\": \"google_folder.b2[each.key]\"}\n  ]\n}\n",
+		"b.tf.json":   `{"import": {"to": "google_folder.hidden_by_b_tofu_json"}}`,
+		"c.tf.json":   `{"import": {"to": 5}}`,
+		"d.tf.json":   `{"locals": {"import": {"to": "google_folder.nested"}}}`,
+	})
+	wantBlocks(t, got,
+		stage.ImportBlock{File: "a.tf.json", Line: 1, To: "google_folder.a"},
+		stage.ImportBlock{File: "b.tofu.json", Line: 3, To: "google_folder.b1"},
+		stage.ImportBlock{File: "b.tofu.json", Line: 3, To: "google_folder.b2[each.key]", ForEach: true},
+		stage.ImportBlock{File: "c.tf.json", Line: 1, To: ""},
+	)
+}
