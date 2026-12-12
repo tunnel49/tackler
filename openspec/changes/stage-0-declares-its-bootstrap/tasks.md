@@ -16,9 +16,9 @@
 
 ## 4. Stage 0 makes the `units` folder (`stage-code`, `stage-access`)
 
-- [ ] 4.1 Scenario "The units folder is made under the organization" passes (`tofu/0-bootstrap/organization.tf`, design.md Decision 4)
-- [ ] 4.2 Scenario "Stage 0 needs no units folder input" passes (input `units_folder` and its validation removed; the line removed from every scenario and mechanics test file's `variables`)
-- [ ] 4.3 Scenario "Configured roles reach the read-write identities" passes, with `resman-rw`'s grant on `google_folder.units` by reference (stand-in `name` for the folder, design.md Decision 5)
+- [x] 4.1 Scenario "The units folder is made under the organization" passes (`tofu/0-bootstrap/organization.tf`, design.md Decision 4)
+- [x] 4.2 Scenario "Stage 0 needs no units folder input" passes (input `units_folder` and its validation removed; the line removed from every scenario and mechanics test file's `variables`)
+- [x] 4.3 Scenario "Configured roles reach the read-write identities" passes, with `resman-rw`'s grant on `google_folder.units` by reference (stand-in `name` for the folder, design.md Decision 5)
 
 ## 5. The bootstrap set lets Plan and Apply run stage 0 (`bootstrap-targets`)
 

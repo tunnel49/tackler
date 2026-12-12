@@ -26,7 +26,6 @@ variables {
   owner_id        = "2002"
   org_id          = "100000000001"
   billing_account = "AAAAAA-BBBBBB-CCCCCC"
-  units_folder    = "300000000003"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
@@ -230,12 +229,4 @@ run "billing_account_lowercase" {
     billing_account = "aaaaaa-bbbbbb-cccccc"
   }
   expect_failures = [var.billing_account]
-}
-
-run "units_folder_with_prefix" {
-  command = plan
-  variables {
-    units_folder = "folders/300000000003"
-  }
-  expect_failures = [var.units_folder]
 }

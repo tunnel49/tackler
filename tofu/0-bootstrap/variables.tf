@@ -107,15 +107,6 @@ variable "billing_account" {
   }
 }
 
-variable "units_folder" {
-  description = "The units folder's ID, without folders/."
-  type        = string
-  validation {
-    condition     = can(regex("^[0-9]+$", var.units_folder))
-    error_message = "units_folder: the units folder ID is digits only, without folders/."
-  }
-}
-
 variable "location" {
   description = "Region for everything regional. The org policy allows EU locations only."
   type        = string

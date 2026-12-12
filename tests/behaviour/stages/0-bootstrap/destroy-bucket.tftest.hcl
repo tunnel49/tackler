@@ -36,7 +36,6 @@ variables {
   owner_id            = "2002"
   org_id              = "100000000001"
   billing_account     = "AAAAAA-BBBBBB-CCCCCC"
-  units_folder        = "300000000003"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
