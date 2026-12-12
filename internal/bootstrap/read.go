@@ -76,7 +76,20 @@ func read(g gcloud, s Settings) (*world, error) {
 	w.roAccount = "tackler-bootstrap-ro@" + s.Project + ".iam.gserviceaccount.com"
 	w.roMember = "serviceAccount:" + w.roAccount
 
-	out, err := g.call("kms", "keyrings", "list", "--location="+Location, "--format=value(name.basename())")
+	// The program grants the key listing role only once it has checked it (design.md Decision 3).
+	out, err := g.call("iam", "roles", "describe", KeyLister, "--project="+s.Project, "--format=json")
+	var ge gcloudError
+	switch {
+	case errors.As(err, &ge) && IsNotFound(ge.stderr):
+		return nil, MissingKeyLister(s.Project)
+	case err != nil:
+		return nil, err
+	}
+	if err := CheckKeyLister(s.Project, out); err != nil {
+		return nil, err
+	}
+
+	out, err = g.call("kms", "keyrings", "list", "--location="+Location, "--format=value(name.basename())")
 	if err != nil {
 		return nil, err
 	}

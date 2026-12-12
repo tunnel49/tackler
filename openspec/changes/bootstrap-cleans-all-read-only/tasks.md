@@ -16,9 +16,9 @@ case red, green, refactor, next case. Run the whole suite (`go test ./...` and
 
 - [x] 2.1 Scenario "A kept object that can't be found stops it" passes (keys of stages 1 and 2, folder `units`, the two other read-only accounts; design.md Decision 2)
 - [x] 2.2 Scenario "A kept object found twice stops it" passes (two folders named `units`)
-- [ ] 2.3 Scenario "A missing key listing role stops it" passes (not found and `deleted: true`; unit tests for the role check, design.md Decision 3)
-- [ ] 2.4 Scenario "A key listing role that allows more stops it" passes (unit test for a missing permission too)
-- [ ] 2.5 Scenarios "A missing setting stops it before any call", "A failed read stops it before any change" and "A failed change stops it" still pass with the new reads
+- [x] 2.3 Scenario "A missing key listing role stops it" passes (not found and `deleted: true`; unit tests for the role check, design.md Decision 3)
+- [x] 2.4 Scenario "A key listing role that allows more stops it" passes (unit test for a missing permission too)
+- [x] 2.5 Scenarios "A missing setting stops it before any call", "A failed read stops it before any change" and "A failed change stops it" still pass with the new reads
 
 ## 3. bootstrap-program: Each read-only identity ends with its stage access and no more
 
