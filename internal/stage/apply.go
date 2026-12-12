@@ -26,6 +26,13 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
+	// Stage 2 needs GitHub and Gandi access that Apply doesn't get yet (design.md Decision 9).
+	if stage == "2-workloads" {
+		return stop(stderr, "stage 2-workloads can't be applied yet: Apply doesn't get the GitHub and Gandi access that stage needs (a later change)")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plan.tfplan")); err != nil {
+		return stop(stderr, "no approved plan for stage "+stage+" in "+dir+"/; plan-id open places it")
+	}
 	seed, bucket, key := cfg.seed, cfg.bucket, cfg.key
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
