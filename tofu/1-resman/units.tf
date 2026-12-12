@@ -42,3 +42,11 @@ resource "google_folder_iam_member" "unit" {
   role   = each.value.role
   member = local.workloads_rw
 }
+
+# The unit folders' IDs, handed on to stage 2 by the unit's name.
+resource "google_storage_bucket_object" "outputs" {
+  bucket       = var.state_bucket
+  name         = "outputs/1-resman.json"
+  content_type = "application/json"
+  content      = jsonencode({ units = { for unit, folder in google_folder.unit : unit => folder.folder_id } })
+}
