@@ -24,7 +24,7 @@
 - [x] 1.22 stage-plan, Scenario "Stage 1 has handed nothing on yet"
 - [x] 1.23 stage-plan, Scenario "Stage 1's handed-on object is read with stage 2's read-only access"
 - [x] 1.24 stage-plan, Scenario "Stage 1's handed-on object can't be read"
-- [ ] 1.25 stage-plan, Scenario "Stage 1 doesn't need stage 2's object"
+- [x] 1.25 stage-plan, Scenario "Stage 1 doesn't need stage 2's object"
 - [ ] 1.26 stage-plan, Scenario "Another stage's state is not read" (now reads `outputs/1-resman.json`, and no `1-resman/` prefix)
 - [ ] 1.27 stage-apply, Scenario "A plan that changes projects and labels gives write access to labels only"
 - [ ] 1.28 Existing stage-plan, plan-run and stage-apply scenarios for stage 2 still pass with the real `tofu/2-workloads/` (it now declares `state_bucket` and `billing_account`, and Plan reads `outputs/1-resman.json`); stage-code "No stage uses an authoritative IAM or ACL resource" and the state check still cover stage 2; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
