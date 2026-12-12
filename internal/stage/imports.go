@@ -23,10 +23,16 @@ func FindImports(dir string) ([]ImportBlock, error) {
 	if err != nil {
 		return nil, err
 	}
+	regular := map[string]bool{}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			regular[e.Name()] = true
+		}
+	}
 	var blocks []ImportBlock
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasSuffix(name, ".tf") {
+		if !regular[name] || !isCode(name) || regular[tofuTwin(name)] {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, name))
@@ -41,6 +47,23 @@ func FindImports(dir string) ([]ImportBlock, error) {
 	}
 	sort.SliceStable(blocks, func(i, j int) bool { return blocks[i].File < blocks[j].File })
 	return blocks, nil
+}
+
+// isCode reports whether OpenTofu reads a file of this name as native code.
+func isCode(name string) bool {
+	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, "~") ||
+		(strings.HasPrefix(name, "#") && strings.HasSuffix(name, "#")) {
+		return false
+	}
+	return strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tofu")
+}
+
+// tofuTwin is the .tofu file that takes the place of a .tf file of this name, or "".
+func tofuTwin(name string) string {
+	if base, ok := strings.CutSuffix(name, ".tf"); ok {
+		return base + ".tofu"
+	}
+	return ""
 }
 
 // token is one token of native syntax.

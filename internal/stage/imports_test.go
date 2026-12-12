@@ -119,3 +119,29 @@ import {
 	})
 	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 17, To: "google_folder.d"})
 }
+
+// Scenario: Import blocks in every kind of code file count
+func TestFinderReadsTheFilesOpenTofuReads(t *testing.T) {
+	block := func(to string) string { return "import {\n  to = " + to + "\n  id = \"x\"\n}\n" }
+	got := findImports(t, map[string]string{
+		"a.tf":               block("google_folder.a"),
+		"b.tofu":             "\n" + block("google_folder.b"),
+		"b.tf":               block("google_folder.hidden_by_b_tofu"),
+		"c_override.tf":      block("google_folder.c"),
+		".hidden.tf":         block("google_folder.dot"),
+		"backup.tf~":         block("google_folder.tilde"),
+		"#emacs.tf#":         block("google_folder.hash"),
+		"notes.txt":          block("google_folder.txt"),
+		"tests/x.tftest.hcl": block("google_folder.tests"),
+		"modules/m/main.tf":  block("google_folder.module"),
+		"z.tf":               "variable \"x\" {}\n" + block("google_folder.z1") + block("google_folder.z2"),
+		"dir.tf/placeholder": "",
+	})
+	wantBlocks(t, got,
+		stage.ImportBlock{File: "a.tf", Line: 1, To: "google_folder.a"},
+		stage.ImportBlock{File: "b.tofu", Line: 2, To: "google_folder.b"},
+		stage.ImportBlock{File: "c_override.tf", Line: 1, To: "google_folder.c"},
+		stage.ImportBlock{File: "z.tf", Line: 2, To: "google_folder.z1"},
+		stage.ImportBlock{File: "z.tf", Line: 6, To: "google_folder.z2"},
+	)
+}
