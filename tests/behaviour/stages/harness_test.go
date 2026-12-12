@@ -124,3 +124,35 @@ func TestHarnessConfigurationKeepsTheCallersMirror(t *testing.T) {
 		t.Errorf("without a caller's configuration, the harness's is not Plan's:\n%s", direct)
 	}
 }
+
+// Locally the mirror also serves the Gandi provider stage 2 requires (go-gandi/gandi, design.md
+// Decision 1 of stage-2-dns-records), so the caller's include list names two sources: both must
+// come from the caller's mirror and neither go direct.
+func TestHarnessConfigurationKeepsEveryProviderOfTheCallersMirror(t *testing.T) {
+	t.Parallel()
+	caller := filepath.Join(t.TempDir(), "caller.tfrc")
+	if err := os.WriteFile(caller, []byte(`provider_installation {
+  filesystem_mirror {
+    path    = "/somewhere/tofu-mirror"
+    include = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/go-gandi/*"]
+  }
+  direct {
+    exclude = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/go-gandi/*"]
+  }
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := cliConfig("/tmp/tackler-mirror", caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"filesystem_mirror {\n    path    = \"/somewhere/tofu-mirror\"\n    include = [\"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/go-gandi/*\"]\n  }",
+		"direct {\n    exclude = [\"tunnel49.local/*/*\", \"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/go-gandi/*\"]\n  }",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the harness's CLI configuration lacks\n%s\ngot:\n%s", want, got)
+		}
+	}
+}
