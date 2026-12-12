@@ -47,6 +47,26 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   in the change that makes the program run stage 0): stage 0 enforces encryption, so an
   unencrypted local state is refused.
 
+## Change bootstrap-runs-stage-0
+
+- **The local state is encrypted with a one-time passphrase, not left unencrypted** (design.md,
+  Decisions 6 and 7): the story asked for an unencrypted local state and an `unencrypted`
+  fallback for the move, but stage 0 enforces encryption and OpenTofu refuses `unencrypted`
+  even as a fallback. The run keeps a random passphrase next to the local state, in
+  `~/.tackler-bootstrap/<PROJECT>/` (mode `0700`), until the state is in the bucket under stage
+  0's key and read back; then both are deleted. Alternative: weaken stage 0's `enforced`.
+- **The access sweep moves behind `gcp-bootstrap access`** (Decision 1): with no argument the
+  program now sets up a new organization, the job the docs lead with; the sweep, only useful at
+  the cut-over (which waits for adoption, tunnel49/tackler#48), needs the word `access`.
+  Alternatives: a separate command, or the sweep staying the default.
+- **Two new settings, `REPO_ID` and `OWNER_ID`, read by the operator with `gh api`** before
+  `gh auth logout` (Decision 2): stage 0 pins the identity provider to them and the program
+  calls no GitHub API.
+- **A preview with the state already in the bucket plans nothing** (implementation; Decision 9
+  says a preview plans "from step 2"): in that case the run itself plans and applies nothing
+  (only the read-back and clean-up are left), and the code copy has no local backend then, so
+  the preview says what is left without a plan.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -80,3 +100,13 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 - From change `stage-0-declares-its-bootstrap`: that the nine APIs stage 0 turns on are all its
   objects need (a missing one fails with Google's "API not enabled"), and that a run right after
   turning them on may need running again while they spread.
+- From change `bootstrap-runs-stage-0`: whether the operator's own access covers everything
+  stage 0's bootstrap set creates and the move needs (encrypting with the new state key in
+  particular); whether `GOOGLE_BILLING_PROJECT` and `USER_PROJECT_OVERRIDE=true` are needed or
+  harmful with user credentials; the real output of `gcloud iam workload-identity-pools
+  describe` for a deleted pool (`state: DELETED`) and of `storage objects describe` for a
+  missing object (`not found`); that `tofu init -migrate-state -force-copy` moves the local,
+  passphrase-encrypted state into the gcs backend under the KMS key with the passphrase as
+  fallback, and `tofu state list` with `cmd/stage`'s configuration alone reads it; the
+  `gh api … --jq` line in `docs/bootstrap.md`; the download of the release through Cloud Shell's
+  network.

@@ -2,11 +2,139 @@
 
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`; spec
 `openspec/specs/bootstrap-program`) is the one-time program an organization admin runs by hand
-in Cloud Shell. It is the run allowed to change access outside any stage's state.
+in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's state. It has
+two jobs, named by its argument:
 
-## What it does now
+- **no argument: set up a new organization** (below). For an organization that has only the
+  seed project, billing and your access: it runs stage 0's own code once, limited to
+  `tofu/0-bootstrap/bootstrap.targets`, moves stage 0's state into the new state bucket and
+  prints the repository variables, so that Plan and Apply can take stage 0 over.
+- **`access`: the access sweep**, a cut-over job for an organization set up from main (waits for
+  adoption, tunnel49/tackler#48): it leaves the three read-only identities and the `plan`
+  environment with exactly stage 0's minimal access.
 
-Only the access of four members (design.md, "Bootstrap program"):
+Any other argument prints the usage and stops before any call. Either job run on the wrong
+organization stops before changing anything: the new-organization run refuses an organization
+that already has Tackler's objects, and the sweep stops on the missing key ring.
+
+## Setting up a new organization
+
+### What it does
+
+1. Checks its settings (below), before any call.
+2. Unless a run of its own is under way, reads the seed project and stops, changing nothing, if
+   it already holds a bucket labelled `tackler-role=state`, an identity pool `github` (also a
+   deleted one: its ID stays taken for 30 days) or a `tackler-…` service account. Such an
+   organization comes in through adoption, not this run.
+3. Picks the names, once per seed project, and keeps them for every later preview and run: the
+   key ring, the three state keys and the four App keys `t49-<6>`, the bucket
+   `t49-tackler-state-<6>` (6 random lowercase letters or digits, all different).
+4. Downloads the OpenTofu release the pipeline pins (`TOFU_VERSION` and `TOFU_SHA256` in
+   `.github/actions/install-toolchain/action.yaml`, read from your clone) and checks its SHA-256
+   before running anything from it. A release that doesn't match stops it.
+5. Plans stage 0's code from your clone, limited to `bootstrap.targets`, prints the plan and
+   applies exactly that saved plan, with a local state encrypted with a one-time random
+   passphrase.
+6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
+   key labelled `tackler-role=state-0-bootstrap`), reads it back with that key alone, and only
+   then deletes the local state and the passphrase.
+7. Prints the repository variables to set.
+
+It creates nothing itself: every object comes from stage 0's code, and its own `gcloud` calls
+only read. It needs your access: organization admin and owner of the seed project (as on main).
+
+### How to run it
+
+Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
+toolchain from `go.mod`, checked against Go's checksum database). The repository is private, so
+sign in to GitHub for the clone, and read the repository's and its owner's GitHub IDs (stage 0
+trusts only runs of that repository and owner) before signing out:
+
+```
+gh auth login --hostname github.com --git-protocol https --web --expiring
+gh repo clone tunnel49/tackler -- --depth 1
+export REPO=tunnel49/tackler
+read -r REPO_ID OWNER_ID < <(gh api "repos/$REPO" --jq '"\(.id) \(.owner.id)"'); export REPO_ID OWNER_ID
+gh auth logout --hostname github.com
+cd tackler
+export PROJECT=$(gcloud config get-value project)
+export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
+export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
+echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
+PLAN=1 go run ./cmd/gcp-bootstrap
+```
+
+`PROJECT`, `ORG`, `BILLING`, `REPO_ID` and `OWNER_ID` are needed (the last two digits only);
+`REPO` defaults to `tunnel49/tackler`. A missing or malformed one stops it before any call,
+naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
+
+`PLAN=1` previews: it prints the names, stage 0's plan limited to the bootstrap set, where the
+state will go (bucket and key) and the repository variables, and changes nothing in Google
+Cloud (it does write its work directory, below: the names, the downloaded release, a copy of the
+code). Read the plan. Then run it:
+
+```
+go run ./cmd/gcp-bootstrap
+```
+
+It prints the same, OpenTofu's apply output, `State moved into gs://<bucket>/0-bootstrap/.` and
+the variables.
+
+### Setting the printed variables
+
+In GitHub: `tunnel49/tackler` → Settings → Secrets and variables → Actions → Variables, one for
+each printed line (none is secret):
+
+| Variable | Read by |
+|---|---|
+| `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING` | Plan and Apply, today |
+| `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` | Plan and Apply once the follow-up change `stage-0-inputs-reach-plan-and-apply` lands |
+
+Then run **Setup · Plan** for stage 0. Until that follow-up lands, stage 0 can't be planned there
+(its other inputs don't reach it yet).
+
+### The work directory
+
+`~/.tackler-bootstrap/<PROJECT>/`, readable only by you (Cloud Shell keeps your home directory
+across sessions):
+
+- `names.json`: the names, kept from the first preview or run;
+- `passphrase` and `terraform.tfstate`: the local state and the passphrase it is encrypted with,
+  only between the apply and the read-back (the passphrase is never printed or passed as an
+  argument);
+- `tofu-<version>.tar.gz` and `bin/tofu`: the checked release;
+- `code/`: a fresh copy of your clone's `tofu/0-bootstrap/` and `config/` on every run, so a fix
+  pulled into the clone between runs is used;
+- `done`, once the run finished.
+
+**Don't delete it while a run is under way.** Objects created but not yet in the bucket's state
+are only in `terraform.tfstate`; without it (or without its passphrase) only adoption can bring
+them back under a state.
+
+### When it stops
+
+A failed step stops it naming the step (planning, applying, moving the state, reading it back),
+with OpenTofu's or gcloud's own error above. Fix the cause and **run it again**: it picks up
+from what the work directory and the bucket hold.
+
+- A stopped apply (permissions, an API just turned on and not usable yet, an expiring access
+  token) leaves a local state: the next run doesn't refuse the objects it created, plans from that
+  state and applies what is left.
+- A stopped move or read-back keeps the local state; the next run moves it, or, if the state is
+  already in the bucket, never moves it again: it only reads it back and cleans up.
+- `PLAN=1` on a stopped run shows what is left.
+- A local state without its passphrase stops it: don't delete one without the other.
+- Run again after it finished, it says the organization is already set up, prints the variables
+  and changes nothing.
+- A random bucket name taken by someone else (very unlikely) fails the apply at the bucket.
+  Delete the work directory by hand only if `terraform.tfstate` holds nothing.
+
+## The access sweep (`gcp-bootstrap access`)
+
+### What the sweep does
+
+Only the access of four members (design.md, "Bootstrap program"), on an organization set up
+from main:
 
 - **`tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`** each end with
   exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
@@ -35,7 +163,7 @@ bucket, the folder `units` or a read-only account can't be found or is found twi
 `cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
-## When to run it: at the cut-over, after stage 0's first apply
+### When to run it: at the cut-over, after stage 0's first apply
 
 It removes grants main's own Plan, drift check and stage 1 need. Run it only once the rebuild
 has replaced main (the cut-over, `docs/owner-review.md`), in this order:
@@ -44,10 +172,10 @@ has replaced main (the cut-over, `docs/owner-review.md`), in this order:
    the ring, which the `plan` environment still holds.
 2. The rebuild's Apply takes over stage 0 and applies it: that creates `tacklerKeyLister` and
    grants it to the `plan` environment.
-3. This program, first with `PLAN=1`, then for real. Run earlier, it stops on the missing role.
+3. The sweep, first with `PLAN=1`, then for real. Run earlier, it stops on the missing role.
    It adds before it removes, so the `plan` environment never loses the key listing.
 
-## How to run it
+### How to run the sweep
 
 Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
 toolchain from `go.mod`, checked against Go's checksum database). The repository is private, so
@@ -62,7 +190,7 @@ export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
 echo "project $PROJECT, organization $ORG, billing $BILLING"
-PLAN=1 go run ./cmd/gcp-bootstrap
+PLAN=1 go run ./cmd/gcp-bootstrap access
 ```
 
 The three `export` lines read the settings from Google (as on main); if one is empty the
@@ -73,26 +201,9 @@ heading per object, each naming the role, the object, the member and any conditi
 ends with how many changes a run would make. Read the removals. Then run it:
 
 ```
-go run ./cmd/gcp-bootstrap
+go run ./cmd/gcp-bootstrap access
 ```
 
 It prints the same lines as it makes each change (all additions first, then the removals) and
 ends with `<n> changes made.`; run again, it says `No changes: everything already matches.`
 To undo, grant back by hand from the preview's lines.
-
-## What main's program did that waits for a later change
-
-Main's program also enabled the seed project's APIs, created (or undeleted and set back) the
-identity pool and provider, created the key ring, stage 0's state key, the state bucket (with its
-settings, `outputs/1-resman.json` and the removal of the legacy reader bindings), folder `units`
-and stage 0's two accounts, granted `tackler-bootstrap-rw` its impersonation and roles, set two
-org policies and printed the repository variables.
-
-Stage 0 now declares all of these objects itself, the seed project's APIs and folder `units`
-included, and names in `tofu/0-bootstrap/bootstrap.targets` the ones a first run on a new
-organization creates (design.md, "Stage 0"; spec `bootstrap-targets`). The program does not run
-it yet: a later change ("the bootstrap program from nothing") makes it run stage 0's own code
-once, `tofu plan`/`apply -target-file=bootstrap.targets` on a temporary local backend, move the
-state into the new bucket and print the repository variables, with no creation logic of its
-own. The org policies come with the organization baseline. Until then this program needs an
-organization set up from main.

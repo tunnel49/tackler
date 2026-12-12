@@ -71,11 +71,11 @@
 
 ## 14. Whole suite
 
-- [ ] 14.1 `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` pass, `go vet ./...` is clean, `openspec validate --all --strict` passes
+- [x] 14.1 `go test ./cmd/... ./internal/...` and `go test -count=1 ./tests/...` pass, `go vet ./...` is clean, `openspec validate --all --strict` passes
 
 ## 15. Documentation
 
-- [ ] 15.1 `docs/bootstrap.md`: how to run the new-organization run in Cloud Shell (settings, `REPO_ID`/`OWNER_ID` with `gh` before logout, preview, run, what to do when it stops, the work directory, setting the printed variables), and the sweep as the cut-over job `gcp-bootstrap access`
-- [ ] 15.2 `docs/design.md`: section "Bootstrap program" (both jobs, download and pin, work directory, encryption, the move, resume, variables)
-- [ ] 15.3 `docs/owner-review.md`: this change's owner-to-review items (passphrase-encrypted local state; the sweep behind `access`; `REPO_ID`/`OWNER_ID`) and the first-real-run checks
-- [ ] 15.4 `CLAUDE.md`: `cmd/gcp-bootstrap` (both jobs), `fakecli`'s release archive
+- [x] 15.1 `docs/bootstrap.md`: how to run the new-organization run in Cloud Shell (settings, `REPO_ID`/`OWNER_ID` with `gh` before logout, preview, run, what to do when it stops, the work directory, setting the printed variables), and the sweep as the cut-over job `gcp-bootstrap access`
+- [x] 15.2 `docs/design.md`: section "Bootstrap program" (both jobs, download and pin, work directory, encryption, the move, resume, variables)
+- [x] 15.3 `docs/owner-review.md`: this change's owner-to-review items (passphrase-encrypted local state; the sweep behind `access`; `REPO_ID`/`OWNER_ID`) and the first-real-run checks
+- [x] 15.4 `CLAUDE.md`: `cmd/gcp-bootstrap` (both jobs), `fakecli`'s release archive

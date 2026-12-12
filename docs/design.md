@@ -33,7 +33,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   by label), and nothing else: no key versions, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
-  bootstrap program removes that viewer role afterwards (it grants `tacklerKeyLister` first).
+  bootstrap program's access sweep removes that viewer role afterwards (it grants
+  `tacklerKeyLister` first).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -61,7 +62,7 @@ a first state and the lock, the `plan` environment's key ring viewer role (only 
 is kept, through `tacklerKeyLister`), its signer role on
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
 Grants main made stay in Google Cloud until removed at the cut-over: those of the three `-ro`
-identities and of the `plan` environment by the bootstrap program (below), the rest by the owner
+identities and of the `plan` environment by the bootstrap program's access sweep (below), the rest by the owner
 (`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
@@ -92,8 +93,8 @@ it yet.
   `find_keys`, state keys and bucket, the configured roles on the seed project, organization and
   billing account). OpenTofu adds each target's dependencies, so `terraform_data.config` (the
   configuration check) comes too. The first normal Apply creates the rest (Gandi secrets, folder
-  `units`, `outputs/`, App key grants, the app-import roles). The program that runs it comes in
-  a later change (`docs/bootstrap.md`).
+  `units`, `outputs/`, App key grants, the app-import roles). The bootstrap program's
+  new-organization run applies it (below; `docs/bootstrap.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
   comes from its inputs (`variables.tf`): `seed_project`, `seed_project_number` (the pool is
@@ -427,10 +428,74 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
 
 ## Bootstrap program (spec: `bootstrap-program`)
 
-`gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud through
+`gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud and tofu through
 `internal/run`) is the one-time program an organization admin runs by hand in Cloud Shell, from a
-shallow clone, at the cut-over (`docs/bootstrap.md`). It is the run allowed to change access
-outside any stage's state, so it takes away what stage 0's additive grants can't.
+shallow clone (`docs/bootstrap.md`). It is the run allowed to change Google Cloud outside any
+stage's state. Two jobs: with no argument the **new-organization run**, with `access` the
+**access sweep**; any other argument prints usage and exits 2 before any call.
+
+### New-organization run
+
+Runs stage 0's own code once, limited to `bootstrap.targets`, and hands its state to the bucket,
+so Plan and Apply can take stage 0 over. No creation logic of its own; its `gcloud` calls only
+read.
+
+- **Settings:** `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (digits; the operator reads
+  them with `gh api` before signing out, the program calls no GitHub API), `REPO` (default
+  `tunnel49/tackler`), `PLAN=1`; checked before any call. `TACKLER_TOFU_RELEASES` replaces the
+  release base URL, for tests only (what runs is fixed by the pin, not by where it came from).
+- **Pinned OpenTofu:** `TOFU_VERSION` and `TOFU_SHA256` read from the clone's
+  `.github/actions/install-toolchain/action.yaml` (the one place the pin lives);
+  `tofu_<v>_linux_amd64.tar.gz` downloaded from the release, checked before extraction, kept in
+  the work directory (checked again each run, downloaded again only when missing or changed),
+  `tofu` extracted into `bin/`. A mismatch deletes the download and stops.
+- **A new organization only:** with no local state of its own, it reads the seed project's
+  buckets labelled `tackler-role=state`, the identity pool `github` (found, deleted or not, is
+  refused; `NOT_FOUND` is the expected answer) and its `tackler-` service accounts; anything
+  found stops it, naming it. A failed read stops it.
+- **Names:** drawn once per seed project with `crypto/rand` (ring, three state keys, four App
+  keys `t49-<6>`, bucket `t49-tackler-state-<6>`, all different) and kept in `names.json`
+  before any tofu call; previews need real names because stage 0 validates them.
+- **Work directory** `$HOME/.tackler-bootstrap/<PROJECT>/` (mode `0700`; Cloud Shell keeps
+  `$HOME`): `names.json`, `passphrase` (`0600`, 32 random bytes in hex, made before the first
+  apply; a preview uses a throwaway one and writes no state), `terraform.tfstate`,
+  `bootstrap.tfplan`, the release, `code/` (a fresh copy on every run of the clone's
+  `tofu/0-bootstrap/` without `.terraform/`, and `config/`, plus `bootstrap_override.tf` with a
+  `local` backend at `<work>/terraform.tfstate` replacing the `gcs` one), and `done`.
+- **Encryption (`TF_ENCRYPTION`):** stage 0 enforces encryption and OpenTofu refuses the
+  `unencrypted` method even as a fallback, so the local phase (init, plan, apply) uses a
+  `pbkdf2` key provider with the passphrase and `aes_gcm`, both named `bootstrap`, enforced for
+  state and plan. The move uses `cmd/stage`'s configuration exactly (`gcp_kms "stage"` with stage
+  0's state key, `aes_gcm "stage"`; the names are in the state's metadata, so they must be
+  `cmd/stage`'s) plus the `bootstrap` provider and method as the state's `fallback`; the
+  read-back uses `cmd/stage`'s alone (`stage.Encryption`). The passphrase reaches tofu only
+  through its environment.
+- **Tofu calls**, in `code/tofu/0-bootstrap/`, environment cleaned as `cmd/stage` cleans it, plus
+  the operator's `GOOGLE_OAUTH_ACCESS_TOKEN` (`gcloud auth print-access-token`),
+  `GOOGLE_BILLING_PROJECT=<seed>`, `USER_PROJECT_OVERRIDE=true` and stage 0's inputs as
+  `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
+  projects describe`): (1) `init`; (2) `plan -target-file=<code>/…/bootstrap.targets
+  -out=<work>/bootstrap.tfplan` (a preview: without `-out`); (3) `apply` of that saved plan;
+  (4) the override deleted, `init -migrate-state -force-copy -backend-config=bucket=<bucket>`;
+  (5) `state list` with the stage key alone, then `gcloud storage objects describe
+  gs://<bucket>/0-bootstrap/default.tfstate`; (6) the passphrase, local state, plan and `code/`
+  deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
+- **Resume**, from what the work directory and bucket hold: `done` prints "already set up" and
+  the variables, no tofu call; a local state without its passphrase stops it; a local state with
+  the state already in the bucket runs (5) and (6) only, after `init -reconfigure` on a copy
+  without the override (never moving again, so a newer state there is never overwritten); a local
+  state alone runs (1) to (6) without the organization check; nothing runs the check, then (1) to
+  (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
+  the bucket, since the run plans nothing then) and says what is left.
+- **Output:** names, tofu's own output, the destination (bucket prefix and key labelled
+  `tackler-role=state-0-bootstrap`), then the repository variables one per line, `  <NAME>
+  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING` (read by
+  Plan and Apply today), `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` (for the
+  follow-up change `stage-0-inputs-reach-plan-and-apply`). No secret is printed.
+
+### Access sweep (`access`)
+
+For an organization set up from main, at the cut-over:
 
 - **Four members, exactly:** `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-workloads-ro`
   and the repository's `plan` environment (`principalSet://…/attribute.repo_env/<repo>:plan`, the
@@ -460,8 +525,8 @@ outside any stage's state, so it takes away what stage 0's additive grants can't
 - **Preview:** `PLAN=1` reads the same, prints each change (`  ± <role> on <kind> <id>: <member>`,
   plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
   same lines; endings and wording are main's.
-- **Left for later:** the rest of main's program (APIs, pool and provider, creating the ring,
-  key, bucket, folder and accounts, `-rw`'s grants, org policies, the repository variables).
+- **Not its job:** what main's program created now comes from stage 0's code through the
+  new-organization run; org policies wait for the organization baseline.
 - **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
   before that it stops on the missing role.
 
@@ -517,11 +582,16 @@ with its etag: they change one binding and fail on a concurrent change rather th
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
   each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
-- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`) answer the fake `gcloud`'s
-  reads from a fixture of policies, "an organization set up from main", and read the outcome by
-  replaying the recorded `add-`/`remove-iam-policy-binding` calls on it; a preview scripts no
-  changing call. Command forms, the comparison and the endings are unit tests in
-  `internal/bootstrap`.
+- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`): the sweep's (run with
+  `access`) answer the fake `gcloud`'s reads from a fixture of policies, "an organization set up
+  from main", and read the outcome by replaying the recorded `add-`/`remove-iam-policy-binding`
+  calls on it; a preview scripts no changing call. The new-organization run's run in a fixture
+  clone (stage 0, `config/`, an `action.yaml` pinning a stand-in release) with a temporary
+  `HOME`; the fake `tofu` is only in that release (`fakecli.Fake.TofuArchive`: a `.tar.gz`
+  whose `tofu`, extracted anywhere, records its calls in the same fake), served by an `httptest`
+  server that `TACKLER_TOFU_RELEASES` names; a stopped run is a run with a failing answer, then
+  another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
+  and the endings are unit tests in `internal/bootstrap`.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
 - Stage tests in `tests/behaviour/stages/` run each scenario's `.tftest.hcl`
   (`tests/behaviour/stages/<stage>/`) with `tofu test` and `mock_provider "google"` on a

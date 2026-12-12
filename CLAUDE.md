@@ -40,7 +40,9 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
-                            (gcp-bootstrap/: against a fixture "set up from main")
+                            (gcp-bootstrap/: the sweep against a fixture "set up from main",
+                            the new-organization run against a fixture clone and a served
+                            stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
@@ -77,12 +79,18 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
-  program, run by hand in Cloud Shell at the cut-over: only the access of the three read-only
-  identities and the `plan` environment; `PLAN=1` previews), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
+  program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
+  up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
+  project with Tackler's objects, keeps names and a passphrase-encrypted local state under
+  `~/.tackler-bootstrap/<PROJECT>/`, applies stage 0 limited to `bootstrap.targets`, moves the
+  state into the bucket under stage 0's key, prints the repository variables; a stopped run is
+  picked up by running it again); with `access` the cut-over's access sweep of the three
+  read-only identities and the `plan` environment), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
-  signature), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
+  signature; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
+  its SHA-256, whose `tofu` records calls in the same fake wherever it is extracted), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   records requests), `internal/testsupport/tofuplan`
