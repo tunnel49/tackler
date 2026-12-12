@@ -11,7 +11,7 @@ pass. Plan and Apply are never run for real.
 
 ## 1. Behaviour tests first
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from this change's specs (`stage-plan`, `plan-run`, `stage-apply` deltas), design.md (Decisions 1 and 6 for the call order and messages) and `internal/testsupport` only, without reading `internal/stage` or `cmd/stage`, one test per scenario, each naming its scenario; `go test -count=1 ./tests/...` fails for each new test for the expected reason (Plan goes on to `tofu plan`, Apply applies or reports a difference) and every other test still passes; commit them
+- [x] 1.1 Behaviour tests for every scenario written, failing: a separate subagent writes, from this change's specs (`stage-plan`, `plan-run`, `stage-apply` deltas), design.md (Decisions 1 and 6 for the call order and messages) and `internal/testsupport` only, without reading `internal/stage` or `cmd/stage`, one test per scenario, each naming its scenario; `go test -count=1 ./tests/...` fails for each new test for the expected reason (Plan goes on to `tofu plan`, Apply applies or reports a difference) and every other test still passes; commit them
 
 ## 2. stage-plan: A stage that would adopt an object is not planned
 
