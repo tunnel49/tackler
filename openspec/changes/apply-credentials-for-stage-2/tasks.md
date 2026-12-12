@@ -21,8 +21,8 @@ Cloud, GitHub or Gandi. Run the whole suite (`go test ./...`, and `go test -coun
 - [x] 2.1 Unit tests in `internal/apptoken` for the login: JWT header and claims with an injected clock, base64url without padding; the KMS key lookup by label (one, none, two keys), the highest enabled version, the `asymmetric-sign` call and its argument order, the temporary input file (mode `0600` in a `0700` directory, removed afterwards), a refused signature
 - [x] 2.2 Unit tests in `internal/apptoken` for tokens: the installation and token requests (method, path, headers, body, 30-second timeout, no redirect followed) against an `httptest.Server`; an answer with other permissions than asked is refused and that token revoked; revocation requests and their failures; no error carries a response body, a token or a login
 - [x] 2.3 Unit tests in `internal/stage` for the module table (Decision 4): the read half of each manifest, the write permissions, the inputs `TF_VAR_token_<module>` and `TF_VAR_token_gandi`, modules without a row getting nothing; W from the approved plan only, ignoring every setting
-- [ ] 2.4 Unit tests in `internal/stage` for the order of Decision 5: no write credential and no `gandi-write` read before the comparison agrees, `gandi-write` only when `dns` ∈ W; `TofuEnvironment` with credentials (each value only in its own input, `tofu show` with placeholders only, every dropped prefix still dropped); revocation armed on every path once the first token is asked for
-- [ ] 2.5 Unit tests in `internal/stage` for the stage 2 settings and config checks (Decision 10), the stop messages and the warning (Decisions 8, 9), and the run page section with sorted lists and `none`
+- [x] 2.4 Unit tests in `internal/stage` for the order of Decision 5: no write credential and no `gandi-write` read before the comparison agrees, `gandi-write` only when `dns` ∈ W; `TofuEnvironment` with credentials (each value only in its own input, `tofu show` with placeholders only, every dropped prefix still dropped); revocation armed on every path once the first token is asked for
+- [x] 2.5 Unit tests in `internal/stage` for the stage 2 settings and config checks (Decision 10), the stop messages and the warning (Decisions 8, 9), and the run page section with sorted lists and `none`
 
 ## 3. stage-apply: Stage 2's settings are checked before anything is called
 
@@ -35,53 +35,53 @@ Cloud, GitHub or Gandi. Run the whole suite (`go test ./...`, and `go test -coun
 
 ## 5. stage-apply: Stage 2 is applied with a credential for each module
 
-- [ ] 5.1 Scenario "Stage 2 is applied" passes (new `internal/apptoken`, used by `internal/stage`; with unit tests 2.1 to 2.4)
-- [ ] 5.2 Scenario "The new plan reads every module with read access" passes
-- [ ] 5.3 Scenario "Changed modules are applied with write access" passes
+- [x] 5.1 Scenario "Stage 2 is applied" passes (new `internal/apptoken`, used by `internal/stage`; with unit tests 2.1 to 2.4)
+- [x] 5.2 Scenario "The new plan reads every module with read access" passes
+- [x] 5.3 Scenario "Changed modules are applied with write access" passes
 
 ## 6. stage-apply: Write access only for the modules the approved plan changes, after the plans agree
 
-- [ ] 6.1 Scenario "Nothing set when Apply starts widens write access" passes (with unit test 2.3)
-- [ ] 6.2 Scenario "A plan that changes no credentialed module gives no write access" passes
-- [ ] 6.3 Scenario "Plans that differ give no write access" passes (with unit test 2.4)
+- [x] 6.1 Scenario "Nothing set when Apply starts widens write access" passes (with unit test 2.3)
+- [x] 6.2 Scenario "A plan that changes no credentialed module gives no write access" passes
+- [x] 6.3 Scenario "Plans that differ give no write access" passes (with unit test 2.4)
 
 ## 7. stage-apply: A module's credential reaches only that module
 
-- [ ] 7.1 Scenario "Each credential reaches one module only" passes
-- [ ] 7.2 Scenario "Stages 0 and 1 get no module credential" passes
+- [x] 7.1 Scenario "Each credential reaches one module only" passes
+- [x] 7.2 Scenario "Stages 0 and 1 get no module credential" passes
 
 ## 8. stage-apply: App keys stay in Cloud KMS
 
-- [ ] 8.1 Scenario "Each App's login is signed by its own key" passes (with unit test 2.1)
-- [ ] 8.2 Scenario "No private key reaches the job" passes
+- [x] 8.1 Scenario "Each App's login is signed by its own key" passes (with unit test 2.1)
+- [x] 8.2 Scenario "No private key reaches the job" passes
 
 ## 9. stage-apply: Module credentials never show
 
-- [ ] 9.1 Scenario "Module credentials are masked and not shown" passes
-- [ ] 9.2 Scenario "Module credentials are not shown when Apply fails" passes
+- [x] 9.1 Scenario "Module credentials are masked and not shown" passes
+- [x] 9.2 Scenario "Module credentials are not shown when Apply fails" passes
 
 ## 10. stage-apply: Every GitHub token the run made is revoked
 
-- [ ] 10.1 Scenario "Tokens are revoked after an apply" passes (with unit test 2.2)
-- [ ] 10.2 Scenario "Tokens are revoked when the plans differ" passes
-- [ ] 10.3 Scenario "Tokens are revoked when the apply fails" passes
-- [ ] 10.4 Scenario "A token that can't be revoked is a warning" passes
+- [x] 10.1 Scenario "Tokens are revoked after an apply" passes (with unit test 2.2)
+- [x] 10.2 Scenario "Tokens are revoked when the plans differ" passes
+- [x] 10.3 Scenario "Tokens are revoked when the apply fails" passes
+- [x] 10.4 Scenario "A token that can't be revoked is a warning" passes
 
 ## 11. stage-apply: A credential that can't be obtained stops Apply before anything is written
 
-- [ ] 11.1 Scenario "A read credential can't be obtained" passes (with unit test 2.5)
-- [ ] 11.2 Scenario "A write credential can't be obtained" passes
-- [ ] 11.3 Scenario "An App's login can't be signed" passes
+- [x] 11.1 Scenario "A read credential can't be obtained" passes (with unit test 2.5)
+- [x] 11.2 Scenario "A write credential can't be obtained" passes
+- [x] 11.3 Scenario "An App's login can't be signed" passes
 
 ## 12. stage-apply: The run page names the modules given write access
 
-- [ ] 12.1 Scenario "The run page lists write access" passes
-- [ ] 12.2 Scenario "The write access section stays when the apply fails" passes
-- [ ] 12.3 Scenario "No write access is said too" passes
+- [x] 12.1 Scenario "The run page lists write access" passes
+- [x] 12.2 Scenario "The write access section stays when the apply fails" passes
+- [x] 12.3 Scenario "No write access is said too" passes
 
 ## 13. stage-apply: Apply uses only the stage's read-write access (modified)
 
-- [ ] 13.1 Scenario "Stage 2 is applied with its read-write access" passes, and the four unchanged scenarios of this requirement still pass
+- [x] 13.1 Scenario "Stage 2 is applied with its read-write access" passes, and the four unchanged scenarios of this requirement still pass
 
 ## 14. stage-apply: The Apply workflow only runs the commands (modified)
 
