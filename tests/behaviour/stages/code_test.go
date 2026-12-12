@@ -690,12 +690,7 @@ func stageOwnFiles(files []codeFile, stage string) (own, inModules []codeFile) {
 // githubConfigs returns the GitHub provider configurations (github or github.<alias>) a module
 // block's `providers` map gives it.
 func githubConfigs(body string) []string {
-	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
-	var out []string
-	for _, m := range regexp.MustCompile(`=\s*(github(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
-		out = append(out, m[1])
-	}
-	return out
+	return providersGiven(body, "github")
 }
 
 // attr is the value of a block's one-line attribute `<name> = <value>`, trimmed, or "".
