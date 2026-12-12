@@ -22,12 +22,20 @@ resource "google_kms_crypto_key_iam_member" "app_sign" {
 }
 
 # Approved apply and app-import runs find keys by label, so they may list the ring (names,
-# labels and versions; no key material). The plan environment may not.
+# labels and versions; no key material). The plan environment may only list the keys (below).
 resource "google_kms_key_ring_iam_member" "find_keys" {
   for_each    = { for env in ["apply", "app-import"] : env => local.environment[env] }
   key_ring_id = google_kms_key_ring.tackler.id
   role        = "roles/cloudkms.viewer"
   member      = each.value
+}
+
+# Plan finds each stage's key by label: the plan environment may list the ring's keys with their
+# labels, and nothing more (no versions, no key material, no use of a key).
+resource "google_kms_key_ring_iam_member" "list_keys" {
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = google_project_iam_custom_role.key_lister.name
+  member      = local.environment.plan
 }
 
 # app-import: import jobs on the ring, new versions on the App keys only (never a state key).
