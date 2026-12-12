@@ -231,7 +231,7 @@ func (r *newRun) run() error {
 	return nil
 }
 
-func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names) }
+func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, "0-bootstrap") }
 
 func (r *newRun) destination() string { return "gs://" + r.names.Bucket + "/0-bootstrap/" }
 
@@ -510,7 +510,7 @@ func (r *newRun) startState(stage string) error {
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
 		return err
 	}
-	enc := StageEncryption(KeyRingPath(r.s.Project, r.names.KeyRing) + "/cryptoKeys/" + r.names.StateKeys[stage])
+	enc := StageEncryption(StateKeyPath(r.s.Project, r.names, stage))
 	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, "init", "-input=false", "-no-color",
 		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
 		return err

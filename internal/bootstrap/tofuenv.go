@@ -30,9 +30,9 @@ func KeyRingPath(project, ring string) string {
 	return "projects/" + project + "/locations/" + Location + "/keyRings/" + ring
 }
 
-// StateKeyPath is stage 0's state key's full name.
-func StateKeyPath(project string, n Names) string {
-	return KeyRingPath(project, n.KeyRing) + "/cryptoKeys/" + n.StateKeys["0-bootstrap"]
+// StateKeyPath is the full name of stage's state key.
+func StateKeyPath(project string, n Names, stage string) string {
+	return KeyRingPath(project, n.KeyRing) + "/cryptoKeys/" + n.StateKeys[stage]
 }
 
 func hclMap(m map[string]string) string {
