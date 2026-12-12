@@ -434,3 +434,44 @@ func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
 	changesNothing(t, res.Result)
 	onlyReads(t, res)
 }
+
+// Scenario: The preview of a picked-up run names only the missing states
+func TestPickedUpPreviewNamesOnlyMissingStates(t *testing.T) {
+	// A first run stops while starting the state of 2-workloads: stage 0's state is in the
+	// bucket, the state of 1-resman exists and that of 2-workloads doesn't.
+	n, stopped := stopStartingWorkloads(t)
+
+	res := runNew(t, newOrg{home: stopped.home, preview: true, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
+		objectFound(n.bucket, "1-resman"),
+		objectNotFound(n.bucket, "2-workloads"),
+	}})
+	exitZero(t, res.Result)
+	out := output(res.Result)
+
+	// It names the state of 2-workloads, with its stage's key, as one a run would start.
+	block := stageBlock(out, n.bucket, "2-workloads")
+	if block == "" {
+		t.Errorf("the preview doesn't name the missing state gs://%s/2-workloads/ a run would start:\n%s", n.bucket, out)
+	} else if !strings.Contains(block, "tackler-role=state-2-workloads") {
+		t.Errorf("the preview names gs://%s/2-workloads/ without the key labelled tackler-role=state-2-workloads:\n%s", n.bucket, block)
+	}
+
+	// It doesn't name the state of 1-resman, which exists, as one to start: no line about it
+	// carries its stage's key.
+	if block := stageBlock(out, n.bucket, "1-resman"); strings.Contains(block, "tackler-role=state-1-resman") {
+		t.Errorf("the preview names gs://%s/1-resman/, which exists, as a state a run would start:\n%s", n.bucket, block)
+	}
+
+	// It starts none: no OpenTofu call with the backend of either stage.
+	for _, s := range []string{"1-resman", "2-workloads"} {
+		for _, c := range callsOf(res, "tofu") {
+			if strings.HasSuffix(c.Dir, s) || hasArg(c, "-backend-config=prefix="+s) {
+				t.Errorf("the preview made a tofu call with the backend of %s: %s", s, c.Line())
+			}
+		}
+	}
+	noApplyNoMove(t, res)
+	changesNothing(t, res.Result)
+	noUnscriptedGcloud(t, res)
+	onlyReads(t, res)
+}
