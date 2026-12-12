@@ -6,8 +6,8 @@
 
 ## 2. Stage 0 names its bootstrap set in a committed file (`bootstrap-targets`)
 
-- [ ] 2.1 Scenario "Every entry names a resource of stage 0" passes (`tofu/0-bootstrap/bootstrap.targets` as design.md Decision 1; the text check of Decision 5)
-- [ ] 2.2 Scenario "An entry that names nothing is refused" passes (the check on a temporary copy with one stale line fails naming it)
+- [x] 2.1 Scenario "Every entry names a resource of stage 0" passes (`tofu/0-bootstrap/bootstrap.targets` as design.md Decision 1; the text check of Decision 5)
+- [x] 2.2 Scenario "An entry that names nothing is refused" passes (the check on a temporary copy with one stale line fails naming it)
 
 ## 3. Stage 0 turns on the seed project's APIs its objects use (`stage-code`)
 
