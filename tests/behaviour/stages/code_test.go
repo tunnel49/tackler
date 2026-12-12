@@ -223,7 +223,8 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 // Scenario: The stage tests run without credentials
 //
 // Google credentials are put in this process's environment; tofu must not see them, and stage
-// 0's planned access is still tested and passes. Not parallel: it sets environment variables.
+// 0's and stage 1's planned access is still tested and passes. Not parallel: it sets
+// environment variables.
 func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 	credentials := map[string]string{
 		"GOOGLE_APPLICATION_CREDENTIALS": "/nonexistent/credentials.json",
@@ -245,11 +246,15 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 			}
 		}
 	}
-	runScenario(t, scenario{
-		name:  "The stage tests run without credentials",
-		stage: "0-bootstrap",
-		file:  "without-credentials.tftest.hcl",
-	})
+	for _, stage := range []string{"0-bootstrap", "1-resman"} {
+		t.Run(stage, func(t *testing.T) {
+			runScenario(t, scenario{
+				name:  "The stage tests run without credentials",
+				stage: stage,
+				file:  "without-credentials.tftest.hcl",
+			})
+		})
+	}
 }
 
 // grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
