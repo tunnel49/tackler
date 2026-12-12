@@ -11,8 +11,8 @@
 
 ## 3. Stage 0 turns on the seed project's APIs its objects use (`stage-code`)
 
-- [ ] 3.1 Scenario "The APIs stage 0 uses are turned on in the seed project" passes (`google_project_service.seed`, design.md Decision 3)
-- [ ] 3.2 Scenario "An API stage 0 stops managing stays on" passes; `depends_on` on the APIs for every seed project resource, checked by a mechanics test in `tofu/0-bootstrap/tests/`
+- [x] 3.1 Scenario "The APIs stage 0 uses are turned on in the seed project" passes (`google_project_service.seed`, design.md Decision 3)
+- [x] 3.2 Scenario "An API stage 0 stops managing stays on" passes; `depends_on` on the APIs for every seed project resource, checked by a mechanics test in `tofu/0-bootstrap/tests/`
 
 ## 4. Stage 0 makes the `units` folder (`stage-code`, `stage-access`)
 
