@@ -1,0 +1,52 @@
+# Tasks
+
+## 1. Test list (rough; the loop adds, removes and reorders items)
+
+- [ ] 1.1 Scenario "An unknown argument stops it before any call": names `cutover` too
+- [ ] 1.2 Scenario "Missing settings stop it before any call" (cut-over)
+- [ ] 1.3 Scenario "A release that doesn't match its pin stops it" (cut-over)
+- [ ] 1.4 Scenario "A missing key stops it"
+- [ ] 1.5 Scenario "A key found twice stops it"
+- [ ] 1.6 Scenario "A missing bootstrap account stops it"
+- [ ] 1.7 Scenario "A bucket without versions stops it"
+- [ ] 1.8 Scenario "A locked state stops it"
+- [ ] 1.9 Scenario "An unreadable state stops it": main's encryption is read as a fallback; neither works → stop
+- [ ] 1.10 Scenario "The preview changes nothing"
+- [ ] 1.11 Scenario "Entries at the same address are kept" (preview: no line for them)
+- [ ] 1.12 Scenario "The preview lists the changes per stage": moves
+- [ ] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
+- [ ] 1.14 Scenario "A dropped read-only grant stays for the first Apply" (preview side)
+- [ ] 1.15 Scenario "An address it can't place stops it"
+- [ ] 1.16 Scenario "The preview lists the changes per stage": imports (Scenario "A program-made object outside main's state is imported", preview side)
+- [ ] 1.17 Scenario "An object that isn't live is left for the first Apply"
+- [ ] 1.18 Scenario "Other missing accounts are left for the first Apply"
+- [ ] 1.19 Scenario "The placeholder handed-on object is not imported"
+- [ ] 1.20 Scenario "The preview lists the changes per stage": in-place changes and destinations (bucket, key, kept version)
+- [ ] 1.21 Scenario "The intended replacements are flagged"
+- [ ] 1.22 Scenario "A planned replacement of a kept object stops it"
+- [ ] 1.23 Scenario "A plan that fails stops it"
+- [ ] 1.24 Scenario "A run without a preview stops"
+- [ ] 1.25 Scenario "Main's states end in the rebuild's layout"
+- [ ] 1.26 Scenario "Entries the rebuild keys differently are moved"
+- [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
+- [ ] 1.28 Scenario "Main-only objects are removed from the state and left live" (run)
+- [ ] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
+- [ ] 1.30 Scenario "A kept entry holds the live value"
+- [ ] 1.31 Scenario "A run prints what the preview showed"
+- [ ] 1.32 Scenario "A run changes only the states"
+- [ ] 1.33 Scenario "Main's state stays readable after the run"
+- [ ] 1.34 Scenario "An empty state of main's is rewritten"
+- [ ] 1.35 Scenario "A missing state is started"
+- [ ] 1.36 Scenario "A state that can't be read back stops it"
+- [ ] 1.37 Scenario "A state changed since the preview stops it"
+- [ ] 1.38 Scenario "Changes that differ from the preview stop it"
+- [ ] 1.39 Scenario "A stopped run is picked up"
+- [ ] 1.40 Scenario "A finished run changes nothing"
+- [ ] 1.41 Scenario "The cut-over runs only when asked for"
+- [ ] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test -count=1 ./...`
+
+## 2. Documentation
+
+- [ ] 2.1 `docs/bootstrap.md`: a third job, `cutover` (what it does, how to run it, when it stops), and a cut-over section with the order O-6 (inventory Q-1..Q-14 → stop main's workflows → preview → run → `GCP_SEED_PROJECT_NUMBER` → Plan/Apply 0 → `gcp-bootstrap access` → Plan/Apply 1 → Plan/Apply 2 → delete main's old variables)
+- [ ] 2.2 `docs/owner-review.md`, section "Change cutover-takes-over-main", each "owner to review": O-1 main-only objects left live and unmanaged until tackler#49, never deleted; O-2 grant removals stay in the state so stage 0's first Apply removes them (visible in Plan); O-3 the one-off never creates a Google object, missing keys or bootstrap accounts stop it; O-4 stage 1's first Apply writes over the placeholder `outputs/1-resman.json` (not imported); O-5 refresh yes, stage 0 only (stages 1 and 2 can't be planned yet); O-6 the order in `docs/bootstrap.md`; also: the one-off replaces the adopt mode of Setup · Apply for main's objects (tackler#48); `tackler:smoke` live but in no state is not imported; add Q-1..Q-14 and the import ID formats (Q-11) to "To check on the first real run"
+- [ ] 2.3 `docs/design.md` (Bootstrap program: the cut-over job; adoption no longer waits for an adopt mode for main's objects) and `CLAUDE.md` (`cmd/gcp-bootstrap`: `cutover`)

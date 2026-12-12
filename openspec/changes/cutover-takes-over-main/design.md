@@ -1,0 +1,122 @@
+# Design
+
+## Context
+
+The mapping (`/mnt/project-files/tackler/cutover/mapping.md`) gives, per stage, main's address,
+the rebuild's address, the import ID and a verdict (KEEP, MOVE, IMPORT, IN-PLACE, REPLACE,
+DESTROY, MAIN-ONLY, NEW), main's state locations and encryption, and the live reads Q-1 to Q-14.
+Facts that shape the approach:
+
+- Main's states are encrypted with `key_provider "gcp_kms" "main"` / `method "aes_gcm" "main"`;
+  the rebuild's with the names `stage`, same keys (found by the same labels). OpenTofu records the
+  provider's name in the state, so the rebuild can't read main's states as they are, but can
+  read them with its own method primary and main's as `fallback`, and write them with its own
+  only (the pattern the new-organization run already uses to move its local state).
+- The bucket is versioned (stage 0's code and main's), so a rewritten object keeps main's last
+  state as a previous generation.
+- Stage 0's code reads no data source. Stage 1's reads `outputs/0-bootstrap.json`, which only
+  stage 0's first rebuild Apply writes; stage 2's reads `outputs/1-resman.json` and needs GitHub
+  and Gandi tokens. So only stage 0's code can be planned or refreshed at cut-over time.
+- Main's code is frozen: the set of addresses its states can hold is known and finite.
+
+## Goals / Non-Goals
+
+**Goals:** the decisions the specs leave open: where the job runs, how the rewrite is made safe
+and previewable, how moves and imports are found, how a run is tied to its preview.
+
+**Non-Goals:** the access sweep (unchanged, run after stage 0's first Apply); deleting main-only
+objects (O-1, tackler#49); creating missing keys or accounts (O-3); any GitHub or Gandi call.
+
+## Decisions
+
+### 1. A third job of `gcp-bootstrap`, with the operator's own access
+
+`gcp-bootstrap cutover`, run in Cloud Shell by an organization admin, like the other two jobs:
+same settings, pinned OpenTofu download, label lookups and work directory
+(`~/.tackler-bootstrap/<PROJECT>/cutover/`). Encrypting with all three state keys and writing all
+three prefixes needs more than any one stage identity holds; the operator has it.
+
+*Alternative:* the adopt mode of Setup · Apply (tackler#48, settled in the 2026-12-12 review).
+Replaced by the owner's decision for a one-off; an approved workflow mode would carry a
+privilege (rewrite any state) that is needed once.
+
+### 2. Rehearse on a local copy, then write each state once
+
+For each stage the program pulls main's state through the gcs backend (rebuild's method primary,
+main's as fallback) into a local state in the work directory, encrypted with a one-time
+passphrase (as the new-organization run's local state). It makes every change there with
+OpenTofu's own state commands (`state mv`, `state rm`, `import`), refreshes stage 0 (`apply
+-refresh-only` with the rebuild's stage 0 code and inputs, as Plan gives them), then plans
+stage 0 as Plan does (`-refresh=false`) to get the first Plan's differences. The preview prints
+that and deletes the copy. A run does the same, then writes the copy to `<stage>/default.tfstate`
+with the rebuild's encryption alone and reads it back.
+
+*Alternatives:* operating on the bucket state in place (a stop midway leaves a half-converted
+state Plan can read; the preview could not show the result); generated `moved`/`import`/
+`removed` blocks in a copy of the code with one `tofu apply` (an apply would also make the
+in-place changes and creates to live objects, which the one-off must not; `import` blocks are not
+allowed in refresh-only mode).
+
+### 3. Fixed tables from main's frozen code; imports found live
+
+- **Moves:** a fixed table of main's addresses → the rebuild's (mapping §1, rows MOVE), per
+  stage. Addresses the rebuild declares unchanged are kept.
+- **Removals from state:** every entry of main's not declared by the rebuild (stage 0: read from
+  `tofu state list` against the plan's resource set) except grants (`*_iam_member`) whose member
+  is a `-ro` identity or `plan-env`, which stay (O-2). The rule gives exactly mapping's 37
+  MAIN-ONLY and 25 DESTROY rows; an address no table knows stops the run.
+- **Imports (stage 0 only):** after moves and removals, each create in the rehearsal's plan
+  whose object the live reads find (Q-2..Q-9) is imported with its ID, built per resource type
+  (mapping's ID column; conditional bucket grants append the condition title, Q-11). The
+  placeholder `outputs/1-resman.json` is never imported (O-4).
+- **Stages 1 and 2:** moves, removals and the rewrite only, from the tables; no refresh, no
+  import (their code can't be planned yet). The preview lists their entries as carried over.
+
+### 4. A run is tied to its preview
+
+The preview records, in the work directory, each state object's generation and the change lines
+it printed. A run recomputes them and stops when there is no record, a generation differs, or
+the lines differ (as Apply compares its plan with the sealed one). Right before each write it
+reads the object's generation again and stops if it moved; the remaining window is the
+operator's own run, after main's workflows are stopped (O-6).
+
+### 5. Refusals chosen from the mapping
+
+Stops (spec "A replacement or destroy other than a grant stops it" and the next two): a planned
+replace or destroy of a non-grant (risks 2–4: key names vs labels, bucket ID form, `foundation`
+and `t49-logs` left in state); a failing rehearsal plan (`prevent_destroy` hits); an unknown
+address; a missing or doubled key of the seven (Q-3, O-3); missing `tackler-bootstrap-ro`/`-rw`
+(stage 0's Plan and Apply run as them, so stage 0 can't create them); a `default.tflock` (main's
+run under way or crashed, Q-2); a state unreadable with both methods; bucket versioning off (no
+backup). The other four accounts, the secrets and the custom roles, if missing, are shown as
+created by the first Apply (mapping NEW).
+
+### 6. Pick-up by reading the bucket
+
+A stage whose object reads with the rebuild's encryption alone and holds the previewed entries
+is done and never written again; a `done` marker in the work directory ends later runs at once.
+
+## Risks / Trade-offs
+
+- [Import ID formats (Q-11) differ in google 8.12.0] → the rehearsal's `tofu import` fails in the
+  preview, which stops naming the address; nothing written.
+- [Stages 1 and 2 are not refreshed (O-5 covers stage 0 only)] → main's design implies they were
+  never applied (Q-4); if they hold entries, their first Plan compares with main's last-known
+  values. Owner to review.
+- [`github_label` `tackler:smoke` live at GitHub but in no state] → not imported (no GitHub call,
+  the rebuild's provider has no import); stage 2's first Apply fails creating it; the owner
+  deletes it by hand or it is imported later. Owner to review.
+- [Folder `weave` live but not in stage 1's state] → stage 1's first Apply fails on a duplicate
+  name; the preview can't see it without planning stage 1. Q-4 reads it before the run.
+- [Refresh writes provider-computed values that differ in form from the rebuild's plan] → shown
+  as in-place changes in the preview, which the owner reads before the run.
+- [The operator can't encrypt with a stage's key] → that stage's write fails, the run stops
+  naming it, and a later run picks up.
+
+## Migration Plan
+
+O-6, written into `docs/bootstrap.md`: live inventory (Q-1..Q-14) → stop main's workflows →
+`PLAN=1 gcp-bootstrap cutover`, read → `gcp-bootstrap cutover` → set `GCP_SEED_PROJECT_NUMBER` →
+Plan/Apply stage 0 → `gcp-bootstrap access` → Plan/Apply stage 1 → Plan/Apply stage 2 → delete
+main's old repository variables. Rollback: restore each object's previous generation (main's
+state) and keep running main.
