@@ -1,0 +1,17 @@
+# The test projects (openspec/specs/unit-projects/spec.md), plus a project named Example in weave.
+weave:
+  projects:
+    example:
+      apis:
+        - run.googleapis.com
+        - storage.googleapis.com
+      integrity_tier: product
+      data_class: internal
+    Example:
+      integrity_tier: sandbox
+      data_class: public
+lab:
+  projects:
+    trial:
+      integrity_tier: sandbox
+      data_class: public

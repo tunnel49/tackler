@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-// Requirement: A stage reads nothing live while it is planned
+// Requirement: A stage reads only its inputs and handed-on values while it is planned
 
 // liveData matches a data source of a provider that reads a live object.
 var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
@@ -25,14 +25,6 @@ var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
 func TestStage0HasNoDataSource(t *testing.T) {
 	t.Parallel()
 	noLiveDataSource(t, "0-bootstrap")
-}
-
-// Scenario: Stage 2 has no data source
-// (Its modules included: readStage reads modules/ too. Tackler's own provider's data sources
-// are github_*, its local name in stage 2.)
-func TestStage2HasNoDataSource(t *testing.T) {
-	t.Parallel()
-	noLiveDataSource(t, "2-workloads")
 }
 
 // noLiveDataSource fails the test for each data source of a provider that reads a live object
@@ -51,7 +43,23 @@ func noLiveDataSource(t *testing.T, stage string) {
 // `name`, from the bucket stage 1's input state_bucket names, once: no count or for_each.)
 func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
 	t.Parallel()
-	files := readStage(t, "1-resman")
+	readsOnlyHandedOn(t, "1-resman", "outputs/0-bootstrap.json")
+}
+
+// Scenario: Stage 2 reads only what stage 1 handed on
+// (as stage 1's: its modules included, since readStage reads modules/ too; Tackler's own
+// provider's data sources are github_*, its local name in stage 2, which liveData matches.)
+func TestStage2ReadsOnlyWhatStage1HandedOn(t *testing.T) {
+	t.Parallel()
+	readsOnlyHandedOn(t, "2-workloads", "outputs/1-resman.json")
+}
+
+// readsOnlyHandedOn fails the test unless tofu/<stage>/'s one live data source is a
+// google_storage_bucket_object_content reading object, by its fixed name, once, from the bucket
+// the stage's input state_bucket names.
+func readsOnlyHandedOn(t *testing.T, stage, object string) {
+	t.Helper()
+	files := readStage(t, stage)
 	reads := 0
 	for _, b := range blocks(files) {
 		if b.kind != "data" || !liveData.MatchString(b.typ) {
@@ -59,22 +67,22 @@ func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
 		}
 		reads++
 		if b.typ != "google_storage_bucket_object_content" {
-			t.Errorf("%s:%d: data %q %q reads a live object: stage 1 reads only outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name)
+			t.Errorf("%s:%d: data %q %q reads a live object: stage %s reads only %s", b.file, b.line, b.typ, b.name, stage, object)
 			continue
 		}
 		body := blockBody(files, b)
 		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
 			t.Errorf("%s:%d: data %q %q reads more than one object (count or for_each)", b.file, b.line, b.typ, b.name)
 		}
-		if !regexp.MustCompile(`(?m)^\s*name\s*=\s*"outputs/0-bootstrap\.json"\s*$`).MatchString(body) {
-			t.Errorf("%s:%d: data %q %q reads an object other than outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name)
+		if !regexp.MustCompile(`(?m)^\s*name\s*=\s*"` + regexp.QuoteMeta(object) + `"\s*$`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads an object other than %s", b.file, b.line, b.typ, b.name, object)
 		}
 		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.state_bucket\s*$`).MatchString(body) {
 			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.state_bucket names", b.file, b.line, b.typ, b.name)
 		}
 	}
 	if reads != 1 {
-		t.Errorf("stage 1 declares %d live data sources, want exactly 1 (outputs/0-bootstrap.json)", reads)
+		t.Errorf("stage %s declares %d live data sources, want exactly 1 (%s)", stage, reads, object)
 	}
 }
 
@@ -682,12 +690,7 @@ func stageOwnFiles(files []codeFile, stage string) (own, inModules []codeFile) {
 // githubConfigs returns the GitHub provider configurations (github or github.<alias>) a module
 // block's `providers` map gives it.
 func githubConfigs(body string) []string {
-	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
-	var out []string
-	for _, m := range regexp.MustCompile(`=\s*(github(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
-		out = append(out, m[1])
-	}
-	return out
+	return providersGiven(body, "github")
 }
 
 // attr is the value of a block's one-line attribute `<name> = <value>`, trimmed, or "".
@@ -835,6 +838,84 @@ func borrowedCredentials(repo string) []string {
 		}
 	}
 	return problems
+}
+
+// Scenario: The projects' module holds no GitHub credential
+// (read from the code: each module the stage calls, with the modules it calls in turn; the one
+// whose code declares google_project makes the unit projects. It and every module it calls are
+// given no GitHub provider configuration, and its code declares no GitHub resource or provider;
+// a module whose code declares a GitHub resource is given no Google provider configuration.)
+func TestTheProjectsModuleHoldsNoGitHubCredential(t *testing.T) {
+	t.Parallel()
+	const stage = "2-workloads"
+	files := readStage(t, stage)
+	own, inModules := stageOwnFiles(files, stage)
+	projects := 0
+	for _, m := range hclBlocks(own, "module") {
+		calls, code := moduleTree(m, "tofu/"+stage, inModules)
+		makesProjects, github := false, false
+		for _, b := range blocks(code) {
+			makesProjects = makesProjects || (b.kind == "resource" && b.typ == "google_project")
+			github = github || strings.HasPrefix(b.typ, "github_")
+		}
+		if github {
+			if given := providersGiven(m.body, "google"); len(given) != 0 {
+				t.Errorf("%s:%d: module %q holds GitHub resources and is given the Google provider configurations %q, want none", m.file, m.line, m.name, given)
+			}
+		}
+		if !makesProjects {
+			continue
+		}
+		projects++
+		for _, c := range calls {
+			if given := githubConfigs(c.body); len(given) != 0 {
+				t.Errorf("%s:%d: module %q (the unit projects) is given the GitHub provider configurations %q, want none", c.file, c.line, c.name, given)
+			}
+		}
+		for _, b := range blocks(code) {
+			if strings.HasPrefix(b.typ, "github_") {
+				t.Errorf("%s:%d: the unit projects' module declares %s %q %q", b.file, b.line, b.kind, b.typ, b.name)
+			}
+		}
+		for _, p := range hclBlocks(code, "provider") {
+			if p.name == "github" {
+				t.Errorf("%s:%d: the unit projects' module declares a provider \"github\" configuration", p.file, p.line)
+			}
+		}
+	}
+	if projects == 0 {
+		t.Errorf("no module of tofu/%s/ declares google_project: the check read none", stage)
+	}
+}
+
+// moduleTree returns the module block m, called from dir, with the module blocks under it (the
+// modules it calls, in turn), and the code of all of them, from files.
+func moduleTree(m hclBlock, dir string, files []codeFile) (calls []hclBlock, code []codeFile) {
+	source := path.Join(dir, strings.Trim(attr(m.body, "source"), `"`))
+	calls = []hclBlock{m}
+	var mine []codeFile
+	for _, f := range files {
+		if path.Dir(f.path) == source {
+			mine = append(mine, f)
+		}
+	}
+	code = mine
+	for _, inner := range hclBlocks(mine, "module") {
+		c, f := moduleTree(inner, source, files)
+		calls, code = append(calls, c...), append(code, f...)
+	}
+	return calls, code
+}
+
+// providersGiven returns the configurations of provider name (name or name.<alias>) a module
+// block's `providers` map gives it.
+func providersGiven(body, name string) []string {
+	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
+	var out []string
+	for _, m := range regexp.MustCompile(`=\s*(`+regexp.QuoteMeta(name)+`(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 // Requirement: Module tokens are ephemeral inputs

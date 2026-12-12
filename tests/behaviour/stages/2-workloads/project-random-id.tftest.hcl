@@ -1,0 +1,49 @@
+# Scenario: A new project gets a random ID
+# (openspec/specs/unit-projects/spec.md.)
+# Runs with the test projects (test-projects.units.yaml). The random part comes from the real
+# hashicorp/random (it reads nothing live); Google and GitHub are stand-ins. Run 1 applies; run 2
+# plans on its state and reads the IDs there: OpenTofu 1.13's `tofu test` gives an apply run's
+# assertions the outputs of a module inside a module (each project's module in its unit's) as
+# still unknown.
+
+mock_provider "github" {
+  alias = "labels"
+}
+
+mock_provider "google" {}
+
+# The test inputs: owner tunnel49, the placeholder token none, state bucket example-state and
+# billing account 0A0A0A-1B1B1B-2C2C2C.
+variables {
+  owner           = "tunnel49"
+  token_labels    = "none"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
+}
+
+# The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and
+# 333333333333 (lab).
+override_data {
+  target = data.google_storage_bucket_object_content.handed_on
+  values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
+}
+
+run "apply_with_the_test_projects" {
+  command = apply
+}
+
+run "a_new_project_gets_a_random_id" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for id in [module.unit["weave"].projects["example"].project_id, module.unit["lab"].projects["trial"].project_id] :
+      can(regex("^t49-[a-z0-9]{6}$", id))
+    ])
+    error_message = "a project's ID doesn't match ^t49-[a-z0-9]{6}$: ${module.unit["weave"].projects["example"].project_id}, ${module.unit["lab"].projects["trial"].project_id}"
+  }
+  assert {
+    condition     = module.unit["weave"].projects["example"].project_id != module.unit["lab"].projects["trial"].project_id
+    error_message = "the two projects have the same ID"
+  }
+}

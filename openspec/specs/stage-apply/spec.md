@@ -347,8 +347,13 @@ The Gandi write token SHALL be read only when `dns` gets write access.
 - **AND** no token of `tunnel49-tackler-repos` or `tunnel49-tackler-planning` is made, `gandi-write` is not read, and OpenTofu applied with read tokens for `repos` and `planning` and `example-gandi-read` as the Gandi token
 
 #### Scenario: A plan that changes no credentialed module gives no write access
-- **WHEN** a valid stage 2 apply is made in which both plans change only `module.unit["weave"].google_project.this`, and again in which both change only the output `units`
+- **WHEN** a valid stage 2 apply is made in which both plans change only `module.unit["weave"].module.project["example"].google_project.this`, and again in which both change only the output `units`
 - **THEN** each time the stage is applied, no write token is made and `gandi-write` is not read
+
+#### Scenario: A plan that changes projects and labels gives write access to labels only
+- **WHEN** a valid stage 2 apply is made in which both plans create `module.unit["weave"].module.project["example"].google_project.this` and update `module.labels.github_label.this["tackler/tackler:smoke"]`
+- **THEN** the stage is applied, and the only write token made is one for `labels`
+- **AND** `gandi-write` is not read
 
 #### Scenario: Plans that differ give no write access
 - **WHEN** a valid stage 2 apply is made but the new plan also updates `module.repos.github_repository.loom`

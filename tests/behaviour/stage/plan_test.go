@@ -139,6 +139,8 @@ func readOnlyDefaults() []fakecli.Rule {
 	}
 	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
 	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
+	// Stage 1 has handed on: the object exists (change stage-2-unit-projects).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", resmanHandedOn))
 	rules = append(rules,
 		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
 		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
@@ -541,9 +543,12 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
-// onlyStateRead checks that every object a gcloud call names is s's state object (or, for stage
-// 1-resman, the object stage 0 hands on: change stage-0-hands-on-units), and that at least one
-// call read it.
+// handedTo is the object each stage reads from the stage before it: stage 0's for 1-resman
+// (change stage-0-hands-on-units), stage 1's for 2-workloads (change stage-2-unit-projects).
+var handedTo = map[string]string{"1-resman": handedOn, "2-workloads": resmanHandedOn}
+
+// onlyStateRead checks that every object a gcloud call names is s's state object (or the object
+// handed on to s), and that at least one call read it.
 func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	t.Helper()
 	if len(stateReads(res, s)) == 0 {
@@ -551,7 +556,7 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	}
 	for _, c := range calls(res, "gcloud") {
 		for _, a := range c.Args {
-			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && (s.name != "1-resman" || a[i:] != handedOn) {
+			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && a[i:] != handedTo[s.name] {
 				t.Errorf("another object is read: %s", c.Line())
 			}
 		}
@@ -614,19 +619,24 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 }
 
 // Scenario: Another stage's state is not read
-// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't
-// read the object stage 0 hands on.)
+// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't read the object stage 0 hands
+// on; modified by change stage-2-unit-projects: it reads the one stage 1 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
+	// The only state read is stage 2's; the only other object, the one stage 1 hands on.
 	onlyStateRead(t, res, stageNamed("2-workloads"))
+	if !readsObject(res, resmanHandedOn) {
+		t.Errorf("%s was not read; calls:\n%s", resmanHandedOn, callList(res))
+	}
 	if readsObject(res, handedOn) {
 		t.Errorf("%s is read; calls:\n%s", handedOn, callList(res))
 	}
+	// No state or prefix of stage 1 (gs://example-state/1-resman/…); its handed-on object names it.
 	for _, c := range res.Calls {
-		if names(c, "1-resman") || strings.Contains(res.Rel(c.Dir), "1-resman") {
+		if (names(c, "1-resman") && !names(c, resmanHandedOn)) || strings.Contains(res.Rel(c.Dir), "1-resman") {
 			t.Errorf("%s names 1-resman", c.Line())
 		}
 	}
@@ -1027,27 +1037,100 @@ func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	resman := stageNamed(stage)
+	readAs(t, res, handedOn, stageNamed(stage))
+	wantPlanned(t, res, stage)
+}
+
+// readAs checks that object was read, and only with s's read-only access.
+func readAs(t *testing.T, res clitest.Result, object string, s roStage) {
+	t.Helper()
 	var reads []fakecli.Call
 	for _, c := range calls(res, "gcloud", "storage") {
-		if names(c, handedOn) {
+		if names(c, object) {
 			reads = append(reads, c)
 		}
 	}
 	if len(reads) == 0 {
-		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+		t.Errorf("%s was not read; calls:\n%s", object, callList(res))
 	}
 	for _, c := range reads {
-		if !names(c, resman.account) {
-			t.Errorf("the read of %s does not act as %s: %s", handedOn, resman.account, c.Line())
+		if !names(c, s.account) {
+			t.Errorf("the read of %s does not act as %s: %s", object, s.account, c.Line())
 		}
 		for _, o := range roStages {
-			if o.name != resman.name && names(c, o.account) {
-				t.Errorf("the read of %s acts as %s: %s", handedOn, o.account, c.Line())
+			if o.name != s.name && names(c, o.account) {
+				t.Errorf("the read of %s acts as %s: %s", object, o.account, c.Line())
 			}
 		}
 	}
-	wantPlanned(t, res, stage)
+}
+
+// --- Requirement: Stage 2 is not planned before stage 1 has handed on (change stage-2-unit-projects) ---
+
+// resmanHandedOn is the object stage 1 hands on, which stage 2's plan reads first.
+const resmanHandedOn = "gs://example-state/outputs/1-resman.json"
+
+// resmanHandedOnMissing answers a read of stage 1's handed-on object as gcloud does when it
+// doesn't exist.
+var resmanHandedOnMissing = fakecli.Answer{
+	Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + resmanHandedOn + "\n",
+	Exit:   1,
+}
+
+// Scenario: Stage 1 has handed nothing on yet
+func TestStage1HasHandedNothingOnYet(t *testing.T) {
+	res := startRO(t, run{
+		args: []string{"plan", "2-workloads"},
+		dirs: []string{"tofu/2-workloads"},
+		answers: []fakecli.Rule{
+			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "cat", resmanHandedOn),
+		},
+	})
+	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	mentions(t, msg, "stage 1 has handed nothing on yet", "apply stage 1 first")
+	noPlanCall(t, res)
+}
+
+// Scenario: Stage 1's handed-on object is read with stage 2's read-only access
+func TestStage1sHandedOnObjectIsReadWithStage2sReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	readAs(t, res, resmanHandedOn, stageNamed("2-workloads"))
+	wantPlanned(t, res, "2-workloads")
+}
+
+// Scenario: Stage 1's handed-on object can't be read
+func TestStage1sHandedOnObjectCantBeRead(t *testing.T) {
+	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-workloads-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
+	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
+	res := startRO(t, run{
+		args: []string{"plan", "2-workloads"},
+		dirs: []string{"tofu/2-workloads"},
+		answers: []fakecli.Rule{
+			fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+			fakecli.Prefix(answer, "gcloud", "storage", "cat", resmanHandedOn),
+		},
+	})
+	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	mentions(t, msg, resmanHandedOn, "storage.objects.get denied")
+	noPlanCall(t, res)
+}
+
+// Scenario: Stage 1 doesn't need stage 2's object
+func TestStage1DoesntNeedStage2sObject(t *testing.T) {
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+		fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "cat", resmanHandedOn),
+	}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if readsObject(res, resmanHandedOn) {
+		t.Errorf("%s is read; calls:\n%s", resmanHandedOn, callList(res))
+	}
 }
 
 // --- Requirement: The result is reported for the workflow and the person ---

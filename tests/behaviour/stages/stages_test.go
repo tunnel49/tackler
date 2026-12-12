@@ -30,6 +30,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,12 +196,54 @@ func providerConfig(t *testing.T) string {
 		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
 			return
 		}
-		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(providerbuild.CLIConfig(mirror)), 0o644)
+		config, err := cliConfig(mirror, os.Getenv("TF_CLI_CONFIG_FILE"))
+		if err != nil {
+			providerErr = err
+			return
+		}
+		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(config), 0o644)
 	})
 	if providerErr != nil {
 		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)
 	}
 	return filepath.Join(providerDir, "tofu.tfrc")
+}
+
+// callerMirror finds the filesystem mirror in a CLI configuration: its path and its include list.
+var callerMirror = regexp.MustCompile(`(?s)filesystem_mirror\s*\{\s*path\s*=\s*("[^"]*")\s*include\s*=\s*\[([^\]]*)\]`)
+
+// cliConfig is the CLI configuration for a stage that uses Tackler's provider: Tackler's
+// provider from mirror and everything else direct, as Plan does, except that when the caller
+// gives a CLI configuration (callerConfig, the caller's TF_CLI_CONFIG_FILE) with a filesystem
+// mirror, the providers that mirror includes come from it too: locally the registry is blocked
+// and hashicorp/* is served from such a mirror. CI gives none, and goes direct.
+func cliConfig(mirror, callerConfig string) (string, error) {
+	if callerConfig == "" {
+		return providerbuild.CLIConfig(mirror), nil
+	}
+	data, err := os.ReadFile(callerConfig)
+	if err != nil {
+		return "", err
+	}
+	m := callerMirror.FindSubmatch(data)
+	if m == nil {
+		return providerbuild.CLIConfig(mirror), nil
+	}
+	include := strings.TrimSpace(string(m[2]))
+	return fmt.Sprintf(`provider_installation {
+  filesystem_mirror {
+    path    = %q
+    include = ["tunnel49.local/*/*"]
+  }
+  filesystem_mirror {
+    path    = %s
+    include = [%s]
+  }
+  direct {
+    exclude = ["tunnel49.local/*/*", %s]
+  }
+}
+`, mirror, m[1], include, include), nil
 }
 
 // usesTacklersProvider reports whether the stage's code requires Tackler's own provider.
@@ -739,14 +784,31 @@ const backendOverride = `terraform {
 `
 
 // newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
-// with the fake GitHub API.
-func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage {
+// with the fake GitHub API and, when handedOn is not "", a stand-in Google whose state bucket
+// serves handedOn as every object (stage 2 reads outputs/1-resman.json).
+func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
-	initStage(t, stage) // fills the plugin cache once, so this init only reads it
+	initialized := initStage(t, stage) // fills the plugin cache once, so this init only reads it
 	tree := t.TempDir()
 	s := &liveStage{t: t, tree: tree, dir: buildTree(t, stageDir(t, stage), tree, stage)}
+	// The lock that init wrote, with the hash of Tackler's provider as built: with the committed
+	// lock (which has none) this init would install that provider into the shared cache again,
+	// replacing it under scenarios that are running.
+	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
+	if err != nil {
+		t.Fatalf("tofu init wrote no lock file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, ".terraform.lock.hcl"), lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if handedOn != "" {
+		gcs := standInStorage(t, handedOn)
+		if err := os.WriteFile(filepath.Join(s.dir, "stand_in_google.tf"), []byte(fmt.Sprintf(standInGoogle, gcs)), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s.env = append(tofuEnv(t, true), "GITHUB_API_URL="+api.URL())
 	if usesTacklersProvider(t, stage) {
@@ -754,6 +816,44 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage 
 	}
 	s.must("init", "-input=false")
 	return s
+}
+
+// standInGoogle is the Google provider configuration of a liveStage: a placeholder token and
+// Cloud Storage at the stand-in (%s, its URL), on the loopback address no proxy serves.
+const standInGoogle = `provider "google" {
+  access_token            = "none"
+  storage_custom_endpoint = "%s/storage/v1/"
+}
+`
+
+// standInStorage serves Cloud Storage's object reads with content as every object's content
+// and returns its URL.
+func standInStorage(t *testing.T, content string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bucket, object, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/storage/v1/b/"), "/o/")
+		if r.Method != http.MethodGet || !ok {
+			http.Error(w, "not served by the stand-in", http.StatusNotFound)
+			return
+		}
+		if r.URL.Query().Get("alt") == "media" {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, content)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{
+			"kind":        "storage#object",
+			"bucket":      bucket,
+			"name":        object,
+			"contentType": "application/json",
+			"size":        fmt.Sprint(len(content)),
+			"generation":  "1",
+			"mediaLink":   "http://" + r.Host + "/download/storage/v1/b/" + bucket + "/o/" + url.PathEscape(object) + "?alt=media",
+		})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 // plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the

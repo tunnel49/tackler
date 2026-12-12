@@ -11,14 +11,26 @@ mock_provider "github" {
   alias = "labels"
 }
 
-# The test inputs: owner tunnel49 and the placeholder token none for the labels module.
+# The test inputs: owner tunnel49, the placeholder token none for the labels module, state
+# bucket example-state and billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  owner        = "tunnel49"
-  token_labels = "none"
+  owner           = "tunnel49"
+  token_labels    = "none"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }
+
+# Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
+# the stand-in outputs/1-resman.json hands on the unit weave.
+mock_provider "google" {}
 
 run "apply_with_the_test_labels" {
   command = apply
+
+  override_data {
+    target = data.google_storage_bucket_object_content.handed_on
+    values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
+  }
 
   # Every label's ID is 1, in each run of the stage (not the helper module's, which has no
   # labels): the stand-in provider would otherwise plan a new made-up ID for each label at
@@ -54,6 +66,11 @@ run "change_the_smoke_colour" {
 
 run "plan_with_the_new_colour" {
   command = plan
+
+  override_data {
+    target = data.google_storage_bucket_object_content.handed_on
+    values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
+  }
 
   # Every label's ID is 1, in each run of the stage (not the helper module's, which has no
   # labels): the stand-in provider would otherwise plan a new made-up ID for each label at

@@ -179,10 +179,42 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
-## Stage 2 (specs: `github-labels`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `unit-projects`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object; so far only `modules/labels`.
+module per kind of object (so far `modules/labels`), and each unit's Google projects
+(`modules/unit`, one per unit, calling `modules/project` once per project).
+
+- **Projects:** for each project a unit lists in `config/gcp/units.yaml` (`projects:` name →
+  `apis`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
+  `var.billing_account`; display name `t49-<unit>-<name>` (at most 30 characters); labels
+  `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit`, `tackler-role` (the name),
+  `integrity-tier`, `data-class`. Main's classes only (integrity tier `control`, `product`,
+  `sandbox`; data class `public`, `internal`, `confidential`, `restricted`); a missing or other
+  class, or a name that isn't lowercase letters, digits and dashes starting with a letter, is
+  refused by `modules/unit`'s input validation, naming unit and project; a display name over 30
+  characters by the Google provider's own check of `google_project`. Main's unit lists none.
+- **A random ID, kept:** `t49-` and main's `random_string` (six lowercase letters or digits,
+  `hashicorp/random`), made at the first apply and kept in stage 2's state for the project's
+  life; what a project is for goes in its display name and labels. Redoing stage 2's state
+  would lose the IDs: from the first real project on, that needs the adopt mode (tackler#48).
+- **APIs:** one `google_project_service` per listed API, with `disable_on_destroy` and
+  `disable_dependent_services` false: taking one out never turns it off.
+- **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
+  would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
+  block) fails, naming it. A rename takes one `moved` block for the entry
+  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `moved.tf`),
+  which moves the ID, the project and its APIs together.
+- **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
+  source (`google_storage_bucket_object_content`, stage 2's only one), as stage 1 reads stage
+  0's object. A unit not handed on yet gets no projects, and a `check` names it in the plan's
+  output ("stage 1 has not handed on yet: <units>"), a warning, not a failure: the rest of
+  stage 2 still plans and applies, and the unit's projects come in the run after stage 1's
+  Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
+- **Access:** `tackler-workloads-ro` and `-rw` already read `outputs/` (main's grant), and
+  `-rw` has its roles on each unit folder and the billing account; nothing changes in stages 0
+  or 1. The projects' modules hold no GitHub credential, so a plan that changes only projects
+  gets no write token at Apply.
 
 - **Labels:** `config/github/labels.yaml` (repository → label name → `color`, `description`),
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
@@ -196,11 +228,14 @@ module per kind of object; so far only `modules/labels`.
   gets `github.labels`, whose token is `var.token_labels`, an ephemeral input (`none` at Plan,
   the labels App's token at Apply). A text check fails code where a module would borrow
   another's provider or token.
-- **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan") and the module tokens.
+- **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
+  `billing_account` and the module tokens.
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source), `backend "gcs"` with prefix `2-workloads`, enforced
-  encryption as the other stages. The committed lock pins the version with no hashes: a hash is
-  of one build, and `tofu init` records the build at hand's, which the sealed plan carries.
+  `versions.tf` (its one source), `hashicorp/google` 8.12.0 and `hashicorp/random` 3.9.1
+  (exact), `backend "gcs"` with prefix `2-workloads`, enforced encryption as the other stages.
+  The committed lock pins Tackler's provider's version with no hashes (a hash is of one build,
+  and `tofu init` records the build at hand's, which the sealed plan carries), and Google's and
+  random's with the OpenTofu registry's hashes; Plan fetches those two from the registry.
 - **The provider for Plan and Apply:** a step runs `go run ./cmd/build-provider` (standard
   library only, logic in `internal/providerbuild`) after install-toolchain and before the
   Google sign-in, so no credential is in the job while Go modules are fetched. It builds the
@@ -253,7 +288,8 @@ impersonation; the job's sign-in itself is left as it is.
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
   stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
-  (what stage 0 hands on), impersonating the same account, then
+  (what stage 0 hands on), for `2-workloads` of `outputs/1-resman.json` (what stage 1 hands
+  on), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
   code has `import` blocks), `tofu plan -refresh=false -lock=false`, and `tofu show -json
   plan.tfplan` when there are changes. Nothing else. `gcloud` gets the job's environment without
@@ -280,13 +316,13 @@ impersonation; the job's sign-in itself is left as it is.
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
   them: …"), a key the stage needs missing or doubled ("no key labelled tackler-role=<x> on key
   ring <ring>", "<n> keys labelled …: <names>"), all before the `-ro` access; the `-ro` account
-  can't be impersonated, no state yet, a state that can't be read, for stage `1-resman` nothing
-  handed on by stage 0 yet ("stage 0 has handed nothing on yet (<object>); apply stage 0 first",
-  when gcloud says the object matched no objects) or the handed-on object can't be read for any
-  other reason ("can't read <object>: <error>"), an object to adopt (in the code or the
-  saved plan), OpenTofu failing. The hand-on check is the command's, before OpenTofu, so a
-  missing object is named as the cause rather than surfacing as a provider error from stage 1's
-  code.
+  can't be impersonated, no state yet, a state that can't be read, for stages `1-resman` and
+  `2-workloads` nothing handed on by the stage before yet ("stage <n> has handed nothing on yet
+  (<object>); apply stage <n> first", when gcloud says the object matched no objects) or the
+  handed-on object can't be read for any other reason ("can't read <object>: <error>"), an
+  object to adopt (in the code or the saved plan), OpenTofu failing. The hand-on check is the
+  command's, before OpenTofu, so a missing object is named as the cause rather than surfacing as
+  a provider error from the stage's code.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
 and nothing can turn it on), lists the ring's keys (names and labels), nothing more of the ring,
@@ -757,7 +793,8 @@ with its etag: they change one binding and fail on a concurrent change rather th
   stand-in values in the provider's form for the test inputs (`override_resource`), since the
   mock provider would make them random. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 1, no `random_` resource, every grant resource
+  the read of `outputs/0-bootstrap.json` in stage 1 (of `outputs/1-resman.json` in stage 2), no
+  `random_` resource in stage 0, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
   name its own `units.yaml` (stage 1), which replaces the copy's `config/gcp/units.yaml`; a

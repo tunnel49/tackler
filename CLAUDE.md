@@ -44,8 +44,10 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
                      there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
-                     exists (versions, variables, providers (one per module, no default), main,
-                     moved .tf; modules/labels; lock file committed, version only, no hashes)
+                     exists (versions, variables, providers (github one per module, no
+                     default), main (reads outputs/1-resman.json), moved .tf; modules/labels,
+                     modules/unit, modules/project; lock file committed: Tackler's provider
+                     version only, no hashes; google and random with hashes)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
@@ -82,7 +84,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   adopt an object not in its state (its `import` blocks, found in the code before any call),
   stops `1-resman` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`, the
   `units` folder's ID, read with the stage's read-only access) is missing or can't be read,
-  and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
+  and `2-workloads` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
   `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, the runner's `GITHUB_REPOSITORY_ID`,
@@ -145,10 +147,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   a resource added later gets one only in the files that check it (as `key_lister`),
   since tofu 1.13 refuses an override of a resource the stage doesn't have yet.
   `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
-  `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block; no
-  data source; each module only its own `github.<module>` and ephemeral `token_<module>`): the
+  `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
+  each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
+  projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
+  `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
+  a unit not handed on is a named warning): the
   harness builds the provider once into a mirror and gives stage 2's tofu a CLI configuration
-  installing `tunnel49.local/*/*` from it, for `mock_provider "github"`; `liveStage` runs plain
+  installing `tunnel49.local/*/*` from it (others direct, or from the filesystem mirror a
+  local `TF_CLI_CONFIG_FILE` names), for `mock_provider "github"`; `liveStage` runs plain
   tofu with the real provider against the fake GitHub API.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.

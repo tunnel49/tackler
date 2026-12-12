@@ -1,0 +1,69 @@
+# Scenario: A rename without its moved block fails
+# (openspec/specs/unit-projects/spec.md.)
+# Run 1 applies stage 2 with the test projects (test-projects.units.yaml). Run 2 applies the
+# helper module set-units/, which writes the copy's units.yaml with weave's example renamed to
+# demo, and no moved block in the stage. Run 3 plans stage 2 again on run 1's state: that plan
+# must fail. The Go test reads its message, which must name example.
+
+# Tackler's provider, stood in for, under the local name the stage gives the labels module.
+mock_provider "github" {
+  alias = "labels"
+}
+
+# The test inputs: owner tunnel49, the placeholder token none for the labels module, state
+# bucket example-state and billing account 0A0A0A-1B1B1B-2C2C2C.
+variables {
+  owner           = "tunnel49"
+  token_labels    = "none"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
+}
+
+# Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
+# the stand-in outputs/1-resman.json hands on the unit folders 222222222222 (weave) and
+# 333333333333 (lab).
+mock_provider "google" {}
+
+run "apply_with_the_test_projects" {
+  command = apply
+
+  override_data {
+    target = data.google_storage_bucket_object_content.handed_on
+    values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
+  }
+}
+
+run "rename_example_to_demo" {
+  command = apply
+
+  module {
+    source = "./tests/set-units"
+  }
+
+  variables {
+    units = <<-YAML
+      weave:
+        projects:
+          demo:
+            apis:
+              - run.googleapis.com
+              - storage.googleapis.com
+            integrity_tier: product
+            data_class: internal
+      lab:
+        projects:
+          trial:
+            integrity_tier: sandbox
+            data_class: public
+    YAML
+  }
+}
+
+run "plan_with_demo_and_no_moved_block" {
+  command = plan
+
+  override_data {
+    target = data.google_storage_bucket_object_content.handed_on
+    values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
+  }
+}

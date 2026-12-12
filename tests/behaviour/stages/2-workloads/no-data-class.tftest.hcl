@@ -1,0 +1,30 @@
+# Scenario: A project without a data class is refused
+# (openspec/specs/unit-projects/spec.md.)
+# Runs with the test projects but example without a data class (no-data-class.units.yaml); the
+# Go test checks that the plan fails naming weave and example.
+
+mock_provider "github" {
+  alias = "labels"
+}
+
+mock_provider "google" {}
+
+# The test inputs: owner tunnel49, the placeholder token none, state bucket example-state and
+# billing account 0A0A0A-1B1B1B-2C2C2C.
+variables {
+  owner           = "tunnel49"
+  token_labels    = "none"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
+}
+
+# The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and
+# 333333333333 (lab).
+override_data {
+  target = data.google_storage_bucket_object_content.handed_on
+  values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
+}
+
+run "plan_example_without_data_class" {
+  command = plan
+}

@@ -17,6 +17,14 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
+// stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
+// token none for the labels module, state bucket example-state and billing account
+// 0A0A0A-1B1B1B-2C2C2C.
+var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
+
+// handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
+const handedOnWeave = `{"units":{"weave":"222222222222"}}`
+
 // Requirement: Stage 2 plans the configured labels
 
 // Scenario: Main's smoke label stays
@@ -111,8 +119,8 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
 	api.SetRepo("tunnel49/loom")
-	s := newLiveStage(t, "2-workloads", api)
-	testInputs := []string{"-input=false", "-var=owner=tunnel49", "-var=token_labels=none"}
+	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	testInputs := append([]string{"-input=false"}, stage2Inputs...)
 
 	// Applied with the test inputs and the test labels.
 	s.plant("2-workloads", "tackler-and-loom.labels.yaml", "config/github/labels.yaml")
@@ -201,12 +209,12 @@ func TestTheConfigurationSaysHowToRename(t *testing.T) {
 func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	t.Parallel()
 	// Tackler's provider built from this repository, from the harness's mirror (newLiveStage
-	// initialises the copy with it), on an empty local state, with the repository's
+	// initialises the copy with it), a stand-in Google handing on weave, on an empty local state, with the repository's
 	// config/github/labels.yaml as copied, the proxies at a closed port and GITHUB_API_URL
 	// naming the fake, which serves no repository: any request would be recorded.
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api)
-	s.must("plan", "-refresh=false", "-input=false", "-var=owner=tunnel49", "-var=token_labels=none", "-out=plan")
+	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
 	var created *planChange

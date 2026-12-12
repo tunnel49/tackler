@@ -158,7 +158,7 @@ func reposLoom() tofuplan.Change {
 
 func unitWeave() tofuplan.Change {
 	return tofuplan.Change{
-		Address: `module.unit["weave"].google_project.this`, Actions: updateAction,
+		Address: `module.unit["weave"].module.project["example"].google_project.this`, Actions: updateAction,
 		Before: map[string]any{"project_id": "weave", "name": "Weave"},
 		After:  map[string]any{"project_id": "weave", "name": "Weave project"},
 	}
@@ -689,6 +689,26 @@ func TestAPlanThatChangesNoCredentialedModuleGivesNoWriteAccess(t *testing.T) {
 			gandiWriteNotRead(t, res)
 		})
 	}
+}
+
+// Scenario: A plan that changes projects and labels gives write access to labels only
+func TestAPlanThatChangesProjectsAndLabelsGivesWriteAccessToLabelsOnly(t *testing.T) {
+	project := tofuplan.Change{
+		Address: `module.unit["weave"].module.project["example"].google_project.this`, Actions: createAction,
+		After: map[string]any{"name": "example", "folder_id": "folders/1002"},
+	}
+	smoke := tofuplan.Change{
+		Address: `module.labels.github_label.this["tackler/tackler:smoke"]`, Actions: updateAction,
+		Before: map[string]any{"repository": "tackler", "name": "smoke", "color": "d73a4a"},
+		After:  map[string]any{"repository": "tackler", "name": "smoke", "color": "ee0701"},
+	}
+	p := planOf(project, smoke)
+	res := startStage2(t, stage2{approved: p, fresh: p})
+	wantStage2Applied(t, res)
+	if w := writeTokens(res); len(w) != 1 || w[0].App != appName("labels") {
+		t.Errorf("write tokens made: %+v, want only one, for labels", w)
+	}
+	gandiWriteNotRead(t, res)
 }
 
 // Scenario: Plans that differ give no write access

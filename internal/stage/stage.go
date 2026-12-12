@@ -36,8 +36,9 @@ const (
 // without state stops (it runs before tofu init, whose gcs backend would write an empty state).
 const noObject = "matched no objects"
 
-// handedOn is the object, in the state bucket, that stage 0 hands on to stage 1.
-const handedOn = "outputs/0-bootstrap.json"
+// handedOn names, for each stage that needs one, the stage whose handed-on object
+// (outputs/<stage>.json in the state bucket) it reads before planning.
+var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-workloads": "1-resman"}
 
 // Main runs the command with its arguments and environment and returns the exit code.
 func Main(args, env []string, stdout, stderr io.Writer) int {
@@ -258,12 +259,14 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
-	// Stage 1 needs what stage 0 hands on; it is read with the stage's read-only access.
-	if stage == "1-resman" {
-		object := "gs://" + cfg.bucket + "/" + handedOn
+	// A stage needs what the stage before it hands on; it is read with the stage's read-only
+	// access.
+	if from, ok := handedOn[stage]; ok {
+		object := "gs://" + cfg.bucket + "/outputs/" + from + ".json"
 		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
 		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, noObject) {
-			return planned{}, "stage 0 has handed nothing on yet (" + object + "); apply stage 0 first"
+			n, _, _ := strings.Cut(from, "-")
+			return planned{}, "stage " + n + " has handed nothing on yet (" + object + "); apply stage " + n + " first"
 		}
 		if err != nil || res.Code != 0 {
 			return planned{}, "can't read " + object + ": " + firstLine(res.Stderr, err)
