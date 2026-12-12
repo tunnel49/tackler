@@ -27,7 +27,18 @@ own credential.
    modules) runs before it, as install-toolchain does, so no credential is in the job while
    anything is fetched. Alternative: `stage plan-run` builds it itself; rejected, it runs after
    the sign-in. Apply builds nothing: it runs the sealed binary. The tool is standard library
-   only.
+   only (`cmd/build-provider`, logic in `internal/providerbuild`): it reads `GITHUB_WORKSPACE`,
+   writes the mirror and its CLI configuration under `RUNNER_TEMP`, and appends
+   `TF_CLI_CONFIG_FILE=<path>` to `GITHUB_ENV`. Checked with tofu 1.13: from the packed mirror,
+   `tofu init` puts the provider in `.terraform/` as a regular file.
+
+   The provider's version has one source, the `version` of its entry in
+   `tofu/2-workloads/versions.tf`: the tool and both test harnesses read it there
+   (`providerbuild.Version`), and `tofu init` writes it to the lock. **The committed lock pins
+   the version with no hashes**: a hash is of one build, and the build's bytes differ with the
+   code, the Go toolchain and the checkout path, so a committed hash would fail `tofu init` on
+   any other build. `tofu init` records the hash of the build at hand, which the sealed plan
+   carries into Apply.
 
 2. **The owner is a declared setting, `owner` from `GITHUB_REPOSITORY_OWNER`.** Main passed
    `github.repository_owner` from the workflow as `var.owner`. Here it joins `stage-plan`'s

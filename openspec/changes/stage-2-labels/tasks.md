@@ -39,7 +39,7 @@ files, not `modules/` (a module's `terraform` block came first).
 - [x] 3.2 stage-plan, Scenario "Stage 0 gets its settings" still passes with the new row (stage 0 declares every input but `owner`; passed at once, shown failing when `owner` was required undeclared; `tableInputs` is the table but `owner`)
 - [x] 3.2a stage-plan, Scenario "A stage gets only the settings it declares" for `owner` (discovered: the test checked the absence of `tableInputs` only, which left `owner` out; now the runner's `GITHUB_REPOSITORY_OWNER` is set and `owner` checked too; passed at once, shown failing with `owner` passed undeclared)
 - [x] 3.3 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (no `GITHUB_REPOSITORY_OWNER` in plan.yaml; passed at once, shown failing with it planted as an `env:` key and as a `$GITHUB_ENV` line; apply.yaml sets none of the three either, so Apply gets the runner's owner)
-- [ ] 3.4 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" (the build tool, standard library only; packed mirror, design.md Decision 1)
+- [x] 3.4 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" (the build tool, standard library only; packed mirror, design.md Decision 1: `cmd/build-provider`, logic in `internal/providerbuild`; behaviour test in `tests/behaviour/build-provider/` with real Go and tofu; the version's one source is `tofu/2-workloads/versions.tf`, read by the tool and both harnesses through `providerbuild.Version`)
 - [ ] 3.5 plan-run, Scenario "The workflow builds the provider before signing in" (plan.yaml step between install-toolchain and auth; check the existing plan.yaml scenarios still hold)
 
 ## 4. Rename in stage-apply
