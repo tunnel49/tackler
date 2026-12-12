@@ -314,6 +314,7 @@ func outputsGrant(member string) grant {
 // The wanted bindings of the four managed members (this change's design.md, Decision 1).
 var (
 	wantOutputs  = outputsGrant(roWorkloads)
+	wantHandedOn = objectGrant("roles/storage.objectViewer", roResman, "outputs/0-bootstrap.json only", "outputs/0-bootstrap.json")
 	wantPlanSA   = grant{role: "roles/iam.serviceAccountTokenCreator", member: plan}
 	wantPlanRing = grant{role: keyLister, member: plan}
 )
@@ -330,7 +331,7 @@ func wanted() map[string][]grant {
 		w[objKey(s.key)] = append(w[objKey(s.key)], wantROKey(s.name))
 		w[objSA(s.name+"-ro")] = append(w[objSA(s.name+"-ro")], wantPlanSA)
 	}
-	w[objBucket] = append(w[objBucket], wantOutputs)
+	w[objBucket] = append(w[objBucket], wantOutputs, wantHandedOn)
 	w[objRing] = append(w[objRing], wantPlanRing)
 	return w
 }
@@ -485,17 +486,22 @@ var planExtras = map[string][]grant{
 // planMissing is what main doesn't give the plan environment: the key listing role on the ring.
 var planMissing = map[string][]grant{objRing: {wantPlanRing}}
 
+// roMissing is what main doesn't give the read-only identities: tackler-resman-ro's read of the
+// object stage 0 hands on.
+var roMissing = map[string][]grant{objBucket: {wantHandedOn}}
+
 // mainOrg is "an organization set up from main" (this change's design.md, Decision 6): the
 // read-only identities read their prefixes with the bucket-level clause and hold roExtras, the
-// plan environment holds planExtras and not the key listing role.
+// plan environment holds planExtras and not the key listing role, and tackler-resman-ro doesn't
+// read outputs/0-bootstrap.json.
 func mainOrg() org {
-	return minimalOrg().withoutAll(wantReads, planMissing).withAll(mainReads, roExtras, planExtras)
+	return minimalOrg().withoutAll(wantReads, planMissing, roMissing).withAll(mainReads, roExtras, planExtras)
 }
 
 // mainChanges are the changes a run makes on mainOrg: every removal and every addition.
 func mainChanges() []change {
 	out := removalsOf(roExtras, mainReads, planExtras)
-	for _, c := range removalsOf(wantReads, planMissing) {
+	for _, c := range removalsOf(wantReads, planMissing, roMissing) {
 		c.add = true
 		out = append(out, c)
 	}
