@@ -51,7 +51,7 @@ files, not `modules/` (a module's `terraform` block came first).
 ## 5. Whole suite and documentation
 
 - [x] 5.1 Whole suite green: `go test -count=1 ./...` with `tofu` on PATH, `openspec validate --all --strict` (ci.yaml needs no change: install-toolchain puts Go and tofu on PATH before `go test ./tests/...`, which runs the build-provider and stages tests; the runner has `git` and `cp`; the stage 2 harness gives tofu its own CLI configuration)
-- [ ] 5.2 Update `docs/design.md` (stage 2, the labels module, the provider build for Plan, `owner`), `CLAUDE.md` (layout: `tofu/2-workloads/`, `config/github/labels.yaml`, the build tool, the settings list, the stage harness's mirror), `docs/owner-review.md` (build before sign-in; owner as a setting; A9 still open; no `imports.tf`); check by reading them against the specs
+- [x] 5.2 Update `docs/design.md` (stage 2, the labels module, the provider build for Plan, `owner`), `CLAUDE.md` (layout: `tofu/2-workloads/`, `config/github/labels.yaml`, the build tool, the settings list, the stage harness's mirror), `docs/owner-review.md` (build before sign-in; owner as a setting; A9 still open; no `imports.tf`); check by reading them against the specs (owner-review also: the lock without hashes, Apply rebuilding identically, existing labels not adopted)
 
 ## Workflow follow-up
 
