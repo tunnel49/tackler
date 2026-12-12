@@ -68,7 +68,7 @@ marking any task done. The stage is never planned or applied for real.
 
 ## 11. stage-code: A stage's access is tested without Google Cloud
 
-- [ ] 11.1 Scenario "The stage tests run without credentials" passes; every grant resource in `tofu/0-bootstrap/` is one of design.md Decision 6's addresses (text check of Decision 7 green)
+- [x] 11.1 Scenario "The stage tests run without credentials" passes; every grant resource in `tofu/0-bootstrap/` is one of design.md Decision 6's addresses (text check of Decision 7 green)
 
 ## 12. Documentation
 
