@@ -162,3 +162,22 @@ func TestStagesOtherThan2GetNoModuleCredential(t *testing.T) {
 		t.Errorf("exit %d, %d requests, run page %q", res.Code, len(api.Requests()), res.Summary)
 	}
 }
+
+func TestAWriteAccessSectionThatCantBeWrittenStopsBeforeApplying(t *testing.T) {
+	api := githubFake(t)
+	res := applyWorkloads(t, stage2Fake(t), api, func(o *clitest.Options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" })
+	errs := errorsOf(res)
+	if res.Code != 1 || len(errs) != 1 || !strings.HasPrefix(errs[0], "::error::nothing was applied to stage 2-workloads: the run page can't be written: ") {
+		t.Errorf("exit %d, errors %q", res.Code, errs)
+	}
+	for _, c := range res.Calls {
+		if c.Is("tofu", "apply") {
+			t.Errorf("applied")
+		}
+	}
+	for _, tok := range api.Tokens() {
+		if tok.Revoked != 1 {
+			t.Errorf("token %s revoked %d times", tok.Value, tok.Revoked)
+		}
+	}
+}
