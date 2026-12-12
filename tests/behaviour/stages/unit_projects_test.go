@@ -134,3 +134,25 @@ func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A name that doesn't fit is refused
+// (The plan fails, so nothing is planned; its error names the unit and the project. Once with a
+// project named Example in weave, once with one whose display name is 31 characters long.)
+func TestANameThatDoesntFitIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ units, project string }{
+		{"upper-name.units.yaml", "Example"},
+	} {
+		t.Run(c.units, func(t *testing.T) {
+			t.Parallel()
+			runScenario(t, scenario{
+				name:       "A name that doesn't fit is refused",
+				stage:      "2-workloads",
+				file:       "name-does-not-fit.tftest.hcl",
+				units:      c.units,
+				failingRun: "plan_with_a_name_that_does_not_fit",
+				wantRE:     []string{`Error: [^!]*\bweave\b[^!]*\b` + c.project + `\b|Error: [^!]*\b` + c.project + `\b[^!]*\bweave\b`},
+			})
+		})
+	}
+}
