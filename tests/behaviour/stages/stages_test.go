@@ -30,6 +30,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -781,8 +784,9 @@ const backendOverride = `terraform {
 `
 
 // newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
-// with the fake GitHub API.
-func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage {
+// with the fake GitHub API and, when handedOn is not "", a stand-in Google whose state bucket
+// serves handedOn as every object (stage 2 reads outputs/1-resman.json).
+func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
 	initStage(t, stage) // fills the plugin cache once, so this init only reads it
 	tree := t.TempDir()
@@ -790,12 +794,56 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage 
 	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if handedOn != "" {
+		gcs := standInStorage(t, handedOn)
+		if err := os.WriteFile(filepath.Join(s.dir, "stand_in_google.tf"), []byte(fmt.Sprintf(standInGoogle, gcs)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.env = append(tofuEnv(t, true), "GITHUB_API_URL="+api.URL())
 	if usesTacklersProvider(t, stage) {
 		s.env = append(s.env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
 	}
 	s.must("init", "-input=false")
 	return s
+}
+
+// standInGoogle is the Google provider configuration of a liveStage: a placeholder token and
+// Cloud Storage at the stand-in (%s, its URL), on the loopback address no proxy serves.
+const standInGoogle = `provider "google" {
+  access_token            = "none"
+  storage_custom_endpoint = "%s/storage/v1/"
+}
+`
+
+// standInStorage serves Cloud Storage's object reads with content as every object's content
+// and returns its URL.
+func standInStorage(t *testing.T, content string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bucket, object, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/storage/v1/b/"), "/o/")
+		if r.Method != http.MethodGet || !ok {
+			http.Error(w, "not served by the stand-in", http.StatusNotFound)
+			return
+		}
+		if r.URL.Query().Get("alt") == "media" {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, content)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{
+			"kind":        "storage#object",
+			"bucket":      bucket,
+			"name":        object,
+			"contentType": "application/json",
+			"size":        fmt.Sprint(len(content)),
+			"generation":  "1",
+			"mediaLink":   "http://" + r.Host + "/download/storage/v1/b/" + bucket + "/o/" + url.PathEscape(object) + "?alt=media",
+		})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 // plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the

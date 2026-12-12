@@ -7,10 +7,21 @@ mock_provider "github" {
   alias = "labels"
 }
 
-# The test inputs: owner tunnel49 and the placeholder token none.
+# The test inputs: owner tunnel49, the placeholder token none, state bucket example-state and
+# billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  owner        = "tunnel49"
-  token_labels = "none"
+  owner           = "tunnel49"
+  token_labels    = "none"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
+}
+
+# Google, stood in for: the stand-in outputs/1-resman.json hands on the unit weave.
+mock_provider "google" {}
+
+override_data {
+  target = data.google_storage_bucket_object_content.handed_on
+  values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
 }
 
 run "each_configured_label_is_planned" {
