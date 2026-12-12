@@ -1,7 +1,10 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -111,13 +114,30 @@ func (c Change) Args() (args []string, cleanup func(), err error) {
 	args = append(append([]string{}, c.Object.Group...), verb, c.Object.Ref)
 	args = append(args, c.Object.Flags...)
 	args = append(args, "--member="+c.Binding.Member, "--role="+c.Binding.Role)
+	cleanup = func() {}
 	switch cond := c.Binding.Condition; {
+	case cond != nil && strings.ContainsRune(cond.Title+cond.Expression, ','):
+		// The inline form splits at commas; a file carries any text.
+		dir, err := os.MkdirTemp("", "gcp-bootstrap-")
+		if err != nil {
+			return nil, nil, err
+		}
+		cleanup = func() { os.RemoveAll(dir) }
+		data, err := json.Marshal(cond)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, "condition.json"), data, 0o600)
+		}
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		args = append(args, "--condition-from-file="+filepath.Join(dir, "condition.json"))
 	case cond != nil:
 		args = append(args, "--condition=title="+cond.Title+",expression="+cond.Expression)
 	case c.Object.NoneCondition:
 		args = append(args, "--condition=None")
 	}
-	return args, func() {}, nil
+	return args, cleanup, nil
 }
 
 // String is the change for messages.

@@ -1,6 +1,9 @@
 package bootstrap_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -163,5 +166,60 @@ func TestArgsRemoveConditional(t *testing.T) {
 		"--condition=title=0-bootstrap only,expression=" + cond.Expression}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("got  %q\nwant %q", args, want)
+	}
+}
+
+// Scenario: Any other grant naming the read-only identity is removed (design.md Decision 5: a
+// condition whose title or expression holds a comma goes through --condition-from-file, a JSON
+// file in a fresh directory under the system's temporary directory, removed afterwards).
+func TestArgsConditionWithCommaFromFile(t *testing.T) {
+	for name, c := range map[string]bootstrap.Condition{
+		"title":      {Title: "a, b", Expression: "true"},
+		"expression": {Title: "t", Expression: `resource.name in ["a", "b"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			ch := bootstrap.Change{Object: keyObj, Binding: bootstrap.Binding{Role: "roles/r", Member: "m", Condition: &c}}
+			args, cleanup, err := ch.Args()
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := args[len(args)-1]
+			file, ok := strings.CutPrefix(last, "--condition-from-file=")
+			if !ok {
+				t.Fatalf("no --condition-from-file: %q", args)
+			}
+			for _, a := range args {
+				if strings.HasPrefix(a, "--condition=") {
+					t.Errorf("an inline condition too: %q", a)
+				}
+			}
+			if !reflect.DeepEqual(args[:len(args)-1], []string{"kms", "keys", "remove-iam-policy-binding", "k",
+				"--keyring=r", "--location=europe-north1", "--member=m", "--role=roles/r"}) {
+				t.Errorf("args %q", args)
+			}
+			dir := filepath.Dir(file)
+			if filepath.Dir(dir) != tmp {
+				t.Errorf("file %s is not in a fresh directory under %s", file, tmp)
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got bootstrap.Condition
+			if err := json.Unmarshal(data, &got); err != nil || got != c {
+				t.Errorf("file holds %s (%v), want %+v", data, err, c)
+			}
+			var keys map[string]any
+			_ = json.Unmarshal(data, &keys)
+			if len(keys) != 2 || keys["title"] == nil || keys["expression"] == nil {
+				t.Errorf("file holds %s, want only title and expression", data)
+			}
+			cleanup()
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Errorf("%s still exists after cleanup (%v)", dir, err)
+			}
+		})
 	}
 }
