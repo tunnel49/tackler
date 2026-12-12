@@ -28,6 +28,11 @@ resource "google_folder" "unit" {
   for_each     = local.units
   display_name = each.key
   parent       = "folders/${local.units_folder}"
+
+  # A unit taken out of config/gcp/units.yaml keeps its folder: a plan that would delete one fails.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Stage 2's read-write identity works inside each unit folder: one member at a time.
