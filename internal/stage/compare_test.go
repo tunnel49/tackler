@@ -6,6 +6,7 @@ package stage_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/stage"
@@ -277,4 +278,22 @@ func TestOutputsAreCompared(t *testing.T) {
 	wantDiffs(t, compare(t, out(map[string]tofuplan.Output{"secret": {Actions: []string{"update"}, Before: "x", After: "y", Sensitive: true}}),
 		out(map[string]tofuplan.Output{"secret": {Actions: []string{"update"}, Before: "x", After: "z", Sensitive: true}})),
 		stage.Difference{Object: "output secret", Approved: "update", New: "update"})
+}
+
+// Scenario: No value is shown
+func TestDifferencesNameTopLevelAttributesOnlyAndNoValue(t *testing.T) {
+	approved := folderUpdate("Units", "value-approved")
+	fresh := folderUpdate("Units", "value-live")
+	fresh.After.(map[string]any)["labels"] = map[string]any{"key-live": "label-live"}
+	fresh.After.(map[string]any)["rules"] = []any{map[string]any{"deep-key": "deep-live"}}
+	d := compare(t, one(approved), tofuplan.Plan{Changes: []tofuplan.Change{fresh},
+		Outputs: map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "a", After: "output-live"}}})
+	wantDiffs(t, d,
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "update", Attributes: []string{"display_name", "labels", "rules"}},
+		stage.Difference{Object: "output folders", Approved: "none", New: "update"})
+	for _, v := range []string{"value-approved", "value-live", "key-live", "label-live", "deep-key", "deep-live", "output-live"} {
+		if strings.Contains(fmt.Sprintf("%#v", d), v) {
+			t.Errorf("a difference holds %s: %#v", v, d)
+		}
+	}
 }
