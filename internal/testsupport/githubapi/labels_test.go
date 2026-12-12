@@ -293,3 +293,23 @@ func TestDeletesALabelAndTakesItOffItsIssues(t *testing.T) {
 		t.Errorf("a refused deletion changed tunnel49/loom to %v", got)
 	}
 }
+
+func TestFailWritesAnswersWritesOnlyAndChangesNothing(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
+	api.FailWrites(http.StatusForbidden, `{"message":"Resource not accessible by integration"}`)
+
+	code, body := post(t, api.URL()+"/repos/tunnel49/tackler/labels", "t", `{"name":"tackler:smoke","color":"0e8a16"}`)
+	if code != http.StatusForbidden || body != `{"message":"Resource not accessible by integration"}` {
+		t.Errorf("POST: status %d, body %q, want 403 and the given body", code, body)
+	}
+	if code, _ := get(t, api.URL()+"/repos/tunnel49/tackler/labels/bug", "t"); code != http.StatusOK {
+		t.Errorf("GET of bug: status %d, want 200", code)
+	}
+	if got, want := api.Labels("tunnel49/tackler"), []githubapi.Label{{Name: "bug", Color: "d73a4a"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("labels = %+v, want %+v: a refused write changes nothing", got, want)
+	}
+	if n := len(api.Requests()); n != 2 {
+		t.Errorf("%d requests recorded, want 2", n)
+	}
+}

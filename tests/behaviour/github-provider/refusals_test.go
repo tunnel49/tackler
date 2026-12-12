@@ -28,3 +28,23 @@ func TestARefusedToken(t *testing.T) {
 		t.Errorf("the plan's output doesn't say the token was refused:\n%s", out)
 	}
 }
+
+// Scenario: A missing permission
+func TestAMissingPermission(t *testing.T) {
+	api := newAPI(t)
+	w := newWorkDir(t, labelConfiguration).at(api)
+	w.must("init", "-input=false")
+	w.must("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+
+	api.FailWrites(http.StatusForbidden, `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}`)
+	out, code := w.tofu("apply", "-input=false", "-var=token=write-token", "tfplan")
+	if code == 0 {
+		t.Fatalf("the apply exited 0, want a failure:\n%s", out)
+	}
+	if len(writes(api.Requests())) == 0 {
+		t.Fatal("the apply made no write, want one answered 403")
+	}
+	if said := strings.Join(strings.Fields(out), " "); !strings.Contains(said, "permission was refused") {
+		t.Errorf("the apply's output doesn't say a permission was refused:\n%s", out)
+	}
+}

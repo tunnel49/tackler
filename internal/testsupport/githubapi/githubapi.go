@@ -11,7 +11,7 @@
 // follow a rename and a deletion). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
-// with one status and body.
+// with one status and body, and FailWrites every request but a GET.
 package githubapi
 
 import (
@@ -65,6 +65,9 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+	// writeFailCode and writeFailBody answer every request but a GET (FailWrites).
+	writeFailCode int
+	writeFailBody string
 
 	// GitHub Apps (apps.go).
 	apps       map[string]App // client ID -> App
@@ -128,6 +131,15 @@ func (s *Server) Fail(status int, body string) {
 	s.failCode, s.failBody = status, body
 }
 
+// FailWrites makes every later request that isn't a GET get status and body, whatever it asks
+// for, and change nothing; GETs are answered as before, as GitHub does for a token that may
+// read but lacks the permission to write.
+func (s *Server) FailWrites(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writeFailCode, s.writeFailBody = status, body
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -149,6 +161,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		Authorization: auth, Token: token, Body: string(sent),
 	})
 	failCode, failBody := s.failCode, s.failBody
+	if failCode == 0 && r.Method != http.MethodGet {
+		failCode, failBody = s.writeFailCode, s.writeFailBody
+	}
 	s.mu.Unlock()
 
 	if failCode != 0 {
