@@ -8,7 +8,7 @@
 - [x] 1.6 unit-folders, Scenario "Stage 2's read-only identity gets no role on a unit folder"
 - [x] 1.7 unit-folders, Scenario "The unit folders' IDs are handed on"
 - [x] 1.8 unit-folders, Scenario "Stage 1 hands on nothing else"
-- [ ] 1.9 unit-folders, Scenario "A unit taken out of the configuration"
+- [x] 1.9 unit-folders, Scenario "A unit taken out of the configuration"
 - [ ] 1.10 stage-code, Scenario "The stage tests run without credentials" (stage 1's tests run with no credential); existing "No stage uses an authoritative IAM or ACL resource" covers `tofu/1-resman/`
 - [ ] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`; grant address list changes)
 - [ ] 1.12 stage-access, Scenario "Stage 1's read-write identity reads what stage 0 hands on"
