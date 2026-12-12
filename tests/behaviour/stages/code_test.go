@@ -870,6 +870,42 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 	}
 }
 
+// Scenario: Code that would borrow the Gandi credential fails the check
+// (as "Code that would borrow a credential fails the check", whose case "the stage as it is"
+// also covers the Gandi part: one case per planted violation, each on a copy of tofu/2-workloads/.)
+func TestCodeThatWouldBorrowTheGandiCredentialFailsTheCheck(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		edit func(t *testing.T, stage string)
+		want string
+	}{
+		{"a gandi_livedns_record resource in the stage's own code", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n")
+		}, `resource "gandi_livedns_record" "planted"`},
+		{"the labels module also given the Gandi configuration", func(t *testing.T, stage string) {
+			replaceIn(t, filepath.Join(stage, "main.tf"), "providers = { github = github.labels }", "providers = { github = github.labels, gandi = gandi.dns }")
+		}, `module "labels"`},
+		{"a Gandi provider configuration without an alias", func(t *testing.T, stage string) {
+			plant(t, filepath.Join(stage, "planted.tf"), "provider \"gandi\" {\n  personal_access_token = var.token_gandi\n}\n")
+		}, `planted.tf:1: provider "gandi"`},
+		{"the Gandi configuration's token set to the input token_labels", func(t *testing.T, stage string) {
+			replaceIn(t, filepath.Join(stage, "providers.tf"), "var.token_gandi", "var.token_labels")
+		}, "gandi.dns"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
+			problems := borrowedCredentials(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
+			}
+		})
+	}
+}
+
 // replaceIn replaces every old with new in the file at path, failing when there is none.
 func replaceIn(t *testing.T, path, old, new string) {
 	t.Helper()
