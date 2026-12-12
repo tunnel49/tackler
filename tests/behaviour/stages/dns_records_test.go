@@ -134,6 +134,29 @@ func TestANewLifetimeUpdatesTheRecordSetInPlace(t *testing.T) {
 	})
 }
 
+// Requirement: Only a record set stage 2 made and that left the configuration is deleted
+
+// Scenario: A record set taken out is deleted, the others kept
+// (As "A new value updates the record set in place": set-dns/ writes the stage copy's dns.yaml
+// without example.net's `@` TXT between the apply and the plan; see
+// dns-record-set-taken-out.tftest.hcl. The plan is read as `tofu test -verbose` prints it: the
+// dns module's object for `@` TXT in example.net is destroyed, its attributes listed by name,
+// and nothing is added or changed.)
+func TestARecordSetTakenOutIsDeletedTheOthersKept(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A record set taken out is deleted, the others kept",
+		stage:   "2-workloads",
+		file:    "dns-record-set-taken-out.tftest.hcl",
+		dns:     "test-zones.dns.yaml",
+		planRun: "plan_without_the_spf_record_set",
+		want:    []string{"Plan: 0 to add, 0 to change, 1 to destroy."},
+		wantRE: []string{
+			`# module\.dns\.\S*gandi_livedns_record\S* will be destroyed [^}]*? name = "@" -> null [^}]*? type = "TXT" -> null [^}]*? zone = "example\.net" -> null`,
+		},
+	})
+}
+
 // Requirement: Each managed zone carries the marker
 
 // Scenario: Each listed zone gets the marker
