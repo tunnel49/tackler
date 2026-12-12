@@ -47,21 +47,28 @@ func SettingsFrom(environ []string) (Settings, error) {
 	return s, nil
 }
 
-// Usage names the program's two jobs (design.md Decision 1 of bootstrap-runs-stage-0).
-const Usage = `usage: gcp-bootstrap [access]
+// Usage names the program's three jobs (design.md Decision 1 of bootstrap-runs-stage-0 and of
+// cutover-takes-over-main).
+const Usage = `usage: gcp-bootstrap [access|cutover]
   (no argument)  set up a new organization: run stage 0's own code, limited to its
                  bootstrap set, and move its state into the state bucket
-  access         the access sweep, for an organization set up from main (the cut-over)
+  access         the access sweep, for an organization set up from main, after
+                 stage 0's first Apply
+  cutover        take over an organization set up from main: rewrite main's states
+                 into the rebuild's layout, changing only the states
 Settings come from the environment; PLAN=1 previews (docs/bootstrap.md).`
 
 // Main runs the program with environ as its environment and returns its exit code: no
-// argument is the new-organization run, access the access sweep, anything else usage.
+// argument is the new-organization run, access the access sweep, cutover the cut-over,
+// anything else usage.
 func Main(args, environ []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 0:
 		return newOrgMain(environ, stdout, stderr)
 	case len(args) == 1 && args[0] == "access":
 		return accessMain(environ, stdout, stderr)
+	case len(args) == 1 && args[0] == "cutover":
+		return cutoverMain(environ, stdout, stderr)
 	}
 	fmt.Fprintln(stderr, Usage)
 	return 2

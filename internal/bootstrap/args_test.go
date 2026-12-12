@@ -17,7 +17,7 @@ func TestUnknownArgumentPrintsUsageAndExitsTwo(t *testing.T) {
 		if code != 2 || out.Len() != 0 {
 			t.Errorf("%q: code %d, stdout %q", args, code, out.String())
 		}
-		for _, want := range []string{"usage: gcp-bootstrap [access]", "no argument", "new organization", "access"} {
+		for _, want := range []string{"usage: gcp-bootstrap [access|cutover]", "no argument", "new organization", "access"} {
 			if !strings.Contains(errb.String(), want) {
 				t.Errorf("%q: usage doesn't say %q: %s", args, want, errb.String())
 			}

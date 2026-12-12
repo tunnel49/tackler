@@ -2,7 +2,7 @@
 
 ## 1. Test list (rough; the loop adds, removes and reorders items)
 
-- [ ] 1.1 Scenario "An unknown argument stops it before any call": names `cutover` too
+- [x] 1.1 Scenario "An unknown argument stops it before any call": names `cutover` too
 - [ ] 1.2 Scenario "Missing settings stop it before any call" (cut-over)
 - [ ] 1.3 Scenario "A release that doesn't match its pin stops it" (cut-over)
 - [ ] 1.4 Scenario "A missing key stops it"
