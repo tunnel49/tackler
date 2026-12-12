@@ -12,11 +12,21 @@
 // Google Cloud, GitHub or Gandi: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
 // variable, and `tofu test` with every proxy variable pointing at a closed port, so a request
 // that tried to leave would fail.
+//
+// A scenario that changes the configuration between two runs (applied, then planned again with
+// other labels) stays under `tofu test`: a helper module (set-labels/) rewrites the copy's
+// configuration between runs, and the scenario's planRun names the run whose plan, printed by
+// `tofu test -verbose`, it checks (an assertion can't see a plan's actions). A scenario that
+// changes the stage's code between two runs (a rename note added after the first apply) can't:
+// `tofu test` reads the code once. It runs on a liveStage instead (newLiveStage below), plain
+// tofu on a copy of the stage, where plant puts a file of tests/behaviour/stages/<stage>/ into
+// the copy between commands.
 package stages_test
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -31,6 +41,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // root is the repository, from tests/behaviour/stages.
@@ -705,4 +716,92 @@ func blocks(files []codeFile) []block {
 		}
 	}
 	return out
+}
+
+// liveStage is a copy of a stage run with plain tofu, not `tofu test`, for a scenario that
+// changes the stage's code between two runs: `tofu test` reads the code once, and a `moved`
+// note present from the first run is refused while its old entry is still configured ("Moved
+// object still exists"). Tackler's real provider, from the harness's mirror, stands in for
+// GitHub with the fake GitHub API (GITHUB_API_URL), on a local backend (backend_override.tf,
+// written into the copy) with the test encryption, without credentials and with every proxy
+// pointing at a closed port (the fake is on the loopback address, which no proxy serves).
+type liveStage struct {
+	t    *testing.T
+	tree string // the temporary tree: tofu/<stage>/ and config/
+	dir  string // the stage's copy in it
+	env  []string
+}
+
+// backendOverride makes the stage copy's state a local file: an override file replaces the
+// stage's gcs backend without touching its code.
+const backendOverride = `terraform {
+  backend "local" {}
+}
+`
+
+// newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
+// with the fake GitHub API.
+func newLiveStage(t *testing.T, stage string, api *githubapi.Server) *liveStage {
+	t.Helper()
+	initStage(t, stage) // fills the plugin cache once, so this init only reads it
+	tree := t.TempDir()
+	s := &liveStage{t: t, tree: tree, dir: buildTree(t, stageDir(t, stage), tree, stage)}
+	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.env = append(tofuEnv(t, true), "GITHUB_API_URL="+api.URL())
+	if usesTacklersProvider(t, stage) {
+		s.env = append(s.env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+	}
+	s.must("init", "-input=false")
+	return s
+}
+
+// plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the
+// tree, such as config/github/labels.yaml or tofu/2-workloads/moved.tf), replacing what is
+// there: a scenario's own configuration, or a scenario's own `.tf` file added to the stage
+// copy, as a rename note.
+func (s *liveStage) plant(stage, name, path string) {
+	s.t.Helper()
+	data, err := os.ReadFile(filepath.Join(stage, name))
+	if err != nil {
+		s.t.Fatalf("tests/behaviour/stages/%s/%s: %v", stage, name, err)
+	}
+	if err := os.WriteFile(filepath.Join(s.tree, filepath.FromSlash(path)), data, 0o644); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// must runs tofu in the stage copy and fails the test unless it exits 0.
+func (s *liveStage) must(args ...string) string {
+	s.t.Helper()
+	out, code := tofu(s.t, s.dir, s.env, append(args, "-no-color")...)
+	if code != 0 {
+		s.t.Fatalf("tofu %s exited %d, want 0:\n%s", strings.Join(args, " "), code, out)
+	}
+	return out
+}
+
+// planChange is one resource change of `tofu show -json <plan>`.
+type planChange struct {
+	Address         string `json:"address"`
+	PreviousAddress string `json:"previous_address"`
+	Change          struct {
+		Actions []string       `json:"actions"`
+		Before  map[string]any `json:"before"`
+		After   map[string]any `json:"after"`
+	} `json:"change"`
+}
+
+// changes are the resource changes of the saved plan file plan in the stage copy.
+func (s *liveStage) changes(plan string) []planChange {
+	s.t.Helper()
+	out := s.must("show", "-json", plan)
+	var doc struct {
+		ResourceChanges []planChange `json:"resource_changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		s.t.Fatalf("tofu show -json %s is not a plan document: %v\n%s", plan, err, out)
+	}
+	return doc.ResourceChanges
 }
