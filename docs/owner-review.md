@@ -139,3 +139,70 @@ is not a GitHub login: …`, and for the Apps' config `<path> can't be read`, `<
 App manifest of <App>` and `<path> does not hold a client ID`; a manifest with an `admin`
 permission is refused; the signing input and signature files live in a fresh directory under
 the system's temporary directory (never under the working directory).
+
+## Change 5a: stage 0 access (`stage-0-access`)
+
+Decisions of design.md marked "(decided, owner to review)":
+
+1. **What stage 0 holds (Decision 2):** only what the access model needs (accounts, pool and
+   provider, ring and keys, bucket, Gandi secrets, the two custom roles, the grants). The seed
+   project's APIs and the organization baseline (folders, org policies, logs project, billing
+   export, contacts, groups) wait for a later change. Alternative: port main's whole stage 0 now.
+2. **Inputs (Decision 3):** two maps for key names, `state_keys` (by stage directory) and
+   `app_keys` (by App), and the new input `seed_project_number`. Alternatives: one variable per
+   key (main's `bootstrap_state_key` style); finding keys by label (a live read in Plan). How the
+   inputs reach Plan and Apply is left to request 6.
+3. **Members and IDs from inputs (Decision 4):** every grant names its member and object from
+   the inputs (`tackler-<k>@<seed>.iam.gserviceaccount.com`, `<kms_key_ring>/cryptoKeys/<name>`,
+   `projects/<seed>/secrets/<id>`, …) with `depends_on` on the object, not from `.email`, `.id`
+   or `.name`. Alternative: main's references with `mock_resource` defaults in every test.
+4. **Grants (Decision 6):** (a) `-ro` keeps listing object names (the bucket-level clause of
+   main's condition); alternative: no listing, if `tofu init` with the gcs backend needs none, to
+   be checked on a real runner. (b) stage 1's `-ro` loses `outputs/` (main gave it; the request
+   names only the last stage). (c) Main's `-rw` grants on the organization, the `units` folder
+   and the billing account stay in this stage, as config-driven grants on IDs from inputs,
+   though those objects are out of scope.
+5. **Configuration (Decision 8):** section name `stages:` (main's `roots:`); an unknown
+   identity is refused as well as a read-only one; the refusal is a precondition on
+   `terraform_data.config` (the configuration is a file, not a variable; a `check` block would
+   only warn).
+
+Settled while building it (no design decision named them):
+
+- **The lock file is committed:** `tofu/0-bootstrap/.terraform.lock.hcl` (a `.gitignore`
+  exception for `tofu/*/`), with `h1` hashes for linux and darwin amd64/arm64 and windows amd64
+  and `zh` hashes of every release zip of `hashicorp/google` 8.12.0 (the latest when built),
+  computed from HashiCorp's release zips after checking their `SHA256SUMS`. Main and the
+  rebuild ignored lock files until now; Plan seals the lock it uses either way. Alternative:
+  keep ignoring it.
+- **Input forms beyond the key names:** the key ring must be in the seed project and in
+  `location` (`projects/<seed_project>/locations/<location>/keyRings/t49-<6>`); `state_keys`
+  and `app_keys` must name exactly the three stages and the four Apps; IDs are digits only,
+  without `organizations/` or `folders/`. Validation messages start with the input's name.
+  `repo` has no check.
+- **The key ring's location comes from `kms_key_ring`** (checked equal to `location`), and
+  every grant on a key or the ring uses `kms_key_ring` as given.
+- **Refusal messages list every offending entry**, one per line, when there are several.
+- **The stage's own mechanics tests** (`tofu/0-bootstrap/tests/inputs.tftest.hcl`,
+  `custom-roles.tftest.hcl`) run from `tests/behaviour/stages/own_tests_test.go`, the only Go
+  harness with tofu, the plugin cache and the test encryption.
+
+Cut-over items (left in place by this change: its grants are additive, so applying stage 0
+removes nothing main granted; for 5c, the bootstrap program, and the owner):
+
+- Main's `-ro` viewer roles from `roots:`: on the seed project (`roles/viewer`,
+  `roles/storage.bucketViewer`, `roles/cloudkms.viewer`, `roles/iam.workloadIdentityPoolViewer`,
+  `roles/secretmanager.viewer`, `roles/iam.securityReviewer`), the organization
+  (`roles/browser`, `roles/iam.securityReviewer`, `roles/orgpolicy.policyViewer`,
+  `roles/logging.viewer`, `roles/essentialcontacts.viewer`, `roles/bigquery.metadataViewer`), the `units`
+  folder (`resman-ro`'s `roles/browser` and `roles/iam.securityReviewer`, and any other role main
+  may have given `resman-ro` there) and the billing account (`roles/billing.viewer`).
+- The `-ro` grants for a first state (`objectCreator` on `<stage>/default.tfstate`) and the lock
+  (`objectUser` on `<stage>/default.tflock`).
+- The `plan` environment's `roles/cloudkms.viewer` on the key ring, its `roles/cloudkms.signer`
+  on the read-only App's key and its `roles/secretmanager.secretAccessor` on `gandi-read`.
+- Stage 1's `-ro` read of `outputs/`.
+- Nothing in stage 0 is adopted yet: its objects exist under main's state
+  (`0-bootstrap/default.tfstate`, main's addresses); planning this stage against that state or
+  an empty one would propose destroying or re-creating them. Adoption and wiring the inputs are
+  request 6.
