@@ -9,28 +9,45 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // Requirement: The cut-over preview shows every change and makes none.
 
-// bucketWrite reports whether c writes, moves or deletes an object in a bucket: a gcloud
-// storage call that isn't a read, or a tofu call that writes a backend's state.
-func bucketWrite(c fakecli.Call) bool {
-	switch c.Program {
-	case "gcloud":
-		if len(c.Args) < 2 || c.Args[0] != "storage" {
-			return false
-		}
-		for _, a := range c.Args[1:] {
-			switch a {
-			case "cp", "mv", "rm", "rsync", "update", "compose", "restore":
-				return true
+// bucketWrites are the calls of res that write, move or delete an object in a bucket: a gcloud
+// storage call that isn't a read, or a tofu call that writes a state through the gcs backend
+// (one made in a directory initialised with a bucket, or one that migrates a state).
+func bucketWrites(res newRun) []fakecli.Call {
+	gcs := map[string]bool{}
+	var out []fakecli.Call
+	for _, c := range res.Calls {
+		switch c.Program {
+		case "gcloud":
+			if len(c.Args) < 2 || c.Args[0] != "storage" {
+				continue
+			}
+			for _, a := range c.Args[1:] {
+				switch a {
+				case "cp", "mv", "rm", "rsync", "update", "compose", "restore":
+					out = append(out, c)
+				}
+			}
+		case "tofu":
+			if c.Is("tofu", "init") && hasArg(c, "-backend-config=bucket") {
+				gcs[c.Dir] = true
+			}
+			if hasArg(c, "-migrate-state") || hasArg(c, "-force-copy") {
+				out = append(out, c)
+				continue
+			}
+			for _, w := range [][]string{{"state", "push"}, {"state", "mv"}, {"state", "rm"}, {"import"}, {"apply"}} {
+				if c.Is("tofu", w...) && gcs[c.Dir] {
+					out = append(out, c)
+				}
 			}
 		}
-	case "tofu":
-		return c.Is("tofu", "state", "push") || hasArg(c, "-migrate-state") || hasArg(c, "-force-copy")
 	}
-	return false
+	return out
 }
 
 // stateCopies are the files under dir that hold an OpenTofu state, plain or encrypted (a
@@ -71,13 +88,13 @@ func TestCutoverPreviewChangesNothing(t *testing.T) {
 		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
 			t.Errorf("the preview made a gcloud call that changes something: %s", c.Line())
 		}
-		if bucketWrite(c) {
-			t.Errorf("the preview wrote to the state bucket: %s", c.Line())
-		}
 		// The rehearsal's refresh (design.md Decision 2) is the only apply: it changes no object.
 		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") {
 			t.Errorf("the preview applied a change: %s", c.Line())
 		}
+	}
+	for _, c := range bucketWrites(res) {
+		t.Errorf("the preview wrote to the state bucket: %s", c.Line())
 	}
 	for _, dir := range []string{res.home, res.Dir} {
 		if p := stateCopies(t, dir); len(p) > 0 {
@@ -208,5 +225,47 @@ func TestCutoverAddressItCantPlaceStops(t *testing.T) {
 			stoppedChangingNothing(t, res)
 			mentions(t, res.Result, "1-resman", "google_folder.extra")
 		})
+	}
+}
+
+// Requirement: Live objects in no state are imported.
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverPreviewListsImports(t *testing.T) {
+	var held []string
+	for _, a := range mainStates["0-bootstrap"] {
+		if a != `google_folder.units` {
+			held = append(held, a)
+		}
+	}
+	rw := "serviceAccount:tackler-bootstrap-rw@" + seed + ".iam.gserviceaccount.com"
+	grant := `google_billing_account_iam_member.stage["bootstrap-rw roles/billing.admin"]`
+	// What OpenTofu plans for stage 0 once main's entries are moved and removed: both created.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `google_folder.units`, Actions: []string{"create"},
+			After: map[string]any{"display_name": "units", "parent": "organizations/" + orgID}},
+		{Address: grant, Actions: []string{"create"},
+			After: map[string]any{"billing_account_id": billing, "role": "roles/billing.admin", "member": rw}},
+	}}
+	policy := `{"bindings": [{"role": "roles/billing.admin", "members": ["` + rw + `", "user:owner@example.com"]}]}` + "\n"
+	res := runCutover(t, cutoverOrg{
+		preview: true,
+		states:  map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
+		first: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"),
+			fakecli.Prefix(fakecli.Answer{Stdout: "folders/" + unitsFolder + "\n"}, "gcloud", "resource-manager", "folders", "list"),
+			fakecli.Prefix(fakecli.Answer{Stdout: policy}, "gcloud", "billing", "accounts", "get-iam-policy", billing),
+		},
+	})
+	exitZero(t, res.Result)
+	changesNothing(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, line := range []string{
+		`google_folder.units = folders/` + unitsFolder,
+		grant + ` = ` + billing + ` roles/billing.admin ` + rw,
+	} {
+		if !strings.Contains(section, line) {
+			t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s", line, res.Stdout)
+		}
 	}
 }

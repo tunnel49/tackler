@@ -24,6 +24,7 @@ import (
 	"github.com/tunnel49/tackler/internal/bootstrap"
 	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // The cut-over's keys: name by label.
@@ -189,6 +190,10 @@ func cutoverTofu(r cutoverOrg) []fakecli.Rule {
 		stateList(r, "0-bootstrap"),
 		stateList(r, "1-resman"),
 		stateList(r, "2-workloads"),
+		// main's state as tofu state pull prints it (the program only hands it on).
+		fakecli.Prefix(fakecli.Answer{Stdout: `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": []}` + "\n"}, "tofu", "state", "pull"),
+		// the rehearsal's plan of stage 0: no change unless a test scripts one.
+		fakecli.Prefix(fakecli.Answer{Stdout: tofuplan.Plan{}.JSON()}, "tofu", "show", "-json"),
 		fakecli.Prefix(fakecli.Answer{
 			Stdout: "OpenTofu has been successfully initialized!\n",
 			Files:  map[string]string{".terraform/terraform.tfstate": backendState},
