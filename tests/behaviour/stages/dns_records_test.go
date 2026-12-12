@@ -374,3 +374,32 @@ func TestStage2IsPlannedWithTheGandiProviderAndNoNetwork(t *testing.T) {
 		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)
 	}
 }
+
+// Requirement: The configuration says what may be listed
+
+// Scenario: The configuration warns about existing records
+func TestTheConfigurationWarnsAboutExistingRecords(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, "config", "gandi", "dns.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Its comment lines, as one lower-case text with whitespace runs made one space.
+	var comment []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if c, ok := strings.CutPrefix(strings.TrimSpace(line), "#"); ok {
+			comment = append(comment, c)
+		}
+	}
+	text := strings.ToLower(strings.Join(strings.Fields(strings.Join(comment, " ")), " "))
+	for _, says := range []struct{ what, pattern string }{
+		{"that one entry holds all values of a name and type", `one entry holds all (the )?values of (its|a|that) name and type`},
+		{"that listing only a new value removes the others", `listing only (a|the) new value (would remove|removes) the others`},
+		{"not to list a name that already has records at Gandi", `(do not|don't|never) list a name that already has records at gandi`},
+		{"that those records would be replaced", `already has records at gandi[^.]*replace`},
+	} {
+		if !regexp.MustCompile(says.pattern).MatchString(text) {
+			t.Errorf("config/gandi/dns.yaml does not say %s (/%s/ in its comment: %q)", says.what, says.pattern, text)
+		}
+	}
+}
