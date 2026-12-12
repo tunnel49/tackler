@@ -14,6 +14,8 @@
 - [x] 1.11a stage-plan, Scenario "The handed-on object can't be read" (added to the delta spec; found in 1.8: a read failing for another reason than "matched no objects", e.g. 403, went on to OpenTofu)
 - [x] 1.12 Whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 
+- [ ] 1.13 Found in 2.1: the access sweep (`gcp-bootstrap access`, spec `bootstrap-program`, not modified by this change) keeps only each read-only identity's prefix read and `tackler-workloads-ro`'s `outputs/` read, so it would remove `tackler-resman-ro`'s read of `outputs/0-bootstrap.json` that stage 0 now grants. Propose a `bootstrap-program` delta (the sweep keeps that read) before testing it; recorded in `docs/owner-review.md`
+
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/design.md` (Access: the two new grants and the hand-on), `docs/bootstrap.md` (the first Plan after the bootstrap writes the object; a pre-change organization shows a stage 0 change first), `docs/owner-review.md` (the widened rule and the `resman-rw` overlap) and `CLAUDE.md` (the stage command's stop) to match; check by reading them against the specs
+- [x] 2.1 Update `docs/design.md` (Access: the two new grants and the hand-on), `docs/bootstrap.md` (the first Plan after the bootstrap writes the object; a pre-change organization shows a stage 0 change first), `docs/owner-review.md` (the widened rule and the `resman-rw` overlap) and `CLAUDE.md` (the stage command's stop) to match; check by reading them against the specs
