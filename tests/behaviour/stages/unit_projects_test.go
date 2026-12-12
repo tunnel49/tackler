@@ -194,3 +194,26 @@ func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }
+
+// Scenario: An API taken out stays on
+// (The plan is read as `tofu test -verbose` prints it: each of weave's two API objects is set
+// not to turn its API off when destroyed or removed (disable_on_destroy = false), nor the APIs
+// that depend on it (disable_dependent_services = false).)
+func TestAnAPITakenOutStaysOn(t *testing.T) {
+	t.Parallel()
+	var wantRE []string
+	for _, name := range []string{"run.googleapis.com", "storage.googleapis.com"} {
+		for _, setting := range []string{"disable_on_destroy", "disable_dependent_services"} {
+			wantRE = append(wantRE, `# module\.unit\["weave"\]\.google_project_service\.\w+\["[^"]*`+regexp.QuoteMeta(name)+
+				`[^"]*"\] will be created [^#]*? `+setting+` = false`)
+		}
+	}
+	runScenario(t, scenario{
+		name:    "An API taken out stays on",
+		stage:   "2-workloads",
+		file:    "api-stays-on.tftest.hcl",
+		units:   "test-projects.units.yaml",
+		planRun: "an_api_taken_out_stays_on",
+		wantRE:  wantRE,
+	})
+}
