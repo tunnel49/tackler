@@ -20,8 +20,9 @@ import (
 	"os"
 
 	"github.com/tunnel49/tackler/internal/bootstrap"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func main() {
-	os.Exit(bootstrap.Main(os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(bootstrap.Main(run.Exec{}, "", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }

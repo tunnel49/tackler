@@ -79,12 +79,8 @@ func (c *cutover) rehearse() error {
 	dir := filepath.Join(c.work, "rehearsal")
 	defer os.RemoveAll(dir)
 	code := filepath.Join(dir, "code", "tofu", stage)
-	clone, err := os.Getwd()
-	if err != nil {
-		return err
-	}
 	for _, rel := range []string{"tofu/" + stage, "config"} {
-		if err := copyDir(filepath.Join(clone, filepath.FromSlash(rel)), filepath.Join(dir, "code", filepath.FromSlash(rel))); err != nil {
+		if err := copyDir(filepath.Join(c.clone, filepath.FromSlash(rel)), filepath.Join(dir, "code", filepath.FromSlash(rel))); err != nil {
 			return fmt.Errorf("copying %s: %v", rel, err)
 		}
 	}
@@ -172,7 +168,7 @@ func (c *cutover) tofu0(dir, enc string, inputs []string, stdin, step string, ar
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	res, err := cmd.Run()
+	res, err := c.runner.Run(cmd)
 	if err != nil {
 		return "", fmt.Errorf("rehearsing on a copy of the state of 0-bootstrap: %s: %v", step, err)
 	}
