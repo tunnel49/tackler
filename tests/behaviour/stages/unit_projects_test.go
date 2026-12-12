@@ -234,3 +234,18 @@ func TestAProjectTakenOutOfTheConfiguration(t *testing.T) {
 		wantRE:     []string{`Error: [^!]*\btrial\b`},
 	})
 }
+
+// Scenario: A rename without its moved block fails
+// (The helper module set-units/ writes the stage copy's units.yaml between the apply and the
+// plan; see rename-without-moved.tftest.hcl. The plan fails, and its error names example.)
+func TestARenameWithoutItsMovedBlockFails(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A rename without its moved block fails",
+		stage:      "2-workloads",
+		file:       "rename-without-moved.tftest.hcl",
+		units:      "test-projects.units.yaml",
+		failingRun: "plan_with_demo_and_no_moved_block",
+		wantRE:     []string{`Error: [^!]*\bexample\b`},
+	})
+}
