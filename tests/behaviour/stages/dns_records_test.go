@@ -157,6 +157,34 @@ func TestARecordSetTakenOutIsDeletedTheOthersKept(t *testing.T) {
 	})
 }
 
+// Scenario: A zone taken out loses what stage 2 made in it
+// (As "A record set taken out is deleted, the others kept": set-dns/ writes the stage copy's
+// dns.yaml without zone example.org between the apply and the plan; see
+// zone-taken-out.tftest.hcl. The plan destroys www CNAME and the marker in example.org, and adds
+// and changes nothing.)
+func TestAZoneTakenOutLosesWhatStage2MadeInIt(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A zone taken out loses what stage 2 made in it",
+		stage:   "2-workloads",
+		file:    "zone-taken-out.tftest.hcl",
+		dns:     "test-zones.dns.yaml",
+		planRun: "plan_without_example_org",
+		want:    []string{"Plan: 0 to add, 0 to change, 2 to destroy."},
+		wantRE: []string{
+			destroyedRecordSet("example.org", "www", "CNAME"),
+			destroyedRecordSet("example.org", "_tackler", "TXT"),
+		},
+	})
+}
+
+// destroyedRecordSet matches a record set's deletion in a plan as `tofu test -verbose` prints it
+// (whitespace runs made one space): an object of the dns module, its attributes listed by name.
+func destroyedRecordSet(zone, name, typ string) string {
+	return `# module\.dns\.\S*gandi_livedns_record\S* will be destroyed [^}]*? name = "` + regexp.QuoteMeta(name) +
+		`" -> null [^}]*? type = "` + regexp.QuoteMeta(typ) + `" -> null [^}]*? zone = "` + regexp.QuoteMeta(zone) + `" -> null`
+}
+
 // Requirement: Each managed zone carries the marker
 
 // Scenario: Each listed zone gets the marker
