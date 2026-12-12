@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -38,7 +39,7 @@ func (*labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 			"repository":  schema.StringAttribute{Required: true},
 			"name":        schema.StringAttribute{Required: true},
 			"color":       schema.StringAttribute{Required: true},
-			"description": schema.StringAttribute{Optional: true},
+			"description": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("")},
 		},
 	}
 }
