@@ -3,7 +3,7 @@
 - [x] 1.1 Local runs have the Gandi provider: stage 2 now needs `go-gandi/gandi` 2.3.0 (exact, design.md Decision 1). The registry is blocked here, so the local mirror (`/home/user/tofu-mirror`, configuration `/home/user/tofu-mirror.tfrc`) must hold it unpacked under `registry.opentofu.org/go-gandi/gandi/2.3.0/linux_amd64/` (the linux_amd64 zip from the provider's GitHub release, its SHA-256 checked against the OpenTofu registry's metadata, as for `hashicorp/random` 3.9.1), and the configuration's `include`/`exclude` must name `registry.opentofu.org/go-gandi/*`. Done while proposing (container-local; SHA-256 `6c8a9092…14f5` and `h1:9kqWL+eFk/ogrQSltL9zVqjMcOqbvs3EgIJEeyNPb8U=` match the metadata). CI goes direct. Check that the existing stage 2 scenarios still run and pass once the provider is required
 - [x] 1.2 dns-records, Scenario "Main's configuration manages no zone" (labels and unit projects scenarios keep passing)
 - [x] 1.3 dns-records, Scenario "The provider's version is exact and locked" (lock hashes from the OpenTofu registry's metadata: every platform's `h1:` and the release's `zh:` sums; never HashiCorp's registry)
-- [ ] 1.4 stage-code, Scenario "The dns module holds only the Gandi credential"
+- [x] 1.4 stage-code, Scenario "The dns module holds only the Gandi credential"
 - [ ] 1.5 stage-code, Scenario "Stage 2 has no default Gandi provider configuration"
 - [ ] 1.6 stage-code, Scenario "Code that would borrow the Gandi credential fails the check" (outside any module, labels given it, no alias, token `token_labels`)
 - [ ] 1.7 dns-records, Scenario "Each listed record set is planned" (a scenario's own `dns.yaml` with the test zones, as unit-projects does with `units.yaml`)

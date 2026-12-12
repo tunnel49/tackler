@@ -653,6 +653,75 @@ func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
 	}
 }
 
+// Requirement: The dns module holds only the Gandi credential
+
+// Scenario: The dns module holds only the Gandi credential
+// (read from the code: the module "dns" block's `providers` map, the provider "gandi"
+// configuration it names, the code of the module and of every module it calls, and every other
+// module block of the stage.)
+func TestTheDNSModuleHoldsOnlyTheGandiCredential(t *testing.T) {
+	t.Parallel()
+	const stage = "2-workloads"
+	files := readStage(t, stage)
+	own, inModules := stageOwnFiles(files, stage)
+	var dns *hclBlock
+	for _, m := range hclBlocks(own, "module") {
+		if m.name == "dns" {
+			dns = &m
+			if given := allProvidersGiven(m.body); len(given) != 1 || given[0] != "gandi.dns" {
+				t.Errorf("%s:%d: module \"dns\" is given the provider configurations %q, want exactly [gandi.dns]", m.file, m.line, given)
+			}
+			continue
+		}
+		if given := providersGiven(m.body, "gandi"); len(given) != 0 {
+			t.Errorf("%s:%d: module %q is given the Gandi provider configurations %q, want none", m.file, m.line, m.name, given)
+		}
+	}
+	if dns == nil {
+		t.Fatalf("tofu/%s/ calls no module \"dns\"", stage)
+	}
+	var config *hclBlock
+	for _, p := range hclBlocks(own, "provider") {
+		if p.name == "gandi" && attr(p.body, "alias") == `"dns"` {
+			config = &p
+		}
+	}
+	if config == nil {
+		t.Fatalf(`tofu/%s/ has no provider "gandi" configuration with alias "dns"`, stage)
+	}
+	if got := attr(config.body, "personal_access_token"); got != "var.token_gandi" {
+		t.Errorf("%s:%d: gandi.dns's personal access token is %q, want var.token_gandi", config.file, config.line, got)
+	}
+	calls, code := moduleTree(*dns, "tofu/"+stage, inModules)
+	if len(code) == 0 {
+		t.Fatalf("no .tf file read for module \"dns\" (source %s)", attr(dns.body, "source"))
+	}
+	for _, c := range calls[1:] {
+		if given := allProvidersGiven(c.body); len(given) != 0 {
+			t.Errorf("%s:%d: module %q, under the dns module, is given the provider configurations %q", c.file, c.line, c.name, given)
+		}
+	}
+	for _, p := range hclBlocks(code, "provider") {
+		t.Errorf("%s:%d: the dns module declares a provider %q configuration of its own", p.file, p.line, p.name)
+	}
+	for _, b := range blocks(code) {
+		if strings.HasPrefix(b.typ, "github_") || strings.HasPrefix(b.typ, "google_") {
+			t.Errorf("%s:%d: the dns module declares %s %q %q", b.file, b.line, b.kind, b.typ, b.name)
+		}
+	}
+}
+
+// allProvidersGiven returns every provider configuration (name or name.<alias>) a module
+// block's `providers` map gives it.
+func allProvidersGiven(body string) []string {
+	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
+	var out []string
+	for _, m := range regexp.MustCompile(`=\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // hclBlock is a top-level block of one kind (module, provider, variable), with its first label
 // and its text from header to closing brace.
 type hclBlock struct {
