@@ -192,3 +192,18 @@ func TestCutoverPreviewListsDroppedGrantsAsDestroyed(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: A replacement or destroy other than a grant stops it.
+
+// Scenario: An address it can't place stops it
+func TestCutoverAddressItCantPlaceStops(t *testing.T) {
+	states := map[string][]string{
+		"0-bootstrap": mainStates["0-bootstrap"],
+		"1-resman":    append(append([]string(nil), mainStates["1-resman"]...), `google_folder.extra`),
+	}
+	for _, preview := range []bool{true, false} {
+		res := runCutover(t, cutoverOrg{preview: preview, states: states})
+		stoppedChangingNothing(t, res)
+		mentions(t, res.Result, "1-resman", "google_folder.extra")
+	}
+}
