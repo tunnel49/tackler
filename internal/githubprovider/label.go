@@ -2,6 +2,7 @@ package githubprovider
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
@@ -28,6 +29,16 @@ type labelModel struct {
 // labelID is a label's id: its repository and name, as <repository>/<name>.
 func labelID(m labelModel) types.String {
 	return types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
+}
+
+// describe is the message for an error from GitHub: a refused token says so, any other error
+// is given as it is.
+func describe(err error) string {
+	var e *github.ErrorResponse
+	if errors.As(err, &e) && e.Response != nil && e.Response.StatusCode == http.StatusUnauthorized {
+		return "The token was refused (GitHub answered 401): it is wrong, expired or revoked. " + err.Error()
+	}
+	return err.Error()
 }
 
 func newLabelResource() resource.Resource { return &labelResource{} }
@@ -72,7 +83,7 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Description: github.Ptr(m.Description.ValueString()),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Creating label", err.Error())
+		resp.Diagnostics.AddError("Creating label", describe(err))
 		return
 	}
 	m.ID = labelID(m)
@@ -94,14 +105,14 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 			return
 		}
 		if repoErr != nil {
-			resp.Diagnostics.AddError("Reading label", repoErr.Error())
+			resp.Diagnostics.AddError("Reading label", describe(repoErr))
 			return
 		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Reading label", err.Error())
+		resp.Diagnostics.AddError("Reading label", describe(err))
 		return
 	}
 	m.Name = types.StringValue(l.GetName())
@@ -143,7 +154,7 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	_, _, err := r.c.gh.Issues.UpdateLabel(ctx, r.c.owner, state.Repository.ValueString(), state.Name.ValueString(), edit)
 	if err != nil {
-		resp.Diagnostics.AddError("Updating label", err.Error())
+		resp.Diagnostics.AddError("Updating label", describe(err))
 		return
 	}
 	plan.ID = labelID(plan)
@@ -158,6 +169,6 @@ func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	}
 	res, err := r.c.gh.Issues.DeleteLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
 	if err != nil && (res == nil || res.StatusCode != http.StatusNotFound) {
-		resp.Diagnostics.AddError("Deleting label", err.Error())
+		resp.Diagnostics.AddError("Deleting label", describe(err))
 	}
 }
