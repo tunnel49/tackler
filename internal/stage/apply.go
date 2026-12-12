@@ -30,6 +30,10 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if _, err := os.Stat(filepath.Join(dir, "plan.tfplan")); err != nil {
 		return stop(stderr, "no approved plan for stage "+stage+" in "+dir+"/; plan-id open places it")
 	}
+	declared, err := FindVariables(dir)
+	if err != nil {
+		return stop(stderr, "can't read the code of stage "+stage+": "+err.Error())
+	}
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
@@ -64,7 +68,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: TofuEnvironment(env, token, keys, creds), Stdout: out, Stderr: errw}.Run()
+		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: withSettings(TofuEnvironment(env, token, keys, creds), declared, get), Stdout: out, Stderr: errw}.Run()
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
