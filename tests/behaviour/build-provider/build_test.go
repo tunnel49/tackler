@@ -245,7 +245,7 @@ func zipDir(dir, path string) error {
 // withRegistryMirror returns the build's settings with a CLI configuration that also installs
 // every registry provider from a mirror standing in for the registry: the filesystem mirror the
 // caller's TF_CLI_CONFIG_FILE names when there is one (locally the registry is blocked), packed,
-// otherwise one made here with `tofu providers mirror` while the network is open (CI). Tackler's
+// otherwise one packed from a copy of the stage initialised while the network is open (CI). Tackler's
 // provider still comes only from the build's mirror.
 func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string]string) map[string]string {
 	t.Helper()
@@ -264,11 +264,16 @@ func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string
 		}
 	}
 	if mirror == "" {
-		mirror = t.TempDir()
+		// CI: install the stage's providers once, from the registry while the network is open,
+		// into a copy of the stage, and pack what was installed. (`tofu providers mirror` would
+		// also fetch Tackler's provider from its origin, which has none.)
+		scratch := filepath.Join(t.TempDir(), "stage")
+		copyTree(t, stage, scratch)
 		env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
-		if out, code := runTofu(t, tofuBin, stage, env, "providers", "mirror", mirror); code != 0 {
-			t.Fatalf("tofu providers mirror (exit %d):\n%s", code, out)
+		if out, code := runTofu(t, tofuBin, scratch, env, "init", "-backend=false", "-input=false", "-no-color"); code != 0 {
+			t.Fatalf("tofu init for the registry's stand-in (exit %d):\n%s", code, out)
 		}
+		mirror = packedMirror(t, filepath.Join(scratch, ".terraform", "providers"))
 	}
 	const registry = `"registry.opentofu.org/*/*"`
 	direct := `direct {
