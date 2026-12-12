@@ -788,9 +788,19 @@ const backendOverride = `terraform {
 // serves handedOn as every object (stage 2 reads outputs/1-resman.json).
 func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
-	initStage(t, stage) // fills the plugin cache once, so this init only reads it
+	initialized := initStage(t, stage) // fills the plugin cache once, so this init only reads it
 	tree := t.TempDir()
 	s := &liveStage{t: t, tree: tree, dir: buildTree(t, stageDir(t, stage), tree, stage)}
+	// The lock that init wrote, with the hash of Tackler's provider as built: with the committed
+	// lock (which has none) this init would install that provider into the shared cache again,
+	// replacing it under scenarios that are running.
+	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
+	if err != nil {
+		t.Fatalf("tofu init wrote no lock file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, ".terraform.lock.hcl"), lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
 		t.Fatal(err)
 	}
