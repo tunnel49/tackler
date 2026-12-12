@@ -74,3 +74,17 @@ func TestCutoverKeyFoundTwiceStops(t *testing.T) {
 	stoppedChangingNothing(t, res)
 	mentions(t, res.Result, cutoverKeys["state-1-resman"], "t49-stres2")
 }
+
+// Scenario: A missing bootstrap account stops it
+func TestCutoverMissingBootstrapAccountStops(t *testing.T) {
+	rw := "tackler-bootstrap-rw@" + seed + ".iam.gserviceaccount.com"
+	var accounts []string
+	for _, a := range allAccounts() {
+		if a != rw {
+			accounts = append(accounts, a)
+		}
+	}
+	res := runCutover(t, cutoverOrg{accounts: accounts})
+	stoppedChangingNothing(t, res)
+	mentions(t, res.Result, "tackler-bootstrap-rw")
+}
