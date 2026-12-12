@@ -43,7 +43,10 @@ func (*labelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"repository":  schema.StringAttribute{Required: true},
+			"repository": schema.StringAttribute{
+				Required:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			},
 			"name":        schema.StringAttribute{Required: true},
 			"color":       schema.StringAttribute{Required: true},
 			"description": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("")},
@@ -147,4 +150,13 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-func (*labelResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
+func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m labelModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, err := r.c.gh.Issues.DeleteLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Deleting label", err.Error())
+	}
+}
