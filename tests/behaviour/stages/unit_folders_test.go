@@ -4,7 +4,10 @@
 // describes.
 package stages_test
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 // Requirement: Stage 1 makes a folder for each unit
 
@@ -38,6 +41,49 @@ func TestTheFourRolesOnEachUnitFolder(t *testing.T) {
 		name:  "The four roles on each unit folder",
 		stage: "1-resman",
 		file:  "unit-folder-roles.tftest.hcl",
+		units: "weave-and-lab.units.yaml",
+	})
+}
+
+// stage1Grants are stage 1's grant resources, read by address: the unit folders' grants to
+// tackler-workloads-rw, and nothing else.
+var stage1Grants = map[string]bool{
+	"google_folder_iam_member.unit": true,
+}
+
+// unitFolderRE is a grant's folder taken from a unit folder: google_folder.unit[<key>].name.
+var unitFolderRE = regexp.MustCompile(`(?m)^\s*folder\s*=\s*google_folder\.unit\[[^\]]+\]\.name\s*$`)
+
+// Scenario: Stage 1 grants nothing outside unit folders
+// (`tofu test` can't list every planned object, so the code is read too: stage 1's only grant
+// resource is google_folder_iam_member.unit, on a google_folder.unit; the plan then shows each of
+// its grants on one of the two unit folders, naming tackler-workloads-rw.)
+func TestStage1GrantsNothingOutsideUnitFolders(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "1-resman")
+	grant := regexp.MustCompile(`^google(-beta)?_.+_iam_(member|binding|policy|audit_config)$`)
+	grants := 0
+	for _, b := range blocks(files) {
+		if b.kind != "resource" || !grant.MatchString(b.typ) {
+			continue
+		}
+		addr := b.typ + "." + b.name
+		if !stage1Grants[addr] {
+			t.Errorf("%s:%d: grant %s is not on a unit folder: stage 1 grants only google_folder_iam_member.unit", b.file, b.line, addr)
+			continue
+		}
+		grants++
+		if !unitFolderRE.MatchString(blockBody(files, b)) {
+			t.Errorf("%s:%d: grant %s takes its folder from something other than a google_folder.unit's name", b.file, b.line, addr)
+		}
+	}
+	if grants == 0 {
+		t.Fatalf("tofu/1-resman/ declares no google_folder_iam_member.unit: the check read no grant")
+	}
+	runScenario(t, scenario{
+		name:  "Stage 1 grants nothing outside unit folders",
+		stage: "1-resman",
+		file:  "grants-only-unit-folders.tftest.hcl",
 		units: "weave-and-lab.units.yaml",
 	})
 }
