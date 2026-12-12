@@ -375,3 +375,62 @@ func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 	wantVariables(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
+
+// Requirement: The new-organization preview shows the run and changes nothing.
+
+// stageBlock is the text of out from the first line that names gs://<bucket>/<s>/ up to the
+// next line that names another gs:// location, so what the output says about that stage's
+// state; "" if no line names it.
+func stageBlock(out, bucket, s string) string {
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if !strings.Contains(l, "gs://"+bucket+"/"+s+"/") {
+			continue
+		}
+		block := []string{l}
+		for _, next := range lines[i+1:] {
+			if strings.Contains(next, "gs://") {
+				break
+			}
+			block = append(block, next)
+		}
+		return strings.Join(block, "\n")
+	}
+	return ""
+}
+
+// Scenario: The preview names the states a run would start
+func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
+	stages := []string{"1-resman", "2-workloads"}
+	res := runNew(t, newOrg{preview: true})
+	exitZero(t, res.Result)
+	n := planNames(t, res)
+	out := output(res.Result)
+	for _, s := range stages {
+		block := stageBlock(out, n.bucket, s)
+		if block == "" {
+			t.Errorf("the preview doesn't name the state gs://%s/%s/ a run would start:\n%s", n.bucket, s, out)
+			continue
+		}
+		if !strings.Contains(block, "tackler-role=state-"+s) {
+			t.Errorf("the preview names gs://%s/%s/ without the key labelled tackler-role=state-%s:\n%s", n.bucket, s, s, block)
+		}
+		for _, other := range append([]string{"0-bootstrap"}, stages...) {
+			if other != s && strings.Contains(block, "tackler-role=state-"+other) {
+				t.Errorf("the preview names gs://%s/%s/ with the key of %s:\n%s", n.bucket, s, other, block)
+			}
+		}
+	}
+
+	// It starts none: no OpenTofu call with the backend of either stage.
+	for _, s := range stages {
+		for _, c := range callsOf(res, "tofu") {
+			if strings.HasSuffix(c.Dir, s) || hasArg(c, "-backend-config=prefix="+s) {
+				t.Errorf("the preview made a tofu call with the backend of %s: %s", s, c.Line())
+			}
+		}
+	}
+	noApplyNoMove(t, res)
+	changesNothing(t, res.Result)
+	onlyReads(t, res)
+}
