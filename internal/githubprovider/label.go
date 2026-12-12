@@ -31,12 +31,17 @@ func labelID(m labelModel) types.String {
 	return types.StringValue(m.Repository.ValueString() + "/" + m.Name.ValueString())
 }
 
-// describe is the message for an error from GitHub: a refused token says so, any other error
-// is given as it is.
-func describe(err error) string {
+// describe is the message for an error from GitHub while attempting what: a refused token
+// and a refused permission say so, any other error is given as it is.
+func describe(what string, err error) string {
 	var e *github.ErrorResponse
-	if errors.As(err, &e) && e.Response != nil && e.Response.StatusCode == http.StatusUnauthorized {
-		return "The token was refused (GitHub answered 401): it is wrong, expired or revoked. " + err.Error()
+	if errors.As(err, &e) && e.Response != nil {
+		switch e.Response.StatusCode {
+		case http.StatusUnauthorized:
+			return "The token was refused (GitHub answered 401): it is wrong, expired or revoked. " + err.Error()
+		case http.StatusForbidden:
+			return "A permission was refused (GitHub answered 403): the token may not " + what + ". " + err.Error()
+		}
 	}
 	return err.Error()
 }
@@ -83,7 +88,7 @@ func (r *labelResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Description: github.Ptr(m.Description.ValueString()),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Creating label", describe(err))
+		resp.Diagnostics.AddError("Creating label", describe("create the label "+m.Name.ValueString()+" in "+r.c.owner+"/"+m.Repository.ValueString(), err))
 		return
 	}
 	m.ID = labelID(m)
@@ -105,14 +110,14 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 			return
 		}
 		if repoErr != nil {
-			resp.Diagnostics.AddError("Reading label", describe(repoErr))
+			resp.Diagnostics.AddError("Reading label", describe("read the repository "+r.c.owner+"/"+m.Repository.ValueString(), repoErr))
 			return
 		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Reading label", describe(err))
+		resp.Diagnostics.AddError("Reading label", describe("read the label "+m.Name.ValueString()+" in "+r.c.owner+"/"+m.Repository.ValueString(), err))
 		return
 	}
 	m.Name = types.StringValue(l.GetName())
@@ -154,7 +159,7 @@ func (r *labelResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	_, _, err := r.c.gh.Issues.UpdateLabel(ctx, r.c.owner, state.Repository.ValueString(), state.Name.ValueString(), edit)
 	if err != nil {
-		resp.Diagnostics.AddError("Updating label", describe(err))
+		resp.Diagnostics.AddError("Updating label", describe("update the label "+state.Name.ValueString()+" in "+r.c.owner+"/"+state.Repository.ValueString(), err))
 		return
 	}
 	plan.ID = labelID(plan)
@@ -169,6 +174,6 @@ func (r *labelResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	}
 	res, err := r.c.gh.Issues.DeleteLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
 	if err != nil && (res == nil || res.StatusCode != http.StatusNotFound) {
-		resp.Diagnostics.AddError("Deleting label", describe(err))
+		resp.Diagnostics.AddError("Deleting label", describe("delete the label "+m.Name.ValueString()+" in "+r.c.owner+"/"+m.Repository.ValueString(), err))
 	}
 }
