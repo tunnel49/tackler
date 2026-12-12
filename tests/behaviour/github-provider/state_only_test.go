@@ -1,7 +1,6 @@
 package githubprovider_test
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -30,20 +29,9 @@ resource "github_label" "other" {
 		t.Errorf("the plan from the state alone sent %d requests, want none: %+v", len(during), during)
 	}
 
-	var plan struct {
-		ResourceChanges []struct {
-			Address string `json:"address"`
-			Change  struct {
-				Actions []string `json:"actions"`
-			} `json:"change"`
-		} `json:"resource_changes"`
-	}
-	if err := json.Unmarshal([]byte(w.must("show", "-json", "offline")), &plan); err != nil {
-		t.Fatalf("reading the saved plan: %v", err)
-	}
 	got := map[string][]string{}
-	for _, rc := range plan.ResourceChanges {
-		got[rc.Address] = rc.Change.Actions
+	for _, c := range w.changes("offline") {
+		got[c.Address] = c.Change.Actions
 	}
 	for address, want := range map[string]string{"github_label.smoke": "update", "github_label.other": "create"} {
 		if !slices.Equal(got[address], []string{want}) {

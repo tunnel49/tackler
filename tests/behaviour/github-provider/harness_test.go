@@ -9,6 +9,7 @@ package githubprovider_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -259,4 +260,28 @@ func (w *workDir) write(configuration string) {
 	if err := os.WriteFile(filepath.Join(w.dir, "main.tf"), []byte(configuration), 0o644); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// planChange is one resource change of `tofu show -json <plan>`.
+type planChange struct {
+	Address string `json:"address"`
+	Change  struct {
+		Actions      []string       `json:"actions"`
+		Before       map[string]any `json:"before"`
+		After        map[string]any `json:"after"`
+		AfterUnknown map[string]any `json:"after_unknown"`
+	} `json:"change"`
+}
+
+// changes are the resource changes of the saved plan file in the directory.
+func (w *workDir) changes(plan string) []planChange {
+	w.t.Helper()
+	out := w.must("show", "-json", plan)
+	var doc struct {
+		ResourceChanges []planChange `json:"resource_changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		w.t.Fatalf("tofu show -json %s is not a plan document: %v\n%s", plan, err, out)
+	}
+	return doc.ResourceChanges
 }
