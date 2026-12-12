@@ -117,4 +117,14 @@ func TestADeclaredSettingIsMissing(t *testing.T) {
 		mentions(t, msg, "ORG_ID", "GITHUB_REPOSITORY_OWNER_ID")
 		noExternalCalls(t, res)
 	})
+	t.Run("one empty", func(t *testing.T) {
+		r := bootstrapRun
+		r.env = stage0Settings()
+		r.env["BILLING_ACCOUNT"] = ""
+		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		res := startRO(t, r)
+		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		mentions(t, msg, "BILLING_ACCOUNT")
+		noExternalCalls(t, res)
+	})
 }
