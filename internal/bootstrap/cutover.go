@@ -1,11 +1,14 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 )
 
 // cutoverMain is the cut-over (gcp-bootstrap cutover; change cutover-takes-over-main). It needs
@@ -16,7 +19,7 @@ func cutoverMain(environ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c := &cutover{s: s, environ: environ, stdout: stdout, stderr: stderr}
+	c := &cutover{s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
 	if err := c.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -28,8 +31,10 @@ type cutover struct {
 	s              NewOrgSettings
 	environ        []string
 	stdout, stderr io.Writer
+	g              gcloud
 
-	work string
+	names Names
+	work  string
 	tofu string
 }
 
@@ -58,5 +63,67 @@ func (c *cutover) run() error {
 	if c.tofu, err = InstallTofu(pin, c.s.Releases, c.work); err != nil {
 		return err
 	}
+	if err := c.findKeys(); err != nil {
+		return err
+	}
 	return errors.New("the cut-over is not built yet")
+}
+
+// KeyLabels are the tackler-role labels of the seven keys stage 0 finds by label, in order.
+func KeyLabels() []string {
+	var out []string
+	for _, s := range StateKeyStages {
+		out = append(out, "state-"+s)
+	}
+	for _, a := range AppKeyRoles {
+		out = append(out, "app-"+a)
+	}
+	return out
+}
+
+// findKeys finds the key ring and the seven keys by label, as stage 0's Plan does; each label
+// missing stops it, naming them all.
+func (c *cutover) findKeys() error {
+	out, err := c.g.call("kms", "keyrings", "list", "--location="+Location, "--format=value(name.basename())")
+	if err != nil {
+		return fmt.Errorf("reading the key rings: %v", err)
+	}
+	ring, err := exactlyOne("key ring", strings.Fields(out), fmt.Sprintf("no key ring in %s (%s)", c.s.Project, Location))
+	if err != nil {
+		return err
+	}
+	out, err = c.g.call("kms", "keys", "list", "--keyring="+ring, "--location="+Location, "--format=json")
+	if err != nil {
+		return fmt.Errorf("reading the keys of %s: %v", ring, err)
+	}
+	var listed []struct {
+		Name   string            `json:"name"`
+		Labels map[string]string `json:"labels"`
+	}
+	if err := json.Unmarshal([]byte(out), &listed); err != nil {
+		return fmt.Errorf("reading the keys of %s: %v", ring, err)
+	}
+	labelled := map[string][]string{}
+	for _, k := range listed {
+		role := k.Labels["tackler-role"]
+		labelled[role] = append(labelled[role], path.Base(k.Name))
+	}
+	var missing []string
+	for _, l := range KeyLabels() {
+		if len(labelled[l]) == 0 {
+			missing = append(missing, "tackler-role="+l)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("no key labelled %s in key ring %s: stage 0 finds its keys by label, and the cut-over creates none (docs/bootstrap.md)",
+			strings.Join(missing, ", "), ring)
+	}
+	c.names = Names{KeyRing: ring, StateKeys: map[string]string{}, AppKeys: map[string]string{}}
+	for _, s := range StateKeyStages {
+		c.names.StateKeys[s] = labelled["state-"+s][0]
+	}
+	for _, a := range AppKeyRoles {
+		c.names.AppKeys[a] = labelled["app-"+a][0]
+	}
+	return nil
 }

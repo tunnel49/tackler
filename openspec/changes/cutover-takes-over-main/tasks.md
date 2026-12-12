@@ -5,7 +5,7 @@
 - [x] 1.1 Scenario "An unknown argument stops it before any call": names `cutover` too
 - [x] 1.2 Scenario "Missing settings stop it before any call" (cut-over)
 - [x] 1.3 Scenario "A release that doesn't match its pin stops it" (cut-over)
-- [ ] 1.4 Scenario "A missing key stops it"
+- [x] 1.4 Scenario "A missing key stops it"
 - [ ] 1.5 Scenario "A key found twice stops it"
 - [ ] 1.6 Scenario "A missing bootstrap account stops it"
 - [ ] 1.7 Scenario "A bucket without versions stops it"
