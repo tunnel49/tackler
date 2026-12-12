@@ -102,6 +102,17 @@ func TestEachListedZoneGetsTheMarker(t *testing.T) {
 	})
 }
 
+// Scenario: A zone listed with no record set still gets the marker
+func TestAZoneListedWithNoRecordSetStillGetsTheMarker(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A zone listed with no record set still gets the marker",
+		stage: "2-workloads",
+		file:  "bare-zone-marker.tftest.hcl",
+		dns:   "bare-zone.dns.yaml",
+	})
+}
+
 // Requirement: The Gandi provider is pinned
 
 // Scenario: The provider's version is exact and locked
