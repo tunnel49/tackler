@@ -217,6 +217,11 @@ func (r *newRun) run() error {
 	if err := r.readBack(); err != nil {
 		return err
 	}
+	if !inBucket {
+		if err := r.startState("1-resman"); err != nil {
+			return err
+		}
+	}
 	if err := r.cleanUp(); err != nil {
 		return err
 	}
@@ -401,8 +406,13 @@ func copyDir(src, dst string) error {
 
 // tofuStep runs the pinned tofu in the copy of stage 0 with encryption; a failure names step.
 func (r *newRun) tofuStep(step, encryption string, args ...string) error {
+	return r.tofuStepIn(r.code(), step, encryption, args...)
+}
+
+// tofuStepIn runs the pinned tofu in dir with encryption; a failure names step.
+func (r *newRun) tofuStepIn(dir, step, encryption string, args ...string) error {
 	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, Stage0Inputs(r.s, r.number, r.names))
-	res, err := run.Command{Name: r.tofu, Args: args, Dir: r.code(), Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
+	res, err := run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
 	if err != nil {
 		return fmt.Errorf("%s: %v", step, err)
 	}
@@ -487,6 +497,25 @@ func (r *newRun) readBack() error {
 		return fmt.Errorf("reading the moved state back: no %s0-bootstrap/default.tfstate; %s", strings.TrimSuffix(r.destination(), "0-bootstrap/"), r.keptNote())
 	}
 	return nil
+}
+
+// startState writes the stage's state as an empty state: a configuration with no resource,
+// applied with the gcs backend at the stage's prefix and the encryption Plan gives that stage
+// (design.md of bootstrap-starts-stage-states).
+func (r *newRun) startState(stage string) error {
+	dir := filepath.Join(r.work, "code", "states", stage)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return err
+	}
+	enc := StageEncryption(KeyRingPath(r.s.Project, r.names.KeyRing) + "/cryptoKeys/" + r.names.StateKeys[stage])
+	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, "init", "-input=false", "-no-color",
+		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
+		return err
+	}
+	return r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, "apply", "-input=false", "-no-color", "-auto-approve")
 }
 
 // cleanUp removes the local state, its passphrase, the plan and the code, and marks the run

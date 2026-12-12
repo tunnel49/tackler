@@ -124,7 +124,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	u := newUnitRun(t)
 	u.reads(t, true)
 	u.fake.Answer(t,
-		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply"),
+		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply").In("code/tofu/0-bootstrap"),
 		fakecli.Prefix(fakecli.Answer{}, "tofu"))
 	code, out, errb := u.run(t, false)
 	if code != 0 {
@@ -143,12 +143,19 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+bucket,
 		"tofu state list",
 		"gcloud storage objects describe gs://"+bucket+"/0-bootstrap/default.tfstate --format=json",
+		// The state of 1-resman (change bootstrap-starts-stage-states).
+		"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix=1-resman",
+		"tofu apply -input=false -no-color -auto-approve",
 	)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for _, c := range u.fake.Calls(t) {
-		if c.Program == "tofu" && c.Dir != filepath.Join(u.work(), "code", "tofu", "0-bootstrap") {
+		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-bootstrap")
+		if strings.Contains(c.Line(), "prefix=1-resman") || c.Is("tofu", "apply", "-input=false", "-no-color", "-auto-approve") {
+			inStage = c.Dir == filepath.Join(u.work(), "code", "states", "1-resman")
+		}
+		if c.Program == "tofu" && !inStage {
 			t.Errorf("%s ran in %s", c.Line(), c.Dir)
 		}
 	}
