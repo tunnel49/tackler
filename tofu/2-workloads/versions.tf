@@ -10,6 +10,8 @@ terraform {
       version = "0.0.1"
     }
     # Gandi LiveDNS, main's community provider (design.md of stage-2-dns-records, Decision 1).
+    # Its lock hashes come from the OpenTofu registry's metadata (opentofu/registry,
+    # providers/g/go-gandi/gandi.json), never from HashiCorp's registry.
     gandi = {
       source  = "go-gandi/gandi"
       version = "2.3.0" # exact, as main: a new version comes in by PR
