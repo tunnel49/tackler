@@ -16,14 +16,48 @@ import (
 
 // Requirement: A stage reads nothing live while it is planned
 
+// liveData matches a data source of a provider that reads a live object.
+var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
+
 // Scenario: Stage 0 has no data source
 func TestStage0HasNoDataSource(t *testing.T) {
 	t.Parallel()
-	live := regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
 	for _, b := range blocks(readStage(t, "0-bootstrap")) {
-		if b.kind == "data" && live.MatchString(b.typ) {
+		if b.kind == "data" && liveData.MatchString(b.typ) {
 			t.Errorf("%s:%d: data %q %q reads a live object while the stage is planned", b.file, b.line, b.typ, b.name)
 		}
+	}
+}
+
+// Scenario: Stage 1 reads only what stage 0 handed on
+// (read from the code: the one live data source reads the object's content, named by a fixed
+// `name`, from the bucket stage 1's input state_bucket names, once: no count or for_each.)
+func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "1-resman")
+	reads := 0
+	for _, b := range blocks(files) {
+		if b.kind != "data" || !liveData.MatchString(b.typ) {
+			continue
+		}
+		reads++
+		if b.typ != "google_storage_bucket_object_content" {
+			t.Errorf("%s:%d: data %q %q reads a live object: stage 1 reads only outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		body := blockBody(files, b)
+		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads more than one object (count or for_each)", b.file, b.line, b.typ, b.name)
+		}
+		if !regexp.MustCompile(`(?m)^\s*name\s*=\s*"outputs/0-bootstrap\.json"\s*$`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads an object other than outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name)
+		}
+		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.state_bucket\s*$`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.state_bucket names", b.file, b.line, b.typ, b.name)
+		}
+	}
+	if reads != 1 {
+		t.Errorf("stage 1 declares %d live data sources, want exactly 1 (outputs/0-bootstrap.json)", reads)
 	}
 }
 
