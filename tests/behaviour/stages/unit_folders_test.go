@@ -18,3 +18,13 @@ func TestEachUnitGetsAFolderInsideUnits(t *testing.T) {
 		units: "weave-and-lab.units.yaml",
 	})
 }
+
+// Scenario: Main's unit stays
+func TestMainsUnitStays(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Main's unit stays",
+		stage: "1-resman",
+		file:  "main-unit-stays.tftest.hcl",
+	})
+}
