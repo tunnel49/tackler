@@ -10,7 +10,7 @@
 - [x] 1.6 Scenario "A missing bootstrap account stops it"
 - [x] 1.7 Scenario "A bucket without versions stops it"
 - [x] 1.8 Scenario "A locked state stops it"
-- [ ] 1.9 Scenario "An unreadable state stops it": main's encryption is read as a fallback; neither works → stop
+- [x] 1.9 Scenario "An unreadable state stops it": main's encryption is read as a fallback; neither works → stop
 - [ ] 1.10 Scenario "The preview changes nothing"
 - [ ] 1.11 Scenario "Entries at the same address are kept" (preview: no line for them)
 - [ ] 1.12 Scenario "The preview lists the changes per stage": moves

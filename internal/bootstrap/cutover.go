@@ -235,7 +235,7 @@ func (c *cutover) readState(stage string) error {
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
 		return err
 	}
-	enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))
+	enc := TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage))
 	for _, args := range [][]string{
 		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
 		{"state", "list"},

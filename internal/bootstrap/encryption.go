@@ -39,15 +39,39 @@ func StageEncryption(stateKey string) string { return stage.Encryption(stateKey)
 // MoveEncryption is cmd/stage's configuration, writing with the state key, plus the passphrase
 // as the state's fallback, to read the local state once while moving it.
 func MoveEncryption(passphrase, stateKey string) string {
+	return withFallback(stateKey, fmt.Sprintf(passphraseProvider, passphrase), "bootstrap")
+}
+
+// mainProvider is main's encryption (internal/root.Encryption on main): the same key, under the
+// name main.
+const mainProvider = `key_provider "gcp_kms" "main" {
+  kms_encryption_key = %q
+  key_length         = 32
+}
+method "aes_gcm" "main" {
+  keys = key_provider.gcp_kms.main
+}
+`
+
+// TakeOverEncryption is cmd/stage's configuration, writing with the state key, plus main's
+// encryption on the same key as the state's fallback, to read a state main wrote (design.md
+// Decision 2 of cutover-takes-over-main).
+func TakeOverEncryption(stateKey string) string {
+	return withFallback(stateKey, fmt.Sprintf(mainProvider, stateKey), "main")
+}
+
+// withFallback is cmd/stage's configuration with the key provider and method of fallback added
+// and the method named method as the state's fallback.
+func withFallback(stateKey, fallback, method string) string {
 	head, _, ok := strings.Cut(stage.Encryption(stateKey), "state {\n")
 	if !ok {
 		panic("stage.Encryption has no state block")
 	}
-	return head + fmt.Sprintf(passphraseProvider, passphrase) + `state {
+	return head + fallback + `state {
   method   = method.aes_gcm.stage
   enforced = true
   fallback {
-    method = method.aes_gcm.bootstrap
+    method = method.aes_gcm.` + method + `
   }
 }
 plan {
