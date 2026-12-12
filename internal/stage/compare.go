@@ -3,6 +3,7 @@ package stage
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 )
 
 // Difference is one object or output whose change differs between two plans.
@@ -48,8 +49,13 @@ func readPlan(data []byte) (showPlan, error) {
 	var p showPlan
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	err := dec.Decode(&p)
-	return p, err
+	if err := dec.Decode(&p); err != nil {
+		return p, err
+	}
+	if dec.More() {
+		return p, errors.New("text after the plan's JSON")
+	}
+	return p, nil
 }
 
 // ComparePlans compares two plans as `tofu show -json` prints them and lists where they

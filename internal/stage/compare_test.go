@@ -38,10 +38,11 @@ func TestIdenticalPlansAgree(t *testing.T) {
 func TestMalformedPlanIsAnError(t *testing.T) {
 	good := []byte(tofuplan.Plan{}.JSON())
 	for name, pair := range map[string][2][]byte{
-		"approved not JSON":  {[]byte("plan as text\n"), good},
-		"new not JSON":       {good, []byte("plan as text\n")},
-		"approved truncated": {[]byte(`{"resource_changes": `), good},
-		"new empty":          {good, nil},
+		"approved not JSON":   {[]byte("plan as text\n"), good},
+		"new not JSON":        {good, []byte("plan as text\n")},
+		"approved truncated":  {[]byte(`{"resource_changes": `), good},
+		"new empty":           {good, nil},
+		"text after the JSON": {good, append(append([]byte{}, good...), "Plan: 1 to add.\n"...)},
 	} {
 		if _, err := stage.ComparePlans(pair[0], pair[1]); err == nil {
 			t.Errorf("%s: no error", name)
