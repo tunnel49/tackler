@@ -836,3 +836,27 @@ func borrowedCredentials(repo string) []string {
 	}
 	return problems
 }
+
+// Requirement: Module tokens are ephemeral inputs
+
+// Scenario: The labels token is ephemeral
+// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels among
+// them.)
+func TestTheLabelsTokenIsEphemeral(t *testing.T) {
+	t.Parallel()
+	labels := false
+	for _, v := range hclBlocks(readStage(t, "2-workloads"), "variable") {
+		if !strings.HasPrefix(v.name, "token_") {
+			continue
+		}
+		labels = labels || v.name == "token_labels"
+		for _, a := range []string{"ephemeral", "sensitive"} {
+			if got := attr(v.body, a); got != "true" {
+				t.Errorf("%s:%d: variable %q has %s = %q, want true", v.file, v.line, v.name, a, got)
+			}
+		}
+	}
+	if !labels {
+		t.Errorf("tofu/2-workloads/ declares no variable \"token_labels\"")
+	}
+}
