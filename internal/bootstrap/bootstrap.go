@@ -54,14 +54,25 @@ func Main(args, environ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if s.Plan {
+		fmt.Fprintln(stdout, "PLAN=1: reading only; nothing will be changed.")
+	}
 	g := newGcloud(environ, s.Project)
 	w, err := read(g, s)
 	if err != nil {
 		return stopped(stderr, err)
 	}
 	changes := w.changes()
+	heading := ""
 	for _, c := range changes {
+		if c.Object.Name() != heading {
+			heading = c.Object.Name()
+			fmt.Fprintln(stdout, "\n== "+heading)
+		}
 		fmt.Fprintln(stdout, c.Line())
+		if s.Plan {
+			continue
+		}
 		if err := g.make(c); err != nil {
 			return stopped(stderr, err)
 		}
@@ -85,5 +96,11 @@ func stopped(stderr io.Writer, err error) int {
 
 // Ending is the run's last line (main's words, design.md Decision 6).
 func Ending(changes int, preview bool) string {
-	return "No changes: everything already matches."
+	switch {
+	case changes == 0:
+		return "No changes: everything already matches."
+	case preview:
+		return fmt.Sprintf("%d changes to make. Run it again without PLAN=1 to make them.", changes)
+	}
+	return ""
 }

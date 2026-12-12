@@ -14,3 +14,10 @@ func TestEndingNoChanges(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The preview lists the removals (design.md Decision 6: main's preview ending).
+func TestEndingPreview(t *testing.T) {
+	if got, want := bootstrap.Ending(23, true), "23 changes to make. Run it again without PLAN=1 to make them."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

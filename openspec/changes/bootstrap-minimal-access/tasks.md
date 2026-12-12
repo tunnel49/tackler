@@ -41,9 +41,9 @@ done. Nobody runs the program for real.
 
 ## 6. bootstrap-program: The preview shows the changes and makes none
 
-- [ ] 6.1 Scenario "The preview lists the removals" passes (`PLAN=1`, lines and endings of design.md Decision 6)
-- [ ] 6.2 Scenario "The preview lists the additions" passes
-- [ ] 6.3 Scenario "The preview of minimal access shows no changes" passes
+- [x] 6.1 Scenario "The preview lists the removals" passes (`PLAN=1`, lines and endings of design.md Decision 6)
+- [x] 6.2 Scenario "The preview lists the additions" passes
+- [x] 6.3 Scenario "The preview of minimal access shows no changes" passes
 - [ ] 6.4 Scenario "A run prints what the preview showed" passes (additions before removals)
 
 ## 7. bootstrap-program: The bootstrap program is tested without Google Cloud
