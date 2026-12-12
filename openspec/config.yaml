@@ -58,4 +58,4 @@ operations:
         working directory, standard streams), never a built command binary. External programs
         are faked in-process through the injected runner. If a behaviour can't be tested through
         the API, restructure the code first so that it can.
-      - Every test names the spec scenario it covers. Run the whole suite (go test -count=1 ./...) before ticking the last item
+      - Every test names the spec scenario it covers. Run the whole suite (go test ./...) before ticking the last item
