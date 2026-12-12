@@ -112,8 +112,12 @@ func TestAStageGetsOnlyTheSettingsItDeclares(t *testing.T) {
 		"none declared": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
+			// The runner always sets GITHUB_REPOSITORY_OWNER, so `owner` could reach OpenTofu
+			// undeclared.
+			env := stage0Settings()
+			env["GITHUB_REPOSITORY_OWNER"] = "tunnel49"
 			res := startRO(t, run{
-				env:   stage0Settings(),
+				env:   env,
 				files: map[string]string{stageDir + "/variables.tf": declaring(declared...)},
 			})
 			if res.Code != 0 {
@@ -124,7 +128,7 @@ func TestAStageGetsOnlyTheSettingsItDeclares(t *testing.T) {
 				want[input] = true
 			}
 			for _, c := range tofuCalls(t, res) {
-				for _, input := range tableInputs {
+				for _, input := range append(tableInputs, "owner") {
 					values := c.Lookup("TF_VAR_" + input)
 					switch {
 					case want[input] && (len(values) != 1 || values[0] != stage0Values[input]):
