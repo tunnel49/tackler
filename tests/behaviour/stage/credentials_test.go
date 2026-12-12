@@ -259,6 +259,13 @@ func stage2Rules(s stage2) []fakecli.Rule {
 		rules = append(rules, keyRules(fakecli.Answer{Stdout: keyPath(key) + "/cryptoKeyVersions/1\n"}, key, "kms", "keys", "versions", "list")...)
 		rules = append(rules, signRules(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-" + key}}, key)...)
 	}
+	// The key ring's listing (keyring_test.go), after the App key lookups, which filter by
+	// label; its App keys have this run's names.
+	ring := validRing()[:3]
+	for _, role := range appRoles {
+		ring = append(ring, ringKey{s.key(role), "app-" + role})
+	}
+	rules = append(rules, listing(ring))
 	return append(rules, accessRules()...)
 }
 
@@ -291,7 +298,6 @@ func startStage2(t *testing.T, s stage2) s2result {
 		s.github(api)
 	}
 	env := applyEnv()
-	env[workloads.setting] = workloads.key
 	env["PLANNED_GENERATION"] = wlGen
 	env["KEYRING"] = keyring
 	env["GITHUB_REPOSITORY_OWNER"] = owner
@@ -742,8 +748,12 @@ func TestStages0And1GetNoModuleCredential(t *testing.T) {
 	}})
 	wantApplied(t, res)
 	noRequests(t, api)
+	// From change plan-finds-keys-by-label on, the key ring is listed to find the stage's key;
+	// no App key is looked up or used to sign.
 	for _, c := range calls(res, "gcloud", "kms") {
-		t.Errorf("Cloud KMS is called: %s", c.Line())
+		if !isRingListing(c) {
+			t.Errorf("Cloud KMS is called for more than the key ring's listing: %s", c.Line())
+		}
 	}
 	for _, c := range calls(res, "gcloud", "secrets") {
 		t.Errorf("a secret is read: %s", c.Line())

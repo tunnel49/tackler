@@ -180,7 +180,8 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 	onlyStateRead(t, res, stageNamed(stage))
 	onlyReads(t, res)
 	for _, c := range calls(res, "gcloud") {
-		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") {
+		// From change plan-finds-keys-by-label on, the key ring's listing is allowed too.
+		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") && !isRingListing(c) {
 			t.Errorf("Google Cloud is asked for more than the stage's state: %s", c.Line())
 		}
 	}

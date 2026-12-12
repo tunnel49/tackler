@@ -106,7 +106,7 @@ func applyEnv() map[string]string {
 	return map[string]string{
 		"SEED_PROJECT":       seed,
 		"STATE_BUCKET":       bucket,
-		"STATE_KEY_1_RESMAN": resman.key,
+		"KEYRING":            keyring,
 		"PLANNED_GENERATION": plannedGen,
 	}
 }
@@ -131,6 +131,7 @@ func applyRules(a apply) []fakecli.Rule {
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
+		listing(validRing()),
 	}
 	return append(rules, accessRules()...)
 }
@@ -963,7 +964,7 @@ func TestNoRootInApplysText(t *testing.T) {
 	runs := map[string]apply{
 		"applied":          {},
 		"wrong arguments":  {args: []string{"apply"}},
-		"missing settings": {unset: []string{"STATE_KEY_1_RESMAN", "PLANNED_GENERATION"}},
+		"missing settings": {unset: []string{"KEYRING", "PLANNED_GENERATION"}},
 		"malformed":        {env: map[string]string{"PLANNED_GENERATION": "latest"}},
 		"unknown stage":    {args: []string{"apply", "3-nothing"}},
 		"no approved plan": {remove: []string{savedPlan}},

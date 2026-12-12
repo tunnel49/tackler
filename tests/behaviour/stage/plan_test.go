@@ -21,14 +21,16 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
-// "A valid run", as the spec's conventions define it.
+// "A valid run", as the spec's conventions define it; from change plan-finds-keys-by-label on,
+// KEYRING replaces STATE_KEY and the stage's key is key-1, found on the ring by its label
+// (keyring_test.go).
 const (
 	stage      = "1-resman"
 	stageDir   = "tofu/1-resman"
 	savedPlan  = "tofu/1-resman/plan.tfplan"
 	seed       = "example-seed"
 	bucket     = "example-state"
-	stateKey   = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/example-key"
+	stateKey   = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-1"
 	account    = "tackler-resman-ro@example-seed.iam.gserviceaccount.com"
 	generation = "1700000000000001"
 	token      = "ya29.example-token"
@@ -115,6 +117,7 @@ var (
 // test about one thing does not fail on another.
 func defaults(acct string) []fakecli.Rule {
 	return []fakecli.Rule{
+		listing(validRing()),
 		fakecli.Prefix(fakecli.Answer{Stdout: acct + "\n"}, "gcloud", "auth", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Prefix(fakecli.Answer{Stdout: token + "\n"}, "gcloud", "auth", "print-access-token"),
@@ -128,7 +131,7 @@ func defaults(acct string) []fakecli.Rule {
 // generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
 // access only when the command acts as it (access_test.go).
 func readOnlyDefaults() []fakecli.Rule {
-	var rules []fakecli.Rule
+	rules := []fakecli.Rule{listing(validRing())}
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
@@ -144,7 +147,7 @@ func validEnv() map[string]string {
 	return map[string]string{
 		"SEED_PROJECT": seed,
 		"STATE_BUCKET": bucket,
-		"STATE_KEY":    stateKey,
+		"KEYRING":      keyring,
 	}
 }
 
@@ -805,7 +808,7 @@ func TestNoLockIsTaken(t *testing.T) {
 // stopCauses are runs with the first change's fakes that stop at each step, for the scenario
 // about "any run" in "People read "stage", never "root"".
 var stopCauses = map[string]run{
-	"missing setting":   {unset: []string{"STATE_KEY"}},
+	"missing setting":   {unset: []string{"KEYRING"}},
 	"another identity":  {account: "tackler-resman-rw@example-seed.iam.gserviceaccount.com"},
 	"identity unusable": {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Exit: 1}, "gcloud", "auth", "print-access-token")}},
 	"no state":          {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}},
@@ -823,7 +826,7 @@ type stop struct {
 
 // readOnlyStops are runs that stop at each step with the changed spec's fakes.
 var readOnlyStops = map[string]stop{
-	"missing setting":  {run{unset: []string{"STATE_KEY"}}, "STATE_KEY"},
+	"missing setting":  {run{unset: []string{"KEYRING"}}, "KEYRING"},
 	"access refused":   {run{answers: []fakecli.Rule{refuse(account, false)}}, "can't act as " + account},
 	"no credential":    {run{answers: []fakecli.Rule{refuse(account, true)}}, "can't act as " + account},
 	"no state":         {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
@@ -1151,8 +1154,8 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 		"changes outside module": {answers: []fakecli.Rule{showOutside}},
 		"only output changes":    {answers: []fakecli.Rule{showOutputs}},
 		"wrong arguments":        {args: []string{"plan"}},
-		"all settings missing":   {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "STATE_KEY", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}},
-		"malformed settings":     {env: map[string]string{"SEED_PROJECT": "Example Seed", "STATE_BUCKET": "gs://example-state", "STATE_KEY": "example-key"}},
+		"all settings missing":   {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "KEYRING", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}},
+		"malformed settings":     {env: map[string]string{"SEED_PROJECT": "Example Seed", "STATE_BUCKET": "gs://example-state", "KEYRING": "example-ring"}},
 		"unknown stage":          {args: []string{"plan", "3-nothing"}},
 		"malformed stage":        {args: []string{"plan", "resman"}},
 		"no active account":      {account: "\n"},

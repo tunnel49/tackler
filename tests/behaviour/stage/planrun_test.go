@@ -48,7 +48,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	var rules []fakecli.Rule
+	rules := []fakecli.Rule{listing(validRing())}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -75,9 +75,7 @@ func runEnv() map[string]string {
 		"STATE_BUCKET":  bucket,
 		"GITHUB_RUN_ID": runID,
 		"GITHUB_SHA":    commit,
-	}
-	for _, s := range roStages {
-		env[s.setting] = s.key
+		"KEYRING":       keyring,
 	}
 	return env
 }
@@ -116,16 +114,9 @@ func startRun(t *testing.T, r planRun) clitest.Result {
 	})
 }
 
-// keyOf is stage s's key setting's value in run r, or "" when it is unset.
-func keyOf(r planRun, s roStage) string {
-	for _, u := range r.unset {
-		if u == s.setting {
-			return ""
-		}
-	}
-	if v, ok := r.env[s.setting]; ok {
-		return v
-	}
+// keyOf is stage s's key in run r: its full name on the key ring (from change
+// plan-finds-keys-by-label on, no run has a key setting).
+func keyOf(_ planRun, s roStage) string {
 	return s.key
 }
 
@@ -418,7 +409,6 @@ func TestTheJobsSignInIsLeftAsItWas(t *testing.T) {
 		"valid, no changes":          {planRun{}, true},
 		"stopped: missing setting":   {planRun{unset: []string{"SEED_PROJECT"}}, false},
 		"stopped: access refused":    {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, false},
-		"stopped: no key setting":    {planRun{unset: []string{resman.setting}}, false},
 		"stopped: plan fails":        {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, false},
 		"stopped: missing directory": {planRun{missing: []string{workloads.dir()}}, false},
 	}
@@ -487,7 +477,6 @@ func TestAStagesReadOnlyAccessCantBeObtained(t *testing.T) {
 func TestBootstrappingStage0HasChangesAndTheLaterStagesDontExistYet(t *testing.T) {
 	res := startRun(t, planRun{
 		changes: bootstrap.name,
-		unset:   []string{resman.setting, workloads.setting},
 		missing: []string{resman.dir(), workloads.dir()},
 	})
 	if res.Code != 0 {
@@ -507,28 +496,6 @@ func TestBootstrappingStage0HasChangesAndTheLaterStagesDontExistYet(t *testing.T
 			}
 		}
 	}
-}
-
-// Scenario: A reached stage has no key setting
-func TestAReachedStageHasNoKeySetting(t *testing.T) {
-	r := planRun{unset: []string{resman.setting}}
-	res := startRun(t, r)
-	msg := runStopped(t, res)
-	mentions(t, msg, resman.setting)
-	wantPlanned(t, res, bootstrap.name)
-	notUsed(t, res, resman, keyOf(r, resman))
-	notUsed(t, res, workloads, keyOf(r, workloads))
-}
-
-// Scenario: A reached stage's key setting is malformed
-func TestAReachedStagesKeySettingIsMalformed(t *testing.T) {
-	r := planRun{env: map[string]string{resman.setting: "key-1"}}
-	res := startRun(t, r)
-	msg := runStopped(t, res)
-	mentions(t, msg, resman.setting, "projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>")
-	wantPlanned(t, res, bootstrap.name)
-	notUsed(t, res, resman, keyOf(r, resman))
-	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
 // Scenario: A reached stage's directory is missing
@@ -720,10 +687,8 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		"run settings missing":        {planRun{unset: []string{"SEED_PROJECT", "STATE_BUCKET", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}}, 1},
 		"run setting malformed":       {planRun{env: map[string]string{"STATE_BUCKET": "gs://example-state"}}, 1},
 		"access refused":              {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, 1},
-		"no key setting":              {planRun{unset: []string{resman.setting}}, 1},
-		"key setting malformed":       {planRun{env: map[string]string{resman.setting: "key-1"}}, 1},
 		"directory missing":           {planRun{missing: []string{workloads.dir()}}, 1},
-		"bootstrapping":               {planRun{changes: bootstrap.name, unset: []string{resman.setting, workloads.setting}, missing: []string{resman.dir(), workloads.dir()}}, 0},
+		"bootstrapping":               {planRun{changes: bootstrap.name, missing: []string{resman.dir(), workloads.dir()}}, 0},
 		"plan fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, 1},
 		"init fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init").In(bootstrap.dir())}}, 1},
 		"no state":                    {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", resman.object())}}, 1},
