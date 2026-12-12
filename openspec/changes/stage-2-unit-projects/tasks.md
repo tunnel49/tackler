@@ -15,7 +15,7 @@
 - [x] 1.13 unit-projects, Scenario "A display name of 30 characters is accepted"
 - [x] 1.14 unit-projects, Scenario "The listed APIs are turned on"
 - [x] 1.15 unit-projects, Scenario "An API taken out stays on"
-- [ ] 1.16 unit-projects, Scenario "A project taken out of the configuration"
+- [x] 1.16 unit-projects, Scenario "A project taken out of the configuration"
 - [ ] 1.17 unit-projects, Scenario "A rename without its moved block fails"
 - [ ] 1.18 unit-projects, Scenario "A rename with its moved block keeps the project"
 - [ ] 1.19 unit-projects, Scenario "A unit not yet handed on is named"
@@ -29,7 +29,7 @@
 - [ ] 1.27 stage-apply, Scenario "A plan that changes projects and labels gives write access to labels only"
 - [ ] 1.28 Existing stage-plan, plan-run and stage-apply scenarios for stage 2 still pass with the real `tofu/2-workloads/` (it now declares `state_bucket` and `billing_account`, and Plan reads `outputs/1-resman.json`); stage-code "No stage uses an authoritative IAM or ACL resource" and the state check still cover stage 2; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 - [x] 1.29 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" fails since 1.2: stage 2 now also needs `hashicorp/google`, which Plan fetches from the registry, and with every proxy closed `tofu init` can't (an installed copy in `.terraform/providers/` isn't reused offline; a plugin cache would link Tackler's provider into the cache too, breaking the regular-file and no-link checks). The scenario needs a delta in this change (Tackler's provider from the build, Google from the registry, or from a mirror the test gives): a spec decision, not a test fix. Decided (docs/owner-review.md): Tackler's provider only from the build, every other provider from the registry by the lock's version and hash (delta `plan-run`); the test gives a mirror standing in for the registry
-- [ ] 1.30 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" in CI: with no local mirror the test makes its stand-in for the registry with `tofu providers mirror` while the network is open; only the local-mirror path has run so far (check it on the PR's ci run). The PR's ci run fails there: `tofu providers mirror` refuses the stage copy with "Module not installed" for `module "labels"` and `module "unit"` (the mirror needs the stage's modules installed first, e.g. `tofu get` before it)
+- [x] 1.30 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" in CI: with no local mirror the test makes its stand-in for the registry with `tofu providers mirror` while the network is open; only the local-mirror path has run so far (check it on the PR's ci run). The PR's ci run fails there: `tofu providers mirror` refuses the stage copy with "Module not installed" for `module "labels"` and `module "unit"` (the mirror needs the stage's modules installed first, and would fetch Tackler's provider from its origin too). Fixed: the test initialises a copy of the stage with the build's settings and packs what it installed; green on ci run 49014115031
 
 ## 2. Documentation
 
