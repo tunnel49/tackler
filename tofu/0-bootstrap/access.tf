@@ -79,11 +79,9 @@ locals {
   bucket_object = "projects/_/buckets/${var.state_bucket}/objects/"
   bucket_access = {
     for k, sa in local.service_accounts : k => {
-      role = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
-      prefixes = concat(
-        ["${sa.prefix}/"],
-        sa.stage == "resman" && sa.mode == "rw" ? ["outputs/"] : [],
-      )
+      role     = sa.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
+      prefixes = ["${sa.prefix}/"]
+      objects  = sa.stage == "resman" && sa.mode == "rw" ? ["outputs/1-resman.json"] : []
     }
   }
 }
@@ -98,6 +96,7 @@ resource "google_storage_bucket_iam_member" "state" {
     expression = join(" || ", concat(
       local.service_accounts[each.key].mode == "rw" ? ["resource.type == \"storage.googleapis.com/Bucket\""] : [],
       [for p in each.value.prefixes : "resource.name.startsWith(\"${local.bucket_object}${p}\")"],
+      [for o in each.value.objects : "resource.name == \"${local.bucket_object}${o}\""],
     ))
   }
 }
