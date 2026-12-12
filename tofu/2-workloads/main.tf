@@ -20,13 +20,21 @@ data "google_storage_bucket_object_content" "handed_on" {
   name   = "outputs/1-resman.json"
 }
 
-# Each unit's projects, in its folder.
+# Each unit's projects, in its folder: only the units stage 1 has handed on.
 module "unit" {
   source   = "./modules/unit"
-  for_each = local.units
+  for_each = { for unit, u in local.units : unit => u if contains(keys(local.unit_folders), unit) }
 
   unit            = each.key
   folder_id       = local.unit_folders[each.key]
   billing_account = var.billing_account
   projects        = lookup(each.value, "projects", {})
+}
+
+# A unit the configuration lists that stage 1 has not handed on gets no projects; the plan says so.
+check "units_handed_on" {
+  assert {
+    condition     = length(setsubtract(keys(local.units), keys(local.unit_folders))) == 0
+    error_message = "stage 1 has not handed on yet: ${join(", ", sort(setsubtract(keys(local.units), keys(local.unit_folders))))}. These units get no projects until stage 1 is applied."
+  }
 }
