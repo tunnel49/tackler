@@ -224,3 +224,15 @@ func TestLiteralAddresses(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Every object to adopt is named
+func TestFinderReadsToAsOneExpression(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"adopt.tf": "import {\n  id = \"loom\"\n  to = module.repos . github_repository.repo[ \"loom\" ]\n}\n" +
+			"import {\n  id = \"x\"\n  to = google_folder.f[\n    local.name\n  ]\n}\n",
+	})
+	wantBlocks(t, got,
+		stage.ImportBlock{File: "adopt.tf", Line: 1, To: `module.repos.github_repository.repo["loom"]`},
+		stage.ImportBlock{File: "adopt.tf", Line: 5, To: "google_folder.f[local.name]"},
+	)
+}

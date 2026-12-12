@@ -358,10 +358,21 @@ func nativeImports(src string) ([]ImportBlock, error) {
 				cur.ForEach = true
 			}
 			if t.text == "to" {
+				// The expression runs to the end of the line, or of the last line of the
+				// brackets it opens (they are balanced: tokens checked them).
 				var expr strings.Builder
+				nested := 0
 				j := i + 2
-				for ; j < len(toks) && toks[j].kind != 'n'; j++ {
-					expr.WriteString(toks[j].text)
+				for ; j < len(toks) && (toks[j].kind != 'n' || nested > 0); j++ {
+					switch toks[j].text {
+					case "{", "[", "(":
+						nested++
+					case "}", "]", ")":
+						nested--
+					}
+					if toks[j].kind != 'n' {
+						expr.WriteString(toks[j].text)
+					}
 				}
 				cur.To = expr.String()
 				i = j - 1
