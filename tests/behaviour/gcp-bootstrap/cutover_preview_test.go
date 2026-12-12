@@ -389,3 +389,65 @@ func TestCutoverPlaceholderHandedOnObjectIsNotImported(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverPreviewListsImportsOfTypesMainsApplyMayHaveLeftOut(t *testing.T) {
+	ringPath := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring
+	appKey := ringPath + "/cryptoKeys/" + cutoverKeys["app-labels"]
+	plan := "principalSet://iam.googleapis.com/" + pool + "/attribute.repo_env/" + repo + ":plan"
+	apply := "principalSet://iam.googleapis.com/" + pool + "/attribute.approved/" + repo + ":apply"
+	importEnv := "principalSet://iam.googleapis.com/" + pool + "/attribute.approved/" + repo + ":app-import"
+	rw := "serviceAccount:tackler-resman-rw@" + seed + ".iam.gserviceaccount.com"
+	policy := func(role, member string) string {
+		return `{"bindings": [{"role": "` + role + `", "members": ["` + member + `", "user:owner@example.com"]}]}` + "\n"
+	}
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+
+	// Each create of the rehearsal's plan; a value taken from an object created too (a secret,
+	// a custom role, the units folder) is unknown, so left out of after.
+	for _, tc := range []struct {
+		address, typ string
+		after        map[string]any
+		want         string
+		reads        []fakecli.Rule
+	}{
+		{`google_secret_manager_secret.gandi["gandi-read"]`, "google_secret_manager_secret",
+			map[string]any{"project": seed, "secret_id": "gandi-read"},
+			"projects/" + seed + "/secrets/gandi-read",
+			[]fakecli.Rule{fakecli.Prefix(ok("projects/"+projectNumber+"/secrets/gandi-read\n"), "gcloud", "secrets", "describe", "gandi-read")}},
+		{`google_secret_manager_secret_iam_member.gandi["gandi-write"]`, "google_secret_manager_secret_iam_member",
+			map[string]any{"role": "roles/secretmanager.secretAccessor", "member": apply},
+			"projects/" + seed + "/secrets/gandi-write roles/secretmanager.secretAccessor " + apply,
+			[]fakecli.Rule{fakecli.Prefix(ok(policy("roles/secretmanager.secretAccessor", apply)), "gcloud", "secrets", "get-iam-policy", "gandi-write")}},
+		{`google_kms_key_ring_iam_member.list_keys`, "google_kms_key_ring_iam_member",
+			map[string]any{"member": plan},
+			ringPath + " projects/" + seed + "/roles/tacklerKeyLister " + plan,
+			[]fakecli.Rule{fakecli.Prefix(ok(policy("projects/"+seed+"/roles/tacklerKeyLister", plan)), "gcloud", "kms", "keyrings", "get-iam-policy", ring)}},
+		{`google_kms_key_ring_iam_member.app_import`, "google_kms_key_ring_iam_member",
+			map[string]any{"member": importEnv},
+			ringPath + " projects/" + seed + "/roles/tacklerImportJobs " + importEnv,
+			[]fakecli.Rule{fakecli.Prefix(ok(policy("projects/"+seed+"/roles/tacklerImportJobs", importEnv)), "gcloud", "kms", "keyrings", "get-iam-policy", ring)}},
+		{`google_kms_crypto_key_iam_member.app_import["labels"]`, "google_kms_crypto_key_iam_member",
+			map[string]any{"member": importEnv},
+			appKey + " projects/" + seed + "/roles/tacklerKeyImporter " + importEnv,
+			[]fakecli.Rule{fakecli.Prefix(ok(policy("projects/"+seed+"/roles/tacklerKeyImporter", importEnv)), "gcloud", "kms", "keys", "get-iam-policy", cutoverKeys["app-labels"])}},
+		{`google_folder_iam_member.stage["resman-rw roles/resourcemanager.folderAdmin"]`, "google_folder_iam_member",
+			map[string]any{"role": "roles/resourcemanager.folderAdmin", "member": rw},
+			"folders/" + unitsFolder + " roles/resourcemanager.folderAdmin " + rw,
+			[]fakecli.Rule{
+				fakecli.Prefix(ok("folders/"+unitsFolder+"\n"), "gcloud", "resource-manager", "folders", "list"),
+				fakecli.Prefix(ok(policy("roles/resourcemanager.folderAdmin", rw)), "gcloud", "resource-manager", "folders", "get-iam-policy", unitsFolder),
+			}},
+	} {
+		t.Run(tc.address, func(t *testing.T) {
+			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
+			first := append([]fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json")}, tc.reads...)
+			res := runCutover(t, cutoverOrg{preview: true, first: first})
+			exitZero(t, res.Result)
+			changesNothing(t, res.Result)
+			if line := tc.address + " = " + tc.want; !strings.Contains(stageSection(res.Stdout, "0-bootstrap"), line) {
+				t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s\nstderr:\n%s", line, res.Stdout, res.Stderr)
+			}
+		})
+	}
+}
