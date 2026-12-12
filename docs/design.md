@@ -119,11 +119,11 @@ it yet.
 - **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` pinned exactly (8.12.0), with the lock
   file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
   plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
-- **Built and tested only:** nothing is imported. Of stage 0's inputs, only `state_keys` and
-  `app_keys` reach OpenTofu: the stage command fills them from the key ring's listing (see
-  "Plan"); the others still come from nowhere until the cut-over work wires them. It is applied to nothing, and must not be planned or applied against the live
-  organization or main's stage 0 state, until request 6 adopts the existing objects and wires the
-  inputs. Applying it would not remove what main granted beyond it (additive grants); those
+- **Built and tested only:** nothing is imported. Every input but `repo` and `location` (which
+  keep their defaults) reaches OpenTofu through the stage command at Plan and Apply: `state_keys`
+  and `app_keys` from the key ring's listing, the others from the settings the stage declares
+  (see "Plan"). It is applied to nothing, and must not be planned or applied against the live
+  organization or main's stage 0 state, until request 6 adopts the existing objects. Applying it would not remove what main granted beyond it (additive grants); those
   removals are cut-over items.
 
 ## Plan (spec: `stage-plan`)
@@ -143,6 +143,17 @@ impersonation; the job's sign-in itself is left as it is.
   its inputs `state_keys` and `app_keys` (`TF_VAR_state_keys`, `TF_VAR_app_keys`: HCL object
   literals of the short key names, found by `tackler-role=state-<stage>` and
   `tackler-role=app-<role>`), replacing a caller's; other stages get neither.
+- **The settings a stage declares:** for each input of this table that the stage's code declares
+  (`variable` blocks in its code files, read as the `import` blocks are, before any call),
+  OpenTofu gets `TF_VAR_<input>` from the setting beside it: `seed_project` ← `SEED_PROJECT`,
+  `seed_project_number` ← `SEED_PROJECT_NUMBER`, `state_bucket` ← `STATE_BUCKET`, `kms_key_ring`
+  ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `repo_id` ←
+  `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID` (the last two are the
+  runner's own, which a workflow can't override). An input the stage doesn't declare gets
+  nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
+  A declared setting that is missing or empty stops before any call, every such setting named in
+  one message; one the stage doesn't declare may be missing. The values' form is checked by the
+  stage's own input validations (a malformed one fails `tofu plan`). Apply does the same.
 - **The code's `import` blocks, before any call:** Plan reads the stage's own code files
   (the regular files directly in `tofu/<stage>/` named `*.tf`, `*.tf.json`, `*.tofu`,
   `*.tofu.json`, skipping what OpenTofu skips, `X.tofu` taking `X.tf`'s place;
@@ -213,7 +224,12 @@ in once and runs it, with no inputs and no conditions.
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
-  when nothing will be applied), all checked first. No state key setting.
+  when nothing will be applied), all checked first. No state key setting. The workflow also
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` (repository variables
+  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`; `SEED_PROJECT`, `STATE_BUCKET`
+  from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
+  reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
+  neither `GITHUB_REPOSITORY_ID` nor `GITHUB_REPOSITORY_OWNER_ID`: the runner's own reach it.
 - **Keys:** each stage lists the ring once, as `stage plan` does. Stage 0, reached first, needs
   every state and App key (its inputs name them all), so a key missing or doubled anywhere stops
   the run before any stage is planned.
@@ -306,7 +322,8 @@ credentials); it runs the commands in this order, and a step that fails stops th
 3. **The Google sign-in**, once, with the workload identity provider only.
 4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
    outputs through `env:` (not its output `modules`), with the same repository variables as
-   Plan, `KEYRING` from `vars.GCP_KMS_KEYRING` among them; `GITHUB_API_URL` and
+   Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
+   `BILLING_ACCOUNT` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 `apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
@@ -322,7 +339,8 @@ Apply never run at once.
   `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
   `tunnel49-tackler-<role>`, a non-empty `default_permissions` of `read`/`write`) and its client
   ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
-  `tofu/<stage>/plan.tfplan` present. A
+  `tofu/<stage>/plan.tfplan` present; the settings of the inputs the stage declares, as Plan
+  (see "The settings a stage declares"), which reach OpenTofu in every `tofu` call. A
   `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
 - **The stage's key:** found as Plan finds it, by its label on `KEYRING`, with one listing
   (`gcloud kms keys list`, the job's own sign-in) before the read-write access; stage 0 gets
@@ -498,9 +516,9 @@ read.
   the bucket, since the run plans nothing then) and says what is left.
 - **Output:** names, tofu's own output, the destination (bucket prefix and key labelled
   `tackler-role=state-0-bootstrap`), then the repository variables one per line, `  <NAME>
-  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING` (read by
-  Plan and Apply today), `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` (for the
-  follow-up change `stage-0-inputs-reach-plan-and-apply`). No secret is printed.
+  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
+  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
+  No secret is printed.
 
 ### Access sweep (`access`)
 

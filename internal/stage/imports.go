@@ -51,22 +51,12 @@ var errUnterminated = errors.New("unterminated comment, string or heredoc")
 
 // FindImports lists the `import` blocks in the code files directly in dir, by file and line.
 func FindImports(dir string) ([]ImportBlock, error) {
-	entries, err := os.ReadDir(dir)
+	names, err := codeFiles(dir)
 	if err != nil {
 		return nil, err
 	}
-	regular := map[string]bool{}
-	for _, e := range entries {
-		if e.Type().IsRegular() {
-			regular[e.Name()] = true
-		}
-	}
 	var blocks []ImportBlock
-	for _, e := range entries {
-		name := e.Name()
-		if !regular[name] || !isCode(name) || regular[tofuTwin(name)] {
-			continue
-		}
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		var found []ImportBlock
 		if err == nil && strings.HasSuffix(name, ".json") {
@@ -84,6 +74,28 @@ func FindImports(dir string) ([]ImportBlock, error) {
 	}
 	sort.SliceStable(blocks, func(i, j int) bool { return blocks[i].File < blocks[j].File })
 	return blocks, nil
+}
+
+// codeFiles lists the base names of the code files directly in dir that OpenTofu reads.
+func codeFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	regular := map[string]bool{}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			regular[e.Name()] = true
+		}
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if regular[name] && isCode(name) && !regular[tofuTwin(name)] {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // isCode reports whether OpenTofu reads a file of this name as native code.
@@ -381,4 +393,39 @@ func nativeImports(src string) ([]ImportBlock, error) {
 		lineStart = false
 	}
 	return blocks, nil
+}
+
+// FindVariables lists the names of the inputs (`variable` blocks) declared in the native code
+// files directly in dir.
+func FindVariables(dir string) (map[string]bool, error) {
+	names, err := codeFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	declared := map[string]bool{}
+	for _, name := range names {
+		if strings.HasSuffix(name, ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, &CodeError{File: name, Err: err}
+		}
+		toks, err := tokens(string(data))
+		if err != nil {
+			return nil, &CodeError{File: name, Err: err}
+		}
+		depth := 0
+		for i, t := range toks {
+			switch {
+			case t.text == "{" || t.text == "[" || t.text == "(":
+				depth++
+			case t.text == "}" || t.text == "]" || t.text == ")":
+				depth--
+			case depth == 0 && t.kind == 'i' && t.text == "variable" && i+2 < len(toks) && toks[i+1].kind == 's' && toks[i+2].text == "{":
+				declared[strings.Trim(toks[i+1].text, `"`)] = true
+			}
+		}
+	}
+	return declared, nil
 }

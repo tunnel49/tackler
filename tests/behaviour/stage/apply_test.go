@@ -1099,45 +1099,62 @@ func TestApplysKeyIsMissingOrTheRingCantBeListed(t *testing.T) {
 
 // Scenario: Stage 0's Apply gets the names of its keys
 func TestStage0sApplyGetsTheNamesOfItsKeys(t *testing.T) {
-	const (
-		dir     = "tofu/0-bootstrap"
-		gen     = "1700000000000001"
-		account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
-	)
+	res := startStage0Apply(t, nil, nil)
+	for _, c := range applies(res) {
+		if res.Rel(c.Dir) != stage0Dir {
+			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), stage0Dir)
+		}
+	}
+	for _, c := range calls(res, "tofu", "plan") {
+		keyInput(t, c, "state_keys", wantStateKeys)
+		keyInput(t, c, "app_keys", wantAppKeys)
+	}
+}
+
+// stage0Dir and stage0Gen are the directory and state generation of startStage0Apply.
+const (
+	stage0Dir = "tofu/0-bootstrap"
+	stage0Gen = "1700000000000001"
+)
+
+// startStage0Apply runs Apply of stage 0 with env (PLANNED_GENERATION added) and files (the
+// sealed stage added), where the new plan agrees with the approved one, and checks that it
+// applies once.
+func startStage0Apply(t *testing.T, env, files map[string]string) clitest.Result {
+	t.Helper()
+	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	if env == nil {
+		env = map[string]string{}
+	}
+	env["PLANNED_GENERATION"] = stage0Gen
+	all := sealedFiles("0-bootstrap")
+	for name, content := range files {
+		all[name] = content
+	}
 	plan := validPlan()
 	res := startApply(t, apply{
 		args:  []string{"apply", "0-bootstrap"},
-		env:   map[string]string{"PLANNED_GENERATION": gen},
-		files: sealedFiles("0-bootstrap"),
+		env:   env,
+		files: all,
 		answers: []fakecli.Rule{
 			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
-			fakecli.Prefix(fakecli.Answer{Stdout: gen + "\n"}, "gcloud", "storage", "objects", "describe"),
-			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(dir),
-			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
+			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
+			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stage0Dir),
 		},
 	})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
 	}
-	as := applies(res)
-	if len(as) != 1 {
+	if as := applies(res); len(as) != 1 {
 		t.Errorf("OpenTofu applied %d times, want once; calls:\n%s", len(as), callList(res))
 	}
-	for _, c := range as {
-		if res.Rel(c.Dir) != dir {
-			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), dir)
-		}
-	}
-	plans := calls(res, "tofu", "plan")
-	if len(plans) == 0 {
+	if len(calls(res, "tofu", "plan")) == 0 {
 		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
 	}
-	for _, c := range plans {
-		keyInput(t, c, "state_keys", wantStateKeys)
-		keyInput(t, c, "app_keys", wantAppKeys)
-	}
+	return res
 }
 
 // --- Requirement: Stage 2's settings are checked before anything is called (modified by

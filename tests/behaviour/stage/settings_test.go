@@ -1,0 +1,319 @@
+package behaviour_test
+
+// Behaviour tests of the settings a stage gets as OpenTofu inputs
+// (openspec/specs/stage-plan/spec.md,
+// specs/plan-run/spec.md and, for Apply, specs/stage-apply/spec.md).
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+)
+
+// stage0Settings are "the stage 0 settings": a valid run's plus the five the bootstrap program
+// prints or the runner sets.
+func stage0Settings() map[string]string {
+	return map[string]string{
+		"SEED_PROJECT_NUMBER":        "123456789012",
+		"ORG_ID":                     "111122223333",
+		"BILLING_ACCOUNT":            "0A0A0A-1B1B1B-2C2C2C",
+		"GITHUB_REPOSITORY_ID":       "987654321",
+		"GITHUB_REPOSITORY_OWNER_ID": "12345678",
+	}
+}
+
+// declaring is a variables.tf that declares the inputs names, as string variables.
+func declaring(names ...string) string {
+	var b strings.Builder
+	for _, n := range names {
+		fmt.Fprintf(&b, "variable %q {\n  type = string\n}\n\n", n)
+	}
+	return b.String()
+}
+
+// tableInputs are the inputs of the table in "A stage gets the settings it declares".
+var tableInputs = []string{"seed_project", "seed_project_number", "state_bucket", "kms_key_ring",
+	"org_id", "billing_account", "repo_id", "owner_id"}
+
+// stage0Values are the values the table's inputs get from the stage 0 settings.
+var stage0Values = map[string]string{
+	"seed_project":        seed,
+	"seed_project_number": "123456789012",
+	"state_bucket":        bucket,
+	"kms_key_ring":        keyring,
+	"org_id":              "111122223333",
+	"billing_account":     "0A0A0A-1B1B1B-2C2C2C",
+	"repo_id":             "987654321",
+	"owner_id":            "12345678",
+}
+
+// --- Requirement: A stage gets the settings it declares ---
+
+// Scenario: Stage 0 gets its settings
+func TestStage0GetsItsSettings(t *testing.T) {
+	r := bootstrapRun
+	r.env = stage0Settings()
+	r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+	res := startRO(t, r)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		for name, value := range stage0Values {
+			if v := c.Lookup("TF_VAR_" + name); len(v) != 1 || v[0] != value {
+				t.Errorf("%s gets %s = %q, want only %q", c.Line(), name, v, value)
+			}
+		}
+		keyInput(t, c, "state_keys", wantStateKeys)
+		keyInput(t, c, "app_keys", wantAppKeys)
+	}
+}
+
+// --- Requirement: A stage gets no setting it doesn't declare ---
+
+// Scenario: A stage gets only the settings it declares
+func TestAStageGetsOnlyTheSettingsItDeclares(t *testing.T) {
+	for name, declared := range map[string][]string{
+		"two declared":  {"billing_account", "state_bucket"},
+		"none declared": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startRO(t, run{
+				env:   stage0Settings(),
+				files: map[string]string{stageDir + "/variables.tf": declaring(declared...)},
+			})
+			if res.Code != 0 {
+				t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			want := map[string]bool{}
+			for _, input := range declared {
+				want[input] = true
+			}
+			for _, c := range tofuCalls(t, res) {
+				for _, input := range tableInputs {
+					values := c.Lookup("TF_VAR_" + input)
+					switch {
+					case want[input] && (len(values) != 1 || values[0] != stage0Values[input]):
+						t.Errorf("%s gets TF_VAR_%s = %q, want only %q", c.Line(), input, values, stage0Values[input])
+					case !want[input] && len(values) != 0:
+						t.Errorf("%s gets TF_VAR_%s = %q, which the stage doesn't declare", c.Line(), input, values)
+					}
+				}
+			}
+		})
+	}
+}
+
+// --- Requirement: A missing setting the stage declares stops the plan ---
+
+// Scenario: A declared setting is missing
+func TestADeclaredSettingIsMissing(t *testing.T) {
+	t.Run("two unset", func(t *testing.T) {
+		r := bootstrapRun
+		r.env = stage0Settings()
+		r.unset = []string{"ORG_ID", "GITHUB_REPOSITORY_OWNER_ID"}
+		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		res := startRO(t, r)
+		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		mentions(t, msg, "ORG_ID", "GITHUB_REPOSITORY_OWNER_ID")
+		noExternalCalls(t, res)
+	})
+	t.Run("one empty", func(t *testing.T) {
+		r := bootstrapRun
+		r.env = stage0Settings()
+		r.env["BILLING_ACCOUNT"] = ""
+		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		res := startRO(t, r)
+		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		mentions(t, msg, "BILLING_ACCOUNT")
+		noExternalCalls(t, res)
+	})
+}
+
+// Scenario: A setting the stage doesn't declare may be missing
+func TestASettingTheStageDoesntDeclareMayBeMissing(t *testing.T) {
+	res := startRO(t, run{
+		env:   map[string]string{"BILLING_ACCOUNT": stage0Settings()["BILLING_ACCOUNT"]},
+		unset: []string{"SEED_PROJECT_NUMBER", "ORG_ID", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"},
+		files: map[string]string{stageDir + "/variables.tf": declaring("billing_account")},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if !res.Exists(savedPlan) {
+		t.Errorf("%s does not exist afterwards: the stage was not planned\ncalls:\n%s", savedPlan, callList(res))
+	}
+}
+
+// --- Requirement: A caller can't set the settings' inputs ---
+
+// Scenario: A caller's values for the inputs are replaced
+func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
+	callers := map[string]string{
+		"TF_VAR_seed_project":    "other-seed",
+		"TF_VAR_org_id":          "999",
+		"TF_VAR_billing_account": "FFFFFF-FFFFFF-FFFFFF",
+	}
+	withCallers := func() map[string]string {
+		env := stage0Settings()
+		for k, v := range callers {
+			env[k] = v
+		}
+		return env
+	}
+	stage0 := bootstrapRun
+	stage0.env = withCallers()
+	stage0.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+	for name, r := range map[string]run{
+		"stage 0": stage0,
+		"a stage declaring none": {
+			env:   withCallers(),
+			files: map[string]string{stageDir + "/variables.tf": declaring()},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startRO(t, r)
+			if res.Code != 0 {
+				t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			for _, c := range tofuCalls(t, res) {
+				if name == "stage 0" {
+					for _, input := range []string{"seed_project", "org_id", "billing_account"} {
+						if v := c.Lookup("TF_VAR_" + input); len(v) != 1 || v[0] != stage0Values[input] {
+							t.Errorf("%s gets %s = %q, want only %q", c.Line(), input, v, stage0Values[input])
+						}
+					}
+				}
+				for _, kv := range append(c.Env, c.Args...) {
+					_, value, _ := strings.Cut(kv, "=")
+					for _, caller := range callers {
+						if value == caller {
+							t.Errorf("%s gets the caller's %q (%s)", c.Line(), caller, kv)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// --- Requirement: Each stage reached gets the settings it declares
+// (openspec/specs/plan-run/spec.md) ---
+
+// Scenario: Each stage gets its own settings
+func TestEachStageGetsItsOwnSettings(t *testing.T) {
+	res := startRun(t, planRun{
+		changes: resman.name,
+		env:     map[string]string{"ORG_ID": "111122223333", "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C"},
+		files: map[string]string{
+			bootstrap.dir() + "/variables.tf": declaring("org_id"),
+			resman.dir() + "/variables.tf":    declaring("billing_account"),
+		},
+	})
+	succeeded(t, res)
+	wantPlanned(t, res, bootstrap.name, resman.name)
+	for _, c := range []struct {
+		s           roStage
+		input, want string
+		not         string
+	}{
+		{bootstrap, "org_id", "111122223333", "billing_account"},
+		{resman, "billing_account", "0A0A0A-1B1B1B-2C2C2C", "org_id"},
+	} {
+		tofus := tofuIn(res, c.s)
+		if len(tofus) == 0 {
+			t.Errorf("no tofu call in %s; calls:\n%s", c.s.dir(), callList(res))
+		}
+		for _, call := range tofus {
+			if v := call.Lookup("TF_VAR_" + c.input); len(v) != 1 || v[0] != c.want {
+				t.Errorf("%s in %s gets %s = %q, want only %q", call.Line(), c.s.dir(), c.input, v, c.want)
+			}
+			if v := call.Lookup("TF_VAR_" + c.not); len(v) != 0 {
+				t.Errorf("%s in %s gets %s = %q, which the stage doesn't declare", call.Line(), c.s.dir(), c.not, v)
+			}
+		}
+	}
+}
+
+// Scenario: A later stage's missing setting stops the run only when it is reached
+func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) {
+	run := func(t *testing.T, changes string) clitest.Result {
+		t.Helper()
+		return startRun(t, planRun{
+			changes: changes,
+			unset:   []string{"ORG_ID"},
+			files: map[string]string{
+				workloads.dir() + "/variables.tf": declaring("org_id"),
+				sealed + "/plan-meta.json":        "{}",
+			},
+		})
+	}
+	t.Run("stops when reached", func(t *testing.T) {
+		res := run(t, "")
+		mentions(t, runStopped(t, res), "ORG_ID")
+		wantPlanned(t, res, bootstrap.name, resman.name)
+		if res.Exists(sealed) {
+			t.Errorf("%s/ exists after the stop", sealed)
+		}
+	})
+	t.Run("not reached", func(t *testing.T) {
+		res := run(t, resman.name)
+		succeeded(t, res)
+		if !hasLine(res.Output, "stage="+resman.name) {
+			t.Errorf("GITHUB_OUTPUT has no line stage=%s:\n%s", resman.name, res.Output)
+		}
+	})
+}
+
+// --- Requirement: Apply gives the stage the settings Plan gives it ---
+
+// Scenario: Stage 0's Apply gets its settings
+func TestStage0sApplyGetsItsSettings(t *testing.T) {
+	const caller = "999"
+	env := stage0Settings()
+	env["TF_VAR_org_id"] = caller
+	res := startStage0Apply(t, env, map[string]string{stage0Dir + "/variables.tf": declaring(tableInputs...)})
+	for _, c := range calls(res, "tofu", "plan") {
+		for name, value := range stage0Values {
+			if v := c.Lookup("TF_VAR_" + name); len(v) != 1 || v[0] != value {
+				t.Errorf("%s gets %s = %q, want only %q", c.Line(), name, v, value)
+			}
+		}
+	}
+	for _, c := range tofuCalls(t, res) {
+		for _, kv := range append(c.Env, c.Args...) {
+			if _, value, _ := strings.Cut(kv, "="); value == caller {
+				t.Errorf("%s gets the caller's %q (%s)", c.Line(), caller, kv)
+			}
+		}
+	}
+}
+
+// Scenario: Apply's declared setting is missing
+func TestApplysDeclaredSettingIsMissing(t *testing.T) {
+	res := startApply(t, apply{
+		unset: []string{"BILLING_ACCOUNT"},
+		files: map[string]string{stageDir + "/variables.tf": declaring("billing_account")},
+	})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "BILLING_ACCOUNT")
+	noExternalCalls(t, res)
+}
+
+// Scenario: Apply passes only the declared settings
+func TestApplyPassesOnlyTheDeclaredSettings(t *testing.T) {
+	res := startApply(t, apply{
+		env:   map[string]string{"ORG_ID": "111122223333"},
+		files: map[string]string{stageDir + "/variables.tf": declaring()},
+	})
+	wantApplied(t, res)
+	for _, c := range tofuCalls(t, res) {
+		for _, input := range tableInputs {
+			if v := c.Lookup("TF_VAR_" + input); len(v) != 0 {
+				t.Errorf("%s gets TF_VAR_%s = %q, which the stage doesn't declare", c.Line(), input, v)
+			}
+		}
+	}
+}
