@@ -114,3 +114,23 @@ func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
 		wantRE:     []string{`Error: [^!]*\bweave\b[^!]*\bexample\b|Error: [^!]*\bexample\b[^!]*\bweave\b`},
 	})
 }
+
+// Scenario: A class outside the allowed values is refused
+// (The plan fails, so nothing is planned; its error names the unit and the project. Once with
+// trial's integrity tier critical, once with its data class secret.)
+func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, units := range []string{"critical-tier.units.yaml"} {
+		t.Run(units, func(t *testing.T) {
+			t.Parallel()
+			runScenario(t, scenario{
+				name:       "A class outside the allowed values is refused",
+				stage:      "2-workloads",
+				file:       "class-outside-allowed.tftest.hcl",
+				units:      units,
+				failingRun: "plan_with_a_class_outside_the_allowed_values",
+				wantRE:     []string{`Error: [^!]*\blab\b[^!]*\btrial\b|Error: [^!]*\btrial\b[^!]*\blab\b`},
+			})
+		})
+	}
+}
