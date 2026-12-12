@@ -34,19 +34,6 @@ func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
 	})
 }
 
-// Requirement: A project's display name and labels say what it is
-
-// Scenario: Display name and labels of a planned project
-func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "Display name and labels of a planned project",
-		stage: "2-workloads",
-		file:  "project-display-name-and-labels.tftest.hcl",
-		units: "test-projects.units.yaml",
-	})
-}
-
 // Requirement: A project's ID is random and kept for its life
 
 // Scenario: A new project gets a random ID
@@ -56,6 +43,19 @@ func TestANewProjectGetsARandomID(t *testing.T) {
 		name:  "A new project gets a random ID",
 		stage: "2-workloads",
 		file:  "project-random-id.tftest.hcl",
+		units: "test-projects.units.yaml",
+	})
+}
+
+// Requirement: A project's display name and labels say what it is
+
+// Scenario: Display name and labels of a planned project
+func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Display name and labels of a planned project",
+		stage: "2-workloads",
+		file:  "project-display-name-and-labels.tftest.hcl",
 		units: "test-projects.units.yaml",
 	})
 }

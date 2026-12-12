@@ -6,7 +6,7 @@
 - [x] 1.4 unit-projects, Scenario "Each listed project is planned in its unit's folder"
 - [x] 1.5 stage-code, Scenario "Stage 2 reads only what stage 1 handed on"
 - [x] 1.6 unit-projects, Scenario "Display name and labels of a planned project"
-- [ ] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
+- [x] 1.7 unit-projects, Scenario "A new project gets a random ID" (replaces the module's stand-in ID, today the display name)
 - [ ] 1.8 unit-projects, Scenario "The ID is kept"
 - [ ] 1.9 unit-projects, Scenario "A changed class changes the labels in place"
 - [ ] 1.10 unit-projects, Scenario "A project without a data class is refused"
@@ -29,6 +29,7 @@
 - [ ] 1.27 stage-apply, Scenario "A plan that changes projects and labels gives write access to labels only"
 - [ ] 1.28 Existing stage-plan, plan-run and stage-apply scenarios for stage 2 still pass with the real `tofu/2-workloads/` (it now declares `state_bucket` and `billing_account`, and Plan reads `outputs/1-resman.json`); stage-code "No stage uses an authoritative IAM or ACL resource" and the state check still cover stage 2; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 - [x] 1.29 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" fails since 1.2: stage 2 now also needs `hashicorp/google`, which Plan fetches from the registry, and with every proxy closed `tofu init` can't (an installed copy in `.terraform/providers/` isn't reused offline; a plugin cache would link Tackler's provider into the cache too, breaking the regular-file and no-link checks). The scenario needs a delta in this change (Tackler's provider from the build, Google from the registry, or from a mirror the test gives): a spec decision, not a test fix. Decided (docs/owner-review.md): Tackler's provider only from the build, every other provider from the registry by the lock's version and hash (delta `plan-run`); the test gives a mirror standing in for the registry
+- [ ] 1.30 plan-run, Scenario "Stage 2 is initialised with the built provider and nothing fetched" in CI: with no local mirror the test makes its stand-in for the registry with `tofu providers mirror` while the network is open; only the local-mirror path has run so far (check it on the PR's ci run)
 
 ## 2. Documentation
 
