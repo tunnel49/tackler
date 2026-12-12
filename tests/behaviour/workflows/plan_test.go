@@ -1,6 +1,6 @@
 // Behaviour tests for .github/workflows/plan.yaml, one per scenario of the requirement "The Plan
-// workflow only runs the command" in
-// openspec/changes/plan-stops-at-first-changed-stage/specs/plan-run/spec.md. The workflow is
+// workflow only runs the command" in openspec/specs/plan-run/spec.md, as modified by
+// openspec/changes/seal-the-plan/specs/plan-run/spec.md. The workflow is
 // read as text, with the standard library only: a small line reader that knows YAML keys,
 // indentation and list items, enough for a GitHub workflow written in block style.
 package workflows_test
@@ -398,5 +398,55 @@ func TestTheWorkflowSignsInOnceAsThePlanEnvironment(t *testing.T) {
 	}
 	if run := planRunStep(t, ss); run >= 0 && run < auth {
 		t.Errorf("the step that runs `stage plan-run` (line %d) comes before the sign-in (line %d)", ss[run].start, ss[auth].start)
+	}
+}
+
+var pinnedUpload = regexp.MustCompile(`^actions/upload-artifact@[0-9a-f]{40}$`)
+
+// Scenario: The workflow keeps the sealed plan for a day
+func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
+	_, lines := read(t)
+	ss := steps(lines)
+	run := planRunStep(t, ss)
+	upload := -1
+	for i, s := range ss {
+		uses, _ := s.field("uses")
+		runText, _ := s.field("run")
+		if strings.HasPrefix(uses, "actions/upload-artifact") {
+			if upload >= 0 {
+				t.Errorf("more than one step uses actions/upload-artifact (lines %d and %d)", ss[upload].start, s.start)
+			}
+			upload = i
+			continue
+		}
+		if strings.Contains(strings.ToLower(uses), "upload") || strings.Contains(strings.ToLower(runText), "upload") {
+			t.Errorf("the step at line %d uploads something", s.start)
+		}
+	}
+	if upload < 0 {
+		t.Fatalf("no step uses actions/upload-artifact")
+	}
+	s := ss[upload]
+	if uses, _ := s.field("uses"); !pinnedUpload.MatchString(uses) {
+		t.Errorf("line %d: %s is not pinned by commit hash", s.start, uses)
+	}
+	if run >= 0 && upload < run {
+		t.Errorf("the upload (line %d) comes before the step that runs `stage plan-run` (line %d)", s.start, ss[run].start)
+	}
+	for key, want := range map[string]string{
+		"name":                 "plan",
+		"path":                 "sealed-plan/",
+		"include-hidden-files": "true",
+		"retention-days":       "1",
+		"if-no-files-found":    "ignore",
+	} {
+		if v, ok := s.with(key); !ok || strings.TrimSpace(v) != want {
+			t.Errorf("line %d: with.%s is %q (set %v), want %q", s.start, key, v, ok, want)
+		}
+	}
+	for _, l := range s.lines {
+		if l.key == "if" && l.indent == s.lines[0].indent {
+			t.Errorf("line %d: the upload step has an if:", l.n)
+		}
 	}
 }

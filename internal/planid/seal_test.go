@@ -1,0 +1,236 @@
+package planid_test
+
+// Unit tests of the seal (design.md Decisions 2 and 3; tasks.md 2.3).
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/planid"
+)
+
+const commit = "aaaabbbbccccddddeeeeffff0000111122223333"
+
+// Scenario: The stage to apply is sealed
+func TestSealedPaths(t *testing.T) {
+	for path, want := range map[string]bool{
+		"plan-meta.json":                        true,
+		"1-resman/plan.tfplan":                  true,
+		"1-resman/.terraform.lock.hcl":          true,
+		"1-resman/.terraform/providers/a/b":     true,
+		"1-resman/.terraform/terraform.tfstate": true,
+		"1-resman/main.tf":                      false,
+		"1-resman/.terraform":                   false,
+		"1-resman/.terraform/":                  false,
+		"0-bootstrap/plan.tfplan":               false,
+		"README.md":                             false,
+		"1-resman/sub/plan.tfplan":              false,
+		"1-resman/.terraform.lock.hcl/x":        false,
+		"1-resman/.terraform/../main.tf":        false,
+		"1-resman/.terraform/./x":               false,
+		"1-resman/.terraform//x":                false,
+		"x/../1-resman/plan.tfplan":             false,
+		"1-resman/plan.tfplan/":                 false,
+		"/1-resman/plan.tfplan":                 false,
+	} {
+		if got := planid.Sealed("1-resman", path); got != want {
+			t.Errorf("Sealed(1-resman, %q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func write(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func tree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			t.Errorf("%s is not a regular file", p)
+		}
+		data, err := os.ReadFile(p)
+		rel, _ := filepath.Rel(root, p)
+		out[filepath.ToSlash(rel)] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func record() planid.Record {
+	return planid.Record{RunID: "555", HeadSHA: commit, Stage: "1-resman", StateGeneration: "1700000000000002", Modules: []string{"labels", "repos"}}
+}
+
+// Scenario: The stage to apply is sealed
+func TestSealCopiesOnlyTheStagesSealedFiles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"tofu/1-resman/plan.tfplan":                    "plan",
+		"tofu/1-resman/.terraform.lock.hcl":            "lock",
+		"tofu/1-resman/.terraform/providers/p/binary":  "binary",
+		"tofu/1-resman/.terraform/terraform.tfstate":   "backend",
+		"tofu/1-resman/main.tf":                        "config",
+		"tofu/1-resman/sub/plan.tfplan":                "other",
+		"tofu/0-bootstrap/plan.tfplan":                 "plan 0",
+		"tofu/0-bootstrap/.terraform/providers/p/bin0": "binary 0",
+	})
+	dst := filepath.Join(root, "sealed-plan")
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), record()); err != nil {
+		t.Fatal(err)
+	}
+	got := tree(t, dst)
+	delete(got, "plan-meta.json")
+	want := map[string]string{
+		"1-resman/plan.tfplan":                   "plan",
+		"1-resman/.terraform.lock.hcl":           "lock",
+		"1-resman/.terraform/providers/p/binary": "binary",
+		"1-resman/.terraform/terraform.tfstate":  "backend",
+	}
+	if len(got) != len(want) {
+		t.Errorf("sealed %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+// Scenario: The stage to apply is sealed
+func TestSealNeedsOnlyTheSavedPlan(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"tofu/1-resman/plan.tfplan": "plan"})
+	dst := filepath.Join(root, "sealed-plan")
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), record()); err != nil {
+		t.Fatal(err)
+	}
+	got := tree(t, dst)
+	if len(got) != 2 || got["1-resman/plan.tfplan"] != "plan" {
+		t.Errorf("sealed %v", got)
+	}
+
+	write(t, root, map[string]string{"tofu/2-workloads/main.tf": "config"})
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-workloads"), record()); err == nil {
+		t.Errorf("a stage without a saved plan was sealed")
+	}
+}
+
+// Scenario: The stage to apply is sealed (OpenTofu's plugin cache can link providers)
+func TestSealFollowsLinks(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"tofu/1-resman/plan.tfplan":   "plan",
+		"cache/registry/p/binary":     "cached binary",
+		"cache/lock":                  "cached lock",
+		"tofu/1-resman/.terraform/xx": "x",
+	})
+	stage := filepath.Join(root, "tofu/1-resman")
+	if err := os.Symlink(filepath.Join(root, "cache/registry"), filepath.Join(stage, ".terraform/providers")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "cache/lock"), filepath.Join(stage, ".terraform.lock.hcl")); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(root, "sealed-plan")
+	if _, err := planid.Seal(dst, stage, record()); err != nil {
+		t.Fatal(err)
+	}
+	got := tree(t, dst)
+	if got["1-resman/.terraform/providers/p/binary"] != "cached binary" || got["1-resman/.terraform.lock.hcl"] != "cached lock" {
+		t.Errorf("sealed %v", got)
+	}
+}
+
+// Scenario: The record tells Apply what was planned
+func TestSealWritesTheRecord(t *testing.T) {
+	for name, tc := range map[string]struct {
+		modules []string
+		want    string
+	}{
+		"modules": {[]string{"labels", "repos"}, `{
+  "run_id": "555",
+  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "stage": "1-resman",
+  "state_generation": "1700000000000002",
+  "modules": [
+    "labels",
+    "repos"
+  ]
+}
+`},
+		"no modules": {nil, `{
+  "run_id": "555",
+  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "stage": "1-resman",
+  "state_generation": "1700000000000002",
+  "modules": []
+}
+`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, map[string]string{"tofu/1-resman/plan.tfplan": "plan"})
+			r := record()
+			r.Modules = tc.modules
+			dst := filepath.Join(root, "sealed-plan")
+			if _, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), r); err != nil {
+				t.Fatal(err)
+			}
+			if got := tree(t, dst)["plan-meta.json"]; got != tc.want {
+				t.Errorf("record:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+// Scenario: The plan ID on the run page
+func TestSealGivesTheRunAndTheHashOfWhatItWrote(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"tofu/1-resman/plan.tfplan":            "plan",
+		"tofu/1-resman/.terraform/providers/x": "bin",
+		"sealed-plan/stale.txt":                "stale",
+		"sealed-plan/0-bootstrap/plan.tfplan":  "stale",
+	})
+	dst := filepath.Join(root, "sealed-plan")
+	id, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), record())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Sorted(func(yield func(string) bool) {
+		for k := range tree(t, dst) {
+			if !yield(k) {
+				return
+			}
+		}
+	})
+	if strings.Join(names, " ") != "1-resman/.terraform/providers/x 1-resman/plan.tfplan plan-meta.json" {
+		t.Errorf("sealed-plan/ holds %v", names)
+	}
+	hash, err := planid.HashDir(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.Run != "555" || id.Hash != hash {
+		t.Errorf("id %v, want 555-%s", id, hash)
+	}
+}

@@ -1,0 +1,108 @@
+package planid
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// RecordName is the record's name in the sealed directory.
+const RecordName = "plan-meta.json"
+
+// Record is what the run sealed: its number and commit, the stage, its state generation and
+// the modules its plan changes.
+type Record struct {
+	RunID           string   `json:"run_id"`
+	HeadSHA         string   `json:"head_sha"`
+	Stage           string   `json:"stage"`
+	StateGeneration string   `json:"state_generation"`
+	Modules         []string `json:"modules"`
+}
+
+// Sealed reports whether path, relative to the sealed directory and slash-separated, is a
+// sealed path of stage: the record, or the stage's saved plan, dependency lock or a file
+// under its .terraform directory.
+func Sealed(stage, p string) bool {
+	if p == RecordName {
+		return true
+	}
+	if p == "" || path.Clean(p) != p || path.IsAbs(p) {
+		return false
+	}
+	rest, ok := strings.CutPrefix(p, stage+"/")
+	if !ok {
+		return false
+	}
+	return rest == "plan.tfplan" || rest == ".terraform.lock.hcl" ||
+		(strings.HasPrefix(rest, ".terraform/") && len(rest) > len(".terraform/"))
+}
+
+// Seal writes dst afresh with the stage's sealed files, copied from stageDir with links
+// followed, and the record, and returns the plan ID of what it wrote. The saved plan is
+// required; the dependency lock and .terraform are copied when they exist.
+func Seal(dst, stageDir string, r Record) (ID, error) {
+	if err := os.RemoveAll(dst); err != nil {
+		return ID{}, err
+	}
+	into := filepath.Join(dst, r.Stage)
+	if err := copyFile(filepath.Join(stageDir, "plan.tfplan"), filepath.Join(into, "plan.tfplan")); err != nil {
+		return ID{}, err
+	}
+	for _, name := range []string{".terraform.lock.hcl", ".terraform"} {
+		err := copyAll(filepath.Join(stageDir, name), filepath.Join(into, name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return ID{}, err
+		}
+	}
+	if r.Modules == nil {
+		r.Modules = []string{}
+	}
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return ID{}, err
+	}
+	if err := os.WriteFile(filepath.Join(dst, RecordName), append(data, '\n'), 0o644); err != nil {
+		return ID{}, err
+	}
+	hash, err := HashDir(dst)
+	if err != nil {
+		return ID{}, err
+	}
+	return ID{Run: r.RunID, Hash: hash}, nil
+}
+
+// copyAll copies src to dst, following links: a file as a regular file, a directory with
+// everything under it.
+func copyAll(src, dst string) error {
+	st, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return copyFile(src, dst)
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := copyAll(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o644)
+}

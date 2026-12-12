@@ -1,7 +1,8 @@
 # Plan: plans the stages in order, each with only its own read-only access, and stops at the
-# first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`;
-# this file only signs in once, as environment plan, and runs it. No inputs, no conditions, no
-# App token or DNS token, no secret.
+# first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`,
+# including whether to seal a stage for Apply; this file only signs in once, as environment
+# plan, runs it, and keeps what it sealed for one day. No inputs, no conditions, no App token
+# or DNS token, no secret.
 name: "Setup · Plan"
 
 on:
@@ -44,3 +45,14 @@ jobs:
           STATE_KEY_1_RESMAN: ${{ vars.GCP_STATE_KEY_1_RESMAN }}
           STATE_KEY_2_WORKLOADS: ${{ vars.GCP_STATE_KEY_2_WORKLOADS }}
         run: go run ./cmd/stage plan-run
+
+      # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command
+      # sealed nothing and this keeps nothing: no condition here.
+      - name: Keep the sealed plan for Apply (one day)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: sealed-plan/
+          include-hidden-files: true # .terraform and .terraform.lock.hcl
+          retention-days: 1
+          if-no-files-found: ignore

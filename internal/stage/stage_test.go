@@ -41,3 +41,59 @@ func TestMissingSettingsAreNamedTogether(t *testing.T) {
 		t.Fatalf("%d %q", code, errb.String())
 	}
 }
+
+func runEnv() []string {
+	return []string{"SEED_PROJECT=example-seed", "STATE_BUCKET=example-state", "GITHUB_OUTPUT=/dev/null",
+		"GITHUB_STEP_SUMMARY=/dev/null", "GITHUB_RUN_ID=555", "GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333"}
+}
+
+// Scenario: The run's number or commit is missing or malformed
+func TestTheRunsNumberAndCommitAreChecked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  []string
+		want []string
+	}{
+		"both missing":       {without(without(runEnv(), "GITHUB_RUN_ID"), "GITHUB_SHA"), []string{"GITHUB_RUN_ID", "GITHUB_SHA"}},
+		"letters":            {append(without(runEnv(), "GITHUB_SHA"), "GITHUB_RUN_ID=12a"), []string{"GITHUB_RUN_ID", "GITHUB_SHA"}},
+		"zero":               {append(runEnv(), "GITHUB_RUN_ID=0"), []string{"GITHUB_RUN_ID"}},
+		"leading zero":       {append(runEnv(), "GITHUB_RUN_ID=0555"), []string{"GITHUB_RUN_ID"}},
+		"a branch":           {append(runEnv(), "GITHUB_SHA=main"), []string{"GITHUB_SHA"}},
+		"upper case":         {append(runEnv(), "GITHUB_SHA=AAAABBBBCCCCDDDDEEEEFFFF0000111122223333"), []string{"GITHUB_SHA"}},
+		"39 digits":          {append(runEnv(), "GITHUB_SHA=aaaabbbbccccddddeeeeffff000011112222333"), []string{"GITHUB_SHA"}},
+		"with other problem": {append(without(runEnv(), "SEED_PROJECT"), "GITHUB_SHA=main"), []string{"SEED_PROJECT", "GITHUB_SHA"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out, errb bytes.Buffer
+			code := stage.Main([]string{"plan-run"}, tc.env, &out, &errb)
+			lines := strings.Split(strings.TrimSuffix(errb.String(), "\n"), "\n")
+			if code != 1 || len(lines) != 1 || !strings.HasPrefix(lines[0], "::error::") {
+				t.Fatalf("%d %q", code, errb.String())
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(lines[0], w) {
+					t.Errorf("%q does not name %s", lines[0], w)
+				}
+			}
+		})
+	}
+}
+
+// Scenario: The run's number or commit is missing or malformed (a SHA-256 repository's commit)
+func TestA64DigitCommitIsACommit(t *testing.T) {
+	var out, errb bytes.Buffer
+	env := append(runEnv(), "GITHUB_SHA="+strings.Repeat("ab", 32))
+	// With every setting good, the run goes on to the first stage, whose key is missing.
+	stage.Main([]string{"plan-run"}, env, &out, &errb)
+	if strings.Contains(errb.String(), "GITHUB_SHA") || !strings.Contains(errb.String(), "STATE_KEY_0_BOOTSTRAP") {
+		t.Errorf("%q", errb.String())
+	}
+}
+
+// stage plan is not the Plan run: it needs neither the run's number nor its commit.
+func TestStagePlanNeedsNoRunNumberOrCommit(t *testing.T) {
+	var out, errb bytes.Buffer
+	stage.Main([]string{"plan", "9-none"}, append(valid(), "GITHUB_SHA=main"), &out, &errb)
+	if strings.Contains(errb.String(), "GITHUB_") {
+		t.Errorf("%q", errb.String())
+	}
+}

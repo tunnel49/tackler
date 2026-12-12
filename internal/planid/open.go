@@ -1,0 +1,188 @@
+package planid
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Stages are the stages a sealed plan can be of.
+var Stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+
+var (
+	digits     = regexp.MustCompile(`^[0-9]+$`)
+	moduleName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+	runForm    = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
+var errMalformed = errors.New("the record of the sealed plan is malformed")
+
+// Open checks that dir holds exactly what planID names, of that run and of commit sha, with
+// nothing outside the seal, and only then lays the stage's sealed files over tofu/<stage>/ of
+// the current directory and returns the record. It refuses at the first failing step, and
+// places nothing before the last; its messages never hold the record's generation or modules.
+func Open(dir, planID, sha string) (Record, error) {
+	id, err := ParseID(planID) // 1
+	if err != nil {
+		return Record{}, err
+	}
+	noPlan := fmt.Errorf("%s holds no sealed plan", dir) // 2
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return Record{}, noPlan
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) == 0 {
+		return Record{}, noPlan
+	}
+	stage, err := recordStage(dir) // 3
+	if err != nil {
+		return Record{}, err
+	}
+	files, err := walk(dir, stage)
+	if err != nil {
+		return Record{}, err
+	}
+	if Hash(files) != id.Hash { // 4
+		return Record{}, fmt.Errorf("the files of plan run %s don't match plan ID %s: apply only a plan ID that a Plan run showed", id.Run, id)
+	}
+	r, err := readRecord(dir) // 5
+	if err != nil || r.Stage != stage {
+		return Record{}, errMalformed
+	}
+	if r.RunID != id.Run { // 6
+		return Record{}, fmt.Errorf("the sealed plan is of run %s, not %s", r.RunID, id.Run)
+	}
+	if r.HeadSHA != sha {
+		return Record{}, fmt.Errorf("the sealed plan was planned at %s, main is now at %s: run Setup · Plan again", short(r.HeadSHA), short(sha))
+	}
+	target := filepath.Join("tofu", r.Stage) // 7
+	if st, err := os.Stat(target); err != nil || !st.IsDir() {
+		return Record{}, fmt.Errorf("unknown stage %s", r.Stage)
+	}
+	for _, f := range files { // 8
+		if f.Path == RecordName {
+			continue
+		}
+		if err := place(filepath.Join("tofu", filepath.FromSlash(f.Path)), f); err != nil {
+			return Record{}, fmt.Errorf("can't place %s: %s", f.Path, oneLine(err))
+		}
+	}
+	return r, nil
+}
+
+// recordStage reads only the record's stage, to tell the stage's directory from others.
+func recordStage(dir string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, RecordName))
+	if err != nil {
+		return "", errMalformed
+	}
+	var r struct {
+		Stage string `json:"stage"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil || r.Stage == "" {
+		return "", errMalformed
+	}
+	return r.Stage, nil
+}
+
+// walk lists the files under dir without following links, refusing anything that is not a
+// sealed regular file of stage, and any directory outside the stage's: an empty one by its
+// own name, another by what it holds. Empty directories inside the stage's are ignored.
+func walk(dir, stage string) ([]File, error) {
+	var files []File
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		outside := fmt.Errorf("%s is not part of the sealed plan", rel)
+		switch {
+		case rel == ".":
+			return nil
+		case d.IsDir():
+			if rel == stage || strings.HasPrefix(rel, stage+"/") {
+				return nil
+			}
+			if entries, err := os.ReadDir(p); err != nil || len(entries) == 0 {
+				return outside
+			}
+			return nil
+		case d.Type().IsRegular() && Sealed(stage, rel):
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			files = append(files, File{Path: rel, Content: data})
+			return nil
+		default:
+			return outside
+		}
+	})
+	return files, err
+}
+
+// readRecord reads the record strictly: every field, no other, of the right form.
+func readRecord(dir string) (Record, error) {
+	data, err := os.ReadFile(filepath.Join(dir, RecordName))
+	if err != nil {
+		return Record{}, err
+	}
+	var raw struct {
+		RunID           *string   `json:"run_id"`
+		HeadSHA         *string   `json:"head_sha"`
+		Stage           *string   `json:"stage"`
+		StateGeneration *string   `json:"state_generation"`
+		Modules         *[]string `json:"modules"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&raw); err != nil {
+		return Record{}, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Record{}, errMalformed
+	}
+	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil {
+		return Record{}, errMalformed
+	}
+	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
+	if r.Modules == nil {
+		r.Modules = []string{}
+	}
+	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
+		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
+	for _, m := range r.Modules {
+		ok = ok && moduleName.MatchString(m)
+	}
+	if !ok {
+		return Record{}, errMalformed
+	}
+	return r, nil
+}
+
+// place writes f to path, mode 0755 for a provider binary and 0644 otherwise.
+func place(path string, f File) error {
+	mode := os.FileMode(0o644)
+	if _, rest, _ := strings.Cut(f.Path, "/"); strings.HasPrefix(rest, ".terraform/providers/") {
+		mode = 0o755
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, f.Content, mode); err != nil {
+		return err
+	}
+	return os.Chmod(path, mode)
+}

@@ -42,6 +42,10 @@ type Options struct {
 	Files map[string]string
 	// Output and Summary are the initial contents of GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.
 	Output, Summary string
+	// Prepare, when set, is called with the working directory after Dirs and Files are
+	// written and before the command starts, for what Files can't express: copying a
+	// directory with its bytes, making a symbolic link, removing a file.
+	Prepare func(t testing.TB, dir string)
 }
 
 // Result is what a run gave.
@@ -116,6 +120,9 @@ func Run(t testing.TB, fake *fakecli.Fake, opts Options) Result {
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatalf("clitest: %v", err)
 		}
+	}
+	if opts.Prepare != nil {
+		opts.Prepare(t, work)
 	}
 	output := filepath.Join(results, "github-output")
 	summary := filepath.Join(results, "github-step-summary")

@@ -9,12 +9,18 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
 var (
 	seedForm   = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	bucketForm = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{1,61}[a-z0-9]$`)
+)
+
+var (
+	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
@@ -81,6 +87,8 @@ var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
 
 // planRun plans the stages in order and stops at the first with changes.
 func planRun(env []string, stdout, stderr io.Writer) int {
+	// No seal of an earlier run survives: it would pass for this run's.
+	_ = os.RemoveAll(sealedDir)
 	cfg, problems := settings(env, false)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
@@ -91,6 +99,7 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 		for _, stage := range stages {
 			_ = os.Remove(savedPlan(stage))
 		}
+		_ = os.RemoveAll(sealedDir)
 	}
 	removeSaved()
 	discard := func(msg string) int {
@@ -122,11 +131,24 @@ func planRun(env []string, stdout, stderr io.Writer) int {
 			break
 		}
 	}
+	var id planid.ID
+	if apply.changes {
+		modules := []string{}
+		if apply.modules != "" {
+			modules = strings.Split(apply.modules, ",")
+		}
+		var err error
+		id, err = planid.Seal(sealedDir, filepath.Join("tofu", apply.stage), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+		if err != nil {
+			return discard("can't seal stage " + apply.stage + ": " + err.Error())
+		}
+	}
 	if err := appendTo(cfg.output, fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply))
+	page.WriteString(toApply(apply, id.String(), cfg.commit))
 	if err := appendTo(cfg.summary, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -142,6 +164,9 @@ type planned struct {
 func (p planned) section() string {
 	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
 }
+
+// sealedDir is where the run seals the stage to apply for Apply.
+const sealedDir = "sealed-plan"
 
 func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.tfplan") }
 
@@ -210,6 +235,7 @@ func known(stage string) bool {
 // config holds the checked settings.
 type config struct {
 	seed, bucket, key, output, summary string
+	runID, commit                      string // the Plan run's only
 }
 
 // settings reads the settings and lists every one that is missing or malformed. STATE_KEY is
@@ -217,17 +243,24 @@ type config struct {
 func settings(env []string, withKey bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"),
-		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY")}
+		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
+		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"STATE_KEY", get("STATE_KEY")},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
+		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
 	} {
-		if s.name == "STATE_KEY" {
+		switch s.name {
+		case "STATE_KEY":
 			if !withKey {
 				continue
 			}
 			c.key = s.value
+		case "GITHUB_RUN_ID", "GITHUB_SHA":
+			if withKey {
+				continue
+			}
 		}
 		if s.value == "" {
 			missing = append(missing, s.name)
@@ -245,6 +278,12 @@ func settings(env []string, withKey bool) (config, []string) {
 	}
 	if c.key != "" && !stateKeyForm.MatchString(c.key) {
 		problems = append(problems, "STATE_KEY"+keyFormMessage)
+	}
+	if !withKey && c.runID != "" && !runIDForm.MatchString(c.runID) {
+		problems = append(problems, fmt.Sprintf("GITHUB_RUN_ID is not a run number: %q", c.runID))
+	}
+	if !withKey && c.commit != "" && !commitForm.MatchString(c.commit) {
+		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
 	}
 	return c, problems
 }

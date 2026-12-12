@@ -62,8 +62,9 @@ is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml`
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only signs
 in once and runs it, with no inputs and no conditions.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, checked
-  first; each stage's `STATE_KEY_<N>_<NAME>` (e.g. `STATE_KEY_1_RESMAN`, from repository
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the
+  run's number `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job;
+  checked even when nothing will be applied), checked first; each stage's `STATE_KEY_<N>_<NAME>` (e.g. `STATE_KEY_1_RESMAN`, from repository
   variable `GCP_STATE_KEY_1_RESMAN`) is checked only when the run reaches that stage.
 - **A later stage needs nothing before it is reached:** its key setting, directory, state and
   `-ro` account are not used until then. While bootstrapping, stage 0 has changes and the later
@@ -71,13 +72,66 @@ in once and runs it, with no inputs and no conditions.
 - **Results:** `stage`, `changes`, `modules`, `state-generation` in `GITHUB_OUTPUT`, for the stage
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
-  `2-workloads`, the modules that need write access at Apply; or "Nothing to apply". Only the
-  stopping stage keeps its saved plan.
-- **Stops:** any stage that can't be planned fails the run, with no results and no saved plan,
-  even when an earlier stage was planned.
+  `2-workloads`, the modules that need write access at Apply, then the plan ID with how to
+  apply it (see "Seal and plan ID"); or "Nothing to apply". Only the stopping stage keeps its
+  saved plan. The plan ID is shown once, on the run page, and is not an output.
+- **Stops:** any stage that can't be planned fails the run, with no results, no saved plan and
+  no `sealed-plan/`, even when an earlier stage was planned.
 
 Not carried over from main: choosing stages by hand, the refresh setting, planning stages after
 one with changes, read-only App tokens and the Gandi read token in Plan.
+
+## Seal and plan ID (specs: `plan-run`, `plan-id`)
+
+The approval of an apply is the approver starting Apply with a plan ID, after reading the plan
+on the Plan run's page. The ID names exactly what was read: the saved plan, the provider
+binaries that made it, the commit and the state generation.
+
+- **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
+  is planned and before the results are written, it writes `sealed-plan/` afresh:
+  `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
+  `.terraform.lock.hcl` and every file under `.terraform/` (links followed). Nothing of an
+  earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
+  nothing to apply, or after a stop, there is none. The decision is the command's
+  (`internal/stage` calling `internal/planid`), not a workflow condition.
+- **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
+  as the artifact `plan`, retention one day, in one step with no `if:` and
+  `if-no-files-found: ignore`; it needs no extra permission.
+- **The plan ID:** `<run number>-<16 hex digits>`, the digits being the start of a SHA-256 over
+  the sealed files sorted by path, one line `<path>\x00<sha256 of the content>\n` each. Paths
+  and contents are in it; modes and times are not. A plan ID is read as people type it: white
+  space around it and upper case are forgiven; anything else is refused with a one-line message
+  that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
+  command).
+- **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
+  `GITHUB_REPOSITORY`, `GITHUB_SHA`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
+  Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
+  API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
+  own message, a run that is not found, of another repository, not of `plan.yaml`, not on
+  `main`, not started by a push or by hand, not finished, not successful, or at another commit
+  than Apply's ("main has moved … run Setup · Plan again"). Accepted: `run=<n>` in
+  `GITHUB_OUTPUT`.
+- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_SHA`, `GITHUB_OUTPUT`: after the run's
+  artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
+  a sealed regular file of the record's stage (a file of another stage, another file of the
+  stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
+  malformed record; a record of another run or commit. Only then does it lay the stage's files
+  over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
+  `modules` to `GITHUB_OUTPUT`. A refusal writes nothing, places nothing and never shows the
+  record's generation or modules.
+- **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
+  files while unpacking them over its checkout.
+- **How Apply is meant to wire them** (a later change): checkout at main; `plan-id check-run`
+  with `PLAN_ID` from the input through `env:` and `permissions: actions: read`;
+  `actions/download-artifact` of artifact `plan` from the run it reports, into an empty
+  directory outside `tofu/` (e.g. `$RUNNER_TEMP/plan`); `plan-id open` on it; only then the
+  Google sign-in.
+
+Not carried over from main: the refresh kind in the record and in what Apply learns, a record
+shaped for three stages, ignoring files outside the seal, and `plan-id seal` as a separate
+workflow step behind an `if:`. The choices made without the owner are listed in
+`docs/owner-review.md` (Change 3).
 
 ## Tests
 
@@ -89,4 +143,9 @@ one with changes, read-only App tokens and the Gandi read token in Plan.
   names the spec scenario it covers in a `// Scenario: <name>` comment. Behaviour tests check
   outcomes (which stages were planned, with whose access, what is reported); the exact calls
   and environments are pinned by unit tests in `internal/stage`.
+- `plan-id check-run`'s behaviour tests give it a fake GitHub API
+  (`internal/testsupport/githubapi`, a local HTTP server that serves the runs a test sets and
+  records every request). Tests make "a sealed plan" by running the built `stage plan-run` with
+  the fakes and copying its `sealed-plan/` into the next run's directory with
+  `clitest.Options.Prepare`; they read plan IDs from the run page and never compute a hash.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
