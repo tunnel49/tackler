@@ -172,7 +172,9 @@ Settled while building it (no design decision named them):
 - **The lock file is committed:** `tofu/0-bootstrap/.terraform.lock.hcl` (a `.gitignore`
   exception for `tofu/*/`), with `h1` hashes for linux and darwin amd64/arm64 and windows amd64
   and `zh` hashes of every release zip of `hashicorp/google` 8.12.0 (the latest when built),
-  computed from HashiCorp's release zips after checking their `SHA256SUMS`. Main and the
+  computed from the builds the OpenTofu registry serves (opentofu/terraform-provider-google's
+  release zips, checked against their `SHA256SUMS` and the registry's metadata; they differ
+  from HashiCorp's own zips, which is why a lock made from those failed in CI). Main and the
   rebuild ignored lock files until now; Plan seals the lock it uses either way. Alternative:
   keep ignoring it.
 - **Input forms beyond the key names:** the key ring must be in the seed project and in
