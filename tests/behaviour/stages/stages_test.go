@@ -37,16 +37,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/githubprovider"
 	"github.com/tunnel49/tackler/internal/providerbuild"
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/reattach"
 )
 
 // root is the repository, from tests/behaviour/stages.
@@ -120,7 +119,7 @@ var (
 	inits  = map[string]*stageInit{}
 
 	providerOnce sync.Once
-	providerDir  string // the filesystem mirror holding Tackler's provider, and its CLI configuration
+	providerDir  string // the CLI configuration for Tackler's provider, and its empty mirror
 	providerErr  error
 )
 
@@ -160,43 +159,17 @@ func pluginCache(t *testing.T) string {
 	return cacheDir
 }
 
-// providerConfig builds Tackler's provider once per `go test` run into an unpacked filesystem
-// mirror, as tests/behaviour/github-provider/ does (`mock_provider` takes the provider's schema
-// from the installed provider, so `tofu init` must install it), and returns a CLI configuration
-// that installs tunnel49.local/*/* from that mirror and everything else directly.
+// providerConfig is the CLI configuration for a stage that uses Tackler's provider, written
+// once per `go test` run: Plan's shape (cliConfig) with an empty mirror for tunnel49.local/*/*,
+// so tofu installs nothing for Tackler's provider: the test process serves it (withProvider).
 func providerConfig(t *testing.T) string {
 	t.Helper()
 	providerOnce.Do(func() {
-		bin, err := clitest.Build("./cmd/terraform-provider-github")
-		if err != nil {
-			providerErr = err
-			return
-		}
-		data, err := os.ReadFile(bin)
-		if err != nil {
-			providerErr = err
-			return
-		}
 		if providerDir, providerErr = os.MkdirTemp("", "tackler-stage-tests-provider-"); providerErr != nil {
 			return
 		}
-		// The version stage 2 requires, from its one source.
-		root, err := fakecli.ModuleRoot()
-		if err != nil {
-			providerErr = err
-			return
-		}
-		version, err := providerbuild.Version(root)
-		if err != nil {
-			providerErr = err
-			return
-		}
 		mirror := filepath.Join(providerDir, "mirror")
-		dir := filepath.Join(mirror, filepath.FromSlash(providerSource), version, runtime.GOOS+"_"+runtime.GOARCH)
-		if providerErr = os.MkdirAll(dir, 0o755); providerErr != nil {
-			return
-		}
-		if providerErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755); providerErr != nil {
+		if providerErr = os.MkdirAll(mirror, 0o755); providerErr != nil {
 			return
 		}
 		config, err := cliConfig(mirror, os.Getenv("TF_CLI_CONFIG_FILE"))
@@ -207,9 +180,29 @@ func providerConfig(t *testing.T) string {
 		providerErr = os.WriteFile(filepath.Join(providerDir, "tofu.tfrc"), []byte(config), 0o644)
 	})
 	if providerErr != nil {
-		t.Fatalf("building Tackler's provider into a mirror: %v", providerErr)
+		t.Fatalf("the CLI configuration for Tackler's provider: %v", providerErr)
 	}
 	return filepath.Join(providerDir, "tofu.tfrc")
+}
+
+// withProvider is env with Tackler's provider served in the test process until the test ends
+// (internal/testsupport/reattach) and attached through TF_REATTACH_PROVIDERS, plus the CLI
+// configuration that installs nothing for it. The provider reads its settings
+// (GITHUB_API_URL) from *env as it is when tofu configures it, as the provider process tofu
+// starts would from its environment.
+func withProvider(t *testing.T, env *[]string) {
+	t.Helper()
+	getenv := func(name string) string {
+		v := ""
+		for _, kv := range *env {
+			if k, val, ok := strings.Cut(kv, "="); ok && k == name {
+				v = val
+			}
+		}
+		return v
+	}
+	served := reattach.Serve(t, providerSource, githubprovider.Reading(getenv))
+	*env = append(*env, "TF_CLI_CONFIG_FILE="+providerConfig(t), reattach.Env+"="+served)
 }
 
 // callerMirror finds the filesystem mirror in a CLI configuration: its path and its include list.
@@ -578,7 +571,7 @@ func initStage(t *testing.T, stage string) string {
 		}
 		env := tofuEnv(t, false)
 		if usesTacklersProvider(t, stage) {
-			env = append(env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+			withProvider(t, &env)
 		}
 		out, code := tofu(t, in.dir, env, "init", "-backend=false", "-input=false", "-no-color")
 		in.fail = ""
@@ -626,7 +619,11 @@ func runScenario(t *testing.T, sc scenario) {
 	if sc.planRun != "" {
 		args = append(args, "-verbose")
 	}
-	out, code := tofu(t, dir, tofuEnv(t, true), args...)
+	env := tofuEnv(t, true)
+	if usesTacklersProvider(t, sc.stage) {
+		withProvider(t, &env)
+	}
+	out, code := tofu(t, dir, env, args...)
 	if sc.failingRun == "" {
 		if code != 0 {
 			t.Fatalf("Scenario %q: tofu test failed (exit %d), want it to pass:\n%s", sc.name, code, out)
@@ -780,7 +777,7 @@ func blocks(files []codeFile) []block {
 // liveStage is a copy of a stage run with plain tofu, not `tofu test`, for a scenario that
 // changes the stage's code between two runs: `tofu test` reads the code once, and a `moved`
 // note present from the first run is refused while its old entry is still configured ("Moved
-// object still exists"). Tackler's real provider, from the harness's mirror, stands in for
+// object still exists"). Tackler's real provider, served in the test process, stands in for
 // GitHub with the fake GitHub API (GITHUB_API_URL), on a local backend (backend_override.tf,
 // written into the copy) with the test encryption, without credentials and with every proxy
 // pointing at a closed port (the fake is on the loopback address, which no proxy serves).
@@ -806,9 +803,7 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn st
 	initialized := initStage(t, stage) // fills the plugin cache once, so this init only reads it
 	tree := t.TempDir()
 	s := &liveStage{t: t, tree: tree, dir: buildTree(t, stageDir(t, stage), tree, stage)}
-	// The lock that init wrote, with the hash of Tackler's provider as built: with the committed
-	// lock (which has none) this init would install that provider into the shared cache again,
-	// replacing it under scenarios that are running.
+	// The lock that the shared init wrote, so this init only reads the plugin cache.
 	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
 	if err != nil {
 		t.Fatalf("tofu init wrote no lock file: %v", err)
@@ -827,7 +822,7 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn st
 	}
 	s.env = append(tofuEnv(t, true), "GITHUB_API_URL="+api.URL())
 	if usesTacklersProvider(t, stage) {
-		s.env = append(s.env, "TF_CLI_CONFIG_FILE="+providerConfig(t))
+		withProvider(t, &s.env)
 	}
 	s.must("init", "-input=false")
 	return s
