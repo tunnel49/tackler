@@ -193,3 +193,24 @@ func TestCutoverObjectNotLiveIsLeftForFirstApply(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: An object that isn't live is left for the first Apply
+func TestCutoverNewObjectsOfStage0AreLeftForFirstApply(t *testing.T) {
+	object := "gs://" + bucket + "/outputs/0-bootstrap.json"
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: "terraform_data.config", Actions: []string{"create"}, After: map[string]any{}},
+		{Address: "google_storage_bucket_object.handed_on", Actions: []string{"create"},
+			After: map[string]any{"bucket": bucket, "name": "outputs/0-bootstrap.json"}},
+	}}
+	res := runCutover(t, cutoverOrg{preview: true, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+		fakecli.Prefix(notFoundAnswer(object), "gcloud", "storage", "objects", "describe", object),
+	}})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, addr := range []string{"terraform_data.config", "google_storage_bucket_object.handed_on"} {
+		if !hasLineWith(section, addr, "creates") || strings.Contains(section, addr+" =") {
+			t.Errorf("under the heading of 0-bootstrap, no line saying the first Apply creates %s, or listed as imported\nstdout:\n%s\nstderr:\n%s", addr, res.Stdout, res.Stderr)
+		}
+	}
+}
