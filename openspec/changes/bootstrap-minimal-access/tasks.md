@@ -25,7 +25,7 @@ done. Nobody runs the program for real.
 ## 3. bootstrap-program: The first stage's read-only identity ends with its stage access and no more
 
 - [x] 3.1 Scenario "Missing stage access is given" passes (wanted bindings of design.md Decision 4; additions of Decision 5; unit test pins the bucket condition's text to stage 0's)
-- [ ] 3.2 Scenario "An organization set up from main loses the read-only identity's extra access" passes (removals, `--condition=None` and inline conditions; unit tests for the policy comparison)
+- [x] 3.2 Scenario "An organization set up from main loses the read-only identity's extra access" passes (removals, `--condition=None` and inline conditions; unit tests for the policy comparison)
 - [ ] 3.3 Scenario "Any other grant naming the read-only identity is removed" passes (unit test for `--condition-from-file` with a comma in a condition)
 - [ ] 3.4 Scenario "Minimal access is left as it is" passes
 

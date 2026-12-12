@@ -82,3 +82,86 @@ func TestCompareAddsMissing(t *testing.T) {
 		t.Fatalf("adds %+v, removes %+v", adds, removes)
 	}
 }
+
+// Scenario: An organization set up from main loses the read-only identity's extra access
+// (design.md Decision 4: a held binding of a managed member that isn't wanted is removed).
+func TestCompareRemovesUnwantedOfManaged(t *testing.T) {
+	held := []bootstrap.Binding{{Role: "roles/viewer", Member: "m"}, {Role: "roles/b", Member: "m"}}
+	adds, removes := bootstrap.Compare(held, []string{"m"}, []bootstrap.Binding{{Role: "roles/b", Member: "m"}})
+	if len(adds) != 0 || !reflect.DeepEqual(removes, held[:1]) {
+		t.Fatalf("adds %+v, removes %+v", adds, removes)
+	}
+}
+
+// Scenario: An organization set up from main loses the read-only identity's extra access
+// (members in shared bindings: other members are never touched).
+func TestCompareLeavesOtherMembers(t *testing.T) {
+	held := []bootstrap.Binding{{Role: "roles/viewer", Member: "other"}, {Role: "roles/viewer", Member: "m"}, {Role: "roles/x", Member: "n"}}
+	adds, removes := bootstrap.Compare(held, []string{"m", "n"}, nil)
+	if len(adds) != 0 || !reflect.DeepEqual(removes, held[1:]) {
+		t.Fatalf("adds %+v, removes %+v", adds, removes)
+	}
+}
+
+// Scenario: An organization set up from main loses the read-only identity's extra access
+// (condition equality: role, member and condition, title and expression, identify a binding).
+func TestCompareConditionEquality(t *testing.T) {
+	other := &bootstrap.Condition{Title: cond.Title, Expression: cond.Expression + " || true"}
+	retitled := &bootstrap.Condition{Title: "another", Expression: cond.Expression}
+	same := &bootstrap.Condition{Title: cond.Title, Expression: cond.Expression}
+	want := []bootstrap.Binding{{Role: "roles/a", Member: "m", Condition: cond}}
+	for name, c := range map[string]struct {
+		held      *bootstrap.Condition
+		different bool
+	}{
+		"same":       {same, false},
+		"expression": {other, true},
+		"title":      {retitled, true},
+		"none":       {nil, true},
+	} {
+		held := []bootstrap.Binding{{Role: "roles/a", Member: "m", Condition: c.held}}
+		adds, removes := bootstrap.Compare(held, []string{"m"}, want)
+		if c.different != (len(adds) == 1 && len(removes) == 1) || (!c.different && (len(adds)+len(removes) != 0)) {
+			t.Errorf("%s: adds %+v, removes %+v", name, adds, removes)
+		}
+	}
+	// A wanted binding without a condition isn't held by a conditional one.
+	adds, removes := bootstrap.Compare([]bootstrap.Binding{{Role: "roles/a", Member: "m", Condition: cond}}, []string{"m"},
+		[]bootstrap.Binding{{Role: "roles/a", Member: "m"}})
+	if len(adds) != 1 || len(removes) != 1 {
+		t.Errorf("unconditional: adds %+v, removes %+v", adds, removes)
+	}
+}
+
+// Scenario: An organization set up from main loses the read-only identity's extra access
+// (design.md Decision 5: --condition=None for an unconditional binding on the project, the
+// organization and the bucket).
+func TestArgsRemoveUnconditionalWithNone(t *testing.T) {
+	project := bootstrap.Object{Kind: "project", ID: "p", Group: []string{"projects"}, Ref: "p", NoneCondition: true}
+	c := bootstrap.Change{Object: project, Binding: bootstrap.Binding{Role: "roles/viewer", Member: "m"}}
+	args, cleanup, err := c.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	want := []string{"projects", "remove-iam-policy-binding", "p", "--member=m", "--role=roles/viewer", "--condition=None"}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("got  %q\nwant %q", args, want)
+	}
+}
+
+// Scenario: An organization set up from main loses the read-only identity's extra access
+// (design.md Decision 5: a conditional removal names its condition inline).
+func TestArgsRemoveConditional(t *testing.T) {
+	c := bootstrap.Change{Object: bucketObj, Binding: bootstrap.Binding{Role: "roles/r", Member: "m", Condition: cond}}
+	args, cleanup, err := c.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	want := []string{"storage", "buckets", "remove-iam-policy-binding", "gs://b", "--member=m", "--role=roles/r",
+		"--condition=title=0-bootstrap only,expression=" + cond.Expression}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("got  %q\nwant %q", args, want)
+	}
+}

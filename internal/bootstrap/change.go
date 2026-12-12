@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -54,16 +55,30 @@ func Compare(held []Binding, managed []string, wanted []Binding) (adds, removes 
 			adds = append(adds, w)
 		}
 	}
+	for _, h := range held {
+		if slices.Contains(managed, h.Member) && !contains(wanted, h) {
+			removes = append(removes, h)
+		}
+	}
 	return adds, removes
 }
 
+// contains reports whether bs holds b: same role, member and condition (title and
+// expression; none counts as none).
 func contains(bs []Binding, b Binding) bool {
 	for _, h := range bs {
-		if h.Role == b.Role && h.Member == b.Member {
+		if h.Role == b.Role && h.Member == b.Member && sameCondition(h.Condition, b.Condition) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameCondition(a, b *Condition) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // Change is one binding to add to or remove from an object.
@@ -96,8 +111,11 @@ func (c Change) Args() (args []string, cleanup func(), err error) {
 	args = append(append([]string{}, c.Object.Group...), verb, c.Object.Ref)
 	args = append(args, c.Object.Flags...)
 	args = append(args, "--member="+c.Binding.Member, "--role="+c.Binding.Role)
-	if cond := c.Binding.Condition; cond != nil {
+	switch cond := c.Binding.Condition; {
+	case cond != nil:
 		args = append(args, "--condition=title="+cond.Title+",expression="+cond.Expression)
+	case c.Object.NoneCondition:
+		args = append(args, "--condition=None")
 	}
 	return args, func() {}, nil
 }
