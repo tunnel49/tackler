@@ -1,6 +1,6 @@
 ## 1. Behaviour tests
 
-- [ ] 1.1 Behaviour tests for every scenario written, failing: written by a separate subagent from this change's specs and the helpers in `internal/testsupport` only (not the implementation), each naming its scenario, in `tests/behaviour/gcp-bootstrap/`; run, each fails for the expected reason, committed
+- [x] 1.1 Behaviour tests for every scenario written, failing: written by a separate subagent from this change's specs and the helpers in `internal/testsupport` only (not the implementation), each naming its scenario, in `tests/behaviour/gcp-bootstrap/`; run, each fails for the expected reason, committed
 - [ ] 1.2 Test support: `internal/testsupport/fakecli` packs its fake `tofu` as a stand-in OpenTofu release archive (with its SHA-256) that records its calls once extracted elsewhere; unit tests next to it
 - [ ] 1.3 The sweep's existing behaviour tests run the program with the argument `access` (a separate, explained commit: the spec's scenarios changed, their behaviour did not)
 
