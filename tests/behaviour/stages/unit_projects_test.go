@@ -77,3 +77,24 @@ func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
 		units: "test-projects.units.yaml",
 	})
 }
+
+// Scenario: A changed class changes the labels in place
+// (As "The ID is kept": the helper module set-units/ writes the stage copy's units.yaml between
+// the apply and the plan; see changed-class.tftest.hcl. The plan is read as `tofu test -verbose`
+// prints it: an update in place of t49-weave-example that changes its label data-class, and
+// nothing else.)
+func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A changed class changes the labels in place",
+		stage:   "2-workloads",
+		file:    "changed-class.tftest.hcl",
+		units:   "test-projects.units.yaml",
+		planRun: "plan_with_example_confidential",
+		want: []string{
+			`# module.unit["weave"].google_project.this["example"] will be updated in-place`,
+			`~ "data-class" = "internal" -> "confidential"`,
+			"Plan: 0 to add, 1 to change, 0 to destroy.",
+		},
+	})
+}
