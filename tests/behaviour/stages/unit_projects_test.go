@@ -217,3 +217,20 @@ func TestAnAPITakenOutStaysOn(t *testing.T) {
 		wantRE:  wantRE,
 	})
 }
+
+// Requirement: A plan never deletes or replaces a project
+
+// Scenario: A project taken out of the configuration
+// (The helper module set-units/ writes the stage copy's units.yaml between the apply and the
+// plan; see project-taken-out.tftest.hcl. The plan fails, and its error names trial.)
+func TestAProjectTakenOutOfTheConfiguration(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A project taken out of the configuration",
+		stage:      "2-workloads",
+		file:       "project-taken-out.tftest.hcl",
+		units:      "test-projects.units.yaml",
+		failingRun: "plan_without_trial",
+		wantRE:     []string{`Error: [^!]*\btrial\b`},
+	})
+}
