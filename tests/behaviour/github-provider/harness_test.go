@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -195,10 +196,17 @@ func droppedVar(name string) bool {
 }
 
 // newAPI is the spec's fake GitHub API: tunnel49/tackler exists and holds the labels bug and
-// loom:working, and its issue 1 carries bug.
+// loom:working, and its issue 1 carries bug. When the test ends, it fails the test if the fake
+// got a write that replaces a whole object (spec scenario "No write replaces a whole object",
+// which covers every scenario of the spec).
 func newAPI(t *testing.T) *githubapi.Server {
 	t.Helper()
 	api := githubapi.New(t)
+	t.Cleanup(func() {
+		for _, r := range wholeObjectWrites(api.Requests()) {
+			t.Errorf("the fake GitHub API got %s %s %s, a write that replaces a whole object: want no PUT and no write naming more than one label", r.Method, r.Path, strings.TrimSpace(r.Body))
+		}
+	})
 	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "bug", Color: "d73a4a"})
 	api.SetLabel("tunnel49/tackler", githubapi.Label{Name: "loom:working", Color: "fbca04"})
 	api.LabelIssue("tunnel49/tackler", 1, "bug")
@@ -220,6 +228,41 @@ func writes(requests []githubapi.Request) []githubapi.Request {
 		}
 	}
 	return out
+}
+
+// issueLabelsPath is an issue's whole set of labels, which a write names all at once.
+var issueLabelsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/[0-9]+/labels/?$`)
+
+// wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
+// that names more than one label, as one to an issue's whole set of labels or one whose JSON
+// body holds a list.
+func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
+	var out []githubapi.Request
+	for _, r := range writes(requests) {
+		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// holdsList reports whether body is a JSON list, or a JSON object with a list among its values.
+func holdsList(body string) bool {
+	var v any
+	if json.Unmarshal([]byte(body), &v) != nil {
+		return false
+	}
+	switch v := v.(type) {
+	case []any:
+		return true
+	case map[string]any:
+		for _, field := range v {
+			if _, ok := field.([]any); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // must runs tofu and fails the test unless it exits 0.

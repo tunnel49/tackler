@@ -1,0 +1,37 @@
+package githubprovider_test
+
+import (
+	"strings"
+	"testing"
+)
+
+// Scenario: No write replaces a whole object
+//
+// newAPI checks this after every test of the spec; this test runs each kind of write the
+// provider makes (a creation, an update, a rename and a deletion) and checks the same.
+func TestNoWriteReplacesAWholeObject(t *testing.T) {
+	api := newAPI(t)
+	w := newWorkDir(t, labelConfiguration).at(api)
+	w.must("init", "-input=false")
+	w.must("plan", "-input=false", "-out=create", "-var=token=read-token")
+	w.must("apply", "-input=false", "-var=token=write-token", "create")
+
+	w.write(strings.Replace(labelConfiguration, `color       = "0e8a16"`, `color       = "1d76db"`, 1))
+	w.must("plan", "-input=false", "-refresh=true", "-out=update", "-var=token=read-token")
+	w.must("apply", "-input=false", "-var=token=write-token", "update")
+
+	w.write(strings.Replace(labelConfiguration, `name        = "tackler:smoke"`, `name        = "tackler:proof"`, 1))
+	w.must("plan", "-input=false", "-refresh=true", "-out=rename", "-var=token=read-token")
+	w.must("apply", "-input=false", "-var=token=write-token", "rename")
+
+	w.must("plan", "-input=false", "-destroy", "-refresh=true", "-out=destroy", "-var=token=read-token")
+	w.must("apply", "-input=false", "-var=token=write-token", "destroy")
+
+	written := writes(api.Requests())
+	if len(written) != 4 {
+		t.Errorf("%d writes, want four (a creation, an update, a rename and a deletion): %+v", len(written), written)
+	}
+	if got := wholeObjectWrites(api.Requests()); len(got) != 0 {
+		t.Errorf("the fake GitHub API got %+v, want no PUT and no write naming more than one label", got)
+	}
+}
