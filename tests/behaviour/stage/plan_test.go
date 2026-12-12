@@ -1050,6 +1050,33 @@ func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
 	wantPlanned(t, res, stage)
 }
 
+// --- Requirement: Stage 2 is not planned before stage 1 has handed on (change stage-2-unit-projects) ---
+
+// resmanHandedOn is the object stage 1 hands on, which stage 2's plan reads first.
+const resmanHandedOn = "gs://example-state/outputs/1-resman.json"
+
+// resmanHandedOnMissing answers a read of stage 1's handed-on object as gcloud does when it
+// doesn't exist.
+var resmanHandedOnMissing = fakecli.Answer{
+	Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + resmanHandedOn + "\n",
+	Exit:   1,
+}
+
+// Scenario: Stage 1 has handed nothing on yet
+func TestStage1HasHandedNothingOnYet(t *testing.T) {
+	res := startRO(t, run{
+		args: []string{"plan", "2-workloads"},
+		dirs: []string{"tofu/2-workloads"},
+		answers: []fakecli.Rule{
+			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "objects", "describe", resmanHandedOn),
+			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "cat", resmanHandedOn),
+		},
+	})
+	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	mentions(t, msg, "stage 1 has handed nothing on yet", "apply stage 1 first")
+	noPlanCall(t, res)
+}
+
 // --- Requirement: The result is reported for the workflow and the person ---
 
 // Scenario: Outputs of a plan with changes
