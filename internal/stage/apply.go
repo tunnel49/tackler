@@ -101,6 +101,16 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		fresh = []byte(shown.Stdout)
 	}
+	// Apply adopts nothing (plan-refuses-adoption, Decision 7): a plan that imports stops here,
+	// before the comparison and before any write access.
+	adopt, err := importedBy(approved, fresh)
+	if err != nil {
+		return stop(stderr, cantRead)
+	}
+	if len(adopt) > 0 {
+		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
+			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+	}
 	diffs, err := ComparePlans(approved, fresh)
 	if err != nil {
 		return stop(stderr, cantRead)

@@ -58,12 +58,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
-- Commands so far: `cmd/stage` (`stage plan <stage>`, and `stage plan-run`, the whole Plan run,
-  run by `.github/workflows/plan.yaml`, which seals the stage to apply; `stage apply <stage>`,
-  which plans again against the live objects and applies only when that plan agrees with the
-  sealed one, run by `.github/workflows/apply.yaml`; stage 2 with a credential per module, read
-  for the new plan and write only after the plans agree, all revoked at the end), logic in
-  `internal/stage` (also the plan comparison and stage 2's module table); `internal/apptoken`
+- Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
+  adopt an object not in its state (its `import` blocks, found in the code before any call), and
+  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
+  stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
+  only when that plan agrees with the sealed one and neither plan imports an object, run by
+  `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
+  and write only after the plans agree, all revoked at the end), logic in `internal/stage` (also
+  the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a

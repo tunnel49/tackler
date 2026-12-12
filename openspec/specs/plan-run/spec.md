@@ -151,6 +151,7 @@ be used before then.
 ### Requirement: A stage that can't be planned fails the run
 When `stage plan` would stop for a stage the run has reached, the run SHALL stop with that stage's
 message, use no later stage and report no stage to apply, even when an earlier stage was planned.
+This includes a reached stage whose code would adopt an object not yet in its state.
 
 #### Scenario: A stage's plan fails
 - **WHEN** a valid run is made and OpenTofu's plan of stage `1-resman` fails
@@ -166,6 +167,11 @@ message, use no later stage and report no stage to apply, even when an earlier s
 - **WHEN** a valid run is made but OpenTofu can't be initialized in stage `0-bootstrap`
 - **THEN** it stops with a message that contains `tofu init failed for stage 0-bootstrap`
 - **AND** stages `1-resman` and `2-workloads` are not used
+
+#### Scenario: A reached stage would adopt an object
+- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units`, stage `1-resman`'s state holds no `google_folder.units`, and `sealed-plan/plan-meta.json` exists before the run
+- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units` and `needs an approved run that reads the live objects`
+- **AND** stage `0-bootstrap` was planned, stage `1-resman` is not planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
 
 ### Requirement: The run reports at most one stage to apply
 After the last stage it plans, the run SHALL append to `GITHUB_OUTPUT` exactly the lines `stage`,
@@ -308,3 +314,12 @@ show the same plan ID, and changing, adding or removing any of it gives a differ
 #### Scenario: A different seal gives a different plan ID
 - **WHEN** a valid run in which stage `1-resman` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the commit (`1111222233334444555566667777888899990000`)
 - **THEN** its run page shows a different plan ID from the first run's, and for the run's number `556` the plan ID starts with `556-`
+
+### Requirement: An adoption in a stage not reached does not stop the run
+The run SHALL look for adoptions only in the stages it reaches, so an `import` block in a later
+stage's code SHALL NOT stop a run that stops at an earlier stage with changes.
+
+#### Scenario: A later stage's adoption waits for that stage
+- **WHEN** a valid run is made, stage `0-bootstrap` has changes, and `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units` that stage `1-resman`'s state does not hold
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-bootstrap`, and stage `0-bootstrap` is sealed
+- **AND** stage `1-resman` is not used
