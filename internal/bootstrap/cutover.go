@@ -22,7 +22,7 @@ func cutoverMain(environ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c := &cutover{s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
+	c := &cutover{held: map[string][]string{}, s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
 	if err := c.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -40,6 +40,8 @@ type cutover struct {
 	work  string
 	tofu  string
 	token string
+	// held are the addresses main's state of each stage holds.
+	held map[string][]string
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -242,18 +244,28 @@ func (c *cutover) readState(stage string) error {
 		return err
 	}
 	enc := TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage))
-	for _, args := range [][]string{
-		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
-		{"state", "list"},
-	} {
-		env := TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil)
-		res, err := run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stdout: c.stdout, Stderr: c.stderr}.Run()
-		if err != nil {
-			return fmt.Errorf("reading the state of %s: %v", stage, err)
-		}
-		if res.Code != 0 {
-			return fmt.Errorf("reading the state of %s: it can be read with neither main's encryption nor the rebuild's (tofu %s exited %d)", stage, args[0], res.Code)
-		}
+	if _, err := c.tofuIn(dir, stage, enc, c.stdout, "init", "-input=false", "-no-color",
+		"-backend-config=bucket="+c.names.Bucket, "-backend-config=prefix="+stage); err != nil {
+		return err
 	}
+	list, err := c.tofuIn(dir, stage, enc, nil, "state", "list")
+	if err != nil {
+		return err
+	}
+	c.held[stage] = strings.Fields(list)
 	return nil
+}
+
+// tofuIn runs the pinned tofu in dir to read the state of stage with enc, passing its output on
+// to stdout when set, and returns that output.
+func (c *cutover) tofuIn(dir, stage, enc string, stdout io.Writer, args ...string) (string, error) {
+	env := TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil)
+	res, err := run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stdout: stdout, Stderr: c.stderr}.Run()
+	if err != nil {
+		return "", fmt.Errorf("reading the state of %s: %v", stage, err)
+	}
+	if res.Code != 0 {
+		return "", fmt.Errorf("reading the state of %s: it can be read with neither main's encryption nor the rebuild's (tofu %s exited %d)", stage, args[0], res.Code)
+	}
+	return res.Stdout, nil
 }

@@ -12,7 +12,7 @@
 - [x] 1.8 Scenario "A locked state stops it"
 - [x] 1.9 Scenario "An unreadable state stops it": main's encryption is read as a fallback; neither works → stop
 - [x] 1.10 Scenario "The preview changes nothing"
-- [ ] 1.11 Scenario "Entries at the same address are kept" (preview: no line for them)
+- [x] 1.11 Scenario "Entries at the same address are kept" (preview: no line for them)
 - [ ] 1.12 Scenario "The preview lists the changes per stage": moves
 - [ ] 1.13 Scenario "The preview lists the changes per stage": removals from state (Scenario "Main-only objects are removed from the state and left live", preview side)
 - [ ] 1.14 Scenario "A dropped read-only grant stays for the first Apply" (preview side)
