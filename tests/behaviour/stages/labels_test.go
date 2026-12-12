@@ -6,8 +6,12 @@
 package stages_test
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -148,5 +152,45 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		if !reflect.DeepEqual(renamed.Change.Before[k], renamed.Change.After[k]) {
 			t.Errorf("the update changes %s from %v to %v, want the name changed only", k, renamed.Change.Before[k], renamed.Change.After[k])
 		}
+	}
+}
+
+// Scenario: The configuration says how to rename
+// (Read as text, comments joined into one line. The file it names in tofu/2-workloads/ must
+// exist and hold a commented example of the note, as main's moved.tf: design.md, Decision 3.)
+func TestTheConfigurationSaysHowToRename(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, "config", "github", "labels.yaml"))
+	if err != nil {
+		t.Fatalf("config/github/labels.yaml: %v", err)
+	}
+	var comments []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if c, ok := strings.CutPrefix(strings.TrimSpace(l), "#"); ok {
+			comments = append(comments, c)
+		}
+	}
+	text := strings.Join(strings.Fields(strings.Join(comments, " ")), " ")
+	for _, want := range []*regexp.Regexp{
+		regexp.MustCompile(`(?i)renam\w* a label`),
+		regexp.MustCompile(`moved block`),
+		regexp.MustCompile(`(?i)same (PR|change|pull request)`),
+		regexp.MustCompile(`(?i)deleted and created again`),
+		regexp.MustCompile(`(?i)comes off every issue`),
+	} {
+		if !want.MatchString(text) {
+			t.Errorf("config/github/labels.yaml's comments say nothing matching %s: %q", want, text)
+		}
+	}
+	named := regexp.MustCompile(`tofu/2-workloads/([\w.-]+\.tf)`).FindStringSubmatch(text)
+	if named == nil {
+		t.Fatalf("config/github/labels.yaml names no file in tofu/2-workloads/ for the moved block: %q", text)
+	}
+	example, err := os.ReadFile(filepath.Join(root, "tofu", "2-workloads", named[1]))
+	if err != nil {
+		t.Fatalf("config/github/labels.yaml names tofu/2-workloads/%s for the moved block: %v", named[1], err)
+	}
+	if !regexp.MustCompile(`(?m)^#\s*moved\s*\{`).Match(example) {
+		t.Errorf("tofu/2-workloads/%s holds no commented example of a moved block (`# moved {`)", named[1])
 	}
 }
