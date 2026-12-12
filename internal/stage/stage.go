@@ -36,6 +36,9 @@ const (
 // without state stops (it runs before tofu init, whose gcs backend would write an empty state).
 const noObject = "matched no objects"
 
+// handedOn is the object, in the state bucket, that stage 0 hands on to stage 1.
+const handedOn = "outputs/0-bootstrap.json"
+
 // Main runs the command with its arguments and environment and returns the exit code.
 func Main(args, env []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "plan-run" {
@@ -255,10 +258,12 @@ func planStage(stage string, cfg config, env []string, stdout, stderr io.Writer)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
 		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
 	}
+	// Stage 1 needs what stage 0 hands on; it is read with the stage's read-only access.
 	if stage == "1-resman" {
-		handedOn, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/outputs/0-bootstrap.json", "--format=value(generation)", as)
-		if err == nil && handedOn.Code != 0 && strings.Contains(handedOn.Stderr, noObject) {
-			return planned{}, "stage 0 has handed nothing on yet (gs://" + cfg.bucket + "/outputs/0-bootstrap.json); apply stage 0 first"
+		object := "gs://" + cfg.bucket + "/" + handedOn
+		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
+		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, noObject) {
+			return planned{}, "stage 0 has handed nothing on yet (" + object + "); apply stage 0 first"
 		}
 	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
