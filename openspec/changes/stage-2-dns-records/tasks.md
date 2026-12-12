@@ -19,7 +19,7 @@
 - [x] 1.16 dns-records, Scenario "An entry for the marker is refused"
 - [x] 1.17 dns-records, Scenario "Stage 2 is planned with the Gandi provider and no network" (real provider from the mirror, stand-in Google, proxies closed)
 - [x] 1.18 dns-records, Scenario "The configuration warns about existing records"
-- [ ] 1.19 object-writes, Scenario "The only whole write to Gandi is a record set"
+- [x] 1.19 object-writes, Scenario "The only whole write to Gandi is a record set"
 - [ ] 1.20 Existing scenarios still hold with the real `tofu/2-workloads/` (it now declares `token_gandi` and needs the Gandi provider): stage-code "Module tokens are ephemeral inputs" now covers `token_gandi`, "Stage 2 reads only what stage 1 handed on" and "No stage uses an authoritative IAM or ACL resource" cover the `dns` module; plan-run "Stage 2 is initialised with the built provider and nothing fetched" (its registry stand-in now also serves `go-gandi/gandi`, locally from the mirror, in CI with what `tofu init` installed; check on the PR's ci run); stage-plan's and stage-apply's stage 2 scenarios with the real stage laid over them (the Gandi token as the `dns` module's credential: `none` at Plan, `gandi-read` for the new plan, `gandi-write` only when `module.dns` changes); whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
 
 ## 2. Documentation
