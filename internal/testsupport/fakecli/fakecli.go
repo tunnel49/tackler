@@ -4,7 +4,9 @@
 // under the names gcloud and tofu in a temporary bin directory. A test scripts each program's
 // answers with Fake.Answer; every call is recorded (program, argv, working directory, full
 // environment) and given back by Fake.Calls. A call that matches no scripted answer fails with
-// exit code 99, so unexpected calls show up as failures.
+// exit code 99, so unexpected calls show up as failures. A gcloud call with the argument
+// set-iam-policy is refused before any scripted answer (exit code 98, spec object-writes):
+// a test cannot script a whole-policy call into passing.
 //
 // The installed programs find their script and log next to their own bin directory, so they
 // work whatever environment the program under test gives them.
@@ -30,6 +32,10 @@ var Programs = []string{"gcloud", "tofu"}
 
 // UnscriptedExit is the exit code of a call that matches no scripted answer.
 const UnscriptedExit = 99
+
+// RefusedExit is the exit code of a call refused whatever the script says: a gcloud call that
+// sets a whole access policy (set-iam-policy; spec object-writes).
+const RefusedExit = 98
 
 const (
 	scriptFile = "script.json"
@@ -100,6 +106,9 @@ type Call struct {
 	Env     []string `json:"env"`
 	// Unscripted is true when no rule matched and the call exited with UnscriptedExit.
 	Unscripted bool `json:"unscripted,omitempty"`
+	// Refused is true when the call was refused before any scripted rule and exited with
+	// RefusedExit (a gcloud set-iam-policy call).
+	Refused bool `json:"refused,omitempty"`
 }
 
 // Line is the call as a command line: the program and its arguments joined by spaces.
@@ -256,6 +265,15 @@ func Main() int {
 		return UnscriptedExit
 	}
 
+	if refused(program, args) {
+		call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Refused: true}
+		if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
+			fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+		}
+		fmt.Fprintln(os.Stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
+		return RefusedExit
+	}
+
 	var rules []Rule
 	data, err := os.ReadFile(filepath.Join(dir, scriptFile))
 	if err == nil {
@@ -311,6 +329,20 @@ func Main() int {
 	os.Stdout.WriteString(match.Answer.Stdout)
 	os.Stderr.WriteString(match.Answer.Stderr)
 	return match.Answer.Exit
+}
+
+// refused reports whether a call is refused whatever the script says: gcloud with the argument
+// set-iam-policy, in any group.
+func refused(program string, args []string) bool {
+	if program != "gcloud" {
+		return false
+	}
+	for _, a := range args {
+		if a == "set-iam-policy" {
+			return true
+		}
+	}
+	return false
 }
 
 func appendCall(path string, c Call) error {

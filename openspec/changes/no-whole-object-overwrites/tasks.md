@@ -13,19 +13,19 @@
 
 ## 2. Requirement: Tackler never replaces a whole policy or object (`object-writes`)
 
-- [ ] 2.1 Scenario "No program holds a whole-policy call" passes: on the repository and failing
+- [x] 2.1 Scenario "No program holds a whole-policy call" passes: on the repository and failing
   on each planted copy (Go, workflow, action, `.tf`); fails if it read no `.go` file or no
   workflow
-- [ ] 2.2 Scenario "No program replaces a whole object over the GitHub API" passes: on the
+- [x] 2.2 Scenario "No program replaces a whole object over the GitHub API" passes: on the
   repository and failing on planted `http.MethodPut`, `"PUT"` and `gh api -X PUT` /
   `--method=PUT` copies
-- [ ] 2.3 Scenario "A whole-policy call fails under test" passes: `fakecli` refuses
+- [x] 2.3 Scenario "A whole-policy call fails under test" passes: `fakecli` refuses
   `gcloud … set-iam-policy` before scripted rules, exit `RefusedExit`, `Call.Refused` set,
   stderr naming spec `object-writes` (Decision 4); every existing suite still passes
 
 ## 3. Requirement: Stage code grants access one member at a time (`stage-code`)
 
-- [ ] 3.1 Scenario "No stage uses an authoritative IAM or ACL resource" passes: every pattern of
+- [x] 3.1 Scenario "No stage uses an authoritative IAM or ACL resource" passes: every pattern of
   design.md Decision 2 refused in a planted copy (one case each), modules included, and the
   check fails when it finds no `_iam_member` in `0-bootstrap`
 
