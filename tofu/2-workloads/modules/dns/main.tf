@@ -17,10 +17,11 @@ variable "zones" {
 locals {
   # One record set per zone, name and type: all its values together. A zone written with
   # nothing after it (null) has none. The same zone, name and type twice fails the plan here, as
-  # OpenTofu refuses a duplicate key, naming it.
+  # OpenTofu refuses a duplicate key, naming it. DNS compares names and types whatever their
+  # letter case, so the key holds the name in lower case and the type in upper case.
   rrsets = merge([
     for zone, records in var.zones : {
-      for r in records : "${zone}/${r.name}/${r.type}" => {
+      for r in records : "${zone}/${lower(r.name)}/${upper(r.type)}" => {
         zone   = zone
         name   = r.name
         type   = r.type
