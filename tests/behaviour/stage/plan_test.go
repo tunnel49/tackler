@@ -139,6 +139,8 @@ func readOnlyDefaults() []fakecli.Rule {
 	}
 	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
 	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
+	// Stage 1 has handed on: the object exists (change stage-2-unit-projects).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", resmanHandedOn))
 	rules = append(rules,
 		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
 		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
