@@ -48,7 +48,7 @@ done. Nobody runs the program for real.
 
 ## 7. bootstrap-program: The bootstrap program is tested without Google Cloud
 
-- [ ] 7.1 Scenario "The bootstrap tests run without credentials" passes: the bootstrap tests run in CI's existing behaviour step with no Google credential, and no recorded call is unscripted except where a test expects it
+- [x] 7.1 Scenario "The bootstrap tests run without credentials" passes: the bootstrap tests run in CI's existing behaviour step with no Google credential, and no recorded call is unscripted except where a test expects it
 
 ## 8. Documentation
 

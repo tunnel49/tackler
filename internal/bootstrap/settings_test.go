@@ -34,6 +34,7 @@ func TestSettingsReadAndDefaultRepo(t *testing.T) {
 
 // Scenario: A missing setting stops it before any call (exit 2, nothing on stdout).
 func TestMainMissingSettingExitsTwo(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // never the real gcloud
 	var out, errb bytes.Buffer
 	code := bootstrap.Main(nil, []string{"PATH=/nonexistent"}, &out, &errb)
 	if code != 2 || out.Len() != 0 || !strings.Contains(errb.String(), "set first: PROJECT (") {
