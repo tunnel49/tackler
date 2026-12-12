@@ -88,7 +88,7 @@ func add(rel string) func(t testing.TB, dir string) {
 // Scenario: A sealed plan is opened
 func TestASealedPlanIsOpened(t *testing.T) {
 	o := runOpen(t, open{})
-	succeeded(t, o.result)
+	succeeded(t, o.Result)
 }
 
 // --- Requirement: A plan ID is read as people type it ---
@@ -96,7 +96,7 @@ func TestASealedPlanIsOpened(t *testing.T) {
 // Scenario: A pasted plan ID with spaces and upper case is opened
 func TestAPastedPlanIDWithSpacesAndUpperCaseIsOpened(t *testing.T) {
 	o := runOpen(t, open{planID: func(id string) string { return "  " + strings.ToUpper(id) + " " }})
-	succeeded(t, o.result)
+	succeeded(t, o.Result)
 }
 
 // --- Requirement: Something that is not a plan ID is refused ---
@@ -104,7 +104,7 @@ func TestAPastedPlanIDWithSpacesAndUpperCaseIsOpened(t *testing.T) {
 // Scenario: Not a plan ID when opening
 func TestNotAPlanIDWhenOpening(t *testing.T) {
 	o := runOpen(t, open{planID: func(string) string { return "yes please" }})
-	msg := refused(t, o.result, "", o.before)
+	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "is not a plan ID")
 }
 
@@ -121,7 +121,7 @@ func TestAChangedSealedFileIsRefused(t *testing.T) {
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			o := runOpen(t, open{change: change})
-			msg := refused(t, o.result, "", o.before)
+			msg := refused(t, o.Result, "", o.before)
 			mentions(t, msg, "don't match plan ID")
 		})
 	}
@@ -135,7 +135,7 @@ func TestARemovedSealedFileIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := runOpen(t, open{change: remove(rel)})
-			msg := refused(t, o.result, "", o.before)
+			msg := refused(t, o.Result, "", o.before)
 			mentions(t, msg, "don't match plan ID")
 		})
 	}
@@ -144,7 +144,7 @@ func TestARemovedSealedFileIsRefused(t *testing.T) {
 // Scenario: An added file is refused
 func TestAnAddedFileIsRefused(t *testing.T) {
 	o := runOpen(t, open{change: add("1-resman/.terraform/providers/extra")})
-	refused(t, o.result, "", o.before)
+	refused(t, o.Result, "", o.before)
 }
 
 // Scenario: Another hash is refused
@@ -156,7 +156,7 @@ func TestAnotherHashIsRefused(t *testing.T) {
 		}
 		return id[:len(id)-1] + "0"
 	}})
-	msg := refused(t, o.result, "", o.before)
+	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "don't match plan ID")
 }
 
@@ -168,7 +168,7 @@ func TestAnEmptyOrMissingDirectoryIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := runOpen(t, o)
-			msg := refused(t, res.result, "", res.before)
+			msg := refused(t, res.Result, "", res.before)
 			mentions(t, msg, "fetched")
 		})
 	}
@@ -181,7 +181,7 @@ func TestAFileOutsideTheSealIsRefused(t *testing.T) {
 	for _, rel := range []string{"1-resman/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
 		t.Run(rel, func(t *testing.T) {
 			o := runOpen(t, open{change: add(rel)})
-			msg := refused(t, o.result, "", o.before)
+			msg := refused(t, o.Result, "", o.before)
 			mentions(t, msg, "not part of the sealed plan", rel)
 		})
 	}
@@ -211,7 +211,7 @@ func TestASymbolicLinkIsRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 	}})
-	msg := refused(t, o.result, "", o.before)
+	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "not part of the sealed plan", "1-resman/plan.tfplan")
 }
 
@@ -225,14 +225,14 @@ func TestTheFilesOfAnotherRun(t *testing.T) {
 		}
 		return "556-" + strings.TrimPrefix(id, "555-")
 	}})
-	msg := refused(t, o.result, "", o.before)
+	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "sealed plan is of run 555, not 556")
 }
 
 // Scenario: Apply runs at another commit
 func TestApplyRunsAtAnotherCommit(t *testing.T) {
 	o := runOpen(t, open{env: map[string]string{"GITHUB_SHA": otherCommit}})
-	msg := refused(t, o.result, "", o.before)
+	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "planned at aaaabbbbcccc", "main is now at 111122223333", "run Setup · Plan again")
 }
 
@@ -242,14 +242,14 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 // Scenario: Outputs of an opened plan
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
-	succeeded(t, o.result)
+	succeeded(t, o.Result)
 	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos")
 }
 
 // Scenario: The sealed files are laid over the checkout
 func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 	o := runOpen(t, open{})
-	succeeded(t, o.result)
+	succeeded(t, o.Result)
 
 	// What the sealed plan holds for the stage: every file under 1-resman/ in it.
 	want := map[string]string{"1-resman/main.tf": mainTF}
@@ -322,7 +322,7 @@ func TestAStage2PlansModules(t *testing.T) {
 		seal:  seal{stage: "2-workloads", changes: []moduleChange{{"", "update"}}},
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
-	succeeded(t, o.result)
+	succeeded(t, o.Result)
 	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=")
 }
 
@@ -332,7 +332,7 @@ func TestAStage2PlansModules(t *testing.T) {
 func TestARefusedOpenReportsAndPlacesNothing(t *testing.T) {
 	earlier := "earlier=kept\n"
 	o := runOpen(t, open{output: earlier, change: changeByte("1-resman/plan.tfplan")})
-	refused(t, o.result, earlier, o.before)
+	refused(t, o.Result, earlier, o.before)
 	if got := listFiles(t, o.Path("tofu/1-resman")); len(got) != 1 || got[0] != "main.tf" {
 		t.Errorf("tofu/1-resman/ holds %q, want only main.tf", got)
 	}

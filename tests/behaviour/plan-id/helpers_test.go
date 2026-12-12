@@ -13,7 +13,6 @@ package planid_test
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -31,112 +30,13 @@ import (
 	"github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-// --- Running a command in-process ---
-
-// invocation describes one call of a command's entry point.
-type invocation struct {
-	// env is the whole environment besides GITHUB_OUTPUT and GITHUB_STEP_SUMMARY (temporary
-	// files outside the working directory), which an entry here replaces; unset removes any.
-	env   map[string]string
-	unset []string
-	// dirs and files are made in the working directory first (relative paths).
-	dirs  []string
-	files map[string]string
-	// output and summary are the initial contents of GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.
-	output, summary string
-	// prepare, when set, is called with the working directory after dirs and files are made.
-	prepare func(t testing.TB, dir string)
-}
-
-// result is what a call left.
-type result struct {
-	Code            int
-	Stdout, Stderr  string
-	Output, Summary string // GITHUB_OUTPUT's and GITHUB_STEP_SUMMARY's contents afterwards
-	Calls           []fakecli.Call
-	Dir             string // the working directory
-}
-
-// Path is the absolute path of rel inside the working directory.
-func (r result) Path(rel string) string { return filepath.Join(r.Dir, filepath.FromSlash(rel)) }
-
-// Exists reports whether rel exists in the working directory.
-func (r result) Exists(rel string) bool {
-	_, err := os.Stat(r.Path(rel))
-	return err == nil
-}
-
-// entry is a command's entry point, bound to everything but its working directory,
-// environment and streams.
-type entry func(dir string, env []string, stdout, stderr io.Writer) int
-
-// invoke makes a fresh working directory and calls main in it.
-func invoke(t testing.TB, inv invocation, main entry) result {
-	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	work, results := filepath.Join(root, "work"), filepath.Join(root, "results")
-	for _, d := range append([]string{work, results}, inv.dirs...) {
-		if !filepath.IsAbs(d) {
-			d = filepath.Join(work, filepath.FromSlash(d))
-		}
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for name, content := range inv.files {
-		path := filepath.Join(work, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if inv.prepare != nil {
-		inv.prepare(t, work)
-	}
-	output, summary := filepath.Join(results, "github-output"), filepath.Join(results, "github-step-summary")
-	for path, content := range map[string]string{output: inv.output, summary: inv.summary} {
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	env := map[string]string{"GITHUB_OUTPUT": output, "GITHUB_STEP_SUMMARY": summary}
-	for k, v := range inv.env {
-		env[k] = v
-	}
-	for _, k := range inv.unset {
-		delete(env, k)
-	}
-	var environ []string
-	for k, v := range env {
-		environ = append(environ, k+"="+v)
-	}
-	var stdout, stderr bytes.Buffer
-	code := main(work, environ, &stdout, &stderr)
-	return result{Code: code, Stdout: stdout.String(), Stderr: stderr.String(),
-		Output: readIfExists(t, output), Summary: readIfExists(t, summary), Dir: work}
-}
-
-func readIfExists(t testing.TB, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return ""
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
+// --- Running a command in-process (internal/testsupport/inproc) ---
 
 // planIDCommand is `plan-id` with args.
-func planIDCommand(args []string) entry {
+func planIDCommand(args []string) inproc.Entry {
 	return func(dir string, env []string, stdout, stderr io.Writer) int {
 		return planid.Main(dir, args, env, stdout, stderr)
 	}
@@ -183,7 +83,7 @@ type check struct {
 func ptr(s string) *string { return &s }
 
 // runCheck makes the check and returns its result and the fake API.
-func runCheck(t *testing.T, c check) (result, *githubapi.Server) {
+func runCheck(t *testing.T, c check) (inproc.Result, *githubapi.Server) {
 	t.Helper()
 	api := githubapi.New(t)
 	if !c.noRun {
@@ -213,7 +113,7 @@ func runCheck(t *testing.T, c check) (result, *githubapi.Server) {
 	for k, v := range c.env {
 		env[k] = v
 	}
-	res := invoke(t, invocation{env: env, unset: c.unset, output: c.output}, planIDCommand(c.args))
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Unset: c.unset, Output: c.output}, planIDCommand(c.args))
 	return res, api
 }
 
@@ -343,11 +243,10 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, planRunRules(s)...)
-	res := invoke(t, invocation{env: env, dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}},
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), dir, []string{"plan-run"}, env, stdout, stderr)
 		})
-	res.Calls = fake.Calls(t)
 	if res.Code != 0 {
 		t.Fatalf("making a sealed plan: stage plan-run exited %d\nstderr:\n%s", res.Code, res.Stderr)
 	}
@@ -413,7 +312,7 @@ type open struct {
 
 // opened is a valid open's result, with what it was made from.
 type opened struct {
-	result
+	inproc.Result
 	sealed string // the sealed-plan/ that was copied
 	id     string // its plan ID
 	before map[string]string
@@ -450,12 +349,12 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 	for k, v := range o.env {
 		env[k] = v
 	}
-	res := invoke(t, invocation{
-		env:    env,
-		unset:  o.unset,
-		files:  o.files,
-		output: o.output,
-		prepare: func(t testing.TB, dir string) {
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env:    env,
+		Unset:  o.unset,
+		Files:  o.files,
+		Output: o.output,
+		Prepare: func(t testing.TB, dir string) {
 			fetched := filepath.Join(dir, "fetched")
 			switch {
 			case o.noFetched:
@@ -472,7 +371,7 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 			}
 		},
 	}, planIDCommand(o.args))
-	return opened{result: res, sealed: sealed, id: id, before: o.files, api: api}
+	return opened{Result: res, sealed: sealed, id: id, before: o.files, api: api}
 }
 
 // --- Outcomes ---
@@ -512,7 +411,7 @@ func errorLines(stderr string) []string {
 // refused checks "Refused" as the spec's conventions define it and returns the ::error:: line:
 // exit code 1, one ::error:: line on stderr, GITHUB_OUTPUT as it was (initial), and tofu/ as
 // it was (checkout: path -> content; nil for no tofu/ at all).
-func refused(t *testing.T, res result, initial string, checkout map[string]string) string {
+func refused(t *testing.T, res inproc.Result, initial string, checkout map[string]string) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1 (refused)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
@@ -532,7 +431,7 @@ func refused(t *testing.T, res result, initial string, checkout map[string]strin
 }
 
 // tofuAsItWas checks that tofu/ holds exactly the checkout's files, unchanged.
-func tofuAsItWas(t *testing.T, res result, checkout map[string]string) {
+func tofuAsItWas(t *testing.T, res inproc.Result, checkout map[string]string) {
 	t.Helper()
 	var want []string
 	for p := range checkout {
@@ -571,7 +470,7 @@ func noRequest(t *testing.T, api *githubapi.Server) {
 // noProgram checks that plan-id ran no program: planid.Main takes no runner, and its package
 // can't start a program any other way (no os/exec, syscall or Tackler package among its
 // imports, no os.StartProcess).
-func noProgram(t *testing.T, res result) {
+func noProgram(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range res.Calls {
 		t.Errorf("program run: %s", c.Line())
@@ -626,7 +525,7 @@ func sameLines(t *testing.T, name, text string, want ...string) {
 	}
 }
 
-func succeeded(t *testing.T, res result) {
+func succeeded(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
