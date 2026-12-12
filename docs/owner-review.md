@@ -253,3 +253,59 @@ Settled while building it (no design decision named them):
 - **The state is read, never printed:** `tofu show -json` of the state gets no output stream,
   like the existing `tofu show -json plan.tfplan`, so "can't read the state of stage <stage>"
   has no cause appended (a cause could carry state values).
+
+## Change 5c: bootstrap minimal access (`bootstrap-minimal-access`)
+
+Decisions of design.md marked "(decided, owner to review)":
+
+1. **A command in the repository, run from a shallow clone (Decision 1):** `cmd/gcp-bootstrap`
+   with its logic in `internal/bootstrap` and gcloud through `internal/run`; in Cloud Shell the
+   operator signs in to GitHub for the clone only, runs `gh repo clone tunnel49/tackler --
+   --depth 1`, signs out, and runs `go run ./cmd/gcp-bootstrap`, with `go.mod`'s toolchain line
+   fetching the pinned Go. Alternative: main's single downloaded file with its own gcloud runner.
+2. **What it manages (Decision 4):** (a) a sweep: every binding naming `tackler-bootstrap-ro` or
+   the `plan` environment on the policies it reads goes, unless it is one of the three wanted
+   ones; alternative: main's named `absent` list. (b) The `plan` environment's extra grants
+   (key ring listing, signing with the read-only App's key, `gandi-read`) are removed here too,
+   though point 7 names only the read-only identity; alternative: leave them to the owner's
+   list. (c) Only the first stage's read-only identity; the other two stay on the owner's list
+   (below); alternative: sweep all three `-ro` accounts on the bucket and the `units` folder.
+3. **One gcloud call per binding (Decision 5):** `add-`/`remove-iam-policy-binding`, additions
+   before removals, `--condition=None` on the project, the organization and the bucket,
+   `--condition-from-file` for a condition holding a comma; alternative: one `set-iam-policy`
+   per policy with its etag.
+4. **Left for later (Decision 9):** the rest of main's program (APIs, pool and provider, creating
+   the ring, key, bucket, folder and accounts, `-rw`'s grants, org policies, printing the
+   repository variables) comes back as a later change; until then the program stops on an
+   organization without the kept objects.
+
+Settled while building it (no design decision named them):
+
+- **The clone signs in over HTTPS** (`gh auth login --git-protocol https --web --expiring` in
+  docs/bootstrap.md), where main used SSH with `--skip-ssh-key` for an API download: a clone
+  over SSH would need a key in Cloud Shell. To check on the first real run that `gh repo clone`
+  uses gh's credential there.
+- **A missing `tackler-bootstrap-ro`** is the NOT_FOUND of its account's `get-iam-policy` (the
+  last read), reported as `service account <email> not found: <gcloud's error>`; a not-found on
+  any other policy is a failed read. A key labelled `state-0-bootstrap` found twice stops the
+  run as a doubled bucket does ("more than one … found (a, b)").
+- **Headings:** a `== <kind> <id>` heading is printed whenever the next change is on another
+  object than the line before, so an object with both an addition and a removal gets its
+  heading twice (once among the additions, once among the removals).
+- **The settings message** says `docs/bootstrap.md reads them with gcloud` (main's said "step
+  5" of its own bootstrap.md).
+
+Cut-over items (updated from Change 5a's list):
+
+- **Running the program is itself a cut-over step:** it removes `-ro`'s viewer roles, first-state
+  and lock grants and the `plan` environment's ring listing, read-only App signing and
+  `gandi-read`, which main's Plan and drift check use; run it only once the rebuild's Plan has
+  replaced main's (docs/bootstrap.md). Main's stage 0, applied again, would re-add them.
+- **Now handled by the program** (no longer on the owner's list): every grant of
+  `tackler-bootstrap-ro` beyond its stage access (the thirteen viewer roles on the seed project,
+  the organization and the billing account, its first-state and lock grants) and the `plan`
+  environment's three extra grants.
+- **Still for the owner:** the first-state and lock grants of `tackler-resman-ro` and
+  `tackler-workloads-ro`; `tackler-resman-ro`'s read of `outputs/`; `tackler-resman-ro`'s
+  `roles/browser` and `roles/iam.securityReviewer` (and any other role main gave it) on the
+  `units` folder; and adopting stage 0's objects (request 6).

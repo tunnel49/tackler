@@ -38,6 +38,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
+                            (gcp-bootstrap/: against a fixture "set up from main")
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl), plus text checks of tofu/<stage>/*.tf
@@ -70,7 +71,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
-  Maintain only), logic in `internal/operator`; `internal/run` runs an external command. Test
+  Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
+  program, run by hand in Cloud Shell at the cut-over: only the access of `tackler-bootstrap-ro`
+  and the `plan` environment; `PLAN=1` previews), logic in `internal/bootstrap`; `internal/run` runs an external command. Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu that record calls; `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles

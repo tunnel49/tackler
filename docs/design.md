@@ -51,8 +51,9 @@ Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the s
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
 a first state and the lock, the `plan` environment's key ring viewer role, its signer role on
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
-Grants main made stay in Google Cloud until removed at the cut-over (`docs/owner-review.md`,
-Change 5a).
+Grants main made stay in Google Cloud until removed at the cut-over: those of the first stage's
+`-ro` and of the `plan` environment by the bootstrap program (below), the rest by the owner
+(`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
 
@@ -363,6 +364,39 @@ giving unchanged modules no credential, minting read tokens in Plan, main's comp
 minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
 The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
 
+## Bootstrap program (spec: `bootstrap-program`)
+
+`gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud through
+`internal/run`) is the one-time program an organization admin runs by hand in Cloud Shell, from a
+shallow clone, at the cut-over (`docs/bootstrap.md`). It is the run allowed to change access
+outside any stage's state, so it takes away what stage 0's additive grants can't.
+
+- **Two members, exactly:** `tackler-bootstrap-ro` and the repository's `plan` environment
+  (`principalSet://…/attribute.repo_env/<repo>:plan`, the pool from the seed project's number).
+  Wanted: `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
+  `tackler-role=state-0-bootstrap` and its `objectViewer` on the bucket with stage 0's
+  `0-bootstrap only` condition, and `plan`'s `serviceAccountTokenCreator` on `-ro`'s account,
+  character for character stage 0's grants, so stage 0 adopts them unchanged.
+- **A sweep:** every other binding naming either member on the policies it reads (seed project,
+  organization, billing account, key ring, every key in it, state bucket, `gandi-read`,
+  `gandi-write`, `-ro`'s account) is removed; a binding is role, member and condition. Other
+  members are never touched, and no other account's policy is read, so `plan`'s right to act as
+  the other two `-ro` identities stays.
+- **Reads before changes:** it finds the ring (exactly one), stage 0's key (by label) and the
+  bucket (by label `tackler-role=state`), reads every policy, and only then changes anything; a
+  failed read, a missing or doubled kept object or a missing `-ro` stops it with nothing changed.
+  It creates nothing. Missing Gandi secrets are skipped.
+- **Changes:** one `add-`/`remove-iam-policy-binding` call per binding, all additions first, then
+  all removals; `--condition=None` for unconditional bindings on the project, the organization
+  and the bucket; a condition holding a comma goes through `--condition-from-file`. A failed
+  change stops the run.
+- **Preview:** `PLAN=1` reads the same, prints each change (`  ± <role> on <kind> <id>: <member>`,
+  plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
+  same lines; endings and wording are main's.
+- **Left for later:** the rest of main's program (APIs, pool and provider, creating the ring,
+  key, bucket, folder and accounts, `-rw`'s grants, org policies, the repository variables) and
+  the other two `-ro` identities' extra grants (owner's cut-over list).
+
 ## Tests
 
 - Unit tests next to the code, on exported names only (`package x_test`).
@@ -385,6 +419,11 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
   each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
+- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`) answer the fake `gcloud`'s
+  reads from a fixture of policies, "an organization set up from main", and read the outcome by
+  replaying the recorded `add-`/`remove-iam-policy-binding` calls on it; a preview scripts no
+  changing call. Command forms, the comparison and the endings are unit tests in
+  `internal/bootstrap`.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
 - Stage tests in `tests/behaviour/stages/` run each scenario's `.tftest.hcl`
   (`tests/behaviour/stages/<stage>/`) with `tofu test` and `mock_provider "google"` on a
