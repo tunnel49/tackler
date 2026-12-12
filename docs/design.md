@@ -11,12 +11,85 @@ The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`, `1-r
 key in Cloud KMS, and its own read-only and read-write service accounts,
 `tackler-<name>-ro` and `tackler-<name>-rw` in the seed project.
 
+## Access (spec: `stage-access`)
+
+Who may do what in Google Cloud is stage 0's code (`tofu/0-bootstrap/access.tf`), and every
+grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
+Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
+
+- **Read-only identities** (`tackler-<name>-ro`, one per stage) hold their own state only: read
+  the objects under the stage's prefix in the state bucket (`roles/storage.objectViewer`, with a
+  condition on `projects/_/buckets/<bucket>/objects/<stage>/`, plus listing object names, which
+  the gcs backend does at `tofu init` and which a condition can't narrow by prefix) and encrypt
+  and decrypt with the stage's own state key. No role on any project, folder, the organization
+  or the billing account; nothing on the bucket's settings, another stage's state or key; no
+  create, overwrite or delete, so no first state and no lock; no other identity, key or secret.
+  The one exception: `tackler-workloads-ro` also reads `outputs/`, the values stage 1 hands on.
+- **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
+  three read-only identities and nothing else: no key ring listing, no App key (the read-only
+  App's included), no Gandi secret.
+- **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
+  run approved only when it is the approver's own (`approver_github_id` in
+  `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
+  named after its environment, and not a reusable workflow it calls; every other run is `none`.
+  The provider accepts only tokens of the repository, its ID and its owner's ID on main.
+  Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
+  the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
+  the ring, use import jobs on it (custom role `tacklerImportJobs`) and add versions to the four
+  App keys (`tacklerKeyImporter`); never a state key, a secret or an identity.
+- **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
+  their stage's objects (`roles/storage.objectUser`, lock included) with their own state key;
+  `resman-rw` also writes `outputs/`, `workloads-rw` reads it; and the roles
+  `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
+  `units_folder`, `billing_account`).
+- **The configuration can't widen a read-only identity:** an entry under `stages:` for a
+  read-only identity, or for any name that is not one of the three read-write identities, fails
+  the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
+  with a message naming the entry.
+
+Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the seed project,
+organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
+a first state and the lock, the `plan` environment's key ring viewer role, its signer role on
+the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of `outputs/`.
+Grants main made stay in Google Cloud until removed at the cut-over (`docs/owner-review.md`,
+Change 5a).
+
+## Stage 0 (spec: `stage-code`)
+
+`tofu/0-bootstrap/` holds only what says who may do what: the six service accounts, the
+identity pool `github` and its provider `tackler`, the key ring with the three state keys and
+the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
+`gandi-read` and `gandi-write`, the two custom roles app-import uses, and every grant above.
+Organization objects (folders, org policies, logs project, billing export, contacts, groups)
+and the seed project's APIs are not in it yet.
+
+- **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
+  comes from its inputs (`variables.tf`): `seed_project`, `seed_project_number` (the pool is
+  named by it), `state_bucket`, `kms_key_ring`, `state_keys` and `app_keys` (maps of opaque key
+  names, `t49-<6>`, by stage and by App), `repo`, `repo_id`, `owner_id`, `org_id`,
+  `billing_account`, `units_folder`, `location`. Each input's form is checked before anything is
+  planned, the message naming the input. Every grant names its member and object from the
+  inputs (not from the objects' computed attributes), so a plan shows who gets what.
+- **Kept names:** every object's name comes from an input or is main's fixed name; there is no
+  `random_string`. Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
+  destroy or replace one fails.
+- **Marked as stage 0's:** the provider's `default_labels` are `managed-by=tackler`,
+  `tackler-stage=0-bootstrap`; keys and the bucket also carry `tackler-role`.
+- **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` pinned exactly (8.12.0), with the lock
+  file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
+  plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
+- **Built and tested only:** nothing is imported, and nothing feeds stage 0's inputs to Plan and
+  Apply yet. It is applied to nothing, and must not be planned or applied against the live
+  organization or main's stage 0 state, until request 6 adopts the existing objects and wires the
+  inputs. Applying it would not remove what main granted beyond it (additive grants); those
+  removals are cut-over items.
+
 ## Plan (spec: `stage-plan`)
 
 `stage plan <stage>` (`cmd/stage`, logic in `internal/stage`) shows what a stage's code would
 change compared with the stage's state as last applied. It is run from the repository root, in a
 job signed in once as environment `plan`, which may impersonate each stage's `-ro` account (the
-bindings main's stage 0 makes). Every Google call for the stage acts as its `-ro` account by
+bindings stage 0 makes; see "Access"). Every Google call for the stage acts as its `-ro` account by
 impersonation; the job's sign-in itself is left as it is.
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `STATE_KEY` (the stage's state key, full resource
@@ -174,7 +247,7 @@ Apply never run at once.
   impersonation from the job's sign-in (`gcloud auth print-access-token
   --impersonate-service-account=<rw>`); every `gcloud` call names it, no read-only account is
   used. Google gives it only to the approver's own first attempt of `apply.yaml` (stage 0's
-  `approved` mapping, not on this branch yet); any other run gets nothing, and Apply stops:
+  `approved` mapping, see "Access"); any other run gets nothing, and Apply stops:
   "can't act as <rw>: only the approver's own first attempt of Setup · Apply may act as it".
   The token is masked at once and reaches OpenTofu as its only Google credential
   (`TofuEnvironment`, as Plan: the stage's encryption, no `TF_CLI_ARGS*`, no inherited GitHub or
@@ -284,3 +357,13 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
   each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
+- Stage tests in `tests/behaviour/stages/` run each scenario's `.tftest.hcl`
+  (`tests/behaviour/stages/<stage>/`) with `tofu test` and `mock_provider "google"` on a
+  temporary copy of `tofu/<stage>/` and `config/`, after one `tofu init -backend=false` per run
+  (the provider from the registry, through a shared plugin cache), with no `GOOGLE_*`,
+  `CLOUDSDK_*`, `TF_VAR_*` or token variable, a test `TF_ENCRYPTION` and every proxy pointed at a
+  closed port; nothing calls Google Cloud. A refusal scenario expects `tofu test` to fail with
+  its message. They also read the stage's `.tf` files as text: no data source, no `random_`
+  resource, and every grant resource one of the addresses the tests read, so a new grant can't
+  escape them. The stage's own mechanics tests (input validations, custom roles) are
+  `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).

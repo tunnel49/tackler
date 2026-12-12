@@ -1,0 +1,512 @@
+// The stage tests' harness (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decisions 1 and 7): it
+// runs a stage's code under `tofu test` with stand-in providers (mock_provider), in a temporary
+// copy of the repository's stage and configuration, and reads the stage's code as text.
+//
+// "Stage 0 is planned with the test inputs" means: copy tofu/0-bootstrap/ (without .terraform/)
+// and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
+// own, add the scenario's .tftest.hcl from tests/behaviour/stages/0-bootstrap/ to the copy's
+// tests/, run `tofu init -backend=false` and `tofu test` on that one file, and read the exit
+// status and output. Nothing here calls Google Cloud, GitHub or Gandi: tofu runs without any
+// GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token variable, and `tofu test` with every proxy variable
+// pointing at a closed port, so a request that tried to leave would fail.
+package stages_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// root is the repository, from tests/behaviour/stages.
+var root = filepath.Join("..", "..", "..")
+
+// tofuTimeout bounds one tofu command.
+const tofuTimeout = 5 * time.Minute
+
+// deadProxy is a closed local port: any HTTP request `tofu test` tries fails at once.
+const deadProxy = "http://127.0.0.1:9"
+
+// testEncryption is TF_ENCRYPTION for the tests (design.md, Decision 10): the stage's names,
+// with a PBKDF2 key provider and a fixed passphrase instead of the state key in Cloud KMS.
+const testEncryption = `key_provider "pbkdf2" "stage" {
+  passphrase = "tackler-behaviour-tests-only-not-a-secret"
+}
+method "aes_gcm" "stage" {
+  keys = key_provider.pbkdf2.stage
+}
+state {
+  method   = method.aes_gcm.stage
+  enforced = true
+}
+plan {
+  method   = method.aes_gcm.stage
+  enforced = true
+}`
+
+// scenario is one spec scenario run with `tofu test`.
+type scenario struct {
+	// name is the spec scenario; the .tftest.hcl file names it on a `# Scenario:` line.
+	name string
+	// stage is the stage directory under tofu/, such as "0-bootstrap".
+	stage string
+	// file is the .tftest.hcl under tests/behaviour/stages/<stage>/.
+	file string
+	// config is the org.yaml under tests/behaviour/stages/<stage>/ that replaces
+	// config/gcp/org.yaml; "" keeps the repository's.
+	config string
+	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
+	failingRun string
+	// want are texts the failing run's output must hold (whitespace runs compared as one
+	// space, since OpenTofu wraps messages), and wantRE regular expressions it must match
+	// (on the output with whitespace runs made one space).
+	want   []string
+	wantRE []string
+}
+
+// cacheDir is the plugin cache shared by every test of one `go test` run, and inits are the
+// stages initialized once per run (stage -> its initialized copy): every scenario's tree gets
+// a copy of that .terraform/ and lock file instead of its own `tofu init`, so no init rewrites
+// the cache while another scenario's `tofu test` reads it.
+var (
+	cacheOnce sync.Once
+	cacheDir  string
+	cacheErr  error
+
+	initMu sync.Mutex
+	inits  = map[string]*stageInit{}
+)
+
+type stageInit struct {
+	once sync.Once
+	dir  string // the initialized copy of the stage
+	fail string // why `tofu init` failed, "" when it didn't
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	for _, in := range inits {
+		if in.dir != "" {
+			os.RemoveAll(filepath.Dir(filepath.Dir(in.dir)))
+		}
+	}
+	if cacheDir != "" {
+		os.RemoveAll(cacheDir)
+	}
+	os.Exit(code)
+}
+
+func pluginCache(t *testing.T) string {
+	t.Helper()
+	cacheOnce.Do(func() {
+		cacheDir, cacheErr = os.MkdirTemp("", "tackler-stage-tests-plugins-")
+	})
+	if cacheErr != nil {
+		t.Fatalf("plugin cache: %v", cacheErr)
+	}
+	return cacheDir
+}
+
+// stageDir is tofu/<stage> in the repository; the test fails when the stage doesn't exist.
+func stageDir(t *testing.T, stage string) string {
+	t.Helper()
+	dir := filepath.Join(root, "tofu", stage)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("tofu/%s/ doesn't exist: the stage's code isn't written yet", stage)
+	}
+	return dir
+}
+
+// tofuEnv is tofu's environment: this process's, without credentials, inputs or settings that
+// would change what tofu does, plus the plugin cache and the test encryption.
+func tofuEnv(t *testing.T, test bool) []string {
+	t.Helper()
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if droppedVar(name) {
+			continue
+		}
+		if test && proxyVar(name) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env,
+		"TF_PLUGIN_CACHE_DIR="+pluginCache(t),
+		"TF_ENCRYPTION="+testEncryption,
+		"TF_IN_AUTOMATION=1",
+		"TF_INPUT=0",
+		"CHECKPOINT_DISABLE=1",
+	)
+	if test {
+		env = append(env,
+			"HTTPS_PROXY="+deadProxy, "https_proxy="+deadProxy,
+			"HTTP_PROXY="+deadProxy, "http_proxy="+deadProxy,
+			"ALL_PROXY="+deadProxy, "all_proxy="+deadProxy,
+		)
+	}
+	return env
+}
+
+// droppedVar reports whether tofu must not see the variable: Google, GitHub and Gandi
+// credentials and settings, inputs and tofu settings a developer may have set.
+func droppedVar(name string) bool {
+	for _, p := range []string{"GOOGLE_", "CLOUDSDK_", "TF_VAR_", "TF_CLI_ARGS", "TF_DATA_DIR", "TF_WORKSPACE", "TF_ENCRYPTION", "TF_PLUGIN_CACHE_DIR", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func proxyVar(name string) bool {
+	switch strings.ToLower(name) {
+	case "https_proxy", "http_proxy", "all_proxy", "no_proxy":
+		return true
+	}
+	return false
+}
+
+// tofu runs tofu in dir and returns its combined output and exit code.
+func tofu(t *testing.T, dir string, env []string, args ...string) (string, int) {
+	t.Helper()
+	bin, err := exec.LookPath("tofu")
+	if err != nil {
+		t.Fatalf("tofu is not on PATH: the stage tests need OpenTofu (CI installs it)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tofuTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err = cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("tofu %s timed out after %s:\n%s", strings.Join(args, " "), tofuTimeout, out.String())
+	}
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return out.String(), 0
+	case errors.As(err, &exit):
+		return out.String(), exit.ExitCode()
+	default:
+		t.Fatalf("tofu %s: %v", strings.Join(args, " "), err)
+		return "", -1
+	}
+}
+
+// copyTree copies src to dst, leaving out .terraform/ and state files.
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	if err := copyDir(src, dst, false); err != nil {
+		t.Fatalf("copy %s: %v", src, err)
+	}
+}
+
+// copyDir copies src to dst. Unless all, it leaves out .terraform/ and state files; with all,
+// it copies symbolic links as links (.terraform/providers/ links into the plugin cache).
+func copyDir(src, dst string, all bool) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if !all && d.IsDir() && d.Name() == ".terraform" {
+			return filepath.SkipDir
+		}
+		if !all && strings.Contains(d.Name(), ".tfstate") {
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if all && d.Type()&fs.ModeSymlink != 0 {
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode().Perm()|0o600)
+	})
+}
+
+// prepare builds the temporary tree for a scenario and returns the stage's directory in it.
+func prepare(t *testing.T, sc scenario) string {
+	t.Helper()
+	src := stageDir(t, sc.stage)
+	testFile := filepath.Join(sc.stage, sc.file)
+	body, err := os.ReadFile(testFile)
+	if err != nil {
+		t.Fatalf("test file tests/behaviour/stages/%s: %v", testFile, err)
+	}
+	if !namesScenario(string(body), sc.name) {
+		t.Fatalf("tests/behaviour/stages/%s has no line `# Scenario: %s`", testFile, sc.name)
+	}
+
+	tree := t.TempDir()
+	dir := buildTree(t, src, tree, sc.stage)
+	orgYAML := filepath.Join(tree, "config", "gcp", "org.yaml")
+	if sc.config != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.config))
+		if err != nil {
+			t.Fatalf("test configuration: %v", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(orgYAML), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(orgYAML, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := os.Stat(orgYAML); err != nil {
+		t.Fatalf("config/gcp/org.yaml doesn't exist in the repository: the scenario runs with it")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tests", sc.file), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// buildTree copies the stage (src) to <tree>/tofu/<stage> and the repository's config/ to
+// <tree>/config, and returns the stage's copy.
+func buildTree(t *testing.T, src, tree, stage string) string {
+	t.Helper()
+	dir := filepath.Join(tree, "tofu", stage)
+	copyTree(t, src, dir)
+	if _, err := os.Stat(filepath.Join(root, "config")); err == nil {
+		copyTree(t, filepath.Join(root, "config"), filepath.Join(tree, "config"))
+	}
+	return dir
+}
+
+// initStage runs `tofu init -backend=false` once per `go test` run on a copy of the stage
+// that holds every test file of tests/behaviour/stages/<stage>/ (so the providers they name
+// are installed too), and returns that copy.
+func initStage(t *testing.T, stage string) string {
+	t.Helper()
+	initMu.Lock()
+	in, ok := inits[stage]
+	if !ok {
+		in = &stageInit{}
+		inits[stage] = in
+	}
+	initMu.Unlock()
+	in.once.Do(func() {
+		in.fail = "tofu init did not finish"
+		tree, err := os.MkdirTemp("", "tackler-stage-tests-init-")
+		if err != nil {
+			in.fail = err.Error()
+			return
+		}
+		in.dir = buildTree(t, stageDir(t, stage), tree, stage)
+		tests, _ := filepath.Glob(filepath.Join(stage, "*.tftest.hcl"))
+		if err := os.MkdirAll(filepath.Join(in.dir, "tests"), 0o755); err != nil {
+			in.fail = err.Error()
+			return
+		}
+		for _, f := range tests {
+			data, err := os.ReadFile(f)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(in.dir, "tests", filepath.Base(f)), data, 0o644)
+			}
+			if err != nil {
+				in.fail = err.Error()
+				return
+			}
+		}
+		out, code := tofu(t, in.dir, tofuEnv(t, false), "init", "-backend=false", "-input=false", "-no-color")
+		in.fail = ""
+		if code != 0 {
+			in.fail = fmt.Sprintf("tofu init -backend=false failed (exit %d):\n%s", code, out)
+		}
+	})
+	if in.fail != "" {
+		t.Fatalf("tofu/%s/: %s", stage, in.fail)
+	}
+	return in.dir
+}
+
+// namesScenario reports whether the file has a `# Scenario: <name>` (or `// Scenario:`) line.
+func namesScenario(body, name string) bool {
+	for _, l := range strings.Split(body, "\n") {
+		l = strings.TrimSpace(l)
+		for _, p := range []string{"# Scenario: ", "// Scenario: "} {
+			if strings.TrimSpace(strings.TrimPrefix(l, p)) == name && strings.HasPrefix(l, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// runScenario plans (or applies, under the stand-in provider) the stage with the scenario's
+// test file and checks the outcome the scenario expects.
+func runScenario(t *testing.T, sc scenario) {
+	t.Helper()
+	dir := prepare(t, sc)
+	initialized := initStage(t, sc.stage)
+	if err := copyDir(filepath.Join(initialized, ".terraform"), filepath.Join(dir, ".terraform"), true); err != nil {
+		t.Fatalf("copy the initialized .terraform/: %v", err)
+	}
+	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
+	if err != nil {
+		t.Fatalf("tofu init wrote no lock file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".terraform.lock.hcl"), lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, code := tofu(t, dir, tofuEnv(t, true), "test", "-no-color", "-filter=tests/"+sc.file)
+	if sc.failingRun == "" {
+		if code != 0 {
+			t.Fatalf("Scenario %q: tofu test failed (exit %d), want it to pass:\n%s", sc.name, code, out)
+		}
+		return
+	}
+	if code == 0 {
+		t.Fatalf("Scenario %q: tofu test passed, want run %q to fail:\n%s", sc.name, sc.failingRun, out)
+	}
+	failed := regexp.MustCompile(`run "` + regexp.QuoteMeta(sc.failingRun) + `"\.\.\. fail`).FindStringIndex(out)
+	if failed == nil {
+		t.Fatalf("Scenario %q: run %q did not fail:\n%s", sc.name, sc.failingRun, out)
+	}
+	// The run's own errors: after its line, before the errors of `tofu test` cleaning up what
+	// an earlier run applied (which a stage with prevent_destroy also prints).
+	section := out[failed[0]:]
+	if i := strings.Index(section, "OpenTofu encountered an error destroying"); i >= 0 {
+		section = section[:i]
+	}
+	flat := strings.Join(strings.Fields(section), " ")
+	for _, w := range sc.want {
+		if !strings.Contains(flat, strings.Join(strings.Fields(w), " ")) {
+			t.Errorf("Scenario %q: run %q does not say %q:\n%s", sc.name, sc.failingRun, w, out)
+		}
+	}
+	for _, re := range sc.wantRE {
+		if !regexp.MustCompile(re).MatchString(flat) {
+			t.Errorf("Scenario %q: run %q says nothing matching %s:\n%s", sc.name, sc.failingRun, re, out)
+		}
+	}
+}
+
+// codeFile is one .tf file of a stage, as text.
+type codeFile struct {
+	path  string   // relative to the repository, with forward slashes
+	lines []string // the lines, with comments blanked out (line numbers kept)
+}
+
+// readStage reads every .tf file of tofu/<stage>/ (modules included; .terraform/ and tests/
+// left out) with comments blanked out: `#` and `//` lines and `/* */` blocks.
+func readStage(t *testing.T, stage string) []codeFile {
+	t.Helper()
+	dir := stageDir(t, stage)
+	var files []codeFile
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".terraform" || (d.Name() == "tests" && filepath.Dir(path) == dir)) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".tf") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		files = append(files, codeFile{path: filepath.ToSlash(rel), lines: uncommented(string(data))})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("read tofu/%s/: %v", stage, err)
+	}
+	if len(files) == 0 {
+		t.Fatalf("tofu/%s/ has no .tf file", stage)
+	}
+	return files
+}
+
+// uncommented blanks out comment lines and /* */ blocks, keeping line numbers.
+func uncommented(text string) []string {
+	lines := strings.Split(text, "\n")
+	inBlock := false
+	for i, l := range lines {
+		trimmed := strings.TrimSpace(l)
+		if inBlock {
+			if j := strings.Index(l, "*/"); j >= 0 {
+				inBlock = false
+				lines[i] = l[j+2:]
+			} else {
+				lines[i] = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+			lines[i] = ""
+			continue
+		}
+		if strings.HasPrefix(trimmed, "/*") {
+			if j := strings.Index(l, "*/"); j >= 0 {
+				lines[i] = l[j+2:]
+			} else {
+				inBlock = true
+				lines[i] = ""
+			}
+		}
+	}
+	return lines
+}
+
+// block is a top-level `data` or `resource` block's header.
+type block struct {
+	file, kind, typ, name string
+	line                  int
+}
+
+var blockRE = regexp.MustCompile(`^\s*(data|resource)\s+"([^"]+)"\s+"([^"]+)"`)
+
+func blocks(files []codeFile) []block {
+	var out []block
+	for _, f := range files {
+		for i, l := range f.lines {
+			if m := blockRE.FindStringSubmatch(l); m != nil {
+				out = append(out, block{file: f.path, kind: m[1], typ: m[2], name: m[3], line: i + 1})
+			}
+		}
+	}
+	return out
+}

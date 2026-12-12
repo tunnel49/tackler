@@ -30,12 +30,17 @@ old implementation, which still owns the live state until the cut-over.
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels, apps/<module>.json),
-                     gandi/dns.yaml, gcp/ (org.yaml, units.yaml)
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside)
+                     gandi/dns.yaml, gcp/ (org.yaml: approver_github_id and stages:, the
+                     read-write identities' roles; units.yaml)
+tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
+                     tofu/0-bootstrap/ exists (access only: versions, variables, locals, seed,
+                     access, checks .tf; tests/ for its own mechanics; lock file committed)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that run only the built binary
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
+tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
+                            (<stage>/*.tftest.hcl), plus text checks of tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
 docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
                      made without the owner, to review)
@@ -74,6 +79,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   (build a command and run it with the fakes; `Options.Prepare` sets up the working directory
   for what `Files` can't express). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
+- Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud; no data source, every name
+  from an input, built and tested only until request 6 adopts it). Its tests run under
+  `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
+  tree, runs `tofu init -backend=false` once (provider `hashicorp/google` from the registry,
+  plugin cache) and `tofu test` with `mock_provider` per scenario file, with no Google
+  credential and proxies pointed at a closed port; `own_tests_test.go` also runs
+  `tofu/<stage>/tests/*.tftest.hcl`. Grants are read by address (design.md Decision 6 of
+  `stage-0-access`); a new grant resource needs the tests' address list to grow.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.

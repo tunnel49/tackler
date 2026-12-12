@@ -1,0 +1,46 @@
+# Scenario: The plan environment acts as each read-only identity
+# (specs/stage-access/spec.md in openspec/changes/stage-0-access/.)
+
+mock_provider "google" {}
+
+# The test inputs (design.md, Decision 1).
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys          = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys            = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo                = "example/tackler"
+  repo_id             = "1001"
+  owner_id            = "2002"
+  org_id              = "100000000001"
+  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
+  units_folder        = "300000000003"
+}
+
+run "plan_environment_acts_as_read_only_identities" {
+  command = plan
+
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["bootstrap-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["bootstrap-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["bootstrap-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as tackler-bootstrap-ro (google_service_account_iam_member.impersonate[\"bootstrap-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["resman-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["resman-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["resman-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as tackler-resman-ro (google_service_account_iam_member.impersonate[\"resman-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["workloads-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["workloads-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["workloads-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as tackler-workloads-ro (google_service_account_iam_member.impersonate[\"workloads-ro\"])"
+  }
+}

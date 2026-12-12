@@ -1,6 +1,8 @@
 # OpenTofu
 .terraform/
 .terraform.lock.hcl
+# A stage's lock file is kept: it pins the provider's hashes (tofu/<n>-<name>/).
+!tofu/*/.terraform.lock.hcl
 *.tfplan
 *.tfstate
 *.tfstate.*

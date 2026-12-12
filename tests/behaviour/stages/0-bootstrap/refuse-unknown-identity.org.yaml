@@ -1,0 +1,19 @@
+# Test configuration for the scenario "A role for an unknown identity is refused": next to
+# valid entries, audit-rw (not one of the six identities) gets a role on the organization.
+approver_github_id: "424242"
+
+stages:
+  seed_project:
+    bootstrap-rw:
+      - roles/cloudkms.admin
+  organization:
+    audit-rw:
+      - roles/browser
+    bootstrap-rw:
+      - roles/resourcemanager.organizationAdmin
+  units_folder:
+    resman-rw:
+      - roles/resourcemanager.folderAdmin
+  billing_account:
+    bootstrap-rw:
+      - roles/billing.admin

@@ -1,0 +1,124 @@
+# stage-access Specification
+
+## Purpose
+
+Who may do what in Google Cloud, as stage `0-bootstrap` grants it: each stage's read-only and
+read-write identity, runs in the `plan` environment, approved runs, and the configuration that
+must not widen a read-only identity.
+
+## Requirements
+
+### Requirement: A read-only identity reaches only its own stage's state
+Each stage's read-only identity `tackler-<name>-ro` SHALL be able to read its own stage's state
+object and use its own stage's state key (decrypt the state, encrypt the saved plan), and
+nothing else: no role on any project, folder, the organization or the billing account, no access
+to the bucket's settings or to another stage's state or key, and no create, replace or delete.
+
+#### Scenario: A read-only identity reads its own state with its own key
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** for each stage `0-bootstrap`, `1-resman` and `2-workloads`, its read-only identity may read the objects under the stage's own prefix in the state bucket and may encrypt and decrypt with that stage's state key
+- **AND** with no other state key
+
+#### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** no planned grant on a project, folder, the organization or the billing account names any read-only identity
+
+#### Scenario: A read-only identity can't read the bucket's settings or another stage's state
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix (and, for stage 2, the handed-on values), apart from listing object names
+- **AND** none of them lets it read the bucket's settings
+
+#### Scenario: A read-only identity can create, replace or delete nothing
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant lets a read-only identity create, overwrite or delete any object in the state bucket, including a first state or a lock object
+- **AND** none lets it act as another identity, sign with a key or read a secret
+
+### Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
+The read-only identity of the last stage, `tackler-workloads-ro`, SHALL be able to read the
+values stage 1 hands on in the bucket (`outputs/`); no other read-only identity SHALL.
+
+#### Scenario: Stage 2's read-only identity reads the handed-on values
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-workloads-ro` may read the objects under `outputs/` in the state bucket
+
+#### Scenario: Earlier read-only identities don't read the handed-on values
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** neither `tackler-bootstrap-ro` nor `tackler-resman-ro` may read the objects under `outputs/`
+
+### Requirement: The plan environment can act only as the read-only identities
+A run in this repository's `plan` environment SHALL be able to act as each of the three
+read-only identities and SHALL hold no other access in Google Cloud: no read-write identity, no
+key ring listing, no signing with any App's key, no secret.
+
+#### Scenario: The plan environment acts as each read-only identity
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`
+
+#### Scenario: The plan environment holds nothing else
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant other than those three names the `plan` environment
+- **AND** in particular none on a read-write identity, the key ring, any App key (the read-only App's included), `gandi-read` or `gandi-write`
+
+### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
+Only an approved run SHALL be able to act as a read-write identity, list the key ring, sign with
+an App's key (the read-only App's included) or read `gandi-read` or `gandi-write`. A run is
+approved only when it is the approver's own first attempt of a manual run, on main, of the
+workflow named after its environment.
+
+#### Scenario: Approved Apply runs act as every read-write identity
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** approved runs of the `apply` environment may act as `tackler-bootstrap-rw`, `tackler-resman-rw` and `tackler-workloads-rw`, and as no read-only identity
+
+#### Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** approved runs of the `apply` environment may list the key ring, sign with the keys of `readonly`, `repos`, `labels` and `planning`, and read `gandi-read` and `gandi-write`
+
+#### Scenario: Approved app-import runs import App keys and never touch a state key
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** approved runs of the `app-import` environment may list the key ring, use import jobs on it and add versions to the four App keys
+- **AND** no planned grant names them on a state key, a secret or an identity
+
+#### Scenario: A run counts as approved only when the approver started its first attempt
+- **WHEN** stage 0 is planned with the test inputs and an approver ID in the configuration
+- **THEN** the identity provider marks a run approved for its environment only when the run was started by hand by that approver, is its first attempt, runs on `refs/heads/main` the workflow named after its environment, and is not a reusable workflow it calls
+- **AND** marks every other run `none`
+
+#### Scenario: Only this repository's main branch is trusted
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the identity provider accepts only tokens of the test repository with the test repository and owner IDs on `refs/heads/main`
+
+### Requirement: Read-write identities keep main's access
+Each stage's read-write identity SHALL keep the access main gives it: read and write its own
+stage's state (lock included) with its own key, stage 1's write and stage 2's read of the
+handed-on values, and the roles `config/gcp/org.yaml` gives it.
+
+#### Scenario: A read-write identity reads and writes its own state
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** each stage's read-write identity may read, write and delete objects under the stage's own prefix and encrypt and decrypt with that stage's state key, and with no other state key
+
+#### Scenario: Stage 1 writes the handed-on values and stage 2 reads them
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-resman-rw` may write the objects under `outputs/` and `tackler-workloads-rw` may read them
+
+#### Scenario: Configured roles reach the read-write identities
+- **WHEN** stage 0 is planned with the test inputs and a configuration giving `bootstrap-rw` one role on the seed project, one on the organization and one on the billing account, and `resman-rw` one on the `units` folder
+- **THEN** exactly those four grants are planned, each on the object the test inputs name
+
+### Requirement: The configuration cannot widen a read-only identity
+An entry in `config/gcp/org.yaml` that would give a read-only identity, or an identity that is not
+one of the six, a role SHALL be refused when the stage is checked, naming the entry, and nothing
+SHALL be planned.
+
+#### Scenario: A role for a read-only identity is refused
+- **WHEN** stage 0 is planned with a configuration giving `bootstrap-ro` a role on the seed project
+- **THEN** the plan fails with a message that names `bootstrap-ro` and says read-only identities get no role
+- **AND** nothing is planned
+
+#### Scenario: A role for an unknown identity is refused
+- **WHEN** stage 0 is planned with a configuration giving `audit-rw` a role on the organization
+- **THEN** the plan fails with a message that names `audit-rw`
+- **AND** nothing is planned
+
+#### Scenario: The repository's configuration gives no read-only identity a role
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** the plan succeeds
