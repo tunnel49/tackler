@@ -46,7 +46,7 @@ files, not `modules/` (a module's `terraform` block came first).
 
 ## 4. Rename in stage-apply
 
-- [ ] 4.1 stage-apply, Scenario "Nothing set when Apply starts widens write access": `module.labels.github_issue_label.bug` becomes `module.labels.github_label.bug` in `internal/stage/apply2_test.go` and `tests/behaviour/stage/credentials_test.go` (no code change expected)
+- [x] 4.1 stage-apply, Scenario "Nothing set when Apply starts widens write access": `module.labels.github_issue_label.bug` becomes `module.labels.github_label.bug` in `internal/stage/apply2_test.go` and `tests/behaviour/stage/credentials_test.go` (passed at once, no code change)
 
 ## 5. Whole suite and documentation
 
