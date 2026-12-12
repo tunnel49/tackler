@@ -160,3 +160,16 @@ run "the_key_ring_is_granted_by_reference" {
     error_message = "app_import (ring) doesn't take the ring from google_kms_key_ring.tackler.id or its role from google_project_iam_custom_role.import_jobs.name"
   }
 }
+
+run "state_bucket_grants_name_the_account_by_reference" {
+  command = plan
+
+  assert {
+    condition     = length(google_storage_bucket_iam_member.state) == 6 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
+  }
+  assert {
+    condition     = length(google_storage_bucket_iam_member.outputs) == 2 && alltrue([for k, g in google_storage_bucket_iam_member.outputs : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email"
+  }
+}

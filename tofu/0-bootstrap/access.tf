@@ -81,7 +81,7 @@ resource "google_storage_bucket_iam_member" "state" {
   for_each = local.bucket_access
   bucket   = var.state_bucket
   role     = each.value.role
-  member   = "serviceAccount:${local.sa_email[each.key]}"
+  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
     title = "${local.service_accounts[each.key].prefix} only"
     expression = join(" || ", concat(
@@ -98,7 +98,7 @@ resource "google_storage_bucket_iam_member" "outputs" {
   for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
   bucket   = var.state_bucket
   role     = "roles/storage.objectViewer"
-  member   = "serviceAccount:${local.sa_email[each.key]}"
+  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
   condition {
     title      = "outputs only"
     expression = "resource.name.startsWith(\"${local.bucket_object}outputs/\")"
