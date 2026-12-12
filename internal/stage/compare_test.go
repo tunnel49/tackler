@@ -165,3 +165,28 @@ func TestValuesKnownOnlyAfterApply(t *testing.T) {
 		t.Errorf("unknown in both updates: differences: %+v", d)
 	}
 }
+
+func one(c tofuplan.Change) tofuplan.Plan { return tofuplan.Plan{Changes: []tofuplan.Change{c}} }
+
+// Scenario: Another action on the same object
+func TestActionsAreNamedAndCompared(t *testing.T) {
+	with := func(actions ...string) tofuplan.Change {
+		c := folderUpdate("Units", "Business units")
+		c.Actions = actions
+		return c
+	}
+	wantDiffs(t, compare(t, one(with("update")), one(with("delete", "create"))),
+		stage.Difference{Object: "google_folder.units", Approved: "update", New: "replace"})
+	wantDiffs(t, compare(t, one(with("delete", "create")), one(with("create", "delete"))),
+		stage.Difference{Object: "google_folder.units", Approved: "replace", New: "replace"})
+	created := tofuplan.Change{Address: "google_folder.units", Actions: []string{"create"}, After: map[string]any{"display_name": "Units"}}
+	deleted := tofuplan.Change{Address: "google_folder.units", Actions: []string{"delete"}, Before: map[string]any{"display_name": "Units"}}
+	forgot := tofuplan.Change{Address: "google_folder.units", Actions: []string{"forget"}, Before: map[string]any{"display_name": "Units"}}
+	wantDiffs(t, compare(t, one(created), one(deleted)),
+		stage.Difference{Object: "google_folder.units", Approved: "create", New: "delete", Attributes: []string{"display_name"}})
+	wantDiffs(t, compare(t, one(deleted), one(forgot)),
+		stage.Difference{Object: "google_folder.units", Approved: "delete", New: "forget"})
+	if d := compare(t, one(deleted), one(deleted)); len(d) != 0 {
+		t.Errorf("same delete: %+v", d)
+	}
+}

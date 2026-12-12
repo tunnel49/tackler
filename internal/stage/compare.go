@@ -86,17 +86,11 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 	var diffs []Difference
 	for _, k := range keys {
 		x, y := ac[k], fc[k]
-		if x.action == "" {
-			x.action = "none"
-		}
-		if y.action == "" {
-			y.action = "none"
-		}
 		attrs := differingAttributes(x.changed, y.changed)
-		if x.action == y.action && len(attrs) == 0 {
+		if x.actions == y.actions && len(attrs) == 0 {
 			continue
 		}
-		diffs = append(diffs, Difference{Object: k, Approved: x.action, New: y.action, Attributes: attrs})
+		diffs = append(diffs, Difference{Object: k, Approved: x.label(), New: y.label(), Attributes: attrs})
 	}
 	return diffs, nil
 }
@@ -104,8 +98,19 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 // described is one change as the comparison sees it: its action and its changed attributes,
 // each path with its planned value.
 type described struct {
-	action  string
+	actions string // change.actions, exactly
 	changed map[string]string
+}
+
+// label names a change's action for people: replace for either order; none for no change.
+func (d described) label() string {
+	switch d.actions {
+	case "":
+		return "none"
+	case "delete,create", "create,delete":
+		return "replace"
+	}
+	return d.actions
 }
 
 // changes are a plan's changes by key; a key not there has action "none".
@@ -116,7 +121,7 @@ func (p showPlan) changes() map[string]described {
 		if action == "no-op" || action == "read" {
 			continue
 		}
-		out[rc.Address] = described{action: action, changed: changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)}
+		out[rc.Address] = described{actions: action, changed: changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)}
 	}
 	return out
 }
