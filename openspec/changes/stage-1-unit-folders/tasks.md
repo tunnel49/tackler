@@ -5,7 +5,7 @@
 - [x] 1.3 stage-code, Scenario "Stage 1 reads only what stage 0 handed on"
 - [x] 1.4 unit-folders, Scenario "The four roles on each unit folder"
 - [x] 1.5 unit-folders, Scenario "Stage 1 grants nothing outside unit folders"
-- [ ] 1.6 unit-folders, Scenario "Stage 2's read-only identity gets no role on a unit folder"
+- [x] 1.6 unit-folders, Scenario "Stage 2's read-only identity gets no role on a unit folder"
 - [ ] 1.7 unit-folders, Scenario "The unit folders' IDs are handed on"
 - [ ] 1.8 unit-folders, Scenario "Stage 1 hands on nothing else"
 - [ ] 1.9 unit-folders, Scenario "A unit taken out of the configuration"
