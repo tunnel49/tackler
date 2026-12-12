@@ -1,4 +1,4 @@
-// Behaviour tests for change plan-refuses-adoption (openspec/changes/plan-refuses-adoption/):
+// Behaviour tests for change plan-refuses-adoption (openspec/changes/archive/2026-12-12-plan-refuses-adoption/):
 // Plan refuses a stage whose code would adopt an object not yet in its state, an adoption it
 // can't check and a saved plan that adopts; the Plan run stops at a reached stage that would
 // adopt and not at one it doesn't reach; Apply adopts nothing. One test per scenario, each
