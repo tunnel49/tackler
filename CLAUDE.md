@@ -60,7 +60,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
-  adopt an object not in its state (its `import` blocks, found in the code before any call), and
+  adopt an object not in its state (its `import` blocks, found in the code before any call),
+  and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
+  (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
@@ -92,8 +94,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   plugin cache) and `tofu test` with `mock_provider` per scenario file, with no Google
   credential and proxies pointed at a closed port; `own_tests_test.go` also runs
   `tofu/<stage>/tests/*.tftest.hcl`. Grants are read by address (design.md Decision 6 of
-  `stage-0-access`); a new grant resource needs the tests' address list to grow. Every test file
-  gives the referenced attributes stand-in values (`override_resource`), as the others do.
+  `stage-0-access`); a new grant resource needs the tests' address list to grow. Test files give
+  the resources grants refer to stand-in values (`override_resource`), mostly the same set;
+  a resource added later gets one only in the files that check it (as `key_lister`),
+  since tofu 1.13 refuses an override of a resource the stage doesn't have yet.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
