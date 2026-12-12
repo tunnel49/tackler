@@ -14,9 +14,10 @@ old implementation, which still owns the live state until the cut-over.
   specs into `openspec/specs/`). Don't change behaviour outside a change.
 - Changes are suggested from `main`'s specs (by comparing them with this branch's
   `openspec/specs/`, without reading this branch's code). Turn each suggestion into a change here.
-- Apply is Canon TDD, as written in `openspec/config.yaml` (`operations.apply.guidance`): up
-  front only the proposal and spec scenarios (design.md only for a real choice); tasks.md is a
-  rough test list. One item at a time: one failing test, the least code to pass, refactor,
+- Apply is Canon TDD, as written in `openspec/config.yaml` (`operations.apply.guidance`): the
+  behaviour is known in advance (the proposal and spec scenarios); only the implementation design
+  emerges through TDD (design.md only for a real choice). tasks.md is the test list, from the
+  scenarios. One item at a time: one failing test, the least code to pass, refactor,
   commit; the list changes as the design emerges. At most one test drafted ahead. Every test
   names the spec scenario it covers.
 - OpenSpec CLI: `npx -y @fission-ai/openspec@2.3.0 <command>` (Node 22.20 or later). Set
