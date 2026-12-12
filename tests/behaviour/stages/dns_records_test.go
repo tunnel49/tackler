@@ -152,7 +152,7 @@ func TestARecordSetTakenOutIsDeletedTheOthersKept(t *testing.T) {
 		planRun: "plan_without_the_spf_record_set",
 		want:    []string{"Plan: 0 to add, 0 to change, 1 to destroy."},
 		wantRE: []string{
-			`# module\.dns\.\S*gandi_livedns_record\S* will be destroyed [^}]*? name = "@" -> null [^}]*? type = "TXT" -> null [^}]*? zone = "example\.net" -> null`,
+			destroyedRecordSet("example.net", "@", "TXT"),
 		},
 	})
 }
