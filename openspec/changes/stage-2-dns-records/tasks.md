@@ -7,7 +7,7 @@
 - [x] 1.5 stage-code, Scenario "Stage 2 has no default Gandi provider configuration"
 - [x] 1.6 stage-code, Scenario "Code that would borrow the Gandi credential fails the check" (outside any module, labels given it, no alias, token `token_labels`)
 - [x] 1.7 dns-records, Scenario "Each listed record set is planned" (a scenario's own `dns.yaml` with the test zones, as unit-projects does with `units.yaml`)
-- [ ] 1.8 dns-records, Scenario "A record set without a lifetime gets an hour"
+- [x] 1.8 dns-records, Scenario "A record set without a lifetime gets an hour"
 - [ ] 1.9 dns-records, Scenario "Each listed zone gets the marker"
 - [ ] 1.10 dns-records, Scenario "A zone listed with no record set still gets the marker"
 - [ ] 1.11 dns-records, Scenario "A new value updates the record set in place"
