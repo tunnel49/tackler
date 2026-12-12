@@ -4,7 +4,7 @@
 - [x] 1.2 stage-code, Scenario "Stage 0 hands on nothing else"
 - [x] 1.3 stage-access, Scenario "Stage 0's read-write identity writes what stage 0 hands on" (grant address list grows)
 - [x] 1.4 stage-access, Scenario "Stage 1's read-only identity reads what stage 0 hands on"
-- [ ] 1.5 stage-access, Scenario "Earlier read-only identities don't read the handed-on values": bootstrap-ro reads nothing under `outputs/`; resman-ro only `outputs/0-bootstrap.json`
+- [x] 1.5 stage-access, Scenario "Earlier read-only identities don't read the handed-on values": bootstrap-ro reads nothing under `outputs/`; resman-ro only `outputs/0-bootstrap.json`
 - [ ] 1.6 stage-access, Scenario "A read-only identity can't read the bucket's settings or another stage's state" (resman-ro's new grant is allowed, nothing wider)
 - [ ] 1.7 stage-access, existing scenarios of "A read-only identity reaches only its own stage's state" and the bootstrap-targets scenarios still pass with the new grants (no new entry in `bootstrap.targets`)
 - [ ] 1.8 stage-plan, Scenario "Stage 0 has handed nothing on yet"
