@@ -21,6 +21,8 @@ func (w *world) wanted(obj *Object) []Binding {
 		}
 		c := OutputsCondition(w.bucket)
 		out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers["workloads"], Condition: &c})
+		h := HandedOnCondition(w.bucket)
+		out = append(out, Binding{Role: "roles/storage.objectViewer", Member: w.roMembers["resman"], Condition: &h})
 	case "service account":
 		out = append(out, Binding{Role: "roles/iam.serviceAccountTokenCreator", Member: w.planMember})
 	}

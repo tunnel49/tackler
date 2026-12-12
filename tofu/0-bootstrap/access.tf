@@ -115,6 +115,19 @@ resource "google_storage_bucket_iam_member" "outputs" {
   }
 }
 
+# The object stage 0 hands on to stage 1 (organization.tf): its read-write identity writes it,
+# and nothing else under outputs/.
+resource "google_storage_bucket_iam_member" "handed_on" {
+  for_each = { bootstrap-rw = "roles/storage.objectUser", resman-ro = "roles/storage.objectViewer" }
+  bucket   = google_storage_bucket.state.name
+  role     = each.value
+  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  condition {
+    title      = "outputs/0-bootstrap.json only"
+    expression = "resource.name == \"${local.bucket_object}${google_storage_bucket_object.handed_on.name}\""
+  }
+}
+
 # What each stage's read-write service account may do beyond its state (config/gcp/org.yaml,
 # stages:). checks.tf refuses an entry for a read-only or unknown identity before anything is
 # planned. Roles for resman and workloads on their own folders are granted where those folders

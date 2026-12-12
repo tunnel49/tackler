@@ -105,6 +105,13 @@ All seven are read by Plan and Apply; a stage gets the settings it declares, and
 left unset stops the run with a message naming it. The repository's and owner's IDs are not
 variables: the runner's own reach stage 0. Then run **Setup · Plan** for stage 0.
 
+The first Plan shows stage 0's changes outside the bootstrap set, among them the folder `units`
+and the object stage 0 hands on to stage 1, `outputs/0-bootstrap.json` (the folder's ID);
+Apply writes them. Until then a Plan of stage 1 stops with `stage 0 has handed nothing on yet`;
+the run after that Apply reaches stage 1. On an organization whose stage 0 was applied before
+stage 0 handed anything on, a Plan run likewise shows a stage 0 change first (the object and its
+two grants) and stops there; stage 1 is planned in the run after its Apply.
+
 ### The work directory
 
 `~/.tackler-bootstrap/<PROJECT>/`, readable only by you (Cloud Shell keeps your home directory
@@ -157,7 +164,9 @@ from main:
   exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
   `1-resman/`, `2-workloads/`) in the state bucket, without listing the bucket's object names,
   and encrypt and decrypt with their own stage's state key (the key labelled
-  `tackler-role=state-<n>-<name>`). `tackler-workloads-ro` also reads `outputs/`.
+  `tackler-role=state-<n>-<name>`). `tackler-resman-ro` also reads the object stage 0 hands on,
+  `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
+  `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
   identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
   on the key ring.
@@ -166,7 +175,7 @@ Every other grant naming one of them on the seed project, the organization, the 
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
 `gandi-write` and the three read-only accounts is removed: `tackler-bootstrap-ro`'s thirteen
 viewer roles, every read-only identity's first-state and lock grants and its read that also
-lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of `outputs/` and
+lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of all of `outputs/` and
 its `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, the `plan`
 environment's `roles/cloudkms.viewer` on the ring, its signing with the read-only App's key and
 its `gandi-read` access. Nothing else is touched: the read-write identities, approved runs, the

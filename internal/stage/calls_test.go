@@ -38,6 +38,9 @@ var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + resmanRO}
 	describeCall = []string{"storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + resmanRO}
+	// handedOnCall reads the object stage 0 hands on (change stage-0-hands-on-units): stage 1 only.
+	handedOnCall = []string{"storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
+		"--format=value(generation)", "--impersonate-service-account=" + resmanRO}
 	initCall = []string{"init", "-input=false", "-no-color", "-lock=false",
 		"-backend-config=bucket=example-state", "-backend-config=prefix=1-resman"}
 	planCall = []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false",
@@ -53,6 +56,7 @@ func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: resmanTok + "\n"}, "gcloud", tokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "42\n"}, "gcloud", describeCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: "43\n"}, "gcloud", handedOnCall...),
 		fakecli.Exact(fakecli.Answer{}, "tofu", initCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "Plan: 1 to add.\n", Exit: planExit}, "tofu", planCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: `{"resource_changes":[{"address":"module.org.x","change":{"actions":["create"]}}]}`}, "tofu", showCall...),
@@ -91,7 +95,7 @@ func wantCalls(t *testing.T, res clitest.Result, want ...[]string) {
 
 func TestCallsOfAStageWithChanges(t *testing.T) {
 	res := planResman(t, resmanFake(t, 2))
-	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, planCall, showCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall, showCall)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -99,7 +103,7 @@ func TestCallsOfAStageWithChanges(t *testing.T) {
 
 func TestCallsOfAStageWithoutChanges(t *testing.T) {
 	res := planResman(t, resmanFake(t, 0))
-	wantCalls(t, res, listCall, tokenCall, describeCall, initCall, planCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall)
 }
 
 func TestNoStateStopsAfterTheStateRead(t *testing.T) {
@@ -256,6 +260,8 @@ func runRules(changed string) []fakecli.Rule {
 			fakecli.Exact(fakecli.Answer{Stdout: "ya29." + name + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+ro),
 			fakecli.Exact(fakecli.Answer{Stdout: "7\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/"+stage+"/default.tfstate",
 				"--format=value(generation)", "--impersonate-service-account="+ro),
+			fakecli.Exact(fakecli.Answer{Stdout: "8\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
+				"--format=value(generation)", "--impersonate-service-account="+ro),
 			fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Exit: exit, Files: map[string]string{"plan.tfplan": "plan of " + stage}}, "tofu", "plan").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Stdout: `{"resource_changes":[]}`}, "tofu", "show").In("tofu/"+stage),
@@ -286,6 +292,8 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 			}
 		}
 		text := strings.Join(append(append([]string{c.Dir}, c.Args...), env...), " ")
+		// Stage 1 reads the object stage 0 hands on, which is named after stage 0.
+		text = strings.ReplaceAll(text, "outputs/0-bootstrap.json", "")
 		owner := -1
 		for i, m := range marks {
 			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {
@@ -306,7 +314,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 11 { // a listing and 4 calls for stage 0, a listing and 5 for stage 1
+	if len(res.Calls) != 12 { // a listing and 4 calls for stage 0, a listing and 6 for stage 1
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }

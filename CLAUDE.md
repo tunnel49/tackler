@@ -37,8 +37,9 @@ config/              what to manage, as data: github/ (repos, labels, apps/<modu
                      read-write identities' roles; units.yaml)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
                      tofu/0-bootstrap/ exists (access only: versions, variables, locals, seed
-                     (with the seed project's APIs), organization (folder units), access, checks
-                     .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
+                     (with the seed project's APIs), organization (folder units and
+                     outputs/0-bootstrap.json, its ID handed on to stage 1), access,
+                     checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
                      mechanics; lock file committed)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
@@ -69,6 +70,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   needs `tofu` on PATH; use `-count=1`, since the test cache can't see a rebuilt binary). Both run in CI.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
   adopt an object not in its state (its `import` blocks, found in the code before any call),
+  stops `1-resman` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`, the
+  `units` folder's ID, read with the stage's read-only access) is missing or can't be read,
   and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,

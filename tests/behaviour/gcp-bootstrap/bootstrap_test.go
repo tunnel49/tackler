@@ -47,7 +47,8 @@ func noListing(t *testing.T, o org) {
 }
 
 // stageAccess checks that each read-only identity reads its own prefix and uses its own state
-// key in o, and that tackler-workloads-ro reads outputs/.
+// key in o, that tackler-resman-ro reads outputs/0-bootstrap.json and that tackler-workloads-ro
+// reads outputs/.
 func stageAccess(t *testing.T, o org) {
 	t.Helper()
 	for _, s := range stages {
@@ -57,6 +58,9 @@ func stageAccess(t *testing.T, o org) {
 		if !o.holds(objKey(s.key), wantROKey(s.name)) {
 			t.Errorf("afterwards tackler-%s-ro may not encrypt and decrypt with %s (labelled tackler-role=state-%s)", s.name, s.key, s.prefix)
 		}
+	}
+	if !o.holds(objBucket, wantHandedOn) {
+		t.Errorf("afterwards tackler-resman-ro may not read the object outputs/0-bootstrap.json (%s)", wantHandedOn)
 	}
 	if !o.holds(objBucket, wantOutputs) {
 		t.Errorf("afterwards tackler-workloads-ro may not read the objects under outputs/ (%s)", wantOutputs)
@@ -97,8 +101,8 @@ func TestMainLosesReadOnlyExtraAccess(t *testing.T) {
 	}
 	noListing(t, o)
 	for _, g := range o[objBucket] {
-		if g.member == roResman && strings.Contains(g.expr, bucketObject+"outputs/") {
-			t.Errorf("afterwards tackler-resman-ro may still read the objects under outputs/: %s", g)
+		if g.member == roResman && strings.Contains(g.expr, bucketObject+"outputs/") && g != wantHandedOn {
+			t.Errorf("afterwards tackler-resman-ro may still read the objects under outputs/ other than outputs/0-bootstrap.json: %s", g)
 		}
 	}
 	stageAccess(t, o)
@@ -332,7 +336,7 @@ func TestPreviewListsAdditions(t *testing.T) {
 			change{add: true, obj: objKey(s.key), g: wantROKey(s.name)},
 		)
 	}
-	want = append(want, change{add: true, obj: objBucket, g: wantOutputs})
+	want = append(want, change{add: true, obj: objBucket, g: wantOutputs}, change{add: true, obj: objBucket, g: wantHandedOn})
 	wantChangeLines(t, res, want)
 	mentions(t, res, fmt.Sprintf("%d changes to make", len(want)))
 }

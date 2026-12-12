@@ -58,8 +58,19 @@ func OutputsCondition(bucket string) Condition {
 	return Condition{Title: "outputs only", Expression: startsWith(bucket, "outputs/")}
 }
 
+// HandedOnCondition is the condition of tackler-resman-ro's read of the object stage 0 hands
+// on: stage 0's google_storage_bucket_iam_member.handed_on, character for character.
+func HandedOnCondition(bucket string) Condition {
+	return Condition{Title: "outputs/0-bootstrap.json only",
+		Expression: `resource.name == "` + objects(bucket) + `outputs/0-bootstrap.json"`}
+}
+
 func startsWith(bucket, prefix string) string {
-	return `resource.name.startsWith("projects/_/buckets/` + bucket + `/objects/` + prefix + `")`
+	return `resource.name.startsWith("` + objects(bucket) + prefix + `")`
+}
+
+func objects(bucket string) string {
+	return "projects/_/buckets/" + bucket + "/objects/"
 }
 
 // Compare gives the bindings of wanted that held lacks (adds) and the bindings of held that

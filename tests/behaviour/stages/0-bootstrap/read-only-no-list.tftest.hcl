@@ -124,6 +124,7 @@ run "read_only_identities_cant_list_the_state_bucket" {
     condition     = toset([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
     ) : regex("^serviceAccount:(tackler-[a-z]+-ro)@", x.member)[0] if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))]) == toset(["tackler-bootstrap-ro", "tackler-resman-ro", "tackler-workloads-ro"])
     error_message = "not every read-only identity has a grant of the state bucket to check (tackler-bootstrap-ro, tackler-resman-ro, tackler-workloads-ro)"
   }
@@ -131,6 +132,7 @@ run "read_only_identities_cant_list_the_state_bucket" {
     condition     = length([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
     ) : x.address if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member)) && trimspace(x.cond) == ""]) == 0
     error_message = "a grant of the state bucket to a read-only identity has no condition, so it applies to the bucket itself and lets the identity list the bucket's object names"
   }
@@ -138,6 +140,7 @@ run "read_only_identities_cant_list_the_state_bucket" {
     condition     = length([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
     ) : x.address if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member)) && can(regex("resource\\.type", x.cond))]) == 0
     error_message = "a grant of the state bucket to a read-only identity has a resource.type clause (such as resource.type == \"storage.googleapis.com/Bucket\"), so it applies to the bucket itself and lets the identity list the bucket's object names"
   }

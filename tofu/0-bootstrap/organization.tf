@@ -4,3 +4,11 @@ resource "google_folder" "units" {
   display_name = "units"
   parent       = "organizations/${var.org_id}"
 }
+
+# What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
+resource "google_storage_bucket_object" "handed_on" {
+  bucket       = google_storage_bucket.state.name
+  name         = "outputs/0-bootstrap.json"
+  content_type = "application/json"
+  content      = jsonencode({ units_folder = google_folder.units.folder_id })
+}

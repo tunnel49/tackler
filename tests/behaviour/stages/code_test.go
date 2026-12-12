@@ -228,6 +228,7 @@ var grantAddresses = map[string]bool{
 	"google_kms_crypto_key_iam_member.app_import":   true,
 	"google_storage_bucket_iam_member.state":        true,
 	"google_storage_bucket_iam_member.outputs":      true,
+	"google_storage_bucket_iam_member.handed_on":    true,
 	"google_kms_key_ring_iam_member.find_keys":      true,
 	"google_kms_key_ring_iam_member.app_import":     true,
 	"google_kms_key_ring_iam_member.list_keys":      true,
@@ -428,6 +429,74 @@ func readStageAt(repo, stage string) ([]codeFile, error) {
 		return nil
 	})
 	return files, err
+}
+
+// Requirement: Stage 0 hands on the `units` folder's ID
+
+// Scenario: The units folder's ID is handed on
+func TestTheUnitsFoldersIDIsHandedOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The units folder's ID is handed on",
+		stage: "0-bootstrap",
+		file:  "units-folder-handed-on.tftest.hcl",
+	})
+}
+
+// Scenario: Stage 0 hands on nothing else
+// (read from the code, since `tofu test` can't list every planned object: each
+// google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the
+// one under outputs/ must be outputs/0-bootstrap.json, and a check that finds no handed-on object
+// at all fails, so it can't rot into reading nothing.)
+func TestStage0HandsOnNothingElse(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "0-bootstrap")
+	handedOn := 0
+	for _, b := range blocks(files) {
+		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
+			continue
+		}
+		body := blockBody(files, b)
+		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
+			t.Errorf("%s:%d: resource %q %q plans more than one object (count or for_each): stage 0 hands on one object", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
+		if m == nil {
+			t.Errorf("%s:%d: resource %q %q names its object with no fixed name: can't tell it isn't under outputs/", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		switch {
+		case m[1] == "outputs/0-bootstrap.json":
+			handedOn++
+		case strings.HasPrefix(m[1], "outputs/"):
+			t.Errorf("%s:%d: resource %q %q plans %s: stage 0 hands on nothing but outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name, m[1])
+		}
+	}
+	if handedOn != 1 {
+		t.Errorf("stage 0 plans %d objects outputs/0-bootstrap.json, want exactly 1", handedOn)
+	}
+}
+
+// blockBody is the text of block b, from its header line to its closing brace (braces counted).
+func blockBody(files []codeFile, b block) string {
+	for _, f := range files {
+		if f.path != b.file {
+			continue
+		}
+		var body strings.Builder
+		depth := 0
+		for _, l := range f.lines[b.line-1:] {
+			body.WriteString(l)
+			body.WriteString("\n")
+			depth += strings.Count(l, "{") - strings.Count(l, "}")
+			if depth <= 0 && strings.Contains(body.String(), "{") {
+				break
+			}
+		}
+		return body.String()
+	}
+	return ""
 }
 
 // plant appends text to the file at path, creating it and its directories.

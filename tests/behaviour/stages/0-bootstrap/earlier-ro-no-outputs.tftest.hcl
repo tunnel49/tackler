@@ -1,5 +1,7 @@
 # Scenario: Earlier read-only identities don't read the handed-on values
-# (openspec/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md, modified by
+# openspec/specs/stage-access/spec.md: tackler-resman-ro may read
+# outputs/0-bootstrap.json, and nothing else under outputs/.)
 
 mock_provider "google" {}
 
@@ -120,6 +122,7 @@ run "earlier_read_only_identities_do_not_read_outputs" {
     condition     = alltrue([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
     ) : x.cond != "" && !strcontains(x.cond, "/objects/outputs/") if x.member == "serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"])
     error_message = "tackler-bootstrap-ro may read the objects under outputs/ (a grant of the state bucket to it has no condition or names outputs/)"
   }
@@ -127,7 +130,8 @@ run "earlier_read_only_identities_do_not_read_outputs" {
     condition     = alltrue([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
-    ) : x.cond != "" && !strcontains(x.cond, "/objects/outputs/") if x.member == "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"])
-    error_message = "tackler-resman-ro may read the objects under outputs/ (a grant of the state bucket to it has no condition or names outputs/)"
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+    ) : x.cond != "" && (!strcontains(x.cond, "/objects/outputs/") || x.cond == "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"") if x.member == "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"])
+    error_message = "tackler-resman-ro may read objects under outputs/ other than outputs/0-bootstrap.json (a grant of the state bucket to it has no condition, or its condition names outputs/ and is not resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\")"
   }
 }

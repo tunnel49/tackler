@@ -1,7 +1,8 @@
 // Behaviour tests for `stage plan <stage>`, one per scenario of the stage-plan spec
 // (openspec/specs/stage-plan/spec.md, as changed by
 // openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
-// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md). They run only
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md and
+// openspec/specs/stage-plan/spec.md). They run only
 // the built binary, with fake gcloud and tofu on PATH.
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
@@ -136,6 +137,8 @@ func readOnlyDefaults() []fakecli.Rule {
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
+	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
+	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
 	rules = append(rules,
 		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
 		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
@@ -532,13 +535,15 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 }
 
 // --- Requirement: The plan reads nothing but its own stage's state and the names of the keys
-// (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
+// (renamed and modified by openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md;
+// modified by openspec/specs/stage-plan/spec.md) ---
 
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
-// onlyStateRead checks that every object a gcloud call names is s's state object, and that at
-// least one call read it.
+// onlyStateRead checks that every object a gcloud call names is s's state object (or, for stage
+// 1-resman, the object stage 0 hands on: change stage-0-hands-on-units), and that at least one
+// call read it.
 func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	t.Helper()
 	if len(stateReads(res, s)) == 0 {
@@ -546,20 +551,35 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 	}
 	for _, c := range calls(res, "gcloud") {
 		for _, a := range c.Args {
-			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() {
+			if i := strings.Index(a, "gs://"); i >= 0 && a[i:] != s.object() && (s.name != "1-resman" || a[i:] != handedOn) {
 				t.Errorf("another object is read: %s", c.Line())
 			}
 		}
 	}
 }
 
+// readsObject reports whether a gcloud storage call names object.
+func readsObject(res clitest.Result, object string) bool {
+	for _, c := range calls(res, "gcloud", "storage") {
+		if names(c, object) {
+			return true
+		}
+	}
+	return false
+}
+
 // Scenario: Only the stage's own state is read
+// (modified by openspec/specs/stage-plan/spec.md: the only other
+// object of the bucket read is the one stage 0 hands on.)
 func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 	res := startRO(t, run{})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	onlyStateRead(t, res, stageNamed(stage))
+	if !readsObject(res, handedOn) {
+		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+	}
 	for _, c := range tofuCalls(t, res) {
 		if rel := res.Rel(c.Dir); rel != stageDir {
 			t.Errorf("OpenTofu is run in %s: %s", rel, c.Line())
@@ -585,7 +605,8 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 			}
 		}
 		for _, o := range roStages {
-			if o.name != stage && (names(c, o.name) || names(c, o.short)) {
+			// The handed-on object names stage 0 (change stage-0-hands-on-units).
+			if o.name != stage && !names(c, handedOn) && (names(c, o.name) || names(c, o.short)) {
 				t.Errorf("%s names another stage, %s", c.Line(), o.name)
 			}
 		}
@@ -593,12 +614,17 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 }
 
 // Scenario: Another stage's state is not read
+// (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't
+// read the object stage 0 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	onlyStateRead(t, res, stageNamed("2-workloads"))
+	if readsObject(res, handedOn) {
+		t.Errorf("%s is read; calls:\n%s", handedOn, callList(res))
+	}
 	for _, c := range res.Calls {
 		if names(c, "1-resman") || strings.Contains(res.Rel(c.Dir), "1-resman") {
 			t.Errorf("%s names 1-resman", c.Line())
@@ -956,6 +982,72 @@ func TestTheStageHasNoStateYet(t *testing.T) {
 	msg := stopped(t, res, savedPlan)
 	mentions(t, msg, "stage 1-resman has no state yet", "needs an approved run that reads the live objects")
 	noTofu(t, res)
+}
+
+// --- Requirement: Stage 1 is not planned before stage 0 has handed on (change stage-0-hands-on-units) ---
+
+// handedOn is the object stage 0 hands on, which stage 1's plan reads first.
+const handedOn = "gs://example-state/outputs/0-bootstrap.json"
+
+// handedOnMissing answers a read of the handed-on object as gcloud does when it doesn't exist.
+var handedOnMissing = fakecli.Answer{
+	Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + handedOn + "\n",
+	Exit:   1,
+}
+
+// Scenario: Stage 0 has handed nothing on yet
+func TestStage0HasHandedNothingOnYet(t *testing.T) {
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "objects", "describe", handedOn),
+		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "cat", handedOn),
+	}})
+	msg := stopped(t, res, savedPlan)
+	mentions(t, msg, "stage 0 has handed nothing on yet", "apply stage 0 first")
+	for _, c := range calls(res, "tofu", "plan") {
+		t.Errorf("tofu plan run: %s", c.Line())
+	}
+}
+
+// Scenario: The handed-on object can't be read
+func TestTheHandedOnObjectCantBeRead(t *testing.T) {
+	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-resman-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
+	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
+	res := startRO(t, run{answers: []fakecli.Rule{
+		fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", handedOn),
+		fakecli.Prefix(answer, "gcloud", "storage", "cat", handedOn),
+	}})
+	msg := stopped(t, res, savedPlan)
+	mentions(t, msg, handedOn, "storage.objects.get denied")
+	noPlanCall(t, res)
+}
+
+// Scenario: The handed-on object is read with the read-only access
+func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	resman := stageNamed(stage)
+	var reads []fakecli.Call
+	for _, c := range calls(res, "gcloud", "storage") {
+		if names(c, handedOn) {
+			reads = append(reads, c)
+		}
+	}
+	if len(reads) == 0 {
+		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+	}
+	for _, c := range reads {
+		if !names(c, resman.account) {
+			t.Errorf("the read of %s does not act as %s: %s", handedOn, resman.account, c.Line())
+		}
+		for _, o := range roStages {
+			if o.name != resman.name && names(c, o.account) {
+				t.Errorf("the read of %s acts as %s: %s", handedOn, o.account, c.Line())
+			}
+		}
+	}
+	wantPlanned(t, res, stage)
 }
 
 // --- Requirement: The result is reported for the workflow and the person ---
