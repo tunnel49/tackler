@@ -148,3 +148,20 @@ func TestStage1HandsOnNothingElse(t *testing.T) {
 		t.Errorf("stage 1 plans %d objects outputs/1-resman.json, want exactly 1", handedOn)
 	}
 }
+
+// Requirement: A plan never deletes a unit folder
+
+// Scenario: A unit taken out of the configuration
+// (Stage 1 reads its units with file(), so the scenario file's helper module take-lab-out/ writes
+// the stage copy's units.yaml between the apply and the plan; see unit-taken-out.tftest.hcl.)
+func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A unit taken out of the configuration",
+		stage:      "1-resman",
+		file:       "unit-taken-out.tftest.hcl",
+		units:      "weave-and-lab.units.yaml",
+		failingRun: "plan_with_weave_only",
+		want:       []string{`google_folder.unit["lab"]`},
+	})
+}
