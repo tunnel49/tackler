@@ -252,3 +252,11 @@ func (w *workDir) tofu(args ...string) (string, int) {
 		return "", -1
 	}
 }
+
+// write replaces the directory's configuration.
+func (w *workDir) write(configuration string) {
+	w.t.Helper()
+	if err := os.WriteFile(filepath.Join(w.dir, "main.tf"), []byte(configuration), 0o644); err != nil {
+		w.t.Fatal(err)
+	}
+}
