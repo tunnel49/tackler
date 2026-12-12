@@ -323,8 +323,13 @@ func (r *newRun) stateInBucket() (bool, error) { return r.objectInBucket("0-boot
 
 // objectInBucket reports whether the stage's state is in the bucket.
 func (r *newRun) objectInBucket(stage string) (bool, error) {
-	object := "gs://" + r.names.Bucket + "/" + stage + "/default.tfstate"
-	_, err := r.g.call("storage", "objects", "describe", object, "--format=json")
+	return objectExists(r.g, "gs://"+r.names.Bucket+"/"+stage+"/default.tfstate")
+}
+
+// objectExists reports whether the bucket object exists; an answer other than found or not
+// found is an error naming it.
+func objectExists(g gcloud, object string) (bool, error) {
+	_, err := g.call("storage", "objects", "describe", object, "--format=json")
 	var ge gcloudError
 	switch {
 	case err == nil:

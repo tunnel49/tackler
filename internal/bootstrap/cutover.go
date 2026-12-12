@@ -73,6 +73,9 @@ func (c *cutover) run() error {
 	if err := c.findBucket(); err != nil {
 		return err
 	}
+	if err := c.checkLocks(); err != nil {
+		return err
+	}
 	return errors.New("the cut-over is not built yet")
 }
 
@@ -185,6 +188,22 @@ func (c *cutover) findBucket() error {
 	}
 	if !strings.EqualFold(strings.TrimSpace(out), "true") {
 		return fmt.Errorf("the state bucket %s keeps no previous versions (versioning is off), so main's states could not be kept: turn versioning on first (docs/bootstrap.md)", b)
+	}
+	return nil
+}
+
+// checkLocks stops the cut-over when a stage's state is locked: a run of main's is under way or
+// crashed holding it.
+func (c *cutover) checkLocks() error {
+	for _, stage := range StateKeyStages {
+		lock := "gs://" + c.names.Bucket + "/" + stage + "/default.tflock"
+		locked, err := objectExists(c.g, lock)
+		if err != nil {
+			return err
+		}
+		if locked {
+			return fmt.Errorf("the state of %s is locked: %s exists (a run of main's under way, or one that crashed); let it finish, or remove the lock once nothing runs (docs/bootstrap.md)", stage, lock)
+		}
 	}
 	return nil
 }
