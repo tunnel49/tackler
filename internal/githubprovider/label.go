@@ -78,6 +78,16 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 	l, res, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
 	if res != nil && res.StatusCode == http.StatusNotFound {
+		_, repoRes, repoErr := r.c.gh.Repositories.Get(ctx, r.c.owner, m.Repository.ValueString())
+		if repoRes != nil && repoRes.StatusCode == http.StatusNotFound {
+			resp.Diagnostics.AddError("Reading label",
+				"The repository "+r.c.owner+"/"+m.Repository.ValueString()+" can't be seen: it doesn't exist, was renamed, or the token can't reach it.")
+			return
+		}
+		if repoErr != nil {
+			resp.Diagnostics.AddError("Reading label", repoErr.Error())
+			return
+		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
