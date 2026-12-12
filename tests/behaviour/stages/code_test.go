@@ -845,6 +845,84 @@ func borrowedCredentials(repo string) []string {
 	return problems
 }
 
+// Scenario: The projects' module holds no GitHub credential
+// (read from the code: each module the stage calls, with the modules it calls in turn; the one
+// whose code declares google_project makes the unit projects. It and every module it calls are
+// given no GitHub provider configuration, and its code declares no GitHub resource or provider;
+// a module whose code declares a GitHub resource is given no Google provider configuration.)
+func TestTheProjectsModuleHoldsNoGitHubCredential(t *testing.T) {
+	t.Parallel()
+	const stage = "2-workloads"
+	files := readStage(t, stage)
+	own, inModules := stageOwnFiles(files, stage)
+	projects := 0
+	for _, m := range hclBlocks(own, "module") {
+		calls, code := moduleTree(m, "tofu/"+stage, inModules)
+		makesProjects, github := false, false
+		for _, b := range blocks(code) {
+			makesProjects = makesProjects || (b.kind == "resource" && b.typ == "google_project")
+			github = github || strings.HasPrefix(b.typ, "github_")
+		}
+		if github {
+			if given := providersGiven(m.body, "google"); len(given) != 0 {
+				t.Errorf("%s:%d: module %q holds GitHub resources and is given the Google provider configurations %q, want none", m.file, m.line, m.name, given)
+			}
+		}
+		if !makesProjects {
+			continue
+		}
+		projects++
+		for _, c := range calls {
+			if given := githubConfigs(c.body); len(given) != 0 {
+				t.Errorf("%s:%d: module %q (the unit projects) is given the GitHub provider configurations %q, want none", c.file, c.line, c.name, given)
+			}
+		}
+		for _, b := range blocks(code) {
+			if strings.HasPrefix(b.typ, "github_") {
+				t.Errorf("%s:%d: the unit projects' module declares %s %q %q", b.file, b.line, b.kind, b.typ, b.name)
+			}
+		}
+		for _, p := range hclBlocks(code, "provider") {
+			if p.name == "github" {
+				t.Errorf("%s:%d: the unit projects' module declares a provider \"github\" configuration", p.file, p.line)
+			}
+		}
+	}
+	if projects == 0 {
+		t.Errorf("no module of tofu/%s/ declares google_project: the check read none", stage)
+	}
+}
+
+// moduleTree returns the module block m, called from dir, with the module blocks under it (the
+// modules it calls, in turn), and the code of all of them, from files.
+func moduleTree(m hclBlock, dir string, files []codeFile) (calls []hclBlock, code []codeFile) {
+	source := path.Join(dir, strings.Trim(attr(m.body, "source"), `"`))
+	calls = []hclBlock{m}
+	var mine []codeFile
+	for _, f := range files {
+		if path.Dir(f.path) == source {
+			mine = append(mine, f)
+		}
+	}
+	code = mine
+	for _, inner := range hclBlocks(mine, "module") {
+		c, f := moduleTree(inner, source, files)
+		calls, code = append(calls, c...), append(code, f...)
+	}
+	return calls, code
+}
+
+// providersGiven returns the configurations of provider name (name or name.<alias>) a module
+// block's `providers` map gives it.
+func providersGiven(body, name string) []string {
+	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
+	var out []string
+	for _, m := range regexp.MustCompile(`=\s*(`+regexp.QuoteMeta(name)+`(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // Requirement: Module tokens are ephemeral inputs
 
 // Scenario: The labels token is ephemeral
