@@ -109,3 +109,18 @@ func TestCutoverLockedStateStops(t *testing.T) {
 	stoppedChangingNothing(t, res)
 	mentions(t, res.Result, "1-resman", "default.tflock")
 }
+
+// Scenario: An unreadable state stops it
+func TestCutoverUnreadableStateStops(t *testing.T) {
+	// The fake tofu reads a stage's state in a working directory named after the stage.
+	unreadable := fakecli.Prefix(fakecli.Answer{
+		Stderr: "Error: decrypting the state: no method could decrypt it (unreadable)\n",
+		Exit:   1,
+	}, "tofu").In("0-bootstrap")
+	res := runCutover(t, cutoverOrg{first: []fakecli.Rule{unreadable}})
+	stoppedChangingNothing(t, res)
+	mentions(t, res.Result, "0-bootstrap")
+	if len(callsOf(res, "tofu")) == 0 {
+		t.Errorf("no tofu call: the state was not read")
+	}
+}
