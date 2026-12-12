@@ -430,6 +430,18 @@ func readStageAt(repo, stage string) ([]codeFile, error) {
 	return files, err
 }
 
+// Requirement: Stage 0 hands on the `units` folder's ID
+
+// Scenario: The units folder's ID is handed on
+func TestTheUnitsFoldersIDIsHandedOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The units folder's ID is handed on",
+		stage: "0-bootstrap",
+		file:  "units-folder-handed-on.tftest.hcl",
+	})
+}
+
 // plant appends text to the file at path, creating it and its directories.
 func plant(t *testing.T, path, text string) {
 	t.Helper()
