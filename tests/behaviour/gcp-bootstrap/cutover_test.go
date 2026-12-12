@@ -4,6 +4,8 @@ package gcpbootstrap_test
 // (openspec/specs/cutover/spec.md). The fixture is in cutover_fixture_test.go.
 
 import (
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -27,4 +29,40 @@ func TestCutoverReleaseNotMatchingItsPinStops(t *testing.T) {
 		t.Errorf("downloaded nothing; want the pinned release downloaded and checked")
 	}
 	noTofu(t, res)
+}
+
+// Requirement: Missing keys or accounts stop it.
+
+// keysWithout are the fixture's keys without those labelled with roles.
+func keysWithout(roles ...string) []struct{ name, role string } {
+	var out []struct{ name, role string }
+	for _, k := range allKeys() {
+		if !slices.Contains(roles, k.role) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// stoppedChangingNothing checks that a stopped run changed nothing: only gcloud reads, no
+// OpenTofu call that applies, moves or writes a state.
+func stoppedChangingNothing(t *testing.T, res newRun) {
+	t.Helper()
+	exitNonZero(t, res.Result)
+	onlyReads(t, res)
+	noApplyNoMove(t, res)
+	for _, c := range callsOf(res, "tofu") {
+		for _, w := range []string{"import", "state mv", "state rm"} {
+			if c.Is("tofu", strings.Fields(w)...) {
+				t.Errorf("changed a state: %s", c.Line())
+			}
+		}
+	}
+}
+
+// Scenario: A missing key stops it
+func TestCutoverMissingKeyStops(t *testing.T) {
+	res := runCutover(t, cutoverOrg{keys: keysWithout("state-2-workloads", "app-labels")})
+	stoppedChangingNothing(t, res)
+	mentions(t, res.Result, "tackler-role=state-2-workloads", "tackler-role=app-labels")
 }
