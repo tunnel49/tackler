@@ -1,17 +1,23 @@
 // Behaviour tests for `require-operator`, one per scenario of the require-operator spec
-// (openspec/changes/apply-verifies-the-plan/specs/require-operator/spec.md). They run only the
-// built binary, against the fake GitHub API (internal/testsupport/githubapi), with fake gcloud
-// and tofu on PATH so that running any program shows up. Setting names are design.md's
-// (Decision 10).
+// (openspec/changes/apply-verifies-the-plan/specs/require-operator/spec.md). They call the
+// command's API in-process, operator.Main with its arguments, environment and standard streams,
+// against the fake GitHub API (internal/testsupport/githubapi) named by GITHUB_API_URL.
+// operator.Main is given no runner, so it has no way to run a program through one; noProgram
+// checks that its package can't start one any other way either (no os/exec, os, syscall or
+// Tackler package among its imports). Setting names are design.md's (Decision 10).
 package operator_test
 
 import (
+	"bytes"
+	"go/parser"
+	"go/token"
 	"net/http"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/operator"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
@@ -37,7 +43,13 @@ type check struct {
 
 func ptr(s string) *string { return &s }
 
-func runCheck(t *testing.T, c check) (clitest.Result, *githubapi.Server) {
+// result is what one run of require-operator left.
+type result struct {
+	Code           int
+	Stdout, Stderr string
+}
+
+func runCheck(t *testing.T, c check) (result, *githubapi.Server) {
 	t.Helper()
 	api := githubapi.New(t)
 	switch c.role {
@@ -63,13 +75,16 @@ func runCheck(t *testing.T, c check) (clitest.Result, *githubapi.Server) {
 	for k, v := range c.env {
 		env[k] = v
 	}
-	res := clitest.Run(t, fakecli.New(t), clitest.Options{
-		Command: "require-operator",
-		Args:    c.args,
-		Env:     env,
-		Unset:   c.unset,
-	})
-	return res, api
+	for _, name := range c.unset {
+		delete(env, name)
+	}
+	var environ []string
+	for k, v := range env {
+		environ = append(environ, k+"="+v)
+	}
+	var stdout, stderr bytes.Buffer
+	code := operator.Main(c.args, environ, &stdout, &stderr)
+	return result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}, api
 }
 
 func errorLines(stderr string) []string {
@@ -82,16 +97,33 @@ func errorLines(stderr string) []string {
 	return out
 }
 
-// noProgram checks that the command ran no program.
-func noProgram(t *testing.T, res clitest.Result) {
+// noProgram checks that the command ran no program: operator.Main takes no runner, and its
+// package imports nothing that could start a program.
+func noProgram(t *testing.T, _ result) {
 	t.Helper()
-	for _, c := range res.Calls {
-		t.Errorf("a program was run: %s", c.Line())
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "internal", "operator", "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("internal/operator's source: %v %v", files, err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			if path == "os/exec" || path == "os" || path == "syscall" || strings.HasPrefix(path, "github.com/tunnel49/tackler/") {
+				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
+			}
+		}
 	}
 }
 
 // stopped checks "Stopped" as the spec defines it and returns the ::error:: line.
-func stopped(t *testing.T, res clitest.Result) string {
+func stopped(t *testing.T, res result) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1 (stopped)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
@@ -107,7 +139,7 @@ func stopped(t *testing.T, res clitest.Result) string {
 	return lines[0]
 }
 
-func letThrough(t *testing.T, res clitest.Result) {
+func letThrough(t *testing.T, res result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
