@@ -1031,27 +1031,32 @@ func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	resman := stageNamed(stage)
+	readAs(t, res, handedOn, stageNamed(stage))
+	wantPlanned(t, res, stage)
+}
+
+// readAs checks that object was read, and only with s's read-only access.
+func readAs(t *testing.T, res clitest.Result, object string, s roStage) {
+	t.Helper()
 	var reads []fakecli.Call
 	for _, c := range calls(res, "gcloud", "storage") {
-		if names(c, handedOn) {
+		if names(c, object) {
 			reads = append(reads, c)
 		}
 	}
 	if len(reads) == 0 {
-		t.Errorf("%s was not read; calls:\n%s", handedOn, callList(res))
+		t.Errorf("%s was not read; calls:\n%s", object, callList(res))
 	}
 	for _, c := range reads {
-		if !names(c, resman.account) {
-			t.Errorf("the read of %s does not act as %s: %s", handedOn, resman.account, c.Line())
+		if !names(c, s.account) {
+			t.Errorf("the read of %s does not act as %s: %s", object, s.account, c.Line())
 		}
 		for _, o := range roStages {
-			if o.name != resman.name && names(c, o.account) {
-				t.Errorf("the read of %s acts as %s: %s", handedOn, o.account, c.Line())
+			if o.name != s.name && names(c, o.account) {
+				t.Errorf("the read of %s acts as %s: %s", object, o.account, c.Line())
 			}
 		}
 	}
-	wantPlanned(t, res, stage)
 }
 
 // --- Requirement: Stage 2 is not planned before stage 1 has handed on (change stage-2-unit-projects) ---
@@ -1079,6 +1084,16 @@ func TestStage1HasHandedNothingOnYet(t *testing.T) {
 	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
 	mentions(t, msg, "stage 1 has handed nothing on yet", "apply stage 1 first")
 	noPlanCall(t, res)
+}
+
+// Scenario: Stage 1's handed-on object is read with stage 2's read-only access
+func TestStage1sHandedOnObjectIsReadWithStage2sReadOnlyAccess(t *testing.T) {
+	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	readAs(t, res, resmanHandedOn, stageNamed("2-workloads"))
+	wantPlanned(t, res, "2-workloads")
 }
 
 // --- Requirement: The result is reported for the workflow and the person ---
