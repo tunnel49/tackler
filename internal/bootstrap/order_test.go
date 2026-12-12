@@ -46,7 +46,7 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 	)
 	t.Setenv("PATH", fake.BinDir())
 	var errb strings.Builder
-	code := bootstrap.Main(nil, []string{"PROJECT=p", "ORG=o1", "BILLING=b1", "REPO=o/r"}, io.Discard, &errb)
+	code := bootstrap.Main([]string{"access"}, []string{"PROJECT=p", "ORG=o1", "BILLING=b1", "REPO=o/r"}, io.Discard, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}

@@ -6,13 +6,13 @@
 
 ## 2. The program's argument names its job
 
-- [ ] 2.1 Scenario "An unknown argument stops it before any call" passes
-- [ ] 2.2 Scenario "The sweep runs only when asked for" passes
+- [x] 2.1 Scenario "An unknown argument stops it before any call" passes
+- [x] 2.2 Scenario "The sweep runs only when asked for" passes
 
 ## 3. A new organization's run needs its settings
 
-- [ ] 3.1 Scenario "Missing settings stop it before any call" passes
-- [ ] 3.2 Scenario "A repository ID that is not digits stops it" passes
+- [x] 3.1 Scenario "Missing settings stop it before any call" passes
+- [x] 3.2 Scenario "A repository ID that is not digits stops it" passes
 
 ## 4. The program runs only the pinned OpenTofu
 
