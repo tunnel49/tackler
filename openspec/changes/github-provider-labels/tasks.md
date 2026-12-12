@@ -1,0 +1,33 @@
+## 1. Test list (one red-green-refactor cycle each, in this order; the list changes as the design emerges)
+
+Behaviour tests build the provider and run real OpenTofu against the fake GitHub API
+(`tests/behaviour/`); the fake learns labels and issues as the items need them.
+
+- [ ] 1.1 github-provider, Scenario "OpenTofu installs the provider from a local directory" (first dependencies in `go.mod`, versions checked on proxy.golang.org)
+- [ ] 1.2 github-provider, Scenario "The provider offers labels only"
+- [ ] 1.3 github-provider, Scenario "A missing label is created"
+- [ ] 1.4 github-provider, Scenario "A label carries no mark of Tackler"
+- [ ] 1.5 github-provider, Scenario "A saved plan is applied with the apply's token"
+- [ ] 1.6 github-provider, Scenario "Planning from the state alone makes no request"
+- [ ] 1.7 github-provider, Scenario "An empty token stops before any request"
+- [ ] 1.8 github-provider, Scenario "A matching label is left as it is"
+- [ ] 1.9 github-provider, Scenario "A label changed outside Tackler is set back"
+- [ ] 1.10 github-provider, Scenario "A label deleted outside Tackler is created again"
+- [ ] 1.11 github-provider, Scenario "A hidden repository fails the read"
+- [ ] 1.12 github-provider, Scenario "A new name renames the label in place"
+- [ ] 1.13 github-provider, Scenario "A new repository replaces the label"
+- [ ] 1.14 github-provider, Scenario "Other labels are left alone"
+- [ ] 1.15 github-provider, Scenario "A label taken out of the configuration is deleted"
+- [ ] 1.16 github-provider, Scenario "A label already gone is deleted without error"
+- [ ] 1.17 github-provider, Scenario "A refused token" and "A missing permission"
+- [ ] 1.18 github-provider, Scenario "An import of a label fails"
+- [ ] 1.19 github-provider, Scenario "No write replaces a whole object" (a check after every provider test that the fake got no `PUT` and no write naming more than one label); object-writes' existing text check covers the provider's code with no new test
+- [ ] 1.20 Whole suite green: `go test -count=1 ./...` (with `tofu` on PATH), `openspec validate --all --strict`
+
+## 2. Documentation
+
+- [ ] 2.1 Update `docs/design.md` (the provider: source address, mirror, label resource, no import, `GITHUB_API_URL`), `CLAUDE.md` (commands and layout: the provider command, its logic, its dependencies, the fake's labels), and `docs/owner-review.md` (A9 option; no import, a departure from main; `GITHUB_API_URL` instead of `TACKLER_API_URL`); check by reading them against the spec
+
+## Workflow follow-up
+
+- 9b: rename `github_issue_label` to `github_label` in spec `stage-apply`'s stage 2 scenarios and the tests that use it.
