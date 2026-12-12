@@ -13,7 +13,7 @@
 - [x] 1.11 stage-access, Scenario "Stage 1 writes the handed-on values and stage 2 reads them" (resman-rw writes only `outputs/1-resman.json`: an exact-object clause in its existing `state` grant, so no new grant address; this also drops its read of `outputs/0-bootstrap.json` until 1.12)
 - [x] 1.12 stage-access, Scenario "Stage 1's read-write identity reads what stage 0 hands on" (a `resman-rw` entry in the existing `handed_on` grant, so no new grant address; the access sweep handles only -ro identities, so stage 0's Apply adds it)
 - [ ] 1.13 Existing stage-plan and plan-run scenarios still pass with a real `tofu/1-resman/` present; whole suite green: `go test -count=1 ./...`, `openspec validate --all --strict`
-- [ ] 1.14 Stage 1 keeps its state like stage 0 (`backend "gcs"` with prefix `1-resman`, encryption enforced from `TF_ENCRYPTION`; the 1.1 skeleton has only `required_providers`): mechanics, a text check of `tofu/1-resman/` next to stage 0's, or covered by 1.13 if the stage-plan scenarios read it
+- [x] 1.14 Stage 1 keeps its state like stage 0 (`backend "gcs"` with prefix `1-resman`, encryption enforced from `TF_ENCRYPTION`): a text check of every stage under `tofu/` in `tests/behaviour/stages/state_test.go` (backend "gcs" with the stage's own prefix and no bucket; state and plan encryption enforced, no key, method or fallback in the code)
 - ~~1.15 Stage 1's own tests (`tofu/1-resman/tests/`) run in `TestStagesOwnTests`~~ moot: stage 1 has no `tofu/1-resman/tests/` (its inputs, `seed_project` and `state_bucket`, are plain strings with no validation to test); every stage 1 scenario lives in `tests/behaviour/stages/1-resman/`. Add stage 1 to that test's list if it ever gets its own tests
 
 ## 2. Documentation
