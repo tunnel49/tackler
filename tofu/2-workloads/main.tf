@@ -1,6 +1,7 @@
 locals {
-  # What to manage, as data: config/github/ and config/gcp/, read from the repository.
+  # What to manage, as data: config/github/, config/gandi/ and config/gcp/, read from the repository.
   labels = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
+  dns    = yamldecode(file("${path.module}/../../config/gandi/dns.yaml"))
   units  = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
 
   # The unit folders' IDs, as stage 1 hands them on.
@@ -15,6 +16,13 @@ module "labels" {
   providers = { github = github.labels }
 
   labels = local.labels
+}
+
+module "dns" {
+  source    = "./modules/dns"
+  providers = { gandi = gandi.dns }
+
+  zones = local.dns
 }
 
 # What stage 1 hands on (tofu/1-resman/units.tf: the unit folders' IDs), read from the state bucket.

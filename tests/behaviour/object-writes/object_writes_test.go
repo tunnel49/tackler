@@ -38,6 +38,36 @@ func TestNoProgramReplacesAWholeObjectOverTheGitHubAPI(t *testing.T) {
 	}
 }
 
+// Scenario: The only whole write to Gandi is a record set
+func TestTheOnlyWholeWriteToGandiIsARecordSet(t *testing.T) {
+	t.Parallel()
+	for _, problem := range gandiWrites(root) {
+		t.Error(problem)
+	}
+}
+
+// Scenario: The only whole write to Gandi is a record set
+// (The check fails on a copy with one planted Gandi resource of another kind.)
+func TestTheOnlyWholeWriteToGandiIsARecordSetRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []planted{
+		{"a zone's whole record list in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
+			"resource \"gandi_livedns_domain\" \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
+		{"a domain's settings in stage code", "tofu/2-workloads/planted.tf",
+			"resource   \"gandi_domain\"   \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/planted.tf"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := copyRepo(t)
+			plant(t, copied, c.file, c.text)
+			problems := gandiWrites(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted a Gandi resource in %s; the check found %q, want a problem naming the file", c.file, problems)
+			}
+		})
+	}
+}
+
 // planted is one violation planted in a copy of the repository.
 type planted struct {
 	name string
@@ -227,6 +257,25 @@ func githubPuts(repo string) []string {
 			re = goPutRE
 		}
 		problems = append(problems, matching(f, re, "sends a PUT request: replaces a whole object over the GitHub API")...)
+	}
+	return problems
+}
+
+// gandiResourceRE is a Gandi resource declared in stage code; recordSetType the one allowed.
+var gandiResourceRE = regexp.MustCompile(`resource\s+"(gandi_[a-z0-9_]+)"`)
+
+const recordSetType = "gandi_livedns_record"
+
+// gandiWrites reads the stage code under repo and returns a problem for each line declaring a
+// Gandi resource other than a record set, plus one if it read no stage code.
+func gandiWrites(repo string) []string {
+	files, problems := readSources(repo, stageKind)
+	for _, f := range files {
+		for i, l := range strings.Split(f.text, "\n") {
+			if m := gandiResourceRE.FindStringSubmatch(l); m != nil && m[1] != recordSetType {
+				problems = append(problems, fmt.Sprintf("%s:%d: %q writes to Gandi other than one record set (%s)", f.path, i+1, m[1], recordSetType))
+			}
+		}
 	}
 	return problems
 }

@@ -1,4 +1,4 @@
-# Stage 2, workloads: GitHub through Tackler's own provider, and Google (docs/design.md, Stage 2).
+# Stage 2, workloads: GitHub through Tackler's own provider, Gandi DNS, and Google (docs/design.md, Stage 2).
 terraform {
   required_version = "~> 1.13"
 
@@ -8,6 +8,13 @@ terraform {
     github = {
       source  = "tunnel49.local/tackler/github"
       version = "0.0.1"
+    }
+    # Gandi LiveDNS, main's community provider (design.md of stage-2-dns-records, Decision 1).
+    # Its lock hashes come from the OpenTofu registry's metadata (opentofu/registry,
+    # providers/g/go-gandi/gandi.json), never from HashiCorp's registry.
+    gandi = {
+      source  = "go-gandi/gandi"
+      version = "2.3.0" # exact, as main: a new version comes in by PR
     }
     google = {
       source  = "hashicorp/google"

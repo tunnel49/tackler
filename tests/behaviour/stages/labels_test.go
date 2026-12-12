@@ -18,9 +18,9 @@ import (
 )
 
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
-// token none for the labels module, state bucket example-state and billing account
+// token none for every module and for Gandi, state bucket example-state and billing account
 // 0A0A0A-1B1B1B-2C2C2C.
-var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
+var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_gandi=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
 
 // handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
 const handedOnWeave = `{"units":{"weave":"222222222222"}}`
