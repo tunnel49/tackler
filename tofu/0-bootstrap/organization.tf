@@ -38,6 +38,15 @@ resource "google_project" "logs" {
   }
 }
 
+# The logs project's APIs, never turned off by a plan (as the seed project's).
+resource "google_project_service" "logs" {
+  for_each                   = toset(["logging.googleapis.com", "bigquery.googleapis.com"])
+  project                    = google_project.logs.project_id
+  service                    = each.key
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
