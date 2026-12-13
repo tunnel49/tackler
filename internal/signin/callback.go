@@ -67,6 +67,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.randomID()
 	if err != nil {
+		s.revoke(context.Background(), a, token)
 		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
 		return
 	}

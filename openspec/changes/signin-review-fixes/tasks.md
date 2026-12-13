@@ -18,7 +18,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.10 Scenario "A failed revocation is tried again at stop" (M4)
 - [x] 1.11 Scenario "Retries end with the token's life" (M4)
 - [x] 1.12 Scenario "A sign-out whose revocation failed says so" (M4)
-- [ ] 1.13 Scenario "A session ID that can't be made revokes the token" (L4)
+- [x] 1.13 Scenario "A session ID that can't be made revokes the token" (L4)
 - [ ] 1.14 Scenario "A redirect is not followed" (L1)
 - [ ] 1.15 Scenario "A long answer is cut" (L3)
 - [ ] 1.16 Scenario "At most five pages are read" (L3)
