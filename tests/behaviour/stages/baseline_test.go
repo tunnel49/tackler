@@ -154,3 +154,15 @@ func TestTheAuditBucketKeepsLogsForTheConfiguredDays(t *testing.T) {
 		file:  "audit-bucket-retention.tftest.hcl",
 	})
 }
+
+// Requirement: Every project's audit logs go to the audit bucket
+
+// Scenario: The organization sink takes every project's audit logs
+func TestTheOrganizationSinkTakesEveryProjectsAuditLogs(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The organization sink takes every project's audit logs",
+		stage: "0-bootstrap",
+		file:  "organization-sink.tftest.hcl",
+	})
+}
