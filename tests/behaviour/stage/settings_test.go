@@ -415,3 +415,21 @@ func TestStage2GetsTheSignInImagesDigest(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Stage 2 stops without the image's digest
+func TestStage2StopsWithoutTheImagesDigest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		unset []string
+	}{
+		"unset": {unset: []string{"SIGNIN_IMAGE"}},
+		"empty": {env: map[string]string{"SIGNIN_IMAGE": ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := planSignin(t, tc.env, tc.unset)
+			msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+			mentions(t, msg, "SIGNIN_IMAGE")
+			noExternalCalls(t, res)
+		})
+	}
+}
