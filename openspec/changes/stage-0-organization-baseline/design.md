@@ -34,7 +34,9 @@ cut-over) but needs its reason written here.
 Differences from main, all updates in place: the logs project and the dataset gain stage 0's
 labels (`managed-by`, `tackler-stage`; main's `tackler-root` goes, as for stage 0's other
 objects); the logs project gains `prevent_destroy` beside main's `deletion_policy = "PREVENT"`;
-the seed APIs keep spec-first's `disable_dependent_services = false`.
+the seed APIs keep spec-first's `disable_dependent_services = false`; the logs project's APIs
+(`google_project_service.logs`) gain `disable_dependent_services = false` too (the scenario "The
+logs project's APIs are on" asks for it; main leaves it unset).
 
 ### 2. The alert address: an optional, sensitive input checked where it is used
 

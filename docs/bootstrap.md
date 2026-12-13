@@ -101,9 +101,17 @@ each printed line (none is secret):
 | `GCP_ORG_ID` | The organization's ID | `ORG_ID` → `org_id` |
 | `GCP_BILLING_ACCOUNT` | The billing account | `BILLING_ACCOUNT` → `billing_account` |
 
-All seven are read by Plan and Apply; a stage gets the settings it declares, and a declared one
-left unset stops the run with a message naming it. The repository's and owner's IDs are not
-variables: the runner's own reach stage 0. Then run **Setup · Plan** for stage 0.
+Also set one the program doesn't print, since it is not in Google Cloud:
+
+| Variable | What it is | Reaches the stage as |
+|---|---|---|
+| `GCP_ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. Kept out of the repository; no plan text shows it | `ALERT_EMAIL` → `alert_email` |
+
+All eight are read by Plan and Apply; a stage gets the settings it declares, and a declared one
+left unset stops the run with a message naming it (stage 0's Plan stops naming `ALERT_EMAIL`
+until it is set; the bootstrap program's own run needs no address). The repository's and
+owner's IDs are not variables: the runner's own reach stage 0. Then run **Setup · Plan** for
+stage 0.
 
 The first Plan shows stage 0's changes outside the bootstrap set, among them the folder `units`
 and the object stage 0 hands on to stage 1, `outputs/0-bootstrap.json` (the folder's ID);
@@ -115,6 +123,27 @@ organization whose stage 0 was applied before `tackler-resman-rw`'s `outputs/` g
 narrowed (it now writes only `outputs/1-resman.json` and reads `outputs/0-bootstrap.json`). Stage
 1's first Plan shows a folder inside `units` for each unit in `config/gcp/units.yaml` (`weave`),
 its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
+
+Stage 0's first Plan also shows the organization baseline (`config/gcp/org.yaml`): folder
+`foundation`, the admin groups' roles, the organization policies, the logs project
+(`t49-<6>`, named `t49-logs`) with its log bucket `audit-logs`, the organization sink and its
+grant, the dataset `billing_export` and the essential contact. The Cloud Identity groups it
+grants to must exist first (made by hand; only admin accounts as members).
+
+**The billing export, by hand, after that Apply.** The API can't turn it on: Console → Billing →
+the billing account → Billing export → BigQuery export → Edit settings, for both **Standard
+usage cost** and **Detailed usage cost**: project the logs project (`t49-logs`), dataset
+`billing_export`. Google may ask to turn on an API in the logs project; let it.
+
+**Gaps on a new organization** (not solved yet, `docs/owner-review.md`; not a problem at the
+cut-over, where main's state carries these objects):
+
+- Google sets `iam.disableServiceAccountKeyUpload`,
+  `iam.automaticIamGrantsForDefaultServiceAccounts` and `storage.uniformBucketLevelAccess`
+  itself on a new organization, and creating a policy that exists fails, so that first Apply
+  fails at them until adoption (tackler issue 48) or a bootstrap step takes them over.
+- Stage 0 makes `foundation`, but the seed project stays where you made it; main kept the seed
+  project in `foundation`. Moving it in is by hand until that is decided.
 
 ### The work directory
 
