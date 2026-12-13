@@ -37,3 +37,16 @@ func (k kms) addSecretVersion(value string) (string, error) {
 	name := strings.TrimSpace(res.Stdout)
 	return name[strings.LastIndex(name, "/")+1:], nil
 }
+
+// checkSecret checks, when the checkout has the sign-in App's manifest, that the client secret
+// exists and can be seen, before the code is used.
+func (k kms) checkSecret(dir string) error {
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(appsDir), signinRole+".json")); err != nil {
+		return nil
+	}
+	res, err := k.secrets("secrets", "describe", clientSecret, "--format=value(name)")
+	if f := res.Failed(err); f != nil {
+		return fmt.Errorf("the secret %s of project %s can't be read (stage 0 makes it, and lets app-import add versions to it): %w", clientSecret, k.project, f)
+	}
+	return nil
+}

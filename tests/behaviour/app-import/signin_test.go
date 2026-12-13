@@ -117,3 +117,20 @@ func TestTheClientSecretIsNeverShownOrKept(t *testing.T) {
 		t.Errorf("left behind in the temporary directory: %v", entries)
 	}
 }
+
+// Scenario: A missing client secret keeps the code
+func TestAMissingClientSecretKeepsTheCode(t *testing.T) {
+	r := signinRun(t)
+	r.secretFails = true
+	res, api := runImport(t, r)
+	stopsWithoutImport(t, res, secretDenied)
+	for _, w := range []string{"stage 0", "same code"} {
+		if !strings.Contains(res.Stderr, w) {
+			t.Errorf("the error doesn't say %q:\n%s", w, res.Stderr)
+		}
+	}
+	keepsTheCode(t, api)
+	if n := len(versionAdds(res)); n != 0 {
+		t.Errorf("%d secret versions added", n)
+	}
+}

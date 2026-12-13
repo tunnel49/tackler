@@ -66,6 +66,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error()+keepCode)
 	}
+	if err := k.checkSecret(dir); err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
 	job, err := k.importJob(get("GITHUB_RUN_ID"))
 	if err != nil {
 		return stop(stderr, err.Error()+keepCode)
