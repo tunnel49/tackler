@@ -1817,3 +1817,27 @@ func TestALongAnswerIsCut(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: At most five pages are read
+func TestAtMostFivePagesAreRead(t *testing.T) {
+	var list []githubapi.Installation
+	for i := range 600 {
+		list = append(list, githubapi.Installation{
+			ID: int64(i + 1), AppSlug: fmt.Sprintf("app-%03d", i+1), RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+		})
+	}
+	s := start(t, func(f fakes, _ *signin.Config) { f.github.SetInstallations("tunnel49", list) })
+	p := s.get(t, "/", s.signedIn(t))
+	read := 0
+	for _, r := range s.github.Requests() {
+		if r.Path == "/orgs/tunnel49/installations" {
+			read++
+		}
+	}
+	if read != 5 {
+		t.Errorf("GitHub's API got %d requests for the installations, want 5", read)
+	}
+	if !strings.Contains(html.UnescapeString(p.body), "couldn't be read completely") {
+		t.Errorf("GET / = %d, the page doesn't say the list couldn't be read completely:\n%s", p.status, p.body)
+	}
+}
