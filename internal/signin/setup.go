@@ -54,7 +54,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	state, err := s.randomID()
 	var sealed string
 	if err == nil {
-		sealed, err = s.seal(signInStart{state: state, at: s.cfg.Now()})
+		sealed, err = s.seal(setupCookie, signInStart{state: state, at: s.cfg.Now()})
 	}
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, "The setup page isn't available right now.", "No random value could be made: "+err.Error())
@@ -95,7 +95,7 @@ func (s *Service) setupStateValid(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	start, err := s.open(c.Value)
+	start, err := s.open(setupCookie, c.Value)
 	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
 		s.cfg.Now().Sub(start.at) <= setupLife
 }

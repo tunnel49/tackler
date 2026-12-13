@@ -182,7 +182,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		}
 		*v = id
 	}
-	sealed, err := s.seal(signInStart{state, verifier, s.cfg.Now()})
+	sealed, err := s.seal(preSignInCookie, signInStart{state, verifier, s.cfg.Now()})
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
 		return
