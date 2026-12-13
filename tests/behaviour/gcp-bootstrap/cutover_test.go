@@ -1426,6 +1426,35 @@ func TestCutoverPreviewAfterAStoppedRunShowsWhatIsLeft(t *testing.T) {
 	}
 }
 
+// Scenario: A preview after a stopped run stops on a state that doesn't hold what was previewed
+func TestCutoverPreviewAfterAStoppedRunStopsOnAStateNotHoldingThePreviewedEntries(t *testing.T) {
+	home := t.TempDir()
+	moved := `google_kms_crypto_key_iam_member.app_sign["labels"]`
+	// A run that wrote stage 0's state without an entry the preview showed, and stopped
+	// reading it back.
+	stopped := runAfterPreview(t, cutoverOrg{home: home, altered: map[string]func([]string) []string{
+		"0-bootstrap": func(e []string) []string { return slices.DeleteFunc(slices.Clone(e), func(a string) bool { return a == moved }) },
+	}})
+	exitNonZero(t, stopped.Result)
+	written, ok := stopped.objects[stateObject("0-bootstrap")]
+	if !ok {
+		t.Fatalf("the stopped run didn't write stage 0's state\nstdout:\n%s\nstderr:\n%s", stopped.Stdout, stopped.Stderr)
+	}
+	res := runCutover(t, cutoverOrg{home: home, preview: true,
+		objects: map[string]string{stateObject("0-bootstrap"): written},
+		first: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "0-bootstrap/default.tfstate", "generation": "1700000000000002"}` + "\n"},
+			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))},
+	})
+	stoppedChangingNothing(t, res)
+	for _, c := range bucketWrites(res) {
+		t.Errorf("the preview wrote to the state bucket: %s", c.Line())
+	}
+	mentions(t, res.Result, "0-bootstrap", "entries the preview showed")
+	if strings.Contains(strings.ToLower(res.Stdout), "already taken over") {
+		t.Errorf("lists a stage as already taken over\nstdout:\n%s", res.Stdout)
+	}
+}
+
 // Scenario: A finished run changes nothing
 func TestCutoverFinishedRunChangesNothing(t *testing.T) {
 	for name, preview := range map[string]bool{"PLAN=1": true, "run": false} {

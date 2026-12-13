@@ -256,6 +256,10 @@ say the states are taken over and change nothing.
 - **THEN** it reads stage 0's state with the rebuild's encryption alone, lists `0-bootstrap` as already taken over with no change lines, and lists the changes of `1-resman` and `2-workloads` as a preview does
 - **AND** it changes nothing, and a run without `PLAN=1` after it makes the changes it listed and says the states are taken over
 
+#### Scenario: A preview after a stopped run stops on a state that doesn't hold what was previewed
+- **WHEN** the cut-over runs with `PLAN=1` after a run that wrote stage 0's state, found on reading it back that it doesn't hold the entries the preview showed, and stopped
+- **THEN** it exits non-zero naming `0-bootstrap` and saying its state doesn't hold the entries the preview showed, and changes nothing
+
 #### Scenario: A finished run changes nothing
 - **WHEN** the cut-over runs again, with `PLAN=1` or without, after a run that finished
 - **THEN** it says the states are already taken over, exits 0, writes nothing and makes no changing call
