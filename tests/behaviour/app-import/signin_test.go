@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Requirement: The sign-in App's client ID and secret become a version of its secret
@@ -15,6 +18,44 @@ import (
 // signinCallback is Cloud Run's address of the service tackler in europe-north1, by the seed
 // project's number.
 var signinCallback = regexp.MustCompile(`^https://tackler-[0-9]+\.europe-north1\.run\.app/callback$`)
+
+// signinApp is the conversion of a code for the sign-in App as its manifest defines it.
+func signinApp(t *testing.T) githubapi.Conversion {
+	return githubapi.Conversion{
+		Slug: "t49-tackler-signin", Name: "t49-tackler-signin", ClientID: "Iv23liSignInClient", Owner: org,
+		Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}, Events: []string{},
+		PEM: pemOf(key(t)), ClientSecret: "signin-client-secret-789", WebhookSecret: "signin-webhook-secret-012",
+	}
+}
+
+// signinRun is a valid import run for the sign-in App, with every App's manifest.
+func signinRun(t *testing.T) importRun {
+	c := signinApp(t)
+	return importRun{conversion: &c, app: c.Slug, manifests: []string{"labels", "planning", "readonly", "repos", "signin"}}
+}
+
+// Scenario: A sign-in code becomes a secret version
+func TestASignInCodeBecomesASecretVersion(t *testing.T) {
+	res, _, sm := runImportWith(t, signinRun(t))
+	if res.Code != 0 {
+		t.Errorf("exit %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	versions := sm.Versions(seedProject, "github-app-signin")
+	if len(versions) != 1 {
+		t.Fatalf("%d versions added to github-app-signin, want 1", len(versions))
+	}
+	var got map[string]any
+	if err := json.Unmarshal(versions[0], &got); err != nil {
+		t.Fatalf("the version is not a JSON object: %v", err)
+	}
+	app := signinApp(t)
+	if want := map[string]any{"client_id": app.ClientID, "client_secret": app.ClientSecret}; !maps.Equal(got, want) {
+		t.Errorf("the version holds %d fields (%v), want exactly client_id and client_secret, equal to GitHub's answer", len(got), slices.Sorted(maps.Keys(got)))
+	}
+	for _, c := range imports(res) {
+		t.Errorf("Cloud KMS key version imported for the sign-in App: %s", c.Line())
+	}
+}
 
 // Scenario: The sign-in App's manifest is what the import checks
 func TestTheSignInAppsManifestIsWhatTheImportChecks(t *testing.T) {

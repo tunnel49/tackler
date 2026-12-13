@@ -128,6 +128,13 @@ func ok(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 
 func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	t.Helper()
+	res, api, _ := runImportWith(t, r)
+	return res, api
+}
+
+// runImportWith is runImport that also gives the fake Secret Manager.
+func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server, *secretmanager.Server) {
+	t.Helper()
 	api := githubapi.New(t)
 	if !r.noConvert {
 		c := labelsApp(t)
@@ -205,7 +212,7 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
 		return appimport.Main(runner, dir, env, stdout, stderr)
 	})
-	return res, api
+	return res, api, sm
 }
 
 // manifestFiles are the repository's manifests of roles (labels when none), as checkout files.
