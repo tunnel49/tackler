@@ -1,5 +1,6 @@
 // Package appimport imports a GitHub App's private key into Cloud KMS from the one-time code
-// the App bootstrap page shows (openspec/specs/app-key-import).
+// the App bootstrap page shows, or, for the sign-in App, its client ID and secret into the
+// Secret Manager secret github-app-signin (openspec/specs/app-key-import).
 package appimport
 
 import (
@@ -170,7 +171,8 @@ func readCode(path string) (string, error) {
 }
 
 // app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory
-// and, for the key, in one private file the import removes.
+// and, for the key of an App but the sign-in App, in one private file the import removes. The
+// sign-in App's key and the webhook secret are never used.
 type app struct {
 	Slug     string `json:"slug"`
 	ClientID string `json:"client_id"`
@@ -226,7 +228,8 @@ func convert(api, code string) (app, error) {
 
 // check is the App's role when it is one of Tackler's Apps (the name of a manifest
 // config/github/apps/<role>.json), owned by owner, with exactly that manifest's permissions and
-// events.
+// events, not public, with no webhook URL and that manifest's callback and redirect URLs. A
+// field GitHub's answer doesn't hold is not compared.
 func (a app) check(dir, owner string) (string, error) {
 	notOurs := fmt.Errorf("App %s (owner %s) is not one of Tackler's Apps (named in %s/<role>.json, owned by %s)", a.Slug, a.Owner.Login, appsDir, owner)
 	if !strings.EqualFold(a.Owner.Login, owner) {
@@ -250,24 +253,27 @@ func (a app) check(dir, owner string) (string, error) {
 			continue
 		}
 		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
-			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. "+recreate, a.Slug, appsDir, role)
 		}
 		if a.Public != nil && *a.Public {
-			return "", fmt.Errorf("App %s: GitHub shows the App as public (public: true); Tackler's Apps are private. Delete the App and create it again from the bootstrap page", a.Slug)
+			return "", fmt.Errorf("App %s: GitHub shows the App as public (public: true); Tackler's Apps are private. "+recreate, a.Slug)
 		}
 		if a.HookAttributes != nil && a.HookAttributes.URL != "" {
-			return "", fmt.Errorf("App %s: GitHub's answer holds the webhook URL %s; Tackler's Apps have no webhook. Delete the App and create it again from the bootstrap page", a.Slug, a.HookAttributes.URL)
+			return "", fmt.Errorf("App %s: GitHub's answer holds the webhook URL %s; Tackler's Apps have no webhook. "+recreate, a.Slug, a.HookAttributes.URL)
 		}
 		if a.CallbackURLs != nil && !slices.Equal(sorted(a.CallbackURLs), sorted(m.Callbacks)) {
-			return "", fmt.Errorf("App %s: GitHub's answer holds the callback URLs %v, %s/%s.json has %v. Delete the App and create it again from the bootstrap page", a.Slug, a.CallbackURLs, appsDir, role, m.Callbacks)
+			return "", fmt.Errorf("App %s: GitHub's answer holds the callback URLs %v, %s/%s.json has %v. "+recreate, a.Slug, a.CallbackURLs, appsDir, role, m.Callbacks)
 		}
 		if a.RedirectURL != "" && a.RedirectURL != m.Redirect {
-			return "", fmt.Errorf("App %s: GitHub's answer holds the redirect URL %s, %s/%s.json has %q. Delete the App and create it again from the bootstrap page", a.Slug, a.RedirectURL, appsDir, role, m.Redirect)
+			return "", fmt.Errorf("App %s: GitHub's answer holds the redirect URL %s, %s/%s.json has %q. "+recreate, a.Slug, a.RedirectURL, appsDir, role, m.Redirect)
 		}
 		return role, nil
 	}
 	return "", notOurs
 }
+
+// recreate ends a refusal of an App whose settings differ from its manifest.
+const recreate = "Delete the App and create it again from the bootstrap page"
 
 // withMetadata is p with metadata read, which every App has.
 func withMetadata(p map[string]string) map[string]string {
