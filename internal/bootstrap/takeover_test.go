@@ -25,28 +25,32 @@ func TestPlaceMovesMainsGrantsToTheRebuildsAddresses(t *testing.T) {
 }
 
 // Scenario: Main-only objects stay in the state to be deleted
-// Scenario: Objects that must stay live leave the state
-func TestPlaceLeavesMainOnlyEntriesToBeDeletedAndKeepsTheRebuildsAPIs(t *testing.T) {
+// Scenario: The organization baseline is kept
+// Scenario: Data sources leave the state
+func TestPlaceKeepsTheOrganizationBaselineAndLeavesMainsKeyNamesToBeDeleted(t *testing.T) {
 	for _, c := range []struct {
 		stage, address string
 		want           bootstrap.Placing
 	}{
-		{"0-bootstrap", `google_project_service.seed["essentialcontacts.googleapis.com"]`, bootstrap.Deleted},
-		{"0-bootstrap", `google_project_service.seed["orgpolicy.googleapis.com"]`, bootstrap.Deleted},
-		{"0-bootstrap", `google_project_service.seed["cloudkms.googleapis.com"]`, bootstrap.Kept},
-		{"0-bootstrap", `google_project_service.seed["logging.googleapis.com"]`, bootstrap.Deleted},
-		{"0-bootstrap", `random_string.logs`, bootstrap.Deleted},
 		{"0-bootstrap", `random_string.key["state-1-resman"]`, bootstrap.Deleted},
-		{"0-bootstrap", `google_essential_contacts_contact.org["alerts"]`, bootstrap.Removed},
-		{"0-bootstrap", `google_logging_organization_sink.audit`, bootstrap.Removed},
-		{"0-bootstrap", `google_logging_project_bucket_config.audit`, bootstrap.Removed},
-		{"0-bootstrap", `google_project_iam_member.audit_sink`, bootstrap.Removed},
-		{"0-bootstrap", `google_bigquery_dataset.billing`, bootstrap.Removed},
-		{"0-bootstrap", `google_project.logs`, bootstrap.Removed},
-		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Removed},
-		{"0-bootstrap", `google_folder.foundation`, bootstrap.Removed},
-		{"0-bootstrap", `google_org_policy_policy.list["gcp.resourceLocations"]`, bootstrap.Removed},
-		{"0-bootstrap", `google_billing_account_iam_member.groups["gcp-billing-admins roles/billing.admin"]`, bootstrap.Removed},
+		{"0-bootstrap", `random_string.key["app-planning"]`, bootstrap.Deleted},
+		{"0-bootstrap", `google_project_service.seed["essentialcontacts.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_project_service.seed["orgpolicy.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_project_service.seed["logging.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_project_service.seed["cloudkms.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `random_string.logs`, bootstrap.Kept},
+		{"0-bootstrap", `google_essential_contacts_contact.org["alerts"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_logging_organization_sink.audit`, bootstrap.Kept},
+		{"0-bootstrap", `google_logging_project_bucket_config.audit`, bootstrap.Kept},
+		{"0-bootstrap", `google_project_iam_member.audit_sink`, bootstrap.Kept},
+		{"0-bootstrap", `google_bigquery_dataset.billing`, bootstrap.Kept},
+		{"0-bootstrap", `google_project.logs`, bootstrap.Kept},
+		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_folder.foundation`, bootstrap.Kept},
+		{"0-bootstrap", `google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_org_policy_policy.list["gcp.resourceLocations"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`, bootstrap.Kept},
+		{"0-bootstrap", `google_billing_account_iam_member.groups["gcp-billing-admins roles/billing.admin"]`, bootstrap.Kept},
 		{"0-bootstrap", `data.google_project.seed`, bootstrap.Removed},
 		{"2-workloads", `data.google_storage_bucket_object_content.resman`, bootstrap.Removed},
 	} {

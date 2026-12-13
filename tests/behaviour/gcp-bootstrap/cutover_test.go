@@ -490,12 +490,9 @@ func TestCutoverProgramMadeObjectIsImported(t *testing.T) {
 // mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only
 // objects of the scenario.
 const mainOnlyPlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
-  {"mode": "managed", "type": "random_string", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
-   "instances": [{"attributes": {"result": "wxyz"}}]},
   {"mode": "managed", "type": "random_string", "name": "key", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
-   "instances": [{"index_key": "state-1-resman", "attributes": {"result": "abcd"}}]},
-  {"mode": "managed", "type": "google_project_service", "name": "seed", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
-   "instances": [{"index_key": "logging.googleapis.com", "attributes": {"service": "logging.googleapis.com", "disable_on_destroy": false}}]}
+   "instances": [{"index_key": "state-1-resman", "attributes": {"result": "abcd"}},
+                 {"index_key": "app-labels", "attributes": {"result": "efgh"}}]}
 ]}
 `
 
@@ -547,13 +544,12 @@ func pushedState(t *testing.T, res newRun, stage string) (map[string]map[string]
 // Scenario: Main-only objects stay in the state to be deleted
 func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 	mainOnly := []string{
-		`random_string.logs`,
 		`random_string.key["state-1-resman"]`,
-		`google_project_service.seed["logging.googleapis.com"]`,
+		`random_string.key["app-labels"]`,
 	}
-	// mainStates' stage 0 holds the random key and the API already.
+	// mainStates' stage 0 holds the first random key already.
 	states := map[string][]string{
-		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), mainOnly[0]),
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), mainOnly[1]),
 		"1-resman":    mainStates["1-resman"],
 	}
 	// Stage 0's first Plan destroys them: they stay in the state and the rebuild declares none.
@@ -606,61 +602,81 @@ func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 	}
 }
 
-// Requirement: Objects that must stay live leave the state.
+// Requirement: Main's organization baseline is kept.
 
-// Scenario: Objects that must stay live leave the state
-func TestCutoverObjectsThatMustStayLiveLeaveTheState(t *testing.T) {
-	stayLive := []string{
-		`google_folder.foundation`,
-		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
-		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
-		`google_project.logs`,
-		`google_essential_contacts_contact.org["alerts"]`,
-	}
-	// mainStates' stage 0 holds all but the contact already.
-	states := map[string][]string{
-		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), stayLive[4]),
+// organizationBaseline are the entries of main's organization baseline of Scenario "The
+// organization baseline is kept"; mainStates' stage 0 holds all but the contact.
+var organizationBaseline = []string{
+	`google_folder.foundation`,
+	`google_project.logs`,
+	`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
+	`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
+	`google_essential_contacts_contact.org["alerts"]`,
+	`google_project_service.seed["logging.googleapis.com"]`,
+}
+
+// baselineStates are mainStates with the contact of organizationBaseline in stage 0's state.
+func baselineStates() map[string][]string {
+	return map[string][]string{
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), organizationBaseline[4]),
 		"1-resman":    mainStates["1-resman"],
 	}
-	res := runAfterPreview(t, cutoverOrg{states: states})
+}
+
+// baselinePlainState is main's stage 0 state as `tofu state pull` prints it, with the entries
+// of organizationBaseline and their IDs.
+const baselinePlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
+  {"mode": "managed", "type": "google_folder", "name": "foundation", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"id": "folders/111"}}]},
+  {"mode": "managed", "type": "google_project", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"id": "projects/t49-logs-wxyz"}}]},
+  {"mode": "managed", "type": "google_org_policy_policy", "name": "boolean", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "iam.disableServiceAccountKeyCreation", "attributes": {"id": "organizations/123/policies/iam.disableServiceAccountKeyCreation"}}]},
+  {"mode": "managed", "type": "google_organization_iam_member", "name": "groups", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "gcp-organization-admins roles/resourcemanager.organizationAdmin", "attributes": {"id": "123/roles/resourcemanager.organizationAdmin/group:gcp-organization-admins@example.org"}}]},
+  {"mode": "managed", "type": "google_essential_contacts_contact", "name": "org", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "alerts", "attributes": {"id": "organizations/123/contacts/9"}}]},
+  {"mode": "managed", "type": "google_project_service", "name": "seed", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "logging.googleapis.com", "attributes": {"id": "seed/logging.googleapis.com"}}]}
+]}
+`
+
+// Scenario: The organization baseline is kept
+func TestCutoverOrganizationBaselineIsKept(t *testing.T) {
+	states := baselineStates()
+	res := runAfterPreview(t, cutoverOrg{states: states, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: baselinePlainState}, "tofu", "state", "pull").In("0-bootstrap"),
+	}})
 	exitZero(t, res.Result)
-	write := stateWrite(res, "0-bootstrap")
-	if write < 0 {
-		t.Fatalf("the state of 0-bootstrap was not written to %s\nstderr:\n%s", stateObject("0-bootstrap"), res.Stderr)
+	written, ok := pushedState(t, res, "0-bootstrap")
+	if !ok {
+		t.Fatalf("the state of 0-bootstrap was not written\nstderr:\n%s", res.Stderr)
 	}
-	for _, c := range bucketWrites(res) {
-		if c.Is("tofu", "state", "rm") {
-			t.Errorf("removed an entry from main's state in the bucket, not from a copy: %s", c.Line())
+	for _, a := range organizationBaseline {
+		if attrs, ok := written[a]; !ok || attrs["id"] == nil {
+			t.Errorf("the state of 0-bootstrap written doesn't hold %s with its ID", a)
 		}
-	}
-	for _, a := range stayLive {
-		// The written state is the copy the entry was removed from: a state rm of it before
-		// the write, and no call that changes the object.
-		removed := false
-		for i, c := range res.Calls {
+		// Kept at its address: no call moves, removes, imports or changes it.
+		for _, c := range res.Calls {
 			if c.Program != "tofu" || !slices.Contains(c.Args, a) {
 				continue
 			}
-			switch {
-			case c.Is("tofu", "state", "rm") && i < write:
-				removed = true
-			case c.Is("tofu", "state", "show"), c.Is("tofu", "state", "list"):
-			default:
-				t.Errorf("a call names %s, which stays live untouched: %s", a, c.Line())
+			if !c.Is("tofu", "state", "show") && !c.Is("tofu", "state", "list") {
+				t.Errorf("a call names %s, which is kept at its address untouched: %s", a, c.Line())
 			}
-		}
-		if !removed {
-			t.Errorf("the state of 0-bootstrap written still holds %s: no state rm of it before the write", a)
 		}
 	}
 	for _, c := range res.Calls {
 		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
 			t.Errorf("a gcloud call that changes something: %s", c.Line())
 		}
+		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") && len(states[filepath.Base(c.Dir)]) > 0 {
+			t.Errorf("applied a change to %s: %s", filepath.Base(c.Dir), c.Line())
+		}
 	}
 }
 
-// Scenario: Objects that must stay live leave the state
+// Scenario: Data sources leave the state
 func TestCutoverDataSourcesLeaveTheStatesOfStages1And2(t *testing.T) {
 	data := `data.google_storage_bucket_object_content.resman`
 	states := map[string][]string{

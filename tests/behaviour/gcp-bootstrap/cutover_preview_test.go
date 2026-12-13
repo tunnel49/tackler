@@ -172,26 +172,15 @@ func TestCutoverPreviewListsMoves(t *testing.T) {
 	}
 }
 
-// Requirement: Objects that must stay live leave the state.
+// Requirement: Main's organization baseline is kept.
 
-// Scenario: Objects that must stay live leave the state (preview side)
-func TestCutoverPreviewListsRemovals(t *testing.T) {
-	states := map[string][]string{
-		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), `google_essential_contacts_contact.org["alerts"]`),
-		"1-resman":    mainStates["1-resman"],
-	}
-	res := runCutover(t, cutoverOrg{preview: true, states: states})
+// Scenario: The organization baseline is kept (preview side)
+func TestCutoverPreviewHasNoLineForTheOrganizationBaseline(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true, states: baselineStates()})
 	exitZero(t, res.Result)
-	section := stageSection(res.Stdout, "0-bootstrap")
-	for _, a := range []string{
-		`google_folder.foundation`,
-		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
-		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
-		`google_project.logs`,
-		`google_essential_contacts_contact.org["alerts"]`,
-	} {
-		if !hasLineWith(section, a, "stays live") {
-			t.Errorf("under the heading of 0-bootstrap, no line removing %s from the state, saying it stays live\nstdout:\n%s", a, res.Stdout)
+	for _, a := range organizationBaseline {
+		if strings.Contains(res.Stdout, a) {
+			t.Errorf("the preview has a line for %s, which is kept at the same address\nstdout:\n%s", a, res.Stdout)
 		}
 	}
 }
