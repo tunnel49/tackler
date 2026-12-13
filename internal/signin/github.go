@@ -96,22 +96,43 @@ type installation struct {
 	CreatedAt           time.Time `json:"created_at"`
 }
 
-// installations are the organization's installed Apps, read with the user token token.
+// installations are the organization's installed Apps, read with the user token token, page
+// after page as long as GitHub's Link header names a next one.
 func (s *Service) installations(token string) ([]installation, error) {
-	req, err := http.NewRequest("GET", s.cfg.GitHubAPIURL+"/orgs/"+url.PathEscape(s.org)+"/installations?per_page=100", nil)
-	if err != nil {
-		return nil, err
+	var all []installation
+	next := s.cfg.GitHubAPIURL + "/orgs/" + url.PathEscape(s.org) + "/installations?per_page=100"
+	for next != "" {
+		req, err := http.NewRequest("GET", next, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var answer struct {
+			Installations []installation `json:"installations"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&answer)
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, answer.Installations...)
+		next = nextPage(resp.Header.Get("Link"))
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
+	return all, nil
+}
+
+// nextPage is the address a Link header names rel="next", or "".
+func nextPage(link string) string {
+	for _, part := range strings.Split(link, ",") {
+		target, params, _ := strings.Cut(part, ";")
+		if strings.Contains(params, `rel="next"`) {
+			return strings.Trim(strings.TrimSpace(target), "<>")
+		}
 	}
-	defer resp.Body.Close()
-	var answer struct {
-		Installations []installation `json:"installations"`
-	}
-	err = json.NewDecoder(resp.Body).Decode(&answer)
-	return answer.Installations, err
+	return ""
 }
