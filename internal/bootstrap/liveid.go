@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Finding the live object of a create in the rehearsal's plan, and the ID OpenTofu imports it
@@ -33,6 +35,35 @@ func (c *cutover) readLive(what string, args ...string) (liveRead, error) {
 		r = liveRead{}
 	} else if err != nil {
 		return liveRead{}, fmt.Errorf("reading %s: %v", what, err)
+	}
+	if c.reads == nil {
+		c.reads = map[string]liveRead{}
+	}
+	c.reads[line] = r
+	return r, nil
+}
+
+// readDataset reads a BigQuery dataset once per run with the bq CLI (the Cloud SDK's, as Cloud
+// Shell has it; gcloud reads datasets only in its alpha group): bq says "Not found: Dataset …",
+// on its standard output, when there is none.
+func (c *cutover) readDataset(project, dataset string) (liveRead, error) {
+	args := []string{"show", "--format=prettyjson", project + ":" + dataset}
+	line := "bq " + strings.Join(args, " ")
+	if r, ok := c.reads[line]; ok {
+		return r, nil
+	}
+	res, err := c.g.r.Run(run.Command{Name: "bq", Args: args, Dir: c.g.dir, Env: c.g.env})
+	if err != nil {
+		return liveRead{}, fmt.Errorf("reading dataset %s: %v", dataset, err)
+	}
+	said := strings.TrimSpace(strings.TrimSpace(res.Stdout) + "\n" + strings.TrimSpace(res.Stderr))
+	r := liveRead{out: res.Stdout, found: true}
+	switch {
+	case res.Code == 0:
+	case strings.Contains(said, "Not found: Dataset"):
+		r = liveRead{}
+	default:
+		return liveRead{}, fmt.Errorf("reading dataset %s: %s", dataset, said)
 	}
 	if c.reads == nil {
 		c.reads = map[string]liveRead{}
@@ -167,9 +198,8 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 			return "", false, err
 		}
 		dataset := str("dataset_id")
-		// gcloud reads a dataset only in its alpha group (Cloud Shell has it).
-		return describe("dataset "+dataset, "projects/"+logs+"/datasets/"+dataset,
-			"alpha", "bq", "datasets", "describe", dataset, "--project="+logs, "--format=value(datasetReference.datasetId)")
+		r, err := c.readDataset(logs, dataset)
+		return "projects/" + logs + "/datasets/" + dataset, r.found, err
 	case "google_org_policy_policy":
 		// Only a policy set on the organization is live: a constraint without one has Google's
 		// default, which is not an object to import.
