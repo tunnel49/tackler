@@ -792,3 +792,19 @@ func TestTheInstalledAppsAreShown(t *testing.T) {
 		t.Errorf("GitHub's API got no GET /orgs/tunnel49/installations with %s: %+v", userToken, s.github.Requests())
 	}
 }
+
+// Scenario: GitHub's text is escaped
+func TestGitHubsTextIsEscaped(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", []githubapi.Installation{
+			{ID: 1, AppSlug: `<b>x</b>&"'`, RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+		})
+	})
+	p := s.get(t, "/", s.signedIn(t))
+	if !strings.Contains(p.body, `&lt;b&gt;x&lt;/b&gt;&amp;&#34;&#39;`) {
+		t.Errorf("the page doesn't hold the slug escaped:\n%s", p.body)
+	}
+	if strings.Contains(p.body, "<b>") {
+		t.Errorf("the page holds a <b> element:\n%s", p.body)
+	}
+}
