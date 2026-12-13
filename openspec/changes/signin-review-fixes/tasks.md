@@ -27,7 +27,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.18 Scenario "A sign-out from another site is refused" (L6)
 - [x] 1.19 Scenario "A sign-out from another origin is refused" (L6)
 - [x] 1.20 Scenario "A sign-out from the service's own page" (L6)
-- [ ] 1.21 Scenario "The server's limits" (M5)
+- [x] 1.21 Scenario "The server's limits" (M5)
 
 ## 2. Documentation
 
