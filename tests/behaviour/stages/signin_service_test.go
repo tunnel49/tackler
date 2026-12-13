@@ -28,6 +28,63 @@ func TestTheImageRepositoryIsPlanned(t *testing.T) {
 	})
 }
 
+// Scenario: The repository waits for stage 0's own Artifact Registry role
+// (Read from `tofu graph`, whose nodes are whole resources: the repository and every
+// google_artifact_registry_repository_iam_* must reach google_project_iam_member.stage, the seed
+// project's configured grants. That those hold "bootstrap-rw roles/artifactregistry.admin" is
+// scenario "The bootstrap read-write identity manages Artifact Registry".)
+func TestTheRepositoryWaitsForStage0sOwnArtifactRegistryRole(t *testing.T) {
+	t.Parallel()
+	const grant = "google_project_iam_member.stage"
+	edges := graphEdges(newLiveStage(t, "0-bootstrap", nil, "").must("graph"))
+	waiting := []string{"google_artifact_registry_repository.tackler"}
+	for from := range edges {
+		if strings.HasPrefix(from, "google_artifact_registry_repository_iam_") {
+			waiting = append(waiting, from)
+		}
+	}
+	if len(waiting) < 2 {
+		t.Fatalf("stage 0's graph has no grant on the repository; nodes: %v", edges)
+	}
+	for _, from := range waiting {
+		if !reaches(edges, from, grant) {
+			t.Errorf("%s does not come after %s (the grant of roles/artifactregistry.admin to tackler-bootstrap-rw)", from, grant)
+		}
+	}
+}
+
+// graphEdgeRE is one edge of `tofu graph`: "[root] <from> (expand)" -> "[root] <to> (expand)".
+var graphEdgeRE = regexp.MustCompile(`"\[root\] ([^" ]+)[^"]*" -> "\[root\] ([^" ]+)[^"]*"`)
+
+// graphEdges maps each node of a `tofu graph` output to the nodes it depends on.
+func graphEdges(dot string) map[string][]string {
+	edges := map[string][]string{}
+	for _, m := range graphEdgeRE.FindAllStringSubmatch(dot, -1) {
+		edges[m[1]] = append(edges[m[1]], m[2])
+	}
+	return edges
+}
+
+// reaches reports whether from depends on to, directly or through other nodes.
+func reaches(edges map[string][]string, from, to string) bool {
+	seen := map[string]bool{}
+	next := []string{from}
+	for len(next) > 0 {
+		n := next[0]
+		next = next[1:]
+		for _, d := range edges[n] {
+			if d == to {
+				return true
+			}
+			if !seen[d] {
+				seen[d] = true
+				next = append(next, d)
+			}
+		}
+	}
+	return false
+}
+
 // Requirement: Stage 0 makes the service's own account
 
 // Scenario: The service's account is planned
