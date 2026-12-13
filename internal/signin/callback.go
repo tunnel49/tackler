@@ -4,6 +4,7 @@ package signin
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -29,6 +30,7 @@ const sessionCookie = "__Host-session"
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(preSignInCookie)
 	if err != nil {
+		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused: no pre-sign-in cookie")
 		s.refuseState(w)
 		return
 	}
@@ -37,6 +39,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	delete(s.pending, c.Value) // used once, whatever happens next
 	s.mu.Unlock()
 	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
+		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused")
 		s.refuseState(w)
 		return
 	}
@@ -56,6 +59,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strconv.FormatInt(u.ID, 10) != s.approver {
+		fmt.Fprintf(s.cfg.Log, "sign-in: user %d refused: not the approver\n", u.ID)
 		s.revoke(a, token)
 		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
 		return
@@ -69,6 +73,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
 	s.mu.Unlock()
+	fmt.Fprintf(s.cfg.Log, "sign-in: user %d signed in\n", u.ID)
 	http.SetCookie(w, &http.Cookie{
 		Name: preSignInCookie, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,

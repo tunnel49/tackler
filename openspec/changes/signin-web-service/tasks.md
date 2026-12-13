@@ -42,7 +42,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.35 Scenario "Stopping revokes every session"
 - [x] 1.36 Scenario "A new secret version is used at the next sign-in"
 - [x] 1.37 Scenario "A refresh token is never kept"
-- [ ] 1.38 Scenario "Sign-ins are logged with the user and the result"
+- [x] 1.38 Scenario "Sign-ins are logged with the user and the result"
 - [ ] 1.39 Scenario "No secret in any page or log line"
 - [ ] 1.40 Scenario "Every other answer carries the headers"
 - [ ] 1.41 Scenario "No page holds a script"
@@ -53,6 +53,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
 - [ ] 1.47 Scenario "A failed user lookup revokes the token"
 - [ ] 1.48 Scenario "Only GitHub's own next page is followed"
+- [ ] 1.49 Requirement "Each sign-in is logged, and no secret is": a callback that fails upstream (exchange, `GET /user`, the secret) leaves one line with the result failed and the user ID when known (found at 1.38)
 
 ## 2. Docs
 
