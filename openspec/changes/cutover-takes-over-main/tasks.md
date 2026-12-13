@@ -42,7 +42,8 @@
 - [x] 1.33 Scenario "Main's state stays readable after the run"
 - [x] 1.34 Scenario "An empty state of main's is rewritten"
 - [x] 1.35 Scenario "A missing state is started"
-- [ ] 1.36 Scenario "A state that can't be read back stops it"
+- [x] 1.36 Scenario "A state that can't be read back stops it"
+- [ ] 1.36a Requirement "Every written state is read back": a read-back that doesn't hold the entries the preview showed (a missing or extra address) stops it naming the stage (the read-back only lists the state so far; the fixture's read-back answers from the written object)
 - [ ] 1.37 Scenario "A state changed since the preview stops it"
 - [ ] 1.38 Scenario "Changes that differ from the preview stop it"
 - [ ] 1.39 Scenario "A stopped run is picked up"
