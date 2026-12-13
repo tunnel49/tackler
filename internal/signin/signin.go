@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Config is what the service depends on.
@@ -27,6 +28,8 @@ type Config struct {
 	// Random is the source of the state, the PKCE verifier and the cookie values; nil is
 	// crypto/rand.
 	Random io.Reader
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
 }
 
 // Service is the sign-in web service, an http.Handler.
@@ -36,8 +39,17 @@ type Service struct {
 	address string // the service's own address, SERVICE_URL
 
 	mu      sync.Mutex
-	pending map[string]string // pre-sign-in cookie value -> its sign-in's state
+	pending map[string]signInStart // pre-sign-in cookie value -> its sign-in
 }
+
+// signInStart is a sign-in GitHub hasn't sent back yet.
+type signInStart struct {
+	state string
+	at    time.Time
+}
+
+// stateLife is how long a sign-in's state may be used.
+const stateLife = 10 * time.Minute
 
 // settings the service needs to start.
 var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET"}
@@ -56,10 +68,13 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	if cfg.Random == nil {
 		cfg.Random = rand.Reader
 	}
-	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), pending: map[string]string{}}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), pending: map[string]signInStart{}}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +126,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		*v = id
 	}
 	s.mu.Lock()
-	s.pending[pending] = state
+	s.pending[pending] = signInStart{state, s.cfg.Now()}
 	s.mu.Unlock()
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
@@ -139,9 +154,9 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	state, known := s.pending[c.Value]
+	start, known := s.pending[c.Value]
 	s.mu.Unlock()
-	if !known || r.URL.Query().Get("state") != state {
+	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
 		s.refuseState(w)
 	}
 }
