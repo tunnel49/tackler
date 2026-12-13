@@ -182,6 +182,9 @@ type app struct {
 	PEM         string            `json:"pem"`
 	// ClientSecret is kept only for the sign-in App, whose secret version holds it.
 	ClientSecret string `json:"client_secret"`
+	// Public is compared with the manifest only when GitHub's answer holds it (it isn't in
+	// GitHub's documented answer).
+	Public *bool `json:"public"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -238,6 +241,9 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
 			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+		}
+		if a.Public != nil && *a.Public {
+			return "", fmt.Errorf("App %s: GitHub shows the App as public (public: true); Tackler's Apps are private. Delete the App and create it again from the bootstrap page", a.Slug)
 		}
 		return role, nil
 	}
