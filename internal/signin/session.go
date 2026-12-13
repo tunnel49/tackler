@@ -138,6 +138,9 @@ func (s *Service) Sweep() {
 func (s *Service) Stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StopWithin)
 	defer cancel()
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
 	s.endWhere(ctx, func(*session) bool { return true })
 }
 

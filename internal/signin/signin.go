@@ -50,9 +50,10 @@ type Service struct {
 	org      string       // the organization, GITHUB_ORG
 
 	mu       sync.Mutex
-	sealer   cipher.AEAD          // seals the sign-in under way in its cookie, under a key made at start
+	sealer   cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
 	used     map[[32]byte]time.Time // SHA-256 of each state a callback used -> when that state expires
 	sessions map[[32]byte]*session  // SHA-256 of the session cookie's value -> its session
+	stopping bool                   // Stop was called: no new session
 	failures int                    // failures shown with a reference so far
 }
 

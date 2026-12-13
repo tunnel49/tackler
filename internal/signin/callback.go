@@ -72,8 +72,17 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.cfg.Now()
 	s.mu.Lock()
-	s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
+	stopping := s.stopping
+	if !stopping {
+		s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
+	}
 	s.mu.Unlock()
+	if stopping {
+		fmt.Fprintf(s.cfg.Log, "sign-in: user %d refused: the service is stopping\n", u.ID)
+		s.revoke(context.Background(), a, token)
+		writeProblem(w, http.StatusServiceUnavailable, problem{Message: "The service is stopping: sign in again in a moment."})
+		return
+	}
 	fmt.Fprintf(s.cfg.Log, "sign-in: user %d signed in\n", u.ID)
 	http.SetCookie(w, &http.Cookie{
 		Name: preSignInCookie, Path: "/", MaxAge: -1,

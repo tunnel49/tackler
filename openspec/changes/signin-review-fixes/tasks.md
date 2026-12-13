@@ -12,7 +12,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.5 Scenario "The pre-sign-in cookie holds nothing readable" (H1)
 - [x] 1.6 Scenario "An altered pre-sign-in cookie is refused" (H1)
 - [x] 1.7 Scenario "A restart cancels sign-ins under way" (H1)
-- [ ] 1.8 Scenario "A sign-in finishing while the service stops gets no session" (M3)
+- [x] 1.8 Scenario "A sign-in finishing while the service stops gets no session" (M3)
 - [ ] 1.9 Scenario "A failed revocation is tried again at the next sweep" (M4)
 - [ ] 1.10 Scenario "A failed revocation is tried again at stop" (M4)
 - [ ] 1.11 Scenario "Retries end with the token's life" (M4)
