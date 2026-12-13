@@ -197,6 +197,36 @@ func (c *cutover) writeStates() error {
 		if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
 			return fmt.Errorf("writing %s: %v", object, err)
 		}
+		if err := c.readBack(stage); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readBack reads the state of stage written to the bucket with the stage's encryption alone,
+// through the gcs backend in a directory of its own.
+func (c *cutover) readBack(stage string) error {
+	dir := filepath.Join(c.work, "readback", stage)
+	defer os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return err
+	}
+	env := TofuEnvironment(c.environ, c.token, c.s.Project, StageEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil)
+	for _, args := range [][]string{
+		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
+		{"state", "list"},
+	} {
+		res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stderr: c.stderr})
+		if err != nil {
+			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone: %v", stage, err)
+		}
+		if res.Code != 0 {
+			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone (tofu %s exited %d)", stage, args[0], res.Code)
+		}
 	}
 	return nil
 }
