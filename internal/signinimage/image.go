@@ -126,7 +126,8 @@ func buildEnv(env []string) []string {
 }
 
 // imageConfig is the base's configuration with the program's layer (diffID) on top, with a
-// history entry of its own (no time), the program as entry point, and no creation time.
+// history entry of its own (no time), the program as entry point, user 65532 (distroless's
+// nonroot, whatever the base names), and no creation time.
 func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(baseConfig))
 	dec.UseNumber()
@@ -140,6 +141,7 @@ func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
 		inner = map[string]any{}
 	}
 	inner["Entrypoint"] = []string{"/signin"}
+	inner["User"] = "65532"
 	c["config"] = inner
 	rootfs, _ := c["rootfs"].(map[string]any)
 	if rootfs == nil {
