@@ -865,3 +865,58 @@ func TestASignOutButtonOnTheSignedInPage(t *testing.T) {
 		t.Errorf("the signed-in page has no form that posts to /signout:\n%s", p.body)
 	}
 }
+
+// post sends POST path with cookies and no body, following no redirect.
+func (s *service) post(t *testing.T, path string, cookies ...*http.Cookie) page {
+	t.Helper()
+	req, err := http.NewRequest("POST", s.url+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return page{resp.StatusCode, resp.Header, string(body)}
+}
+
+// checkRevoked fails the test unless GitHub got the revocation of userToken as Iv1.example
+// with cs_example.
+func (s *service) checkRevoked(t *testing.T) {
+	t.Helper()
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("Iv1.example:cs_example"))
+	for _, r := range s.revocations() {
+		var body struct {
+			AccessToken string `json:"access_token"`
+		}
+		if r.Path == "/applications/Iv1.example/token" && r.Authorization == basic &&
+			json.Unmarshal([]byte(r.Body), &body) == nil && body.AccessToken == userToken {
+			return
+		}
+	}
+	t.Errorf("GitHub got no DELETE /applications/Iv1.example/token holding %s: %+v", userToken, s.revocations())
+}
+
+// Scenario: Signing out
+func TestSigningOut(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	p := s.post(t, "/signout", cookie)
+	s.checkRevoked(t)
+	if c := cookieNamed(p, sessionCookie); c == nil || c.MaxAge >= 0 || c.Value != "" {
+		t.Errorf("POST /signout doesn't clear the session cookie: %q", p.header.Values("Set-Cookie"))
+	}
+	redirect := (p.status == http.StatusSeeOther || p.status == http.StatusFound) && p.header.Get("Location") == "/"
+	if !redirect && !(p.status == http.StatusOK && strings.Contains(p.body, `href="/"`)) {
+		t.Errorf("POST /signout = %d (Location %q) with\n%s\nwant it to lead to /", p.status, p.header.Get("Location"), p.body)
+	}
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
+	}
+}
