@@ -13,8 +13,8 @@ package gcpbootstrap_test
 //
 // The runner (bucketRunner) keeps the state objects a run writes: a tofu `state push` or `apply`
 // (but a refresh-only one) that succeeds writes a stand-in encrypted state, naming the
-// TF_ENCRYPTION it was made with, to terraform.tfstate in its directory (the local backend's
-// default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
+// TF_ENCRYPTION it was made with and holding the plain state a push was given, to
+// terraform.tfstate in its directory (the local backend's default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
 // as the object's.
 
 import (
@@ -296,6 +296,8 @@ type standInState struct {
 	EncryptedData string `json:"encrypted_data"`
 	// Encryption is the TF_ENCRYPTION it was written with.
 	Encryption string `json:"encryption"`
+	// Pushed is the plain state a state push was given.
+	Pushed json.RawMessage `json:"pushed,omitempty"`
 }
 
 func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
@@ -311,7 +313,17 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		if push || apply {
 			call := fakecli.Call{Env: c.Env}
 			enc, _ := call.Getenv("TF_ENCRYPTION")
-			data, err := json.Marshal(standInState{EncryptedData: "stand-in", Encryption: enc})
+			written := standInState{EncryptedData: "stand-in", Encryption: enc}
+			if push && c.Stdin != nil {
+				pushed, err := io.ReadAll(c.Stdin)
+				if err != nil {
+					return res, err
+				}
+				if json.Valid(pushed) {
+					written.Pushed = pushed
+				}
+			}
+			data, err := json.Marshal(written)
 			if err != nil {
 				return res, err
 			}

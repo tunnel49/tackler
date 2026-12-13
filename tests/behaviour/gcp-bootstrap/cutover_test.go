@@ -6,6 +6,7 @@ package gcpbootstrap_test
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -427,5 +428,135 @@ func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
 				t.Errorf("the state of %s written holds %s, not %s: the last move of it before the write is %q", stage, m[0], m[1], last.Line())
 			}
 		}
+	}
+}
+
+// Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.
+
+// mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only
+// objects of the scenario and their deletion protection.
+const mainOnlyPlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
+  {"mode": "managed", "type": "google_project", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"project_id": "t49-logs-abcd", "deletion_policy": "PREVENT"}}]},
+  {"mode": "managed", "type": "google_bigquery_dataset", "name": "billing", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"dataset_id": "billing", "delete_contents_on_destroy": false}}]},
+  {"mode": "managed", "type": "google_logging_organization_sink", "name": "audit", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"name": "audit"}}]},
+  {"mode": "managed", "type": "random_string", "name": "key", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
+   "instances": [{"index_key": "state-1-resman", "attributes": {"result": "abcd"}}]}
+]}
+`
+
+// plainResource is a resource instance of a plain state.
+type plainResource struct {
+	Mode, Type, Name string
+	Instances        []struct {
+		IndexKey   any            `json:"index_key"`
+		Attributes map[string]any `json:"attributes"`
+	}
+}
+
+// pushedState reads the plain state pushed into the state object of stage written by res, by
+// address; false when none was written.
+func pushedState(t *testing.T, res newRun, stage string) (map[string]map[string]any, bool) {
+	t.Helper()
+	data, ok := res.objects[stateObject(stage)]
+	if !ok {
+		return nil, false
+	}
+	var s standInState
+	if err := json.Unmarshal([]byte(data), &s); err != nil || len(s.Pushed) == 0 {
+		t.Fatalf("%s holds no state pushed into it: %q", stateObject(stage), data)
+	}
+	var plain struct{ Resources []plainResource }
+	if err := json.Unmarshal(s.Pushed, &plain); err != nil {
+		t.Fatalf("the state pushed into %s is not a state: %v", stateObject(stage), err)
+	}
+	out := map[string]map[string]any{}
+	for _, r := range plain.Resources {
+		a := r.Type + "." + r.Name
+		if r.Mode == "data" {
+			a = "data." + a
+		}
+		for _, i := range r.Instances {
+			switch k := i.IndexKey.(type) {
+			case nil:
+				out[a] = i.Attributes
+			case string:
+				out[a+`["`+k+`"]`] = i.Attributes
+			default:
+				out[fmt.Sprintf("%s[%v]", a, k)] = i.Attributes
+			}
+		}
+	}
+	return out, true
+}
+
+// Scenario: Main-only objects stay in the state to be deleted
+func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
+	mainOnly := []string{
+		`google_project.logs`,
+		`google_bigquery_dataset.billing`,
+		`google_logging_organization_sink.audit`,
+		`random_string.key["state-1-resman"]`,
+	}
+	// mainStates' stage 0 holds the project and the random string already.
+	states := map[string][]string{
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), mainOnly[1:3]...),
+		"1-resman":    mainStates["1-resman"],
+	}
+	// Stage 0's first Plan destroys them: they stay in the state and the rebuild declares none.
+	plan := tofuplan.Plan{}
+	for _, a := range mainOnly {
+		plan.Changes = append(plan.Changes, tofuplan.Change{Address: a, Actions: []string{"delete"}, Before: map[string]any{}})
+	}
+	r := cutoverOrg{home: t.TempDir(), states: states, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+		fakecli.Prefix(fakecli.Answer{Stdout: mainOnlyPlainState}, "tofu", "state", "pull").In("0-bootstrap"),
+	}}
+
+	r.preview = true
+	preview := runCutover(t, r)
+	exitZero(t, preview.Result)
+	section := stageSection(preview.Stdout, "0-bootstrap")
+	for _, a := range mainOnly {
+		if !hasLineWith(section, a, "destroy", "⚠") {
+			t.Errorf("under the heading of 0-bootstrap, no flagged line saying the first Apply destroys %s\nstdout:\n%s", a, preview.Stdout)
+		}
+		if hasLineWith(section, a, "stays live") {
+			t.Errorf("says %s stays live, where the first Apply deletes it\nstdout:\n%s", a, preview.Stdout)
+		}
+	}
+
+	r.preview = false
+	res := runCutover(t, r)
+	exitZero(t, res.Result)
+	for _, c := range res.Calls {
+		for _, a := range mainOnly {
+			if c.Program == "tofu" && slices.Contains(c.Args, a) && !c.Is("tofu", "state", "show") {
+				t.Errorf("a call names %s, which stays in the state untouched: %s", a, c.Line())
+			}
+		}
+		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
+			t.Errorf("a gcloud call that changes something: %s", c.Line())
+		}
+		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") && len(states[filepath.Base(c.Dir)]) > 0 {
+			t.Errorf("applied a change to %s: %s", filepath.Base(c.Dir), c.Line())
+		}
+	}
+	written, ok := pushedState(t, res, "0-bootstrap")
+	if !ok {
+		t.Fatalf("the state of 0-bootstrap was not written\nstderr:\n%s", res.Stderr)
+	}
+	for _, a := range mainOnly {
+		if _, ok := written[a]; !ok {
+			t.Errorf("the state of 0-bootstrap written doesn't hold %s", a)
+		}
+	}
+	if p := written[`google_project.logs`]["deletion_policy"]; p != "DELETE" {
+		t.Errorf("google_project.logs is written with deletion_policy %v, not DELETE", p)
+	}
+	if d := written[`google_bigquery_dataset.billing`]["delete_contents_on_destroy"]; d != true {
+		t.Errorf("google_bigquery_dataset.billing is written with delete_contents_on_destroy %v, not true", d)
 	}
 }
