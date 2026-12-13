@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/signin"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -494,4 +495,34 @@ func TestAStateFromAnotherBrowserIsRefused(t *testing.T) {
 	secondState, _ := s.startSignIn(t)
 	s.checkRefused(t, "the first browser's callback with the second one's state",
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(secondState), firstCookie))
+}
+
+// clock is a clock the test moves.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newClock() *clock { return &clock{now: time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)} }
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) move(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// Scenario: An expired state is refused
+func TestAnExpiredStateIsRefused(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	state, cookie := s.startSignIn(t)
+	now.move(10*time.Minute + time.Second)
+	s.checkRefused(t, "the callback 10 minutes and one second after GET /signin",
+		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
 }
