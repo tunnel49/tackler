@@ -323,3 +323,22 @@ func TestAPlanWithoutTheAlertAddressFails(t *testing.T) {
 		want:       []string{"stage 0 needs the input alert_email"},
 	})
 }
+
+// Scenario: The plan doesn't show the address
+// (design.md, Decision 2: alert_email is sensitive, so the plan's text shows the contact's
+// address as a sensitive value and never the address itself.)
+func TestThePlanDoesntShowTheAddress(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The plan doesn't show the address",
+		stage:   "0-bootstrap",
+		file:    "address-not-shown.tftest.hcl",
+		planRun: "plan_does_not_show_the_address",
+		wantRE:  []string{`# google_essential_contacts_contact\.org\["alerts"\] will be created \+ resource "google_essential_contacts_contact" "org" \{ [^}]*?\+ email = \(sensitive value\)`},
+		check: func(t *testing.T, plan string) {
+			if strings.Contains(plan, "alerts@example.com") {
+				t.Errorf("Scenario %q: the plan shows the alert address alerts@example.com:\n%s", "The plan doesn't show the address", plan)
+			}
+		},
+	})
+}
