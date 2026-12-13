@@ -331,8 +331,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   main's baseline objects exist; Q-14 the Gandi secrets exist with a version each.
 - From change `cutover-takes-over-main`, on the run: the baseline's reads in real gcloud output
   (`projects list --filter=labels.tackler-role=audit-logs`, `logging buckets describe`,
-  `logging sinks describe --format=value(writerIdentity)`, `alpha bq datasets describe` and its
-  not-found text, `org-policies list --format=value(name)`, `essential-contacts list
+  `logging sinks describe --format=value(writerIdentity)`, `bq show --format=prettyjson <logs>:billing_export` and its
+  not-found text (`Not found: Dataset …`, on standard output; and whether bq's first run in Cloud
+  Shell asks anything), `org-policies list --format=value(name)`, `essential-contacts list
   --format=json`); the import ID formats in google 8.12.0
   (Q-11): `"<resource> <role> <member>"` for IAM members, with the condition title appended for a
   conditional `google_storage_bucket_iam_member`, and the forms for

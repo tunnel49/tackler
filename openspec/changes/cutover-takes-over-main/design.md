@@ -114,7 +114,9 @@ allowed in refresh-only mode).
   `google_project_iam_member.audit_sink` (`<logs> roles/logging.bucketWriter <writer>`, the
   writer identity read from the sink, the binding from the project's policy);
   `google_bigquery_dataset.billing` (`projects/<logs>/datasets/billing_export`, read with
-  `gcloud alpha bq datasets describe`: GA gcloud has no dataset read);
+  `bq show --format=prettyjson <logs>:billing_export`, the Cloud SDK's bq CLI (GA gcloud has no
+  dataset read): bq's `Not found: Dataset …`, on its standard output with a non-zero exit, is not
+  live, any other failure stops naming the dataset);
   `google_org_policy_policy.boolean[*]`/`.list[*]` (`organizations/<org>/policies/<constraint>`,
   only a policy `gcloud org-policies list` shows set on the organization: a Google default is
   no object); the groups' grants and the seed project's APIs as the program's; and
@@ -181,8 +183,15 @@ the fixture's bucket. Every call but `init` gets proxies at a closed port.
 - [The operator can't encrypt with a stage's key] → that stage's write fails, the run stops
   naming it, and a later run picks up.
 
-- [`gcloud alpha bq` missing where the cut-over runs] → the read of the billing dataset fails and
-  the run stops naming it, nothing written; Cloud Shell has the alpha group.
+- [`bq` missing or not set up where the cut-over runs, or its not-found text different from
+  `Not found: Dataset`] → the read of the billing dataset fails and the run stops naming it,
+  nothing written; Cloud Shell has bq with the Cloud SDK. bq's first run in a home without
+  `~/.bigqueryrc` may print a welcome and ask for a default project: the cut-over passes the
+  project in the dataset's name; checked on the first real run.
+- [A live logs project whose ID isn't `t49-` and six lowercase letters or digits] →
+  `random_string.logs` can't hold it, so stage 0's first Plan would replace the project
+  (`prevent_destroy` refuses it); the cut-over stops naming the project, nothing written
+  (task 1.51a).
 
 ## Open Questions
 

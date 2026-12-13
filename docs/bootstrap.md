@@ -305,9 +305,9 @@ branch to run it.
    main's `t49-logs` in `foundation` (and `random_string.logs` as its ID's suffix, with stage 0's
    settings), what is in it, the audit sink, the organization policies set on the organization,
    the groups' grants and the essential contact whose address is `ALERT_EMAIL`. It only reads
-   (`gcloud … describe`, `list`, `get-iam-policy`; the billing dataset through
-   `gcloud alpha bq`, which Cloud Shell has) and creates no Google Cloud object: what isn't live is
-   left for stage 0's first Apply.
+   (`gcloud … describe`, `list`, `get-iam-policy`; the billing dataset with `bq show`, the
+   Cloud SDK's bq CLI, which Cloud Shell has) and creates no Google Cloud object: what isn't
+   live is left for stage 0's first Apply.
 5. Prints, per stage, every change: moves (`old → new`), imports (`address = ID`), data sources
    dropped, what the first Apply will create, change in place, replace or destroy (flagged ⚠,
    every destroy stage 0's first Plan makes included),
@@ -374,7 +374,8 @@ It stops with a non-zero exit, naming the cause and changing nothing, when:
 - a state holds an address it can't place, or stage 0's rehearsed Plan fails or would replace or
   destroy anything but a grant or an object the rebuild doesn't manage, or would create an
   object of a type it can't look up live (as every object of the organization baseline is when
-  main's stage 0 state is empty or missing);
+  main's stage 0 state is empty or missing), or a read that looks an object up live fails for
+  another reason than the object not existing;
 - the logs project is live and in no state, but its ID isn't `t49-` and six lowercase letters or
   digits (stage 0's `random_string.logs` can't hold it, so its first Plan would replace the
   project);
