@@ -245,7 +245,7 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	fake.Answer(t, planRunRules(s)...)
 	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
-			return stage.Main(fake.Runner(), dir, []string{"plan-run"}, env, stdout, stderr)
+			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})
 	if res.Code != 0 {
 		t.Fatalf("making a sealed plan: stage plan-run exited %d\nstderr:\n%s", res.Code, res.Stderr)

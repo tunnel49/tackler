@@ -45,8 +45,9 @@ var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-workloads": "1-re
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
-// exit code.
-func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer) int {
+// exit code. registry, when not "", is the address every image registry request goes to
+// instead of https://<the image's registry> (tests).
+func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr io.Writer) int {
 	j := job{r: r, root: dir}
 	if len(args) > 0 && args[0] == "plan-run" {
 		if len(args) != 1 {
