@@ -71,6 +71,10 @@ type Server struct {
 	writeFailBody string
 	// pathFails answer one method and path: "<method> <path>" -> the answer (FailPath).
 	pathFails map[string]failure
+	// hangs are the "<method> <path>"s never answered (HangPath); released closes when the
+	// test ends, so the fake can close.
+	hangs    map[string]bool
+	released chan struct{}
 
 	// GitHub Apps (apps.go).
 	apps       map[string]App // client ID -> App
@@ -113,9 +117,10 @@ var permissions = map[string]string{
 // New starts a fake with no runs; it is closed when the test ends.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{runs: map[string]Run{}, roles: map[string]string{}}
+	s := &Server{runs: map[string]Run{}, roles: map[string]string{}, released: make(chan struct{})}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
+	t.Cleanup(func() { close(s.released) }) // runs first: a hanging request ends before Close
 	return s
 }
 
@@ -171,6 +176,17 @@ func (s *Server) FailPath(method, path string, status int, body string) {
 	s.pathFails[method+" "+path] = failure{status, body}
 }
 
+// HangPath makes every later request of method on path go unanswered until the client gives
+// up or the test ends, as a GitHub that hangs. It is recorded as any other.
+func (s *Server) HangPath(method, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hangs == nil {
+		s.hangs = map[string]bool{}
+	}
+	s.hangs[method+" "+path] = true
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -192,6 +208,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		Authorization: auth, Token: token, Body: string(sent),
 	})
 	failCode, failBody := s.failCode, s.failBody
+	hang := s.hangs[r.Method+" "+r.URL.Path]
 	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {
 		failCode, failBody = f.status, f.body
 	}
@@ -199,6 +216,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		failCode, failBody = s.writeFailCode, s.writeFailBody
 	}
 	s.mu.Unlock()
+	if hang {
+		select {
+		case <-r.Context().Done():
+		case <-s.released:
+		}
+		return
+	}
 
 	if failCode != 0 {
 		w.WriteHeader(failCode)

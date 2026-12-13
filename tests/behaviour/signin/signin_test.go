@@ -683,6 +683,28 @@ func TestGitHubsTokenAddressAnswersAnError(t *testing.T) {
 	}
 }
 
+// Scenario: GitHub doesn't answer (upstream-errors)
+func TestGitHubDoesntAnswer(t *testing.T) {
+	s := start(t, func(f fakes, c *signin.Config) {
+		f.github.HangPath("POST", "/login/oauth/access_token")
+		c.CallTimeout = 200 * time.Millisecond
+	})
+	done := make(chan page, 1)
+	go func() { done <- s.signIn(t).callback }()
+	select {
+	case p := <-done:
+		const want = "Timeout exceeded"
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the callback = %d, the page doesn't say GitHub didn't answer in time (%q):\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't say GitHub didn't answer in time (%q):\n%s", want, s.log.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the callback hasn't answered after 5 seconds, with 200 milliseconds for a call")
+	}
+}
+
 // Scenario: A reused state is refused
 func TestAReusedStateIsRefused(t *testing.T) {
 	s := start(t)
