@@ -29,9 +29,13 @@ func (s *Service) session(r *http.Request) *session {
 	key := sha256.Sum256([]byte(c.Value))
 	s.mu.Lock()
 	se := s.sessions[key]
-	ended := se != nil && s.cfg.Now().Sub(se.lastUsed) > idleLife
-	if ended {
+	now := s.cfg.Now()
+	ended := se != nil && now.Sub(se.lastUsed) > idleLife
+	switch {
+	case ended:
 		delete(s.sessions, key)
+	case se != nil:
+		se.lastUsed = now
 	}
 	s.mu.Unlock()
 	if ended {
