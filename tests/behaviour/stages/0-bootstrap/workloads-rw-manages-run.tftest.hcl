@@ -1,5 +1,5 @@
 # Scenario: The workloads read-write identity manages Cloud Run
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org.yaml.
+# (openspec/changes/signin-deploy-review-fixes/specs/stage-access/spec.md: two roles; the repository's config/gcp/org.yaml.
 # The Go test checks that no planned grant, whatever its address, gives it a roles/run.* role.)
 
 mock_provider "google" {}
@@ -136,6 +136,11 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerRunDeployer" }
 }
 
+override_resource {
+  target = google_project_iam_custom_role.run_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerRunLister" }
+}
+
 run "the_workloads_read_write_identity_manages_cloud_run" {
   command = plan
 
@@ -145,12 +150,26 @@ run "the_workloads_read_write_identity_manages_cloud_run" {
   }
   assert {
     condition = toset(google_project_iam_custom_role.run_deployer.permissions) == toset([
-      "run.services.create", "run.services.get", "run.services.list", "run.services.update", "run.services.delete",
-      "run.services.getIamPolicy", "run.services.setIamPolicy", "run.operations.get", "run.operations.list",
+      "run.services.create", "run.services.get", "run.services.update", "run.services.delete",
+      "run.services.getIamPolicy", "run.services.setIamPolicy",
       "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
-      "run.routes.get", "run.routes.list", "run.locations.list",
+      "run.routes.get", "run.routes.list",
     ])
-    error_message = "tacklerRunDeployer does not hold exactly the permissions deploying the sign-in service needs"
+    error_message = "tacklerRunDeployer does not hold exactly what acting on the sign-in service needs"
+  }
+  assert {
+    condition     = google_project_iam_custom_role.run_lister.project == "t49-seedaa" && google_project_iam_custom_role.run_lister.role_id == "tacklerRunLister"
+    error_message = "the custom role tacklerRunLister is not planned in the seed project t49-seedaa"
+  }
+  assert {
+    condition = toset(google_project_iam_custom_role.run_lister.permissions) == toset([
+      "run.services.list", "run.operations.get", "run.operations.list", "run.locations.list",
+    ])
+    error_message = "tacklerRunLister does not hold exactly run.services.list, run.operations.get, run.operations.list and run.locations.list"
+  }
+  assert {
+    condition     = trimprefix(google_project_iam_member.run_lister.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_lister.role == "projects/t49-seedaa/roles/tacklerRunLister" && google_project_iam_member.run_lister.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    error_message = "tackler-workloads-rw does not hold tacklerRunLister on the seed project t49-seedaa"
   }
   assert {
     condition     = trimprefix(google_project_iam_member.run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.run_deployer.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
