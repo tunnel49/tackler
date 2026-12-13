@@ -11,6 +11,11 @@ resource "google_cloud_run_v2_service" "tackler" {
   location = var.location
   name     = "tackler"
 
+  # Anyone on the internet may call it, with no IAM check and no grant to allUsers (the
+  # sign-in page is public; it checks who signs in itself).
+  invoker_iam_disabled = true
+  ingress              = "INGRESS_TRAFFIC_ALL"
+
   # One instance at most: sessions live in one instance's memory. The service's limit caps all
   # revisions together (while a new one rolls out); the template's caps each revision.
   scaling {
