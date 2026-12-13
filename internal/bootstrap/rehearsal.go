@@ -74,7 +74,9 @@ func PlannedChanges(show []byte) ([]PlannedChange, error) {
 // rehearse runs the rehearsal of stage 0 and finds the imports.
 func (c *cutover) rehearse() error {
 	const stage = "0-bootstrap"
-	if c.held[stage] == nil {
+	// Only a stage 0 an earlier run took over is not rehearsed: an empty or missing state of
+	// main's is, so that the live objects are imported.
+	if c.done[stage] {
 		return nil
 	}
 	dir := filepath.Join(c.work, "rehearsal")
@@ -96,12 +98,16 @@ func (c *cutover) rehearse() error {
 	local := LocalEncryption(hex.EncodeToString(b))
 	inputs := append(Stage0Inputs(c.s.NewOrgSettings, c.number, c.names), "TF_VAR_alert_email="+c.s.AlertEmail)
 
-	pulled, err := c.tofu0(filepath.Join(c.work, "read", stage), TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil, "",
-		"pulling main's state", "state", "pull")
-	if err != nil {
-		return err
+	steps := [][]string{{"init", "-input=false", "-no-color"}}
+	pulled := ""
+	if c.generations[stage] != "" {
+		var err error
+		if pulled, err = c.tofu0(filepath.Join(c.work, "read", stage), TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil, "",
+			"pulling main's state", "state", "pull"); err != nil {
+			return err
+		}
+		steps = append(steps, []string{"state", "push", "-"})
 	}
-	steps := [][]string{{"init", "-input=false", "-no-color"}, {"state", "push", "-"}}
 	steps = append(steps, c.placingSteps(stage)...)
 	steps = append(steps, []string{"apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"})
 	plan := filepath.Join(dir, "rehearsal.tfplan")

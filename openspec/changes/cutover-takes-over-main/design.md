@@ -89,7 +89,9 @@ allowed in refresh-only mode).
   (`random_string.key[*]`), which have no live object, so their destroy touches nothing live.
 - **Removals from state:** data sources only (`data.google_project.seed`, stage 2's
   `data.google_storage_bucket_object_content.resman`). An address no table knows stops the run.
-- **Imports (stage 0 only):** after moves and removals, each create in the rehearsal's plan
+- **Imports (stage 0 only):** stage 0 is rehearsed unless an earlier run took it over: an empty
+  state of main's is pushed into the copy like any other, and a missing one leaves the copy empty
+  (no pull, no push), so every live object it declares is found. After moves and removals, each create in the rehearsal's plan
   whose object the live reads find (Q-2..Q-9) is imported with its ID, built per resource type
   (mapping's ID column; conditional bucket grants append the condition title, Q-11). The
   placeholder `outputs/1-resman.json` is never imported (O-4).
