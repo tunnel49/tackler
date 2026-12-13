@@ -1,12 +1,15 @@
-# App import: puts a GitHub App's private key into Cloud KMS (openspec/specs/app-key-import).
-# Create the App on the App bootstrap page from one of config/github/apps/<role>.json; GitHub
-# then shows a one-time code. Start this workflow with that code within the hour. Starting it
-# is the approval: Google lets environment app-import import keys only for the approver's own
-# first attempt of a manual run of this workflow on main (attribute.approved,
-# tofu/0-bootstrap/locals.tf). Every decision is in a command: require-operator, then
-# app-import (the code, the App's checks, the key and the report). The key exists only inside
-# the job and in Cloud KMS; it is never printed or stored in GitHub. No conditions, no inputs
-# in shell lines, no stored credential, no secret.
+# App import: puts a GitHub App's private key into Cloud KMS, or for the sign-in App
+# (t49-tackler-signin) its client ID and secret into the Secret Manager secret
+# github-app-signin (openspec/specs/app-key-import). Create the App on the App bootstrap page
+# from one of config/github/apps/<role>.json; GitHub then shows a one-time code. Start this
+# workflow with that code within the hour. Starting it is the approval: Google lets environment
+# app-import import keys and add secret versions only for the approver's own first attempt of a
+# manual run of this workflow on main (attribute.approved, tofu/0-bootstrap/locals.tf). Every
+# decision is in a command: require-operator, then app-import (the code, the App's checks, the
+# key or secret version and the report). The key and the client secret exist only inside the
+# job and in Cloud KMS or Secret Manager; the sign-in App's key is dropped unused. Nothing is
+# printed or stored in GitHub. No conditions, no inputs in shell lines, no stored credential,
+# no secret.
 name: "Setup · Import an App key"
 run-name: "Import the key of ${{ inputs.app }}"
 

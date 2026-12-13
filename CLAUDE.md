@@ -111,7 +111,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
-  `<role>.client-id`; `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
+  `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
+  client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
   program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
@@ -124,9 +125,13 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the bootstrap page's one-time
-  code → the App's private key as a new version of its Cloud KMS key; it finds every App's key
-  and makes the import job before redeeming the code; the App must be named in a
-  manifest, owned by the repository's owner, with exactly its permissions), logic in
+  code → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
+  its client ID and secret as a new version of `github-app-signin` through Secret Manager's
+  REST API (`SECRETMANAGER_API_URL`), its key dropped unused; before redeeming the code it
+  finds every App's key but the sign-in App's, makes the import job and asks Secret Manager
+  whether the run may add a version; the App must be named in a manifest, owned by the
+  repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
+  public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
@@ -146,7 +151,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
-  non-GET), manifest codes (`SetConversion`, answered once), records requests), `internal/testsupport/tofuplan`
+  non-GET), manifest codes (`SetConversion`, answered once), records requests), `internal/testsupport/secretmanager`
+  (fake Secret Manager API: the permission test and `addVersion` for `SetSecret`'s secrets,
+  `Versions`, `Fail`, `RefuseAdd`), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
   (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what

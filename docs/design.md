@@ -44,8 +44,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
   Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
-  the ring, use import jobs on it (custom role `tacklerImportJobs`) and add versions to the four
-  App keys (`tacklerKeyImporter`); never a state key, a secret or an identity.
+  the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
+  App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
+  (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
+  secret or an identity.
 - **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
   their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
   names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
@@ -78,7 +80,8 @@ identities and of the `plan` environment by the bootstrap program's access sweep
 `tofu/0-bootstrap/` holds only what says who may do what: the six service accounts, the
 identity pool `github` and its provider `tackler`, the key ring with the three state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
-`gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
+`gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
+and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization, and the object
 `outputs/0-bootstrap.json` it hands on to stage 1; and the organization baseline (spec
@@ -137,8 +140,9 @@ project's APIs those objects use, the folder `units` under the organization, and
   contact keeps the address in the state, but no plan text shows it.
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
-  (created from their manifests on the App bootstrap page; their keys go into Cloud KMS through
-  Setup · Import an App key, `cmd/app-import`, change `app-key-import`), and on a new organization the three policies Google
+  (created from their manifests on the App bootstrap page; their keys go into Cloud KMS, and
+  the sign-in App's client ID and secret into `github-app-signin`, through Setup · Import an
+  App key, `cmd/app-import`; see "App import"), and on a new organization the three policies Google
   sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
@@ -604,6 +608,33 @@ giving unchanged modules no credential, minting read tokens in Plan, main's comp
 minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
 The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
 
+## App import (spec: `app-key-import`)
+
+"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the
+one-time code the App bootstrap page shows after GitHub creates an App from one of
+`config/github/apps/<role>.json`. Before the code is redeemed, everything on Google's side is
+checked, whichever App the run is for (the App is known only after redeeming): one key
+labelled `tackler-role=app-<role>` for every manifest but the sign-in App's, an active import
+job, and Secret Manager's permission test (`testIamPermissions`, REST, with the job's token
+from `gcloud auth print-access-token`) saying the run may add a version to
+`github-app-signin`. A failure stops with Google's reason and keeps the code.
+
+GitHub's answer is then checked against the App's manifest: name and owner, permissions and
+events, and, only when the answer holds them, `public`, a webhook URL (`hook_attributes`),
+`callback_urls` and `redirect_url` (review finding M3). GitHub's documented conversion answer
+holds none of these four, so today they don't protect anything (`docs/owner-review.md`).
+
+Two outcomes:
+
+- **An App with a key** (every App but the sign-in App): the PEM becomes PKCS #8 DER in one
+  private temporary file, imported as a new version of its Cloud KMS key and removed; the
+  report asks for `config/github/apps/<role>.client-id`.
+- **The sign-in App** (`signin`, `t49-tackler-signin`): one new version of `github-app-signin`
+  holding `{"client_id", "client_secret"}`, sent to Secret Manager's `addVersion` from memory
+  (no file, no program, no argument). Its private key and webhook secret are dropped unused:
+  nothing ever signs as the sign-in App. No client-id file. A refused version stops with
+  Google's status and message and says the code is used up.
+
 ## Bootstrap program (spec: `bootstrap-program`)
 
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud and tofu through
@@ -815,6 +846,10 @@ with its etag: they change one binding and fail on a concurrent change rather th
   stage's state) is sent by the fixture's runner to a directory a `Rule.Dir` matches; a stopped
   run is a run with a failing answer, then another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
   and the endings are unit tests in `internal/bootstrap`.
+- `app-import`'s behaviour tests use the fake GitHub API's manifest conversions
+  (`githubapi.SetConversion`) and a fake Secret Manager API
+  (`internal/testsupport/secretmanager`: the permission test and `addVersion` for the secrets
+  a test sets, `Versions`, `Fail`, `RefuseAdd`), whose address `SECRETMANAGER_API_URL` names.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
 - `build-provider`'s behaviour tests (`tests/behaviour/build-provider/`) run the built command
   with real Go, then real `tofu init` of a copy of stage 2 with only the settings it handed on

@@ -42,4 +42,4 @@ loop adds and removes items as it learns.
 
 ## 6. Docs
 
-- [ ] 6.1 Update docs/design.md (the sign-in App, its secret, app-import's grant, the import's two outcomes), CLAUDE.md (app-import's description, `config/github/apps/` holding an App with no key) and the header of `.github/workflows/app-import.yaml`; note the loom bootstrap-page follow-up in docs/owner-review.md
+- [x] 6.1 Update docs/design.md (the sign-in App, its secret, app-import's grant, the import's two outcomes), CLAUDE.md (app-import's description, `config/github/apps/` holding an App with no key) and the header of `.github/workflows/app-import.yaml`; note the loom bootstrap-page follow-up in docs/owner-review.md
