@@ -2,6 +2,7 @@
 package stage
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -145,9 +146,17 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if apply.modules != "" {
 			modules = strings.Split(apply.modules, ",")
 		}
+		var extra []planid.File
+		if len(apply.left) > 0 {
+			data, err := json.MarshalIndent(apply.left, "", "  ")
+			if err != nil {
+				return discard("can't seal stage " + apply.stage + ": " + err.Error())
+			}
+			extra = append(extra, planid.File{Path: planid.LeftOutName, Content: append(data, '\n')})
+		}
 		var err error
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}

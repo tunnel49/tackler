@@ -98,3 +98,17 @@ func TestEveryModuleLeftOutAndAProjectChanges(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: The plan ID changes with anything sealed
+
+// Scenario: Different modules left out give a different plan ID
+func TestDifferentModulesLeftOutGiveADifferentPlanID(t *testing.T) {
+	first := sealRun(t, planRun{changes: workloads.name, show: labelsOnly, remove: []string{noPlanningClientID}})
+	succeeded(t, first)
+	second := sealRun(t, planRun{changes: workloads.name, show: labelsOnly,
+		remove: []string{noPlanningClientID, "config/github/apps/repos.client-id"}})
+	succeeded(t, second)
+	if a, b := planIDOf(t, first), planIDOf(t, second); a == b {
+		t.Errorf("both runs show the plan ID %s, want different ones", a)
+	}
+}
