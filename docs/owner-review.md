@@ -234,7 +234,7 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   `tackler-bootstrap-ro`/`-rw`, stops it; O-4 `outputs/1-resman.json` (main's placeholder) is not
   imported, stage 1's first Apply writes over it; O-5 the cut-over refreshes stage 0 against the
   live objects, and only stage 0 (stages 1 and 2 can't be planned before stage 0's first
-  Apply); O-6 the order in `docs/cutover.md` ("The cut-over, step by step").
+  Apply); O-6 the order in `docs/cutover.md` ("Steps").
 - **The cut-over is a one-off job of the bootstrap program** (design.md Decision 1), on its own
   branch, never merged (after its run `spec-first` becomes `main`, decided 2026-12-13); it replaces the adopt mode of Setup · Apply (tackler#48)
   for main's objects.
