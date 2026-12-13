@@ -59,6 +59,8 @@ func (s *Service) readApp() (app, error) {
 		if resp.StatusCode == http.StatusNotFound {
 			return app{}, fmt.Errorf("%w: %s: %s", errNotSetUp, answer.Error.Status, answer.Error.Message)
 		}
+		return app{}, fmt.Errorf("Secret Manager refused to give the sign-in secret: %d %s: %s",
+			resp.StatusCode, answer.Error.Status, answer.Error.Message)
 	}
 	var version struct {
 		Payload struct {

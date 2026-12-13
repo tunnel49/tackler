@@ -12,7 +12,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.5 Scenario "The secret is read as the service's own identity"
 - [x] 1.6 Scenario "No version of the secret yet"
 - [x] 1.7 Scenario "A secret that isn't the App's"
-- [ ] 1.8 Scenario "Google refuses the secret"
+- [x] 1.8 Scenario "Google refuses the secret"
 - [ ] 1.9 Scenario "The metadata server can't be reached"
 - [ ] 1.10 Scenario "The redirect to GitHub"
 - [ ] 1.11 Scenario "Every sign-in has its own state and challenge"

@@ -55,14 +55,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, err := s.readApp()
 		switch {
 		case errors.Is(err, errNotSetUp):
-			showProblem(w, http.StatusServiceUnavailable, problem{
+			s.showProblem(w, http.StatusServiceUnavailable, problem{
 				"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
 				err.Error(),
 			})
 		case errors.Is(err, errUnreadable):
-			showProblem(w, http.StatusInternalServerError, problem{
+			s.showProblem(w, http.StatusInternalServerError, problem{
 				"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", "",
 			})
+		case err != nil:
+			s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
 		}
 		return
 	}
@@ -92,7 +94,11 @@ var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 </html>
 `))
 
-func showProblem(w http.ResponseWriter, status int, p problem) {
+// showProblem answers with a page that shows p, and logs p's upstream reason.
+func (s *Service) showProblem(w http.ResponseWriter, status int, p problem) {
+	if p.Upstream != "" {
+		fmt.Fprintln(s.cfg.Log, p.Upstream)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	problemPage.Execute(w, p)
