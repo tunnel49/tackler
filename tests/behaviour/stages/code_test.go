@@ -244,6 +244,21 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 	})
 }
 
+// Scenario: Replacing foundation or the logs project fails
+func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
+	t.Parallel()
+	t.Run("the folder foundation", func(t *testing.T) {
+		t.Parallel()
+		runScenario(t, scenario{
+			name:       "Replacing foundation or the logs project fails",
+			stage:      "0-bootstrap",
+			file:       "replace-foundation.tftest.hcl",
+			failingRun: "plan_replacing_foundation",
+			wantRE:     []string{`Resource google_folder\.foundation has prevent_destroy set, but the plan calls for this resource to be destroyed`},
+		})
+	})
+}
+
 // Requirement: A stage's access is tested without Google Cloud
 
 // Scenario: The stage tests run without credentials
