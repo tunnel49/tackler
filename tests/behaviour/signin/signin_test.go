@@ -1190,3 +1190,33 @@ func TestNoSecretInAnyPageOrLogLine(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Every other answer carries the headers
+func TestEveryOtherAnswerCarriesTheHeaders(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+	})
+	answers := []struct {
+		what   string
+		status int
+		p      page
+	}{
+		{"the redirect to GitHub", http.StatusFound, s.get(t, "/signin")},
+		{"a refused callback", http.StatusBadRequest, s.get(t, "/callback?code=c0de")},
+		{"a 403", http.StatusForbidden, s.signIn(t).callback},
+		{"an unknown path", http.StatusNotFound, s.get(t, "/no-such-page")},
+		{"a wrong method", http.StatusMethodNotAllowed, s.get(t, "/signout")},
+	}
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	answers = append(answers, struct {
+		what   string
+		status int
+		p      page
+	}{"an upstream error", http.StatusBadGateway, s.get(t, "/signin")})
+	for _, a := range answers {
+		if a.p.status != a.status {
+			t.Errorf("%s = %d, want %d", a.what, a.p.status, a.status)
+		}
+		checkHeaders(t, a.what, a.p)
+	}
+}
