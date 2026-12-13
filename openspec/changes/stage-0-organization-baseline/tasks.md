@@ -32,7 +32,7 @@
 - [x] 1.30 stage-code, Scenario "Keys, ring, bucket and project come from the inputs" (baseline objects outside the seed project); "Objects are marked as stage 0's" covers the logs project and the dataset
 - [x] 1.31 bootstrap-targets, Scenario "The first run makes none of the baseline"
 - [x] 1.32 bootstrap-targets, Scenario "The first run needs no alert address"; the other bootstrap-targets scenarios still pass
-- [ ] 1.33 stage-plan, Scenario "Stage 0 gets its settings" (`alert_email` from `ALERT_EMAIL`)
+- [x] 1.33 stage-plan, Scenario "Stage 0 gets its settings" (`alert_email` from `ALERT_EMAIL`)
 - [ ] 1.34 stage-plan, Scenario "Stage 0 stops without the alert address"
 - [ ] 1.35 stage-apply, Scenario "Stage 0's Apply gets its settings" (nine inputs)
 - [ ] 1.36 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (`ALERT_EMAIL` from `vars.GCP_ALERT_EMAIL`); stage-apply's "Apply gets the same inputs as Plan" still passes
