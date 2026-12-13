@@ -366,3 +366,34 @@ func TestSignOutFromElsewhereIsRefused(t *testing.T) {
 		t.Errorf("the token was revoked: %+v", tokens)
 	}
 }
+
+// Scenario: Sign-in attempts are logged
+func TestSignInAttemptsAreLogged(t *testing.T) {
+	b := open(t, setup{})
+	b.complete(b.signIn(), approver)
+	other := open(t, setup{})
+	other.complete(other.signIn(), stranger)
+	if !strings.Contains(b.log.String(), "GitHub user 97741965 (owner-login) signed in") {
+		t.Errorf("the log doesn't name the approver's sign-in:\n%s", b.log.String())
+	}
+	if !strings.Contains(other.log.String(), "GitHub user 1234 (someone-else) refused") {
+		t.Errorf("the log doesn't name the refused sign-in:\n%s", other.log.String())
+	}
+	for _, br := range []*browser{b, other} {
+		for _, tok := range br.github.UserTokens() {
+			for _, secret := range []string{tok.Value, tok.Refresh, clientSecret} {
+				if strings.Contains(br.log.String(), secret) {
+					t.Errorf("the log holds %.8s…", secret)
+				}
+			}
+		}
+		for _, r := range br.github.Requests() {
+			if r.Path == "/login/oauth/access_token" {
+				form, _ := url.ParseQuery(r.Body)
+				if strings.Contains(br.log.String(), form.Get("code")) {
+					t.Errorf("the log holds the code")
+				}
+			}
+		}
+	}
+}
