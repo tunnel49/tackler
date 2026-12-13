@@ -74,3 +74,15 @@ func TestOneInstanceAtMost(t *testing.T) {
 		file:  "one-instance.tftest.hcl",
 	})
 }
+
+// Requirement: Anyone can reach the service without an access grant
+
+// Scenario: The invoker check is off and ingress is open
+func TestTheInvokerCheckIsOffAndIngressIsOpen(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The invoker check is off and ingress is open",
+		stage: "2-workloads",
+		file:  "invoker-check-off.tftest.hcl",
+	})
+}
