@@ -297,3 +297,15 @@ func TestNoSectionWhenNothingIsLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Stage 2 reads only the App keys' versions (listed with the job's own sign-in before
+// the read-only access is obtained, as the keys are.)
+func TestTheAppKeysVersionsAreListedBeforeTheReadOnlyAccess(t *testing.T) {
+	res := startWorkloads(t, run{})
+	access := obtainedAt(res, stageNamed(wlStage))
+	for i, c := range res.Calls {
+		if c.Is("gcloud", "kms", "keys", "versions", "list") && (access < 0 || i > access) {
+			t.Errorf("%s comes after the read-only access is obtained; calls:\n%s", c.Line(), callList(res))
+		}
+	}
+}

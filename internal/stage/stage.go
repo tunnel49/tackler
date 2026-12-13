@@ -262,6 +262,16 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil {
 		return planned{}, err.Error()
 	}
+	// Stage 2's Apps are checked with the job's own sign-in too, before the read-only access
+	// (design.md of missing-app-blocks-only-its-modules, Decision 2).
+	var left []LeftOut
+	if stage == workloads {
+		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
+		if err != nil {
+			return planned{}, err.Error()
+		}
+		left = leftOut(why)
+	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
 	as := "--impersonate-service-account=" + account
@@ -321,14 +331,6 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		if len(adopt) > 0 {
 			return planned{}, adoptMessage(stage, adopt)
 		}
-	}
-	var left []LeftOut
-	if stage == workloads {
-		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
-		if err != nil {
-			return planned{}, err.Error()
-		}
-		left = leftOut(why)
 	}
 	plan, err := tofu(append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
 		excludeArgs(left)...)...)
