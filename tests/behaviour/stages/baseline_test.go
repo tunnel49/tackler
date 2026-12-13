@@ -176,3 +176,28 @@ func TestTheSinksIdentityMayOnlyWriteLogsToTheLogsProject(t *testing.T) {
 		file:  "sink-writes-only-logs.tftest.hcl",
 	})
 }
+
+// Scenario: Data-access logging is not turned on
+// (An audit-log configuration is a google_<organization|folder|project>_iam_audit_config; the
+// plan is read as `tofu test -verbose` prints it, with the sink in it, so the check reads a
+// plan of the baseline.)
+func TestDataAccessLoggingIsNotTurnedOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "Data-access logging is not turned on",
+		stage:   "0-bootstrap",
+		file:    "data-access-logging-off.tftest.hcl",
+		planRun: "plan_with_the_test_inputs",
+		want:    []string{"# google_logging_organization_sink.audit will be created"},
+		check: func(t *testing.T, plan string) {
+			for _, m := range auditConfig.FindAllStringSubmatch(plan, -1) {
+				t.Errorf("stage 0 plans %s, which changes an audit-log configuration", m[1])
+			}
+		},
+	})
+}
+
+// auditConfig finds an object that sets the audit-log configuration of the organization, a
+// folder or a project in the plan `tofu test -verbose` prints: its address on a `# <address>`
+// line, in a module or not.
+var auditConfig = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?google_(?:organization|folder|project)_iam_audit_config\.\S+)`)
