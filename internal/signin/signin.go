@@ -93,8 +93,13 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	return &Service{
-		cfg:      cfg,
-		client:   &http.Client{Timeout: cfg.CallTimeout},
+		cfg: cfg,
+		client: &http.Client{
+			Timeout: cfg.CallTimeout,
+			// A redirect is answered as it is, and fails the call's status check: Go would send
+			// a 307's or 308's body (a secret, the verifier, a token) again to the new address.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		secret:   get("SIGNIN_SECRET"),
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),
