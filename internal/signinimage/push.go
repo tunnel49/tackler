@@ -50,10 +50,10 @@ type pusher struct {
 	client      *http.Client
 }
 
-func (p pusher) do(method, address string, body []byte, contentType string) (*http.Response, error) {
+func (p pusher) do(method, address string, body []byte, contentType string) (*http.Response, []byte, error) {
 	req, err := http.NewRequest(method, address, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.SetBasicAuth("oauth2accesstoken", p.token)
 	if contentType != "" {
@@ -61,25 +61,41 @@ func (p pusher) do(method, address string, body []byte, contentType string) (*ht
 	}
 	res, err := p.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the registry can't be reached: %v", err)
+		return nil, nil, fmt.Errorf("the registry can't be reached: %v", err)
 	}
-	_, _ = io.Copy(io.Discard, res.Body)
-	res.Body.Close()
-	return res, nil
+	defer res.Body.Close()
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	return res, answer, nil
+}
+
+// refused is the registry's refusal of what, in its own words.
+func refused(what string, res *http.Response, body []byte) error {
+	text := strings.TrimSpace(string(body))
+	if len(text) > 1000 {
+		text = text[:1000] + "…"
+	}
+	return fmt.Errorf("the registry refused %s: %s %s", what, res.Status, text)
 }
 
 // blob uploads content as d, unless the repository holds it already.
 func (p pusher) blob(d string, content []byte) error {
-	res, err := p.do(http.MethodHead, p.base+"/blobs/"+d, nil, "")
+	res, body, err := p.do(http.MethodHead, p.base+"/blobs/"+d, nil, "")
 	if err != nil {
 		return err
 	}
-	if res.StatusCode == http.StatusOK {
+	switch res.StatusCode {
+	case http.StatusOK:
 		return nil
+	case http.StatusNotFound:
+	default:
+		return refused("to say whether it holds blob "+d, res, body)
 	}
-	res, err = p.do(http.MethodPost, p.base+"/blobs/uploads/", nil, "")
+	res, body, err = p.do(http.MethodPost, p.base+"/blobs/uploads/", nil, "")
 	if err != nil {
 		return err
+	}
+	if res.StatusCode != http.StatusAccepted {
+		return refused("to start the upload of blob "+d, res, body)
 	}
 	loc, err := res.Location()
 	if err != nil {
@@ -88,12 +104,24 @@ func (p pusher) blob(d string, content []byte) error {
 	q := loc.Query()
 	q.Set("digest", d)
 	loc.RawQuery = q.Encode()
-	_, err = p.do(http.MethodPut, loc.String(), content, "application/octet-stream")
-	return err
+	res, body, err = p.do(http.MethodPut, loc.String(), content, "application/octet-stream")
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusCreated {
+		return refused("blob "+d, res, body)
+	}
+	return nil
 }
 
 // manifest puts the image manifest under its digest d.
 func (p pusher) manifest(d, mediaType string, content []byte) error {
-	_, err := p.do(http.MethodPut, p.base+"/manifests/"+d, content, mediaType)
-	return err
+	res, body, err := p.do(http.MethodPut, p.base+"/manifests/"+d, content, mediaType)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusCreated {
+		return refused("the image manifest "+d, res, body)
+	}
+	return nil
 }
