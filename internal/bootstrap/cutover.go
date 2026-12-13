@@ -274,7 +274,7 @@ func (c *cutover) printChanges() {
 			fmt.Fprintln(c.stdout, c.handedOn)
 		}
 		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
-			return "  remove  " + a + " (from the state only: the object stays live, unmanaged)"
+			return "  remove  " + a + " (a data source: dropped from the state, read again by " + stage + "'s code)"
 		})
 		c.printPlaced(stage, Deleted, func(a string, _ Placement) string {
 			return "  ⚠ destroy " + a + " (not managed by the rebuild: it stays in the state, and " + stage + "'s first Apply deletes it)"
