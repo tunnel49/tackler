@@ -323,3 +323,6 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
   that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
   difference, which is safe).
+- From the follow-up to `signin-deploy`: the image repository waits for stage 0's own grant of
+  `roles/artifactregistry.admin`, but IAM can take up to a few minutes to apply; if stage 0's
+  first Apply still stops with a permission error on the repository, Plan and Apply stage 0 again.
