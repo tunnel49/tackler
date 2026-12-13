@@ -1,5 +1,5 @@
 # Scenario: A manifest whose callback is another address
-# (openspec/changes/signin-deploy-review-fixes/specs/signin-service/spec.md: the stage 2 test
+# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/signin-service/spec.md: the stage 2 test
 # inputs but seed_project_number 999999999999, the manifest's callback still naming
 # 123456789012. A plan that fails plans nothing.)
 

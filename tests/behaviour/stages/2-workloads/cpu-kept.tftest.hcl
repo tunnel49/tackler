@@ -1,5 +1,5 @@
 # Scenario: CPU is kept between requests
-# (openspec/changes/signin-deploy-review-fixes/specs/signin-service/spec.md.)
+# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/signin-service/spec.md.)
 
 mock_provider "github" {
   alias = "labels"

@@ -590,7 +590,8 @@ layout from that build only.
 When the plans agree and the new plan creates or updates a Cloud Run service, `stage apply` SHALL,
 before OpenTofu applies, push the built image to the seed project's repository the plan names,
 with the stage's read-write access only. It SHALL stop, applying and pushing nothing, when the
-plan deploys any other image.
+plan deploys any other image, deploys an image that is known only after apply, or creates or
+updates a Cloud Run resource of a type other than `google_cloud_run_v2_service`.
 
 #### Scenario: The image is pushed before the stage is applied
 - **WHEN** a valid stage 2 apply is made in which both plans create the sign-in service with image `<registry>/example-seed/tackler/signin@<digest>`, `<registry>` being a stand-in Artifact Registry and `<digest>` the digest `SIGNIN_IMAGE` gives, and `SIGNIN_IMAGE_LAYOUT` names the built image's layout
@@ -608,6 +609,16 @@ plan deploys any other image.
 #### Scenario: The plan deploys another image
 - **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans name an image of another digest, and again an image in a repository outside `example-seed`, an image whose path holds a `..` segment, and one whose path holds an empty segment
 - **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the image the plan deploys and the digest `SIGNIN_IMAGE` gives (the first time) or the image (the others)
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The plan makes another Cloud Run resource
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans also create a `google_cloud_run_v2_job`, and again a `google_cloud_run_service`, and again a `google_cloud_run_v2_worker_pool`
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the resource's address
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The plan's image is known only after apply
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but in both plans the service's image is known only after apply
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads`, names the service's address and says its image is not known
 - **AND** no request writes to any registry, and the stage is not applied
 
 #### Scenario: The push fails

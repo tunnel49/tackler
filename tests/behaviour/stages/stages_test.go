@@ -533,7 +533,7 @@ const testCallback = "https://tackler-123456789012.europe-north1.run.app/callbac
 // withTestCallback makes the sign-in App's manifest copy at path name testCallback as its only
 // callback, as the repository's names the real seed project's service: stage 2's plan fails when
 // the manifest's callback isn't the service's own address
-// (openspec/changes/signin-deploy-review-fixes/design.md, Decision 2).
+// (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/design.md, Decision 2).
 func withTestCallback(t *testing.T, path string) {
 	t.Helper()
 	data, err := os.ReadFile(path)

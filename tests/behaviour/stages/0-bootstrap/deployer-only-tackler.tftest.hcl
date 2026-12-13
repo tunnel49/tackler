@@ -1,5 +1,5 @@
 # Scenario: The deployer role reaches only the service tackler
-# (openspec/changes/signin-deploy-review-fixes/specs/stage-access/spec.md.)
+# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

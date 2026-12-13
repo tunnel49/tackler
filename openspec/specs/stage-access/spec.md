@@ -191,10 +191,10 @@ identity.
 
 ### Requirement: Stage 2's read-write identity can deploy the sign-in service
 `tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
-`tackler-web`, and manage Cloud Run services in the seed project, each from one grant of one
-member. The last SHALL be a custom role stage 0 makes in the seed project, holding only what
-creating, reading, updating and deleting a Cloud Run service with its invoker check off needs,
-and no predefined Cloud Run role.
+`tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
+predefined Cloud Run role. The last SHALL come from two custom roles of the seed project:
+`tacklerRunDeployer`, limited by an IAM condition to that service, and `tacklerRunLister`, for
+what is checked on the project or location.
 
 #### Scenario: The workloads read-write identity pushes to the repository
 - **WHEN** stage 0 is planned with the test inputs
@@ -206,9 +206,15 @@ and no predefined Cloud Run role.
 
 #### Scenario: The workloads read-write identity manages Cloud Run
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project
-- **AND** that role holds exactly `run.services.create`, `run.services.get`, `run.services.list`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get`, `run.routes.list` and `run.locations.list`
+- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
+- **AND** `tacklerRunDeployer` holds exactly `run.services.create`, `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.services.setIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
+- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.operations.get`, `run.operations.list` and `run.locations.list`
 - **AND** no planned grant gives `tackler-workloads-rw` a predefined Cloud Run role (`roles/run.*`)
+
+#### Scenario: The deployer role reaches only the service tackler
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the grant of `tacklerRunDeployer` to `tackler-workloads-rw` has an IAM condition whose expression is `resource.name == "projects/t49-seedaa/locations/europe-north1/services/tackler" || resource.name.startsWith("projects/t49-seedaa/locations/europe-north1/services/tackler/")`
+- **AND** the grant of `tacklerRunLister` has no condition
 
 ### Requirement: Stage 0's read-write identity can make the image repository
 The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the

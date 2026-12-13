@@ -1,5 +1,5 @@
 # Scenario: The workloads read-write identity manages Cloud Run
-# (openspec/changes/signin-deploy-review-fixes/specs/stage-access/spec.md: two roles; the repository's config/gcp/org.yaml.
+# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/stage-access/spec.md: two roles; the repository's config/gcp/org.yaml.
 # The Go test checks that no planned grant, whatever its address, gives it a roles/run.* role.)
 
 mock_provider "google" {}

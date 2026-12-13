@@ -1,5 +1,5 @@
 # Scenario: A manifest whose callback is the service's address
-# (openspec/changes/signin-deploy-review-fixes/specs/signin-service/spec.md: the harness gives
+# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/signin-service/spec.md: the harness gives
 # stage 2's copy a manifest whose only callback is
 # https://tackler-123456789012.europe-north1.run.app/callback.)
 
