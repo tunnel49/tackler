@@ -13,6 +13,7 @@ import (
 const appImportWorkflow = "app-import.yaml"
 
 // Scenario: The workflow is started by hand with a code and its App
+// (five App names, t49-tackler-signin among them: openspec/changes/signin-app-secret.)
 func TestTheAppImportIsStartedByHandWithACode(t *testing.T) {
 	_, lines := read(t, appImportWorkflow)
 	on := topLevel(lines, "on")
@@ -57,8 +58,8 @@ func TestTheAppImportIsStartedByHandWithACode(t *testing.T) {
 	if strings.Join(inputs, ",") != "code,app" || required["code"] != "true" || required["app"] != "true" {
 		t.Errorf("inputs %v (required %v), want two required inputs, code and app", inputs, required)
 	}
-	if want := "t49-tackler-labels,t49-tackler-plan,t49-tackler-repos,t49-tackler-tracking"; strings.Join(sorted(options), ",") != want {
-		t.Errorf("app options %v, want the four App names %s", options, want)
+	if want := "t49-tackler-labels,t49-tackler-plan,t49-tackler-repos,t49-tackler-signin,t49-tackler-tracking"; strings.Join(sorted(options), ",") != want {
+		t.Errorf("app options %v, want the five App names %s", options, want)
 	}
 	envs := 0
 	for _, l := range lines {
