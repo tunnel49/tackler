@@ -175,8 +175,11 @@ func (c *cutover) writeStates() error {
 		}
 		if !rewritten {
 			for _, a := range c.held[stage] {
-				if p, _ := Place(stage, a); p.Placing == Moved {
+				switch p, _ := Place(stage, a); p.Placing {
+				case Moved:
 					steps = append(steps, []string{"state", "mv", a, p.To})
+				case Removed:
+					steps = append(steps, []string{"state", "rm", a})
 				}
 			}
 		}
