@@ -265,3 +265,9 @@ func lookup(env []string) func(string) string {
 	}
 	return func(name string) string { return m[name] }
 }
+
+// maxAnswer is as much of an upstream answer as the service reads.
+const maxAnswer = 1 << 20
+
+// limited is resp's body, cut at maxAnswer.
+func limited(resp *http.Response) io.Reader { return io.LimitReader(resp.Body, maxAnswer) }

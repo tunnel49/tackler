@@ -37,7 +37,7 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return "", errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	var answer struct {
@@ -45,7 +45,7 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 		Error            string `json:"error"`
 		ErrorDescription string `json:"error_description"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+	if err := json.NewDecoder(limited(resp)).Decode(&answer); err != nil {
 		return "", err
 	}
 	if answer.Error != "" {
@@ -74,11 +74,11 @@ func (s *Service) user(token string) (githubUser, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return githubUser{}, errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	var u githubUser
-	err = json.NewDecoder(resp.Body).Decode(&u)
+	err = json.NewDecoder(limited(resp)).Decode(&u)
 	return u, err
 }
 
@@ -110,7 +110,7 @@ func (s *Service) revokeAt(ctx context.Context, a app, token string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	return nil
@@ -151,14 +151,14 @@ func (s *Service) installations(token string) ([]installation, error) {
 			return nil, err
 		}
 		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
+			body, _ := io.ReadAll(limited(resp))
 			resp.Body.Close()
 			return nil, errors.New("GitHub didn't list the installed Apps: " + ghanswer.Message(resp.StatusCode, body))
 		}
 		var answer struct {
 			Installations []installation `json:"installations"`
 		}
-		err = json.NewDecoder(resp.Body).Decode(&answer)
+		err = json.NewDecoder(limited(resp)).Decode(&answer)
 		resp.Body.Close()
 		if err != nil {
 			return nil, err
