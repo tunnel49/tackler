@@ -1576,3 +1576,18 @@ func TestAnAlteredPreSignInCookieIsRefused(t *testing.T) {
 	s.checkRefused(t, "the callback with an altered pre-sign-in cookie",
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), altered))
 }
+
+// Scenario: A restart cancels sign-ins under way
+func TestARestartCancelsSignInsUnderWay(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSignIn(t)
+	again, err := signin.New(config(s.fakes, settings(), s.log)) // the same settings, against the same fakes
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(again)
+	t.Cleanup(srv.Close)
+	restarted := &service{s.fakes, again, srv.URL, s.log}
+	s.checkRefused(t, "the callback after a restart",
+		restarted.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
+}
