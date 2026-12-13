@@ -278,3 +278,14 @@ func TestTheRepositorysConfigurationGivesNoReadOnlyIdentityARole(t *testing.T) {
 		file:  "repository-config.tftest.hcl",
 	})
 }
+
+// Scenario: The bootstrap read-write identity holds the baseline's roles
+// (openspec/changes/stage-0-organization-baseline/specs/stage-access/spec.md.)
+func TestTheBootstrapReadWriteIdentityHoldsTheBaselinesRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The bootstrap read-write identity holds the baseline's roles",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-baseline-roles.tftest.hcl",
+	})
+}
