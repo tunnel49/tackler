@@ -62,6 +62,8 @@ type cutover struct {
 	handedOn string
 	// accounts are the emails of the seed project's tackler- service accounts.
 	accounts []string
+	// rewritten are the plain states the rehearsal rewrote, by stage.
+	rewritten map[string]string
 	// reads are the answers of gcloud reads made while finding imports, by command line.
 	reads map[string]liveRead
 }
@@ -144,7 +146,52 @@ func (c *cutover) run() error {
 	if _, err := os.Stat(record); err != nil {
 		return fmt.Errorf("no preview of %s was made: run it with PLAN=1 first, read what it shows, then run it again without", c.s.Project)
 	}
-	return errors.New("the cut-over is not built yet")
+	return c.writeStates()
+}
+
+// writeStates writes each stage's rewritten state to <stage>/default.tfstate, encrypted with the
+// rebuild's encryption alone (design.md Decision 2): OpenTofu writes it to a local file, which
+// is copied into the bucket. A stage main has no state of is started empty.
+func (c *cutover) writeStates() error {
+	dir := filepath.Join(c.work, "write")
+	defer os.RemoveAll(dir)
+	for _, stage := range StateKeyStages {
+		state, rewritten := c.rewritten[stage]
+		if !rewritten && c.generations[stage] != "" {
+			var err error
+			if state, err = c.tofuIn(filepath.Join(c.work, "read", stage), stage, TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil,
+				"state", "pull"); err != nil {
+				return err
+			}
+		}
+		sdir := filepath.Join(dir, stage)
+		if err := os.MkdirAll(sdir, 0o700); err != nil {
+			return err
+		}
+		enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))
+		steps := [][]string{{"init", "-input=false", "-no-color"}, {"apply", "-input=false", "-no-color", "-auto-approve"}}
+		if state != "" {
+			steps[1] = []string{"state", "push", "-"}
+		}
+		for _, args := range steps {
+			cmd := run.Command{Name: c.tofu, Args: args, Dir: sdir, Env: TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil), Stderr: c.stderr}
+			if args[0] == "state" {
+				cmd.Stdin = strings.NewReader(state)
+			}
+			res, err := c.runner.Run(cmd)
+			if err != nil {
+				return fmt.Errorf("writing the state of %s: %v", stage, err)
+			}
+			if res.Code != 0 {
+				return fmt.Errorf("writing the state of %s: tofu %s exited %d", stage, args[0], res.Code)
+			}
+		}
+		object := "gs://" + c.names.Bucket + "/" + stage + "/default.tfstate"
+		if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
+			return fmt.Errorf("writing %s: %v", object, err)
+		}
+	}
+	return nil
 }
 
 // PreviewRecord is the file, in the cut-over's work directory, where a preview records what it

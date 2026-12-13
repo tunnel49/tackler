@@ -120,6 +120,11 @@ func (c *cutover) rehearse() error {
 			return err
 		}
 	}
+	rewritten, err := c.tofu0(code, local, inputs, "", "tofu state pull", "state", "pull")
+	if err != nil {
+		return err
+	}
+	c.rewritten = map[string]string{stage: rewritten}
 	shown, err := c.tofu0(code, local, inputs, "", "tofu show", "show", "-json", plan)
 	if err != nil {
 		return err
