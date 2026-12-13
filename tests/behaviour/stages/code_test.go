@@ -344,7 +344,8 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 
 // grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
 // google_kms_key_ring_iam_member.list_keys from openspec/changes/archive/2026-12-12-plan-finds-keys-by-label
-// (design.md, Decision 3).
+// (design.md, Decision 3), and the organization baseline's grants
+// (openspec/changes/stage-0-organization-baseline).
 var grantAddresses = map[string]bool{
 	"google_service_account_iam_member.impersonate": true,
 	"google_kms_crypto_key_iam_member.state":        true,
@@ -361,6 +362,7 @@ var grantAddresses = map[string]bool{
 	"google_organization_iam_member.stage":          true,
 	"google_folder_iam_member.stage":                true,
 	"google_billing_account_iam_member.stage":       true,
+	"google_project_iam_member.audit_sink":          true,
 }
 
 // Scenario: The stage tests run without credentials

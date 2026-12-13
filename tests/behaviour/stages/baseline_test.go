@@ -166,3 +166,13 @@ func TestTheOrganizationSinkTakesEveryProjectsAuditLogs(t *testing.T) {
 		file:  "organization-sink.tftest.hcl",
 	})
 }
+
+// Scenario: The sink's identity may only write logs to the logs project
+func TestTheSinksIdentityMayOnlyWriteLogsToTheLogsProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The sink's identity may only write logs to the logs project",
+		stage: "0-bootstrap",
+		file:  "sink-writes-only-logs.tftest.hcl",
+	})
+}
