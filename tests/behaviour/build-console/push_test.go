@@ -81,3 +81,28 @@ func keys(m map[string][]byte) []string {
 	}
 	return out
 }
+
+// Scenario: Another digest is not pushed
+func TestAnotherDigestIsNotPushed(t *testing.T) {
+	img := mustBuild(t, workspace(t))
+	reg := registry.New(t, pushToken)
+	other := "sha256:" + strings.Repeat("f", 64)
+	err := push(t, img, reg, "europe-north1-docker.pkg.dev/"+repoName+"@"+other)
+	if err == nil || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), img.settings["CONSOLE_IMAGE"]) {
+		t.Errorf("push of another digest = %v, want an error naming both digests", err)
+	}
+	if n := len(reg.Requests()); n != 0 {
+		t.Errorf("%d requests reached the registry", n)
+	}
+}
+
+// Scenario: The registry refuses
+func TestTheRegistryRefuses(t *testing.T) {
+	img := mustBuild(t, workspace(t))
+	reg := registry.New(t, pushToken)
+	reg.Refuse(403, `{"errors":[{"code":"DENIED","message":"Permission \"artifactregistry.repositories.uploadArtifacts\" denied"}]}`)
+	err := push(t, img, reg, "europe-north1-docker.pkg.dev/"+repoName+"@"+img.settings["CONSOLE_IMAGE"])
+	if err == nil || !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "artifactregistry.repositories.uploadArtifacts") {
+		t.Errorf("push = %v, want the registry's status and message", err)
+	}
+}
