@@ -23,17 +23,19 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/secretmanager"
 )
 
 const (
-	org      = "tunnel49"
-	repo     = org + "/tackler"
-	code     = "a1b2c3d4e5"
-	keyring  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-	keyName  = "t49-applab"
-	clientID = "Iv23liExampleClient"
-	keyPath  = keyring + "/cryptoKeys/" + keyName
-	jobName  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/importJobs/"
+	org         = "tunnel49"
+	repo        = org + "/tackler"
+	code        = "a1b2c3d4e5"
+	seedProject = "t49-seedaa"
+	keyring     = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+	keyName     = "t49-applab"
+	clientID    = "Iv23liExampleClient"
+	keyPath     = keyring + "/cryptoKeys/" + keyName
+	jobName     = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/importJobs/"
 )
 
 var (
@@ -108,6 +110,9 @@ type importRun struct {
 	// manifests are the roles whose config/github/apps/<role>.json the run's checkout holds;
 	// nil is labels only. The ring holds one key for each but the sign-in App.
 	manifests []string
+	// secretPermissions are what the run holds on github-app-signin; nil is
+	// secretmanager.versions.add.
+	secretPermissions []string
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -128,6 +133,12 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 		}
 		api.SetConversion(code, c)
 	}
+	sm := secretmanager.New(t)
+	perms := r.secretPermissions
+	if perms == nil {
+		perms = []string{"secretmanager.versions.add"}
+	}
+	sm.SetSecret(seedProject, "github-app-signin", perms...)
 	keys := keyPath + "\n"
 	if r.noKeys {
 		keys = ""
@@ -147,6 +158,7 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t,
+		fakecli.Exact(ok(secretmanager.Token+"\n"), "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "list", "--filter=labels.tackler-role=app-signin"),
 		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
@@ -171,6 +183,7 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 			"GITHUB_REPOSITORY":                      repo,
 			"GITHUB_REPOSITORY_OWNER":                org,
 			"KEYRING":                                keyring,
+			"SECRETMANAGER_API_URL":                  sm.URL(),
 			"APP":                                    chosen(t, r),
 			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
 			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",

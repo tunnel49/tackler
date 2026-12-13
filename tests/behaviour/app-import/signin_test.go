@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -55,4 +56,16 @@ func TestNoKeyIsLookedForTheSignInApp(t *testing.T) {
 	if n := len(imports(res)); n != 1 {
 		t.Errorf("%d key imports, want 1 (the labels App's)", n)
 	}
+}
+
+// Scenario: A sign-in secret the run can't add to keeps the code
+func TestASignInSecretTheRunCantAddToKeepsTheCode(t *testing.T) {
+	t.Run("may not add a version", func(t *testing.T) {
+		res, api := runImport(t, importRun{secretPermissions: []string{}})
+		stopsWithoutImport(t, res, "github-app-signin")
+		if !strings.Contains(res.Stderr, "same code") {
+			t.Errorf("the error doesn't say the code can be used again:\n%s", res.Stderr)
+		}
+		keepsTheCode(t, api)
+	})
 }
