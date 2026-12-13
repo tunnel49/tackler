@@ -8,6 +8,9 @@ package signin_test
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/base64"
+	"fmt"
 	"html"
 	"io"
 	"net"
@@ -15,6 +18,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/signin"
@@ -364,5 +368,62 @@ func TestTheRedirectToGitHub(t *testing.T) {
 	}
 	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 {
 		t.Errorf("the pre-sign-in cookie is %q, want HttpOnly, Secure, SameSite=Lax, Path=/ and Max-Age=600", c.Raw)
+	}
+}
+
+// randomSource hands out crypto/rand's bytes and keeps every byte it gave.
+type randomSource struct {
+	mu   sync.Mutex
+	gave []byte
+}
+
+func (r *randomSource) Read(p []byte) (int, error) {
+	n, err := rand.Read(p)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gave = append(r.gave, p[:n]...)
+	return n, err
+}
+
+// checkRandom fails the test unless value is base64url of at least 16 bytes (128 bits) that
+// came, in one piece, from r.
+func (r *randomSource) checkRandom(t *testing.T, what, value string) {
+	t.Helper()
+	b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(value, "="))
+	if err != nil || len(b) < 16 {
+		t.Errorf("%s %q is not base64url of at least 16 bytes (%d, %v)", what, value, len(b), err)
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !bytes.Contains(r.gave, b) {
+		t.Errorf("%s %q did not come from the random source", what, value)
+	}
+}
+
+// Scenario: Every sign-in has its own state and challenge
+func TestEverySignInHasItsOwnStateAndChallenge(t *testing.T) {
+	random := &randomSource{}
+	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
+	first, second := s.get(t, "/signin"), s.get(t, "/signin")
+	q1, q2 := s.authorizeQuery(t, first), s.authorizeQuery(t, second)
+	c1, c2 := cookieNamed(first, preSignIn), cookieNamed(second, preSignIn)
+	if c1 == nil || c2 == nil {
+		t.Fatalf("a GET /signin set no %s cookie", preSignIn)
+	}
+	for what, pair := range map[string][2]string{
+		"state":                    {q1.Get("state"), q2.Get("state")},
+		"code_challenge":           {q1.Get("code_challenge"), q2.Get("code_challenge")},
+		"pre-sign-in cookie value": {c1.Value, c2.Value},
+	} {
+		if pair[0] == pair[1] {
+			t.Errorf("both sign-ins have the %s %q", what, pair[0])
+		}
+	}
+	for i, v := range []string{q1.Get("state"), q2.Get("state")} {
+		random.checkRandom(t, fmt.Sprintf("sign-in %d's state", i+1), v)
+	}
+	for i, v := range []string{c1.Value, c2.Value} {
+		random.checkRandom(t, fmt.Sprintf("sign-in %d's cookie value", i+1), v)
 	}
 }
