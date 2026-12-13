@@ -62,8 +62,9 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign out with POST.", http.StatusMethodNotAllowed)
 		return
 	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		fmt.Fprintf(s.cfg.Log, "sign-out: refused: it came from another site (Sec-Fetch-Site %q)\n", site)
+	site, origin := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Origin")
+	if site != "" && site != "same-origin" || origin != "" && origin != s.address {
+		fmt.Fprintf(s.cfg.Log, "sign-out: refused: it came from another site (Sec-Fetch-Site %q, Origin %q)\n", site, origin)
 		writeProblem(w, http.StatusForbidden, problem{Message: "Sign out from the service's own page."})
 		return
 	}
