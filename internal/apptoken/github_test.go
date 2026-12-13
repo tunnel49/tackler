@@ -69,7 +69,7 @@ func wantHeaders(t *testing.T, r seen, bearer string) {
 }
 
 func TestTheInstallationIsAskedForWithTheLogin(t *testing.T) {
-	s := newServer(t, answer(200, `{"id":1003,"app_slug":"tunnel49-tackler-labels"}`))
+	s := newServer(t, answer(200, `{"id":1003,"app_slug":"t49-tackler-labels"}`))
 	var masked []string
 	id, err := github(s, &masked).Installation(labels, jwt)
 	if err != nil || id != 1003 {
@@ -142,11 +142,11 @@ func TestRefusalsNameTheStatusAndTheAppOnly(t *testing.T) {
 	var masked []string
 	g := github(s, &masked)
 	_, err := g.Installation(labels, jwt)
-	if want := "GitHub answered 422 for the installation of tunnel49-tackler-labels"; err == nil || err.Error() != want {
+	if want := "GitHub answered 422 for the installation of t49-tackler-labels"; err == nil || err.Error() != want {
 		t.Errorf("installation: %v, want %s", err, want)
 	}
 	_, err = g.Token(labels, jwt, 1003, map[string]string{"issues": "write"})
-	if want := "GitHub answered 422 for a token of tunnel49-tackler-labels"; err == nil || err.Error() != want {
+	if want := "GitHub answered 422 for a token of t49-tackler-labels"; err == nil || err.Error() != want {
 		t.Errorf("token: %v, want %s", err, want)
 	}
 	err = g.Revoke("ghs_secret")
@@ -160,7 +160,7 @@ func TestAnAnswerWithoutATokenIsAnError(t *testing.T) {
 		s := newServer(t, answer(201, body))
 		var masked []string
 		_, err := github(s, &masked).Token(labels, jwt, 1003, map[string]string{"issues": "write"})
-		if want := "GitHub answered 201 without a token for tunnel49-tackler-labels"; err == nil || err.Error() != want {
+		if want := "GitHub answered 201 without a token for t49-tackler-labels"; err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want %s", body, err, want)
 		}
 	}
@@ -173,7 +173,7 @@ func TestAnUnreachableGitHubIsAnErrorWithoutTheURL(t *testing.T) {
 	var masked []string
 	g := apptoken.GitHub{API: url, Owner: "tunnel49", Mask: func(v string) { masked = append(masked, v) }}
 	_, err := g.Installation(labels, jwt)
-	if want := "GitHub can't be reached for tunnel49-tackler-labels"; err == nil || err.Error() != want {
+	if want := "GitHub can't be reached for t49-tackler-labels"; err == nil || err.Error() != want {
 		t.Errorf("%v, want %s", err, want)
 	}
 	if err := g.Revoke("ghs_secret"); err == nil || strings.Contains(err.Error(), "ghs_secret") || strings.Contains(err.Error(), url) {
@@ -204,7 +204,7 @@ func TestNoRedirectIsFollowed(t *testing.T) {
 	})
 	var masked []string
 	_, err := github(s, &masked).Installation(labels, jwt)
-	if want := "GitHub answered 302 for the installation of tunnel49-tackler-labels"; err == nil || err.Error() != want {
+	if want := "GitHub answered 302 for the installation of t49-tackler-labels"; err == nil || err.Error() != want {
 		t.Errorf("%v, want %s", err, want)
 	}
 	if len(s.requests()) != 1 {

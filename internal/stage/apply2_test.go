@@ -77,11 +77,14 @@ func manifestPerms(t *testing.T, role string) map[string]string {
 	return m.P
 }
 
+// appNames are the Apps' names, as their manifests give them.
+var appNames = map[string]string{"readonly": "t49-tackler-plan", "repos": "t49-tackler-repos", "labels": "t49-tackler-labels", "planning": "t49-tackler-tracking"}
+
 // githubFake knows the four Apps, each signed for by its key key-app-<role>.
 func githubFake(t *testing.T) *githubapi.Server {
 	api := githubapi.New(t)
 	for i, role := range appRoles {
-		api.SetApp(githubapi.App{Role: role, Name: "tunnel49-tackler-" + role, ClientID: "Iv-" + role, Owner: "tunnel49",
+		api.SetApp(githubapi.App{Role: role, Name: appNames[role], ClientID: "Iv-" + role, Owner: "tunnel49",
 			InstallationID: int64(1001 + i), Permissions: manifestPerms(t, role), Signature: "sig-key-app-" + role})
 	}
 	return api
@@ -188,10 +191,10 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 		"GET /orgs/tunnel49/installation", "POST /app/installations/1003/access_tokens",
 		"DELETE /installation/token", "DELETE /installation/token", "DELETE /installation/token", "DELETE /installation/token")
 	wantLines(t, "tokens", tokenLines(api),
-		`ghs_readonly_1 tunnel49-tackler-readonly {"issues":"read","metadata":"read"} revoked 1`,
-		`ghs_readonly_2 tunnel49-tackler-readonly {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
-		`ghs_readonly_3 tunnel49-tackler-readonly {"administration":"read","metadata":"read"} revoked 1`,
-		`ghs_labels_4 tunnel49-tackler-labels {"issues":"write","metadata":"read"} revoked 1`)
+		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,
+		`ghs_readonly_2 t49-tackler-plan {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
+		`ghs_readonly_3 t49-tackler-plan {"administration":"read","metadata":"read"} revoked 1`,
+		`ghs_labels_4 t49-tackler-labels {"issues":"write","metadata":"read"} revoked 1`)
 }
 
 // tokenInputs are a tofu call's module token inputs.
@@ -241,9 +244,9 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	wantLines(t, "calls", shortCalls(res), want...)
 	wantLines(t, "tokens", tokenLines(api),
-		`ghs_readonly_1 tunnel49-tackler-readonly {"issues":"read","metadata":"read"} revoked 1`,
-		`ghs_readonly_2 tunnel49-tackler-readonly {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
-		`ghs_readonly_3 tunnel49-tackler-readonly {"administration":"read","metadata":"read"} revoked 1`)
+		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,
+		`ghs_readonly_2 t49-tackler-plan {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
+		`ghs_readonly_3 t49-tackler-plan {"administration":"read","metadata":"read"} revoked 1`)
 }
 
 func TestGandiWriteIsReadOnlyWhenDNSGetsWriteAccess(t *testing.T) {

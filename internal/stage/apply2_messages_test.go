@@ -36,10 +36,10 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"no readonly key": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{}, "gcloud", keysListCall("readonly")...)},
 			want: read + "labels: no key labelled tackler-role=app-readonly in " + ring},
 		"readonly not installed": {opt: func(o *options) { o.Env["GITHUB_REPOSITORY_OWNER"] = "someone-else" },
-			want: read + "labels: GitHub answered 404 for the installation of tunnel49-tackler-readonly"},
+			want: read + "labels: GitHub answered 404 for the installation of t49-tackler-plan"},
 		"planning read refused": {github: func(api *githubapi.Server) {
-			api.RefuseToken("tunnel49-tackler-readonly", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
-		}, want: read + "planning: GitHub answered 422 for a token of tunnel49-tackler-readonly"},
+			api.RefuseToken("t49-tackler-plan", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
+		}, want: read + "planning: GitHub answered 422 for a token of t49-tackler-plan"},
 		"gandi-read": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-read")...)},
 			want: read + "dns: the secret gandi-read can't be read"},
 		"gandi-read empty": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", secretCall("gandi-read")...)},
@@ -47,10 +47,10 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"two labels keys": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: keyName("labels") + "\n" + keyName("labels") + "-2\n"}, "gcloud", keysListCall("labels")...)},
 			want: write + "labels: 2 keys labelled tackler-role=app-labels" + notApplied2},
 		"labels not signed": {rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", signCall("labels")...)},
-			want: write + "labels: Cloud KMS did not sign for tunnel49-tackler-labels" + notApplied2},
+			want: write + "labels: Cloud KMS did not sign for t49-tackler-labels" + notApplied2},
 		"labels write refused": {github: func(api *githubapi.Server) {
-			api.RefuseToken("tunnel49-tackler-labels", map[string]string{"issues": "write", "metadata": "read"}, 403, "example-refusal")
-		}, want: write + "labels: GitHub answered 403 for a token of tunnel49-tackler-labels" + notApplied2},
+			api.RefuseToken("t49-tackler-labels", map[string]string{"issues": "write", "metadata": "read"}, 403, "example-refusal")
+		}, want: write + "labels: GitHub answered 403 for a token of t49-tackler-labels" + notApplied2},
 		"gandi-write": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-write")...)},
 			want: write + "dns: the secret gandi-write can't be read" + notApplied2},
 	} {
