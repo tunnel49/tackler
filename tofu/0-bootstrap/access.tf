@@ -63,6 +63,14 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
   member    = local.environment.apply
 }
 
+# The sign-in App's secret: approved app-import runs add versions and read none.
+resource "google_secret_manager_secret_iam_member" "signin" {
+  project   = google_secret_manager_secret.signin.project
+  secret_id = google_secret_manager_secret.signin.secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = local.environment["app-import"]
+}
+
 # Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
 # saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {

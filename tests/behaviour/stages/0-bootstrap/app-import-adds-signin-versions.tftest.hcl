@@ -1,6 +1,8 @@
 # Scenario: Approved app-import runs add versions to the sign-in secret and read none
 # (openspec/changes/signin-app-secret/specs/stage-access/spec.md: every grant resource of
-# design.md Decision 6 is read, and those on github-app-signin are exactly one.)
+# design.md Decision 6 is read, and those on github-app-signin are exactly one. The organization
+# baseline's grants, on the organization, the billing account and the logs project, are left out:
+# none is on a secret, and the logs project's ID is unknown until applied.)
 
 mock_provider "google" {}
 
@@ -144,9 +146,6 @@ run "approved_app_import_runs_add_versions_to_the_sign_in_secret_and_read_none" 
       [for k, g in google_organization_iam_member.stage : { member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}" }],
       [for k, g in google_folder_iam_member.stage : { member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}" }],
       [for k, g in google_billing_account_iam_member.stage : { member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}" }],
-      [{ member = google_project_iam_member.audit_sink.member, role = google_project_iam_member.audit_sink.role, on = "projects/${trimprefix(google_project_iam_member.audit_sink.project, "projects/")}" }],
-      [for k, g in google_organization_iam_member.groups : { member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}" }],
-      [for k, g in google_billing_account_iam_member.groups : { member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}" }],
       ) : { member = x.member, role = x.role } if x.on == "projects/t49-seedaa/secrets/github-app-signin"] == [{
       member = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import"
       role   = "roles/secretmanager.secretVersionAdder"
