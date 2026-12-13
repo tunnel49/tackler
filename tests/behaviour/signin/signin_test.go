@@ -920,3 +920,15 @@ func TestSigningOut(t *testing.T) {
 		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
 	}
 }
+
+// Scenario: Sign-out only by POST
+func TestSignOutOnlyByPOST(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	if p := s.get(t, "/signout", cookie); p.status != http.StatusMethodNotAllowed {
+		t.Errorf("GET /signout = %d, want 405", p.status)
+	}
+	if p := s.get(t, "/", cookie); !strings.Contains(p.body, "Signed in as owner") {
+		t.Errorf("after GET /signout, GET / = %d with\n%s\nwant it signed in", p.status, p.body)
+	}
+}
