@@ -6,7 +6,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 ## 1. Stage 0: the service's objects and access
 
 - [x] 1.1 stage-code, Scenario "The APIs stage 0 uses are turned on in the seed project" (with `artifactregistry` and `run`)
-- [ ] 1.2 signin-service, Scenario "The image repository is planned"
+- [x] 1.2 signin-service, Scenario "The image repository is planned"
 - [ ] 1.3 signin-service, Scenario "The service's account is planned"
 - [ ] 1.4 stage-access, Scenario "The service's account reads the sign-in secret"
 - [ ] 1.5 stage-access, Scenario "The workloads read-write identity pushes to the repository"

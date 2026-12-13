@@ -202,3 +202,16 @@ resource "google_project_iam_custom_role" "key_lister" {
   permissions = ["cloudkms.cryptoKeys.list"]
   depends_on  = [google_project_service.seed]
 }
+
+# The sign-in service (openspec/specs/signin-service): its image repository and its own account,
+# both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
+# applied). Stage 2 names them from these fixed names.
+resource "google_artifact_registry_repository" "tackler" {
+  project       = var.seed_project
+  location      = var.location
+  repository_id = "tackler"
+  format        = "DOCKER"
+  mode          = "STANDARD_REPOSITORY"
+  description   = local.description
+  depends_on    = [google_project_service.seed]
+}
