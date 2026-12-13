@@ -565,7 +565,14 @@ func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
 // Scenario: A program-made object outside main's state is imported
 func TestCutoverProgramMadeObjectIsImported(t *testing.T) {
 	r, imports := programMadeImports()
-	res := runAfterPreview(t, r)
+	importedNeitherCreatedNorChanged(t, runAfterPreview(t, r), imports)
+}
+
+// importedNeitherCreatedNorChanged checks that the state of 0-bootstrap res wrote holds each of
+// imports (address: ID), imported into a copy with that ID, and that no call created or
+// changed any of them.
+func importedNeitherCreatedNorChanged(t *testing.T, res newRun, imports map[string]string) {
+	t.Helper()
 	exitZero(t, res.Result)
 	write := stateWrite(res, "0-bootstrap")
 	if write < 0 {
@@ -612,6 +619,43 @@ func TestCutoverProgramMadeObjectIsImported(t *testing.T) {
 			t.Errorf("applied a change to 0-bootstrap: %s", c.Line())
 		}
 	}
+}
+
+// Scenario: A baseline object outside main's state is imported
+func TestCutoverBaselineObjectIsImported(t *testing.T) {
+	const foundation, logs = "300000000001", "t49-ab12cd"
+	var held []string
+	for _, a := range mainStates["0-bootstrap"] {
+		if a != `google_folder.foundation` && a != `google_project.logs` {
+			held = append(held, a)
+		}
+	}
+	// What OpenTofu plans for stage 0 when main's state holds neither: the folder, the project
+	// and its random suffix created, the project's ID unknown until the suffix is made.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `google_folder.foundation`, Actions: []string{"create"},
+			After: map[string]any{"display_name": "foundation", "parent": "organizations/" + orgID}},
+		{Address: `random_string.logs`, Actions: []string{"create"},
+			After: map[string]any{"length": 6, "upper": false, "special": false, "lower": true, "numeric": true}},
+		{Address: `google_project.logs`, Actions: []string{"create"},
+			After: map[string]any{"name": "t49-logs", "billing_account": billing,
+				"labels": map[string]any{"tackler-role": "audit-logs", "integrity-tier": "control", "data-class": "confidential"}}},
+	}}
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+	r := cutoverOrg{
+		states: map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
+		first: []fakecli.Rule{
+			fakecli.Prefix(ok(plan.JSON()), "tofu", "show", "-json"),
+			fakecli.Prefix(ok("folders/"+foundation+"\n"), "gcloud", "resource-manager", "folders", "list",
+				"--organization="+orgID, "--filter=displayName=foundation"),
+			fakecli.Prefix(ok(logs+"\n"), "gcloud", "projects", "list"),
+		},
+	}
+	importedNeitherCreatedNorChanged(t, runAfterPreview(t, r), map[string]string{
+		`google_folder.foundation`: "folders/" + foundation,
+		`google_project.logs`:      "projects/" + logs,
+		`random_string.logs`:       "ab12cd",
+	})
 }
 
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.

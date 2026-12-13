@@ -38,6 +38,11 @@ exist live for the first Apply to create. It SHALL not import `outputs/1-resman.
 - **THEN** afterwards stage 0's state holds `google_folder.units` with that folder's ID and `google_billing_account_iam_member.stage["bootstrap-rw roles/billing.admin"]`
 - **AND** neither object was created or changed
 
+#### Scenario: A baseline object outside main's state is imported
+- **WHEN** the cut-over runs without `PLAN=1` against an organization where the folder `foundation` and the logs project exist live but main's stage 0 state holds neither
+- **THEN** afterwards stage 0's state holds `google_folder.foundation` with that folder's ID, `google_project.logs` with the project's ID and `random_string.logs` with the project ID's random suffix
+- **AND** neither object was created or changed
+
 #### Scenario: An empty or missing stage 0 state is rehearsed
 - **WHEN** the cut-over runs without `PLAN=1` against an organization where `0-bootstrap/default.tfstate` is an empty state written by main, or doesn't exist, and the folder `units` and the grant of `roles/billing.admin` to `tackler-bootstrap-rw` exist live
 - **THEN** afterwards stage 0's state holds `google_folder.units` with that folder's ID and `google_billing_account_iam_member.stage["bootstrap-rw roles/billing.admin"]`
