@@ -86,13 +86,11 @@ type Server struct {
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion
 
-	// The web flow's sign-in (webflow.go), and the answer to its revocations instead of 204.
-	signIn         SignIn
-	revocationFail *failure
+	// The web flow's sign-in (webflow.go).
+	signIn SignIn
 
 	// Organizations' installed Apps (installations.go): lower-cased org -> its list.
-	installations     map[string][]Installation
-	installationsFail *failure
+	installations map[string][]Installation
 }
 
 var (
@@ -152,6 +150,12 @@ func (s *Server) FailWrites(status int, body string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.writeFailCode, s.writeFailBody = status, body
+}
+
+// failure is an answer the fake gives instead of serving a path.
+type failure struct {
+	status int
+	body   string
 }
 
 // FailPath makes every later request of method on path get status and body, whatever else is

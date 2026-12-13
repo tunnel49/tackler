@@ -835,7 +835,7 @@ func TestGitHubFailsToListTheInstallations(t *testing.T) {
 	const message = "Resource not accessible by integration"
 	s := start(t)
 	cookie := s.signedIn(t)
-	s.github.FailInstallations(403, `{"message":"`+message+`","documentation_url":"https://docs.github.com/rest/orgs/orgs#list-app-installations-for-an-organization","status":"403"}`)
+	s.github.FailPath("GET", "/orgs/tunnel49/installations", 403, `{"message":"`+message+`","documentation_url":"https://docs.github.com/rest/orgs/orgs#list-app-installations-for-an-organization","status":"403"}`)
 	p := s.get(t, "/", cookie)
 	if !strings.Contains(p.body, "Signed in as owner") {
 		t.Errorf("GET / = %d, the page doesn't show Signed in as owner:\n%s", p.status, p.body)
@@ -946,7 +946,9 @@ func TestARevocationThatFailsIsLogged(t *testing.T) {
 		}
 	}
 	t.Run("signing out", func(t *testing.T) {
-		s := start(t, func(f fakes, _ *signin.Config) { f.github.FailRevocation(500, failure) })
+		s := start(t, func(f fakes, _ *signin.Config) {
+			f.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, failure)
+		})
 		cookie := s.signedIn(t)
 		s.post(t, "/signout", cookie)
 		s.checkRevoked(t)
@@ -958,7 +960,7 @@ func TestARevocationThatFailsIsLogged(t *testing.T) {
 	t.Run("someone else refused", func(t *testing.T) {
 		s := start(t, func(f fakes, _ *signin.Config) {
 			f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
-			f.github.FailRevocation(500, failure)
+			f.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, failure)
 		})
 		if p := s.signIn(t).callback; p.status != http.StatusForbidden {
 			t.Errorf("the callback = %d, want 403", p.status)

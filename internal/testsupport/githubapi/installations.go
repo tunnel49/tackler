@@ -36,19 +36,6 @@ func (s *Server) SetInstallations(org string, list []Installation) {
 	s.installations[strings.ToLower(org)] = append([]Installation(nil), list...)
 }
 
-// FailInstallations makes every later listing of installations get status and body.
-func (s *Server) FailInstallations(status int, body string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.installationsFail = &failure{status, body}
-}
-
-// failure is an answer the fake gives instead of serving a path.
-type failure struct {
-	status int
-	body   string
-}
-
 // serveInstallations answers GET /orgs/{org}/installations and reports whether path was it.
 func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, token string) bool {
 	m := installationsPath.FindStringSubmatch(r.URL.Path)
@@ -61,14 +48,7 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 	s.mu.Lock()
 	si := s.signIn
 	list, ok := s.installations[strings.ToLower(m[1])]
-	fail := s.installationsFail
 	s.mu.Unlock()
-	if fail != nil {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(fail.status)
-		_, _ = w.Write([]byte(fail.body))
-		return true
-	}
 	if si.Token == "" || token != si.Token {
 		unauthorized(w)
 		return true

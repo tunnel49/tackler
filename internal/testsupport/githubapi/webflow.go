@@ -42,13 +42,6 @@ func (s *Server) SetSignIn(si SignIn) {
 	s.signIn = si
 }
 
-// FailRevocation makes every later revocation of a user token get status and body.
-func (s *Server) FailRevocation(status int, body string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.revocationFail = &failure{status, body}
-}
-
 // serveWebFlow answers the web flow's paths and GET /user, and reports whether path was one
 // of them.
 func (s *Server) serveWebFlow(w http.ResponseWriter, r *http.Request, token string) bool {
@@ -61,15 +54,6 @@ func (s *Server) serveWebFlow(w http.ResponseWriter, r *http.Request, token stri
 	switch {
 	case revocationPath.MatchString(r.URL.Path):
 		if !allow(w, r, http.MethodDelete) {
-			return true
-		}
-		s.mu.Lock()
-		fail := s.revocationFail
-		s.mu.Unlock()
-		if fail != nil {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(fail.status)
-			_, _ = w.Write([]byte(fail.body))
 			return true
 		}
 		w.WriteHeader(http.StatusNoContent)
