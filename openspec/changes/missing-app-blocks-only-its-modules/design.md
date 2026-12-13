@@ -41,8 +41,9 @@ page (an issue or a web page: open question in proposal.md); secrets (tackler#10
    with Google's reason (spec `stage-plan`), never leaves a module out.
 
 3. **The modules left out travel to Apply as a sealed file of stage 2**, a small JSON record
-   (each module left out, its App and the reason shown on the run page) written beside
-   `plan.tfplan` in `tofu/2-workloads/` and sealed with it under `sealed-plan/2-workloads/`. The
+   (each module left out and the reason shown on the run page, which names its App) that the
+   Plan run writes straight into the seal beside the saved plan, under
+   `sealed-plan/2-workloads/` (so Plan leaves no extra file in `tofu/2-workloads/`). The
    plan ID covers it like every sealed file; `plan-id open` lays it over the checkout with the
    rest, and `stage apply 2-workloads` reads it from there. Alternative: a new `plan-id open`
    output passed through `apply.yaml` to `stage apply`, rejected: it changes the workflow and
