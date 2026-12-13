@@ -1186,3 +1186,89 @@ func TestCutoverReadBackWithoutThePreviewedEntriesStops(t *testing.T) {
 		})
 	}
 }
+
+// Requirement: A stopped cut-over is picked up.
+
+// Scenario: A stopped run is picked up
+func TestCutoverStoppedRunIsPickedUp(t *testing.T) {
+	home := t.TempDir()
+	// A run that wrote stage 0's state and stopped writing 1-resman's.
+	stopped := runAfterPreview(t, cutoverOrg{home: home, failCopy: "1-resman"})
+	exitNonZero(t, stopped.Result)
+	written, ok := stopped.objects[stateObject("0-bootstrap")]
+	if !ok {
+		t.Fatalf("the stopped run didn't write stage 0's state\nstdout:\n%s\nstderr:\n%s", stopped.Stdout, stopped.Stderr)
+	}
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if _, ok := stopped.objects[stateObject(stage)]; ok {
+			t.Fatalf("the stopped run wrote %s", stateObject(stage))
+		}
+	}
+
+	// Run again: stage 0's object is the one the stopped run wrote, at a generation of its own;
+	// 1-resman's is still main's.
+	res := runCutover(t, cutoverOrg{home: home,
+		objects: map[string]string{stateObject("0-bootstrap"): written},
+		first: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "0-bootstrap/default.tfstate", "generation": "1700000000000002"}` + "\n"},
+			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))},
+	})
+	exitZero(t, res.Result)
+
+	// It reads stage 0's state with the rebuild's encryption alone, before it writes anything
+	// (not only as the read-back of a write).
+	writes := bucketWrites(res)
+	firstWrite := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool {
+		return slices.ContainsFunc(writes, func(w fakecli.Call) bool { return slices.Equal(w.Args, c.Args) && w.Dir == c.Dir })
+	})
+	if firstWrite < 0 {
+		firstWrite = len(res.Calls)
+	}
+	prefix := map[string]string{}
+	key0 := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-0-bootstrap"]
+	read := false
+	for _, c := range res.Calls[:firstWrite] {
+		if c.Is("tofu", "init") {
+			if p, ok := argValue(c, "-backend-config=prefix"); ok {
+				prefix[c.Dir] = p
+			}
+			continue
+		}
+		if c.Program != "tofu" || prefix[c.Dir] != "0-bootstrap" || !c.Is("tofu", "state") {
+			continue
+		}
+		enc, _ := c.Getenv("TF_ENCRYPTION")
+		e := parseEncryption(enc)
+		if len(e.providers) == 1 && e.stateFallback == "" && slices.ContainsFunc(e.kmsBodies(), func(b string) bool { return strings.Contains(b, `"`+key0+`"`) }) {
+			read = true
+		}
+	}
+	if !read {
+		t.Errorf("didn't read stage 0's state with the rebuild's encryption alone before its first write")
+	}
+	// And writes nothing there.
+	if w := stateWrite(res, "0-bootstrap"); w >= 0 {
+		t.Errorf("wrote stage 0's state again: %s", res.Calls[w].Line())
+	}
+	if res.objects[stateObject("0-bootstrap")] != written {
+		t.Errorf("%s changed", stateObject("0-bootstrap"))
+	}
+
+	// It writes 1-resman and 2-workloads, with the encryption Plan gives each.
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		data, ok := res.objects[stateObject(stage)]
+		if !ok {
+			t.Errorf("%s was not written\nstdout:\n%s\nstderr:\n%s", stateObject(stage), res.Stdout, res.Stderr)
+			continue
+		}
+		var s standInState
+		if err := json.Unmarshal([]byte(data), &s); err != nil || s.EncryptedData == "" {
+			t.Errorf("%s is not a state OpenTofu wrote: %q", stateObject(stage), data)
+			continue
+		}
+		key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-"+stage]
+		planEncryption(t, stateObject(stage), parseEncryption(s.Encryption), key)
+	}
+	if !strings.Contains(output(res.Result), "taken over") {
+		t.Errorf("doesn't say the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}

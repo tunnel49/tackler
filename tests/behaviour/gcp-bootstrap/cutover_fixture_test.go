@@ -23,7 +23,8 @@ package gcpbootstrap_test
 // it, a `tofu state pull` in the same directory prints its state with the live attributes of
 // cutoverOrg.live over its entries'. A state object of cutoverOrg.movedAfterRead's stage is
 // written by someone else once the run has read it: each later read of its generation answers a
-// newer one.
+// newer one. A copy to the object of cutoverOrg.failCopy's stage fails; cutoverOrg.objects are
+// the objects an earlier run left in the bucket.
 
 import (
 	"encoding/json"
@@ -86,6 +87,12 @@ type cutoverOrg struct {
 	// movedAfterRead names a stage whose state object is written by someone else after the run
 	// first reads its generation.
 	movedAfterRead string
+	// failCopy names a stage whose state object can't be written: the gcloud storage copy to
+	// it fails.
+	failCopy string
+	// objects are state objects already in the bucket, written by an earlier run, by gs:// URL:
+	// their content (newRun.objects).
+	objects map[string]string
 }
 
 // mainStates are the addresses main's states hold in an organization set up from main: some of
@@ -288,7 +295,11 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	if args == nil {
 		args = []string{"cutover"}
 	}
-	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{},
+	objects := map[string]string{}
+	for k, v := range r.objects {
+		objects[k] = v
+	}
+	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: objects, failCopy: r.failCopy,
 		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{},
 		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered,
 		movedAfterRead: r.movedAfterRead}
@@ -329,6 +340,8 @@ type bucketRunner struct {
 	// object's generation.
 	movedAfterRead  string
 	generationReads int
+	// failCopy is cutoverOrg.failCopy.
+	failCopy string
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -437,6 +450,9 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 			if !strings.HasPrefix(a, "-") {
 				paths = append(paths, a)
 			}
+		}
+		if len(paths) == 2 && b.failCopy != "" && paths[1] == stateObject(b.failCopy) {
+			return cmdrun.Result{Code: 1, Stderr: "ERROR: HTTPError 503: writing " + paths[1] + " failed.\n"}, nil
 		}
 		if len(paths) == 2 && strings.HasPrefix(paths[1], "gs://") {
 			if data, err := os.ReadFile(paths[0]); err == nil {
