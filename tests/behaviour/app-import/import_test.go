@@ -113,6 +113,7 @@ type importRun struct {
 	// secretPermissions are what the run holds on github-app-signin; nil is
 	// secretmanager.versions.add.
 	secretPermissions []string
+	noSecret          bool // github-app-signin doesn't exist
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -138,7 +139,9 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	if perms == nil {
 		perms = []string{"secretmanager.versions.add"}
 	}
-	sm.SetSecret(seedProject, "github-app-signin", perms...)
+	if !r.noSecret {
+		sm.SetSecret(seedProject, "github-app-signin", perms...)
+	}
 	keys := keyPath + "\n"
 	if r.noKeys {
 		keys = ""

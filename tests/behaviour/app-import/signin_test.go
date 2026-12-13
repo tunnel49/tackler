@@ -68,4 +68,13 @@ func TestASignInSecretTheRunCantAddToKeepsTheCode(t *testing.T) {
 		}
 		keepsTheCode(t, api)
 	})
+	t.Run("the secret doesn't exist", func(t *testing.T) {
+		res, api := runImport(t, importRun{noSecret: true})
+		stopsWithoutImport(t, res, "github-app-signin")
+		want := "Secret [projects/" + seedProject + "/secrets/github-app-signin] not found."
+		if !strings.Contains(res.Stderr, want) || !strings.Contains(res.Stderr, "same code") {
+			t.Errorf("the error doesn't hold Google's reason %q and say the code can be used again:\n%s", want, res.Stderr)
+		}
+		keepsTheCode(t, api)
+	})
 }
