@@ -71,6 +71,9 @@ type cutoverOrg struct {
 	// live are attributes of live objects that differ from main's state, by address: what a
 	// refresh-only apply finds.
 	live map[string]map[string]any
+	// unreadable names a stage whose state in the bucket can't be read with the stage's
+	// encryption alone: every tofu call but init that reads it so fails.
+	unreadable string
 }
 
 // mainStates are the addresses main's states hold in an organization set up from main: some of
@@ -274,7 +277,7 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 		args = []string{"cutover"}
 	}
 	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{},
-		live: r.live, refreshed: map[string]bool{}}
+		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{}}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -299,6 +302,10 @@ type bucketRunner struct {
 	// live are the live attributes a refresh-only apply finds; refreshed the directories it ran in.
 	live      map[string]map[string]any
 	refreshed map[string]bool
+	// unreadable is cutoverOrg.unreadable; prefix the gcs backend's prefix, by directory a tofu
+	// init set it up in.
+	unreadable string
+	prefix     map[string]string
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -318,6 +325,23 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 	args := c.Args
 	switch filepath.Base(c.Name) {
 	case "tofu":
+		if len(args) > 0 && args[0] == "init" {
+			for _, a := range args {
+				if p, ok := strings.CutPrefix(a, "-backend-config=prefix="); ok {
+					b.mu.Lock()
+					b.prefix[filepath.Clean(c.Dir)] = p
+					b.mu.Unlock()
+				}
+			}
+		} else if b.unreadable != "" {
+			b.mu.Lock()
+			prefix := b.prefix[filepath.Clean(c.Dir)]
+			b.mu.Unlock()
+			enc, _ := fakecli.Call{Env: c.Env}.Getenv("TF_ENCRYPTION")
+			if e := parseEncryption(enc); prefix == b.unreadable && len(e.providers) == 1 && e.stateFallback == "" {
+				return cmdrun.Result{Code: 1, Stderr: "Error: decrypting the state: cipher: message authentication failed\n"}, nil
+			}
+		}
 		if len(args) > 0 && args[0] == "apply" && slices.Contains(args, "-refresh-only") {
 			b.mu.Lock()
 			b.refreshed[filepath.Clean(c.Dir)] = true

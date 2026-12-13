@@ -1064,3 +1064,21 @@ func TestCutoverStartsAMissingState(t *testing.T) {
 	key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-2-workloads"]
 	planEncryption(t, object, parseEncryption(s.Encryption), key)
 }
+
+// Requirement: Every written state is read back.
+
+// Scenario: A state that can't be read back stops it
+func TestCutoverStateThatCantBeReadBackStops(t *testing.T) {
+	res := runAfterPreview(t, cutoverOrg{unreadable: "0-bootstrap"})
+	exitNonZero(t, res.Result)
+	mentions(t, res.Result, "0-bootstrap", "read back")
+	if strings.Contains(output(res.Result), "taken over") {
+		t.Errorf("says the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	// It stops before it goes on: no other stage's state is written.
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if _, ok := res.objects[stateObject(stage)]; ok {
+			t.Errorf("went on to write %s after stage 0's state couldn't be read back", stateObject(stage))
+		}
+	}
+}
