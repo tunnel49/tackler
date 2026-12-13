@@ -69,6 +69,21 @@ state for 10 minutes.
 - **WHEN** two browsers ask for `GET /signin`
 - **THEN** their `state`, `code_challenge` and pre-sign-in cookie values all differ, and each `state` and cookie value holds at least 128 random bits
 
+### Requirement: Sign-ins under way are bounded
+At most 100 sign-ins SHALL be under way (started by `GET /signin` and not yet called back) at
+once. A `GET /signin` beyond that SHALL be refused with 429 and a page that says to try again
+later, making no request to the metadata server, Secret Manager or GitHub. The sweep that runs
+each minute SHALL forget a sign-in started more than 10 minutes ago.
+
+#### Scenario: Too many sign-ins under way are refused
+- **WHEN** 100 browsers ask for `GET /signin` and none comes back, and one more asks
+- **THEN** that answer is 429 with a page that says too many sign-ins are under way and to try again later
+- **AND** no request reached any fake for it
+
+#### Scenario: A sign-in never finished is forgotten
+- **WHEN** 100 sign-ins are under way, the clock moves 10 minutes and one second, the sweep runs, and one more browser asks for `GET /signin`
+- **THEN** the answer is the redirect to GitHub
+
 ### Requirement: A callback without its valid state is refused
 `GET /callback` SHALL be refused with 400, exchanging no code, when the `state` is missing,
 differs from the one bound to the browser's pre-sign-in cookie, was already used, or is older
@@ -147,7 +162,9 @@ by a link and a meta refresh, not with a redirect, and SHALL clear the pre-sign-
 ### Requirement: A session ends after 8 hours, after an idle hour, on sign-out and at stop
 A session SHALL end 8 hours after sign-in, after an hour without a request from it, on a
 `POST /signout`, and when the service is told to stop. When it ends, its token SHALL be revoked
-at GitHub and its cookie no longer works.
+at GitHub and its cookie no longer works. Stopping SHALL return within 4 seconds, so that it
+fits in Cloud Run's 10 seconds after the 5 given to requests under way; a revocation not done by
+then is logged as failed.
 
 #### Scenario: Signing out
 - **WHEN** a signed-in browser sends `POST /signout`
@@ -177,6 +194,11 @@ at GitHub and its cookie no longer works.
 #### Scenario: Stopping revokes every session
 - **WHEN** two sessions are live and the service is told to stop
 - **THEN** both tokens are revoked before the service returns
+
+#### Scenario: Stopping ends within its bound even when GitHub hangs
+- **WHEN** a session is live, GitHub never answers its revocation, and the service is told to stop
+- **THEN** it returns within 4 seconds (a shorter bound in tests)
+- **AND** the log says the token couldn't be revoked, with the reason
 
 ### Requirement: The signed-in page lists the organization's installed Apps
 Signed in, `GET /` SHALL show `Signed in as <login>` and, read with the approver's token on the
