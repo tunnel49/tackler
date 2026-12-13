@@ -436,3 +436,42 @@ func TestStageCodeDeclaresNoOtherCloudRunResourceRefusesAPlantedOne(t *testing.T
 		})
 	}
 }
+
+// cloudRunType is a Cloud Run resource type of either Google provider; cloudRunService the one
+// stage code may declare (Apply checks its image; openspec/specs/stage-apply).
+var (
+	cloudRunType    = regexp.MustCompile(`^google(-beta)?_cloud_run_`)
+	cloudRunService = "google_cloud_run_v2_service"
+)
+
+// otherCloudRun reads every tofu/<n>-<name>/ under repo as publicAccess does and returns a
+// problem for each declared Cloud Run resource that isn't a google_cloud_run_v2_service, plus
+// one when it read no stage.
+func otherCloudRun(repo string) []string {
+	var problems []string
+	entries, err := os.ReadDir(filepath.Join(repo, "tofu"))
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/: %v", err)}
+	}
+	stages := 0
+	for _, e := range entries {
+		if !e.IsDir() || !stageDirRE.MatchString(e.Name()) {
+			continue
+		}
+		stages++
+		files, err := readStageAt(repo, e.Name())
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("read tofu/%s/: %v", e.Name(), err))
+			continue
+		}
+		for _, b := range blocks(files) {
+			if b.kind == "resource" && cloudRunType.MatchString(b.typ) && b.typ != cloudRunService {
+				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is a Cloud Run resource other than %s, whose image Apply wouldn't check", b.file, b.line, b.typ, b.name, cloudRunService))
+			}
+		}
+	}
+	if stages == 0 {
+		problems = append(problems, "tofu/ holds no <n>-<name>/ stage directory")
+	}
+	return problems
+}
