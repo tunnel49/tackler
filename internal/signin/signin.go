@@ -103,20 +103,18 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		*v = id
 	}
 	challenge := sha256.Sum256([]byte(verifier))
-	{
-		http.SetCookie(w, &http.Cookie{
-			Name: "__Host-signin", Value: pending, Path: "/", MaxAge: 600,
-			HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-		})
-		q := url.Values{
-			"client_id":             {a.ClientID},
-			"redirect_uri":          {s.address + "/callback"},
-			"state":                 {state},
-			"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
-			"code_challenge_method": {"S256"},
-		}
-		http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
+	http.SetCookie(w, &http.Cookie{
+		Name: "__Host-signin", Value: pending, Path: "/", MaxAge: 600,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	q := url.Values{
+		"client_id":             {a.ClientID},
+		"redirect_uri":          {s.address + "/callback"},
+		"state":                 {state},
+		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
+		"code_challenge_method": {"S256"},
 	}
+	http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 }
 
 // randomID is 32 bytes from the random source, base64url.
