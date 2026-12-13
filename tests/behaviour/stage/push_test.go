@@ -332,6 +332,35 @@ func TestThePlanDeploysAnotherImage(t *testing.T) {
 	}
 }
 
+// Scenario: The plan makes another Cloud Run resource (change signin-deploy-review-fixes)
+// (each other type runs the built image too, so only its type stops Apply.)
+func TestThePlanMakesAnotherCloudRunResource(t *testing.T) {
+	img := builtImage(t)
+	image := signinRegistry + "/" + signinRepository + "@" + img.digest
+	containers := []any{map[string]any{"image": image}}
+	for _, c := range []tofuplan.Change{
+		{Address: "google_cloud_run_v2_job.planted", Actions: createAction, After: map[string]any{
+			"name": "planted", "template": []any{map[string]any{"template": []any{map[string]any{"containers": containers}}}}}},
+		{Address: "google_cloud_run_service.planted", Actions: createAction, After: map[string]any{
+			"name": "planted", "template": []any{map[string]any{"spec": []any{map[string]any{"containers": containers}}}}}},
+		{Address: "module.planted.google_cloud_run_v2_worker_pool.planted", Actions: createAction, After: map[string]any{
+			"name": "planted", "template": []any{map[string]any{"containers": containers}}}},
+	} {
+		t.Run(c.Address, func(t *testing.T) {
+			s := deploying(image, nil)
+			p := planOf(append(s.fresh.Changes, c)...)
+			s.approved, s.fresh = p, p
+			res := startStage2(t, s)
+			msg := stopped(t, res.Result, "")
+			nothingApplied(t, res.Result)
+			mentions(t, msg, "nothing was applied to stage 2-workloads", c.Address)
+			if w := writes(res.reg); len(w) > 0 {
+				t.Errorf("the registry got %d writes, want none: %v", len(w), w)
+			}
+		})
+	}
+}
+
 // Scenario: The push fails
 func TestThePushFails(t *testing.T) {
 	img := builtImage(t)
