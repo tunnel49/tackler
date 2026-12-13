@@ -8,8 +8,7 @@
 // "A valid stage 2 apply" is design.md's Decision 1. The fakes answer the calls of Decisions 6
 // and 7: the fake gcloud finds one key per App role in the key ring by its label, lists its
 // enabled version and signs with it, writing the signature `sig-<key>` to the file the
-// signing call names; it reads the secrets gandi-read and gandi-write of the seed project. The
-// fake GitHub API knows the four Apps (appName), installed on tunnel49, accepts an
+// signing call names. The fake GitHub API knows the four Apps (appName), installed on tunnel49, accepts an
 // App's login only when it carries the App's client ID (Iv-<role>) and the signature of the
 // App's key, makes tokens only for permissions the App has, and counts revocations.
 package behaviour_test
@@ -38,15 +37,12 @@ const (
 	wlObject     = "gs://example-state/2-workloads/default.tfstate"
 	keyring      = "projects/example-seed/locations/europe-north1/keyRings/example-ring"
 	owner        = "tunnel49"
-	gandiRead    = "example-gandi-read"
-	gandiWrite   = "example-gandi-write"
 	wlApplied    = "## Stage 2-workloads: applied"
 	wlNotApplied = "## Stage 2-workloads: not applied"
 	wlAccess     = "## Stage 2-workloads: write access"
 	// otherSecret is what any other secret of the fake Secret Manager holds.
 	otherSecret = "-----BEGIN PRIVATE KEY-----\nexample-other-secret\n-----END PRIVATE KEY-----\n"
 	kmsRefused  = "ERROR: (gcloud.kms.asymmetric-sign) PERMISSION_DENIED: example-kms-refusal\n"
-	secretGone  = "ERROR: (gcloud.secrets.versions.access) PERMISSION_DENIED: example-refusal\n"
 )
 
 // appRoles are the Apps, readonly first; ghModules are the modules with a GitHub App.
@@ -58,7 +54,6 @@ var (
 		"repos":    "TF_VAR_token_repos",
 		"labels":   "TF_VAR_token_labels",
 		"planning": "TF_VAR_token_planning",
-		"dns":      "TF_VAR_token_gandi",
 	}
 )
 
@@ -144,14 +139,6 @@ func labelsBug() tofuplan.Change {
 	}
 }
 
-func dnsWww() tofuplan.Change {
-	return tofuplan.Change{
-		Address: "module.dns.gandi_livedns_record.www", Actions: updateAction,
-		Before: map[string]any{"zone": "example.org", "name": "www", "type": "CNAME", "values": []any{"a.example.org."}},
-		After:  map[string]any{"zone": "example.org", "name": "www", "type": "CNAME", "values": []any{"b.example.org."}},
-	}
-}
-
 func reposLoom() tofuplan.Change {
 	return tofuplan.Change{
 		Address: "module.repos.github_repository.loom", Actions: updateAction,
@@ -176,7 +163,7 @@ func unitsOutput() tofuplan.Plan {
 
 // stage2Plan is the approved plan of a valid stage 2 apply, and the new plan that agrees.
 func stage2Plan() tofuplan.Plan {
-	return tofuplan.Plan{Changes: []tofuplan.Change{labelsBug(), dnsWww()}}
+	return tofuplan.Plan{Changes: []tofuplan.Change{labelsBug()}}
 }
 
 func planOf(cs ...tofuplan.Change) *tofuplan.Plan {
@@ -232,10 +219,6 @@ func signRules(answer fakecli.Answer, key string) []fakecli.Rule {
 	return keyRules(answer, key, "kms", "asymmetric-sign")
 }
 
-func secretRead(name string) []string {
-	return []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=example-seed"}
-}
-
 func stage2Rules(s stage2) []fakecli.Rule {
 	approved, fresh := stage2Plan(), stage2Plan()
 	if s.approved != nil {
@@ -251,8 +234,6 @@ func stage2Rules(s stage2) []fakecli.Rule {
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(wlDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-workloads"}}, "tofu", "plan").In(wlDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(wlDir),
-		fakecli.Exact(fakecli.Answer{Stdout: gandiRead + "\n"}, "gcloud", secretRead("gandi-read")...),
-		fakecli.Exact(fakecli.Answer{Stdout: gandiWrite + "\n"}, "gcloud", secretRead("gandi-write")...),
 		fakecli.Prefix(fakecli.Answer{Stdout: otherSecret}, "gcloud", "secrets", "versions", "access"),
 	}
 	for _, role := range appRoles {
@@ -390,11 +371,8 @@ func isWriteToken(t *testing.T, res s2result, value, module string) bool {
 }
 
 // moduleOf is the module whose credential value is ("" if none): read and write tokens by
-// their App and permissions, and the Gandi tokens for dns.
+// their App and permissions.
 func moduleOf(t *testing.T, res s2result, value string) string {
-	if value == gandiRead || value == gandiWrite {
-		return "dns"
-	}
 	for _, m := range ghModules {
 		if isReadToken(t, res, value, m) || isWriteToken(t, res, value, m) {
 			return m
@@ -403,9 +381,9 @@ func moduleOf(t *testing.T, res s2result, value string) string {
 	return ""
 }
 
-// credentials are the module credentials: every token the run made and both Gandi tokens.
+// credentials are the module credentials: every token the run made.
 func credentials(res s2result) []string {
-	out := []string{gandiRead, gandiWrite}
+	var out []string
 	for _, tok := range res.api.Tokens() {
 		out = append(out, tok.Value)
 	}
@@ -424,33 +402,6 @@ func logins(res s2result) []string {
 		out = append(out, r.Token)
 	}
 	return out
-}
-
-// secretReads are the gcloud calls that read a secret named name.
-func secretReads(res s2result, name string) []fakecli.Call {
-	var out []fakecli.Call
-	for _, c := range calls(res.Result, "gcloud", "secrets") {
-		if names(c, "--secret="+name) || hasArg(c, name) {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func hasArg(c fakecli.Call, s string) bool {
-	for _, a := range c.Args {
-		if a == s {
-			return true
-		}
-	}
-	return false
-}
-
-func gandiWriteNotRead(t *testing.T, res s2result) {
-	t.Helper()
-	for _, c := range secretReads(res, "gandi-write") {
-		t.Errorf("gandi-write is read: %s", c.Line())
-	}
 }
 
 func noWriteToken(t *testing.T, res s2result) {
@@ -613,9 +564,6 @@ func TestTheNewPlanReadsEveryModuleWithReadAccess(t *testing.T) {
 				tokenInput[m], got, m, readHalf(t, m), res.api.Tokens())
 		}
 	}
-	if got := plan.Lookup("TF_VAR_token_gandi"); len(got) != 1 || got[0] != gandiRead {
-		t.Errorf("the new plan got the Gandi token %q, want %s", got, gandiRead)
-	}
 }
 
 // Scenario: Changed modules are applied with write access
@@ -627,9 +575,6 @@ func TestChangedModulesAreAppliedWithWriteAccess(t *testing.T) {
 	if got := apply.Lookup("TF_VAR_token_labels"); len(got) != 1 || !isWriteToken(t, res, got[0], "labels") {
 		t.Errorf("OpenTofu applied with TF_VAR_token_labels = %q, want one write token for labels (%s, %v); tokens made: %+v",
 			got, appName("labels"), perms(t, "labels"), res.api.Tokens())
-	}
-	if got := apply.Lookup("TF_VAR_token_gandi"); len(got) != 1 || got[0] != gandiWrite {
-		t.Errorf("OpenTofu applied with the Gandi token %q, want %s", got, gandiWrite)
 	}
 	for _, m := range []string{"repos", "planning"} {
 		got, want := apply.Lookup(tokenInput[m]), plan.Lookup(tokenInput[m])
@@ -647,10 +592,9 @@ func TestNothingSetWhenApplyStartsWidensWriteAccess(t *testing.T) {
 		approved: planOf(labelsBug()),
 		fresh:    planOf(labelsBug()),
 		env: map[string]string{
-			"MODULES":            "repos,labels,planning,dns",
-			"PLANNED_MODULES":    "repos,dns",
+			"MODULES":            "repos,labels,planning",
+			"PLANNED_MODULES":    "repos",
 			"TF_VAR_token_repos": "ghs_example",
-			"TF_VAR_token_gandi": "example-gandi",
 		},
 	})
 	wantStage2Applied(t, res)
@@ -663,15 +607,11 @@ func TestNothingSetWhenApplyStartsWidensWriteAccess(t *testing.T) {
 			t.Errorf("a token of %s is made", tok.App)
 		}
 	}
-	gandiWriteNotRead(t, res)
 	apply := onlyCall(t, res, "tofu", "apply")
 	for _, m := range []string{"repos", "planning"} {
 		if got := apply.Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
 			t.Errorf("OpenTofu applied with %s = %q, want a read token for %s", tokenInput[m], got, m)
 		}
-	}
-	if got := apply.Lookup("TF_VAR_token_gandi"); len(got) != 1 || got[0] != gandiRead {
-		t.Errorf("OpenTofu applied with the Gandi token %q, want %s", got, gandiRead)
 	}
 }
 
@@ -686,7 +626,6 @@ func TestAPlanThatChangesNoCredentialedModuleGivesNoWriteAccess(t *testing.T) {
 			res := startStage2(t, stage2{approved: p, fresh: p})
 			wantStage2Applied(t, res)
 			noWriteToken(t, res)
-			gandiWriteNotRead(t, res)
 		})
 	}
 }
@@ -708,15 +647,13 @@ func TestAPlanThatChangesProjectsAndLabelsGivesWriteAccessToLabelsOnly(t *testin
 	if w := writeTokens(res); len(w) != 1 || w[0].App != appName("labels") {
 		t.Errorf("write tokens made: %+v, want only one, for labels", w)
 	}
-	gandiWriteNotRead(t, res)
 }
 
 // Scenario: Plans that differ give no write access
 func TestPlansThatDifferGiveNoWriteAccess(t *testing.T) {
-	res := startStage2(t, stage2{fresh: planOf(labelsBug(), dnsWww(), reposLoom())})
+	res := startStage2(t, stage2{fresh: planOf(labelsBug(), reposLoom())})
 	stage2Refused(t, res)
 	noWriteToken(t, res)
-	gandiWriteNotRead(t, res)
 }
 
 // --- Requirement: A module's credential reaches only that module ---
@@ -819,9 +756,7 @@ func TestEachAppsLoginIsSignedByItsOwnKey(t *testing.T) {
 		}
 	}
 	for _, c := range calls(res.Result, "gcloud", "secrets") {
-		if !names(c, "gandi-read") && !names(c, "gandi-write") {
-			t.Errorf("another secret is read: %s", c.Line())
-		}
+		t.Errorf("a secret is read: %s", c.Line())
 	}
 }
 
@@ -897,7 +832,7 @@ func TestModuleCredentialsAreNotShownWhenApplyFails(t *testing.T) {
 		"the apply fails": {answers: []fakecli.Rule{
 			fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply"),
 		}},
-		"the plans differ": {fresh: planOf(labelsBug(), dnsWww(), reposLoom())},
+		"the plans differ": {fresh: planOf(labelsBug(), reposLoom())},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startStage2(t, s)
@@ -923,7 +858,7 @@ func TestTokensAreRevokedAfterAnApply(t *testing.T) {
 
 // Scenario: Tokens are revoked when the plans differ
 func TestTokensAreRevokedWhenThePlansDiffer(t *testing.T) {
-	res := startStage2(t, stage2{fresh: planOf(labelsBug(), dnsWww(), reposLoom())})
+	res := startStage2(t, stage2{fresh: planOf(labelsBug(), reposLoom())})
 	stage2Refused(t, res)
 	allRevoked(t, res)
 }
@@ -974,9 +909,6 @@ func TestAReadCredentialCantBeObtained(t *testing.T) {
 		"planning": {stage2{github: func(api *githubapi.Server) {
 			api.RefuseToken(appName("readonly"), readHalf(t, "planning"), 422, "example-refusal")
 		}}, "can't get read access for module planning"},
-		"dns": {stage2{answers: []fakecli.Rule{
-			fakecli.Exact(fakecli.Answer{Stderr: secretGone, Exit: 1}, "gcloud", secretRead("gandi-read")...),
-		}}, "can't get read access for module dns"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startStage2(t, tc.s)
@@ -986,7 +918,7 @@ func TestAReadCredentialCantBeObtained(t *testing.T) {
 			for _, c := range calls(res.Result, "tofu", "plan") {
 				t.Errorf("the new plan is made: %s", c.Line())
 			}
-			mentions(t, msg, "example-refusal") // GitHub's or Google's own reason
+			mentions(t, msg, "example-refusal") // GitHub's own reason
 		})
 	}
 }
@@ -1001,9 +933,6 @@ func TestAWriteCredentialCantBeObtained(t *testing.T) {
 		"labels": {stage2{github: func(api *githubapi.Server) {
 			api.RefuseToken(appName("labels"), perms(t, "labels"), 422, "example-refusal")
 		}}, "can't get write access for module labels"},
-		"dns": {stage2{answers: []fakecli.Rule{
-			fakecli.Exact(fakecli.Answer{Stderr: secretGone, Exit: 1}, "gcloud", secretRead("gandi-write")...),
-		}}, "can't get write access for module dns"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.s.summary = earlier
@@ -1059,7 +988,7 @@ func TestTheRunPageListsWriteAccess(t *testing.T) {
 	res := startStage2(t, stage2{})
 	wantStage2Applied(t, res)
 	sec := accessSection(t, res)
-	for _, l := range []string{"Write access: dns, labels", "Read access only: planning, repos"} {
+	for _, l := range []string{"Write access: labels", "Read access only: planning, repos"} {
 		if !hasLine(sec, l) {
 			t.Errorf("the section has no line %q:\n%s", l, sec)
 		}
@@ -1078,8 +1007,8 @@ func TestTheWriteAccessSectionStaysWhenTheApplyFails(t *testing.T) {
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	if sec := accessSection(t, res); !hasLine(sec, "Write access: dns, labels") {
-		t.Errorf("the section has no line `Write access: dns, labels`:\n%s", sec)
+	if sec := accessSection(t, res); !hasLine(sec, "Write access: labels") {
+		t.Errorf("the section has no line `Write access: labels`:\n%s", sec)
 	}
 }
 
@@ -1089,7 +1018,7 @@ func TestNoWriteAccessIsSaidToo(t *testing.T) {
 	res := startStage2(t, stage2{approved: &outputs, fresh: &outputs})
 	wantStage2Applied(t, res)
 	sec := accessSection(t, res)
-	for _, l := range []string{"Write access: none", "Read access only: dns, labels, planning, repos"} {
+	for _, l := range []string{"Write access: none", "Read access only: labels, planning, repos"} {
 		if !hasLine(sec, l) {
 			t.Errorf("the section has no line %q:\n%s", l, sec)
 		}
@@ -1150,11 +1079,15 @@ func TestNoRootInStage2ApplysText(t *testing.T) {
 		s    stage2
 		code int
 	}{
-		"applied":            {stage2{}, 0},
-		"plans differ":       {stage2{fresh: planOf(labelsBug(), dnsWww(), reposLoom())}, 1},
-		"settings missing":   {stage2{unset: []string{"KEYRING"}}, 1},
-		"read refused":       {stage2{answers: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: secretGone, Exit: 1}, "gcloud", secretRead("gandi-read")...)}}, 1},
-		"write refused":      {stage2{answers: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: secretGone, Exit: 1}, "gcloud", secretRead("gandi-write")...)}}, 1},
+		"applied":          {stage2{}, 0},
+		"plans differ":     {stage2{fresh: planOf(labelsBug(), reposLoom())}, 1},
+		"settings missing": {stage2{unset: []string{"KEYRING"}}, 1},
+		"read refused": {stage2{github: func(api *githubapi.Server) {
+			api.RefuseToken(appName("readonly"), readHalf(t, "planning"), 422, "example-refusal")
+		}}, 1},
+		"write refused": {stage2{github: func(api *githubapi.Server) {
+			api.RefuseToken(appName("labels"), perms(t, "labels"), 422, "example-refusal")
+		}}, 1},
 		"revocation refused": {stage2{github: func(api *githubapi.Server) { api.FailRevoke(500) }}, 0},
 	}
 	for name, r := range runs {

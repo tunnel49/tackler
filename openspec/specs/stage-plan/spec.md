@@ -205,17 +205,17 @@ settings or another stage's state.
 - **AND** the only other object of the bucket read is `gs://example-state/outputs/1-resman.json`, so `gs://example-state/outputs/0-bootstrap.json` is not read
 
 ### Requirement: OpenTofu gets no GitHub or Gandi credential
-OpenTofu SHALL get the placeholder `none` as every module's GitHub token and as the Gandi token,
+OpenTofu SHALL get the placeholder `none` as every module's GitHub token,
 whatever the environment held, and SHALL get no GitHub or Gandi credential from the environment.
 
 #### Scenario: The token placeholders are set
 - **WHEN** a valid run is made
-- **THEN** OpenTofu gets `none`, and nothing else, as the token of each of the modules `repos`, `labels` and `planning` and as the Gandi token
+- **THEN** OpenTofu gets `none`, and nothing else, as the token of each of the modules `repos`, `labels` and `planning`
 
 #### Scenario: The environment can't replace a placeholder
-- **WHEN** a valid run is made with GitHub and Gandi credentials in its environment: `ghs_example` as the `repos` module's token, `example-gandi` as the Gandi token, `ghs_org` as another module's token, `ghs_ambient` and `gho_ambient` as GitHub tokens, and `example-pat` as a Gandi personal access token
-- **THEN** OpenTofu still gets `none` as the `repos` module's token and as the Gandi token
-- **AND** none of `ghs_example`, `example-gandi`, `ghs_org`, `ghs_ambient`, `gho_ambient` and `example-pat` reaches OpenTofu
+- **WHEN** a valid run is made with GitHub and Gandi credentials in its environment: `ghs_example` as the `repos` module's token, `ghs_org` as another module's token, `ghs_ambient` and `gho_ambient` as GitHub tokens, and `example-pat` as a Gandi personal access token
+- **THEN** OpenTofu still gets `none` as the `repos` module's token
+- **AND** none of `ghs_example`, `ghs_org`, `ghs_ambient`, `gho_ambient` and `example-pat` reaches OpenTofu
 
 ### Requirement: The plan uses only the stage's read-only access
 The command SHALL plan stage `<n>-<name>`, reading its state included, with only the read-only

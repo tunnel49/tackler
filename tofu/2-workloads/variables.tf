@@ -14,13 +14,6 @@ variable "token_labels" {
   ephemeral   = true
 }
 
-variable "token_gandi" {
-  description = "Gandi token for the dns module: none at Plan, the Gandi read or write token at Apply."
-  type        = string
-  sensitive   = true
-  ephemeral   = true
-}
-
 variable "state_bucket" {
   description = "The state bucket's name, where stage 1 hands its values on."
   type        = string

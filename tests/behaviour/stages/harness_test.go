@@ -125,8 +125,7 @@ func TestHarnessConfigurationKeepsTheCallersMirror(t *testing.T) {
 	}
 }
 
-// Locally the mirror also serves the Gandi provider stage 2 requires (go-gandi/gandi, design.md
-// Decision 1 of stage-2-dns-records), so the caller's include list names two sources: both must
+// A caller's mirror may serve more than one source, so its include list names two: both must
 // come from the caller's mirror and neither go direct.
 func TestHarnessConfigurationKeepsEveryProviderOfTheCallersMirror(t *testing.T) {
 	t.Parallel()
@@ -134,10 +133,10 @@ func TestHarnessConfigurationKeepsEveryProviderOfTheCallersMirror(t *testing.T) 
 	if err := os.WriteFile(caller, []byte(`provider_installation {
   filesystem_mirror {
     path    = "/somewhere/tofu-mirror"
-    include = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/go-gandi/*"]
+    include = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/example/*"]
   }
   direct {
-    exclude = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/go-gandi/*"]
+    exclude = ["registry.opentofu.org/hashicorp/*", "registry.opentofu.org/example/*"]
   }
 }
 `), 0o644); err != nil {
@@ -148,8 +147,8 @@ func TestHarnessConfigurationKeepsEveryProviderOfTheCallersMirror(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"filesystem_mirror {\n    path    = \"/somewhere/tofu-mirror\"\n    include = [\"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/go-gandi/*\"]\n  }",
-		"direct {\n    exclude = [\"tunnel49.local/*/*\", \"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/go-gandi/*\"]\n  }",
+		"filesystem_mirror {\n    path    = \"/somewhere/tofu-mirror\"\n    include = [\"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/example/*\"]\n  }",
+		"direct {\n    exclude = [\"tunnel49.local/*/*\", \"registry.opentofu.org/hashicorp/*\", \"registry.opentofu.org/example/*\"]\n  }",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the harness's CLI configuration lacks\n%s\ngot:\n%s", want, got)

@@ -40,10 +40,6 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"planning read refused": {github: func(api *githubapi.Server) {
 			api.RefuseToken("t49-tackler-plan", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
 		}, want: read + "planning: GitHub answered 422: example-refusal for a token of t49-tackler-plan"},
-		"gandi-read": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-read")...)},
-			want: read + "dns: the secret gandi-read can't be read: exit status 1: ERROR: example-refusal"},
-		"gandi-read empty": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", secretCall("gandi-read")...)},
-			want: read + "dns: the secret gandi-read can't be read: it is empty"},
 		"two labels keys": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: keyName("labels") + "\n" + keyName("labels") + "-2\n"}, "gcloud", keysListCall("labels")...)},
 			want: write + "labels: 2 keys labelled tackler-role=app-labels" + notApplied2},
 		"labels not signed": {rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", signCall("labels")...)},
@@ -51,8 +47,6 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"labels write refused": {github: func(api *githubapi.Server) {
 			api.RefuseToken("t49-tackler-labels", map[string]string{"issues": "write", "metadata": "read"}, 403, "example-refusal")
 		}, want: write + "labels: GitHub answered 403: example-refusal for a token of t49-tackler-labels" + notApplied2},
-		"gandi-write": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-write")...)},
-			want: write + "dns: the secret gandi-write can't be read: exit status 1: ERROR: example-refusal" + notApplied2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := githubFake(t)
@@ -86,10 +80,10 @@ func TestStage2sCredentialStops(t *testing.T) {
 
 func TestEveryTokenIsRevokedOnEveryPathAfterTheFirst(t *testing.T) {
 	for name, rule := range map[string]fakecli.Rule{
-		"plan fails":       fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...),
-		"new unreadable":   fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...),
-		"gandi-read fails": fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", secretCall("gandi-read")...),
-		"apply fails":      fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
+		"plan fails":        fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...),
+		"new unreadable":    fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...),
+		"labels not signed": fakecli.Prefix(fakecli.Answer{Exit: 1}, "gcloud", signCall("labels")...),
+		"apply fails":       fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := githubFake(t)
@@ -131,10 +125,10 @@ func TestTheWriteAccessSection(t *testing.T) {
 		rules []fakecli.Rule
 		want  string
 	}{
-		"dns and labels": {want: "Write access: dns, labels\nRead access only: planning, repos\n"},
+		"labels": {want: "Write access: labels\nRead access only: planning, repos\n"},
 		"none": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: outputs}, "tofu", showApprovedCall...),
 			fakecli.Exact(fakecli.Answer{Stdout: outputs}, "tofu", showFreshCall...)},
-			want: "Write access: none\nRead access only: dns, labels, planning, repos\n"},
+			want: "Write access: none\nRead access only: labels, planning, repos\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := applyWorkloads(t, stage2Fake(t, tc.rules...), githubFake(t), withEarlierSummary)

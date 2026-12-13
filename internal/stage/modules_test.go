@@ -12,7 +12,7 @@ func TestModulesAreTopLevelSortedUniqueAndSkipNoOpAndRead(t *testing.T) {
 		{"module_address":"module.labels[\"k\"]","change":{"actions":["delete","create"]}},
 		{"module_address":"module.repos","change":{"actions":["create"]}},
 		{"change":{"actions":["create"]}},
-		{"module_address":"module.dns","change":{"actions":["read"]}},
+		{"module_address":"module.org","change":{"actions":["read"]}},
 		{"module_address":"module.unit","change":{"actions":["no-op"]}}
 	]}`))
 	if err != nil || got != "labels,repos" {

@@ -5,8 +5,7 @@
 # key, found on the key ring KEYRING by label, its read-write access, the state version, the new
 # plan and the comparison, and for stage 2 each module's credential). Only stage apply obtains
 # module credentials, after the Google sign-in: App tokens through logins that Cloud KMS signs
-# with the keys in KEYRING (revoked when it ends), and the DNS tokens from Secret Manager. This
-# file only runs the commands in order; a step that fails stops the job. No conditions, no
+# with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a step that fails stops the job. No conditions, no
 # inputs in shell lines, no stored credential, no secret.
 name: "Setup · Apply"
 run-name: "Apply ${{ inputs.plan }}"

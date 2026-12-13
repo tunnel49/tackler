@@ -78,7 +78,7 @@ func TestTofuEnvironmentRunsOpenTofuNonInteractively(t *testing.T) {
 func TestTofuEnvironmentSetsTokenPlaceholdersOverAnyInherited(t *testing.T) {
 	got := stage.TofuEnvironment([]string{
 		"TF_VAR_token_repos=real", "TF_VAR_token_org=real", "GANDI_PERSONAL_ACCESS_TOKEN=real",
-		"GITHUB_TOKEN=real", "GH_TOKEN=real", "TF_VAR_token_gandi=real", "TF_VAR_token_repos=dup",
+		"GITHUB_TOKEN=real", "GH_TOKEN=real", "TF_VAR_token_repos=dup",
 		"STATE_KEY=k", "STATE_KEY_2_WORKLOADS=k2", "HOME=/h",
 	}, "tok", stage.Keys{State: "key"}, nil)
 	for _, kv := range got {
@@ -86,7 +86,7 @@ func TestTofuEnvironmentSetsTokenPlaceholdersOverAnyInherited(t *testing.T) {
 			t.Errorf("kept %s", kv)
 		}
 	}
-	for _, v := range []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"} {
+	for _, v := range []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning"} {
 		n := 0
 		for _, kv := range got {
 			if strings.HasPrefix(kv, v+"=") {
@@ -106,13 +106,13 @@ func TestTofuEnvironmentSetsTokenPlaceholdersOverAnyInherited(t *testing.T) {
 }
 
 func TestTofuEnvironmentGivesEachCredentialToItsOwnInputOnly(t *testing.T) {
-	creds := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_gandi": "example-gandi-write"}
+	creds := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_repos": "ghs_repos_w"}
 	got := stage.TofuEnvironment([]string{
 		"TF_VAR_token_labels=ambient", "TF_VAR_token_org=ghs_org", "GITHUB_TOKEN=ghs_ambient", "GH_TOKEN=gho", "GANDI_PERSONAL_ACCESS_TOKEN=pat",
 		"GOOGLE_OAUTH_ACCESS_TOKEN=ya29.other", "CLOUDSDK_CONFIG=/c", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=r", "TF_CLI_ARGS=-x", "STATE_KEY_2_WORKLOADS=k",
 	}, "tok", stage.Keys{State: "key"}, creds)
-	want := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_gandi": "example-gandi-write",
-		"TF_VAR_token_repos": "none", "TF_VAR_token_planning": "none"}
+	want := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_repos": "ghs_repos_w",
+		"TF_VAR_token_planning": "none"}
 	seen := map[string]int{}
 	for _, kv := range got {
 		name, value, _ := strings.Cut(kv, "=")

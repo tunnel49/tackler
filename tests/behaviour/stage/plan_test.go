@@ -653,9 +653,9 @@ func TestAnotherStagesStateIsNotRead(t *testing.T) {
 
 // --- Requirement: OpenTofu gets no GitHub or Gandi credential (added) ---
 
-// placeholders are the variables through which OpenTofu gets each module's GitHub token and the
-// Gandi token (design.md, Decision 5).
-var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_gandi"}
+// placeholders are the variables through which OpenTofu gets each module's GitHub token
+// (design.md, Decision 5).
+var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning"}
 
 func placeholdersSet(t *testing.T, c fakecli.Call) {
 	t.Helper()
@@ -697,7 +697,6 @@ func TestTheTokenPlaceholdersAreSet(t *testing.T) {
 func TestTheEnvironmentCantReplaceAPlaceholder(t *testing.T) {
 	ambient := map[string]string{
 		"TF_VAR_token_repos":          "ghs_example",
-		"TF_VAR_token_gandi":          "example-gandi",
 		"TF_VAR_token_org":            "ghs_org",
 		"GITHUB_TOKEN":                "ghs_ambient",
 		"GH_TOKEN":                    "gho_ambient",

@@ -1,8 +1,6 @@
 // Stage 2's Plan and Apply scenarios with the real tofu/2-workloads/ laid over the run's stage
-// directory (change stage-2-dns-records, task 1.20): the stage now declares token_gandi and
-// has the dns module, and the command still gives each token the stage declares, the Gandi
-// token as the dns module's credential (none at Plan, gandi-read for the new plan, gandi-write
-// only when module.dns changes).
+// directory: the command gives each token the stage declares, none at Plan and a credential at
+// Apply.
 package behaviour_test
 
 import (
@@ -14,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
-	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // realStage is every file of tofu/<stage>/ in this repository (.terraform/ left out), keyed by
@@ -72,7 +69,7 @@ func declaredTokens(t *testing.T, files map[string]string, stage string) []strin
 }
 
 // Scenario: The token placeholders are set
-// (with the real tofu/2-workloads/: every token it declares, token_gandi included, gets none.)
+// (with the real tofu/2-workloads/: every token it declares gets none.)
 func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)
 	res := startRO(t, run{
@@ -96,43 +93,24 @@ func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 }
 
 // Scenario: Changed modules are applied with write access
-// Scenario: A plan that changes no credentialed module gives no write access
-// (with the real tofu/2-workloads/: the Gandi token reaches the input the stage declares,
-// gandi-read for the new plan, gandi-write for the apply only when module.dns changes.)
+// (with the real tofu/2-workloads/: every token it declares reaches its input, for the new plan
+// and the apply.)
 func TestStage2sCredentialsReachTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)
 	tokens := declaredTokens(t, files, wlStage)
-	for name, c := range map[string]struct {
-		plan       *tofuplan.Plan
-		applyGandi string
-	}{
-		"dns changes":         {planOf(labelsBug(), dnsWww()), gandiWrite},
-		"dns does not change": {planOf(labelsBug()), gandiRead},
-	} {
-		t.Run(name, func(t *testing.T) {
-			res := startStage2(t, stage2{
-				approved: c.plan, fresh: c.plan, files: files,
-				env: map[string]string{"BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C"},
-			})
-			wantStage2Applied(t, res)
-			plan := onlyCall(t, res, "tofu", "plan")
-			apply := onlyCall(t, res, "tofu", "apply")
-			for _, call := range []fakecli.Call{plan, apply} {
-				for _, in := range tokens {
-					if got := call.Lookup(in); len(got) != 1 || got[0] == "" || got[0] == "none" {
-						t.Errorf("%s: %s, declared by tofu/%s/, = %q, want one credential", call.Line(), in, wlStage, got)
-					}
-				}
+	p := planOf(labelsBug())
+	res := startStage2(t, stage2{
+		approved: p, fresh: p, files: files,
+		env: map[string]string{"BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C"},
+	})
+	wantStage2Applied(t, res)
+	plan := onlyCall(t, res, "tofu", "plan")
+	apply := onlyCall(t, res, "tofu", "apply")
+	for _, call := range []fakecli.Call{plan, apply} {
+		for _, in := range tokens {
+			if got := call.Lookup(in); len(got) != 1 || got[0] == "" || got[0] == "none" {
+				t.Errorf("%s: %s, declared by tofu/%s/, = %q, want one credential", call.Line(), in, wlStage, got)
 			}
-			if got := plan.Lookup("TF_VAR_token_gandi"); len(got) != 1 || got[0] != gandiRead {
-				t.Errorf("the new plan got the Gandi token %q, want %s", got, gandiRead)
-			}
-			if got := apply.Lookup("TF_VAR_token_gandi"); len(got) != 1 || got[0] != c.applyGandi {
-				t.Errorf("OpenTofu applied with the Gandi token %q, want %s", got, c.applyGandi)
-			}
-			if c.applyGandi == gandiRead {
-				gandiWriteNotRead(t, res)
-			}
-		})
+		}
 	}
 }

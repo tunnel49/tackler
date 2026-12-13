@@ -366,7 +366,6 @@ func TestTheStoppingStageKeepsItsSavedPlanAndNoOtherDoes(t *testing.T) {
 func TestStage2IsPlannedFromItsStateAlone(t *testing.T) {
 	secrets := map[string]string{
 		"TF_VAR_token_repos": "ghs_example",
-		"TF_VAR_token_gandi": "example-gandi",
 		"GITHUB_TOKEN":       "ghs_ambient",
 	}
 	res := startRun(t, planRun{changes: workloads.name, env: secrets})

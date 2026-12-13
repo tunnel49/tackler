@@ -7,8 +7,3 @@ provider "github" {
   owner = var.owner
   token = var.token_labels
 }
-
-provider "gandi" {
-  alias                 = "dns"
-  personal_access_token = var.token_gandi
-}

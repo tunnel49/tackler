@@ -1,6 +1,6 @@
 # tackler (spec-first rebuild)
 
-tunnel49's setup as code: the Google Cloud organization, GitHub and Gandi DNS, managed with
+tunnel49's setup as code: the Google Cloud organization and GitHub, managed with
 OpenTofu and Tackler's own GitHub provider. This branch rebuilds it from specs; `main` keeps the
 old implementation, which still owns the live state until the cut-over.
 
@@ -34,7 +34,7 @@ old implementation, which still owns the live state until the cut-over.
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels.yaml (exists),
                      apps/<module>.json),
-                     gandi/dns.yaml (exists, `{}`), gcp/ (org.yaml: approver_github_id, stages: (the
+                     gcp/ (org.yaml: approver_github_id, stages: (the
                      read-write identities' roles) and stage 0's baseline: logs, policies,
                      groups, contacts; units.yaml: the units, stage 1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
@@ -48,11 +48,12 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
                      there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
-                     exists (versions, variables, providers (github one per module, gandi
-                     alias dns, no default), main (reads outputs/1-resman.json), moved .tf;
-                     modules/labels, modules/unit, modules/project, modules/dns; lock file
-                     committed: Tackler's provider version only, no hashes; google, random
-                     and gandi (go-gandi/gandi 2.3.0) with the OpenTofu registry's hashes)
+                     exists (versions, variables, providers (github one per module, no
+                     default), main (reads outputs/1-resman.json), moved .tf;
+                     modules/labels, modules/unit, modules/project; lock file
+                     committed: Tackler's provider version only, no hashes; google and random
+                     with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
+                     back in Cloud DNS)
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that call the command's API in-process
@@ -177,14 +178,11 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
-  `prevent_destroy`, APIs never turned off); DNS record sets from `config/gandi/dns.yaml` in
-  `modules/dns` (one `gandi_livedns_record` per zone, name and type; provider `gandi.dns`, ephemeral
-  `token_gandi`, no default `gandi`; a `_tackler` TXT marker per listed zone, an entry for it
-  refused); its one data source reads `outputs/1-resman.json`,
+  `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
   a unit not handed on is a named warning): the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
   with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
-  local `TF_CLI_CONFIG_FILE` names; it must hold `go-gandi/gandi` too), for `mock_provider "github"`; `liveStage` runs plain
+  local `TF_CLI_CONFIG_FILE` names), for `mock_provider "github"`; `liveStage` runs plain
   tofu with the served provider against the fake GitHub API.
 - Never hide an upstream error (spec `upstream-errors`): when gcloud, OpenTofu or the GitHub API
   fails, the stop or warning holds its own message (`run.Result.Failed` for a program's standard
@@ -197,8 +195,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no
-  GitHub `PUT`, stage code grants only with `google_*_iam_member`; the one whole write allowed
-  is a Gandi record set (`gandi_livedns_record`, no other Gandi resource). Checked by
+  GitHub `PUT`, stage code grants only with `google_*_iam_member`; no Gandi resource in stage
+  code. Checked by
   `tests/behaviour/object-writes/`, the stage text check and the stand-in `gcloud`.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
