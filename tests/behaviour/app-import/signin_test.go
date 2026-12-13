@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/secretmanager"
 )
 
 // Requirement: The sign-in App's client ID and secret become a version of its secret
@@ -271,5 +272,45 @@ func TestGoogleRefusesTheNewVersion(t *testing.T) {
 		if strings.Contains(text, signinApp(t).ClientSecret) {
 			t.Errorf("the %s holds the client secret", name)
 		}
+	}
+}
+
+// Requirement: The job's Google access token is masked in the log
+
+// Scenario: The Google access token is masked before it can show
+func TestTheGoogleAccessTokenIsMaskedBeforeItCanShow(t *testing.T) {
+	for name, r := range map[string]importRun{
+		"labels App":  {manifests: []string{"labels", "signin"}},
+		"sign-in App": signinRun(t),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, _ := runImport(t, r)
+			if res.Code != 0 {
+				t.Fatalf("exit %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			masked := false
+			for _, line := range strings.Split(res.Stdout, "\n") {
+				if !strings.Contains(line, secretmanager.Token) {
+					continue
+				}
+				if !masked && line == "::add-mask::"+secretmanager.Token {
+					masked = true
+					continue
+				}
+				if masked {
+					t.Errorf("the token is written again after its mask: %q", line)
+				} else {
+					t.Errorf("a line holds the token before its ::add-mask:: line: %q", line)
+				}
+			}
+			if !masked {
+				t.Errorf("the output holds no ::add-mask:: line for the token:\n%s", res.Stdout)
+			}
+			for name, text := range map[string]string{"standard error": res.Stderr, "run summary": res.Summary} {
+				if strings.Contains(text, secretmanager.Token) {
+					t.Errorf("the %s holds the token", name)
+				}
+			}
+		})
 	}
 }

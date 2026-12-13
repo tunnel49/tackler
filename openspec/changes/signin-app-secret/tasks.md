@@ -43,7 +43,7 @@ loop adds and removes items as it learns.
 
 ## 5b. App import: the Google access token
 
-- [ ] 5b.1 Scenario "The Google access token is masked before it can show": the labels App, then the sign-in App
+- [x] 5b.1 Scenario "The Google access token is masked before it can show": the labels App, then the sign-in App (passing at once; seen failing with the mask line removed)
 
 ## 6. Docs
 
