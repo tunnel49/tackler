@@ -1,6 +1,5 @@
 // Behaviour tests for stage 0's organization baseline, one per scenario of the
-// organization-baseline spec (openspec/changes/stage-0-organization-baseline/specs/
-// organization-baseline/spec.md). Each runs the scenario's .tftest.hcl in
+// organization-baseline spec (openspec/specs/organization-baseline/spec.md). Each runs the scenario's .tftest.hcl in
 // tests/behaviour/stages/0-bootstrap/ with stand-in providers, as stages_test.go describes.
 package stages_test
 

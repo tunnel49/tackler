@@ -1,5 +1,5 @@
 # Scenario: The organization sink takes every project's audit logs
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # The logs project's random suffix and the audit bucket's ID get stand-in values (the ID in the
 # form the provider gives it), so the sink's destination is known at plan.
 mock_provider "google" {}

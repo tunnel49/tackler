@@ -1,5 +1,5 @@
 # Scenario: Replacing foundation or the logs project fails
-# (openspec/changes/stage-0-organization-baseline/specs/stage-code/spec.md.)
+# (openspec/specs/stage-code/spec.md.)
 # Run 1 applies with the stand-in provider; run 2 plans again asking to replace the logs project
 # (-replace), which prevent_destroy must refuse. The Go test checks that this run
 # fails on that object's prevent_destroy (not only on another object's).

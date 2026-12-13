@@ -1,5 +1,5 @@
 # Scenario: The sink's identity may only write logs to the logs project
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Reads every grant resource of stage 0 (design.md Decision 6's addresses and the baseline's)
 # and keeps those naming the sink's identity, which gets a stand-in value in the form Google
 # gives an organization sink's writer identity; the logs project's random suffix gets one too.

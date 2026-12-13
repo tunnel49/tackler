@@ -1,5 +1,5 @@
 # Scenario: Data-access logging is not turned on
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Plans all of stage 0 with the test inputs; the Go test reads the plan `tofu test -verbose`
 # prints for an object that changes an audit-log configuration (baseline_test.go).
 mock_provider "google" {}

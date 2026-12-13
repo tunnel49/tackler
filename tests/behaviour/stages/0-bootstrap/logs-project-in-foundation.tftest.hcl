@@ -1,5 +1,5 @@
 # Scenario: The logs project is planned in foundation
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Runs with the repository's config/gcp/org.yaml. managed-by=tackler and
 # tackler-stage=0-bootstrap come from the provider's default_labels, which mock_provider doesn't
 # apply to planned objects: the Go test reads them from the stage's provider block, and this file

@@ -1,5 +1,5 @@
 # Scenario: Only groups and the sink get the baseline's grants
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Planned with the test inputs and the repository's configuration; the Go test reads every grant
 # in the plan `tofu test -verbose` prints.
 mock_provider "google" {}

@@ -1,5 +1,5 @@
 # Scenario: The alert address gets main's kinds of mail
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # The contact keeps main's address, google_essential_contacts_contact.org["alerts"], so a later
 # one-off can carry main's state entry over; its address is the sensitive input alert_email.
 mock_provider "google" {}

@@ -1,5 +1,5 @@
 # Scenario: The logs project's ID is the only random name
-# (openspec/changes/stage-0-organization-baseline/specs/stage-code/spec.md.)
+# (openspec/specs/stage-code/spec.md.)
 # Applied with the stand-in google provider; hashicorp/random runs for real (it calls nothing).
 # The run checks that the logs project's ID is t49- and the one value stage 0 generated; the Go
 # test reads the state `tofu test -verbose` prints for the run: random_string.logs is the only

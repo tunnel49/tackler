@@ -1,5 +1,5 @@
 # Scenario: A rule taken out is lifted
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # The scenario's configuration (rule-lifted.org.yaml) enforces compute.requireOsLogin and
 # sql.restrictPublicIp. Run 1 applies stage 0 with the stand-in provider and the test inputs.
 # Stage 0 reads its policies from config/gcp/org.yaml with file(), not from an input, so run 2

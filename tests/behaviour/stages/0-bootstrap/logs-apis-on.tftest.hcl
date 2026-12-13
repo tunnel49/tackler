@@ -1,5 +1,5 @@
 # Scenario: The logs project's APIs are on
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Applied with the stand-in google provider, so the logs project's ID (hashicorp/random, run for
 # real; it calls nothing) is known when the APIs are checked against it.
 

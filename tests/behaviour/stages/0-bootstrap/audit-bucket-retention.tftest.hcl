@@ -1,5 +1,5 @@
 # Scenario: The audit bucket keeps logs for the configured days
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Runs with the repository's config/gcp/org.yaml, whose logs.retention_days is 365. The logs
 # project's random suffix gets a stand-in value, so the project's ID is known at plan.
 

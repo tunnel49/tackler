@@ -1,5 +1,5 @@
 # Scenario: The logs project gets a random ID
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Applied with the stand-in google provider; hashicorp/random runs for real (it calls nothing).
 
 mock_provider "google" {}

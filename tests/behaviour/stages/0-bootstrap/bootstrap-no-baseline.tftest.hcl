@@ -1,5 +1,5 @@
 # Scenario: The first run makes none of the baseline
-# (openspec/changes/stage-0-organization-baseline/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Planned and applied with stand-in providers, limited to tofu/0-bootstrap/bootstrap.targets,
 # with the alert address given; the Go test reads the state the run leaves for any object of
 # the organization baseline.

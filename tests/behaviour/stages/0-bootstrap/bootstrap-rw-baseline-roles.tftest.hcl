@@ -1,5 +1,5 @@
 # Scenario: The bootstrap read-write identity holds the baseline's roles
-# (openspec/changes/stage-0-organization-baseline/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md.)
 # Planned with the repository's configuration (config/gcp/org.yaml, its `stages:`). The grants
 # are read at stage-access's addresses, google_organization_iam_member.stage and
 # google_billing_account_iam_member.stage, and the nine must be among them.

@@ -1,5 +1,5 @@
 # Scenario: A plan without the alert address fails
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # The test inputs without alert_email, planning all of stage 0 with the repository's
 # configuration. The run must fail; the Go test reads its message, which names the input, and a
 # failed plan plans nothing.

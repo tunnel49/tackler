@@ -1,5 +1,5 @@
 # Scenario: The logs project's ID is kept
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Run 1 applies stage 0 with the stand-in provider and the test inputs. Stage 0 reads the logs
 # project's display name from config/gcp/org.yaml with file(), not from an input, so run 2
 # applies the helper module set-logs-project/, which rewrites the copy's org.yaml with the

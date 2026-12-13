@@ -1,5 +1,5 @@
 # Scenario: The baseline's objects have main's names
-# (openspec/changes/stage-0-organization-baseline/specs/stage-code/spec.md; the repository's
+# (openspec/specs/stage-code/spec.md; the repository's
 # config/gcp/org.yaml, which the harness copies.)
 
 mock_provider "google" {}

@@ -1,5 +1,5 @@
 # Scenario: No read-only identity gains access through the baseline
-# (openspec/changes/stage-0-organization-baseline/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md.)
 # Planned with the test inputs and the repository's configuration; the Go test reads every grant
 # in the plan `tofu test -verbose` prints. The folder foundation gets a stand-in name, so a grant
 # on it can be told from one on folder units.

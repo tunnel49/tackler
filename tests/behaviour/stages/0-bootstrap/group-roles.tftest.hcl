@@ -1,5 +1,5 @@
 # Scenario: Configured group roles are granted to the group
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Planned with the scenario's configuration (group-roles.org.yaml): admins@example.com gets
 # roles/browser and roles/iam.securityReviewer on the organization and roles/billing.viewer on
 # the billing account. Every grant of stage 0 is read, whatever its address (main's are

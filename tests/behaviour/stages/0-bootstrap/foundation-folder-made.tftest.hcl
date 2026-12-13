@@ -1,5 +1,5 @@
 # Scenario: The foundation folder is made under the organization
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 
 mock_provider "google" {}
 

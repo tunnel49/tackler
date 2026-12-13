@@ -1,5 +1,5 @@
 # Scenario: The plan doesn't show the address
-# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# (openspec/specs/organization-baseline/spec.md.)
 # Planned with the test inputs; the Go test reads the plan `tofu test -verbose` prints: the
 # contact's address is shown as a sensitive value, and alerts@example.com appears nowhere.
 mock_provider "google" {}

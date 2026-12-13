@@ -1,5 +1,5 @@
 # Scenario: The first run needs no alert address
-# (openspec/changes/stage-0-organization-baseline/specs/bootstrap-targets/spec.md.)
+# (openspec/specs/bootstrap-targets/spec.md.)
 # Planned with stand-in providers, limited to tofu/0-bootstrap/bootstrap.targets, with the test
 # inputs but no alert_email.
 
