@@ -922,3 +922,70 @@ func TestCutoverRunChangesOnlyTheStates(t *testing.T) {
 func stateObjects() []string {
 	return []string{stateObject("0-bootstrap"), stateObject("1-resman"), stateObject("2-workloads")}
 }
+
+// Requirement: Main's states are kept as previous versions.
+
+// Scenario: Main's state stays readable after the run
+func TestCutoverKeepsMainsStateAsPreviousVersion(t *testing.T) {
+	// Main's states, each at a generation of its own (the fixture's bucket is versioned).
+	generations := map[string]string{"0-bootstrap": "1700000000000011", "1-resman": "1700000000000012"}
+	var first []fakecli.Rule
+	for stage, g := range generations {
+		first = append(first, fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "` + stage + `/default.tfstate", "generation": "` + g + `"}` + "\n"},
+			"gcloud", "storage", "objects", "describe", stateObject(stage)))
+	}
+	res := runAfterPreview(t, cutoverOrg{first: first})
+	exitZero(t, res.Result)
+
+	writes := bucketWrites(res)
+	if len(writes) == 0 {
+		t.Fatalf("wrote nothing to the state bucket\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	for stage, g := range generations {
+		if !hasLineWith(stageSection(res.Stdout, stage), g) {
+			t.Errorf("under the heading of %s, no line naming generation %s of %s, the version that holds main's state\nstdout:\n%s", stage, g, stateObject(stage), res.Stdout)
+		}
+		if _, ok := res.objects[stateObject(stage)]; !ok {
+			t.Errorf("%s was not rewritten\nstderr:\n%s", stateObject(stage), res.Stderr)
+		}
+	}
+
+	// The version holding main's state stays in the bucket, unchanged: the bucket's versioning
+	// is read before the first write, and every write adds a version of a state object (a copy
+	// of a local file to it); none removes, moves, restores or rewrites a version.
+	firstWrite := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool {
+		return slices.ContainsFunc(writes, func(w fakecli.Call) bool { return slices.Equal(w.Args, c.Args) && w.Dir == c.Dir })
+	})
+	versioningRead := slices.ContainsFunc(res.Calls[:firstWrite], func(c fakecli.Call) bool {
+		return c.Is("gcloud", "storage", "buckets", "describe") &&
+			(slices.Contains(c.Args, bucket) || slices.Contains(c.Args, "gs://"+bucket))
+	})
+	if !versioningRead {
+		t.Errorf("the run didn't read the state bucket's versioning before its first write: %s", res.Calls[firstWrite].Line())
+	}
+	for _, c := range writes {
+		var paths []string
+		for _, a := range c.Args[2:] {
+			if !strings.HasPrefix(a, "-") {
+				paths = append(paths, a)
+			}
+		}
+		kept := c.Is("gcloud", "storage", "cp") && len(paths) == 2 && !strings.HasPrefix(paths[0], "gs://") &&
+			slices.ContainsFunc([]string{"0-bootstrap", "1-resman", "2-workloads"}, func(s string) bool { return paths[1] == stateObject(s) })
+		if !kept {
+			t.Errorf("a write to the state bucket that isn't a new version of a state object: %s", c.Line())
+		}
+		for _, a := range c.Args {
+			if strings.Contains(a, "#") || strings.HasPrefix(a, "--all-versions") || strings.HasPrefix(a, "--no-preserve") {
+				t.Errorf("a write that names or drops a version: %s", c.Line())
+			}
+		}
+	}
+	// Main's version is read with main's encryption only: no OpenTofu call writes it through
+	// the bucket.
+	for _, c := range writes {
+		if c.Program == "tofu" {
+			t.Errorf("OpenTofu wrote to the state bucket, over main's state: %s", c.Line())
+		}
+	}
+}
