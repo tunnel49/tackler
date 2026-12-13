@@ -678,3 +678,32 @@ func TestSomeoneElseIsRefusedAndTheirTokenRevoked(t *testing.T) {
 		t.Errorf("GitHub got no DELETE /applications/Iv1.example/token holding %s as Iv1.example with cs_example: %+v", userToken, reqs)
 	}
 }
+
+// sessionCookie is the name of the session cookie.
+const sessionCookie = "__Host-session"
+
+// revocations are the revocation requests GitHub got.
+func (s *service) revocations() []githubapi.Request {
+	var out []githubapi.Request
+	for _, r := range s.github.Requests() {
+		if r.Method == "DELETE" && strings.HasPrefix(r.Path, "/applications/") {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Scenario: The approver gets a session
+func TestTheApproverGetsASession(t *testing.T) {
+	s := start(t)
+	p := s.signIn(t).callback
+	if c := cookieNamed(p, sessionCookie); c == nil || c.Value == "" {
+		t.Errorf("the callback sets no %s cookie: %q", sessionCookie, p.header.Values("Set-Cookie"))
+	}
+	if !strings.Contains(p.body, `href="/"`) {
+		t.Errorf("the callback's page doesn't lead to /:\n%s", p.body)
+	}
+	if r := s.revocations(); len(r) != 0 {
+		t.Errorf("the token was revoked: %+v", r)
+	}
+}
