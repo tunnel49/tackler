@@ -659,3 +659,33 @@ func TestCutoverObjectsThatMustStayLiveLeaveTheState(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Objects that must stay live leave the state
+func TestCutoverDataSourcesLeaveTheStatesOfStages1And2(t *testing.T) {
+	data := `data.google_storage_bucket_object_content.resman`
+	states := map[string][]string{
+		"0-bootstrap": mainStates["0-bootstrap"],
+		"1-resman":    mainStates["1-resman"],
+		"2-workloads": {data, `module.labels.github_label.this["loom/bug"]`},
+	}
+	res := runAfterPreview(t, cutoverOrg{states: states, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "2-workloads/default.tfstate", "generation": "1700000000000002"}` + "\n"},
+			"gcloud", "storage", "objects", "describe", stateObject("2-workloads")),
+	}})
+	exitZero(t, res.Result)
+	write := stateWrite(res, "2-workloads")
+	if write < 0 {
+		t.Fatalf("the state of 2-workloads was not written to %s\nstderr:\n%s", stateObject("2-workloads"), res.Stderr)
+	}
+	for _, c := range bucketWrites(res) {
+		if c.Is("tofu", "state", "rm") {
+			t.Errorf("removed an entry from main's state in the bucket, not from a copy: %s", c.Line())
+		}
+	}
+	removed := slices.ContainsFunc(res.Calls[:write], func(c fakecli.Call) bool {
+		return c.Is("tofu", "state", "rm") && slices.Contains(c.Args, data) && filepath.Base(c.Dir) == "2-workloads"
+	})
+	if !removed {
+		t.Errorf("the state of 2-workloads written still holds %s: no state rm of it before the write", data)
+	}
+}
