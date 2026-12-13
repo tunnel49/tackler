@@ -500,3 +500,22 @@ func TestTheBaseRegistryFails(t *testing.T) {
 	mentions(t, stopped(t, b), message)
 	noImage(t, b)
 }
+
+// Scenario: The build only reads
+func TestTheBuildOnlyReads(t *testing.T) {
+	const ambient = "ya29.ambient"
+	b, reg, _ := validBuild(t, map[string]string{"GOOGLE_OAUTH_ACCESS_TOKEN": ambient})
+	succeeded(t, b)
+	rs := reg.Requests()
+	if len(rs) == 0 {
+		t.Fatalf("no request to the stand-in registry")
+	}
+	for _, r := range rs {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			t.Errorf("%s %s is neither a GET nor a HEAD", r.Method, r.Path)
+		}
+		if strings.Contains(r.Authorization+r.Query+r.Path, ambient) {
+			t.Errorf("%s %s carries %s", r.Method, r.Path, ambient)
+		}
+	}
+}
