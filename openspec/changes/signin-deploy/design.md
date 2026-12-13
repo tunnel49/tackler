@@ -31,7 +31,7 @@ instance; anything the program does (change 1); the App and its secret (change 2
    on.** Stage 2 declares `seed_project` and `seed_project_number` (rows of the existing
    settings table) and a `location` with stage 0's default, and builds the repository path, the
    account's email, the secret's name and the callback address from them and the fixed names
-   `tackler`, `tackler-web`, `tackler-signin`. A stage test plans both stages with the same seed
+   `tackler`, `tackler-web`, `github-app-signin`. A stage test plans both stages with the same seed
    project and checks the names agree (spec `signin-service`, "Stage 2 names what stage 0
    makes"). Alternative: stage 0 hands them on in `outputs/0-bootstrap.json`; rejected, stage 2
    reads only what stage 1 hands on and stage 0 hands on only the `units` folder (spec
@@ -112,7 +112,7 @@ instance; anything the program does (change 1); the App and its secret (change 2
   content fixed; mirroring the base into the repository can come later.
 - [Toolchain or base bump] changes the digest, so the next Plan proposes a new revision. →
   intended: every change to what runs goes through Plan and Apply.
-- [Change ordering] the grant on `tackler-signin` needs change 2's secret; the service's
+- [Change ordering] the grant on `github-app-signin` needs change 2's secret; the service's
   settings use change 1's names. → this change lands after both.
 - [Images pile up] each new digest stays in the repository; an apply that fails after the push
   leaves an unused image. → harmless (content-addressed); a cleanup policy is a later change.
@@ -128,3 +128,10 @@ and import it (Setup · Import an App key, `signin`); install it on the organiza
 Apply stage 2; open `https://tackler-<seed project number>.europe-north1.run.app`. Rollback:
 remove the service from stage 2 in a change (deletion protection must be turned off in the same
 change), then the objects from stage 0.
+
+## Names shared with the other two changes
+
+- The program's settings are change `signin-web-service`'s: `APPROVER_GITHUB_ID`, `GITHUB_ORG`,
+  `SERVICE_URL` (the service's own address; the program adds `/callback`) and `SIGNIN_SECRET`
+  (the secret's resource name). Cloud Run sets `PORT`.
+- The secret is change `signin-app-secret`'s: `github-app-signin` in the seed project.

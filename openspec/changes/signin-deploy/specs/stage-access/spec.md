@@ -4,13 +4,13 @@
 
 ### Requirement: The sign-in service's account reads only the sign-in secret
 The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
-secret `tackler-signin` (change `signin-app-secret`) and SHALL hold no other access: no role on
+secret `github-app-signin` (change `signin-app-secret`) and SHALL hold no other access: no role on
 a project, folder, the organization or billing, no other secret, key or bucket, and no other
 identity.
 
 #### Scenario: The service's account reads the sign-in secret
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `tackler-signin`
+- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin`
 - **AND** no other planned grant names `tackler-web`
 
 ### Requirement: Stage 2's read-write identity can deploy the sign-in service
@@ -45,4 +45,4 @@ read the App's secret.
 
 #### Scenario: Nothing new for Plan
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `tackler-signin` or of a Cloud Run or Artifact Registry role names a read-only identity or the `plan` environment
+- **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run or Artifact Registry role names a read-only identity or the `plan` environment

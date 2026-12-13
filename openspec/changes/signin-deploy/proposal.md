@@ -12,7 +12,7 @@ Plan and Apply deploy it without a stored credential or a registry write at Plan
 - Stage 0 turns on `run.googleapis.com` and `artifactregistry.googleapis.com` in the seed
   project, and makes an Artifact Registry Docker repository `tackler` and the service's own
   account `tackler-web`, both in the seed project at stage 0's location.
-- Grants (stage 0): `tackler-web` may read the sign-in secret `tackler-signin` (made by
+- Grants (stage 0): `tackler-web` may read the sign-in secret `github-app-signin` (made by
   `signin-app-secret`) and nothing else; `tackler-workloads-rw` may push to the repository, act
   as `tackler-web` and manage Cloud Run services in the seed project; `tackler-bootstrap-rw` may
   manage Artifact Registry in the seed project. Read-only identities and the `plan` environment
@@ -64,7 +64,7 @@ Plan and Apply deploy it without a stored credential or a registry write at Plan
 ## Impact
 
 - Depends on `signin-web-service` (the program the image runs, and the names of the settings it
-  reads) and `signin-app-secret` (the secret `tackler-signin` in stage 0). This change lands
+  reads) and `signin-app-secret` (the secret `github-app-signin` in stage 0). This change lands
   after both.
 - Stage code: `tofu/0-bootstrap/` (APIs, repository, account, grants), `config/gcp/org.yaml`
   (seed project roles of `bootstrap-rw` and `workloads-rw`), `tofu/2-workloads/` (new inputs

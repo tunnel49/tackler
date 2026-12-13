@@ -11,7 +11,7 @@ Conventions used in the scenarios below. Stage 0 is planned with its test inputs
 inputs as its stage tests give them, with `seed_project` = `t49-seedaa`, `seed_project_number`
 = `123456789012`, `owner` = `tunnel49` and `signin_image` = `sha256:` followed by 64 `a`. "The
 region" is stage 0's location, `europe-north1`. "The sign-in secret" is the secret
-`tackler-signin` that stage 0 makes (change `signin-app-secret`).
+`github-app-signin` that stage 0 makes (change `signin-app-secret`).
 
 ## ADDED Requirements
 
@@ -73,12 +73,12 @@ invoker check off, and no stage SHALL grant anything to `allUsers` or `allAuthen
 ### Requirement: The service is given its settings and no secret
 The service SHALL be given, under the names the sign-in program reads (change
 `signin-web-service`), the approver's GitHub ID from `config/gcp/org.yaml`, the organization
-(`owner`), its callback address and the sign-in secret's name, and SHALL be given no secret's
+(`owner`), its own address and the sign-in secret's name, and SHALL be given no secret's
 value.
 
 #### Scenario: The service's settings
 - **WHEN** stage 2 is planned with the stage 2 test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** the service's container is given `97741965` as the approver, `tunnel49` as the organization, `https://tackler-123456789012.europe-north1.run.app/callback` as the callback address and `projects/t49-seedaa/secrets/tackler-signin` as the secret's name
+- **THEN** the service's container is given `97741965` as the approver, `tunnel49` as the organization, `https://tackler-123456789012.europe-north1.run.app` as its own address and `projects/t49-seedaa/secrets/github-app-signin` as the secret's name
 
 #### Scenario: No secret reaches the service's configuration
 - **WHEN** stage 2 is planned with the stage 2 test inputs
