@@ -1298,3 +1298,24 @@ func TestCutoverFinishedRunChangesNothing(t *testing.T) {
 		})
 	}
 }
+
+// Requirement (bootstrap-program): The program's argument names its job.
+
+// Scenario: The cut-over runs only when asked for
+func TestCutoverRunsOnlyWhenAskedFor(t *testing.T) {
+	for name, args := range map[string][]string{"no argument": {}, "access": {"access"}} {
+		t.Run(name, func(t *testing.T) {
+			// Against an organization set up from main, where the cut-over was previewed: a
+			// cut-over run would now write the states.
+			home := t.TempDir()
+			exitZero(t, runCutover(t, cutoverOrg{home: home, preview: true}).Result)
+			res := runCutover(t, cutoverOrg{home: home, args: args})
+			for _, c := range bucketWrites(res) {
+				t.Errorf("wrote to the state bucket: %s", c.Line())
+			}
+			for object := range res.objects {
+				t.Errorf("wrote %s", object)
+			}
+		})
+	}
+}
