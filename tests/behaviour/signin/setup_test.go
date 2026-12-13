@@ -328,3 +328,11 @@ func TestTheCodeNeverReachesTheLog(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A pre-sign-in cookie isn't a setup cookie
+func TestAPreSignInCookieIsntASetupCookie(t *testing.T) {
+	s := start(t)
+	state, signInCookie := s.startSignIn(t)
+	asSetup := &http.Cookie{Name: setupCookie, Value: signInCookie.Value}
+	checkSetupRefused(t, "the return with the pre-sign-in cookie as the setup cookie", s.get(t, setupBack(state), asSetup))
+}
