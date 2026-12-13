@@ -50,9 +50,9 @@ func hclMap(m map[string]string) string {
 
 // tofuDropped are the prefixes of variables OpenTofu must not see from the caller (as
 // cmd/stage): other Google credentials and settings, argument variables, inputs and
-// encryption it gets from the program only, GitHub credentials.
+// encryption it gets from the program only, GitHub and Gandi credentials.
 var tofuDropped = []string{"GOOGLE_", "CLOUDSDK_", "TF_CLI_ARGS", "TF_VAR_", "TF_ENCRYPTION",
-	"TF_IN_AUTOMATION", "TF_INPUT", "USER_PROJECT_OVERRIDE", "GITHUB_TOKEN", "GH_TOKEN"}
+	"TF_IN_AUTOMATION", "TF_INPUT", "USER_PROJECT_OVERRIDE", "GITHUB_TOKEN", "GH_TOKEN", "GANDI_"}
 
 // TofuEnvironment is every tofu call's environment: environ without what tofuDropped names,
 // plus the operator's access token, the seed project as quota project, the encryption and
