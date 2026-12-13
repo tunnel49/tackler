@@ -25,11 +25,11 @@ func TestNoKeyIsLookedForTheSignInApp(t *testing.T) {
 
 // signinApp is the conversion of a code for the sign-in App as its manifest defines it.
 func signinApp(t *testing.T) githubapi.Conversion {
-	return githubapi.Conversion{
+	return described(t, "signin", githubapi.Conversion{
 		Slug: "t49-tackler-signin", Name: "t49-tackler-signin", ClientID: "Iv23liSignInClient", Owner: org,
 		Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}, Events: []string{},
 		PEM: pemOf(key(t)), ClientSecret: "signin-client-secret-0123456789", WebhookSecret: "webhook-secret-example-789",
-	}
+	})
 }
 
 // signinRun is a valid run for the sign-in App.

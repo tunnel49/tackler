@@ -12,6 +12,8 @@ import (
 type Conversion struct {
 	Slug          string            `json:"slug"`
 	Name          string            `json:"name"`
+	Description   string            `json:"description"`
+	ExternalURL   string            `json:"external_url"`
 	ClientID      string            `json:"client_id"`
 	Owner         string            `json:"-"`
 	Permissions   map[string]string `json:"permissions"`

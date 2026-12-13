@@ -85,13 +85,27 @@ func labelsName(t *testing.T) string {
 	return m.Name
 }
 
+// described is c with the description and address of role's manifest, as GitHub returns them.
+func described(t *testing.T, role string, c githubapi.Conversion) githubapi.Conversion {
+	t.Helper()
+	var m struct {
+		Description string `json:"description"`
+		URL         string `json:"url"`
+	}
+	if err := json.Unmarshal([]byte(manifest(t, role)), &m); err != nil {
+		t.Fatal(err)
+	}
+	c.Description, c.ExternalURL = m.Description, m.URL
+	return c
+}
+
 // labelsApp is the conversion of a code for the labels App as its manifest defines it.
 func labelsApp(t *testing.T) githubapi.Conversion {
-	return githubapi.Conversion{
+	return described(t, "labels", githubapi.Conversion{
 		Slug: labelsName(t), Name: labelsName(t), ClientID: clientID, Owner: org,
 		Permissions: map[string]string{"issues": "write", "metadata": "read"}, Events: []string{},
 		PEM: pemOf(key(t)), ClientSecret: "client-secret-example-123", WebhookSecret: "webhook-secret-example-456",
-	}
+	})
 }
 
 // importRun describes one run: a valid import unless changed.

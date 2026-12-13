@@ -36,7 +36,7 @@
 - [x] 3.3 Scenario "The client secret is never shown or kept"
 - [x] 3.4 Scenario "A missing client secret keeps the code"
 - [x] 3.5 Scenario "Google refuses the new version"
-- [ ] 3.6 Scenario "An App that differs from its manifest otherwise is refused"
+- [x] 3.6 Scenario "An App that differs from its manifest otherwise is refused"
 - [ ] 3.7 Scenarios "An App with a webhook is refused" and "A public App is refused"
 - [ ] 3.8 Scenario "GitHub can't tell whether the App is public or has a webhook"
 - [ ] 3.9 Scenario "The workflow is started by hand with a code and its App" (five Apps); `config/github/apps/signin.json`

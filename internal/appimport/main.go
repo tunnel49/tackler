@@ -154,9 +154,11 @@ func readCode(path string) (string, error) {
 // app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory
 // and, for the key, in one private file the import removes.
 type app struct {
-	Slug     string `json:"slug"`
-	ClientID string `json:"client_id"`
-	Owner    struct {
+	Slug        string `json:"slug"`
+	ClientID    string `json:"client_id"`
+	Description string `json:"description"`
+	ExternalURL string `json:"external_url"`
+	Owner       struct {
 		Login string `json:"login"`
 	} `json:"owner"`
 	Permissions map[string]string `json:"permissions"`
@@ -212,6 +214,8 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		var m struct {
 			Name        string            `json:"name"`
+			Description string            `json:"description"`
+			URL         string            `json:"url"`
 			Permissions map[string]string `json:"default_permissions"`
 			Events      []string          `json:"default_events"`
 		}
@@ -220,6 +224,11 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
 			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+		}
+		for _, f := range []struct{ field, got, want string }{{"description", a.Description, m.Description}, {"url", a.ExternalURL, m.URL}} {
+			if f.got != f.want {
+				return "", fmt.Errorf("App %s has a %s (%q) that differs from %s/%s.json (%q). Delete the App and create it again from the bootstrap page", a.Slug, f.field, f.got, appsDir, role, f.want)
+			}
 		}
 		return role, nil
 	}
