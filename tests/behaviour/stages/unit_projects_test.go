@@ -18,7 +18,8 @@ import (
 // Requirement: Stage 2 makes each listed project in its unit's folder
 
 // Scenario: Main's unit lists no project
-// (The plan succeeds, and the one object it adds is the repository's label: no project.)
+// (The plan succeeds, and the objects it adds are the repository's label and the sign-in service
+// (openspec/specs/signin-service): no project.)
 func TestMainsUnitListsNoProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -28,7 +29,7 @@ func TestMainsUnitListsNoProject(t *testing.T) {
 		planRun: "mains_unit_lists_no_project",
 		want: []string{
 			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
-			"Plan: 1 to add, 0 to change, 0 to destroy.",
+			"Plan: 2 to add, 0 to change, 0 to destroy.",
 		},
 	})
 }
@@ -187,8 +188,8 @@ const weaveExampleAPI = `# module\.unit\["weave"\]\S*(example\S*google_project_s
 
 // Scenario: The listed APIs are turned on
 // (Each API is its own google_project_service in weave's module, with example in its address.
-// The plan adds the repository's label, two random IDs, two projects and the two APIs, seven
-// objects: so no other API, none in t49-lab-trial.)
+// The plan adds the repository's label, the sign-in service, two random IDs, two projects and
+// the two APIs, eight objects: so no other API, none in t49-lab-trial.)
 func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 	t.Parallel()
 	api := func(name string) string {
@@ -200,7 +201,7 @@ func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 		file:    "listed-apis-on.tftest.hcl",
 		units:   "test-projects.units.yaml",
 		planRun: "the_listed_apis_are_turned_on",
-		want:    []string{"Plan: 7 to add, 0 to change, 0 to destroy."},
+		want:    []string{"Plan: 8 to add, 0 to change, 0 to destroy."},
 		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }
@@ -294,6 +295,7 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
+		case c.Address == signinService: // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the project's update", c.Change.Actions, c.Address)
 		}

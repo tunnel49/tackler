@@ -17,7 +17,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 
 ## 2. Stage 2: the Cloud Run service
 
-- [ ] 2.1 signin-service, Scenario "The service is planned"
+- [x] 2.1 signin-service, Scenario "The service is planned"
 - [ ] 2.2 signin-service, Scenario "An image not named by digest is refused" (case `latest`, then case `sha256:abc`)
 - [ ] 2.3 signin-service, Scenario "One instance at most"
 - [ ] 2.4 signin-service, Scenario "The invoker check is off and ingress is open"

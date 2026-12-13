@@ -5,6 +5,10 @@ package stages_test
 
 import "testing"
 
+// signinService is the sign-in service's address in stage 2: every whole plan of stage 2 holds
+// it, so the scenarios of other specs that read a whole plan leave it out.
+const signinService = "google_cloud_run_v2_service.tackler"
+
 // Requirement: Stage 0 makes the image repository
 
 // Scenario: The image repository is planned
