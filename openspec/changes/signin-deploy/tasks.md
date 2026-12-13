@@ -9,7 +9,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 1.2 signin-service, Scenario "The image repository is planned"
 - [x] 1.3 signin-service, Scenario "The service's account is planned"
 - [x] 1.4 stage-access, Scenario "The service's account reads the sign-in secret"
-- [ ] 1.5 stage-access, Scenario "The workloads read-write identity pushes to the repository"
+- [x] 1.5 stage-access, Scenario "The workloads read-write identity pushes to the repository"
 - [ ] 1.6 stage-access, Scenario "The workloads read-write identity acts as the service's account"
 - [ ] 1.7 stage-access, Scenario "The workloads read-write identity manages Cloud Run"
 - [ ] 1.8 stage-access, Scenario "The bootstrap read-write identity manages Artifact Registry"
