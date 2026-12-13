@@ -148,3 +148,27 @@ func TestANewVisitorIsOfferedTheSignIn(t *testing.T) {
 		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
+
+// securityHeaders are the five headers every answer carries, with their exact values.
+var securityHeaders = map[string]string{
+	"Content-Security-Policy":    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+	"Cross-Origin-Opener-Policy": "same-origin",
+	"Referrer-Policy":            "no-referrer",
+	"X-Content-Type-Options":     "nosniff",
+	"Cache-Control":              "no-store",
+}
+
+func checkHeaders(t *testing.T, what string, p page) {
+	t.Helper()
+	for name, want := range securityHeaders {
+		if got := p.header.Values(name); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %s = %q, want exactly %q", what, name, got, want)
+		}
+	}
+}
+
+// Scenario: The home page carries the headers
+func TestTheHomePageCarriesTheHeaders(t *testing.T) {
+	s := start(t)
+	checkHeaders(t, "GET /", s.get(t, "/"))
+}
