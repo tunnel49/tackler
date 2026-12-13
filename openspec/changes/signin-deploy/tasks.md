@@ -62,7 +62,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 6.5 object-writes, Scenario "A manifest is pushed by digest, never by tag"
 - [x] 6.6 object-writes, Scenario "The image push is the only PUT" (with a planted `PUT` failing the check)
 - [x] 6.7 stage-apply, Scenario "What the repository holds is not uploaded again"
-- [ ] 6.8 stage-apply, Scenario "Plans that differ push nothing"
+- [x] 6.8 stage-apply, Scenario "Plans that differ push nothing"
 - [ ] 6.9 stage-apply, Scenario "The plan deploys another image" (another digest, then a repository outside the seed project)
 - [ ] 6.10 stage-apply, Scenario "The push fails"
 

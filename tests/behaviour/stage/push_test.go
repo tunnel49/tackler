@@ -294,3 +294,15 @@ func TestWhatTheRepositoryHoldsIsNotUploadedAgain(t *testing.T) {
 		t.Errorf("%d uploads started, want %d (the blobs the repository doesn't hold)", uploads, want)
 	}
 }
+
+// Scenario: Plans that differ push nothing
+func TestPlansThatDifferPushNothing(t *testing.T) {
+	img := builtImage(t)
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, nil)
+	s.fresh = planOf(append(s.fresh.Changes, reposLoom())...)
+	res := startStage2(t, s)
+	stage2Refused(t, res)
+	if w := writes(res.reg); len(w) > 0 {
+		t.Errorf("the registry got %d writes, want none: %v", len(w), w)
+	}
+}
