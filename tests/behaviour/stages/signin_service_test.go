@@ -192,3 +192,16 @@ func publicAccess(repo string) []string {
 	}
 	return problems
 }
+
+// Requirement: The service is given its settings and no secret
+
+// Scenario: The service's settings
+// (with the repository's config/gcp/org.yaml)
+func TestTheServicesSettings(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service's settings",
+		stage: "2-workloads",
+		file:  "service-settings.tftest.hcl",
+	})
+}
