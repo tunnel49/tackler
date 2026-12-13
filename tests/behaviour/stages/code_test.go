@@ -254,7 +254,7 @@ func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
 			stage:      "0-bootstrap",
 			file:       "replace-foundation.tftest.hcl",
 			failingRun: "plan_replacing_foundation",
-			wantRE:     []string{`Resource google_folder\.foundation has prevent_destroy set, but the plan calls for this resource to be destroyed`},
+			wantRE:     []string{`Resource instance google_folder\.foundation has prevent_destroy set, but the plan calls for it to be destroyed`},
 		})
 	})
 }
