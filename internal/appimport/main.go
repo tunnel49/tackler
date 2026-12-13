@@ -57,7 +57,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 
 	// Everything that can fail on Google's side is checked before GitHub redeems the one-time
 	// code, so a failed run leaves the code usable.
-	k := kms{r: r, dir: dir, project: ring[1], location: ring[2], ring: ring[3]}
+	k := kms{r: r, dir: dir, env: env, project: ring[1], location: ring[2], ring: ring[3]}
 	keys, err := k.appKeys(dir)
 	if err != nil {
 		return stop(stderr, err.Error()+keepCode)
@@ -230,12 +230,13 @@ func (a app) pkcs8() ([]byte, error) {
 type kms struct {
 	r                       run.Runner
 	dir                     string
+	env                     []string // the job's environment: its Google sign-in, CLOUDSDK_PYTHON
 	project, location, ring string
 }
 
 func (k kms) gcloud(args ...string) (run.Result, error) {
 	args = append(args, "--project="+k.project, "--location="+k.location, "--keyring="+k.ring)
-	return k.r.Run(run.Command{Name: "gcloud", Args: args, Dir: k.dir})
+	return k.r.Run(run.Command{Name: "gcloud", Args: args, Dir: k.dir, Env: k.env})
 }
 
 // keepCode ends an error that stops the import before GitHub redeems the code.

@@ -52,6 +52,13 @@ Before GitHub redeems the one-time code, the App import SHALL find exactly one k
 - **WHEN** gcloud refuses to list the key ring, or to make the import job, printing its reason
 - **THEN** it stops with an error that holds gcloud's reason and says the same code can be used again, and makes no request to GitHub
 
+### Requirement: The import acts as the job's Google sign-in
+The App import SHALL run every Cloud KMS call with the job's environment, so that it acts as the Google sign-in the workflow made and uses the workflow's settings for gcloud.
+
+#### Scenario: The import acts as the job's Google sign-in
+- **WHEN** the App import runs with the sign-in's credential file and `CLOUDSDK_PYTHON` in its environment
+- **THEN** every gcloud call it makes has both in its environment
+
 ### Requirement: The App import workflow only runs the command
 The workflow "Setup · Import an App key" SHALL be started by hand with the code as its one input, check that whoever started it is an operator before anything else, sign in to Google Cloud as the `app-import` environment, and run the App import once.
 

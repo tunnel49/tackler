@@ -106,6 +106,9 @@ type importRun struct {
 	jobFails   bool   // Google refuses to make an import job
 }
 
+// credFile is where google-github-actions/auth leaves the job's sign-in.
+const credFile = "/home/runner/work/tackler/tackler/gha-creds-example.json"
+
 // denied is Google's own refusal, as gcloud prints it.
 const denied = "ERROR: (gcloud.kms) PERMISSION_DENIED: Permission 'cloudkms.cryptoKeys.list' denied"
 
@@ -158,11 +161,13 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	var runner run.Runner = fake.Runner()
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env: map[string]string{
-			"GITHUB_EVENT_PATH":       eventPath,
-			"GITHUB_API_URL":          api.URL(),
-			"GITHUB_REPOSITORY":       repo,
-			"GITHUB_REPOSITORY_OWNER": org,
-			"KEYRING":                 keyring,
+			"GITHUB_EVENT_PATH":                      eventPath,
+			"GITHUB_API_URL":                         api.URL(),
+			"GITHUB_REPOSITORY":                      repo,
+			"GITHUB_REPOSITORY_OWNER":                org,
+			"KEYRING":                                keyring,
+			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
+			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",
 		},
 		Files: map[string]string{"config/github/apps/labels.json": manifest(t, "labels")},
 		Fake:  fake,
@@ -394,5 +399,24 @@ func TestAMessageOfSeveralLinesStaysWhole(t *testing.T) {
 	}
 	if len(lines) != 1 || !strings.Contains(lines[0], "ERROR: first line%0Asecond line") {
 		t.Errorf("want one ::error:: line with both lines, the break escaped as %%0A:\n%s", res.Stderr)
+	}
+}
+
+// Scenario: The import acts as the job's Google sign-in
+func TestTheImportActsAsTheJobsGoogleSignIn(t *testing.T) {
+	res, _ := runImport(t, importRun{})
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	calls := kmsCalls(res)
+	if len(calls) == 0 {
+		t.Fatal("no gcloud call")
+	}
+	for _, c := range calls {
+		for name, want := range map[string]string{"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile, "CLOUDSDK_PYTHON": "/usr/bin/python3"} {
+			if got := c.Lookup(name); len(got) != 1 || got[0] != want {
+				t.Errorf("%s runs with %s=%q, want %q (the job's sign-in)", c.Line(), name, got, want)
+			}
+		}
 	}
 }
