@@ -91,6 +91,12 @@ func (c *cutover) logsProject() (string, bool, error) {
 	return id, err == nil, err
 }
 
+// sinkWriter reads the organization's log sink name: its writer identity, and whether it is live.
+func (c *cutover) sinkWriter(name string) (string, bool, error) {
+	r, err := c.readLive("log sink "+name, "logging", "sinks", "describe", name, "--organization="+c.s.Org, "--format=value(writerIdentity)")
+	return strings.TrimSpace(r.out), r.found, err
+}
+
 // account is the email of tackler-<identity> in the seed project.
 func (c *cutover) account(identity string) string {
 	return "tackler-" + identity + "@" + c.s.Project + ".iam.gserviceaccount.com"
@@ -141,6 +147,10 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		bucket, location := str("bucket_id"), str("location")
 		return describe("log bucket "+bucket, "projects/"+logs+"/locations/"+location+"/buckets/"+bucket,
 			"logging", "buckets", "describe", bucket, "--location="+location, "--project="+logs, "--format=value(name)")
+	case "google_logging_organization_sink":
+		sink := str("name")
+		_, found, err := c.sinkWriter(sink)
+		return "organizations/" + c.s.Org + "/sinks/" + sink, found, err
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
