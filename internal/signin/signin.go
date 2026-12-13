@@ -1,0 +1,54 @@
+// Package signin is the sign-in web service: the approver signs in with GitHub and sees the
+// organization's installed Apps (openspec web-sign-in).
+package signin
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+// Config is what the service depends on.
+type Config struct {
+	// Env holds the settings, as os.Environ gives them.
+	Env []string
+	// Base URLs of GitHub's web flow, GitHub's API, the metadata server and Secret Manager.
+	GitHubURL, GitHubAPIURL, MetadataURL, SecretManagerURL string
+	// Log is where log lines go: the service's standard error.
+	Log io.Writer
+}
+
+// Service is the sign-in web service.
+type Service struct{}
+
+// settings the service needs to start.
+var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET"}
+
+// New makes the service from cfg, or stops with an error, logged, when a setting is missing.
+func New(cfg Config) (*Service, error) {
+	get := lookup(cfg.Env)
+	var missing []string
+	for _, name := range required {
+		if get(name) == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		err := errors.New("missing settings: " + strings.Join(missing, ", "))
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	return &Service{}, nil
+}
+
+// lookup returns the value of a variable in env, the last one winning as in exec.
+func lookup(env []string) func(string) string {
+	m := map[string]string{}
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			m[k] = v
+		}
+	}
+	return func(name string) string { return m[name] }
+}
