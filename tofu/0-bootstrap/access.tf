@@ -89,10 +89,18 @@ resource "google_artifact_registry_repository_iam_member" "push" {
   member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
+# Limited to the sign-in service and the objects under it (its revisions); Cloud Run checks a
+# create against the new service's name too (design.md Decision 1 of signin-deploy-review-fixes,
+# to check on the first real Apply).
 resource "google_project_iam_member" "run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name
   member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+  condition {
+    title       = "the sign-in service only"
+    description = "The Cloud Run service tackler and the objects under it"
+    expression  = "resource.name == \"${local.signin_service}\" || resource.name.startsWith(\"${local.signin_service}/\")"
+  }
 }
 
 resource "google_project_iam_member" "run_lister" {
