@@ -14,9 +14,9 @@ import (
 
 // The rehearsal (design.md Decision 2 of cutover-takes-over-main): stage 0's state is pulled
 // into a local copy encrypted with a one-time passphrase, main's entries are moved and removed
-// there with OpenTofu's state commands, and stage 0 is planned as Plan does, to find what the
-// first Plan would create; the creates found live are imported into the copy, which is pulled in
-// plain form to be written. The copy is deleted afterwards.
+// there with OpenTofu's state commands, the copy is refreshed against the live objects, and
+// stage 0 is planned as Plan does, to find what the first Plan would create; the creates found
+// live are imported into the copy, which is pulled in plain form to be written. The copy is deleted afterwards.
 
 // Import is an object stage 0 declares that is live but in no state: its address and the ID
 // to import it with.
@@ -103,6 +103,7 @@ func (c *cutover) rehearse() error {
 	}
 	steps := [][]string{{"init", "-input=false", "-no-color"}, {"state", "push", "-"}}
 	steps = append(steps, c.placingSteps(stage)...)
+	steps = append(steps, []string{"apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"})
 	plan := filepath.Join(dir, "rehearsal.tfplan")
 	steps = append(steps, []string{"plan", "-input=false", "-no-color", "-refresh=false", "-out=" + plan})
 	for _, args := range steps {
