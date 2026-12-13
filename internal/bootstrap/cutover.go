@@ -231,12 +231,7 @@ func (c *cutover) readBack(stage string) error {
 		}
 		list = res.Stdout
 	}
-	var held []string
-	for _, line := range strings.Split(list, "\n") {
-		if a := strings.TrimSpace(line); a != "" {
-			held = append(held, a)
-		}
-	}
+	held := listed(list)
 	want := c.entries(stage)
 	var problems []string
 	for _, a := range want {
@@ -557,12 +552,19 @@ func (c *cutover) readState(stage string) error {
 	if err != nil {
 		return err
 	}
+	c.held[stage] = append(c.held[stage], listed(list)...)
+	return nil
+}
+
+// listed are the addresses `tofu state list` printed, one a line.
+func listed(list string) []string {
+	var out []string
 	for _, line := range strings.Split(list, "\n") {
 		if a := strings.TrimSpace(line); a != "" {
-			c.held[stage] = append(c.held[stage], a)
+			out = append(out, a)
 		}
 	}
-	return nil
+	return out
 }
 
 // tofuIn runs the pinned tofu in dir to read the state of stage with enc, passing its output on
