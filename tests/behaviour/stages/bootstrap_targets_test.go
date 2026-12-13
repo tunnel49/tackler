@@ -304,6 +304,16 @@ func TestTheFirstRunMakesNoneOfTheBaseline(t *testing.T) {
 	})
 }
 
+// Scenario: The first run needs no alert address
+func TestTheFirstRunNeedsNoAlertAddress(t *testing.T) {
+	t.Parallel()
+	runTargetedScenario(t, scenario{
+		name:  "The first run needs no alert address",
+		stage: "0-bootstrap",
+		file:  "bootstrap-no-alert-address.tftest.hcl",
+	})
+}
+
 // stateObject finds an object in the state `tofu test -verbose` prints: its address on a line
 // `# <address>:`.
 var stateObject = regexp.MustCompile(`(?m)^\s*# ([\w.]+(?:\[.*\])?):\s*$`)
