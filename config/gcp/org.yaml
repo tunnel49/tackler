@@ -35,6 +35,24 @@ policies:
     gcp.resourceLocations:
       - in:eu-locations
 
+# Cloud Identity groups, made by hand (docs/bootstrap.md). Roles go to groups only, and only
+# admin accounts are members: any member gets the group's roles. Group addresses only: stage 0
+# grants each as group:<address> (tofu/0-bootstrap/organization.tf).
+groups:
+  organization:
+    gcp-organization-admins@tunnel49.net:
+      - roles/resourcemanager.organizationAdmin
+      - roles/orgpolicy.policyAdmin
+      - roles/resourcemanager.folderAdmin
+      - roles/resourcemanager.projectCreator
+      - roles/billing.user
+      - roles/iam.securityAdmin
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.viewer
+  billing_account:
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.admin
+
 # What each stage's read-write service account may do, beyond its state
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named here: a read-only identity holds nothing beyond its own state, and
