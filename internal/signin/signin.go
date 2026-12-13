@@ -82,6 +82,12 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
+	callback := get("SERVICE_URL") + "/callback"
+	if urls, ok := manifest["callback_urls"].([]any); !ok || len(urls) != 1 || urls[0] != callback {
+		err := fmt.Errorf("SIGNIN_MANIFEST isn't this service's sign-in App: its callback_urls must be exactly [%q]", callback)
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
