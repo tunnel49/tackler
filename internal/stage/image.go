@@ -3,8 +3,8 @@ package stage
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
@@ -47,22 +47,37 @@ func plannedImages(plan []byte) ([]string, error) {
 	return images, nil
 }
 
+// imageForm is an image in an Artifact Registry repository, by digest: host, repository
+// (<project>/<repository>/<image>), project, digest.
+var imageForm = regexp.MustCompile(`^([a-z0-9-]+-docker\.pkg\.dev)/(([a-z][a-z0-9-]+)/tackler/[a-z0-9._/-]+)@(sha256:[0-9a-f]{64})$`)
+
 // pushImages pushes the built image to each image the plan deploys, with token, to registry
-// when not "" (else to https://<the image's host>).
-func pushImages(plan []byte, image signinimage.Layout, registry, token string) error {
+// when not "" (else to https://<the image's host>). It pushes nothing unless every image the
+// plan deploys is the built one, in the seed project's repository tackler.
+func pushImages(plan []byte, image signinimage.Layout, seed, registry, token string) error {
 	images, err := plannedImages(plan)
 	if err != nil {
 		return err
 	}
+	type target struct{ ref, host, repository string }
+	var targets []target
 	for _, ref := range images {
-		host, rest, _ := strings.Cut(ref, "/")
-		repository, _, _ := strings.Cut(rest, "@")
+		m := imageForm.FindStringSubmatch(ref)
+		if m == nil || m[3] != seed {
+			return fmt.Errorf("the plan deploys the image %s, which is not in the seed project's repository <location>-docker.pkg.dev/%s/tackler, by digest", ref, seed)
+		}
+		if m[4] != image.Digest {
+			return fmt.Errorf("the plan deploys the image %s, but this run built %s (SIGNIN_IMAGE): the image the plan deploys is not the one built from the checked-out code", ref, image.Digest)
+		}
+		targets = append(targets, target{ref, m[1], m[2]})
+	}
+	for _, t := range targets {
 		base := registry
 		if base == "" {
-			base = "https://" + host
+			base = "https://" + t.host
 		}
-		if err := signinimage.Push(image, base, repository, token); err != nil {
-			return fmt.Errorf("the image %s can't be pushed: %v", ref, err)
+		if err := signinimage.Push(image, base, t.repository, token); err != nil {
+			return fmt.Errorf("the image %s can't be pushed: %v", t.ref, err)
 		}
 	}
 	return nil
