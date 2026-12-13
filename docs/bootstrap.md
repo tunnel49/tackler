@@ -199,7 +199,7 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
    tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
    manifest changes), create the App from its manifest. GitHub shows a one-time code.
-2. Within the hour, run Actions → **Setup · Import an App key** with that code. It first checks
+2. Within the hour, run Actions → **Setup · Import an App key** with that code, choosing the App it is for (the run is named after it). It first checks
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is

@@ -93,6 +93,9 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 1. Install the App on all repositories: https://github.com/apps/%s/installations/new
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
+	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
+		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's key is imported (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, chosen)
+	}
 	fmt.Fprint(stdout, report)
 	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
@@ -103,6 +106,9 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 		if err != nil {
 			return stop(stderr, "the key is imported, but the run summary can't be written; the log above has the same lines")
 		}
+	}
+	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
+		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's key is imported, %s's is not", chosen, app.Slug, app.Slug, chosen))
 	}
 	return 0
 }
