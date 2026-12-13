@@ -36,8 +36,8 @@
 - [x] 4.2 Scenario "A module whose App became ready since Plan stays left out"
 - [x] 4.3 Scenario "A module that was planned still needs its credential"
 - [x] 4.4 Scenario "A sealed plan that left nothing out" (also a seal with no record)
-- [ ] 4.5 Scenario "The run page names the modules left out"
-- [ ] 4.6 Scenario "No section when nothing was left out"
+- [x] 4.5 Scenario "The run page names the modules left out"
+- [x] 4.6 Scenario "No section when nothing was left out"
 
 ## 5. Documentation
 

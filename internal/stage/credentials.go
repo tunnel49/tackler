@@ -165,7 +165,7 @@ func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
 	for _, m := range Credentialed {
-		if slices.ContainsFunc(left, func(l LeftOut) bool { return l.Module == m.Module }) {
+		if isLeftOut(left, m.Module) {
 			continue
 		}
 		var value string
@@ -259,11 +259,12 @@ func (c *credentials) warnNotRevoked(module, kind string) {
 	fmt.Fprintf(c.stderr, "::warning::a GitHub token (module %s, %s) could not be revoked; it expires within the hour\n", module, kind)
 }
 
-// writeAccess is the run page section naming the modules given write access.
-func writeAccess(w []string) string {
+// writeAccess is the run page section naming the modules given write access, and those given
+// read access only: every other module with a credential but those left out.
+func writeAccess(w []string, left []LeftOut) string {
 	var readOnly []string
 	for _, m := range Credentialed {
-		if !slices.Contains(w, m.Module) {
+		if !slices.Contains(w, m.Module) && !isLeftOut(left, m.Module) {
 			readOnly = append(readOnly, m.Module)
 		}
 	}

@@ -224,6 +224,32 @@ func TestASealedPlanThatLeftNothingOut(t *testing.T) {
 	}
 }
 
+// Requirement: Apply's run page names the modules left out and why
+
+// Scenario: The run page names the modules left out
+func TestApplysRunPageNamesTheModulesLeftOut(t *testing.T) {
+	res := startStage2(t, stage2{files: planningLeftOut(t)})
+	wantStage2Applied(t, res)
+	inOrder(t, res.Summary, leftOutSection, wlApplied)
+	lines, _ := leftOutLines(t, res.Summary)
+	mentions(t, moduleLine(lines, "planning"), "config/github/apps/planning.client-id", bootstrapPage)
+	access := accessSection(t, res)
+	for _, line := range []string{"Write access: labels", "Read access only: repos"} {
+		if !hasLine(access, line) {
+			t.Errorf("the write access section has no line %q:\n%s", line, access)
+		}
+	}
+}
+
+// Scenario: No section when nothing was left out
+func TestApplysRunPageHasNoSectionWhenNothingWasLeftOut(t *testing.T) {
+	res := startStage2(t, stage2{})
+	wantStage2Applied(t, res)
+	if hasLineStarting(res.Summary, leftOutSection) {
+		t.Errorf("the run page has a section on modules left out:\n%s", res.Summary)
+	}
+}
+
 // hasArg reports whether c has the argument arg.
 func hasArg(c fakecli.Call, arg string) bool {
 	for _, a := range c.Args {

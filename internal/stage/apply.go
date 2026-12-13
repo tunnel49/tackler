@@ -146,7 +146,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := appendTo(j.path(cfg.summary), writeAccess(write)); err != nil {
+		if err := appendTo(j.path(cfg.summary), leftOutSection(left)+writeAccess(write, left)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}

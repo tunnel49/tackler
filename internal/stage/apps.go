@@ -125,6 +125,11 @@ func readLeftOut(path string) ([]LeftOut, error) {
 	return left, nil
 }
 
+// isLeftOut reports whether module is one of left.
+func isLeftOut(left []LeftOut, module string) bool {
+	return slices.ContainsFunc(left, func(l LeftOut) bool { return l.Module == module })
+}
+
 // excludeArgs are OpenTofu's arguments that leave the modules out of a plan.
 func excludeArgs(modules []LeftOut) []string {
 	var out []string
