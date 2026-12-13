@@ -470,3 +470,11 @@ func TestAMissingStateIsRefused(t *testing.T) {
 	_, cookie := s.startSignIn(t)
 	s.checkRefused(t, "the callback without state", s.get(t, "/callback?code=c0de", cookie))
 }
+
+// Scenario: A missing or wrong state is refused (another state)
+func TestAnotherStateIsRefused(t *testing.T) {
+	s := start(t)
+	_, cookie := s.startSignIn(t)
+	s.checkRefused(t, "the callback with another state",
+		s.get(t, "/callback?code=c0de&state=YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl", cookie))
+}
