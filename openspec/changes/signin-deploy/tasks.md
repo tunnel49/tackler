@@ -75,7 +75,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 ## 8. From verify
 
 - [x] 8.1 stage-access, Scenario "The workloads read-write identity manages Cloud Run" (reworded: the custom role `tacklerRunDeployer` instead of `roles/run.admin`)
-- [ ] 8.2 signin-image, Scenario "The caller's Go settings don't change the digest"
+- [x] 8.2 signin-image, Scenario "The caller's Go settings don't change the digest"
 - [ ] 8.3 signin-image, Scenario "The image's history matches its layers"
 - [ ] 8.4 stage-apply, Scenario "The plan deploys another image" (an image path holding `..`, then one with an empty segment)
 

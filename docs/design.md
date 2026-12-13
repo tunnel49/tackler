@@ -893,8 +893,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `seed_project_number`, `location`; nothing is handed on for them.
 - **The image is built, not pulled:** `go run ./cmd/build-signin-image` (logic in
   `internal/signinimage`), a step of Plan and of Apply after install-toolchain and before the
-  Google sign-in. It builds `cmd/signin` for linux/amd64 (`CGO_ENABLED=0`, `-trimpath`, no VCS
-  stamp), puts it in one gzip tar layer with fixed times, owners and modes on top of the base
+  Google sign-in. It builds `cmd/signin` for linux/amd64 (`-trimpath`, no VCS stamp, and a fixed
+  Go environment: no `GOENV` file, `GOFLAGS`, `GOEXPERIMENT` or cgo, `GOFIPS140=off`,
+  `GOAMD64=v1`, `GOTOOLCHAIN=local`; of the caller's only `PATH`, `HOME`, caches and module
+  settings), puts it in one gzip tar layer with fixed times, owners and modes on top of the base
   image pinned by digest in `internal/signinimage/base-image` (distroless
   `static-debian12`, read anonymously over the registry API and checked part by part against
   its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the

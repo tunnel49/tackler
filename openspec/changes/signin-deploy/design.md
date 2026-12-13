@@ -41,9 +41,12 @@ instance; anything the program does (change 1); the App and its secret (change 2
 
 3. **The image is built in Go as an OCI image layout, by a build step in Plan and in Apply before
    the sign-in.** As `build-provider`: one step after install-toolchain builds the sign-in
-   program for `linux/amd64` with the pinned toolchain (`CGO_ENABLED=0`, no checkout path, no
-   VCS stamp), puts it in one gzip-compressed tar layer with fixed times, owners and modes, on top
-   of the base image's layers, writes the configuration (the base's, plus the layer's diff ID and
+   program for `linux/amd64` with the pinned toolchain (no checkout path, no VCS stamp) in a
+   fixed environment: of the caller's only `PATH`, `HOME`, `TMPDIR`, the Go caches and paths and
+   how modules are fetched and checked, then `GOENV=off`, `GOTOOLCHAIN=local` (install-toolchain
+   pins it), `GOFLAGS`, `GOEXPERIMENT` empty, `GOFIPS140=off`, `CGO_ENABLED=0`, `GOAMD64=v1`;
+   puts it in one gzip-compressed tar layer with fixed times, owners and modes, on top of the
+   base image's layers, writes the configuration (the base's, plus the layer's diff ID and
    the entry point, no creation time) and the manifest, and leaves an OCI image layout under
    `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to
    `GITHUB_ENV`. Behaviour tests call it in-process with a stand-in registry (an `httptest`

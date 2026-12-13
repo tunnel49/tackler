@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
@@ -34,7 +36,8 @@ type Image struct {
 
 // Build builds the sign-in image of the repository at repo into an OCI image layout at out
 // (emptied first), on the base image the repository names, read from registry if not "" (else
-// from the base's own registry). r runs the Go toolchain with env.
+// from the base's own registry). r runs the Go toolchain with env's kept variables and the fixed
+// Go settings (buildEnv).
 func Build(r run.Runner, registry, repo, out string, env []string) (Image, error) {
 	base, err := readBase(repo, registry)
 	if err != nil {
@@ -52,7 +55,7 @@ func Build(r run.Runner, registry, repo, out string, env []string) (Image, error
 		Name: "go",
 		Args: []string{"build", "-trimpath", "-buildvcs=false", "-o", bin, "."},
 		Dir:  filepath.Join(repo, filepath.FromSlash(mainDir)),
-		Env:  append(append([]string{}, env...), "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64"),
+		Env:  buildEnv(env),
 	})
 	if f := res.Failed(err); f != nil {
 		return Image{}, fmt.Errorf("go build of the sign-in program failed: %w", f)
@@ -92,6 +95,34 @@ func Build(r run.Runner, registry, repo, out string, env []string) (Image, error
 		return Image{}, err
 	}
 	return Image{Digest: digest(manifest), Dir: out}, nil
+}
+
+// kept are the caller's variables the Go build gets: where the toolchain, its caches and the
+// modules are, and how modules are fetched and checked. None of them changes what is built.
+var kept = []string{
+	"PATH", "HOME", "GOCACHE", "GOMODCACHE", "GOPATH", "TMPDIR",
+	"GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOPROXY", "GOPRIVATE", "GOINSECURE",
+	"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy",
+	"SSL_CERT_FILE", "SSL_CERT_DIR",
+}
+
+// fixed are the Go settings that change what is built, the same for every build: no Go
+// environment file, the toolchain on PATH (install-toolchain pins it), no flags, no
+// experiments, no FIPS module, no cgo, and the baseline amd64 instruction set.
+var fixed = []string{
+	"GOENV=off", "GOTOOLCHAIN=local", "GOFLAGS=", "GOEXPERIMENT=", "GOFIPS140=off",
+	"CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64", "GOAMD64=v1",
+}
+
+// buildEnv is the Go build's environment: the kept variables of env, then the fixed settings.
+func buildEnv(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		if k, _, ok := strings.Cut(kv, "="); ok && slices.Contains(kept, k) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, fixed...)
 }
 
 // imageConfig is the base's configuration with the program's layer (diffID) on top, the program
