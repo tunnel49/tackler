@@ -15,7 +15,7 @@ the list changes as the design emerges.
 - [x] 1.8 Scenario "The code is shown with the steps"
 - [x] 1.9 Scenario "A return without its valid state is refused" (no state; another state; no cookie; altered cookie)
 - [x] 1.10 Scenario "An expired setup is refused"
-- [ ] 1.11 Scenario "A restart cancels setups under way"
+- [x] 1.11 Scenario "A restart cancels setups under way"
 - [ ] 1.12 Scenario "The code's page is neither kept nor referred"
 - [ ] 1.13 Scenario "The code never reaches the log"
 - [ ] 1.14 Scenario "A pre-sign-in cookie isn't a setup cookie"

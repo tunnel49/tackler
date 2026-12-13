@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -286,4 +287,18 @@ func TestAnExpiredSetupIsRefused(t *testing.T) {
 	state, cookie := s.startSetup(t)
 	now.move(time.Hour + time.Second)
 	checkSetupRefused(t, "the return an hour and one second after GET /setup", s.get(t, setupBack(state), cookie))
+}
+
+// Scenario: A restart cancels setups under way
+func TestARestartCancelsSetupsUnderWay(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetup(t)
+	again, err := signin.New(config(s.fakes, settings(), s.log)) // the same settings, against the same fakes
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(again)
+	t.Cleanup(srv.Close)
+	restarted := &service{s.fakes, again, srv.URL, s.log}
+	checkSetupRefused(t, "the return after a restart", restarted.get(t, setupBack(state), cookie))
 }
