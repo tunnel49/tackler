@@ -5,10 +5,18 @@ package behaviour_test
 // and specs/stage-apply/spec.md, "Apply pushes the console image before applying it").
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/registry"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // consoleDigest is the built image's digest, CONSOLE_IMAGE, in "the same run".
@@ -122,4 +130,116 @@ func TestACallersImageDoesntReachOpenTofu(t *testing.T) {
 		}
 		noCallerImage(t, res)
 	})
+}
+
+// layout writes a small OCI image layout, as build-console leaves one, and returns its
+// directory and digest.
+func layout(t *testing.T) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	blobs := filepath.Join(dir, "blobs", "sha256")
+	if err := os.MkdirAll(blobs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put := func(content []byte) string {
+		sum := sha256.Sum256(content)
+		h := hex.EncodeToString(sum[:])
+		if err := os.WriteFile(filepath.Join(blobs, h), content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return "sha256:" + h
+	}
+	config := []byte(`{"architecture":"amd64","os":"linux"}`)
+	layer := []byte("layer of the console")
+	manifest := []byte(fmt.Sprintf(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json",`+
+		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":%q,"size":%d},`+
+		`"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":%q,"size":%d}]}`,
+		put(config), len(config), put(layer), len(layer)))
+	d := put(manifest)
+	index := fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":%q,"size":%d}]}`, d, len(manifest))
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, d
+}
+
+// consoleApply is a valid apply of stage 0 with the stage declaring console_image, the job's
+// built image and a fake registry, unless changed.
+type consoleApply struct {
+	env   map[string]string // added to (or replacing) the settings
+	state []string          // nil: the image repository
+	// approved and fresh are the approved plan and the new plan; nil is validPlan().
+	approved, fresh *tofuplan.Plan
+	reg             *registry.Server // nil: a new fake that takes rwToken
+}
+
+// startConsoleApply runs consoleApply a, with the image's digest as CONSOLE_IMAGE unless a.env
+// says otherwise.
+func startConsoleApply(t *testing.T, a consoleApply) inproc.Result {
+	t.Helper()
+	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	dir, d := layout(t)
+	if a.reg == nil {
+		a.reg = registry.New(t, rwToken)
+	}
+	env := stage0Settings()
+	env["PLANNED_GENERATION"] = stage0Gen
+	env["CONSOLE_IMAGE"] = d
+	env["CONSOLE_IMAGE_DIR"] = dir
+	env["CONSOLE_REGISTRY_URL"] = a.reg.URL()
+	for k, v := range a.env {
+		env[k] = v
+	}
+	if a.state == nil {
+		a.state = []string{consoleRepository}
+	}
+	approved, fresh := validPlan(), validPlan()
+	if a.approved != nil {
+		approved = *a.approved
+	}
+	if a.fresh != nil {
+		fresh = *a.fresh
+	}
+	files := sealedFiles("0-bootstrap")
+	files[stage0Dir+"/variables.tf"] = stage0WithImage()
+	return startApply(t, apply{
+		args:  []string{"apply", "0-bootstrap"},
+		env:   env,
+		files: files,
+		answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
+			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
+			showState(stateJSON(a.state...)).In(stage0Dir),
+			fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
+			fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stage0Dir),
+		},
+	})
+}
+
+// --- stage-apply, Requirement: Apply pushes the console image before applying it ---
+
+// Scenario: Stage 0's Apply gets the image as Plan did
+func TestStage0sApplyGetsTheImageAsPlanDid(t *testing.T) {
+	res := startConsoleApply(t, consoleApply{})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	want := ""
+	for _, c := range res.Calls {
+		if c.Is("tofu", "plan") {
+			for _, kv := range c.Env {
+				if v, ok := strings.CutPrefix(kv, "CONSOLE_IMAGE="); ok {
+					want = v
+				}
+			}
+			if v := c.Lookup("TF_VAR_console_image"); len(v) != 1 || v[0] != want || want == "" {
+				t.Errorf("%s gets console_image = %q, want only CONSOLE_IMAGE %q", c.Line(), v, want)
+			}
+		}
+	}
+	if len(calls(res, "tofu", "plan")) == 0 {
+		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
+	}
 }

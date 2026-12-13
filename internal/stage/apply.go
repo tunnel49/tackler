@@ -37,6 +37,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return stop(stderr, msg)
 	}
+	image, msg := consoleImage(stage, declared, get)
+	if msg != "" {
+		return stop(stderr, msg)
+	}
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
@@ -70,11 +74,25 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, fmt.Sprintf("the state of stage %s has changed since it was planned (generation %s, planned at %s): run Setup · Plan again", stage, generation, cfg.generation))
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
+	var console []string
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: withSettings(TofuEnvironment(env, token, keys, creds), declared, get), Stdout: out, Stderr: errw})
+		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: append(withSettings(TofuEnvironment(env, token, keys, creds), declared, get), console...), Stdout: out, Stderr: errw})
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
+	}
+	if declared[consoleInput] {
+		// As at Plan: the image once the state holds its repository (the state is the planned
+		// one, checked above). The state holds values: it is read, never printed.
+		shown, err := tofu(nil, nil, "show", "-json")
+		if f := shown.Failed(err); f != nil {
+			return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
+		}
+		inState, err := StateAddresses([]byte(shown.Stdout))
+		if err != nil {
+			return stop(stderr, "can't read the state of stage "+stage+": "+err.Error())
+		}
+		console = []string{consoleVar(image, inState)}
 	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
