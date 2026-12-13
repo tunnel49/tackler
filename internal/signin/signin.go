@@ -115,7 +115,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 	s.mu.Unlock()
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
-		Name: "__Host-signin", Value: pending, Path: "/", MaxAge: 600,
+		Name: preSignInCookie, Value: pending, Path: "/", MaxAge: 600,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	q := url.Values{
@@ -128,13 +128,17 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 	http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 }
 
+// preSignInCookie binds a browser to its sign-in's state.
+const preSignInCookie = "__Host-signin"
+
 // callback is GitHub's return: GET /callback.
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
 	s.mu.Lock()
 	known := s.states[state]
 	s.mu.Unlock()
-	if !known {
+	_, err := r.Cookie(preSignInCookie)
+	if !known || err != nil {
 		s.refuseState(w)
 	}
 }
