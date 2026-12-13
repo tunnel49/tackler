@@ -33,6 +33,7 @@ func plannedImages(plan []byte) ([]string, error) {
 						} `json:"containers"`
 					} `json:"template"`
 				} `json:"after"`
+				AfterUnknown any `json:"after_unknown"`
 			} `json:"change"`
 		} `json:"resource_changes"`
 	}
@@ -50,6 +51,9 @@ func plannedImages(plan []byte) ([]string, error) {
 		if rc.Type != cloudRunService {
 			continue
 		}
+		if imageUnknown(rc.Change.AfterUnknown) {
+			return nil, fmt.Errorf("the plan deploys %s with an image that is not known until it is applied, so it can't be checked", rc.Address)
+		}
 		for _, t := range rc.Change.After.Template {
 			for _, c := range t.Containers {
 				images = append(images, c.Image)
@@ -57,6 +61,29 @@ func plannedImages(plan []byte) ([]string, error) {
 		}
 	}
 	return images, nil
+}
+
+// imageUnknown reports whether a Cloud Run service's after_unknown marks an image of its
+// template's containers as known only after apply: the image itself, or a value holding it.
+func imageUnknown(afterUnknown any) bool {
+	return unknownAt(afterUnknown, "template", "*", "containers", "*", "image")
+}
+
+// unknownAt reports whether v, an after_unknown value, is true at path or at a value on the way
+// ("*" for every element of a list).
+func unknownAt(v any, path ...string) bool {
+	if v == true {
+		return true
+	}
+	if len(path) == 0 {
+		return false
+	}
+	if path[0] == "*" {
+		list, _ := v.([]any)
+		return slices.ContainsFunc(list, func(e any) bool { return unknownAt(e, path[1:]...) })
+	}
+	obj, _ := v.(map[string]any)
+	return unknownAt(obj[path[0]], path[1:]...)
 }
 
 // imageForm is an image in an Artifact Registry repository, by digest: host, repository
