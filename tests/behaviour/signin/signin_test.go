@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -1502,4 +1503,42 @@ func TestManySignInsStartedDontBlockTheApprovers(t *testing.T) {
 		s.get(t, "/signin")
 	}
 	s.signedIn(t)
+}
+
+// Scenario: Sign-ins never finished take no memory
+func TestSignInsNeverFinishedTakeNoMemory(t *testing.T) {
+	// Stand-ins for the metadata server and Secret Manager that, unlike the fakes, keep no
+	// record of the requests, so that only the service's memory is measured.
+	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == metadataserver.TokenPath {
+			io.WriteString(w, `{"access_token":"`+googleToken+`","expires_in":3599,"token_type":"Bearer"}`)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"payload": map[string]string{"data": base64.StdEncoding.EncodeToString([]byte(appSecret))}})
+	}))
+	t.Cleanup(google.Close)
+	s := start(t, func(_ fakes, c *signin.Config) { c.MetadataURL, c.SecretManagerURL = google.URL, google.URL })
+	signIn := func() {
+		w := httptest.NewRecorder()
+		s.svc.ServeHTTP(w, httptest.NewRequest("GET", "/signin", nil))
+		if w.Code != http.StatusFound {
+			t.Fatalf("GET /signin = %d with\n%s\nwant the redirect to GitHub", w.Code, w.Body)
+		}
+	}
+	signIn() // the connections to the stand-ins, made once
+	heap := func() uint64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	before := heap()
+	for range 20000 {
+		signIn()
+	}
+	if after := heap(); after > before+1<<20 {
+		t.Errorf("after 20000 sign-ins never finished, the heap holds %d bytes more, want less than 1 MiB", after-before)
+	}
+	runtime.KeepAlive(s.svc)
 }
