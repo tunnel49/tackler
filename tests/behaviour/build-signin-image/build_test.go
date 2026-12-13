@@ -132,6 +132,13 @@ var baseHistory = []map[string]any{
 // serveBase puts a linux/amd64 base image of two layers, running as a non-root user, on reg.
 func serveBase(t *testing.T, reg *registry.Server) base {
 	t.Helper()
+	return serveBaseAs(t, reg, map[string]any{"User": "65532"})
+}
+
+// serveBaseAs is serveBase with user (the configuration's "User" member, or none when user
+// holds none) in the base's configuration.
+func serveBaseAs(t *testing.T, reg *registry.Server, user map[string]any) base {
+	t.Helper()
 	var b base
 	var descs []any
 	for _, files := range []map[string]string{
@@ -145,7 +152,7 @@ func serveBase(t *testing.T, reg *registry.Server) base {
 	}
 	config, _ := json.Marshal(map[string]any{
 		"architecture": "amd64", "os": "linux", "created": "1970-01-01T00:00:00Z",
-		"config":  map[string]any{"User": "65532", "Env": []string{"PATH=/usr/local/bin:/usr/bin:/bin"}, "WorkingDir": "/home/nonroot"},
+		"config":  withUser(user, map[string]any{"Env": []string{"PATH=/usr/local/bin:/usr/bin:/bin"}, "WorkingDir": "/home/nonroot"}),
 		"rootfs":  map[string]any{"type": "layers", "diff_ids": []string{"sha256:" + strings.Repeat("1", 64), "sha256:" + strings.Repeat("2", 64)}},
 		"history": baseHistory,
 	})
@@ -157,6 +164,14 @@ func serveBase(t *testing.T, reg *registry.Server) base {
 	})
 	b.digest = reg.AddManifest(baseRepo, manifest)
 	return b
+}
+
+// withUser is config with the members of user added.
+func withUser(user, config map[string]any) map[string]any {
+	for k, v := range user {
+		config[k] = v
+	}
+	return config
 }
 
 // nameBase makes the workspace name the base image as ref.
@@ -389,6 +404,39 @@ func TestWhatTheImageHolds(t *testing.T) {
 	}
 	if u, _, _ := strings.Cut(config.Config.User, ":"); u == "" || u == "0" || u == "root" {
 		t.Errorf("the configuration's user is %q, want one that is not root", config.Config.User)
+	}
+}
+
+// Scenario: The image runs as 65532 whatever the base says (change signin-deploy-review-fixes)
+func TestTheImageRunsAs65532WhateverTheBaseSays(t *testing.T) {
+	for name, user := range map[string]map[string]any{
+		"a base that names no user": {},
+		"a base that names root":    {"User": "root"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reg := registry.New(t)
+			b := serveBaseAs(t, reg, user)
+			ws := workspace(t)
+			nameBase(t, ws, "gcr.io/"+baseRepo+"@"+b.digest)
+			built := build(t, ws, reg, nil)
+			succeeded(t, built)
+			layout, m := builtImage(t, built)
+			var config struct {
+				Config struct {
+					User *string `json:"User"`
+				} `json:"config"`
+			}
+			if err := json.Unmarshal(blob(t, layout, m.Config.Digest), &config); err != nil {
+				t.Fatalf("the image's configuration: %v", err)
+			}
+			if config.Config.User == nil || *config.Config.User != "65532" {
+				got := "none"
+				if config.Config.User != nil {
+					got = *config.Config.User
+				}
+				t.Errorf("the configuration's user is %s, want 65532", got)
+			}
+		})
 	}
 }
 
