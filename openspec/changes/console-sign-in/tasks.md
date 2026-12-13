@@ -31,7 +31,7 @@
 
 ## 3. App import (app-key-import)
 
-- [ ] 3.1 Scenario "No key is looked for the sign-in App"
+- [x] 3.1 Scenario "No key is looked for the sign-in App"
 - [ ] 3.2 Scenario "The sign-in App's client secret is stored"
 - [ ] 3.3 Scenario "The client secret is never shown or kept"
 - [ ] 3.4 Scenario "A missing client secret keeps the code"

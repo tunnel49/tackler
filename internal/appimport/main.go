@@ -25,6 +25,10 @@ import (
 // appsDir holds each App's manifest, <role>.json.
 const appsDir = "config/github/apps"
 
+// signinRole is the sign-in App's: it has no key in Cloud KMS; its client secret goes to Secret
+// Manager instead (design.md of console-sign-in, Decision 8).
+const signinRole = "signin"
+
 var (
 	codeForm    = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 	keyringForm = regexp.MustCompile(`^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$`)
@@ -258,6 +262,9 @@ func (k kms) appKeys(dir string) (map[string]string, error) {
 	keys := map[string]string{}
 	for _, p := range paths {
 		role := strings.TrimSuffix(filepath.Base(p), ".json")
+		if role == signinRole {
+			continue
+		}
 		label := "tackler-role=app-" + role
 		res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
 		if f := res.Failed(err); f != nil {

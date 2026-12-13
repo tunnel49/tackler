@@ -105,6 +105,11 @@ type importRun struct {
 	listStderr string // what gcloud prints then; "" is denied
 	app        string // the App chosen when starting the run; "" is the labels App
 	jobFails   bool   // Google refuses to make an import job
+	// manifests are the roles whose manifest the checkout holds; nil is labels alone.
+	manifests []string
+	// secretFails: Google refuses to show the console's client secret; addFails: to add a
+	// version to it.
+	secretFails, addFails bool
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -142,8 +147,18 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	if r.jobFails {
 		job = fakecli.Answer{Stderr: denied + "\n", Exit: 1}
 	}
+	describe, add := ok(secretPath+"\n"), ok(secretPath+"/versions/3\n")
+	if r.secretFails {
+		describe = fakecli.Answer{Stderr: secretDenied + "\n", Exit: 1}
+	}
+	if r.addFails {
+		add = fakecli.Answer{Stderr: addDenied + "\n", Exit: 1}
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t,
+		fakecli.Prefix(describe, "gcloud", "secrets", "describe"),
+		fakecli.Rule{Program: "gcloud", Args: []string{"secrets", "versions", "add"}, Prefix: true,
+			Answer: fakecli.Answer{Stdout: add.Stdout, Stderr: add.Stderr, Exit: add.Exit, ReadArgFiles: []string{"--data-file="}}},
 		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
 		fakecli.Prefix(ok("ACTIVE\n"), "gcloud", "kms", "import-jobs", "describe"),
@@ -171,12 +186,32 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
 			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",
 		},
-		Files: map[string]string{"config/github/apps/labels.json": manifest(t, "labels")},
+		Files: manifestFiles(t, r.manifests),
 		Fake:  fake,
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
 		return appimport.Main(runner, dir, env, stdout, stderr)
 	})
 	return res, api
+}
+
+// The console's client secret, as gcloud names it, and Google's refusals around it.
+const (
+	secretPath   = "projects/t49-seedaa/secrets/console-github-client-secret"
+	secretDenied = "ERROR: (gcloud.secrets.describe) PERMISSION_DENIED: Permission 'secretmanager.secrets.get' denied"
+	addDenied    = "ERROR: (gcloud.secrets.versions.add) PERMISSION_DENIED: Permission 'secretmanager.versions.add' denied"
+)
+
+// manifestFiles are the checkout's App manifests of roles (labels alone when nil).
+func manifestFiles(t *testing.T, roles []string) map[string]string {
+	t.Helper()
+	if roles == nil {
+		roles = []string{"labels"}
+	}
+	files := map[string]string{}
+	for _, role := range roles {
+		files["config/github/apps/"+role+".json"] = manifest(t, role)
+	}
+	return files
 }
 
 // imports are the calls that import a key version.
