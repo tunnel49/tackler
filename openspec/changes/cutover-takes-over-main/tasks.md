@@ -32,8 +32,8 @@
 - [x] 1.26 Scenario "Entries the rebuild keys differently are moved"
 - [x] 1.27 Scenario "A program-made object outside main's state is imported" (run)
 - [x] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them): only `random_string.key[*]` is left (updated 2026-12-13, tackler PR 72)
-- [ ] 1.28a Scenario "The organization baseline is kept" (run and preview; replaces "Objects that must stay live leave the state", decided 2026-12-13, tackler PR 72)
-- [ ] 1.28c The organization baseline (folder `foundation`, organization policies, administrator groups' grants, the logs project with `random_string.logs`, its APIs, audit log bucket, sink, sink grant and billing dataset, the essential contacts, all twelve seed APIs) is kept at main's addresses; only data sources leave the state (decided 2026-12-13, tackler PR 72)
+- [x] 1.28a Scenario "The organization baseline is kept" (run and preview; replaces "Objects that must stay live leave the state", decided 2026-12-13, tackler PR 72)
+- [x] 1.28c The organization baseline (folder `foundation`, organization policies, administrator groups' grants, the logs project with `random_string.logs`, its APIs, audit log bucket, sink, sink grant and billing dataset, the essential contacts, all twelve seed APIs) is kept at main's addresses; only data sources leave the state (decided 2026-12-13, tackler PR 72)
 - [x] 1.28b Scenario "Data sources leave the state": stages 1 and 2 too in a run (stage 2's `data.google_storage_bucket_object_content.resman`)
 - [x] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
 - [x] 1.30 Scenario "A kept entry holds the live value"
