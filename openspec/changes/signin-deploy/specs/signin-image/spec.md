@@ -41,6 +41,10 @@ base's non-root user.
 - **THEN** the built image's layers are the base image's layers, in their order, followed by exactly one layer, which holds one file: the sign-in program, executable
 - **AND** its configuration names `linux` and `amd64`, the program as its entry point, and a user that is not root
 
+#### Scenario: The image's history matches its layers
+- **WHEN** a valid build is made on a base whose configuration's `history` has one entry for each of its layers
+- **THEN** the built image's configuration's `history` has one entry for each of its layers: the base's entries, in their order, then one that names the build of the sign-in program and holds no time
+
 ### Requirement: The base image is named by digest and checked
 The repository SHALL name the base image by registry, repository and digest. The build SHALL
 fetch it only by that digest, check every manifest, configuration and layer it fetches against
