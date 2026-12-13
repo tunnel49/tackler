@@ -1014,3 +1014,20 @@ func TestARequestKeepsTheSessionAlive(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Eight hours end the session
+func TestEightHoursEndTheSession(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	signedInAt := now.Now()
+	cookie := s.signedIn(t)
+	for now.Now().Add(50*time.Minute).Sub(signedInAt) < 8*time.Hour {
+		now.move(50 * time.Minute)
+		s.get(t, "/", cookie)
+	}
+	now.move(signedInAt.Add(8*time.Hour + time.Second).Sub(now.Now()))
+	if p := s.get(t, "/", cookie); !strings.Contains(p.body, signInOffer) {
+		t.Errorf("GET / 8 hours and one second after sign-in = %d with\n%s\nwant the sign-in offer", p.status, p.body)
+	}
+	s.checkRevoked(t)
+}
