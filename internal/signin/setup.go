@@ -28,13 +28,24 @@ func readManifest(value, address string) (string, error) {
 	return string(b), err
 }
 
+// setupCookie binds a browser to its setup's state, for an hour: GitHub's life for the code.
+const setupCookie = "__Host-setup"
+
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	state, err := s.randomID()
+	var sealed string
+	if err == nil {
+		sealed, err = s.seal(signInStart{state: state, at: s.cfg.Now()})
+	}
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, "The setup page isn't available right now.", "No random value could be made: "+err.Error())
 		return
 	}
+	http.SetCookie(w, &http.Cookie{
+		Name: setupCookie, Value: sealed, Path: "/", MaxAge: 3600,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	createPage.Execute(w, createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
