@@ -23,8 +23,8 @@
 ## 3. The Plan run (plan-run)
 
 - [x] 3.1 Scenario "Modules left out when stage 2 is to apply"
-- [ ] 3.2 Scenario "Modules left out when nothing changed"
-- [ ] 3.3 Scenario "No line when nothing is left out"
+- [x] 3.2 Scenario "Modules left out when nothing changed"
+- [x] 3.3 Scenario "No line when nothing is left out"
 - [ ] 3.4 Scenario "Every module left out and nothing else changes"
 - [ ] 3.5 Scenario "Every module left out and a project changes"
 - [ ] 3.6 Scenario "Different modules left out give a different plan ID"

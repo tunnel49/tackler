@@ -30,3 +30,25 @@ func TestModulesLeftOutWhenStage2IsToApply(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Modules left out when nothing changed
+func TestModulesLeftOutWhenNothingChanged(t *testing.T) {
+	res := startRun(t, planRun{remove: []string{noPlanningClientID}})
+	succeeded(t, res)
+	last := lastSection(res.Summary)
+	if !strings.HasPrefix(last, "## Nothing to apply\n") {
+		t.Errorf("the last section does not start with `## Nothing to apply`:\n%s", res.Summary)
+	}
+	if line := "Left out until their Apps are ready: planning"; !hasLine(last, line) {
+		t.Errorf("the last section has no line %q:\n%s", line, last)
+	}
+}
+
+// Scenario: No line when nothing is left out
+func TestNoLineWhenNothingIsLeftOut(t *testing.T) {
+	res := startRun(t, planRun{changes: workloads.name, show: labelsOnly})
+	succeeded(t, res)
+	if hasLineStarting(res.Summary, "Left out until their Apps are ready") {
+		t.Errorf("the run page names modules left out:\n%s", res.Summary)
+	}
+}
