@@ -25,7 +25,10 @@ package gcpbootstrap_test
 // cutoverOrg.live over its entries'. Main's states, not written by a run, can't be read with a
 // stage's encryption alone. A state object of cutoverOrg.movedAfterRead's stage is
 // written by someone else once the run has read it: each later read of its generation answers a
-// newer one. A copy to the object of cutoverOrg.failCopy's stage fails; cutoverOrg.objects are
+// newer one. A copy to the object of cutoverOrg.failCopy's stage fails; one
+// with --if-generation-match fails (HTTP 412) unless it names the generation the last describe of
+// the object answered ("0" when it answered none), and always for cutoverOrg.writtenBeforeCopy's
+// stage; cutoverOrg.objects are
 // the objects an earlier run left in the bucket.
 
 import (
@@ -95,6 +98,10 @@ type cutoverOrg struct {
 	// failCopy names a stage whose state object can't be written: the gcloud storage copy to
 	// it fails.
 	failCopy string
+	// writtenBeforeCopy names a stage whose state object someone else writes right before the
+	// run's copy to it: as Cloud Storage, a copy with --if-generation-match fails then (HTTP
+	// 412), and one without it writes over theirs.
+	writtenBeforeCopy string
 	// objects are state objects already in the bucket, written by an earlier run, by gs:// URL:
 	// their content (newRun.objects).
 	objects map[string]string
@@ -308,7 +315,7 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: objects, failCopy: r.failCopy,
 		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{},
 		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered,
-		movedAfterRead: r.movedAfterRead}
+		movedAfterRead: r.movedAfterRead, writtenBeforeCopy: r.writtenBeforeCopy, generation: map[string]string{}}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -346,8 +353,12 @@ type bucketRunner struct {
 	// object's generation.
 	movedAfterRead  string
 	generationReads int
-	// failCopy is cutoverOrg.failCopy.
-	failCopy string
+	// failCopy is cutoverOrg.failCopy; writtenBeforeCopy cutoverOrg.writtenBeforeCopy.
+	failCopy          string
+	writtenBeforeCopy string
+	// generation is the generation of each object, by gs:// URL, as the last describe of it
+	// answered ("0" for none).
+	generation map[string]string
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -446,6 +457,16 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 			}
 		}
 	case "gcloud":
+		if len(args) > 3 && args[0] == "storage" && args[1] == "objects" && args[2] == "describe" {
+			var o struct {
+				Generation string `json:"generation"`
+			}
+			b.mu.Lock()
+			if json.Unmarshal([]byte(res.Stdout), &o) == nil && o.Generation != "" {
+				b.generation[args[3]] = o.Generation
+			}
+			b.mu.Unlock()
+		}
 		if b.movedAfterRead != "" && len(args) > 3 && args[0] == "storage" && args[1] == "objects" && args[2] == "describe" &&
 			args[3] == stateObject(b.movedAfterRead) {
 			b.mu.Lock()
@@ -467,6 +488,22 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		}
 		if len(paths) == 2 && b.failCopy != "" && paths[1] == stateObject(b.failCopy) {
 			return cmdrun.Result{Code: 1, Stderr: "ERROR: HTTPError 503: writing " + paths[1] + " failed.\n"}, nil
+		}
+		precondition := ""
+		for _, a := range args {
+			if g, ok := strings.CutPrefix(a, "--if-generation-match="); ok {
+				precondition = g
+			}
+		}
+		b.mu.Lock()
+		current, described := b.generation[paths[len(paths)-1]]
+		b.mu.Unlock()
+		if !described {
+			current = "0"
+		}
+		if len(paths) == 2 && precondition != "" &&
+			((b.writtenBeforeCopy != "" && paths[1] == stateObject(b.writtenBeforeCopy)) || precondition != current) {
+			return cmdrun.Result{Code: 1, Stderr: "ERROR: HTTPError 412: At least one of the pre-conditions you specified did not hold.\n"}, nil
 		}
 		if len(paths) == 2 && strings.HasPrefix(paths[1], "gs://") {
 			if data, err := os.ReadFile(paths[0]); err == nil {

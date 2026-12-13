@@ -501,6 +501,26 @@ func stateWrite(res newRun, stage string) int {
 	return -1
 }
 
+// A write between the run's last read of a state's generation and its copy is not written
+// over: the copy only succeeds at the generation read (none for a missing state).
+//
+// Scenario: A state changed since the preview stops it
+func TestCutoverStateWrittenRightBeforeItsCopyIsNotWrittenOver(t *testing.T) {
+	for _, stage := range []string{"0-bootstrap", "2-workloads"} {
+		t.Run(stage, func(t *testing.T) {
+			res := runAfterPreview(t, cutoverOrg{writtenBeforeCopy: stage})
+			exitNonZero(t, res.Result)
+			mentions(t, res.Result, stage, "changed since the preview")
+			if _, ok := res.objects[stateObject(stage)]; ok {
+				t.Errorf("wrote over %s, written by someone else right before the copy", stateObject(stage))
+			}
+			if strings.Contains(output(res.Result), "states are taken over") {
+				t.Errorf("says the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			}
+		})
+	}
+}
+
 // Scenario: Entries the rebuild keys differently are moved
 func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
 	res := runAfterPreview(t, cutoverOrg{})
