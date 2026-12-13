@@ -3,19 +3,23 @@
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`; spec
 `openspec/specs/bootstrap-program`) is the one-time program an organization admin runs by hand
 in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's state. It has
-two jobs, named by its argument:
+three jobs, named by its argument:
 
 - **no argument: set up a new organization** (below). For an organization that has only the
   seed project, billing and your access: it runs stage 0's own code once, limited to
   `tofu/0-bootstrap/bootstrap.targets`, moves stage 0's state into the new state bucket and
   prints the repository variables, so that Plan and Apply can take stage 0 over.
-- **`access`: the access sweep**, a cut-over job for an organization set up from main (waits for
-  adoption, tunnel49/tackler#48): it leaves the three read-only identities and the `plan`
-  environment with exactly stage 0's minimal access.
+- **`access`: the access sweep**, a cut-over job for an organization set up from main, run after
+  stage 0's first Apply: it leaves the three read-only identities and the `plan` environment with
+  exactly stage 0's minimal access.
+- **`cutover`: the cut-over** (below), the one-off that takes an organization set up from main
+  over: it rewrites main's three OpenTofu states into the rebuild's layout and encryption and
+  changes nothing else. It exists only on its own branch, `cutover-takes-over-main` (below).
 
-Any other argument prints the usage and stops before any call. Either job run on the wrong
+Any other argument prints the usage and stops before any call. Each job run on the wrong
 organization stops before changing anything: the new-organization run refuses an organization
-that already has Tackler's objects, and the sweep stops on the missing key ring.
+that already has Tackler's objects, the sweep and the cut-over stop on the missing key ring or
+keys.
 
 ## Setting up a new organization
 
@@ -268,3 +272,128 @@ go run ./cmd/gcp-bootstrap access
 It prints the same lines as it makes each change (all additions first, then the removals) and
 ends with `<n> changes made.`; run again, it says `No changes: everything already matches.`
 To undo, grant back by hand from the preview's lines.
+
+## The cut-over (`gcp-bootstrap cutover`)
+
+Run once, by an organization admin, to take an organization set up from main over (change
+`cutover-takes-over-main`). Main's code and the rebuild declare the same objects at partly
+different addresses, and main's states are encrypted under names the rebuild can't read; without
+this job the rebuild's first Plan would recreate or destroy objects that exist.
+
+**It runs from its own branch.** The job is in branch `cutover-takes-over-main` only, which is
+never merged into `spec-first`: once the cut-over is done it has no further use. Clone that
+branch to run it.
+
+### What the cut-over does
+
+1. Checks its settings (the new-organization run's: `PROJECT`, `ORG`, `BILLING`, `REPO_ID`,
+   `OWNER_ID`, `REPO`) before any call, and downloads and checks the pinned OpenTofu.
+2. Finds the seven keys stage 0 finds by label (three state keys, four App keys), the accounts
+   `tackler-bootstrap-ro` and `tackler-bootstrap-rw` and the state bucket (which must keep
+   previous versions), and checks that no stage's state is locked.
+3. Reads main's three states (`<stage>/default.tfstate` in the bucket) with the rebuild's
+   encryption and main's as fallback.
+4. Rehearses on a local copy, encrypted with a one-time passphrase in its work directory: moves
+   the entries the rebuild keys differently, drops data sources from the states, refreshes stage
+   0 against the live objects with the rebuild's stage 0 code, plans stage 0 as Plan will, and
+   imports into stage 0 each object stage 0 declares that exists live but is in no state. It
+   creates no Google Cloud object: what isn't live is left for stage 0's first Apply.
+5. Prints, per stage, every change: moves (`old → new`), imports (`address = ID`), data sources
+   dropped, what the first Apply will create, change in place, replace or destroy (flagged ⚠),
+   and where the state will be written, with which key, and which version of main's state is
+   kept.
+6. Without `PLAN=1`, and only after a preview of the same seed project that read the same states
+   and showed the same changes: writes each stage's state with the rebuild's encryption alone,
+   reads it back, and ends with `Main's states are taken over`. Main's last state of each stage
+   stays in the bucket as the object's previous version (printed), readable with main's
+   encryption: that is the way back.
+
+Main-only entries (main's six `random_string.key[*]`) and the read-only grants the rebuild drops
+stay in the states: stage 0's first Apply deletes them, and its Plan shows them. Main's
+organization baseline is kept where it is: stage 0 manages it.
+
+### How to run the cut-over
+
+Open **Cloud Shell** in the seed project, as for the other jobs, and clone the cut-over's
+branch:
+
+```
+gh auth login --hostname github.com --git-protocol https --web --expiring
+gh repo clone tunnel49/tackler -- --depth 1 --branch cutover-takes-over-main
+export REPO=tunnel49/tackler
+read -r REPO_ID OWNER_ID < <(gh api "repos/$REPO" --jq '"\(.id) \(.owner.id)"'); export REPO_ID OWNER_ID
+gh auth logout --hostname github.com
+cd tackler
+export PROJECT=$(gcloud config get-value project)
+export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
+export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
+echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
+PLAN=1 go run ./cmd/gcp-bootstrap cutover
+```
+
+`PLAN=1` previews: it prints the lines above and changes nothing (it records what it read and
+showed in its work directory, `~/.tackler-bootstrap/<PROJECT>/cutover/`, and leaves no copy of a
+state behind). Read every line, the flagged ones above all. Then run it:
+
+```
+go run ./cmd/gcp-bootstrap cutover
+```
+
+It prints the same lines and ends with `Main's states are taken over`.
+
+### When the cut-over stops
+
+It stops with a non-zero exit, naming the cause and changing nothing, when:
+
+- a setting is missing or malformed, or the downloaded OpenTofu doesn't match its pin;
+- one of the seven keys is missing or found twice, or `tackler-bootstrap-ro` or
+  `tackler-bootstrap-rw` is missing (it never creates them: make them first, the way they were
+  made on main);
+- the bucket keeps no previous versions, a stage's state is locked (`<stage>/default.tflock`: a
+  run of main's is under way or crashed), or a state can be read with neither encryption;
+- a state holds an address it can't place, or stage 0's rehearsed Plan fails or would replace or
+  destroy anything but a grant or an object the rebuild doesn't manage;
+- there was no preview, a state was written since the preview, or the changes differ from it:
+  run `PLAN=1` again, read it, then run it again.
+
+A run that stops while writing (a write or read-back that fails, a state written by someone else
+between its read and its write) names the stage. **Run it again** after fixing the cause: each
+stage already written and read back is left alone, and the rest are written. `PLAN=1` after a
+stopped run lists such a stage as `already taken over`, with no change lines, and previews the
+rest; that preview is then the one the run follows. Run again after it finished, it says the
+states are already taken over and changes nothing.
+
+## The cut-over, step by step
+
+Every step is done in GitHub's web UI or in Cloud Shell in a browser. Rollback until step 6:
+restore each state object's previous version (printed by step 4) and keep running main.
+
+1. **Inventory** (read only, Cloud Shell): read what the cut-over and the first Plans depend on,
+   items Q-1 to Q-14 of the mapping (`docs/owner-review.md`, "To check on the first real run"):
+   names, main's states and locks, the seven keys, folder `weave` and `outputs/1-resman.json`,
+   the accounts, pool and provider, the bucket, the IAM policies, custom roles, leftovers, the
+   seed APIs, main's baseline objects and the Gandi secrets.
+2. **Stop main's workflows** (GitHub: `tunnel49/tackler` → Actions → each of `Setup · Plan`,
+   `Setup · Apply`, `Setup · Check for drift` and `Setup · Import an App key` → `…` → Disable
+   workflow). Check that no run is in progress. From here on nothing but the cut-over writes the
+   states.
+3. **Preview** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap cutover` from the cut-over's
+   branch (above). Read it.
+4. **Run** (Cloud Shell): `go run ./cmd/gcp-bootstrap cutover`. Note the kept versions it
+   prints.
+5. **Set the new variables** (GitHub: Settings → Secrets and variables → Actions → Variables):
+   `GCP_SEED_PROJECT_NUMBER` (`gcloud projects describe "$PROJECT"
+   --format='value(projectNumber)'` in Cloud Shell) and `GCP_ALERT_EMAIL` (see "Setting the
+   printed variables"; keep main's if it is set).
+6. **Plan and Apply stage 0** (GitHub: enable `Setup · Plan` and `Setup · Apply` again, then
+   Actions → `Setup · Plan` → Run workflow, from `spec-first`). The Plan shows the in-place
+   changes, the replaced grants, the destroys and the creates the cut-over listed, and nothing
+   else. Read it, then run `Setup · Apply` with its plan ID, from `spec-first`.
+7. **The access sweep** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
+   `go run ./cmd/gcp-bootstrap access` ("The access sweep", above).
+8. **Plan and Apply stage 1**, as in step 6. Its first Apply writes over main's placeholder
+   `outputs/1-resman.json`.
+9. **Plan and Apply stage 2**, as in step 6.
+10. **Delete main's old variables** (GitHub: Settings → Secrets and variables → Actions →
+    Variables): `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER` and any `GCP_STATE_KEY_*`, which the
+    rebuild doesn't read.
