@@ -1783,3 +1783,37 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 		t.Errorf("the log doesn't hold 307:\n%s", s.log.String())
 	}
 }
+
+// Scenario: A long answer is cut
+func TestALongAnswerIsCut(t *testing.T) {
+	long := strings.Repeat("x", 8<<20)
+	for name, c := range map[string]struct {
+		setup func(fakes, *signin.Config)
+		ask   func(*testing.T, *service) page
+	}{
+		"Secret Manager": {
+			setup: func(f fakes, _ *signin.Config) { f.secrets.Fail(403, "PERMISSION_DENIED", long) },
+			ask:   func(t *testing.T, s *service) page { return s.get(t, "/signin") },
+		},
+		"the metadata server": {
+			setup: func(f fakes, _ *signin.Config) { f.metadata.Fail(503, long) },
+			ask:   func(t *testing.T, s *service) page { return s.get(t, "/signin") },
+		},
+		"GitHub's token address": {
+			setup: func(f fakes, _ *signin.Config) {
+				f.github.FailPath("POST", "/login/oauth/access_token", 502, `{"message":"`+long+`"}`)
+			},
+			ask: func(t *testing.T, s *service) page { return s.signIn(t).callback },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, c.setup)
+			if p := c.ask(t, s); p.status == 0 {
+				t.Fatalf("no answer")
+			}
+			if n := s.log.Len(); n >= 2<<20 {
+				t.Errorf("the log holds %d bytes, want less than 2 MiB", n)
+			}
+		})
+	}
+}
