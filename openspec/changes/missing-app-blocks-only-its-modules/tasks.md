@@ -16,9 +16,9 @@
 - [x] 2.8 Scenario "Stage 2 reads only the App keys' versions"
 - [x] 2.9 Scenario "An App key's versions can't be listed"
 - [x] 2.10 Scenario "A module left out for its client ID"
-- [ ] 2.11 Scenario "A module left out for its key"
-- [ ] 2.12 Scenario "Modules left out for the read-only App"
-- [ ] 2.13 Scenario "No section when nothing is left out"
+- [x] 2.11 Scenario "A module left out for its key"
+- [x] 2.12 Scenario "Modules left out for the read-only App"
+- [x] 2.13 Scenario "No section when nothing is left out"
 
 ## 3. The Plan run (plan-run)
 

@@ -261,3 +261,39 @@ func TestAModuleLeftOutForItsClientID(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A module left out for its key
+func TestAModuleLeftOutForItsKey(t *testing.T) {
+	res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("planning", "DISABLED")}})
+	wantLeftOut(t, res, "planning")
+	lines, _ := leftOutLines(t, res.Summary)
+	mentions(t, moduleLine(lines, "planning"), "tackler-role=app-planning", "no enabled version", "Setup · Import an App key", bootstrapPage)
+}
+
+// Scenario: Modules left out for the read-only App
+func TestModulesLeftOutForTheReadOnlyApp(t *testing.T) {
+	res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("readonly", "PENDING_IMPORT")}})
+	wantLeftOut(t, res, "labels", "planning", "repos")
+	lines, _ := leftOutLines(t, res.Summary)
+	var order []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, "- `") {
+			order = append(order, strings.SplitN(l, "`", 3)[1])
+			mentions(t, l, "t49-tackler-plan", "tackler-role=app-readonly")
+		}
+	}
+	if got := strings.Join(order, ","); got != "labels,planning,repos" {
+		t.Errorf("lines for %s, want labels,planning,repos in that order", got)
+	}
+}
+
+// Scenario: No section when nothing is left out
+func TestNoSectionWhenNothingIsLeftOut(t *testing.T) {
+	res := startWorkloads(t, run{})
+	wantLeftOut(t, res)
+	for _, l := range strings.Split(res.Summary, "\n") {
+		if strings.HasPrefix(l, leftOutSection) {
+			t.Errorf("the run page has %q:\n%s", l, res.Summary)
+		}
+	}
+}
