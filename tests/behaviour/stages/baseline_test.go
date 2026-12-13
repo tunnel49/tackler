@@ -142,3 +142,15 @@ func TestTheLogsProjectsAPIsAreOn(t *testing.T) {
 		file:  "logs-apis-on.tftest.hcl",
 	})
 }
+
+// Requirement: Audit logs are kept in the bucket `audit-logs`
+
+// Scenario: The audit bucket keeps logs for the configured days
+func TestTheAuditBucketKeepsLogsForTheConfiguredDays(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The audit bucket keeps logs for the configured days",
+		stage: "0-bootstrap",
+		file:  "audit-bucket-retention.tftest.hcl",
+	})
+}
