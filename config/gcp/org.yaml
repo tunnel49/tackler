@@ -13,6 +13,8 @@ approver_github_id: "97741965"
 logs:
   # Display name (can change). The ID is opaque: t49-<random>, made once and kept.
   project: t49-logs
+  # How long the log bucket audit-logs keeps the organization's audit logs, in days.
+  retention_days: 365
 
 # What each stage's read-write service account may do, beyond its state
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,

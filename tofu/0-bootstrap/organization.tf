@@ -47,6 +47,15 @@ resource "google_project_service" "logs" {
   disable_dependent_services = false
 }
 
+# The organization's audit logs are kept in the log bucket audit-logs, for the configured days.
+resource "google_logging_project_bucket_config" "audit" {
+  project        = google_project.logs.project_id
+  location       = var.location
+  bucket_id      = "audit-logs"
+  retention_days = local.org.logs.retention_days
+  depends_on     = [google_project_service.logs]
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
