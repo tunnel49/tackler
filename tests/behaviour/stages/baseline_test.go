@@ -363,17 +363,14 @@ func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
 		file:    "baseline-grants.tftest.hcl",
 		planRun: "only_groups_and_the_sink_get_the_baselines_grants",
 		check: func(t *testing.T, plan string) {
-			grants := plannedGrantMembers(plan)
 			seen := 0
-			for addr, members := range grants {
-				if grantAddresses[strings.SplitN(addr, "[", 2)[0]] == "stage-access" {
+			for _, g := range plannedGrants(plan) {
+				if grantAddresses[strings.SplitN(g.addr, "[", 2)[0]] == "stage-access" {
 					continue
 				}
-				for _, m := range members {
-					seen++
-					if !allowed[m] {
-						t.Errorf("Scenario %q: %s is planned for %s, neither a configured group nor the sink's identity", name, addr, m)
-					}
+				seen++
+				if m := g.attrs["member"]; !allowed[m] {
+					t.Errorf("Scenario %q: %s is planned for %s, neither a configured group nor the sink's identity", name, g.addr, m)
 				}
 			}
 			if seen == 0 {
@@ -383,25 +380,32 @@ func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
 	})
 }
 
-// plannedGrantMembers reads, from a plan as `tofu test -verbose` prints it, the member of each
-// IAM member resource planned, by resource address.
-func plannedGrantMembers(plan string) map[string][]string {
+// plannedGrant is an IAM member resource in a plan: its address and the attributes the plan
+// shows for it (quotes taken off).
+type plannedGrant struct {
+	addr  string
+	attrs map[string]string
+}
+
+// plannedGrants reads, from a plan as `tofu test -verbose` prints it, each IAM member resource
+// planned.
+func plannedGrants(plan string) []plannedGrant {
 	head := regexp.MustCompile(`^\s*# (google_\w+_iam_member\.\w+(?:\[.*\])?) will be created`)
-	member := regexp.MustCompile(`^\s*\+ member\s+= (.*)$`)
-	grants := map[string][]string{}
-	addr := ""
+	attr := regexp.MustCompile(`^\s*\+ (\w+)\s+= (.*)$`)
+	var grants []plannedGrant
+	var cur *plannedGrant
 	for _, line := range strings.Split(plan, "\n") {
 		if m := head.FindStringSubmatch(line); m != nil {
-			addr = m[1]
+			grants = append(grants, plannedGrant{addr: m[1], attrs: map[string]string{}})
+			cur = &grants[len(grants)-1]
 			continue
 		}
 		if strings.HasPrefix(strings.TrimSpace(line), "# ") {
-			addr = ""
+			cur = nil
 			continue
 		}
-		if m := member.FindStringSubmatch(line); m != nil && addr != "" {
-			grants[addr] = append(grants[addr], strings.Trim(m[1], `"`))
-			addr = ""
+		if m := attr.FindStringSubmatch(line); m != nil && cur != nil {
+			cur.attrs[m[1]] = strings.Trim(m[2], `"`)
 		}
 	}
 	return grants
