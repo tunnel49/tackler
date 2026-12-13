@@ -29,6 +29,10 @@ const appsDir = "config/github/apps"
 // into a Secret Manager secret.
 const signinRole = "signin"
 
+// signinSecret is the Secret Manager secret, in the key ring's project, that holds the
+// sign-in App's client ID and secret.
+const signinSecret = "github-app-signin"
+
 var (
 	codeForm    = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 	keyringForm = regexp.MustCompile(`^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$`)
@@ -68,6 +72,17 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	}
 	job, err := k.importJob(get("GITHUB_RUN_ID"))
 	if err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
+	sm := secrets{api: strings.TrimSuffix(get("SECRETMANAGER_API_URL"), "/"), project: ring[1]}
+	if sm.api == "" {
+		sm.api = "https://secretmanager.googleapis.com"
+	}
+	if sm.token, err = k.accessToken(); err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+sm.token)
+	if err := sm.mayAddVersion(signinSecret); err != nil {
 		return stop(stderr, err.Error()+keepCode)
 	}
 
@@ -279,6 +294,19 @@ func (k kms) appKeys(dir string) (map[string]string, error) {
 	return keys, nil
 }
 
+// accessToken is the job's Google access token, for the Secret Manager API.
+func (k kms) accessToken() (string, error) {
+	res, err := k.r.Run(run.Command{Name: "gcloud", Args: []string{"auth", "print-access-token"}, Dir: k.dir, Env: k.env})
+	token := strings.TrimSpace(res.Stdout)
+	if f := res.Failed(err); f != nil {
+		return "", fmt.Errorf("no Google access token for Secret Manager: %w", f)
+	}
+	if token == "" {
+		return "", errors.New("no Google access token for Secret Manager: gcloud printed none")
+	}
+	return token, nil
+}
+
 // importJob makes a new import job on the ring and waits until it is active.
 func (k kms) importJob(runID string) (string, error) {
 	if runID == "" {
@@ -323,6 +351,36 @@ func (k kms) importKey(key, job string, der []byte) (string, error) {
 	}
 	name := strings.TrimSpace(res.Stdout)
 	return name[strings.LastIndex(name, "/")+1:], nil
+}
+
+// secrets calls the Secret Manager API on one project.
+type secrets struct {
+	api, project, token string
+}
+
+// mayAddVersion asks Google whether the run may add a version to secret, without adding one.
+func (s secrets) mayAddVersion(secret string) error {
+	const add = "secretmanager.versions.add"
+	name := "projects/" + s.project + "/secrets/" + secret
+	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/"+name+":testIamPermissions", strings.NewReader(`{"permissions":["`+add+`"]}`))
+	if err != nil {
+		return fmt.Errorf("the request to check secret %s can't be made: %w", secret, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("Secret Manager can't be reached to check secret %s: %w", secret, err)
+	}
+	defer res.Body.Close()
+	var answer struct {
+		Permissions []string `json:"permissions"`
+	}
+	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&answer)
+	if !slices.Contains(answer.Permissions, add) {
+		return fmt.Errorf("this run may not add a version to secret %s in project %s; stage 0 makes it and lets environment app-import add versions", secret, s.project)
+	}
+	return nil
 }
 
 func lookup(env []string) func(string) string {
