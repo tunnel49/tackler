@@ -889,9 +889,11 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` only; `tackler-workloads-rw` writes to the repository
   (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
-  `tacklerRunDeployer` on the seed project (Cloud Run services made, read, changed, deleted and
-  their invoker setting, their operations, revisions, configurations, routes and locations read;
-  no jobs, worker pools or domain mappings); `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
+  `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
+  setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on
+  it without a condition (services and locations listed, operations read); no jobs, worker
+  pools or domain mappings; `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
   new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
   before the stage that deploys is applied, and stage 0 is always applied first.
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
@@ -900,8 +902,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
   grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
   (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
-  address) and `SIGNIN_SECRET` (the secret's name, never its value), and deletion protection
-  on. Stage 2 names stage 0's objects from fixed names and its inputs `seed_project`,
+  address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
+  JSON of `config/github/apps/signin.json`, for the `/setup` page), CPU kept between requests
+  (`cpu_idle = false`, so the minute sweep runs), and deletion protection on. Its plan fails
+  when the manifest's callback isn't `SERVICE_URL` + `/callback`. Stage 2 names stage 0's objects from fixed names and its inputs `seed_project`,
   `seed_project_number`, `location`; nothing is handed on for them.
 - **The image is built, not pulled:** `go run ./cmd/build-signin-image` (logic in
   `internal/signinimage`), a step of Plan and of Apply after install-toolchain and before the
@@ -909,7 +913,8 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   Go environment: no `GOENV` file, `GOFLAGS`, `GOEXPERIMENT` or cgo, `GOFIPS140=off`,
   `GOAMD64=v1`, `GOTOOLCHAIN=local`; of the caller's only `PATH`, `HOME`, caches and module
   settings), puts it in one gzip tar layer with fixed times, owners and modes on top of the base
-  image pinned by digest in `internal/signinimage/base-image` (distroless
+  image pinned by digest in `internal/signinimage/base-image` (user set to `65532`, distroless's
+  `nonroot`, whatever the base names; distroless
   `static-debian12`, read anonymously over the registry API and checked part by part against
   its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the
   manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to `GITHUB_ENV`. The same commit gives the same
@@ -919,7 +924,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   must give the same digest, or its new plan differs and Apply is refused: reproducibility is
   checked, not trusted.
 - **Apply pushes it** (see "Apply", "The image push"), with stage 2's read-write access, only
-  after the plans agree. Old images stay in the repository (content-addressed, harmless); no
+  after the plans agree. Apply stops before the push when the plan creates or updates a Cloud
+  Run resource of another type than `google_cloud_run_v2_service`, or a service whose image is
+  known only after apply; the stage check refuses declaring another Cloud Run type. Old images stay in the repository (content-addressed, harmless); no
   cleanup policy yet.
 
 ## Tests

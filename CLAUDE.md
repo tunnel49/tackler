@@ -210,7 +210,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   provider checks a grant member's form at plan), and `tackler-web`'s (`google_service_account.web`)
   `email` and `name` (the provider checks a service account grant's `service_account_id` form),
   and every file that plans the whole stage gives `alert_email`.
-  `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
+  `tofu/2-workloads/` (the sign-in service in signin.tf: its plan fails when
+  `config/github/apps/signin.json`'s callback isn't the service's address, so the harness gives
+  stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,

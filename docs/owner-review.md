@@ -261,6 +261,25 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   a log line; a secret that now names another App counts as a failure, not as a reason to revoke
   under the new App.
 
+## Change signin-deploy-review-fixes
+
+- **Cloud Run access in two roles** (design.md, Decision 1): `tacklerRunDeployer` (the
+  service's own permissions) is granted with an IAM condition limiting it to
+  `projects/<seed>/locations/<location>/services/tackler` and the objects under it;
+  `tacklerRunLister` (`run.services.list`, `run.locations.list`, `run.operations.get`,
+  `run.operations.list`) without one, because Cloud Run checks those on the project, location or
+  operation. `run.services.create` stays conditioned, on the understanding that Cloud Run checks
+  a create against the new service's name; unconfirmed (see "To check on the first real run").
+- **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
+  callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
+  give their copy of the manifest the test inputs' callback (Decision 2).
+- **Other Cloud Run types are refused** both by a stage text check and at Apply (Decision 3);
+  only a create or update stops Apply, a delete of another type doesn't.
+- **`iam.disableCrossProjectServiceAccountUsage` enforced** (Decision 4): nothing in stages 0-2
+  attaches a service account across projects today.
+- **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
+  page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -318,10 +337,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
-- From change `signin-app-secret`: the App bootstrap page lives in tunnel49/loom
-  (`site/tackler/apps/`) and builds Tackler's manifests in; it needs
-  `config/github/apps/signin.json` added, in a loom PR, before the sign-in App can be created.
-  Also: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
+- From change `signin-app-secret`: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
   the App's id, slug, node_id, client_id, owner, name, description, external_url, html_url,
   created_at, updated_at, permissions, events, installations_count, plus client_secret,
   webhook_secret and pem) holds no `public`, webhook URL, `callback_urls` or `redirect_url`, so
@@ -340,3 +356,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From the follow-up to `signin-deploy`: the image repository waits for stage 0's own grant of
   `roles/artifactregistry.admin`, but IAM can take up to a few minutes to apply; if stage 0's
   first Apply still stops with a permission error on the repository, Plan and Apply stage 0 again.
+- From change `signin-deploy-review-fixes`: that stage 2's first Apply creates the service with
+  `tacklerRunDeployer` limited to the service's name. If Cloud Run refuses
+  `run.services.create` on the location, move `run.services.create` to `tacklerRunLister` (a
+  create could then make another service, but not change its IAM, update or delete it); also
+  that revisions are named under the service, as the condition assumes, and that
+  `cpu_idle = false` with no CPU limit set is accepted.
