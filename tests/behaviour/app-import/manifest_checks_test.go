@@ -5,6 +5,8 @@ package appimport_test
 
 import (
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Requirement: Only Tackler's Apps, as their manifests define them, get a key imported
@@ -35,4 +37,26 @@ func TestAPublicSignInAppIsRefused(t *testing.T) {
 	if n := len(sm.Versions(seedProject, "github-app-signin")); n != 0 {
 		t.Errorf("%d secret versions added, want none", n)
 	}
+}
+
+// Scenario: An App with a webhook URL is refused
+func TestAnAppWithAWebhookURLIsRefused(t *testing.T) {
+	const hook = "https://hooks.example.test/github"
+	t.Run("labels", func(t *testing.T) {
+		app := labelsApp(t)
+		app.HookAttributes = &githubapi.HookAttributes{URL: hook}
+		res, _ := runImport(t, importRun{conversion: &app})
+		stopsWithoutImport(t, res, hook)
+		stopsWithoutImport(t, res, "create it again from the bootstrap page")
+	})
+	t.Run("sign-in", func(t *testing.T) {
+		r := signinRun(t)
+		r.conversion.HookAttributes = &githubapi.HookAttributes{URL: hook}
+		res, _, sm := runImportWith(t, r)
+		stopsWithoutImport(t, res, hook)
+		stopsWithoutImport(t, res, "create it again from the bootstrap page")
+		if n := len(sm.Versions(seedProject, "github-app-signin")); n != 0 {
+			t.Errorf("%d secret versions added, want none", n)
+		}
+	})
 }
