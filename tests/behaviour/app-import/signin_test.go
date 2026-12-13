@@ -3,9 +3,13 @@
 package appimport_test
 
 import (
+	"bytes"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -175,6 +179,50 @@ func TestTheSignInAppsKeyAndSecretsStayOutOfSight(t *testing.T) {
 		for _, s := range signinSecrets(t) {
 			if strings.Contains(text, s) {
 				t.Errorf("%s holds a secret of the sign-in App (%.12s…)", name, s)
+			}
+		}
+	}
+}
+
+// Scenario: The sign-in App's key and secrets stay out of sight (no file, nothing to a program)
+func TestTheSignInAppsKeyAndSecretsAreNeitherKeptNorGivenToAProgram(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	res, _, _ := runImportWith(t, signinRun(t))
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	app := signinApp(t)
+	der, _ := x509.MarshalPKCS8PrivateKey(key(t))
+	pkcs1 := x509.MarshalPKCS1PrivateKey(key(t))
+	kept := map[string][]byte{"the private key (PEM)": []byte(app.PEM), "the private key (PKCS #8)": der,
+		"the private key (PKCS #1)": pkcs1, "the client secret": []byte(app.ClientSecret)}
+	for _, root := range []string{tmp, res.Dir} {
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			data, _ := os.ReadFile(path)
+			for what, b := range kept {
+				if bytes.Contains(data, b) {
+					t.Errorf("%s still holds %s", path, what)
+				}
+			}
+			return nil
+		})
+	}
+	entries, _ := os.ReadDir(tmp)
+	for _, e := range entries {
+		t.Errorf("left behind in the temporary directory: %s", e.Name())
+	}
+	given := map[string][]byte{"the private key (PEM)": []byte(app.PEM), "the private key (PKCS #8)": der,
+		"the private key (PKCS #1)": pkcs1, "the webhook secret": []byte(app.WebhookSecret)}
+	for i, c := range res.Calls {
+		for _, data := range c.ArgFileContents {
+			for what, b := range given {
+				if bytes.Contains(data, b) {
+					t.Errorf("call %d (%s) was given %s in a file", i+1, c.Program, what)
+				}
 			}
 		}
 	}
