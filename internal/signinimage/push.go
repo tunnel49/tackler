@@ -68,9 +68,16 @@ func (p pusher) do(method, address string, body []byte, contentType string) (*ht
 	return res, nil
 }
 
-// blob uploads content as d.
+// blob uploads content as d, unless the repository holds it already.
 func (p pusher) blob(d string, content []byte) error {
-	res, err := p.do(http.MethodPost, p.base+"/blobs/uploads/", nil, "")
+	res, err := p.do(http.MethodHead, p.base+"/blobs/"+d, nil, "")
+	if err != nil {
+		return err
+	}
+	if res.StatusCode == http.StatusOK {
+		return nil
+	}
+	res, err = p.do(http.MethodPost, p.base+"/blobs/uploads/", nil, "")
 	if err != nil {
 		return err
 	}
