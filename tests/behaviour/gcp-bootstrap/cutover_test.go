@@ -1400,3 +1400,43 @@ func TestCutoverRunsOnlyWhenAskedFor(t *testing.T) {
 		})
 	}
 }
+
+// Requirement (bootstrap-program): The bootstrap program is tested without Google Cloud (the
+// cut-over; the sweep's half is TestBootstrapTestsRunWithoutCredentials, the new-organization
+// run's TestNewOrgTestsRunWithoutCredentials).
+
+// Scenario: The bootstrap tests run without credentials
+func TestCutoverTestsRunWithoutCredentials(t *testing.T) {
+	home := t.TempDir()
+	preview := runCutover(t, cutoverOrg{home: home, preview: true})
+	exitZero(t, preview.Result)
+	res := runCutover(t, cutoverOrg{home: home})
+	exitZero(t, res.Result)
+	for name, r := range map[string]newRun{"preview": preview, "run": res} {
+		noUnscriptedGcloud(t, r)
+		if len(callsOf(r, "tofu")) == 0 {
+			t.Errorf("%s: no call of the fake tofu from the served release", name)
+		}
+		for _, p := range r.tofuNotFromRelease {
+			t.Errorf("%s: ran %s, not the served release's tofu", name, p)
+		}
+		for _, c := range r.Calls {
+			if c.Program != "gcloud" && c.Program != "tofu" {
+				t.Errorf("%s: ran %s, not a fake: %s", name, c.Program, c.Line())
+			}
+		}
+		for _, c := range callsOf(r, "gcloud") {
+			for _, kv := range c.Env {
+				k, _, _ := strings.Cut(kv, "=")
+				if strings.HasPrefix(k, "GOOGLE_") || (strings.HasPrefix(k, "CLOUDSDK_") && k != "CLOUDSDK_CORE_PROJECT") {
+					t.Errorf("%s: a gcloud call got %s in its environment: %s", name, k, c.Line())
+				}
+			}
+		}
+		for _, d := range r.downloads {
+			if d != releasePath(pinnedVersion(t)) {
+				t.Errorf("%s: downloaded %s from the stand-in release server", name, d)
+			}
+		}
+	}
+}
