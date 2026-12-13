@@ -15,6 +15,9 @@ import (
 // baseFile names the base image, in the repository: <registry>/<repository>@<digest>.
 const baseFile = "internal/signinimage/base-image"
 
+// pinned is a base image named by digest: registry, repository, digest.
+var pinned = regexp.MustCompile(`^([^/@:]+(?::[0-9]+)?)/([a-z0-9._/-]+)@(sha256:[0-9a-f]{64})$`)
+
 // base is the base image's parts: its manifest, configuration and layers, by digest.
 type base struct {
 	manifest []byte
@@ -40,8 +43,11 @@ func readBase(repo, registry string) (*base, error) {
 		return nil, fmt.Errorf("can't read the base image's name: %v", err)
 	}
 	ref := strings.TrimSpace(string(data))
-	name, dgst, _ := strings.Cut(ref, "@")
-	host, repository, _ := strings.Cut(name, "/")
+	m := pinned.FindStringSubmatch(ref)
+	if m == nil {
+		return nil, fmt.Errorf("%s names the base image %s; it must be named by digest: <registry>/<repository>@sha256:<64 hexadecimal digits>", baseFile, ref)
+	}
+	host, repository, dgst := m[1], m[2], m[3]
 	if registry == "" {
 		registry = "https://" + host
 	}
