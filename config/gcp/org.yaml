@@ -16,6 +16,25 @@ logs:
   # How long the log bucket audit-logs keeps the organization's audit logs, in days.
   retention_days: 365
 
+# Organization policies (tofu/0-bootstrap/organization.tf), each on the organization.
+policies:
+  # On/off rules, enforced organization-wide (FAST's baseline, minus what needs a decision
+  # first, such as domain-restricted sharing).
+  enforce:
+    - iam.disableServiceAccountKeyCreation
+    - iam.disableServiceAccountKeyUpload
+    - iam.automaticIamGrantsForDefaultServiceAccounts
+    - compute.skipDefaultNetworkCreation
+    - compute.requireOsLogin
+    - compute.disableSerialPortAccess
+    - storage.uniformBucketLevelAccess
+    - storage.publicAccessPrevention
+    - sql.restrictPublicIp
+  # List rules: constraint -> the only values allowed.
+  allow:
+    gcp.resourceLocations:
+      - in:eu-locations
+
 # What each stage's read-write service account may do, beyond its state
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named here: a read-only identity holds nothing beyond its own state, and

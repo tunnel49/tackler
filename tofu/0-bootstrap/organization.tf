@@ -83,6 +83,33 @@ resource "google_bigquery_dataset" "billing" {
   depends_on    = [google_project_service.logs]
 }
 
+# The organization policies (config/gcp/org.yaml, policies:), one rule per object: on/off rules
+# enforced, list rules allowing only the listed values. A rule taken out of the configuration is
+# lifted.
+resource "google_org_policy_policy" "boolean" {
+  for_each = toset(try(local.org.policies.enforce, []))
+  name     = "organizations/${var.org_id}/policies/${each.key}"
+  parent   = "organizations/${var.org_id}"
+  spec {
+    rules {
+      enforce = "TRUE"
+    }
+  }
+}
+
+resource "google_org_policy_policy" "list" {
+  for_each = try(local.org.policies.allow, {})
+  name     = "organizations/${var.org_id}/policies/${each.key}"
+  parent   = "organizations/${var.org_id}"
+  spec {
+    rules {
+      values {
+        allowed_values = each.value
+      }
+    }
+  }
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
