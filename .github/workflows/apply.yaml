@@ -32,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: apply
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
     permissions:
       contents: read
       actions: read # the Plan run and its artifact
