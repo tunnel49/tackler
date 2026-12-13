@@ -21,3 +21,18 @@ func TestAPublicAppIsRefused(t *testing.T) {
 	}
 	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
+
+// Scenario: A public App is refused (the sign-in App)
+func TestAPublicSignInAppIsRefused(t *testing.T) {
+	public := true
+	r := signinRun(t)
+	r.conversion.Public = &public
+	res, _, sm := runImportWith(t, r)
+	stopsWithoutImport(t, res, "GitHub shows the App as public")
+	if res.Code != 1 {
+		t.Errorf("exit %d, want 1", res.Code)
+	}
+	if n := len(sm.Versions(seedProject, "github-app-signin")); n != 0 {
+		t.Errorf("%d secret versions added, want none", n)
+	}
+}
