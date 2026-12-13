@@ -138,6 +138,13 @@ resource "google_essential_contacts_contact" "org" {
   email                               = var.alert_email
   language_tag                        = "en"
   notification_category_subscriptions = each.value
+  lifecycle {
+    # Not a required input: the first run, limited to bootstrap.targets, plans no contact.
+    precondition {
+      condition     = var.alert_email != null
+      error_message = "stage 0 needs the input alert_email (the setting ALERT_EMAIL), the address Google's mail goes to"
+    }
+  }
 }
 
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
