@@ -4,6 +4,8 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,5 +76,44 @@ func TestTheSignInAppsClientSecretIsStored(t *testing.T) {
 				t.Errorf("the %s doesn't name %q:\n%s", name, w, text)
 			}
 		}
+	}
+}
+
+// Scenario: The client secret is never shown or kept
+func TestTheClientSecretIsNeverShownOrKept(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	res, _ := runImport(t, signinRun(t))
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	app := signinApp(t)
+	secrets := []string{app.ClientSecret, app.WebhookSecret}
+	for _, line := range strings.Split(strings.TrimSpace(app.PEM), "\n") {
+		if !strings.HasPrefix(line, "-----") {
+			secrets = append(secrets, line)
+		}
+	}
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "run summary": res.Summary} {
+		for _, s := range secrets {
+			if strings.Contains(text, s) {
+				t.Errorf("the %s holds a secret of the App (%.12s…)", name, s)
+			}
+		}
+	}
+	for _, root := range []string{tmp, res.Dir} {
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			data, _ := os.ReadFile(path)
+			if strings.Contains(string(data), app.ClientSecret) || strings.Contains(string(data), secrets[2]) {
+				t.Errorf("%s still holds the client secret or the private key", path)
+			}
+			return nil
+		})
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Errorf("left behind in the temporary directory: %v", entries)
 	}
 }
