@@ -48,6 +48,7 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>Signed in as {{.Login}}</p>
+<form method="post" action="/signout"><button type="submit">Sign out</button></form>
 {{if .Failed}}<p>{{.Failed}}</p>
 {{end}}<table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>

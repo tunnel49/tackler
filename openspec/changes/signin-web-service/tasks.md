@@ -31,7 +31,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.24 Scenario "GitHub's text is escaped"
 - [x] 1.25 Scenario "Every page of installations is shown"
 - [x] 1.26 Scenario "GitHub fails to list the installations"
-- [ ] 1.27 Scenario "A sign-out button on the signed-in page"
+- [x] 1.27 Scenario "A sign-out button on the signed-in page"
 - [ ] 1.28 Scenario "Signing out"
 - [ ] 1.29 Scenario "Sign-out only by POST"
 - [ ] 1.30 Scenario "A revocation that fails is logged"
