@@ -222,11 +222,18 @@ func (c *cutover) run() error {
 	if !maps.Equal(changes, previewed.Changes) {
 		return errors.New("the changes differ from the preview: run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed")
 	}
-	if err := c.writeStates(); err != nil {
-		return err
+	fmt.Fprintln(c.stdout)
+	written, err := c.writeStates()
+	if err == nil {
+		if err = os.WriteFile(filepath.Join(c.work, DoneMarker), nil, 0o600); err != nil {
+			err = fmt.Errorf("marking the cut-over done: %v", err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(c.work, DoneMarker), nil, 0o600); err != nil {
-		return fmt.Errorf("marking the cut-over done: %v", err)
+	if err != nil && len(written) > 0 {
+		return fmt.Errorf("%v; the states of %s are already written and read back: a run again leaves them as they are", err, strings.Join(written, " and "))
+	}
+	if err != nil {
+		return err
 	}
 	fmt.Fprintln(c.stdout, "\nMain's states are taken over: each is written in the rebuild's layout, with the rebuild's encryption.")
 	return nil
@@ -236,66 +243,84 @@ func (c *cutover) run() error {
 // rebuild's encryption alone (design.md Decision 2): OpenTofu writes it to a local file, which
 // is copied into the bucket. A stage main has no state of is started empty: an apply of a
 // configuration with no resource.
-func (c *cutover) writeStates() error {
+func (c *cutover) writeStates() (written []string, err error) {
 	dir := filepath.Join(c.work, "write")
 	defer os.RemoveAll(dir)
 	for _, stage := range StateKeyStages {
-		if c.done[stage] {
-			continue
+		if err := c.writeState(dir, stage); err != nil {
+			return written, err
 		}
-		state, rewritten := c.rewritten[stage]
-		if !rewritten && c.generations[stage] != "" {
-			var err error
-			if state, err = c.tofuIn(filepath.Join(c.work, "read", stage), stage, TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil,
-				"state", "pull"); err != nil {
-				return err
-			}
+		if !c.done[stage] {
+			written = append(written, stage)
 		}
-		sdir := filepath.Join(dir, stage)
-		if err := os.MkdirAll(sdir, 0o700); err != nil {
+	}
+	return written, nil
+}
+
+// writeState writes the rewritten state of stage, from a directory of its own under dir, and
+// reads it back, printing a line once it is; a stage already taken over is left as it is.
+func (c *cutover) writeState(dir, stage string) error {
+	if c.done[stage] {
+		return nil
+	}
+	state, rewritten := c.rewritten[stage]
+	if !rewritten && c.generations[stage] != "" {
+		var err error
+		if state, err = c.tofuIn(filepath.Join(c.work, "read", stage), stage, TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil,
+			"state", "pull"); err != nil {
 			return err
 		}
-		// A configuration with no resource and the local backend: OpenTofu applies nothing
-		// without one.
-		if err := os.WriteFile(filepath.Join(sdir, "main.tf"), []byte("terraform {}\n"), 0o600); err != nil {
-			return err
+	}
+	sdir := filepath.Join(dir, stage)
+	if err := os.MkdirAll(sdir, 0o700); err != nil {
+		return err
+	}
+	// A configuration with no resource and the local backend: OpenTofu applies nothing
+	// without one.
+	if err := os.WriteFile(filepath.Join(sdir, "main.tf"), []byte("terraform {}\n"), 0o600); err != nil {
+		return err
+	}
+	enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))
+	steps := [][]string{{"init", "-input=false", "-no-color"}, {"apply", "-input=false", "-no-color", "-auto-approve"}}
+	if state != "" {
+		steps[1] = []string{"state", "push", "-"}
+	}
+	if !rewritten {
+		steps = append(steps, c.placingSteps(stage)...)
+	}
+	for _, args := range steps {
+		cmd := run.Command{Name: c.tofu, Args: args, Dir: sdir, Env: TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil), Stderr: c.stderr}
+		if args[0] == "state" {
+			cmd.Stdin = strings.NewReader(state)
 		}
-		enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))
-		steps := [][]string{{"init", "-input=false", "-no-color"}, {"apply", "-input=false", "-no-color", "-auto-approve"}}
-		if state != "" {
-			steps[1] = []string{"state", "push", "-"}
-		}
-		if !rewritten {
-			steps = append(steps, c.placingSteps(stage)...)
-		}
-		for _, args := range steps {
-			cmd := run.Command{Name: c.tofu, Args: args, Dir: sdir, Env: TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil), Stderr: c.stderr}
-			if args[0] == "state" {
-				cmd.Stdin = strings.NewReader(state)
-			}
-			res, err := c.runner.Run(cmd)
-			if err != nil {
-				return fmt.Errorf("writing the state of %s: %v", stage, err)
-			}
-			if res.Code != 0 {
-				return fmt.Errorf("writing the state of %s: tofu %s exited %d", stage, args[0], res.Code)
-			}
-		}
-		object := "gs://" + c.names.Bucket + "/" + stage + "/default.tfstate"
-		generation, _, err := objectGeneration(c.g, object)
+		res, err := c.runner.Run(cmd)
 		if err != nil {
-			return err
+			return fmt.Errorf("writing the state of %s: %v", stage, err)
 		}
-		if generation != c.generations[stage] {
-			return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; it was not written",
-				stage, generation, c.generations[stage])
+		if res.Code != 0 {
+			return fmt.Errorf("writing the state of %s: tofu %s exited %d", stage, args[0], res.Code)
 		}
-		if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
-			return fmt.Errorf("writing %s: %v", object, err)
-		}
-		if err := c.readBack(stage); err != nil {
-			return err
-		}
+	}
+	object := "gs://" + c.names.Bucket + "/" + stage + "/default.tfstate"
+	generation, _, err := objectGeneration(c.g, object)
+	if err != nil {
+		return err
+	}
+	if generation != c.generations[stage] {
+		return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; it was not written",
+			stage, generation, c.generations[stage])
+	}
+	if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
+		return fmt.Errorf("writing %s: %v", object, err)
+	}
+	if err := c.readBack(stage); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.stdout, "Written and read back: %s", object)
+	if g := c.generations[stage]; g != "" {
+		fmt.Fprintf(c.stdout, "; main's state is kept as its previous version, generation %s\n", g)
+	} else {
+		fmt.Fprintln(c.stdout, "; started empty")
 	}
 	return nil
 }

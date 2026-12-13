@@ -58,7 +58,9 @@ The write: OpenTofu pushes the copy, in plain form (`tofu state pull` of the reh
 of main's state for a stage without rehearsal), into a new local state encrypted with the stage's
 configuration alone (a stage main has no state of: an `apply` of a `main.tf` holding only `terraform {}`, no
 resource and the local backend, since OpenTofu refuses an apply with no configuration), and `gcloud storage
-cp` copies that file to the object. A `state push` through the gcs backend would first read main's
+cp` copies that file to the object. Once a stage's state is written and read back the run prints
+`Written and read back: gs://…/<stage>/default.tfstate` with the generation of main's state kept;
+a stop after that names the stages already written (a run again leaves them as they are). A `state push` through the gcs backend would first read main's
 object, which the stage's encryption alone can't decrypt.
 
 *Alternatives:* operating on the bucket state in place (a stop midway leaves a half-converted
