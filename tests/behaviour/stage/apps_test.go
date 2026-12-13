@@ -1,0 +1,98 @@
+// Behaviour tests for stage 2's App readiness at Plan, one per scenario of
+// openspec/changes/missing-app-blocks-only-its-modules/specs/stage-plan/spec.md. They call
+// stage.Main in-process, with the in-process fake gcloud and tofu.
+//
+// In a valid run (plan and plan-run alike) config/github/apps/ holds main's manifests and a
+// client ID (Iv-<role>) for each App, and the fake gcloud answers any listing of a key's
+// versions with one ENABLED version. A test changes that with remove (files) and answers (a
+// key's versions) tried before the defaults.
+package behaviour_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+const (
+	leftOutSection = "## Stage 2-workloads: modules left out"
+	bootstrapPage  = "https://tunnel49.github.io/loom/tackler/apps/"
+)
+
+// appFiles are the App files of a valid run: main's manifests and a client ID for each App.
+func appFiles(t *testing.T) map[string]string {
+	t.Helper()
+	loadManifests(t)
+	files := map[string]string{}
+	for _, role := range appRoles {
+		files["config/github/apps/"+role+".json"] = manifests[role]
+		files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
+	}
+	return files
+}
+
+// versionsEnabled answers any listing of a key's versions with one enabled version.
+var versionsEnabled = fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")
+
+// versionsOf answers the listing of the versions of the App key app-<role> (the valid ring's
+// name for it) with one line per state.
+func versionsOf(role string, states ...string) fakecli.Rule {
+	out := strings.Join(states, "\n")
+	if out != "" {
+		out += "\n"
+	}
+	return fakecli.Prefix(fakecli.Answer{Stdout: out}, "gcloud", "kms", "keys", "versions", "list", "--key=app-"+role)
+}
+
+// startWorkloads starts a valid run of `stage plan 2-workloads`, changed by r.
+func startWorkloads(t *testing.T, r run) inproc.Result {
+	t.Helper()
+	r.args = []string{"plan", wlStage}
+	r.dirs = []string{wlDir}
+	return startRO(t, r)
+}
+
+// excluded are the modules a tofu call leaves out (its -exclude=module.<name> arguments).
+func excluded(c fakecli.Call) []string {
+	var out []string
+	for _, a := range c.Args {
+		if name, ok := strings.CutPrefix(a, "-exclude="); ok {
+			out = append(out, strings.TrimPrefix(name, "module."))
+		}
+	}
+	return out
+}
+
+// wantLeftOut checks that the command exited 0 and that stage 2 was planned once, leaving out
+// exactly the modules want and nothing else.
+func wantLeftOut(t *testing.T, res inproc.Result, want ...string) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	plans := calls(res, "tofu", "plan")
+	if len(plans) != 1 {
+		t.Fatalf("tofu plan called %d times, want once; calls:\n%s", len(plans), callList(res))
+	}
+	if got := excluded(plans[0]); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("%s leaves out %q, want %q", plans[0].Line(), got, want)
+	}
+	for _, a := range plans[0].Args {
+		if strings.HasPrefix(a, "-exclude=") && !strings.HasPrefix(a, "-exclude=module.") {
+			t.Errorf("%s leaves out something other than a module: %s", plans[0].Line(), a)
+		}
+		if strings.HasPrefix(a, "-target") {
+			t.Errorf("%s targets: %s", plans[0].Line(), a)
+		}
+	}
+}
+
+// Requirement: Stage 2 leaves out a module whose App isn't ready
+
+// Scenario: Every App is ready
+func TestEveryAppIsReady(t *testing.T) {
+	res := startWorkloads(t, run{})
+	wantLeftOut(t, res)
+}

@@ -6,7 +6,7 @@
 
 ## 2. Stage 2 at Plan (stage-plan)
 
-- [ ] 2.1 Scenario "Every App is ready" (the fixtures of a valid stage 2 plan gain manifests, client IDs and enabled App key versions)
+- [x] 2.1 Scenario "Every App is ready" (the fixtures of a valid stage 2 plan gain manifests, client IDs and enabled App key versions)
 - [ ] 2.2 Scenario "A module's App isn't ready": no client ID
 - [ ] 2.3 Scenario "A module's App isn't ready": no enabled version (pending import, disabled, destroyed)
 - [ ] 2.4 Scenario "A module's App isn't ready": no key carries the label
