@@ -418,3 +418,14 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 		},
 	})
 }
+
+// Scenario: The workloads read-write identity manages Cloud Run
+// (with the repository's config/gcp/org.yaml)
+func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The workloads read-write identity manages Cloud Run",
+		stage: "0-bootstrap",
+		file:  "workloads-rw-manages-run.tftest.hcl",
+	})
+}
