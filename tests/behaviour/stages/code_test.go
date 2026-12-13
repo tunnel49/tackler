@@ -134,6 +134,32 @@ func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	}
 }
 
+// Scenario: The logs project's ID is the only random name
+// (The run checks the ID; the state the run leaves, as `tofu test -verbose` prints it, holds no
+// object of hashicorp/random but random_string.logs.)
+func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The logs project's ID is the only random name",
+		stage:   "0-bootstrap",
+		file:    "logs-id-only-random.tftest.hcl",
+		planRun: "apply_with_the_test_inputs",
+		check: func(t *testing.T, state string) {
+			var generated []string
+			for _, m := range randomObject.FindAllStringSubmatch(state, -1) {
+				generated = append(generated, m[1])
+			}
+			if len(generated) != 1 || generated[0] != "random_string.logs" {
+				t.Errorf("stage 0 generated %v, want only random_string.logs:\n%s", generated, state)
+			}
+		},
+	})
+}
+
+// randomObject finds an object of hashicorp/random in the state `tofu test -verbose` prints:
+// its address on a line `# <address>:`, in a module or not.
+var randomObject = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?random_[a-z_]+\.[^:\s]+):`)
+
 // Scenario: Accounts, pool, provider and secrets have main's names
 func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 	t.Parallel()

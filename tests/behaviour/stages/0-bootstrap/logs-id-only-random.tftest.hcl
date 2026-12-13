@@ -1,0 +1,135 @@
+# Scenario: The logs project's ID is the only random name
+# (openspec/changes/stage-0-organization-baseline/specs/stage-code/spec.md.)
+# Applied with the stand-in google provider; hashicorp/random runs for real (it calls nothing).
+# The run checks that the logs project's ID is t49- and the one value stage 0 generated; the Go
+# test reads the state `tofu test -verbose` prints for the run: random_string.logs is the only
+# object of hashicorp/random in it.
+
+mock_provider "google" {}
+
+# The test inputs (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 1).
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys          = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys            = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo                = "example/tackler"
+  repo_id             = "1001"
+  owner_id            = "2002"
+  org_id              = "100000000001"
+  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
+}
+
+# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
+# mock_provider a computed attribute gets a random value, so the attributes a grant may take its
+# member or object from are given the values the provider returns for the test inputs.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "projects/t49-seedaa/roles/tacklerImportJobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
+}
+
+run "apply_with_the_test_inputs" {
+  command = apply
+
+  assert {
+    condition     = google_project.logs.project_id == "t49-${random_string.logs.result}"
+    error_message = "the logs project's ID is not t49- and the random string stage 0 generated"
+  }
+  assert {
+    condition     = can(regex("^t49-[a-z0-9]{6}$", google_project.logs.project_id))
+    error_message = "the logs project's ID does not match ^t49-[a-z0-9]{6}$"
+  }
+}
