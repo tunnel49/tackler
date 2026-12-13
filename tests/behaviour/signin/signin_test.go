@@ -1707,3 +1707,33 @@ func TestASignOutWhoseRevocationFailedSaysSo(t *testing.T) {
 		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
 	}
 }
+
+// failingRandom is crypto/rand's bytes until it is told to fail.
+type failingRandom struct {
+	mu   sync.Mutex
+	fail bool
+}
+
+func (r *failingRandom) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail {
+		return 0, fmt.Errorf("the random source failed")
+	}
+	return rand.Read(p)
+}
+
+// Scenario: A session ID that can't be made revokes the token
+func TestASessionIDThatCantBeMadeRevokesTheToken(t *testing.T) {
+	random := &failingRandom{}
+	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
+	state, cookie := s.startSignIn(t)
+	random.mu.Lock()
+	random.fail = true // from here on: GitHub's exchange and GET /user need none, the session ID does
+	random.mu.Unlock()
+	p := s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie)
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	s.checkRevoked(t)
+}
