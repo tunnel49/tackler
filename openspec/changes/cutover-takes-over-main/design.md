@@ -109,8 +109,10 @@ allowed in refresh-only mode).
 The preview records, in the work directory, each state object's generation and the change lines
 it printed. A run recomputes them and stops when there is no record, a generation differs, or
 the lines differ (as Apply compares its plan with the sealed one). Right before each write it
-reads the object's generation again and stops if it moved; the remaining window is the
-operator's own run, after main's workflows are stopped (O-6).
+reads the object's generation again and stops if it moved, and the copy itself is conditional:
+`gcloud storage cp --if-generation-match=<generation read>` (`=0` for a stage with no object), so
+Cloud Storage refuses it (HTTP 412, which stops the run naming the stage) when anyone wrote the
+object in between; no window is left.
 
 ### 5. Refusals chosen from the mapping
 

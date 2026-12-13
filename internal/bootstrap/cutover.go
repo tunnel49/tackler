@@ -310,7 +310,16 @@ func (c *cutover) writeState(dir, stage string) error {
 		return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; it was not written",
 			stage, generation, c.generations[stage])
 	}
-	if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
+	// The copy succeeds only at the generation read (0: no object), so a write since is never
+	// written over (design.md Decision 4).
+	match := generation
+	if match == "" {
+		match = "0"
+	}
+	if _, err := c.g.call("storage", "cp", "--if-generation-match="+match, filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
+		if s := strings.ToLower(err.Error()); strings.Contains(s, "412") || strings.Contains(s, "precondition") || strings.Contains(s, "pre-condition") {
+			return fmt.Errorf("the state of %s has changed since the preview (written by someone else before the copy): run it with PLAN=1 again, read what it shows, then run it again without; it was not written", stage)
+		}
 		return fmt.Errorf("writing %s: %v", object, err)
 	}
 	if err := c.readBack(stage); err != nil {

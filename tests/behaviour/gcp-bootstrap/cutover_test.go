@@ -1055,14 +1055,14 @@ func TestCutoverRunChangesOnlyTheStates(t *testing.T) {
 	// The local files a state object is copied from: what OpenTofu wrote there is the state.
 	copied := map[string]bool{}
 	for _, c := range res.Calls {
-		if c.Is("gcloud", "storage", "cp") && len(c.Args) == 4 && slices.Contains(stateObjects(), c.Args[3]) {
-			copied[filepath.Dir(c.Args[2])] = true
+		if p := copyPaths(c); len(p) == 2 && slices.Contains(stateObjects(), p[1]) {
+			copied[filepath.Dir(p[0])] = true
 		}
 	}
 	for _, c := range res.Calls {
 		switch c.Program {
 		case "gcloud":
-			if c.Is("gcloud", "storage", "cp") && len(c.Args) == 4 && slices.Contains(stateObjects(), c.Args[3]) {
+			if p := copyPaths(c); len(p) == 2 && slices.Contains(stateObjects(), p[1]) {
 				continue
 			}
 			if gcloudChanges(c) {
@@ -1080,6 +1080,21 @@ func TestCutoverRunChangesOnlyTheStates(t *testing.T) {
 			}
 		}
 	}
+}
+
+// copyPaths are the source and destination of a gcloud storage cp call (its arguments that
+// aren't flags), or nil for any other call.
+func copyPaths(c fakecli.Call) []string {
+	if !c.Is("gcloud", "storage", "cp") {
+		return nil
+	}
+	var out []string
+	for _, a := range c.Args[2:] {
+		if !strings.HasPrefix(a, "-") {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // stateObjects are the three state objects in the state bucket.

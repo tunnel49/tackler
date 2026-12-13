@@ -58,6 +58,7 @@
 - [x] 1.46 Scenario "A planned destroy no table lists is flagged": a planned grant destroy that no table lists is printed and flagged, and one the tables list is printed once (verify W-2)
 - [x] 1.47 Scenario "A preview after a stopped run stops on a state that doesn't hold what was previewed": a preview lists a stage as already taken over only when it holds the recorded entries, the run's pick-up check (verify W-3)
 - [x] 1.48 Scenario "A stop after a write names the states written": a line per state written and read back, and every stop after the first write names the states already written (verify W-5)
+- [x] 1.49 Scenario "A state changed since the preview stops it": a state written right before the copy is not written over; the copy carries `--if-generation-match` (verify S-1)
 
 ## 2. Documentation
 
