@@ -26,7 +26,7 @@
 - [x] 1.24 organization-baseline, Scenario "The plan doesn't show the address"
 - [x] 1.25 organization-baseline, Scenario "Only groups and the sink get the baseline's grants"
 - [x] 1.26 stage-access, Scenario "The bootstrap read-write identity holds the baseline's roles"
-- [ ] 1.27 stage-access, Scenario "No read-only identity gains access through the baseline"
+- [x] 1.27 stage-access, Scenario "No read-only identity gains access through the baseline"
 - [ ] 1.28 stage-code, Scenario "The APIs stage 0 uses are turned on in the seed project" (three more APIs); "An API stage 0 stops managing stays on" still passes
 - [ ] 1.29 stage-code, Scenario "The baseline's objects have main's names"
 - [ ] 1.30 stage-code, Scenario "Keys, ring, bucket and project come from the inputs" (baseline objects outside the seed project); "Objects are marked as stage 0's" covers the logs project and the dataset
