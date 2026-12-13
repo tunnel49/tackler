@@ -36,7 +36,9 @@ plans are read and compared are in design.md; the scenarios state only what resu
 `repos.json`, `labels.json` and `planning.json` and, beside each, its client ID
 `<role>.client-id` holding `Iv-<role>`; with the valid apply's settings and
 `PLANNED_GENERATION=1700000000000003`,
-`GITHUB_REPOSITORY_OWNER=tunnel49` and `GITHUB_API_URL` naming the fake GitHub API. In it the
+`GITHUB_REPOSITORY_OWNER=tunnel49`, `GITHUB_API_URL` naming the fake GitHub API,
+`SIGNIN_IMAGE` naming a built sign-in image by its digest (`sha256:` followed by 64 hexadecimal
+digits) and `SIGNIN_IMAGE_LAYOUT` a layout holding that image (spec `signin-image`). In it the
 read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` gives
 `ya29.token-rw`; the state object's generation is `1700000000000003`; the key ring holds, for
 each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
@@ -50,6 +52,9 @@ permissions of `<module>`'s manifest, each as `read`; "a write token for `<modul
 made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module
 credentials" are every token the run made. A module's credential "reaches OpenTofu as its
 token" when OpenTofu gets it as that module's token.
+Where a scenario applies the repository's own `tofu/2-workloads/`, the run also has the settings
+that stage declares beyond a valid stage 2 apply's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` and
+`SEED_PROJECT_NUMBER=123456789012`.
 
 ## Requirements
 
@@ -273,7 +278,7 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** after the checkout and the toolchain, its steps other than the one that builds Tackler's GitHub provider are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **THEN** after the checkout and the toolchain, its steps other than the ones that build Tackler's GitHub provider and the sign-in image are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
 - **AND** no `run:` contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
@@ -296,8 +301,10 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 ### Requirement: Stage 2's settings are checked before anything is called
 For stage `2-workloads` the command SHALL also check, before any external call and in the same
-message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, and each App's
-manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/apps/`. Other stages SHALL need none of them.
+message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, each App's
+manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/apps/`, and
+`SIGNIN_IMAGE_LAYOUT`, which SHALL name an OCI image layout holding the image `SIGNIN_IMAGE`
+names. Other stages SHALL need none of them.
 
 #### Scenario: Stage 2's settings are missing or malformed
 - **WHEN** a valid stage 2 apply is made with `KEYRING` and `GITHUB_REPOSITORY_OWNER` unset, and again with `GITHUB_API_URL=example-api`
@@ -309,8 +316,13 @@ manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/a
 - **THEN** it stops with a message that names `config/github/apps/labels.client-id` (the first time) or `config/github/apps/readonly.json` (the second)
 - **AND** it calls neither `gcloud` nor `tofu` and makes no request to the fake GitHub API
 
+#### Scenario: The built image is missing
+- **WHEN** a valid stage 2 apply is made with `SIGNIN_IMAGE_LAYOUT` unset, and again with it naming a layout that doesn't hold the image `SIGNIN_IMAGE` names
+- **THEN** it stops with a message that names `SIGNIN_IMAGE_LAYOUT` (the first time) or both `SIGNIN_IMAGE_LAYOUT` and the digest `SIGNIN_IMAGE` gives (the second)
+- **AND** it calls neither `gcloud` nor `tofu`, makes no request to the fake GitHub API and none to any registry
+
 #### Scenario: Other stages need no GitHub settings
-- **WHEN** a valid apply is made with `GITHUB_API_URL` and `GITHUB_REPOSITORY_OWNER` unset and no `config/github/apps/`
+- **WHEN** a valid apply is made with `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER` and `SIGNIN_IMAGE_LAYOUT` unset and no `config/github/apps/`
 - **THEN** the command exits 0 and the stage was applied
 
 ### Requirement: Stage 2 is applied with a credential for each module
@@ -563,3 +575,59 @@ Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from th
 - **WHEN** `.github/workflows/apply.yaml` is read as text
 - **THEN** exactly one step builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
 - **AND** no step downloads Tackler's provider
+
+### Requirement: Apply builds the sign-in image from the checked-out code
+The Apply workflow SHALL build the sign-in image (spec `signin-image`) from the checked-out code
+before the Google sign-in, as the Plan workflow does, so that `stage apply` gets its digest and
+layout from that build only.
+
+#### Scenario: Apply builds the image before signing in
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** exactly one step builds the sign-in image from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **AND** no step sets `SIGNIN_IMAGE` or `SIGNIN_IMAGE_LAYOUT` from anything but that build, and no step pushes an image or uses a container tool
+
+### Requirement: Apply pushes the image the agreed plan deploys, before applying
+When the plans agree and the new plan creates or updates a Cloud Run service, `stage apply` SHALL,
+before OpenTofu applies, push the built image to the seed project's repository the plan names,
+with the stage's read-write access only. It SHALL stop, applying and pushing nothing, when the
+plan deploys any other image.
+
+#### Scenario: The image is pushed before the stage is applied
+- **WHEN** a valid stage 2 apply is made in which both plans create the sign-in service with image `<registry>/example-seed/tackler/signin@<digest>`, `<registry>` being a stand-in Artifact Registry and `<digest>` the digest `SIGNIN_IMAGE` gives, and `SIGNIN_IMAGE_LAYOUT` names the built image's layout
+- **THEN** the stage is applied, and before OpenTofu applies, the stand-in registry holds, in repository `example-seed/tackler/signin`, the manifest `<digest>` and every blob it refers to, byte-identical to the layout's
+- **AND** every request to the stand-in registry carries the read-write access `ya29.token-rw` as its credential, and none names a tag
+
+#### Scenario: What the repository holds is not uploaded again
+- **WHEN** the image is pushed as in "The image is pushed before the stage is applied", but the stand-in registry already holds the base image's layers
+- **THEN** no layer the registry already holds is uploaded, and the stage is applied
+
+#### Scenario: Plans that differ push nothing
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but the new plan proposes a change the approved plan doesn't
+- **THEN** it is refused for a difference, as for stage `2-workloads`, and no request writes to the stand-in registry
+
+#### Scenario: The plan deploys another image
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans name an image of another digest, and again an image in a repository outside `example-seed`, an image whose path holds a `..` segment, and one whose path holds an empty segment
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the image the plan deploys and the digest `SIGNIN_IMAGE` gives (the first time) or the image (the others)
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The push fails
+- **WHEN** the image is pushed as in "The image is pushed before the stage is applied", but the stand-in registry refuses an upload with an error and a message of its own
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and the registry's message, and the stage is not applied
+- **AND** `ya29.token-rw` appears nowhere in stdout, stderr or `GITHUB_STEP_SUMMARY`
+
+#### Scenario: A plan that deploys no image pushes nothing
+- **WHEN** a valid stage 2 apply is made (both plans change a label only), and again a valid apply of stage `1-resman`
+- **THEN** the stage is applied, and no request is made to any registry
+
+### Requirement: Apply gives stage 2 the sign-in image's digest as Plan does
+Every `tofu` call of `stage apply` that plans SHALL get `signin_image` from `SIGNIN_IMAGE` as
+`stage-plan` gives it ("Stage 2 gets the sign-in image's digest as a setting"); a missing value
+SHALL stop it before anything is called.
+
+#### Scenario: Stage 2's Apply gets the image's digest
+- **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image`, `SIGNIN_IMAGE=sha256:` followed by 64 `a` and `TF_VAR_signin_image=sha256:` followed by 64 `b`
+- **THEN** every `tofu` call that plans gets `signin_image` = `sha256:` followed by 64 `a`, and 64 `b` reaches no `tofu` call
+
+#### Scenario: Stage 2's Apply stops without the image's digest
+- **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image` and `SIGNIN_IMAGE` unset
+- **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
