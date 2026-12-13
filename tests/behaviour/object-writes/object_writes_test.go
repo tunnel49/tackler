@@ -312,6 +312,29 @@ func gandiWrites(repo string) []string {
 	return problems
 }
 
+// orgPolicyResourceRE is an organization policy resource declared in stage code: the
+// google_org_policy_* resources and the older API's google_*_organization_policy;
+// orgPolicyType the one allowed, which holds one rule (constraint) of one organization, folder
+// or project.
+var orgPolicyResourceRE = regexp.MustCompile(`resource\s+"(google_org_policy_[a-z0-9_]+|google_[a-z0-9_]*organization_policy)"`)
+
+const orgPolicyType = "google_org_policy_policy"
+
+// orgPolicyWrites reads the stage code under repo and returns a problem for each line declaring
+// an organization policy resource other than one rule's policy, plus one if it read no stage
+// code.
+func orgPolicyWrites(repo string) []string {
+	files, problems := readSources(repo, stageKind)
+	for _, f := range files {
+		for i, l := range strings.Split(f.text, "\n") {
+			if m := orgPolicyResourceRE.FindStringSubmatch(l); m != nil && m[1] != orgPolicyType {
+				problems = append(problems, fmt.Sprintf("%s:%d: %q writes organization policies other than one rule per object (%s)", f.path, i+1, m[1], orgPolicyType))
+			}
+		}
+	}
+	return problems
+}
+
 // matching returns a problem for each line of f that re matches.
 func matching(f sourceFile, re *regexp.Regexp, what string) []string {
 	var problems []string
