@@ -27,7 +27,7 @@
 - [x] 2.5 Scenarios "The digest is handed on" and "A failed build stops the step"
 - [x] 2.6 Scenarios "The image is pushed" and "Blobs already there are not sent again"
 - [x] 2.7 Scenarios "Another digest is not pushed" and "The registry refuses"
-- [ ] 2.8 object-writes: "The only PUT is the image push by digest", "A PUT elsewhere is still refused"
+- [x] 2.8 object-writes: "The only PUT is the image push by digest", "A PUT elsewhere is still refused"
 
 ## 3. App import (app-key-import)
 

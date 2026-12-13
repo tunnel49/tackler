@@ -288,6 +288,9 @@ var (
 func githubPuts(repo string) []string {
 	files, problems := readSources(repo, goKind, workflowKind, actionKind)
 	for _, f := range files {
+		if f.path == imagePush {
+			continue // the console image's push by digest (spec object-writes), checked on its own
+		}
 		re := shellPutRE
 		if f.kind == goKind {
 			re = goPutRE
@@ -295,6 +298,43 @@ func githubPuts(repo string) []string {
 		problems = append(problems, matching(f, re, "sends a PUT request: replaces a whole object over the GitHub API")...)
 	}
 	return problems
+}
+
+// imagePush is the one file that may send a PUT: the console image's push to the container
+// registry, which addresses every blob and the manifest by digest.
+const imagePush = "internal/consoleimage/push.go"
+
+// Requirement: The console image's push by digest is the one allowed PUT
+
+// Scenario: The only PUT is the image push by digest
+func TestTheOnlyPUTIsTheImagePushByDigest(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(imagePush)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !goPutRE.MatchString(text) {
+		t.Errorf("%s sends no PUT; the exception is stale", imagePush)
+	}
+	for _, tagged := range []string{"/tags/", ":latest", "\"tag\""} {
+		if strings.Contains(text, tagged) {
+			t.Errorf("%s names a tag (%s): the push must address everything by digest", imagePush, tagged)
+		}
+	}
+	if !strings.Contains(text, `"/manifests/"+d`) || !strings.Contains(text, `q.Set("digest", d)`) {
+		t.Errorf("%s doesn't put the manifest and the blobs by their digest", imagePush)
+	}
+}
+
+// Scenario: A PUT elsewhere is still refused
+func TestAPUTElsewhereIsStillRefused(t *testing.T) {
+	t.Parallel()
+	copied := copyRepo(t)
+	plant(t, copied, "internal/consoleimage/planted.go", "package consoleimage\n\nimport \"net/http\"\n\nvar method = http.MethodPut\n")
+	if problems := githubPuts(copied); !mentions(problems, "internal/consoleimage/planted.go") {
+		t.Errorf("planted a PUT beside the image push; the check found %q", problems)
+	}
 }
 
 // gandiResourceRE is a Gandi resource declared in stage code.
