@@ -25,7 +25,7 @@
 - [x] 2.3 Scenario "Other code gives another digest"
 - [x] 2.4 Scenario "A changed CA bundle stops the build"
 - [x] 2.5 Scenarios "The digest is handed on" and "A failed build stops the step"
-- [ ] 2.6 Scenarios "The image is pushed" and "Blobs already there are not sent again"
+- [x] 2.6 Scenarios "The image is pushed" and "Blobs already there are not sent again"
 - [ ] 2.7 Scenarios "Another digest is not pushed" and "The registry refuses"
 - [ ] 2.8 object-writes: "The only PUT is the image push by digest", "A PUT elsewhere is still refused"
 
