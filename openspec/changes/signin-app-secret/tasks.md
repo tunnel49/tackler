@@ -9,7 +9,7 @@ loop adds and removes items as it learns.
 - [x] 1.2 Scenario "Stage code declares no secret version" (stage-code, text check), passing, and failing on a copy with a planted version
 - [x] 1.3 Scenario "Approved app-import runs add versions to the sign-in secret and read none" (stage-access)
 - [x] 1.4 Scenario "Approved app-import runs import App keys and never touch a state key" (stage-access): still holds with the new grant
-- [ ] 1.5 Scenario "The plan environment holds nothing else" (stage-access): nothing on `github-app-signin`
+- [x] 1.5 Scenario "The plan environment holds nothing else" (stage-access): nothing on `github-app-signin`
 
 ## 2. The sign-in App's manifest and workflow
 
