@@ -293,3 +293,17 @@ func TestTheAlertAddressGetsMainsKindsOfMail(t *testing.T) {
 		file:  "alert-contact.tftest.hcl",
 	})
 }
+
+// Scenario: An address in the configuration is refused
+// (design.md, Decision 4: alerts is the only contact; the message names the entry.)
+func TestAnAddressInTheConfigurationIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "An address in the configuration is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-contact-address.tftest.hcl",
+		config:     "refuse-contact-address.org.yaml",
+		failingRun: "address_in_the_configuration_is_refused",
+		want:       []string{"config/gcp/org.yaml names alice@example.com under contacts"},
+	})
+}
