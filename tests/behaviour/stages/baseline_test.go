@@ -213,3 +213,15 @@ func TestTheBillingExportDatasetIsInTheLogsProject(t *testing.T) {
 		file:  "billing-dataset.tftest.hcl",
 	})
 }
+
+// Requirement: The configured organization policies are in force
+
+// Scenario: Main's rules are in force
+func TestMainsRulesAreInForce(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Main's rules are in force",
+		stage: "0-bootstrap",
+		file:  "mains-rules-in-force.tftest.hcl",
+	})
+}
