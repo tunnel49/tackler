@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -100,6 +101,10 @@ func (p pusher) blob(d string, content []byte) error {
 	loc, err := res.Location()
 	if err != nil {
 		return fmt.Errorf("the registry gave no upload address for blob %s", d)
+	}
+	// The access token goes to the registry the plan names only.
+	if base, _ := url.Parse(p.base); loc.Scheme != base.Scheme || loc.Host != base.Host {
+		return fmt.Errorf("the registry gave an upload address on another host, %s, for blob %s; the access goes to %s only", loc.Host, d, base.Host)
 	}
 	q := loc.Query()
 	q.Set("digest", d)

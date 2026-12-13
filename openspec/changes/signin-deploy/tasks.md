@@ -65,7 +65,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 6.8 stage-apply, Scenario "Plans that differ push nothing"
 - [x] 6.9 stage-apply, Scenario "The plan deploys another image" (another digest, then a repository outside the seed project)
 - [x] 6.10 stage-apply, Scenario "The push fails"
-- [ ] 6.11 stage-apply, Requirement "Apply pushes the image the agreed plan deploys" (found in the loop): an upload address the registry gives on another host is refused, so the read-write access goes to the plan's registry only
+- [x] 6.11 stage-apply, Requirement "Apply pushes the image the agreed plan deploys" (found in the loop): an upload address the registry gives on another host is refused, so the read-write access goes to the plan's registry only
 
 ## 7. Whole suite and documentation
 
