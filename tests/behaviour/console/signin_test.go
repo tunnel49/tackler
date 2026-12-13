@@ -331,3 +331,38 @@ func TestASessionEndsAfterEightHours(t *testing.T) {
 	b.clock.add(time.Minute)
 	endedAndRevoked(t, b)
 }
+
+// Scenario: Sign-out
+func TestSignOut(t *testing.T) {
+	b := signedIn(t, setup{})
+	p := b.post("/signout", nil)
+	if p.StatusCode != http.StatusSeeOther {
+		t.Errorf("POST /signout = %d, want 303 to /", p.StatusCode)
+	}
+	var cleared bool
+	for _, c := range p.Cookies() {
+		cleared = cleared || (c.Name == "__Host-session" && c.MaxAge < 0)
+	}
+	if !cleared {
+		t.Errorf("the session cookie was not cleared: %v", p.Cookies())
+	}
+	endedAndRevoked(t, b)
+}
+
+// Scenario: Sign-out from elsewhere is refused
+func TestSignOutFromElsewhereIsRefused(t *testing.T) {
+	b := signedIn(t, setup{})
+	if p := b.get("/signout"); p.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET /signout = %d, want 405", p.StatusCode)
+	}
+	p := b.do(http.MethodPost, "/signout", nil, map[string]string{"Origin": "https://evil.example"})
+	if p.StatusCode != http.StatusForbidden {
+		t.Errorf("POST /signout from another site = %d, want 403", p.StatusCode)
+	}
+	if home := b.get("/"); !strings.Contains(home.body, "Signed in as") {
+		t.Errorf("the session ended:\n%s", home.body)
+	}
+	if tokens := b.github.UserTokens(); len(tokens) != 1 || tokens[0].Revoked {
+		t.Errorf("the token was revoked: %+v", tokens)
+	}
+}

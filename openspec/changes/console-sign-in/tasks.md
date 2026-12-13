@@ -12,7 +12,7 @@
 - [x] 1.10 Scenario "The installed Apps are listed" and "GitHub's data is shown as text only"
 - [x] 1.11 Scenario "GitHub refuses the installations"
 - [x] 1.12 Scenarios "An idle session ends" and "A session ends after eight hours"
-- [ ] 1.13 Scenarios "Sign-out" and "Sign-out from elsewhere is refused"
+- [x] 1.13 Scenarios "Sign-out" and "Sign-out from elsewhere is refused"
 - [ ] 1.14 Scenario "Wrong method and oversized body"
 - [ ] 1.15 Scenario "Sign-in attempts are logged"
 - [ ] 1.16 Scenarios "The setup page posts the manifest", "The code is shown with the way on", "A code for another browser is not shown"

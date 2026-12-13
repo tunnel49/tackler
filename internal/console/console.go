@@ -25,6 +25,7 @@ func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, e
 	mux.HandleFunc("GET /{$}", c.home)
 	mux.HandleFunc("POST /signin", c.signin)
 	mux.HandleFunc("GET /callback", c.callback)
+	mux.HandleFunc("POST /signout", c.signout)
 	c.mux = mux
 	return c, nil
 }

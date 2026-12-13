@@ -123,3 +123,23 @@ func (c *console) failed(w http.ResponseWriter, status int, what string, err err
 	fmt.Fprintf(c.log, "%s: %v\n", what, err)
 	c.problem(w, status, err.Error())
 }
+
+// signout ends the browser's session and revokes its token. Only the console's own page may post
+// it: the Origin must be the console's.
+func (c *console) signout(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") != c.s.url {
+		c.problem(w, http.StatusForbidden, "Sign out from the console's own page.")
+		return
+	}
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		c.sessions.mu.Lock()
+		s := c.sessions.m[cookie.Value]
+		delete(c.sessions.m, cookie.Value)
+		c.sessions.mu.Unlock()
+		if s != nil {
+			c.end(s, "signed out")
+		}
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
