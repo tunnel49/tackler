@@ -380,47 +380,36 @@ func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
 	})
 }
 
-// plannedGrant is an IAM member resource in a plan: its address and the attributes the plan
-// shows for it (quotes taken off).
-type plannedGrant struct {
+// plannedObject is a resource a plan creates: its address and the attributes the plan shows
+// for it (quotes taken off).
+type plannedObject struct {
 	addr  string
 	attrs map[string]string
 }
 
 // plannedGrants reads, from a plan as `tofu test -verbose` prints it, each IAM member resource
 // planned.
-func plannedGrants(plan string) []plannedGrant {
-	head := regexp.MustCompile(`^\s*# (google_\w+_iam_member\.\w+(?:\[.*\])?) will be created`)
-	attr := regexp.MustCompile(`^\s*\+ (\w+)\s+= (.*)$`)
-	var grants []plannedGrant
-	var cur *plannedGrant
-	for _, line := range strings.Split(plan, "\n") {
-		if m := head.FindStringSubmatch(line); m != nil {
-			grants = append(grants, plannedGrant{addr: m[1], attrs: map[string]string{}})
-			cur = &grants[len(grants)-1]
-			continue
-		}
-		if strings.HasPrefix(strings.TrimSpace(line), "# ") {
-			cur = nil
-			continue
-		}
-		if m := attr.FindStringSubmatch(line); m != nil && cur != nil {
-			cur.attrs[m[1]] = strings.Trim(m[2], `"`)
+func plannedGrants(plan string) []plannedObject {
+	grant := regexp.MustCompile(`^google_\w+_iam_member\.`)
+	var grants []plannedObject
+	for _, o := range plannedObjects(plan) {
+		if grant.MatchString(o.addr) {
+			grants = append(grants, o)
 		}
 	}
 	return grants
 }
 
 // plannedObjects reads, from a plan as `tofu test -verbose` prints it, each resource planned
-// to be created: its address and the attributes the plan shows for it (quotes taken off).
-func plannedObjects(plan string) []plannedGrant {
-	head := regexp.MustCompile(`^\s*# (\S+) will be created`)
+// to be created.
+func plannedObjects(plan string) []plannedObject {
+	head := regexp.MustCompile(`^\s*# ([\w.]+(?:\[.*\])?) will be created`)
 	attr := regexp.MustCompile(`^\s*\+ (\w+)\s+= (.*)$`)
-	var objects []plannedGrant
-	var cur *plannedGrant
+	var objects []plannedObject
+	var cur *plannedObject
 	for _, line := range strings.Split(plan, "\n") {
 		if m := head.FindStringSubmatch(line); m != nil {
-			objects = append(objects, plannedGrant{addr: m[1], attrs: map[string]string{}})
+			objects = append(objects, plannedObject{addr: m[1], attrs: map[string]string{}})
 			cur = &objects[len(objects)-1]
 			continue
 		}
