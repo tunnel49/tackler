@@ -790,8 +790,20 @@ take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests un
 Run come in later changes.
 
 - **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
-  `<SERVICE_URL>/callback`) and `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`); one missing
-  stops it before it listens, naming it.
+  `<SERVICE_URL>/callback`), `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`) and
+  `SIGNIN_MANIFEST` (the JSON of the sign-in App's manifest, `config/github/apps/signin.json`);
+  one missing stops it before it listens, naming it, and so does a manifest that isn't a JSON
+  object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`.
+- **Setup page (`/setup`, no sign-in):** the sign-in App is created from the service's own
+  origin, not loom's shared-origin bootstrap page (review finding M1). `GET /setup` shows the
+  manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
+  (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
+  the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
+  cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
+  return `GET /setup?code=…&state=…` with that state shows the code as text, the steps and a
+  link to `Setup · Import an App key`; the service never redeems or logs the code. Only
+  `/setup`'s policy has `form-action https://github.com` (GitHub's web address) instead of
+  `'self'`. The "isn't set up" page of `/signin` links to it.
 - **Sign-in:** GitHub's web flow for a user access token, on the server: random `state` and PKCE
   S256, sealed with the start time in the `__Host-` pre-sign-in cookie (AES-256-GCM under a key
   made from the random source at start; `SameSite=Lax`, so it comes back from github.com; 10
