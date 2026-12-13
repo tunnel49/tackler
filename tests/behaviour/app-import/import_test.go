@@ -1,0 +1,206 @@
+// Behaviour tests for the App import, one per scenario of the app-key-import spec
+// (openspec/changes/app-key-import/specs/app-key-import/spec.md). They call the command's API
+// in-process, appimport.Main with a fake gcloud (fakecli) and the fake GitHub API
+// (githubapi), whose manifest conversion stands in for GitHub's.
+package appimport_test
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/appimport"
+	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+const (
+	org      = "tunnel49"
+	repo     = org + "/tackler"
+	code     = "a1b2c3d4e5"
+	keyring  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+	keyName  = "t49-applab"
+	clientID = "Iv23liExampleClient"
+	keyPath  = keyring + "/cryptoKeys/" + keyName
+	jobName  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/importJobs/"
+)
+
+var (
+	keyOnce sync.Once
+	appKey  *rsa.PrivateKey
+)
+
+// key is one RSA key for every test, made once (2048 bits, as GitHub's App keys).
+func key(t *testing.T) *rsa.PrivateKey {
+	t.Helper()
+	keyOnce.Do(func() {
+		k, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			panic(err)
+		}
+		appKey = k
+	})
+	return appKey
+}
+
+// pemOf is the key as GitHub sends it: PKCS #1 in PEM.
+func pemOf(k *rsa.PrivateKey) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+}
+
+// manifest reads the repository's config/github/apps/<role>.json.
+func manifest(t *testing.T, role string) string {
+	t.Helper()
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "config", "github", "apps", role+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// labelsApp is the conversion of a code for tunnel49-tackler-labels as its manifest defines it.
+func labelsApp(t *testing.T) githubapi.Conversion {
+	return githubapi.Conversion{
+		Slug: "tunnel49-tackler-labels", Name: "tunnel49-tackler-labels", ClientID: clientID, Owner: org,
+		Permissions: map[string]string{"issues": "write", "metadata": "read"}, Events: []string{},
+		PEM: pemOf(key(t)), ClientSecret: "client-secret-example-123", WebhookSecret: "webhook-secret-example-456",
+	}
+}
+
+// importRun describes one run: a valid import unless changed.
+type importRun struct {
+	code       string                // the code in the event; "" is the valid one
+	conversion *githubapi.Conversion // what the code converts into; nil is labelsApp
+	noConvert  bool                  // GitHub refuses the code
+	keys       string                // the keys labelled tackler-role=app-labels, one per line; "" is one
+	noKeys     bool
+}
+
+func ok(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+
+func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
+	t.Helper()
+	api := githubapi.New(t)
+	if !r.noConvert {
+		c := labelsApp(t)
+		if r.conversion != nil {
+			c = *r.conversion
+		}
+		api.SetConversion(code, c)
+	}
+	keys := keyPath + "\n"
+	if r.noKeys {
+		keys = ""
+	} else if r.keys != "" {
+		keys = r.keys
+	}
+	fake := fakecli.InProcess(t)
+	fake.Answer(t,
+		fakecli.Prefix(ok(keys), "gcloud", "kms", "keys", "list"),
+		fakecli.Prefix(ok(""), "gcloud", "kms", "import-jobs", "create"),
+		fakecli.Prefix(ok("ACTIVE\n"), "gcloud", "kms", "import-jobs", "describe"),
+		fakecli.Rule{Program: "gcloud", Args: []string{"kms", "keys", "versions", "import"}, Prefix: true,
+			Answer: fakecli.Answer{Stdout: keyPath + "/cryptoKeyVersions/1\n", ReadArgFiles: []string{"--target-key-file="}}},
+	)
+	c := r.code
+	if c == "" {
+		c = code
+	}
+	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": c}})
+	eventPath := filepath.Join(t.TempDir(), "event.json")
+	if err := os.WriteFile(eventPath, event, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var runner run.Runner = fake.Runner()
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env: map[string]string{
+			"GITHUB_EVENT_PATH":       eventPath,
+			"GITHUB_API_URL":          api.URL(),
+			"GITHUB_REPOSITORY":       repo,
+			"GITHUB_REPOSITORY_OWNER": org,
+			"KEYRING":                 keyring,
+		},
+		Files: map[string]string{"config/github/apps/labels.json": manifest(t, "labels")},
+		Fake:  fake,
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return appimport.Main(runner, dir, env, stdout, stderr)
+	})
+	return res, api
+}
+
+// imports are the calls that import a key version.
+func imports(res inproc.Result) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range res.Calls {
+		if c.Is("gcloud", "kms", "keys", "versions", "import") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func kmsCalls(res inproc.Result) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range res.Calls {
+		if c.Program == "gcloud" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Scenario: A code becomes a key version
+func TestACodeBecomesAKeyVersion(t *testing.T) {
+	res, _ := runImport(t, importRun{})
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
+	}
+	im := imports(res)
+	if len(im) != 1 {
+		t.Fatalf("%d key imports, want 1: %v", len(im), res.Calls)
+	}
+	if v, _ := lookup(im[0].Args, "--key="); v != keyName {
+		t.Errorf("imported into key %q, want %s (the one labelled tackler-role=app-labels): %s", v, keyName, im[0].Line())
+	}
+	got := im[0].ArgFileContents["--target-key-file="]
+	want, err := x509.MarshalPKCS8PrivateKey(key(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("the imported key file is not the App's private key (PKCS #8, DER): %d bytes, want %d", len(got), len(want))
+	}
+	for name, text := range map[string]string{"run summary": res.Summary, "log": res.Stdout} {
+		for _, w := range []string{"tunnel49-tackler-labels", "version 1", clientID, "config/github/apps/labels.client-id",
+			"https://github.com/apps/tunnel49-tackler-labels/installations/new"} {
+			if !strings.Contains(text, w) {
+				t.Errorf("the %s doesn't name %q:\n%s", name, w, text)
+			}
+		}
+	}
+}
+
+// lookup is the value of the first argument with prefix.
+func lookup(args []string, prefix string) (string, bool) {
+	for _, a := range args {
+		if v, ok := strings.CutPrefix(a, prefix); ok {
+			return v, true
+		}
+	}
+	return "", false
+}

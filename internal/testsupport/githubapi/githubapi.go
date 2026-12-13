@@ -79,6 +79,9 @@ type Server struct {
 
 	// Repositories and their labels (labels.go): lower-cased "<owner>/<repo>" -> repository.
 	repos map[string]*repository
+
+	// Manifest codes (conversions.go): code -> what it converts into, once.
+	conversions map[string]Conversion
 }
 
 var (
@@ -172,6 +175,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveApps(w, r, token) {
+		return
+	}
+	if s.serveConversions(w, r) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {
