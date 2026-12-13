@@ -100,8 +100,8 @@ plan deploys any other image.
 - **THEN** it is refused for a difference, as for stage `2-workloads`, and no request writes to the stand-in registry
 
 #### Scenario: The plan deploys another image
-- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans name an image of another digest, and again an image in a repository outside `example-seed`
-- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the image the plan deploys and the digest `SIGNIN_IMAGE` gives (the first time) or the image (the second)
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans name an image of another digest, and again an image in a repository outside `example-seed`, an image whose path holds a `..` segment, and one whose path holds an empty segment
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the image the plan deploys and the digest `SIGNIN_IMAGE` gives (the first time) or the image (the others)
 - **AND** no request writes to any registry, and the stage is not applied
 
 #### Scenario: The push fails
