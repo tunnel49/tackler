@@ -380,3 +380,15 @@ func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
 		},
 	})
 }
+
+// Requirement: Stage 2's read-write identity can deploy the sign-in service
+
+// Scenario: The workloads read-write identity pushes to the repository
+func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The workloads read-write identity pushes to the repository",
+		stage: "0-bootstrap",
+		file:  "workloads-rw-pushes.tftest.hcl",
+	})
+}
