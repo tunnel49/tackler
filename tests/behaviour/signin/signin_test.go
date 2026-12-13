@@ -427,3 +427,46 @@ func TestEverySignInHasItsOwnStateAndChallenge(t *testing.T) {
 		random.checkRandom(t, fmt.Sprintf("sign-in %d's cookie value", i+1), v)
 	}
 }
+
+// startSignIn asks for GET /signin and gives the state it redirects with and the pre-sign-in
+// cookie it sets.
+func (s *service) startSignIn(t *testing.T) (string, *http.Cookie) {
+	t.Helper()
+	p := s.get(t, "/signin")
+	state := s.authorizeQuery(t, p).Get("state")
+	c := cookieNamed(p, preSignIn)
+	if c == nil {
+		t.Fatalf("GET /signin sets no %s cookie", preSignIn)
+	}
+	return state, c
+}
+
+// tokenRequests are the requests that reached GitHub's token address.
+func (s *service) tokenRequests() []githubapi.Request {
+	var out []githubapi.Request
+	for _, r := range s.github.Requests() {
+		if r.Path == "/login/oauth/access_token" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// checkRefused fails the test unless p is a 400 that offers to sign in again and no code
+// reached GitHub's token address.
+func (s *service) checkRefused(t *testing.T, what string, p page) {
+	t.Helper()
+	if p.status != http.StatusBadRequest || !strings.Contains(p.body, `href="/signin"`) {
+		t.Errorf("%s = %d with\n%s\nwant 400 with a link to /signin", what, p.status, p.body)
+	}
+	if n := len(s.tokenRequests()); n != 0 {
+		t.Errorf("%d requests reached GitHub's token address, want none", n)
+	}
+}
+
+// Scenario: A missing or wrong state is refused (no state)
+func TestAMissingStateIsRefused(t *testing.T) {
+	s := start(t)
+	_, cookie := s.startSignIn(t)
+	s.checkRefused(t, "the callback without state", s.get(t, "/callback?code=c0de", cookie))
+}
