@@ -241,16 +241,18 @@ func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
 	}
 }
 
-// Scenario: No version of the secret yet
+// Scenario: No version of the secret yet; Scenario: The sign-in App isn't set up, seen without a
+// session (upstream-errors)
 func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", "NOT_FOUND"} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
 	}
+	s.checkUpstreamOnlyInLog(t, "GET /signin", p, "NOT_FOUND")
 	if n := len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
@@ -280,22 +282,49 @@ func TestASecretThatIsntTheApps(t *testing.T) {
 	}
 }
 
-// Scenario: Google refuses the secret
+// Scenario: Google refuses the secret (upstream-errors)
 func TestGoogleRefusesTheSecret(t *testing.T) {
 	const message = "Permission 'secretmanager.versions.access' denied"
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.Fail(403, "PERMISSION_DENIED", message) })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"PERMISSION_DENIED", message} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "PERMISSION_DENIED", message)
 	if n := len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
+}
+
+// referencePattern finds the reference on a page without a session.
+var referencePattern = regexp.MustCompile(`Reference: ([^<]+)<`)
+
+// checkUpstreamOnlyInLog fails the test unless the log holds one line with each of upstream and
+// the reference that p, a page for a visitor without a session, holds, and p holds none of
+// upstream (Requirement: The sign-in service shows the upstream reason, upstream-errors).
+func (s *service) checkUpstreamOnlyInLog(t *testing.T, what string, p page, upstream ...string) {
+	t.Helper()
+	text := html.UnescapeString(p.body)
+	for _, want := range upstream {
+		if strings.Contains(text, want) {
+			t.Errorf("%s = %d, the page holds %q:\n%s", what, p.status, want, p.body)
+		}
+	}
+	m := referencePattern.FindStringSubmatch(text)
+	if m == nil {
+		t.Errorf("%s = %d, the page holds no reference:\n%s", what, p.status, p.body)
+		return
+	}
+	if lines := s.linesWith(append([]string{m[1]}, upstream...)...); len(lines) != 1 {
+		t.Errorf("the log has %d lines holding the reference %q and %q, want one:\n%s", len(lines), m[1], upstream, s.log.String())
+	}
+}
+
+// checkNotAvailable fails the test unless p says sign-in isn't available and holds upstream
+// only in the log, with its reference.
+func (s *service) checkNotAvailable(t *testing.T, what string, p page, upstream ...string) {
+	t.Helper()
+	if !strings.Contains(html.UnescapeString(p.body), "Sign-in isn't available") {
+		t.Errorf("%s = %d, the page doesn't say sign-in isn't available:\n%s", what, p.status, p.body)
+	}
+	s.checkUpstreamOnlyInLog(t, what, p, upstream...)
 }
 
 // closedURL is the address of a port that refuses connections.
@@ -310,19 +339,12 @@ func closedURL(t *testing.T) string {
 	return "http://" + addr
 }
 
-// Scenario: The metadata server can't be reached
+// Scenario: The metadata server can't be reached (upstream-errors)
 func TestTheMetadataServerCantBeReached(t *testing.T) {
 	closed := closedURL(t)
 	s := start(t, func(_ fakes, c *signin.Config) { c.MetadataURL = closed })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"The service's Google token couldn't be got", "connection refused"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "The service's Google token couldn't be got", "connection refused")
 }
 
 // cookieNamed is the cookie named name that p sets, or nil.
@@ -650,14 +672,7 @@ func TestGitHubRefusesTheCode(t *testing.T) {
 		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver, Refused: true})
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"bad_verification_code", "The code passed is incorrect or expired."} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "bad_verification_code", "The code passed is incorrect or expired.")
 	for _, c := range (&http.Response{Header: p.header}).Cookies() {
 		if c.Name != preSignIn {
 			t.Errorf("the callback sets the cookie %q", c.Raw)
@@ -671,14 +686,7 @@ func TestGitHubsTokenAddressAnswersAnError(t *testing.T) {
 		f.github.FailPath("POST", "/login/oauth/access_token", 502, "<html>Bad Gateway</html>")
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"502", "Bad Gateway"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "502", "Bad Gateway")
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
@@ -692,13 +700,7 @@ func TestGitHubDoesntAnswer(t *testing.T) {
 	go func() { done <- s.signIn(t).callback }()
 	select {
 	case p := <-done:
-		const want = "Timeout exceeded"
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't say GitHub didn't answer in time (%q):\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't say GitHub didn't answer in time (%q):\n%s", want, s.log.String())
-		}
+		s.checkNotAvailable(t, "the callback", p, "Timeout exceeded")
 	case <-time.After(5 * time.Second):
 		t.Fatal("the callback hasn't answered after 5 seconds, with 200 milliseconds for a call")
 	}
@@ -1072,14 +1074,7 @@ func TestGitHubFailsToSayWhoSignedIn(t *testing.T) {
 		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable"}`)
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"503", "Service Unavailable"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "503", "Service Unavailable")
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
@@ -1429,14 +1424,7 @@ func TestTheMetadataServerAnswersAnError(t *testing.T) {
 	const message = "Service account default is not available"
 	s := start(t, func(f fakes, _ *signin.Config) { f.metadata.Fail(503, message) })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"The service's Google token couldn't be got", "503", message} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "The service's Google token couldn't be got", "503", message)
 	if n := len(s.secrets.Requests()) + len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached Secret Manager or GitHub, want none", n)
 	}
@@ -1448,14 +1436,7 @@ func TestSecretManagerCantBeReached(t *testing.T) {
 	closed := closedURL(t)
 	s := start(t, func(_ fakes, c *signin.Config) { c.SecretManagerURL = closed })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"Secret Manager couldn't be reached", "connection refused"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "Secret Manager couldn't be reached", "connection refused")
 	if strings.Contains(p.body+s.log.String(), googleToken) {
 		t.Errorf("the page or the log holds the Google token")
 	}
@@ -1474,14 +1455,7 @@ func TestAFailedUserLookupRevokesTheToken(t *testing.T) {
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
-	for _, want := range []string{"503", "Service Unavailable"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkUpstreamOnlyInLog(t, "the callback", p, "503", "Service Unavailable")
 }
 
 // Scenario: Only GitHub's own next page is followed
