@@ -967,3 +967,23 @@ func TestARevocationThatFailsIsLogged(t *testing.T) {
 		checkLog(t, s)
 	})
 }
+
+// Requirement: The sign-in service shows the upstream reason (upstream-errors): GitHub answers
+// GET /user with an error status.
+func TestGitHubFailsToSayWhoSignedIn(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable"}`)
+	})
+	p := s.signIn(t).callback
+	for _, want := range []string{"503", "Service Unavailable"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+}

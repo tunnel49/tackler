@@ -69,6 +69,8 @@ type Server struct {
 	// writeFailCode and writeFailBody answer every request but a GET (FailWrites).
 	writeFailCode int
 	writeFailBody string
+	// pathFails answer one method and path: "<method> <path>" -> the answer (FailPath).
+	pathFails map[string]failure
 
 	// GitHub Apps (apps.go).
 	apps       map[string]App // client ID -> App
@@ -152,6 +154,17 @@ func (s *Server) FailWrites(status int, body string) {
 	s.writeFailCode, s.writeFailBody = status, body
 }
 
+// FailPath makes every later request of method on path get status and body, whatever else is
+// set.
+func (s *Server) FailPath(method, path string, status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pathFails == nil {
+		s.pathFails = map[string]failure{}
+	}
+	s.pathFails[method+" "+path] = failure{status, body}
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -173,6 +186,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		Authorization: auth, Token: token, Body: string(sent),
 	})
 	failCode, failBody := s.failCode, s.failBody
+	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {
+		failCode, failBody = f.status, f.body
+	}
 	if failCode == 0 && r.Method != http.MethodGet {
 		failCode, failBody = s.writeFailCode, s.writeFailBody
 	}
