@@ -1346,7 +1346,11 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		"GET /signin":             s.get(t, "/signin"),
 		"a refused callback":      s.get(t, "/callback?code=c0de"),
 		"an unknown path":         s.get(t, "/no-such-page"),
+		"GET /setup":              s.get(t, "/setup"),
 	}
+	setupState, setupJar := s.startSetup(t)
+	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)
+	pages["a refused setup return"] = s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), setupCookie)
 	in := s.signIn(t)
 	pages["the signed-in callback"] = in.callback
 	cookie := cookieNamed(in.callback, sessionCookie)

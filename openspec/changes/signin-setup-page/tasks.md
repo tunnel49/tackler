@@ -20,7 +20,7 @@ the list changes as the design emerges.
 - [x] 1.13 Scenario "The code never reaches the log"
 - [x] 1.14 Scenario "A pre-sign-in cookie isn't a setup cookie"
 - [x] 1.14a Scenario "A setup cookie isn't a pre-sign-in cookie"
-- [ ] 1.15 Scenario "No page holds a script", case: the setup page and both of its returns
+- [x] 1.15 Scenario "No page holds a script", case: the setup page and both of its returns
 - [ ] 1.16 Scenario "No version of the secret yet", case: the page links to `/setup`
 
 ## 2. Documentation and suite
