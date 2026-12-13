@@ -345,26 +345,26 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 // grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
 // google_kms_key_ring_iam_member.list_keys from openspec/changes/archive/2026-12-12-plan-finds-keys-by-label
 // (design.md, Decision 3), and the organization baseline's grants
-// (openspec/changes/stage-0-organization-baseline).
-var grantAddresses = map[string]bool{
-	"google_service_account_iam_member.impersonate": true,
-	"google_kms_crypto_key_iam_member.state":        true,
-	"google_kms_crypto_key_iam_member.app_sign":     true,
-	"google_kms_crypto_key_iam_member.app_import":   true,
-	"google_storage_bucket_iam_member.state":        true,
-	"google_storage_bucket_iam_member.outputs":      true,
-	"google_storage_bucket_iam_member.handed_on":    true,
-	"google_kms_key_ring_iam_member.find_keys":      true,
-	"google_kms_key_ring_iam_member.app_import":     true,
-	"google_kms_key_ring_iam_member.list_keys":      true,
-	"google_secret_manager_secret_iam_member.gandi": true,
-	"google_project_iam_member.stage":               true,
-	"google_organization_iam_member.stage":          true,
-	"google_folder_iam_member.stage":                true,
-	"google_billing_account_iam_member.stage":       true,
-	"google_project_iam_member.audit_sink":          true,
-	"google_organization_iam_member.groups":         true,
-	"google_billing_account_iam_member.groups":      true,
+// (openspec/changes/stage-0-organization-baseline), each with the spec whose grants it holds.
+var grantAddresses = map[string]string{
+	"google_service_account_iam_member.impersonate": "stage-access",
+	"google_kms_crypto_key_iam_member.state":        "stage-access",
+	"google_kms_crypto_key_iam_member.app_sign":     "stage-access",
+	"google_kms_crypto_key_iam_member.app_import":   "stage-access",
+	"google_storage_bucket_iam_member.state":        "stage-access",
+	"google_storage_bucket_iam_member.outputs":      "stage-access",
+	"google_storage_bucket_iam_member.handed_on":    "stage-access",
+	"google_kms_key_ring_iam_member.find_keys":      "stage-access",
+	"google_kms_key_ring_iam_member.app_import":     "stage-access",
+	"google_kms_key_ring_iam_member.list_keys":      "stage-access",
+	"google_secret_manager_secret_iam_member.gandi": "stage-access",
+	"google_project_iam_member.stage":               "stage-access",
+	"google_organization_iam_member.stage":          "stage-access",
+	"google_folder_iam_member.stage":                "stage-access",
+	"google_billing_account_iam_member.stage":       "stage-access",
+	"google_project_iam_member.audit_sink":          "organization-baseline",
+	"google_organization_iam_member.groups":         "organization-baseline",
+	"google_billing_account_iam_member.groups":      "organization-baseline",
 }
 
 // Scenario: The stage tests run without credentials
@@ -377,7 +377,7 @@ func TestTheStageTestsRunWithoutCredentialsCoverEveryGrant(t *testing.T) {
 		if b.kind != "resource" || !grant.MatchString(b.typ) {
 			continue
 		}
-		if addr := b.typ + "." + b.name; !grantAddresses[addr] {
+		if addr := b.typ + "." + b.name; grantAddresses[addr] == "" {
 			t.Errorf("%s:%d: grant %s is not one of design.md Decision 6's addresses, so no stage test reads it", b.file, b.line, addr)
 		}
 	}

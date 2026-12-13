@@ -342,3 +342,67 @@ func TestThePlanDoesntShowTheAddress(t *testing.T) {
 		},
 	})
 }
+
+// Requirement: The baseline's grants name no Tackler identity
+
+// Scenario: Only groups and the sink get the baseline's grants
+// (Every planned grant whose address isn't one of stage-access's in grantAddresses, code_test.go,
+// must name a group of the repository's configuration, config/gcp/org.yaml, or the sink's
+// identity, the stand-in the scenario file gives it.)
+func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
+	t.Parallel()
+	name := "Only groups and the sink get the baseline's grants"
+	allowed := map[string]bool{
+		"group:gcp-organization-admins@tunnel49.net":                                     true,
+		"group:gcp-billing-admins@tunnel49.net":                                          true,
+		"serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com": true,
+	}
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "baseline-grants.tftest.hcl",
+		planRun: "only_groups_and_the_sink_get_the_baselines_grants",
+		check: func(t *testing.T, plan string) {
+			grants := plannedGrantMembers(plan)
+			seen := 0
+			for addr, members := range grants {
+				if grantAddresses[strings.SplitN(addr, "[", 2)[0]] == "stage-access" {
+					continue
+				}
+				for _, m := range members {
+					seen++
+					if !allowed[m] {
+						t.Errorf("Scenario %q: %s is planned for %s, neither a configured group nor the sink's identity", name, addr, m)
+					}
+				}
+			}
+			if seen == 0 {
+				t.Errorf("Scenario %q: the plan holds no grant of the baseline:\n%s", name, plan)
+			}
+		},
+	})
+}
+
+// plannedGrantMembers reads, from a plan as `tofu test -verbose` prints it, the member of each
+// IAM member resource planned, by resource address.
+func plannedGrantMembers(plan string) map[string][]string {
+	head := regexp.MustCompile(`^\s*# (google_\w+_iam_member\.\w+(?:\[.*\])?) will be created`)
+	member := regexp.MustCompile(`^\s*\+ member\s+= (.*)$`)
+	grants := map[string][]string{}
+	addr := ""
+	for _, line := range strings.Split(plan, "\n") {
+		if m := head.FindStringSubmatch(line); m != nil {
+			addr = m[1]
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(line), "# ") {
+			addr = ""
+			continue
+		}
+		if m := member.FindStringSubmatch(line); m != nil && addr != "" {
+			grants[addr] = append(grants[addr], strings.Trim(m[1], `"`))
+			addr = ""
+		}
+	}
+	return grants
+}
