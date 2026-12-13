@@ -429,3 +429,16 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 		file:  "workloads-rw-manages-run.tftest.hcl",
 	})
 }
+
+// Requirement: Stage 0's read-write identity can make the image repository
+
+// Scenario: The bootstrap read-write identity manages Artifact Registry
+// (with the repository's config/gcp/org.yaml)
+func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The bootstrap read-write identity manages Artifact Registry",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-manages-registry.tftest.hcl",
+	})
+}
