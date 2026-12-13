@@ -95,36 +95,45 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	var report, stored string
 	if role == signinRole {
 		value, _ := json.Marshal(struct {
 			ClientID     string `json:"client_id"`
 			ClientSecret string `json:"client_secret"`
 		}{app.ClientID, app.ClientSecret})
-		if _, err := sm.addVersion(signinSecret, value); err != nil {
+		version, err := sm.addVersion(signinSecret, value)
+		if err != nil {
 			return stop(stderr, err.Error())
 		}
-		return 0
-	}
-	der, err := app.pkcs8()
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
-	label := "tackler-role=app-" + role
-	key := keys[role]
-	version, err := k.importKey(key, job, der)
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
+		stored = "client ID and secret are stored"
+		report = fmt.Sprintf(`## %s: client ID and secret stored
 
-	report := fmt.Sprintf(`## %s: key imported
+The client ID and client secret are now version %s of Secret Manager secret %s (project %s). They were never stored in GitHub; the App's private key and webhook secret were dropped, never stored.
+
+1. Install the App on the organization: https://github.com/apps/%s/installations/new
+`, app.Slug, version, signinSecret, sm.project, app.Slug)
+	} else {
+		der, err := app.pkcs8()
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		label := "tackler-role=app-" + role
+		key := keys[role]
+		version, err := k.importKey(key, job, der)
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		stored = "key is imported"
+		report = fmt.Sprintf(`## %s: key imported
 
 The private key is now version %s of Cloud KMS key %s (label %s). It was never stored in GitHub.
 
 1. Install the App on all repositories: https://github.com/apps/%s/installations/new
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
+	}
 	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's key is imported (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, chosen)
+		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's %s (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, stored, chosen)
 	}
 	fmt.Fprint(stdout, report)
 	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
@@ -134,11 +143,11 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 			err = errors.Join(err, f.Close())
 		}
 		if err != nil {
-			return stop(stderr, "the key is imported, but the run summary can't be written; the log above has the same lines")
+			return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
 		}
 	}
 	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's key is imported, %s's is not", chosen, app.Slug, app.Slug, chosen))
+		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's %s, nothing for %s", chosen, app.Slug, app.Slug, stored, chosen))
 	}
 	return 0
 }
