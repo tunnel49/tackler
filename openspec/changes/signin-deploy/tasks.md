@@ -78,6 +78,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 8.2 signin-image, Scenario "The caller's Go settings don't change the digest"
 - [x] 8.3 signin-image, Scenario "The image's history matches its layers"
 - [x] 8.4 stage-apply, Scenario "The plan deploys another image" (an image path holding `..`, then one with an empty segment)
+- [ ] 8.5 object-writes, Scenario "No program holds a whole-policy call" (found in the loop): a custom role's permission name such as `run.services.setIamPolicy` is no call; the API method is still refused
 
 ## Workflow follow-up
 

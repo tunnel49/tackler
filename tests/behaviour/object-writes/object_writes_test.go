@@ -157,6 +157,21 @@ func TestNoProgramHoldsAWholePolicyCallLeavesOutTestCode(t *testing.T) {
 }
 
 // Scenario: No program holds a whole-policy call
+// (change signin-deploy, design.md Decision 7: a custom role's permission, such as
+// run.services.setIamPolicy, which Cloud Run's invoker setting needs, is no call; the API method
+// is still refused, as the planted cases show.)
+func TestNoProgramHoldsAWholePolicyCallLeavesOutAPermissionName(t *testing.T) {
+	t.Parallel()
+	copied := copyRepo(t)
+	plant(t, copied, "tofu/0-bootstrap/planted.tf", "resource \"google_project_iam_custom_role\" \"planted\" {\n  permissions = [\"run.services.setIamPolicy\", \"run.services.get\"]\n}\n")
+	for _, p := range wholePolicyCalls(copied) {
+		if strings.Contains(p, "tofu/0-bootstrap/planted.tf") {
+			t.Errorf("the check found %q, a permission name, want nothing", p)
+		}
+	}
+}
+
+// Scenario: No program holds a whole-policy call
 // (design.md, Decision 3: the check fails when it read no file of a kind it expects.)
 func TestNoProgramHoldsAWholePolicyCallFailsWhenItReadsNothing(t *testing.T) {
 	t.Parallel()
