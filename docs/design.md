@@ -148,7 +148,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   `billing_account`, `alert_email`, `location`. Each input's form is checked before anything is
   planned, the message naming the input. A grant names the service accounts, keys, key ring,
   bucket, secrets and custom roles of stage 0 by reference to those resources (`.email`, `.name`,
-  `.id`, as main did), so until request 6 adopts them a real plan shows those members and
+  `.id`, as main did), so until the cut-over (`gcp-bootstrap cutover`, below) takes them over a real plan shows those members and
   objects as known after apply; objects outside stage 0 (seed project, organization, `units`
   folder, billing account) and the pool's principals (built from `seed_project_number`) come
   from inputs. The `units` folder is stage 0's own (no input names it).
@@ -169,7 +169,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   keep their defaults) reaches OpenTofu through the stage command at Plan and Apply: `state_keys`
   and `app_keys` from the key ring's listing, the others from the settings the stage declares
   (see "Plan"). It is applied to nothing, and must not be planned or applied against the live
-  organization or main's stage 0 state, until request 6 adopts the existing objects. Applying it would not remove what main granted beyond it (additive grants); those
+  organization or main's stage 0 state until the cut-over has taken main's states over ("Bootstrap program", below). Applying it would not remove what main granted beyond it (additive grants); those
   removals are cut-over items.
 
 ## Stage 1 (spec: `unit-folders`)
@@ -628,8 +628,9 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud and tofu through
 `internal/run`) is the one-time program an organization admin runs by hand in Cloud Shell, from a
 shallow clone (`docs/bootstrap.md`). It is the run allowed to change Google Cloud outside any
-stage's state. Two jobs: with no argument the **new-organization run**, with `access` the
-**access sweep**; any other argument prints usage and exits 2 before any call.
+stage's state. Three jobs: with no argument the **new-organization run**, with `access` the
+**access sweep**, with `cutover` the **cut-over** (on its own branch only); any other argument
+prints usage and exits 2 before any call.
 
 ### New-organization run
 
@@ -735,6 +736,30 @@ For an organization set up from main, at the cut-over:
   new-organization run; org policies come with stage 0's organization baseline.
 - **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
   before that it stops on the missing role.
+
+### Cut-over (`cutover`)
+
+The one-off that takes an organization set up from main over (change `cutover-takes-over-main`,
+whose design.md holds the details; the order is in `docs/bootstrap.md`). It lives only on branch
+`cutover-takes-over-main`, which is never merged into `spec-first`. Adoption of main's Google
+Cloud objects no longer waits for an adopt mode of Setup · Apply (tackler#48): the cut-over
+rewrites main's three states into the rebuild's addresses and encryption, so the rebuild's
+first Plan shows only real differences.
+
+- **Only states change:** its `gcloud` calls only read, but the copy that writes each state
+  object; it creates no Google Cloud object (missing keys or bootstrap accounts stop it) and
+  calls neither GitHub nor Gandi.
+- **Rehearsed on a local copy** (passphrase-encrypted, in `~/.tackler-bootstrap/<PROJECT>/cutover/`):
+  main's state read with the rebuild's encryption and main's as fallback; moves and data-source
+  removals from fixed tables (`internal/bootstrap/takeover.go`); stage 0 refreshed and planned
+  with its own code; live objects stage 0 declares and no state holds imported (IDs in
+  `liveid.go`); a planned replace or destroy of anything but a grant or a main-only entry stops
+  it.
+- **Tied to its preview:** `PLAN=1` records the generations it read and the lines it printed
+  (`preview.json`); a run recomputes them and stops on any difference, reads each generation again
+  just before writing, writes each state with the stage's encryption alone and reads it back.
+- **Picked up:** a stage whose object reads with its own encryption alone is not written again;
+  a preview lists it as already taken over; `done` ends later runs.
 
 ## GitHub provider (spec: `github-provider`)
 

@@ -121,7 +121,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `2-workloads` (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
-  read-only identities and the `plan` environment), logic in `internal/bootstrap`;
+  read-only identities and the `plan` environment; with `cutover`, on this branch only, the
+  one-off that rewrites main's three states into the rebuild's layout, docs/bootstrap.md), logic in `internal/bootstrap`;
   `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
