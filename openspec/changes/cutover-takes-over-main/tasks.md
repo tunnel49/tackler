@@ -30,7 +30,7 @@
 - [x] 1.24 Scenario "A run without a preview stops"
 - [x] 1.25 Scenario "Main's states end in the rebuild's layout"
 - [x] 1.26 Scenario "Entries the rebuild keys differently are moved"
-- [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
+- [x] 1.27 Scenario "A program-made object outside main's state is imported" (run)
 - [x] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them)
 - [x] 1.28a Scenario "Objects that must stay live leave the state" (run)
 - [x] 1.28c The logs project, its audit log bucket, sink and billing dataset, and the essential contacts leave the state and stay live (decided 2026-12-13; scenarios of 1.28 and 1.28a updated; no deletion protection left to lift)
