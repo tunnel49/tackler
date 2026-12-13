@@ -16,11 +16,16 @@ stderr that starts with `::error::` and names the cause, and nothing written to 
 
 ### Requirement: The same commit builds the same image
 The build SHALL make the image from the checked-out code alone, so that two builds of the same
-commit, in any directory and at any time, give byte-identical images with the same digest.
+commit, in any directory, at any time and whatever Go settings the caller's environment holds,
+give byte-identical images with the same digest.
 
 #### Scenario: Two builds of one commit give one digest
 - **WHEN** a valid build is made, and again in another directory with another `RUNNER_TEMP`, at a later time, with an untracked file added to the checkout
 - **THEN** both builds name the same digest, and their manifests, configurations and layers are byte-identical
+
+#### Scenario: The caller's Go settings don't change the digest
+- **WHEN** a valid build is made, and again with each of `GOFLAGS=-ldflags=-s`, `GOAMD64=v3`, `GOFIPS140=latest`, `GOEXPERIMENT` naming an experiment, `CGO_ENABLED=1` and `GOENV` naming a file that sets `GOFLAGS` in its environment
+- **THEN** every build names the same digest
 
 #### Scenario: A change to the program changes the digest
 - **WHEN** a valid build is made, and again after a change to the sign-in program's source
