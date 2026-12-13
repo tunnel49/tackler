@@ -62,8 +62,12 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for name, value := range securityHeaders {
 		w.Header().Set(name, value)
 	}
-	if r.URL.Path == "/signin" {
+	switch r.URL.Path {
+	case "/signin":
 		s.signIn(w, r)
+		return
+	case "/callback":
+		s.callback(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -117,6 +121,20 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 	http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 }
 
+// callback is GitHub's return: GET /callback.
+func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("state") == "" {
+		s.refuseState(w)
+	}
+}
+
+// refuseState answers a callback without its valid state, offering to sign in again.
+func (s *Service) refuseState(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	io.WriteString(w, refusedStatePage)
+}
+
 // randomID is 32 bytes from the random source, base64url.
 func (s *Service) randomID() (string, error) {
 	b := make([]byte, 32)
@@ -162,6 +180,16 @@ const signInPage = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
+<p><a href="/signin">Sign in with GitHub</a></p>
+</body>
+</html>
+`
+
+const refusedStatePage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>This sign-in can't be finished: it didn't come back from GitHub with its own state.</p>
 <p><a href="/signin">Sign in with GitHub</a></p>
 </body>
 </html>
