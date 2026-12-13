@@ -148,7 +148,12 @@ func (s *Service) retryRevocations(ctx context.Context) {
 	retry := s.unrevoked
 	s.unrevoked = nil
 	s.mu.Unlock()
+	now := s.cfg.Now()
 	for _, se := range retry {
+		if now.Sub(se.created) > maxLife {
+			fmt.Fprintln(s.cfg.Log, "A token wasn't revoked, and isn't tried again: GitHub has expired it, 8 hours after it was got.")
+			continue
+		}
 		s.end(ctx, se)
 	}
 }
