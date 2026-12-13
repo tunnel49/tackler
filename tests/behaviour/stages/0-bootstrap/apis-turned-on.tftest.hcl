@@ -1,5 +1,7 @@
 # Scenario: The APIs stage 0 uses are turned on in the seed project
-# (openspec/specs/stage-code/spec.md; the address is that change's design.md, Decision 3.)
+# (openspec/specs/stage-code/spec.md, with artifactregistry and run from
+# openspec/changes/signin-deploy/specs/stage-code/spec.md; the address is that change's design.md,
+# Decision 3.)
 
 mock_provider "google" {}
 
@@ -127,12 +129,12 @@ run "apis_stage_0_uses_are_turned_on" {
   command = plan
 
   assert {
-    condition     = try(toset([for s in google_project_service.seed : s.service]) == toset(["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com", "orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"]), false)
-    error_message = "the APIs planned in the seed project (google_project_service.seed) are not exactly the twelve stage 0 uses: iam, iamcredentials, sts, cloudkms, storage, secretmanager, cloudresourcemanager, cloudbilling, serviceusage, orgpolicy, logging and essentialcontacts (.googleapis.com)"
+    condition     = try(toset([for s in google_project_service.seed : s.service]) == toset(["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com", "orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com", "artifactregistry.googleapis.com", "run.googleapis.com"]), false)
+    error_message = "the APIs planned in the seed project (google_project_service.seed) are not exactly the fourteen stage 0 uses: iam, iamcredentials, sts, cloudkms, storage, secretmanager, cloudresourcemanager, cloudbilling, serviceusage, orgpolicy, logging, essentialcontacts, artifactregistry and run (.googleapis.com)"
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12 && length(distinct([for s in google_project_service.seed : s.service])) == 12, false)
-    error_message = "the twelve APIs are not each their own planned object (google_project_service.seed)"
+    condition     = try(length(google_project_service.seed) == 14 && length(distinct([for s in google_project_service.seed : s.service])) == 14, false)
+    error_message = "the fourteen APIs are not each their own planned object (google_project_service.seed)"
   }
   assert {
     condition     = try(alltrue([for api in ["orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"] : google_project_service.seed[api].service == api]), false)
