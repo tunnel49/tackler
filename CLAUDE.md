@@ -149,8 +149,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
-  exchange, `GET /user`, user-token revocation; `SetInstallations`, `FailPath`), records
-  requests), `internal/testsupport/metadataserver` and `internal/testsupport/secretmanager`
+  exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
+  `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath`, `HangPath` never
+  answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver` and `internal/testsupport/secretmanager`
   (fake metadata server and Secret Manager for the sign-in service: `SetToken`, `SetLatest`,
   `RemoveVersions`, `Fail`), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
