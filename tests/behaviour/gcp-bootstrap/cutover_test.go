@@ -434,16 +434,14 @@ func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.
 
 // mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only
-// objects of the scenario and their deletion protection.
+// objects of the scenario.
 const mainOnlyPlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
-  {"mode": "managed", "type": "google_project", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
-   "instances": [{"attributes": {"project_id": "t49-logs-abcd", "deletion_policy": "PREVENT"}}]},
-  {"mode": "managed", "type": "google_bigquery_dataset", "name": "billing", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
-   "instances": [{"attributes": {"dataset_id": "billing", "delete_contents_on_destroy": false}}]},
-  {"mode": "managed", "type": "google_logging_organization_sink", "name": "audit", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
-   "instances": [{"attributes": {"name": "audit"}}]},
+  {"mode": "managed", "type": "random_string", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
+   "instances": [{"attributes": {"result": "wxyz"}}]},
   {"mode": "managed", "type": "random_string", "name": "key", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
-   "instances": [{"index_key": "state-1-resman", "attributes": {"result": "abcd"}}]}
+   "instances": [{"index_key": "state-1-resman", "attributes": {"result": "abcd"}}]},
+  {"mode": "managed", "type": "google_project_service", "name": "seed", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "logging.googleapis.com", "attributes": {"service": "logging.googleapis.com", "disable_on_destroy": false}}]}
 ]}
 `
 
@@ -495,14 +493,13 @@ func pushedState(t *testing.T, res newRun, stage string) (map[string]map[string]
 // Scenario: Main-only objects stay in the state to be deleted
 func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 	mainOnly := []string{
-		`google_project.logs`,
-		`google_bigquery_dataset.billing`,
-		`google_logging_organization_sink.audit`,
+		`random_string.logs`,
 		`random_string.key["state-1-resman"]`,
+		`google_project_service.seed["logging.googleapis.com"]`,
 	}
-	// mainStates' stage 0 holds the project and the random string already.
+	// mainStates' stage 0 holds the random key and the API already.
 	states := map[string][]string{
-		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), mainOnly[1:3]...),
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), mainOnly[0]),
 		"1-resman":    mainStates["1-resman"],
 	}
 	// Stage 0's first Plan destroys them: they stay in the state and the rebuild declares none.
@@ -553,12 +550,6 @@ func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 			t.Errorf("the state of 0-bootstrap written doesn't hold %s", a)
 		}
 	}
-	if p := written[`google_project.logs`]["deletion_policy"]; p != "DELETE" {
-		t.Errorf("google_project.logs is written with deletion_policy %v, not DELETE", p)
-	}
-	if d := written[`google_bigquery_dataset.billing`]["delete_contents_on_destroy"]; d != true {
-		t.Errorf("google_bigquery_dataset.billing is written with delete_contents_on_destroy %v, not true", d)
-	}
 }
 
 // Requirement: Objects that must stay live leave the state.
@@ -569,8 +560,15 @@ func TestCutoverObjectsThatMustStayLiveLeaveTheState(t *testing.T) {
 		`google_folder.foundation`,
 		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
 		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
+		`google_project.logs`,
+		`google_essential_contacts_contact.org["alerts"]`,
 	}
-	res := runAfterPreview(t, cutoverOrg{})
+	// mainStates' stage 0 holds all but the contact already.
+	states := map[string][]string{
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), stayLive[4]),
+		"1-resman":    mainStates["1-resman"],
+	}
+	res := runAfterPreview(t, cutoverOrg{states: states})
 	exitZero(t, res.Result)
 	write := stateWrite(res, "0-bootstrap")
 	if write < 0 {
