@@ -4,6 +4,7 @@ package appimport_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -141,5 +142,40 @@ func TestASignInSecretTheRunCantAddToKeepsTheCode(t *testing.T) {
 			}
 			keepsTheCode(t, api)
 		})
+	}
+}
+
+// Requirement: The sign-in App's private key and secrets are never shown or kept
+
+// signinSecrets are the parts of the sign-in App's answer that must stay out of sight: the
+// client secret, the webhook secret and each line of the private key.
+func signinSecrets(t *testing.T) []string {
+	app := signinApp(t)
+	secrets := []string{app.ClientSecret, app.WebhookSecret}
+	for _, line := range strings.Split(strings.TrimSpace(app.PEM), "\n") {
+		if !strings.HasPrefix(line, "-----") {
+			secrets = append(secrets, line)
+		}
+	}
+	return secrets
+}
+
+// Scenario: The sign-in App's key and secrets stay out of sight
+func TestTheSignInAppsKeyAndSecretsStayOutOfSight(t *testing.T) {
+	res, _, _ := runImportWith(t, signinRun(t))
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	texts := map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "run summary": res.Summary}
+	for i, c := range res.Calls {
+		texts[fmt.Sprintf("the arguments of call %d (%s)", i+1, c.Program)] = strings.Join(c.Args, "\n")
+		texts[fmt.Sprintf("the environment of call %d (%s)", i+1, c.Program)] = strings.Join(c.Env, "\n")
+	}
+	for name, text := range texts {
+		for _, s := range signinSecrets(t) {
+			if strings.Contains(text, s) {
+				t.Errorf("%s holds a secret of the sign-in App (%.12s…)", name, s)
+			}
+		}
 	}
 }
