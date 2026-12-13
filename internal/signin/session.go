@@ -28,6 +28,32 @@ func (s *Service) session(r *http.Request) *session {
 	return s.sessions[sha256.Sum256([]byte(c.Value))]
 }
 
+// signOut ends r's session and revokes its token: POST /signout.
+func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		key := sha256.Sum256([]byte(c.Value))
+		s.mu.Lock()
+		se := s.sessions[key]
+		delete(s.sessions, key)
+		s.mu.Unlock()
+		if se != nil {
+			s.end(se)
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// end revokes an ended session's token at GitHub.
+func (s *Service) end(se *session) {
+	if a, err := s.readApp(); err == nil {
+		s.revoke(a, se.token)
+	}
+}
+
 // home is the signed-in page: who is signed in and the organization's installed Apps.
 func (s *Service) home(w http.ResponseWriter, se *session) {
 	list, err := s.installations(se.token)

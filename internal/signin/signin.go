@@ -90,6 +90,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/callback":
 		s.callback(w, r)
 		return
+	case "/signout":
+		s.signOut(w, r)
+		return
 	}
 	if se := s.session(r); se != nil {
 		s.home(w, se)
