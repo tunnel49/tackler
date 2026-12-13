@@ -68,6 +68,10 @@ func (s *Service) user(token string) (githubUser, error) {
 		return githubUser{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		answer, _ := io.ReadAll(resp.Body)
+		return githubUser{}, errors.New(ghanswer.Message(resp.StatusCode, answer))
+	}
 	var u githubUser
 	err = json.NewDecoder(resp.Body).Decode(&u)
 	return u, err
