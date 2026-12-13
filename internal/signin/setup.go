@@ -3,10 +3,12 @@ package signin
 // The sign-in App's setup page, on the service's own origin (openspec change signin-setup-page).
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/url"
 )
@@ -35,6 +37,12 @@ const setupCookie = "__Host-setup"
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if code := r.URL.Query().Get("code"); code != "" {
+		if !s.setupStateValid(r) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, refusedSetupPage)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		codePage.Execute(w, codeShown{Code: code, App: s.appName, Workflow: importWorkflow})
 		return
@@ -75,6 +83,26 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 </body>
 </html>
 `))
+
+// setupStateValid reports whether r's state is the one sealed in its setup cookie.
+func (s *Service) setupStateValid(r *http.Request) bool {
+	c, err := r.Cookie(setupCookie)
+	if err != nil {
+		return false
+	}
+	start, err := s.open(c.Value)
+	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
+}
+
+const refusedSetupPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>This setup can't be finished here: it didn't come back from GitHub with its own state, so its code isn't shown.</p>
+<p><a href="/setup">Set up the sign-in App</a></p>
+</body>
+</html>
+`
 
 // importWorkflow is the workflow that imports an App's key with GitHub's code.
 const importWorkflow = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
