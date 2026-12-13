@@ -81,6 +81,11 @@ func (c *cutover) rehearse() error {
 		return nil
 	}
 	dir := filepath.Join(c.work, "rehearsal")
+	// A copy an earlier run left (one stopped before it could clean up) is encrypted with that
+	// run's passphrase: start from nothing.
+	if err := fresh(dir); err != nil {
+		return err
+	}
 	defer os.RemoveAll(dir)
 	code := filepath.Join(dir, "code", "tofu", stage)
 	for _, rel := range []string{"tofu/" + stage, "config"} {
@@ -203,4 +208,12 @@ func (c *cutover) tofu0(dir, enc string, inputs []string, stdin, step string, ar
 		return "", fmt.Errorf("rehearsing on a copy of the state of 0-bootstrap: %s failed (tofu exited %d); nothing was changed", step, res.Code)
 	}
 	return res.Stdout, nil
+}
+
+// fresh removes dir and what is in it, if anything, so that a run starts from nothing.
+func fresh(dir string) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("removing %s, left by an earlier run: %v", dir, err)
+	}
+	return nil
 }

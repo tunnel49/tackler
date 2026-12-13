@@ -150,6 +150,9 @@ func (c *cutover) run() error {
 		}
 	}
 	// The copies of the states are the run's own: none is left behind (design.md Decision 2).
+	if err := fresh(filepath.Join(c.work, "read")); err != nil {
+		return err
+	}
 	defer os.RemoveAll(filepath.Join(c.work, "read"))
 	for _, stage := range StateKeyStages {
 		if err := c.readState(stage); err != nil {
@@ -245,6 +248,9 @@ func (c *cutover) run() error {
 // configuration with no resource.
 func (c *cutover) writeStates() (written []string, err error) {
 	dir := filepath.Join(c.work, "write")
+	if err := fresh(dir); err != nil {
+		return nil, err
+	}
 	defer os.RemoveAll(dir)
 	for _, stage := range StateKeyStages {
 		if err := c.writeState(dir, stage); err != nil {

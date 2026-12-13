@@ -353,3 +353,30 @@ func TestCutoverWritesWithRealOpenTofu(t *testing.T) {
 func bootstrapWorkDir(res newRun) string {
 	return filepath.Join(res.home, ".tackler-bootstrap", seed, "cutover")
 }
+
+// Scenario: A stopped run is picked up
+func TestCutoverRehearsalIgnoresACopyLeftBehind(t *testing.T) {
+	real := newRealTofu(t, under("rehearsal"))
+	home := t.TempDir()
+	// A rehearsal copy left by an earlier run, which no passphrase of this run's decrypts.
+	left := filepath.Join(home, ".tackler-bootstrap", seed, "cutover", "rehearsal")
+	if err := os.MkdirAll(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(left, "terraform.tfstate"), []byte(`{"version": 4, "serial": 9, "lineage": "earlier-run", "resources": []}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := runCutover(t, cutoverOrg{home: home, preview: true, realTofu: real, env: realTofuEnv(),
+		states: map[string][]string{"1-resman": mainStates["1-resman"]},
+		first: append([]fakecli.Rule{fakecli.Prefix(notFoundAnswer(stateObject("0-bootstrap")),
+			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))}, nothingLive()...),
+	})
+	for _, c := range real.realCalls() {
+		if c.Args[0] == "init" && c.Code != 0 {
+			t.Errorf("the rehearsal's %s exited %d on the copy an earlier run left:\n%s", c.line(), c.Code, c.Stderr)
+		}
+	}
+	if !slices.ContainsFunc(real.realCalls(), func(c realCall) bool { return c.Args[0] == "plan" }) {
+		t.Errorf("the rehearsal didn't get to its plan\nstderr:\n%s", res.Stderr)
+	}
+}
