@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -261,7 +262,58 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 }
 
 // ImportedSettings is state with each random_string that planned creates taking the settings the
-// create planned: an import reads only the string.
+// create planned (random 3.9.1's import reads only the string, and sets upper and special true,
+// which force a new string where stage 0's code sets them false). A state with no such entry is
+// returned unchanged.
 func ImportedSettings(state string, planned []PlannedChange) (string, error) {
-	return state, nil
+	settings := map[string]map[string]any{}
+	for _, pc := range planned {
+		if pc.Type == "random_string" && pc.Kind == Create {
+			settings[pc.Address] = pc.After
+		}
+	}
+	if len(settings) == 0 {
+		return state, nil
+	}
+	d := json.NewDecoder(strings.NewReader(state))
+	d.UseNumber()
+	var doc map[string]any
+	if err := d.Decode(&doc); err != nil {
+		return "", fmt.Errorf("reading the rehearsal's state: %v", err)
+	}
+	changed := false
+	resources, _ := doc["resources"].([]any)
+	for _, r := range resources {
+		r, _ := r.(map[string]any)
+		if r["mode"] != "managed" || r["type"] != "random_string" {
+			continue
+		}
+		instances, _ := r["instances"].([]any)
+		for _, i := range instances {
+			i, _ := i.(map[string]any)
+			addr := fmt.Sprintf("random_string.%v", r["name"])
+			switch k := i["index_key"].(type) {
+			case nil:
+			case string:
+				addr += `["` + k + `"]`
+			default:
+				addr += fmt.Sprintf("[%v]", k)
+			}
+			attrs, _ := i["attributes"].(map[string]any)
+			for k, v := range settings[addr] {
+				if _, held := attrs[k]; held && k != "result" && k != "id" {
+					attrs[k] = v
+					changed = true
+				}
+			}
+		}
+	}
+	if !changed {
+		return state, nil
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return "", err
+	}
+	return string(out) + "\n", nil
 }

@@ -651,11 +651,26 @@ func TestCutoverBaselineObjectIsImported(t *testing.T) {
 			fakecli.Prefix(ok(logs+"\n"), "gcloud", "projects", "list"),
 		},
 	}
-	importedNeitherCreatedNorChanged(t, runAfterPreview(t, r), map[string]string{
+	// The rehearsal's copy after the imports: random 3.9.1 imports the string with upper and
+	// special true, which stage 0's code sets false, forcing a new string and project ID.
+	r.first = append(r.first, fakecli.Prefix(ok(`{"version": 4, "serial": 3, "lineage": "rehearsal-lineage", "resources": [
+  {"mode": "managed", "type": "random_string", "name": "logs", "provider": "provider[\"registry.opentofu.org/hashicorp/random\"]",
+   "instances": [{"schema_version": 2, "attributes": {"id": "ab12cd", "result": "ab12cd", "length": 6, "upper": true, "special": true, "lower": true, "numeric": true}}]}
+]}`+"\n"), "tofu", "state", "pull").In("code/tofu/0-bootstrap"))
+	res := runAfterPreview(t, r)
+	importedNeitherCreatedNorChanged(t, res, map[string]string{
 		`google_folder.foundation`: "folders/" + foundation,
 		`google_project.logs`:      "projects/" + logs,
 		`random_string.logs`:       "ab12cd",
 	})
+	// Its first Plan neither makes a new string nor so replaces the project: the string holds
+	// the settings stage 0's code gives it.
+	if state, ok := pushedState(t, res, "0-bootstrap"); ok {
+		a := state[`random_string.logs`]
+		if a["result"] != "ab12cd" || a["upper"] != false || a["special"] != false {
+			t.Errorf("stage 0's state holds random_string.logs as %v, want result ab12cd with upper and special false", a)
+		}
+	}
 }
 
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.

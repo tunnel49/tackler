@@ -131,6 +131,7 @@ func (c *cutover) rehearse() error {
 		return fmt.Errorf("rehearsing stage 0: reading its plan: %v", err)
 	}
 	var refused []string
+	var imported []PlannedChange
 	for _, pc := range changes {
 		grant := strings.HasSuffix(pc.Type, "_iam_member")
 		p, _ := Place(stage, pc.Address)
@@ -162,6 +163,7 @@ func (c *cutover) rehearse() error {
 		}
 		if live {
 			c.imports = append(c.imports, Import{Address: pc.Address, ID: id})
+			imported = append(imported, pc)
 		} else {
 			c.creates = append(c.creates, pc.Address)
 		}
@@ -177,6 +179,9 @@ func (c *cutover) rehearse() error {
 	}
 	rewritten, err := c.tofu0(code, local, inputs, "", "tofu state pull", "state", "pull")
 	if err != nil {
+		return err
+	}
+	if rewritten, err = ImportedSettings(rewritten, imported); err != nil {
 		return err
 	}
 	c.rewritten = map[string]string{stage: rewritten}

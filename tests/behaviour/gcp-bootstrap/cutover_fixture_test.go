@@ -16,7 +16,8 @@ package gcpbootstrap_test
 // TF_ENCRYPTION it was made with and holding the plain state a push was given, to
 // terraform.tfstate in its directory (the local backend's default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
 // as the object's. The fake tofu keeps the entries of the state in each directory: those a state
-// list answers there, those of the state last pulled with the same text for a push, none for an
+// list answers there, those of the state last pulled with the same text (or else the same
+// lineage and serial) for a push, none for an
 // apply, changed by a state mv, a state rm and an import; as OpenTofu, it refuses an apply, plan
 // or import in a directory with no .tf file; a stand-in state holds them, and a state
 // list through the gcs backend at a prefix whose object was written answers them from that
@@ -450,7 +451,11 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 					written.Pushed = pushed
 				}
 				b.mu.Lock()
-				b.entries[dir] = slices.Clone(b.pulled[string(pushed)])
+				entries, ok := b.pulled[string(pushed)]
+				if !ok {
+					entries = b.pulled[lineageSerial(string(pushed))]
+				}
+				b.entries[dir] = slices.Clone(entries)
 				b.mu.Unlock()
 			}
 			b.mu.Lock()
@@ -565,6 +570,7 @@ func (b *bucketRunner) keepEntries(dir string, args []string, res *cmdrun.Result
 	case args[0] == "state" && args[1] == "pull":
 		changed = false
 		b.pulled[res.Stdout] = slices.Clone(b.entries[dir])
+		b.pulled[lineageSerial(res.Stdout)] = slices.Clone(b.entries[dir])
 	case args[0] == "state" && args[1] == "mv" && len(args) == 4:
 		if i := slices.Index(b.entries[dir], args[2]); i >= 0 {
 			b.entries[dir][i] = args[3]
@@ -594,6 +600,17 @@ func (b *bucketRunner) keepEntries(dir string, args []string, res *cmdrun.Result
 		return err
 	}
 	return os.WriteFile(file, data, 0o600)
+}
+
+// lineageSerial keys a plain state by its lineage and serial: a state the program changed
+// between its pull and its push keeps both.
+func lineageSerial(plain string) string {
+	var s struct {
+		Lineage string `json:"lineage"`
+		Serial  int    `json:"serial"`
+	}
+	json.Unmarshal([]byte(plain), &s)
+	return fmt.Sprintf("lineage %s serial %d", s.Lineage, s.Serial)
 }
 
 // written are the state objects written, by gs:// URL: their content.
