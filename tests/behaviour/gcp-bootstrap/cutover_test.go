@@ -255,6 +255,41 @@ func TestCutoverNewObjectsOfStage0AreLeftForFirstApply(t *testing.T) {
 	}
 }
 
+// Scenario: An object that isn't live is left for the first Apply
+func TestCutoverBaselineNotLiveIsLeftForFirstApply(t *testing.T) {
+	// No logs project (by label, nor main's in folder foundation, which isn't live either), and
+	// no policy set on the organization: all of them are created by the first Apply.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `google_folder.foundation`, Actions: []string{"create"}, After: map[string]any{"display_name": "foundation"}},
+		{Address: `random_string.logs`, Actions: []string{"create"}, After: map[string]any{"length": 6}},
+		{Address: `google_project.logs`, Actions: []string{"create"}, After: map[string]any{"name": "t49-logs"}},
+		{Address: `google_project_service.logs["logging.googleapis.com"]`, Actions: []string{"create"}, After: map[string]any{"service": "logging.googleapis.com"}},
+		{Address: `google_logging_project_bucket_config.audit`, Actions: []string{"create"}, After: map[string]any{"bucket_id": "audit-logs", "location": location}},
+		{Address: `google_project_iam_member.audit_sink`, Actions: []string{"create"}, After: map[string]any{"role": "roles/logging.bucketWriter"}},
+		{Address: `google_bigquery_dataset.billing`, Actions: []string{"create"}, After: map[string]any{"dataset_id": "billing_export"}},
+		{Address: `google_logging_organization_sink.audit`, Actions: []string{"create"}, After: map[string]any{"name": "audit-logs"}},
+		{Address: `google_org_policy_policy.boolean["compute.requireOsLogin"]`, Actions: []string{"create"},
+			After: map[string]any{"name": "organizations/" + orgID + "/policies/compute.requireOsLogin"}},
+		{Address: `google_essential_contacts_contact.org["alerts"]`, Actions: []string{"create"}, After: map[string]any{"language_tag": "en"}},
+	}}
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+	res := runCutover(t, cutoverOrg{preview: true, first: []fakecli.Rule{
+		fakecli.Prefix(ok(plan.JSON()), "tofu", "show", "-json").In("0-bootstrap"),
+		fakecli.Prefix(ok(""), "gcloud", "resource-manager", "folders", "list"),
+		fakecli.Prefix(ok(""), "gcloud", "projects", "list"),
+		fakecli.Prefix(notFoundAnswer("sink audit-logs"), "gcloud", "logging", "sinks", "describe", "audit-logs"),
+		fakecli.Prefix(ok("organizations/"+orgID+"/policies/iam.disableServiceAccountKeyCreation\n"), "gcloud", "org-policies", "list"),
+		fakecli.Prefix(ok("[]\n"), "gcloud", "essential-contacts", "list"),
+	}})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, c := range plan.Changes {
+		if !hasLineWith(section, c.Address, "creates") || strings.Contains(section, c.Address+" =") {
+			t.Errorf("under the heading of 0-bootstrap, no line saying the first Apply creates %s, or listed as imported\nstdout:\n%s\nstderr:\n%s", c.Address, res.Stdout, res.Stderr)
+		}
+	}
+}
+
 // Scenario: A program-made object outside main's state is imported
 func TestCutoverCreateOfATypeItCantLookUpStops(t *testing.T) {
 	const addr = `google_kms_crypto_key_version.extra`
