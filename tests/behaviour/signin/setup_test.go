@@ -4,6 +4,11 @@ package signin_test
 
 import (
 	"bytes"
+	"encoding/json"
+	"html"
+	"net/url"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -55,5 +60,81 @@ func TestAManifestForAnotherAddress(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			checkRefusesToStart(t, value, "SIGNIN_MANIFEST", "https://tackler.example/callback")
 		})
+	}
+}
+
+// attribute is the unescaped value of the attribute name in the start tag tag, or "".
+func attribute(tag, name string) string {
+	m := regexp.MustCompile(`\s` + name + `="([^"]*)"`).FindStringSubmatch(tag)
+	if m == nil {
+		return ""
+	}
+	return html.UnescapeString(m[1])
+}
+
+// setupForm is the Create form of a setup page: its method, its action and the value of its
+// field manifest.
+type setupForm struct{ method, action, manifest string }
+
+func formOf(t *testing.T, p page) setupForm {
+	t.Helper()
+	form := regexp.MustCompile(`<form\s[^>]*>`).FindString(p.body)
+	field := regexp.MustCompile(`<input\s[^>]*name="manifest"[^>]*>`).FindString(p.body)
+	if form == "" || field == "" {
+		t.Fatalf("the page holds no form with a field manifest:\n%s", p.body)
+	}
+	return setupForm{attribute(form, "method"), attribute(form, "action"), attribute(field, "value")}
+}
+
+// state is the state in the form's action.
+func (f setupForm) state(t *testing.T) string {
+	t.Helper()
+	u, err := url.Parse(f.action)
+	if err != nil {
+		t.Fatalf("the form's action %q: %v", f.action, err)
+	}
+	return u.Query().Get("state")
+}
+
+// sameJSON reports whether a and b are the same JSON value.
+func sameJSON(t *testing.T, a, b string) bool {
+	t.Helper()
+	var va, vb any
+	if err := json.Unmarshal([]byte(a), &va); err != nil {
+		t.Errorf("%q isn't JSON: %v", a, err)
+		return false
+	}
+	if err := json.Unmarshal([]byte(b), &vb); err != nil {
+		t.Errorf("%q isn't JSON: %v", b, err)
+		return false
+	}
+	return reflect.DeepEqual(va, vb)
+}
+
+// setupManifest is the manifest the setup page offers: the spec's, with its redirect_url.
+const setupManifest = `{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://tackler.example/callback"],"public":false,"redirect_url":"https://tackler.example/setup"}`
+
+// Scenario: The Create form
+func TestTheCreateForm(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/setup")
+	if p.status != 200 {
+		t.Fatalf("GET /setup = %d with\n%s\nwant 200", p.status, p.body)
+	}
+	f := formOf(t, p)
+	state := f.state(t)
+	want := s.github.WebURL() + "/organizations/tunnel49/settings/apps/new?state=" + url.QueryEscape(state)
+	if f.method != "post" || f.action != want || state == "" {
+		t.Errorf("the form posts by %q to %q, want post to %s with a state", f.method, f.action, want)
+	}
+	if !sameJSON(t, f.manifest, setupManifest) {
+		t.Errorf("the field manifest holds %s, want %s", f.manifest, setupManifest)
+	}
+	shown := regexp.MustCompile(`(?s)<pre>(.*?)</pre>`).FindStringSubmatch(p.body)
+	if shown == nil || !sameJSON(t, html.UnescapeString(shown[1]), setupManifest) {
+		t.Errorf("the page doesn't show the manifest as text:\n%s", p.body)
+	}
+	if n := s.requests(); n != 0 {
+		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
