@@ -243,8 +243,8 @@ func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
 	}
 }
 
-// Scenario: No version of the secret yet; Scenario: The sign-in App isn't set up, seen without a
-// session (upstream-errors)
+// Scenario: No version of the secret yet
+// Scenario: The sign-in App isn't set up, seen without a session (upstream-errors)
 func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")

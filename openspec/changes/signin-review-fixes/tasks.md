@@ -32,4 +32,4 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 ## 2. Documentation
 
 - [x] 2.1 Update docs/design.md ("Sign-in service") and CLAUDE.md for the sealed cookie, the retried revocations, the server's limits and the narrowed upstream text
-- [ ] 2.2 Run the whole suite (`go test ./...`)
+- [x] 2.2 Run the whole suite (`go test ./...`)
