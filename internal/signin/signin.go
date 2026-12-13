@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -23,8 +24,9 @@ type Config struct {
 
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
-	cfg    Config
-	secret string // the sign-in secret's full name
+	cfg     Config
+	secret  string // the sign-in secret's full name
+	address string // the service's own address, SERVICE_URL
 }
 
 // settings the service needs to start.
@@ -44,7 +46,7 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
-	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET")}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL")}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +63,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // signIn starts a sign-in: GET /signin.
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
-	_, err := s.readApp()
+	a, err := s.readApp()
 	switch {
 	case errors.Is(err, errNotSetUp):
 		s.showProblem(w, http.StatusServiceUnavailable, problem{
@@ -74,6 +76,19 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 		})
 	case err != nil:
 		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+	default:
+		http.SetCookie(w, &http.Cookie{
+			Name: "__Host-signin", Value: "pending", Path: "/", MaxAge: 600,
+			HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+		})
+		q := url.Values{
+			"client_id":             {a.ClientID},
+			"redirect_uri":          {s.address + "/callback"},
+			"state":                 {"state"},
+			"code_challenge":        {"challenge"},
+			"code_challenge_method": {"S256"},
+		}
+		http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 	}
 }
 
