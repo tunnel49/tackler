@@ -41,6 +41,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg != "" {
 		return stop(stderr, msg)
 	}
+	layout := get("CONSOLE_IMAGE_DIR")
+	if declared[consoleInput] && layout == "" {
+		return stop(stderr, "stage "+stage+" needs CONSOLE_IMAGE_DIR, the built console image (build-console sets it)")
+	}
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
@@ -152,6 +156,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		return stop(stderr, msg)
+	}
+	// The image the approved plan runs is pushed before it is applied (Decision 6 of
+	// console-sign-in), with the stage's read-write access.
+	if declared[consoleInput] {
+		if err := pushConsole(approved, image, layout, token, get("CONSOLE_REGISTRY_URL")); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+		}
 	}
 	applyCreds := readCreds
 	if creds != nil {

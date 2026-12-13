@@ -6,6 +6,7 @@ package behaviour_test
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -241,5 +242,75 @@ func TestStage0sApplyGetsTheImageAsPlanDid(t *testing.T) {
 	}
 	if len(calls(res, "tofu", "plan")) == 0 {
 		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
+	}
+}
+
+// consoleRepoName is the image repository's name in the registry, as stage 0 names it.
+const consoleRepoName = "example-seed/tackler/console"
+
+// serviceChange is a change of the Cloud Run service console with actions, running image.
+func serviceChange(actions []string, image string) tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_cloud_run_v2_service.console[0]",
+		Actions: actions,
+		After: map[string]any{
+			"name":     "console",
+			"location": "europe-north1",
+			"template": []any{map[string]any{"containers": []any{map[string]any{"image": image}}}},
+		},
+	}
+}
+
+// servicePlan is a plan that makes the service with image, beside the valid plan's change.
+func servicePlan(actions []string, image string) *tofuplan.Plan {
+	p := validPlan()
+	p.Changes = append(p.Changes, serviceChange(actions, image))
+	return &p
+}
+
+// imageRef is the image reference stage 0 plans for digest d.
+func imageRef(d string) string {
+	return "europe-north1-docker.pkg.dev/" + consoleRepoName + "@" + d
+}
+
+// nothingPushed checks that nothing was sent to the registry.
+func nothingPushed(t *testing.T, reg *registry.Server) {
+	t.Helper()
+	for _, r := range reg.Requests() {
+		t.Errorf("sent to the registry: %s %s", r.Method, r.Path)
+	}
+}
+
+// Scenario: The planned image is pushed before the apply
+// (Before the apply: "A push the registry refuses stops Apply" applies nothing; after the new
+// plan: "Plans that differ push nothing".)
+func TestThePlannedImageIsPushedBeforeTheApply(t *testing.T) {
+	for name, actions := range map[string][]string{"create": createAction, "update": updateAction, "replace": replaceAction} {
+		t.Run(name, func(t *testing.T) {
+			_, d := layout(t)
+			reg := registry.New(t, rwToken)
+			plan := servicePlan(actions, imageRef(d))
+			res := startConsoleApply(t, consoleApply{approved: plan, fresh: plan, reg: reg})
+			wantApplied0(t, res)
+			if m := reg.Manifests(consoleRepoName); len(m) != 1 || m[d] == nil {
+				t.Errorf("the registry holds manifests %d, want only %s; requests:\n%v", len(m), d, reg.Requests())
+			}
+			for _, r := range reg.Requests() {
+				if r.Authorization != "Basic "+base64.StdEncoding.EncodeToString([]byte("oauth2accesstoken:"+rwToken)) {
+					t.Errorf("%s %s is sent with %q, want the stage's read-write token", r.Method, r.Path, r.Authorization)
+				}
+			}
+		})
+	}
+}
+
+// wantApplied0 checks that the command exited 0 and stage 0 was applied exactly once.
+func wantApplied0(t *testing.T, res inproc.Result) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	if as := applies(res); len(as) != 1 || res.Rel(as[0].Dir) != stage0Dir {
+		t.Errorf("OpenTofu applied %d times, want once in %s; calls:\n%s", len(as), stage0Dir, callList(res))
 	}
 }
