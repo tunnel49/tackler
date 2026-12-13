@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -65,4 +66,24 @@ func (s *Service) user(token string) (githubUser, error) {
 	var u githubUser
 	err = json.NewDecoder(resp.Body).Decode(&u)
 	return u, err
+}
+
+// revoke revokes the user token token at GitHub, as the sign-in App a.
+func (s *Service) revoke(a app, token string) error {
+	body, err := json.Marshal(map[string]string{"access_token": token})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest("DELETE", s.cfg.GitHubAPIURL+"/applications/"+url.PathEscape(a.ClientID)+"/token", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(a.ClientID, a.ClientSecret)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
 }

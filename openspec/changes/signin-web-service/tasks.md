@@ -24,7 +24,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.17 Scenario "What is sent to GitHub to exchange the code"
 - [x] 1.18 Scenario "GitHub refuses the code"
 - [x] 1.19 Scenario "A reused state is refused"
-- [ ] 1.20 Scenario "Someone else is refused and their token revoked"
+- [x] 1.20 Scenario "Someone else is refused and their token revoked"
 - [ ] 1.21 Scenario "The approver gets a session"
 - [ ] 1.22 Scenario "The session cookie"
 - [ ] 1.23 Scenario "The installed Apps are shown"
@@ -50,6 +50,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [ ] 1.43 Requirement "The sign-in service shows the upstream reason" (upstream-errors): the metadata server answers an error status instead of a token
 - [ ] 1.44 Requirement "The sign-in service shows the upstream reason" (upstream-errors): Secret Manager can't be reached
 - [ ] 1.45 Requirement "The sign-in service shows the upstream reason" (upstream-errors): GitHub answers `GET /user` with an error status (found at 1.17)
+- [ ] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
 
 ## 2. Docs
 

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,9 +35,10 @@ type Config struct {
 
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
-	cfg     Config
-	secret  string // the sign-in secret's full name
-	address string // the service's own address, SERVICE_URL
+	cfg      Config
+	secret   string // the sign-in secret's full name
+	address  string // the service's own address, SERVICE_URL
+	approver string // the approver's GitHub user ID, APPROVER_GITHUB_ID
 
 	mu      sync.Mutex
 	pending map[string]signInStart // pre-sign-in cookie value -> its sign-in
@@ -74,7 +76,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Random == nil {
 		cfg.Random = rand.Reader
 	}
-	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), pending: map[string]signInStart{}}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), approver: get("APPROVER_GITHUB_ID"), pending: map[string]signInStart{}}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -171,8 +173,14 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't sign you in.", err.Error()})
 		return
 	}
-	if _, err := s.user(token); err != nil {
+	u, err := s.user(token)
+	if err != nil {
 		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't say who signed in.", err.Error()})
+		return
+	}
+	if strconv.FormatInt(u.ID, 10) != s.approver {
+		s.revoke(a, token)
+		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
 		return
 	}
 }
