@@ -31,7 +31,8 @@
 - [x] 1.25 Scenario "Main's states end in the rebuild's layout"
 - [ ] 1.26 Scenario "Entries the rebuild keys differently are moved"
 - [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
-- [ ] 1.28 Scenario "Main-only objects are removed from the state and left live" (run)
+- [ ] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them; deletion protection lifted in the written state)
+- [ ] 1.28a Scenario "Objects that must stay live leave the state" (run)
 - [ ] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
 - [ ] 1.30 Scenario "A kept entry holds the live value"
 - [ ] 1.31 Scenario "A run prints what the preview showed"
@@ -50,5 +51,5 @@
 ## 2. Documentation
 
 - [ ] 2.1 `docs/bootstrap.md`: a third job, `cutover` (what it does, how to run it, when it stops), and a cut-over section with the order O-6 (inventory Q-1..Q-14 → stop main's workflows → preview → run → `GCP_SEED_PROJECT_NUMBER` → Plan/Apply 0 → `gcp-bootstrap access` → Plan/Apply 1 → Plan/Apply 2 → delete main's old variables)
-- [ ] 2.2 `docs/owner-review.md`, section "Change cutover-takes-over-main", each "owner to review": O-1 main-only objects left live and unmanaged until tackler#49, never deleted; O-2 grant removals stay in the state so stage 0's first Apply removes them (visible in Plan); O-3 the one-off never creates a Google object, missing keys or bootstrap accounts stop it; O-4 stage 1's first Apply writes over the placeholder `outputs/1-resman.json` (not imported); O-5 refresh yes, stage 0 only (stages 1 and 2 can't be planned yet); O-6 the order in `docs/bootstrap.md`; also: the one-off replaces the adopt mode of Setup · Apply for main's objects (tackler#48); `tackler:smoke` live but in no state is not imported; add Q-1..Q-14 and the import ID formats (Q-11) to "To check on the first real run"
+- [ ] 2.2 `docs/owner-review.md`, section "Change cutover-takes-over-main", each "owner to review": O-1 (decided 2026-12-13) main-only objects are deleted by stage 0's first Apply, except `foundation`, the organization policies and the administrator groups' grants (left live for tackler#49); the Apply may need the right to delete a project; O-2 grant removals stay in the state so stage 0's first Apply removes them (visible in Plan); O-3 the one-off never creates a Google object, missing keys or bootstrap accounts stop it; O-4 stage 1's first Apply writes over the placeholder `outputs/1-resman.json` (not imported); O-5 refresh yes, stage 0 only (stages 1 and 2 can't be planned yet); O-6 the order in `docs/bootstrap.md`; also: the one-off replaces the adopt mode of Setup · Apply for main's objects (tackler#48); `tackler:smoke` live but in no state is not imported; add Q-1..Q-14 and the import ID formats (Q-11) to "To check on the first real run"
 - [ ] 2.3 `docs/design.md` (Bootstrap program: the cut-over job; adoption no longer waits for an adopt mode for main's objects) and `CLAUDE.md` (`cmd/gcp-bootstrap`: `cutover`)

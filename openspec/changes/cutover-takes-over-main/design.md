@@ -25,7 +25,7 @@ Facts that shape the approach:
 and previewable, how moves and imports are found, how a run is tied to its preview.
 
 **Non-Goals:** the access sweep (unchanged, run after stage 0's first Apply); deleting main-only
-objects (O-1, tackler#49); creating missing keys or accounts (O-3); any GitHub or Gandi call.
+objects by the one-off itself (stage 0's first Apply does, O-1); creating missing keys or accounts (O-3); any GitHub or Gandi call.
 
 ## Decisions
 
@@ -67,10 +67,19 @@ allowed in refresh-only mode).
 
 - **Moves:** a fixed table of main's addresses → the rebuild's (mapping §1, rows MOVE), per
   stage. Addresses the rebuild declares unchanged are kept.
-- **Removals from state:** every entry of main's not declared by the rebuild (stage 0: read from
-  `tofu state list` against the plan's resource set) except grants (`*_iam_member`) whose member
-  is a `-ro` identity or `plan-env`, which stay (O-2). The rule gives exactly mapping's 37
-  MAIN-ONLY and 25 DESTROY rows; an address no table knows stops the run.
+- **Left for the first Apply to delete:** every entry of main's not declared by the rebuild
+  stays at main's address (O-1 as decided 2026-12-13: nothing in the projects is production, so
+  what the rebuild doesn't need is deleted, through a Plan the approver sees), and so do the
+  grants it drops (O-2). Deletion protection kept in main's state is lifted in the rewritten
+  state (edited in the plain copy, then written): `google_project.logs` `deletion_policy`
+  `DELETE`, `google_bigquery_dataset.billing` `delete_contents_on_destroy` true. Main's
+  `google_project_service` entries carry `disable_on_destroy = false`, so their destroy only
+  drops them from the state; `random_string` destroys touch nothing live.
+- **Removals from state (left live):** `google_folder.foundation` (it holds the seed project),
+  `google_org_policy_policy.*` and the administrator groups' grants
+  (`google_organization_iam_member.groups`, `google_billing_account_iam_member.groups`): settings
+  for the baseline (tackler#49), not leftovers. Data sources go too. An address no table knows
+  stops the run.
 - **Imports (stage 0 only):** after moves and removals, each create in the rehearsal's plan
   whose object the live reads find (Q-2..Q-9) is imported with its ID, built per resource type
   (mapping's ID column; conditional bucket grants append the condition title, Q-11). The

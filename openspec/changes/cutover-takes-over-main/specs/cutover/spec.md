@@ -47,15 +47,25 @@ exist live for the first Apply to create. It SHALL not import `outputs/1-resman.
 - **THEN** afterwards no state holds `outputs/1-resman.json`
 - **AND** the preview lists `google_storage_bucket_object.outputs` among the objects stage 1's first Apply will create, saying it writes over the existing object
 
-### Requirement: Objects the rebuild doesn't manage leave the state and stay live
-The cut-over SHALL remove from the state every entry of main's that the rebuild doesn't declare,
-except a grant to a read-only identity or to the `plan` environment, and SHALL leave each such
-object live, as it is.
+### Requirement: Objects the rebuild doesn't manage stay in the state to be deleted
+The cut-over SHALL keep in the state, at main's address, every entry of main's that the rebuild
+doesn't declare, so that the stage's first Apply deletes the object and its Plan shows it, and
+SHALL lift such an entry's own deletion protection so that Apply can delete it.
 
-#### Scenario: Main-only objects are removed from the state and left live
-- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `google_folder.foundation`, `google_project.logs`, `google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`, `google_organization_iam_member.groups["…"]`, `google_project_service.seed["logging.googleapis.com"]` and `random_string.key["state-1-resman"]`
+#### Scenario: Main-only objects stay in the state to be deleted
+- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `google_project.logs` (with `deletion_policy` `PREVENT`), `google_bigquery_dataset.billing`, `google_logging_organization_sink.audit` and `random_string.key["state-1-resman"]`
+- **THEN** afterwards stage 0's state still holds all four at those addresses, `google_project.logs` with `deletion_policy` `DELETE`
+- **AND** the preview lists them among the objects stage 0's first Apply will destroy, flagged
+- **AND** no call deletes or changes any of them
+
+### Requirement: Objects that must stay live leave the state
+The cut-over SHALL remove from the state, and leave live as it is, the folder `foundation` (it
+holds the seed project), the organization policies and the grants to the administrator groups.
+
+#### Scenario: Objects that must stay live leave the state
+- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `google_folder.foundation`, `google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]` and `google_organization_iam_member.groups["…"]`
 - **THEN** afterwards stage 0's state holds none of them
-- **AND** no call deletes or changes the folder, the project, the policy, the grant or the API
+- **AND** no call deletes or changes the folder, the policy or the grant
 
 ### Requirement: Grants the rebuild drops stay in the state
 An entry of main's for a grant to `tackler-bootstrap-ro`, `tackler-resman-ro`,
@@ -128,7 +138,8 @@ changes it computes differ from what that preview read and showed.
 
 ### Requirement: A replacement or destroy other than a grant stops it
 The cut-over SHALL stop with a non-zero exit, naming each address and changing nothing, when
-stage 0's first Plan after the rewrite would replace or destroy anything but a grant, when that
+stage 0's first Plan after the rewrite would replace or destroy anything but a grant or an object
+the rebuild doesn't manage, when that
 Plan fails, or when an address in main's state is neither the rebuild's nor one it can place.
 
 #### Scenario: A planned replacement of a kept object stops it
