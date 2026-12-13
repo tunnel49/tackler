@@ -24,6 +24,28 @@ func TestTheLogsProjectGetsARandomID(t *testing.T) {
 	})
 }
 
+// Scenario: The logs project's ID is kept
+// (Stage 0 reads the display name with file(), so the scenario file's helper module
+// set-logs-project/ rewrites the stage copy's org.yaml between the apply and the plan; the plan
+// uses the real google provider, which replaces a project whose ID changes; see
+// logs-id-kept.tftest.hcl. The plan is read as `tofu test -verbose` prints it: the logs project
+// updated in place with its new display name, and nothing added or destroyed, so neither the
+// project nor its random ID is replaced.)
+func TestTheLogsProjectsIDIsKept(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The logs project's ID is kept",
+		stage:   "0-bootstrap",
+		file:    "logs-id-kept.tftest.hcl",
+		planRun: "plan_with_the_logs_project_renamed",
+		want: []string{
+			"# google_project.logs will be updated in-place",
+			`~ name = "t49-logs" -> "t49-audit"`,
+		},
+		wantRE: []string{`Plan: 0 to add, \d+ to change, 0 to destroy\.`},
+	})
+}
+
 // Scenario: The logs project gets a random ID
 // (What it needs: stage 0 requires hashicorp/random at main's 3.9.1, exactly, and locks it with
 // the hashes stage 2 locks it with (design.md, Decision 1); and the stage declares the input
