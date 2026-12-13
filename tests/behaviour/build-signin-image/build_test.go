@@ -571,6 +571,39 @@ func TestTwoBuildsOfOneCommitGiveOneDigest(t *testing.T) {
 	}
 }
 
+// Scenario: The caller's Go settings don't change the digest
+func TestTheCallersGoSettingsDontChangeTheDigest(t *testing.T) {
+	reg := registry.New(t)
+	base := serveBase(t, reg)
+	ws := workspace(t)
+	nameBase(t, ws, "gcr.io/"+baseRepo+"@"+base.digest)
+	plain := build(t, ws, reg, nil)
+	succeeded(t, plain)
+
+	goenv := filepath.Join(t.TempDir(), "go.env")
+	if err := os.WriteFile(goenv, []byte("GOFLAGS=-ldflags=-s\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, setting := range []map[string]string{
+		{"GOFLAGS": "-ldflags=-s"},
+		{"GOAMD64": "v3"},
+		{"GOFIPS140": "latest"},
+		{"GOEXPERIMENT": "arenas"},
+		{"CGO_ENABLED": "1"},
+		{"GOENV": goenv},
+	} {
+		for name, value := range setting {
+			t.Run(name, func(t *testing.T) {
+				b := build(t, ws, reg, setting)
+				succeeded(t, b)
+				if b.settings["SIGNIN_IMAGE"] != plain.settings["SIGNIN_IMAGE"] {
+					t.Errorf("with %s=%s the build names %s, without it %s: want one digest", name, value, b.settings["SIGNIN_IMAGE"], plain.settings["SIGNIN_IMAGE"])
+				}
+			})
+		}
+	}
+}
+
 // Scenario: A change to the program changes the digest
 func TestAChangeToTheProgramChangesTheDigest(t *testing.T) {
 	reg := registry.New(t)
