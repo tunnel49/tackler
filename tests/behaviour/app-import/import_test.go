@@ -245,3 +245,75 @@ func TestThePrivateKeyIsNeverShownOrKept(t *testing.T) {
 		t.Errorf("left behind in the temporary directory: %s", e.Name())
 	}
 }
+
+// stopsWithoutKMS checks that the run stopped with an error naming want and made no Cloud KMS
+// call.
+func stopsWithoutKMS(t *testing.T, res inproc.Result, want string) {
+	t.Helper()
+	if res.Code == 0 {
+		t.Errorf("exit 0, want a stop")
+	}
+	if !strings.Contains(res.Stderr, want) {
+		t.Errorf("the error doesn't say %q:\n%s", want, res.Stderr)
+	}
+	for _, c := range kmsCalls(res) {
+		t.Errorf("Cloud KMS call before the App was checked: %s", c.Line())
+	}
+}
+
+// Scenario: An App that isn't Tackler's is refused
+func TestAnAppThatIsntTacklersIsRefused(t *testing.T) {
+	other := labelsApp(t)
+	other.Slug, other.Name = "someone-else", "someone-else"
+	res, _ := runImport(t, importRun{conversion: &other})
+	stopsWithoutKMS(t, res, "someone-else")
+
+	foreign := labelsApp(t)
+	foreign.Owner = "mallory"
+	res, _ = runImport(t, importRun{conversion: &foreign})
+	stopsWithoutKMS(t, res, "tunnel49-tackler-labels")
+}
+
+// Scenario: An App with other permissions is refused
+func TestAnAppWithOtherPermissionsIsRefused(t *testing.T) {
+	more := labelsApp(t)
+	more.Permissions = map[string]string{"issues": "write", "metadata": "read", "contents": "write"}
+	res, _ := runImport(t, importRun{conversion: &more})
+	stopsWithoutKMS(t, res, "create it again from the bootstrap page")
+}
+
+// Scenario: A malformed code stops before any call
+func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
+	res, api := runImport(t, importRun{code: "abc/../x"})
+	stopsWithoutKMS(t, res, "code")
+	if n := len(api.Requests()); n != 0 {
+		t.Errorf("%d requests to GitHub, want none", n)
+	}
+}
+
+// Scenario: A code GitHub refuses stops
+func TestACodeGitHubRefusesStops(t *testing.T) {
+	res, _ := runImport(t, importRun{noConvert: true})
+	stopsWithoutKMS(t, res, "create it again from the bootstrap page")
+}
+
+// Scenario: No key, or more than one, labelled for the App stops
+func TestNoKeyOrMoreThanOneLabelledForTheAppStops(t *testing.T) {
+	for name, r := range map[string]importRun{
+		"none": {noKeys: true},
+		"two":  {keys: keyPath + "\n" + keyring + "/cryptoKeys/t49-other\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, _ := runImport(t, r)
+			if res.Code == 0 {
+				t.Errorf("exit 0, want a stop")
+			}
+			if !strings.Contains(res.Stderr, "tackler-role=app-labels") {
+				t.Errorf("the error doesn't name the label:\n%s", res.Stderr)
+			}
+			if n := len(imports(res)); n != 0 {
+				t.Errorf("%d key imports, want none", n)
+			}
+		})
+	}
+}
