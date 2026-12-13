@@ -382,3 +382,31 @@ func TestWhatTheImageHolds(t *testing.T) {
 		t.Errorf("the configuration's user is %q, want one that is not root", config.Config.User)
 	}
 }
+
+// byDigest is a request for the base's manifest or a blob, by digest.
+var byDigest = regexp.MustCompile(`^/v2/` + regexp.QuoteMeta(baseRepo) + `/(manifests|blobs)/sha256:[0-9a-f]{64}$`)
+
+// Scenario: The base is fetched by its digest only
+// (requests for the registry's anonymous token, at the realm it names, name no image.)
+func TestTheBaseIsFetchedByItsDigestOnly(t *testing.T) {
+	b, reg, base := validBuild(t, nil)
+	succeeded(t, b)
+	manifests := 0
+	for _, r := range reg.Requests() {
+		if r.Path == "/token" {
+			continue
+		}
+		if !byDigest.MatchString(r.Path) {
+			t.Errorf("%s %s names neither the base nor a blob by digest", r.Method, r.Path)
+		}
+		if strings.Contains(r.Path, "/manifests/") {
+			manifests++
+			if !strings.HasSuffix(r.Path, "/"+base.digest) {
+				t.Errorf("%s %s asks for a manifest other than the base's %s", r.Method, r.Path, base.digest)
+			}
+		}
+	}
+	if manifests == 0 {
+		t.Errorf("no request asked for the base's manifest")
+	}
+}
