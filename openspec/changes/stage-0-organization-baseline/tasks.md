@@ -11,7 +11,7 @@
 - [x] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
 - [x] 1.10 organization-baseline, Scenario "The audit bucket keeps logs for the configured days"
 - [x] 1.11 organization-baseline, Scenario "The organization sink takes every project's audit logs"
-- [ ] 1.12 organization-baseline, Scenario "The sink's identity may only write logs to the logs project"
+- [x] 1.12 organization-baseline, Scenario "The sink's identity may only write logs to the logs project"
 - [ ] 1.13 organization-baseline, Scenario "Data-access logging is not turned on"
 - [ ] 1.14 organization-baseline, Scenario "The billing export dataset is in the logs project"
 - [ ] 1.15 organization-baseline, Scenario "Main's rules are in force"
@@ -42,3 +42,4 @@
 
 - [ ] 2.1 Update `config/gcp/org.yaml` (main's `logs`, `policies`, `groups`, `contacts`, with comments), `docs/design.md` (Stage 0: the baseline, the random logs ID, what stays by hand), `docs/bootstrap.md` (set `GCP_ALERT_EMAIL`; the billing export click; the new-organization gaps), `docs/owner-review.md` (design.md Open Questions, proposal's Known gaps) and `CLAUDE.md` (stage 0's layout, the `ALERT_EMAIL` setting)
 - [ ] 2.2 design.md, Decision 1's differences from main: the logs project's APIs gain `disable_dependent_services = false` (the scenario "The logs project's APIs are on" asks for it; main leaves it unset), an update in place
+- [ ] 2.3 `CLAUDE.md`, stage tests: the audit sink's `writer_identity` gets a stand-in in every stage 0 test file that plans the sink, not only in the files that check it (the provider checks a grant member's form at plan, and mock_provider's random value fails it)
