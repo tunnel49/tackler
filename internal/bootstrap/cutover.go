@@ -210,6 +210,14 @@ func (c *cutover) writeStates() error {
 			}
 		}
 		object := "gs://" + c.names.Bucket + "/" + stage + "/default.tfstate"
+		generation, _, err := objectGeneration(c.g, object)
+		if err != nil {
+			return err
+		}
+		if generation != c.generations[stage] {
+			return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; it was not written",
+				stage, generation, c.generations[stage])
+		}
 		if _, err := c.g.call("storage", "cp", filepath.Join(sdir, "terraform.tfstate"), object); err != nil {
 			return fmt.Errorf("writing %s: %v", object, err)
 		}
