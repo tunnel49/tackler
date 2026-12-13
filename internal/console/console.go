@@ -45,6 +45,9 @@ type console struct {
 // else: no script, no frame, no other origin.
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://github.com; frame-ancestors 'none'; base-uri 'none'"
 
+// maxBody is the largest request body served.
+const maxBody = 8 << 10
+
 func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", csp)
@@ -52,6 +55,12 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
+	// No form of the console carries more than a few fields: a larger body is refused before
+	// any handler runs.
+	if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxBody)); err != nil {
+		c.problem(w, http.StatusRequestEntityTooLarge, "That request is too large.")
+		return
+	}
 	c.mux.ServeHTTP(w, r)
 }
 

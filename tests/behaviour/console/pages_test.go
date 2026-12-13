@@ -107,3 +107,19 @@ func TestGitHubRefusesTheInstallations(t *testing.T) {
 		t.Errorf("the log doesn't hold GitHub's message:\n%s", b.log.String())
 	}
 }
+
+// Scenario: Wrong method and oversized body
+func TestWrongMethodAndOversizedBody(t *testing.T) {
+	b := open(t, setup{})
+	if p := b.post("/", nil); p.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST / = %d, want 405", p.StatusCode)
+	}
+	if p := b.get("/signin"); p.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET /signin = %d, want 405", p.StatusCode)
+	}
+	big := strings.NewReader("x=" + strings.Repeat("a", 1<<20))
+	p := b.do(http.MethodPost, "/signin", big, map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": b.srv.URL})
+	if p.StatusCode != http.StatusRequestEntityTooLarge || p.Header.Get("Location") != "" {
+		t.Errorf("POST /signin with 1 MB = %d to %q, want 413 and no sign-in", p.StatusCode, p.Header.Get("Location"))
+	}
+}
