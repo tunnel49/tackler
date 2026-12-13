@@ -124,3 +124,41 @@ func TestTheApproverSignsIn(t *testing.T) {
 		t.Errorf("the secret wasn't read with the metadata server's token: %+v", g)
 	}
 }
+
+// everything is what the browser got in p: status line, headers, cookies, body.
+func everything(p page) string {
+	var b strings.Builder
+	for k, vs := range p.Header {
+		b.WriteString(k + ": " + strings.Join(vs, ", ") + "\n")
+	}
+	b.WriteString(p.body)
+	return b.String()
+}
+
+// Scenario: The token never reaches the browser
+// (with Scenario: No refresh token is kept)
+func TestTheTokenNeverReachesTheBrowser(t *testing.T) {
+	b := open(t, setup{})
+	q := b.signIn()
+	code, err := b.github.Authorize(q, approver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []page{b.get("/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()), b.get("/"), b.get("/setup")}
+	tokens := b.github.UserTokens()
+	if len(tokens) != 1 {
+		t.Fatalf("%d user tokens made, want 1", len(tokens))
+	}
+	for i, p := range pages {
+		for _, secret := range []string{tokens[0].Value, tokens[0].Refresh, code, clientSecret} {
+			if strings.Contains(everything(p), secret) {
+				t.Errorf("answer %d holds %.8s…", i, secret)
+			}
+		}
+	}
+	for _, secret := range []string{tokens[0].Value, tokens[0].Refresh, code, clientSecret} {
+		if strings.Contains(b.log.String(), secret) {
+			t.Errorf("the log holds %.8s…", secret)
+		}
+	}
+}

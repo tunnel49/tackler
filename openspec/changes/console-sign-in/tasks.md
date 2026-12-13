@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario "The headers of each page"
 - [x] 1.3 Scenario "Sign-in sends the browser to GitHub"
 - [x] 1.4 Scenario "The approver signs in" (with "The secret is read with the service's identity")
-- [ ] 1.5 Scenario "The token never reaches the browser" and "No refresh token is kept"
+- [x] 1.5 Scenario "The token never reaches the browser" and "No refresh token is kept"
 - [ ] 1.6 Scenario "Someone else is refused and their token revoked"
 - [ ] 1.7 Scenario "A callback without the browser's state is refused"
 - [ ] 1.8 Scenario "GitHub refuses the code"
