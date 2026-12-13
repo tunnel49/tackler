@@ -52,12 +52,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(name, value)
 	}
 	if r.URL.Path == "/signin" {
-		if _, err := s.readApp(); errors.Is(err, errNotSetUp) {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			problemPage.Execute(w, problem{
+		_, err := s.readApp()
+		switch {
+		case errors.Is(err, errNotSetUp):
+			showProblem(w, http.StatusServiceUnavailable, problem{
 				"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
 				err.Error(),
+			})
+		case errors.Is(err, errUnreadable):
+			showProblem(w, http.StatusInternalServerError, problem{
+				"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", "",
 			})
 		}
 		return
@@ -87,6 +91,12 @@ var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 </body>
 </html>
 `))
+
+func showProblem(w http.ResponseWriter, status int, p problem) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	problemPage.Execute(w, p)
+}
 
 const signInPage = `<!DOCTYPE html>
 <html lang="en">

@@ -10,6 +10,10 @@ import (
 // errNotSetUp is a sign-in secret without a version: Secret Manager's 404.
 var errNotSetUp = errors.New("the sign-in App isn't set up")
 
+// errUnreadable is a sign-in secret that isn't the App's client ID and secret. It never
+// carries anything of the secret's value.
+var errUnreadable = errors.New("the sign-in secret can't be read: it isn't JSON with a client_id and a client_secret")
+
 // app is the sign-in App's client ID and secret.
 type app struct {
 	ClientID     string `json:"client_id"`
@@ -65,6 +69,8 @@ func (s *Service) readApp() (app, error) {
 		return app{}, err
 	}
 	var a app
-	err = json.Unmarshal(version.Payload.Data, &a)
-	return a, err
+	if json.Unmarshal(version.Payload.Data, &a) != nil || a.ClientID == "" || a.ClientSecret == "" {
+		return app{}, errUnreadable
+	}
+	return a, nil
 }
