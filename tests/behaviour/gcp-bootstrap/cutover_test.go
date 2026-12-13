@@ -798,3 +798,39 @@ func TestCutoverKeptEntryHoldsTheLiveValue(t *testing.T) {
 		t.Errorf("no refresh-only apply of stage 0's code before the state of 0-bootstrap was written")
 	}
 }
+
+// Requirement: A run makes exactly the previewed changes.
+
+// cutoverChangeLines are the lines of a cut-over's output under its stage headings: the headings and
+// the change lines indented under them.
+func cutoverChangeLines(stdout string) []string {
+	var out []string
+	for _, l := range strings.Split(stdout, "\n") {
+		if strings.HasPrefix(l, "Stage ") || strings.HasPrefix(l, "  ") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Scenario: A run prints what the preview showed
+func TestCutoverRunPrintsWhatThePreviewShowed(t *testing.T) {
+	r := cutoverOrg{home: t.TempDir(), preview: true}
+	preview := runCutover(t, r)
+	exitZero(t, preview.Result)
+	r.preview = false
+	res := runCutover(t, r)
+	exitZero(t, res.Result)
+
+	shown := cutoverChangeLines(preview.Stdout)
+	if len(shown) == 0 {
+		t.Fatalf("the preview printed no change lines\nstdout:\n%s", preview.Stdout)
+	}
+	if got := cutoverChangeLines(res.Stdout); !slices.Equal(got, shown) {
+		t.Errorf("the run prints\n%s\nnot what the preview showed:\n%s", strings.Join(got, "\n"), strings.Join(shown, "\n"))
+	}
+	lines := strings.Split(strings.TrimSpace(res.Stdout), "\n")
+	if last := lines[len(lines)-1]; !strings.Contains(strings.ToLower(last), "taken over") {
+		t.Errorf("the run doesn't end saying the states are taken over: its last line is %q\nstdout:\n%s", last, res.Stdout)
+	}
+}
