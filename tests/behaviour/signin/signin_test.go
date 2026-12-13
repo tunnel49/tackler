@@ -1539,3 +1539,26 @@ func TestSignInsNeverFinishedTakeNoMemory(t *testing.T) {
 	}
 	runtime.KeepAlive(s.svc)
 }
+
+// Scenario: The pre-sign-in cookie holds nothing readable
+func TestThePreSignInCookieHoldsNothingReadable(t *testing.T) {
+	s := start(t)
+	in := s.signIn(t)
+	sent := s.tokenRequests()
+	if len(sent) != 1 {
+		t.Fatalf("GitHub's token address got %d requests, want one", len(sent))
+	}
+	form, err := url.ParseQuery(sent[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, _ := base64.RawURLEncoding.DecodeString(in.cookie.Value)
+	for what, secret := range map[string]string{"state": in.authorize.Get("state"), "code_verifier": form.Get("code_verifier")} {
+		if secret == "" {
+			t.Fatalf("no %s to look for", what)
+		}
+		if strings.Contains(in.cookie.Value, secret) || bytes.Contains(decoded, []byte(secret)) {
+			t.Errorf("the pre-sign-in cookie %q holds the %s %q", in.cookie.Value, what, secret)
+		}
+	}
+}
