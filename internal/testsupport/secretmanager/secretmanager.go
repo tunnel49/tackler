@@ -9,7 +9,6 @@ package secretmanager
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,6 +27,7 @@ type Server struct {
 	srv      *httptest.Server
 	mu       sync.Mutex
 	latest   map[string]string // secret's full name -> its latest version's data
+	fail     *googleError
 	requests []Request
 }
 
@@ -57,6 +57,21 @@ func (s *Server) RemoveVersions(secret string) {
 	delete(s.latest, secret)
 }
 
+// googleError is the error member of Google's error answer.
+type googleError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Status  string `json:"status"`
+}
+
+// Fail makes every later request get Google's error answer with code (the HTTP status), status
+// (such as PERMISSION_DENIED) and message.
+func (s *Server) Fail(code int, status, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail = &googleError{code, message, status}
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -69,12 +84,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.requests = append(s.requests, Request{r.Method, r.URL.Path, r.Header.Clone()})
 	secret, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1/"), "/versions/latest:access")
 	data, found := s.latest[secret]
+	fail := s.fail
 	s.mu.Unlock()
+	if fail == nil && (r.Method != "GET" || !ok || !found) {
+		fail = &googleError{http.StatusNotFound,
+			"Secret Version [" + secret + "/versions/latest] not found or has no versions.", "NOT_FOUND"}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != "GET" || !ok || !found {
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprintf(w, `{"error":{"code":404,"message":%q,"status":"NOT_FOUND"}}`,
-			"Secret Version ["+secret+"/versions/latest] not found or has no versions.")
+	if fail != nil {
+		w.WriteHeader(fail.Code)
+		json.NewEncoder(w).Encode(map[string]any{"error": fail})
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]any{

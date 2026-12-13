@@ -260,3 +260,21 @@ func TestASecretThatIsntTheApps(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Google refuses the secret
+func TestGoogleRefusesTheSecret(t *testing.T) {
+	const message = "Permission 'secretmanager.versions.access' denied"
+	s := start(t, func(f fakes) { f.secrets.Fail(403, "PERMISSION_DENIED", message) })
+	p := s.get(t, "/signin")
+	for _, want := range []string{"PERMISSION_DENIED", message} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	if n := len(s.github.Requests()); n != 0 {
+		t.Errorf("%d requests reached GitHub, want none", n)
+	}
+}
