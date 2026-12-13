@@ -2,6 +2,9 @@
 # image Apply pushes to stage 0's repository, run as stage 0's account tackler-web. Stage 0's
 # objects are named from their fixed names and the inputs; nothing is handed on for them.
 locals {
+  signin_manifest   = jsondecode(file("${path.module}/../../config/github/apps/signin.json"))
+  signin_url        = "https://tackler-${var.seed_project_number}.${var.location}.run.app"
+  signin_callback   = "${local.signin_url}/callback"
   signin_repository = "${var.location}-docker.pkg.dev/${var.seed_project}/tackler"
   signin_account    = "tackler-web@${var.seed_project}.iam.gserviceaccount.com"
   # What the sign-in program reads (internal/signin): the approver from the repository's
@@ -12,9 +15,9 @@ locals {
   signin_settings = {
     APPROVER_GITHUB_ID = yamldecode(file("${path.module}/../../config/gcp/org.yaml")).approver_github_id
     GITHUB_ORG         = var.owner
-    SERVICE_URL        = "https://tackler-${var.seed_project_number}.${var.location}.run.app"
+    SERVICE_URL        = local.signin_url
     SIGNIN_SECRET      = "projects/${var.seed_project}/secrets/github-app-signin"
-    SIGNIN_MANIFEST    = jsonencode(jsondecode(file("${path.module}/../../config/github/apps/signin.json")))
+    SIGNIN_MANIFEST    = jsonencode(local.signin_manifest)
   }
 }
 
@@ -37,6 +40,15 @@ resource "google_cloud_run_v2_service" "tackler" {
   # revisions together (while a new one rolls out); the template's caps each revision.
   scaling {
     max_instance_count = 1
+  }
+
+  # The App's callback is this service's own address (the manifest is created on GitHub from
+  # it; a drift would break every sign-in).
+  lifecycle {
+    precondition {
+      condition     = try(local.signin_manifest.callback_urls, null) == [local.signin_callback]
+      error_message = "config/github/apps/signin.json names the callback ${jsonencode(try(local.signin_manifest.callback_urls, null))}, but the sign-in service's own is ${local.signin_callback}: they must be the same."
+    }
   }
 
   template {

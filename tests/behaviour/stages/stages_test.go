@@ -5,7 +5,8 @@
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
 // own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
-// names its own labels, add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
+// names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
+// test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
 // directory there, a helper module a run names as `./tests/<dir>`), run `tofu init
 // -backend=false` and `tofu test` on that one file, and read the exit status and output. Nothing here calls
 // Google Cloud or GitHub: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
@@ -519,7 +520,38 @@ func buildTree(t *testing.T, src, tree, stage string) string {
 	if _, err := os.Stat(filepath.Join(root, "config")); err == nil {
 		copyTree(t, filepath.Join(root, "config"), filepath.Join(tree, "config"))
 	}
+	if stage == "2-workloads" {
+		withTestCallback(t, filepath.Join(tree, "config", "github", "apps", "signin.json"))
+	}
 	return dir
+}
+
+// testCallback is the sign-in service's callback for the stage 2 test inputs (seed project
+// number 123456789012, location europe-north1).
+const testCallback = "https://tackler-123456789012.europe-north1.run.app/callback"
+
+// withTestCallback makes the sign-in App's manifest copy at path name testCallback as its only
+// callback, as the repository's names the real seed project's service: stage 2's plan fails when
+// the manifest's callback isn't the service's own address
+// (openspec/changes/signin-deploy-review-fixes/design.md, Decision 2).
+func withTestCallback(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the sign-in App's manifest: %v", err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatalf("the sign-in App's manifest: %v", err)
+	}
+	manifest["callback_urls"] = []string{testCallback}
+	data, err = json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // initStage runs `tofu init -backend=false` once per `go test` run on a copy of the stage
