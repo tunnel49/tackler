@@ -20,7 +20,7 @@
 - [x] 1.18 organization-baseline, Scenario "Configured group roles are granted to the group"
 - [x] 1.19 organization-baseline, Scenario "Main's groups keep their roles"
 - [x] 1.20 organization-baseline, Scenario "A role for a person is refused"
-- [ ] 1.21 organization-baseline, Scenario "The alert address gets main's kinds of mail"
+- [x] 1.21 organization-baseline, Scenario "The alert address gets main's kinds of mail"
 - [ ] 1.22 organization-baseline, Scenario "An address in the configuration is refused"
 - [ ] 1.23 organization-baseline, Scenario "A plan without the alert address fails"
 - [ ] 1.24 organization-baseline, Scenario "The plan doesn't show the address"
@@ -42,4 +42,4 @@
 
 - [ ] 2.1 Update `config/gcp/org.yaml` (main's `logs`, `policies`, `groups`, `contacts`, with comments), `docs/design.md` (Stage 0: the baseline, the random logs ID, what stays by hand), `docs/bootstrap.md` (set `GCP_ALERT_EMAIL`; the billing export click; the new-organization gaps), `docs/owner-review.md` (design.md Open Questions, proposal's Known gaps) and `CLAUDE.md` (stage 0's layout, the `ALERT_EMAIL` setting)
 - [ ] 2.2 design.md, Decision 1's differences from main: the logs project's APIs gain `disable_dependent_services = false` (the scenario "The logs project's APIs are on" asks for it; main leaves it unset), an update in place
-- [ ] 2.3 `CLAUDE.md`, stage tests: the audit sink's `writer_identity` gets a stand-in in every stage 0 test file that plans the sink, not only in the files that check it (the provider checks a grant member's form at plan, and mock_provider's random value fails it)
+- [ ] 2.3 `CLAUDE.md`, stage tests: the audit sink's `writer_identity` gets a stand-in in every stage 0 test file that plans the sink, not only in the files that check it (the provider checks a grant member's form at plan, and mock_provider's random value fails it); likewise every stage 0 test file that plans all of the stage gives `alert_email` (the contact needs it)
