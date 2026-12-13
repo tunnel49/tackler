@@ -96,3 +96,10 @@ func TestEveryAppIsReady(t *testing.T) {
 	res := startWorkloads(t, run{})
 	wantLeftOut(t, res)
 }
+
+// Scenario: A module's App isn't ready
+// (no client ID: config/github/apps/planning.client-id is missing.)
+func TestAModulesAppIsntReadyNoClientID(t *testing.T) {
+	res := startWorkloads(t, run{remove: []string{"config/github/apps/planning.client-id"}})
+	wantLeftOut(t, res, "planning")
+}

@@ -309,7 +309,12 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, adoptMessage(stage, adopt)
 		}
 	}
-	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
+	var left []LeftOut
+	if stage == workloads {
+		left = leftOut(appReadiness(j.root))
+	}
+	plan, err := tofu(append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
+		excludeArgs(left)...)...)
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
