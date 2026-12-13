@@ -1060,3 +1060,41 @@ func TestTheSignInSecretIsPlannedWithoutAValue(t *testing.T) {
 		},
 	})
 }
+
+// Scenario: Stage code declares no secret version
+// (read from the code of tofu/0-bootstrap/, modules included; seen failing on a copy with a
+// planted version, or a planted input for a secret's value, so it can't rot into reading
+// nothing.)
+func TestStageCodeDeclaresNoSecretVersion(t *testing.T) {
+	t.Parallel()
+	t.Run("stage 0 as it is", func(t *testing.T) {
+		t.Parallel()
+		for _, problem := range secretValues(root) {
+			t.Error(problem)
+		}
+	})
+	for _, c := range []struct{ name, file, code, want string }{
+		{"a secret version", "planted.tf",
+			`resource "google_secret_manager_secret_version" "planted" {}`, "google_secret_manager_secret_version"},
+		{"a secret version, google-beta", "planted.tf",
+			`resource "google-beta_secret_manager_secret_version" "planted" {}`, "google-beta_secret_manager_secret_version"},
+		{"a regional secret version", "planted.tf",
+			`resource "google_secret_manager_regional_secret_version" "planted" {}`, "google_secret_manager_regional_secret_version"},
+		{"a secret version in a module", "modules/planted/main.tf",
+			`resource "google_secret_manager_secret_version" "planted" {}`, "google_secret_manager_secret_version"},
+		{"an input for a client secret", "planted.tf",
+			`variable "client_secret" {}`, "client_secret"},
+		{"an input for a token", "planted.tf",
+			`variable "gandi_token" {}`, "gandi_token"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			plant(t, filepath.Join(copied, "tofu", "0-bootstrap", filepath.FromSlash(c.file)), "\n"+c.code+"\n")
+			if problems := secretValues(copied); !mentions(problems, c.want) {
+				t.Errorf("planted %s in tofu/0-bootstrap/%s; the check found %q, want a problem naming %s", c.code, c.file, problems, c.want)
+			}
+		})
+	}
+}
