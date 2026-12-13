@@ -492,7 +492,7 @@ func TestNothingNewForPlan(t *testing.T) {
 				if g.attrs["secret_id"] == "github-app-signin" {
 					on = append(on, "the secret github-app-signin")
 				}
-				if strings.HasPrefix(role, "roles/run.") || strings.HasSuffix(role, "/roles/tacklerRunDeployer") {
+				if strings.HasPrefix(role, "roles/run.") || strings.HasSuffix(role, "/roles/tacklerRunDeployer") || strings.HasSuffix(role, "/roles/tacklerRunLister") {
 					on = append(on, "a Cloud Run role")
 				}
 				if strings.HasPrefix(role, "roles/artifactregistry.") {
