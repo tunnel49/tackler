@@ -28,7 +28,7 @@
 - [x] 1.22 Scenario "A planned replacement of a kept object stops it"
 - [x] 1.23 Scenario "A plan that fails stops it"
 - [x] 1.24 Scenario "A run without a preview stops"
-- [ ] 1.25 Scenario "Main's states end in the rebuild's layout"
+- [x] 1.25 Scenario "Main's states end in the rebuild's layout"
 - [ ] 1.26 Scenario "Entries the rebuild keys differently are moved"
 - [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
 - [ ] 1.28 Scenario "Main-only objects are removed from the state and left live" (run)

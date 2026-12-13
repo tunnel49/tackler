@@ -51,6 +51,12 @@ stage 0 as Plan does (`-refresh=false`) to get the first Plan's differences. The
 that and deletes the copy. A run does the same, then writes the copy to `<stage>/default.tfstate`
 with the rebuild's encryption alone and reads it back.
 
+The write: OpenTofu pushes the copy, in plain form (`tofu state pull` of the rehearsal's copy, or
+of main's state for a stage without rehearsal), into a new local state encrypted with the stage's
+configuration alone (a stage main has no state of: an `apply` with no code), and `gcloud storage
+cp` copies that file to the object. A `state push` through the gcs backend would first read main's
+object, which the stage's encryption alone can't decrypt.
+
 *Alternatives:* operating on the bucket state in place (a stop midway leaves a half-converted
 state Plan can read; the preview could not show the result); generated `moved`/`import`/
 `removed` blocks in a copy of the code with one `tofu apply` (an apply would also make the
