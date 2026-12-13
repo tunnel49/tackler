@@ -31,7 +31,7 @@
 - [x] 1.25 Scenario "Main's states end in the rebuild's layout"
 - [x] 1.26 Scenario "Entries the rebuild keys differently are moved"
 - [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
-- [ ] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them; deletion protection lifted in the written state)
+- [x] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them; deletion protection lifted in the written state)
 - [ ] 1.28a Scenario "Objects that must stay live leave the state" (run)
 - [ ] 1.28b Data sources leave the state of stages 1 and 2 too in a run (stage 2's `data.google_storage_bucket_object_content.resman`; the stages without rehearsal get only moves so far)
 - [ ] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
