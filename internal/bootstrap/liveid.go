@@ -61,6 +61,35 @@ func (c *cutover) folderNamed(name string) (string, bool, error) {
 	return id, err == nil, err
 }
 
+// mainLogsProject is the display name main gave the logs project.
+const mainLogsProject = "t49-logs"
+
+// logsProject finds the logs project of stage 0's organization baseline: the project labelled
+// tackler-role=audit-logs, or else the one main named t49-logs in folder foundation. Its ID,
+// and whether it is live.
+func (c *cutover) logsProject() (string, bool, error) {
+	r, err := c.readLive("the logs project", "projects", "list", "--filter=labels.tackler-role=audit-logs", "--format=value(projectId)")
+	if err != nil {
+		return "", false, err
+	}
+	found := strings.Fields(r.out)
+	if len(found) == 0 {
+		folder, live, err := c.folderNamed("foundation")
+		if err != nil || !live {
+			return "", false, err
+		}
+		if r, err = c.readLive("the projects of "+folder, "projects", "list",
+			"--filter=name="+mainLogsProject+" AND parent.id="+strings.TrimPrefix(folder, "folders/"), "--format=value(projectId)"); err != nil {
+			return "", false, err
+		}
+		if found = strings.Fields(r.out); len(found) == 0 {
+			return "", false, nil
+		}
+	}
+	id, err := exactlyOne("logs project", found, "")
+	return id, err == nil, err
+}
+
 // account is the email of tackler-<identity> in the seed project.
 func (c *cutover) account(identity string) string {
 	return "tackler-" + identity + "@" + c.s.Project + ".iam.gserviceaccount.com"
@@ -96,6 +125,13 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 	switch pc.Type {
 	case "google_folder":
 		return c.folderNamed(str("display_name"))
+	case "google_project":
+		id, found, err := c.logsProject()
+		return "projects/" + id, found, err
+	case "random_string":
+		// The logs project's ID is t49-<the string> (random 3.9.1 imports the string itself).
+		id, found, err := c.logsProject()
+		return strings.TrimPrefix(id, "t49-"), found, err
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
