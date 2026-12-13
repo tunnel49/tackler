@@ -153,6 +153,16 @@ func TestCPUIsKeptBetweenRequests(t *testing.T) {
 
 // Requirement: The App's callback is the service's own address (change signin-deploy-review-fixes)
 
+// Scenario: A manifest whose callback is the service's address
+func TestAManifestWhoseCallbackIsTheServicesAddress(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A manifest whose callback is the service's address",
+		stage: "2-workloads",
+		file:  "callback-matches.tftest.hcl",
+	})
+}
+
 // Scenario: A manifest whose callback is another address
 func TestAManifestWhoseCallbackIsAnotherAddress(t *testing.T) {
 	t.Parallel()
