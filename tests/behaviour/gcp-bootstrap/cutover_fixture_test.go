@@ -17,7 +17,8 @@ package gcpbootstrap_test
 // terraform.tfstate in its directory (the local backend's default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
 // as the object's. The fake tofu keeps the entries of the state in each directory: those a state
 // list answers there, those of the state last pulled with the same text for a push, none for an
-// apply, changed by a state mv, a state rm and an import; a stand-in state holds them, and a state
+// apply, changed by a state mv, a state rm and an import; as OpenTofu, it refuses an apply, plan
+// or import in a directory with no .tf file; a stand-in state holds them, and a state
 // list through the gcs backend at a prefix whose object was written answers them from that
 // object. A refresh-only `tofu apply` that succeeds stands for the live objects: after
 // it, a `tofu state pull` in the same directory prints its state with the live attributes of
@@ -368,6 +369,13 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 	args := c.Args
 	switch filepath.Base(c.Name) {
 	case "tofu":
+		// As OpenTofu, an apply, plan or import needs configuration: a .tf file in its directory.
+		if len(args) > 0 && (args[0] == "apply" || args[0] == "plan" || args[0] == "import") {
+			if tf, _ := filepath.Glob(filepath.Join(c.Dir, "*.tf")); len(tf) == 0 {
+				return cmdrun.Result{Code: 1, Stderr: "Error: No configuration files\n\n" + strings.ToUpper(args[0][:1]) + args[0][1:] +
+					" requires configuration to be present.\n"}, nil
+			}
+		}
 		if len(args) > 0 && args[0] == "init" {
 			for _, a := range args {
 				if p, ok := strings.CutPrefix(a, "-backend-config=prefix="); ok {
