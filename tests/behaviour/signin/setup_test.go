@@ -314,3 +314,17 @@ func TestTheCodesPageIsNeitherKeptNorReferred(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The code never reaches the log
+func TestTheCodeNeverReachesTheLog(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetup(t)
+	other := "YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"
+	s.get(t, setupBack(state), cookie)
+	s.get(t, setupBack(other), cookie)
+	for _, secret := range []string{"c0de-setup", state, other} {
+		if strings.Contains(s.log.String(), secret) {
+			t.Errorf("the log holds %q:\n%s", secret, s.log.String())
+		}
+	}
+}
