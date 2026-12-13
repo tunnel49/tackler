@@ -1,5 +1,5 @@
 // Behaviour tests for the App import, one per scenario of the app-key-import spec
-// (openspec/changes/app-key-import/specs/app-key-import/spec.md). They call the command's API
+// (openspec/specs/app-key-import/spec.md). They call the command's API
 // in-process, appimport.Main with a fake gcloud (fakecli) and the fake GitHub API
 // (githubapi), whose manifest conversion stands in for GitHub's.
 package appimport_test

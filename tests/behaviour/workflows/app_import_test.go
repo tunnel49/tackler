@@ -1,6 +1,6 @@
 // Behaviour tests for .github/workflows/app-import.yaml, one per scenario of the requirement
 // "The App import workflow only runs the command" in
-// openspec/changes/app-key-import/specs/app-key-import/spec.md. The workflow is read as text,
+// openspec/specs/app-key-import/spec.md. The workflow is read as text,
 // with the line reader in lines_test.go.
 package workflows_test
 
