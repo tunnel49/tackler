@@ -279,7 +279,7 @@ func runRules(changed string) []fakecli.Rule {
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	res := runStage(t, runFake(t, "1-resman"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}}})
+		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: appFiles(t)}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

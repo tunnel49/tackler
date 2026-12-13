@@ -29,6 +29,16 @@ func manifest(t *testing.T, role string) string {
 	return string(data)
 }
 
+// appFiles are the Apps' manifests and client IDs of a valid stage 2 run.
+func appFiles(t *testing.T) map[string]string {
+	files := map[string]string{}
+	for _, role := range appRoles {
+		files["config/github/apps/"+role+".json"] = manifest(t, role)
+		files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
+	}
+	return files
+}
+
 // stage2Config adds stage 2's settings and the Apps' manifests and client IDs.
 func stage2Config(t *testing.T) func(*options) {
 	return func(o *options) {
