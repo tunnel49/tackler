@@ -57,4 +57,4 @@ requirement, simplest first. One item at a time; the list changes as the design 
 
 ## 2. Docs
 
-- [ ] 2.1 docs/design.md gains the sign-in service (sessions in memory, one instance, the same-site end of the callback, the secret read per use) and CLAUDE.md names the command, its package and the new fakes; `go test ./...` and `openspec validate --all --strict` pass
+- [x] 2.1 docs/design.md gains the sign-in service (sessions in memory, one instance, the same-site end of the callback, the secret read per use) and CLAUDE.md names the command, its package and the new fakes; `go test ./...` and `openspec validate --all --strict` pass
