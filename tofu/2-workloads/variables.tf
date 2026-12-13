@@ -30,6 +30,11 @@ variable "seed_project" {
   type        = string
 }
 
+variable "seed_project_number" {
+  description = "The seed project's number: the sign-in service's address is built from it."
+  type        = string
+}
+
 variable "location" {
   description = "Region of the sign-in service and its image repository: stage 0's location."
   type        = string
