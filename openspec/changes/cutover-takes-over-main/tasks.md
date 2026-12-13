@@ -56,6 +56,7 @@
 - [x] 1.44 Scenario "A missing state is started" with a fake tofu that, as OpenTofu, refuses an apply, plan or import in a directory with no `.tf` file (verify C-2: the write directory gets a `main.tf` first)
 - [x] 1.45 Scenario "An empty or missing stage 0 state is rehearsed": the rehearsal is skipped only for a stage 0 already taken over (verify W-1)
 - [x] 1.46 Scenario "A planned destroy no table lists is flagged": a planned grant destroy that no table lists is printed and flagged, and one the tables list is printed once (verify W-2)
+- [x] 1.47 Scenario "A preview after a stopped run stops on a state that doesn't hold what was previewed": a preview lists a stage as already taken over only when it holds the recorded entries, the run's pick-up check (verify W-3)
 
 ## 2. Documentation
 

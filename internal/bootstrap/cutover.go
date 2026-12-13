@@ -143,7 +143,7 @@ func (c *cutover) run() error {
 	}
 	c.token = strings.TrimSpace(token)
 	record := filepath.Join(c.work, PreviewRecord)
-	if recorded, err := os.ReadFile(record); err == nil && !c.s.Plan {
+	if recorded, err := os.ReadFile(record); err == nil {
 		var previewed previewRecord
 		if json.Unmarshal(recorded, &previewed) == nil {
 			c.previewed = &previewed
@@ -315,6 +315,14 @@ func (c *cutover) readAlone(stage string, want []string, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
+	if problems := entryProblems(held, want); len(problems) > 0 {
+		return fmt.Errorf("the state of %s, written and read back, doesn't hold the entries the preview showed: %s", stage, strings.Join(problems, ", "))
+	}
+	return nil
+}
+
+// entryProblems names each entry of want that held lacks, and each entry held that want lacks.
+func entryProblems(held, want []string) []string {
 	var problems []string
 	for _, a := range want {
 		if !slices.Contains(held, a) {
@@ -326,10 +334,7 @@ func (c *cutover) readAlone(stage string, want []string, stderr io.Writer) error
 			problems = append(problems, "holding "+a)
 		}
 	}
-	if len(problems) > 0 {
-		return fmt.Errorf("the state of %s, written and read back, doesn't hold the entries the preview showed: %s", stage, strings.Join(problems, ", "))
-	}
-	return nil
+	return problems
 }
 
 // listAlone reads the state of stage in the bucket with the stage's encryption alone, through
@@ -656,18 +661,27 @@ func (c *cutover) readState(stage string) error {
 		return err
 	}
 	// A stage an earlier run took over reads with its encryption alone and holds the previewed
-	// entries: it is never written again (design.md Decision 6).
-	if c.previewed != nil && c.readAlone(stage, c.previewed.Entries[stage], io.Discard) == nil {
-		c.done[stage] = true
-		return nil
-	}
-	// A preview lists a stage that reads with its encryption alone as already taken over
-	// (design.md Open Questions).
-	if c.s.Plan {
+	// entries: it is never written again, and a preview lists it as already taken over
+	// (design.md Decision 6 and Open Questions).
+	if c.previewed != nil || c.s.Plan {
 		if held, err := c.listAlone(stage, io.Discard); err == nil {
-			c.done[stage] = true
-			c.taken[stage] = held
-			return nil
+			var want []string
+			if c.previewed != nil {
+				want = c.previewed.Entries[stage]
+			}
+			problems := entryProblems(held, want)
+			if c.previewed != nil && len(problems) == 0 {
+				c.done[stage] = true
+				c.taken[stage] = held
+				return nil
+			}
+			if c.s.Plan {
+				if c.previewed == nil {
+					problems = []string{"no preview recorded"}
+				}
+				return fmt.Errorf("the state of %s reads with the rebuild's encryption alone, but doesn't hold the entries the preview showed (%s): a run wrote it and stopped before it was read back as previewed; nothing was changed. Check it, restore main's state (its previous version) to take it over again, then run it with PLAN=1 again (docs/bootstrap.md)",
+					stage, strings.Join(problems, ", "))
+			}
 		}
 	}
 	if c.generations == nil {

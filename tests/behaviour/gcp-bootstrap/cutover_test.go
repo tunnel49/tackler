@@ -1433,7 +1433,9 @@ func TestCutoverPreviewAfterAStoppedRunStopsOnAStateNotHoldingThePreviewedEntrie
 	// A run that wrote stage 0's state without an entry the preview showed, and stopped
 	// reading it back.
 	stopped := runAfterPreview(t, cutoverOrg{home: home, altered: map[string]func([]string) []string{
-		"0-bootstrap": func(e []string) []string { return slices.DeleteFunc(slices.Clone(e), func(a string) bool { return a == moved }) },
+		"0-bootstrap": func(e []string) []string {
+			return slices.DeleteFunc(slices.Clone(e), func(a string) bool { return a == moved })
+		},
 	}})
 	exitNonZero(t, stopped.Result)
 	written, ok := stopped.objects[stateObject("0-bootstrap")]

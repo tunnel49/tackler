@@ -147,9 +147,11 @@ is done and never written again; a `done` marker in the work directory ends late
 
 - **What `PLAN=1` shows after a run that stopped midway** (owner to review; decided 2026-12-13
   without the owner, task 1.39a): the preview reads each stage's object with the stage's
-  encryption alone first (`StageEncryption`); a stage that reads so is already taken over and is
+  encryption alone first (`StageEncryption`); a stage that reads so and holds the entries the
+  recorded preview showed (the run's pick-up check, Decision 6) is already taken over and is
   listed as "already taken over" with no change lines, and the remaining stages are previewed as
-  usual. The new preview replaces `preview.json` (its entries for a taken-over stage are the ones
+  usual. A stage that reads so but doesn't hold them (a write whose read-back failed, or no
+  record) stops the preview, naming the stage and the differing entries. The new preview replaces `preview.json` (its entries for a taken-over stage are the ones
   it read), so the next run is tied to it. *Alternative:* refuse a preview after a stopped run
   and only allow a run (the operator then can't see what is left before writing it).
 
