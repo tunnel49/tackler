@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
@@ -12,13 +13,18 @@ import (
 // cloudRunService is the type of the resources whose images Apply pushes.
 const cloudRunService = "google_cloud_run_v2_service"
 
+// cloudRunPrefix starts the type of every Cloud Run resource; only cloudRunService may be
+// created or updated, as Apply checks no other type's images.
+const cloudRunPrefix = "google_cloud_run_"
+
 // plannedImages are the images of the Cloud Run services the plan (`tofu show -json`) creates
-// or updates.
+// or updates. A plan that creates or updates another Cloud Run resource is an error.
 func plannedImages(plan []byte) ([]string, error) {
 	var doc struct {
 		ResourceChanges []struct {
-			Type   string `json:"type"`
-			Change struct {
+			Address string `json:"address"`
+			Type    string `json:"type"`
+			Change  struct {
 				Actions []string `json:"actions"`
 				After   struct {
 					Template []struct {
@@ -35,7 +41,13 @@ func plannedImages(plan []byte) ([]string, error) {
 	}
 	var images []string
 	for _, rc := range doc.ResourceChanges {
-		if rc.Type != cloudRunService || !slices.Contains(rc.Change.Actions, "create") && !slices.Contains(rc.Change.Actions, "update") {
+		if !slices.Contains(rc.Change.Actions, "create") && !slices.Contains(rc.Change.Actions, "update") {
+			continue
+		}
+		if rc.Type != cloudRunService && strings.HasPrefix(rc.Type, cloudRunPrefix) {
+			return nil, fmt.Errorf("the plan makes %s, a Cloud Run resource other than %s, whose image Apply doesn't check", rc.Address, cloudRunService)
+		}
+		if rc.Type != cloudRunService {
 			continue
 		}
 		for _, t := range rc.Change.After.Template {
