@@ -136,6 +136,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		return stop(stderr, msg)
 	}
+	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
+	// read-write access (design.md Decision 6 of signin-deploy).
+	if stage == workloads {
+		if err := pushImages(fresh, cfg.image, j.registry, token); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+		}
+	}
 	applyCreds := readCreds
 	if creds != nil {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
