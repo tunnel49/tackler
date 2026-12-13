@@ -361,6 +361,33 @@ func TestThePlanMakesAnotherCloudRunResource(t *testing.T) {
 	}
 }
 
+// Scenario: The plan's image is known only after apply (change signin-deploy-review-fixes)
+// (tofu leaves an unknown value out of "after" and marks it true in "after_unknown".)
+func TestThePlansImageIsKnownOnlyAfterApply(t *testing.T) {
+	builtImage(t)
+	unknown := tofuplan.Change{
+		Address: "google_cloud_run_v2_service.tackler",
+		Actions: createAction,
+		After: map[string]any{
+			"name": "tackler", "location": "europe-north1",
+			"template": []any{map[string]any{"containers": []any{map[string]any{}}}},
+		},
+		AfterUnknown: map[string]any{
+			"template": []any{map[string]any{"containers": []any{map[string]any{"image": true}}}},
+		},
+	}
+	s := deploying("", nil)
+	p := planOf(labelsBug(), unknown)
+	s.approved, s.fresh = p, p
+	res := startStage2(t, s)
+	msg := stopped(t, res.Result, "")
+	nothingApplied(t, res.Result)
+	mentions(t, msg, "nothing was applied to stage 2-workloads", "google_cloud_run_v2_service.tackler", "not known")
+	if w := writes(res.reg); len(w) > 0 {
+		t.Errorf("the registry got %d writes, want none: %v", len(w), w)
+	}
+}
+
 // Scenario: The push fails
 func TestThePushFails(t *testing.T) {
 	img := builtImage(t)
