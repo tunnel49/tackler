@@ -73,6 +73,8 @@ type cutover struct {
 	updates []string
 	// replaces are the grants stage 0's first Apply replaces.
 	replaces []string
+	// destroys are the grants stage 0's first Plan destroys that no table lists.
+	destroys []string
 	// generations are the generations of main's states, by stage: the versions kept.
 	generations map[string]string
 	// creates are the objects stage 0 declares that aren't live: its first Apply creates them.
@@ -469,6 +471,11 @@ func (c *cutover) printChanges(w io.Writer, stage string) {
 	c.printPlaced(w, stage, Dropped, func(a string, _ Placement) string {
 		return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
 	})
+	if stage == "0-bootstrap" {
+		for _, a := range c.destroys {
+			fmt.Fprintf(w, "  ⚠ destroy %s (a grant %s's first Plan destroys: %s's first Apply removes it)\n", a, stage, stage)
+		}
+	}
 	fmt.Fprintf(w, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
 		c.names.Bucket, stage, stage, c.names.StateKeys[stage])
 	if g := c.generations[stage]; g != "" {

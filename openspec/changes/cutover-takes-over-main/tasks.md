@@ -55,6 +55,7 @@
 - [x] 1.43 Scenario "Missing settings stop it before any call" and "The alert address reaches stage 0 and is never printed": `ALERT_EMAIL` is a cut-over setting, given to stage 0's rehearsed refresh and plan as `alert_email` (verify C-1: real OpenTofu's plan fails on the contact's precondition without it)
 - [x] 1.44 Scenario "A missing state is started" with a fake tofu that, as OpenTofu, refuses an apply, plan or import in a directory with no `.tf` file (verify C-2: the write directory gets a `main.tf` first)
 - [x] 1.45 Scenario "An empty or missing stage 0 state is rehearsed": the rehearsal is skipped only for a stage 0 already taken over (verify W-1)
+- [x] 1.46 Scenario "A planned destroy no table lists is flagged": a planned grant destroy that no table lists is printed and flagged, and one the tables list is printed once (verify W-2)
 
 ## 2. Documentation
 

@@ -89,6 +89,10 @@ allowed in refresh-only mode).
   (`random_string.key[*]`), which have no live object, so their destroy touches nothing live.
 - **Removals from state:** data sources only (`data.google_project.seed`, stage 2's
   `data.google_storage_bucket_object_content.resman`). An address no table knows stops the run.
+- **Planned destroys (stage 0):** a grant the rehearsal's plan destroys is printed as a flagged
+  destroy: from the tables when main's state holds it placed `Dropped` or `Deleted`, otherwise
+  from the plan itself (a moved grant or a kept one whose role or member the configuration no
+  longer names), so every destroy is shown once.
 - **Imports (stage 0 only):** stage 0 is rehearsed unless an earlier run took it over: an empty
   state of main's is pushed into the copy like any other, and a missing one leaves the copy empty
   (no pull, no push), so every live object it declares is found. After moves and removals, each create in the rehearsal's plan

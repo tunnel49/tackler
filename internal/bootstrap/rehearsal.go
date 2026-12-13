@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/run"
@@ -141,6 +142,12 @@ func (c *cutover) rehearse() error {
 			continue
 		}
 		switch pc.Kind {
+		case Destroy:
+			// A grant the tables leave to the first Apply is printed with them; any other
+			// planned destroy of a grant is printed here.
+			if !slices.Contains(c.held[stage], pc.Address) || (p.Placing != Dropped && p.Placing != Deleted) {
+				c.destroys = append(c.destroys, pc.Address)
+			}
 		case Update:
 			c.updates = append(c.updates, pc.Address)
 		case Replace:
