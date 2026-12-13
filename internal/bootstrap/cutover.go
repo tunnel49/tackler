@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -66,6 +67,10 @@ type cutover struct {
 	rewritten map[string]string
 	// reads are the answers of gcloud reads made while finding imports, by command line.
 	reads map[string]liveRead
+	// previewed is what the last preview recorded, for a run without PLAN=1.
+	previewed *previewRecord
+	// done are the stages an earlier run already took over (design.md Decision 6).
+	done map[string]bool
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -110,6 +115,13 @@ func (c *cutover) run() error {
 		return fmt.Errorf("getting your access token: %v", err)
 	}
 	c.token = strings.TrimSpace(token)
+	record := filepath.Join(c.work, PreviewRecord)
+	if recorded, err := os.ReadFile(record); err == nil && !c.s.Plan {
+		var previewed previewRecord
+		if json.Unmarshal(recorded, &previewed) == nil {
+			c.previewed = &previewed
+		}
+	}
 	// The copies of the states are the run's own: none is left behind (design.md Decision 2).
 	defer os.RemoveAll(filepath.Join(c.work, "read"))
 	for _, stage := range StateKeyStages {
@@ -130,12 +142,23 @@ func (c *cutover) run() error {
 	if err := c.findHandedOn(); err != nil {
 		return err
 	}
-	var changes strings.Builder
-	c.printChanges(&changes)
-	fmt.Fprint(c.stdout, changes.String())
-	record := filepath.Join(c.work, PreviewRecord)
+	changes := map[string]string{}
+	for _, stage := range StateKeyStages {
+		if c.done[stage] {
+			changes[stage] = c.previewed.Changes[stage]
+		} else {
+			var b strings.Builder
+			c.printChanges(&b, stage)
+			changes[stage] = b.String()
+		}
+		fmt.Fprint(c.stdout, changes[stage])
+	}
 	if c.s.Plan {
-		data, err := json.Marshal(previewRecord{Generations: c.generations, Changes: changes.String()})
+		entries := map[string][]string{}
+		for _, stage := range StateKeyStages {
+			entries[stage] = c.entries(stage)
+		}
+		data, err := json.Marshal(previewRecord{Generations: c.generations, Changes: changes, Entries: entries})
 		if err != nil {
 			return err
 		}
@@ -154,12 +177,15 @@ func (c *cutover) run() error {
 		return fmt.Errorf("reading the preview's record %s: %v; run it with PLAN=1 again", record, err)
 	}
 	for _, stage := range StateKeyStages {
+		if c.done[stage] {
+			continue
+		}
 		if g, p := c.generations[stage], previewed.Generations[stage]; g != p {
 			return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed",
 				stage, g, p)
 		}
 	}
-	if changes.String() != previewed.Changes {
+	if !maps.Equal(changes, previewed.Changes) {
 		return errors.New("the changes differ from the preview: run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed")
 	}
 	if err := c.writeStates(); err != nil {
@@ -176,6 +202,9 @@ func (c *cutover) writeStates() error {
 	dir := filepath.Join(c.work, "write")
 	defer os.RemoveAll(dir)
 	for _, stage := range StateKeyStages {
+		if c.done[stage] {
+			continue
+		}
 		state, rewritten := c.rewritten[stage]
 		if !rewritten && c.generations[stage] != "" {
 			var err error
@@ -232,6 +261,13 @@ func (c *cutover) writeStates() error {
 // through the gcs backend in a directory of its own, and checks it holds the entries the preview
 // showed.
 func (c *cutover) readBack(stage string) error {
+	return c.readAlone(stage, c.entries(stage), c.stderr)
+}
+
+// readAlone reads the state of stage in the bucket with the stage's encryption alone, through
+// the gcs backend in a directory of its own, passing OpenTofu's errors on to stderr, and checks
+// it holds the entries want.
+func (c *cutover) readAlone(stage string, want []string, stderr io.Writer) error {
 	dir := filepath.Join(c.work, "readback", stage)
 	defer os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -246,7 +282,7 @@ func (c *cutover) readBack(stage string) error {
 		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
 		{"state", "list"},
 	} {
-		res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stderr: c.stderr})
+		res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stderr: stderr})
 		if err != nil {
 			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone: %v", stage, err)
 		}
@@ -256,7 +292,6 @@ func (c *cutover) readBack(stage string) error {
 		list = res.Stdout
 	}
 	held := listed(list)
-	want := c.entries(stage)
 	var problems []string
 	for _, a := range want {
 		if !slices.Contains(held, a) {
@@ -319,8 +354,10 @@ const PreviewRecord = "preview.json"
 type previewRecord struct {
 	// Generations are the generations of main's states the preview read, by stage.
 	Generations map[string]string `json:"generations"`
-	// Changes are the change lines it printed.
-	Changes string `json:"changes"`
+	// Changes are the change lines it printed, by stage.
+	Changes map[string]string `json:"changes"`
+	// Entries are the entries it showed each stage's state holding once taken over.
+	Entries map[string][]string `json:"entries"`
 }
 
 // placeAll stops the cut-over when an entry of main's states is at an address no table knows
@@ -345,9 +382,9 @@ func (c *cutover) placeAll() error {
 	return nil
 }
 
-// printChanges prints to w, under a heading per stage, what the cut-over changes in its state.
-func (c *cutover) printChanges(w io.Writer) {
-	for _, stage := range StateKeyStages {
+// printChanges prints to w, under a heading, what the cut-over changes in the state of stage.
+func (c *cutover) printChanges(w io.Writer, stage string) {
+	{
 		fmt.Fprintf(w, "\nStage %s:\n", stage)
 		c.printPlaced(w, stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
 		if stage == "0-bootstrap" {
@@ -557,6 +594,15 @@ func (c *cutover) readState(stage string) error {
 	generation, there, err := objectGeneration(c.g, object)
 	if err != nil || !there {
 		return err
+	}
+	// A stage an earlier run took over reads with its encryption alone and holds the previewed
+	// entries: it is never written again (design.md Decision 6).
+	if c.previewed != nil && c.readAlone(stage, c.previewed.Entries[stage], io.Discard) == nil {
+		if c.done == nil {
+			c.done = map[string]bool{}
+		}
+		c.done[stage] = true
+		return nil
 	}
 	if c.generations == nil {
 		c.generations = map[string]string{}

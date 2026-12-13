@@ -21,7 +21,8 @@ package gcpbootstrap_test
 // list through the gcs backend at a prefix whose object was written answers them from that
 // object. A refresh-only `tofu apply` that succeeds stands for the live objects: after
 // it, a `tofu state pull` in the same directory prints its state with the live attributes of
-// cutoverOrg.live over its entries'. A state object of cutoverOrg.movedAfterRead's stage is
+// cutoverOrg.live over its entries'. Main's states, not written by a run, can't be read with a
+// stage's encryption alone. A state object of cutoverOrg.movedAfterRead's stage is
 // written by someone else once the run has read it: each later read of its generation answers a
 // newer one. A copy to the object of cutoverOrg.failCopy's stage fails; cutoverOrg.objects are
 // the objects an earlier run left in the bucket.
@@ -371,12 +372,13 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 					b.mu.Unlock()
 				}
 			}
-		} else if b.unreadable != "" {
+		} else {
 			b.mu.Lock()
 			prefix := b.prefix[filepath.Clean(c.Dir)]
+			_, written := b.objects[stateObject(prefix)]
 			b.mu.Unlock()
 			enc, _ := fakecli.Call{Env: c.Env}.Getenv("TF_ENCRYPTION")
-			if e := parseEncryption(enc); prefix == b.unreadable && len(e.providers) == 1 && e.stateFallback == "" {
+			if e := parseEncryption(enc); prefix != "" && (prefix == b.unreadable || !written) && len(e.providers) == 1 && e.stateFallback == "" {
 				return cmdrun.Result{Code: 1, Stderr: "Error: decrypting the state: cipher: message authentication failed\n"}, nil
 			}
 		}
