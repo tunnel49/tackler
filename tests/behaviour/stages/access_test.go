@@ -420,13 +420,28 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 }
 
 // Scenario: The workloads read-write identity manages Cloud Run
-// (with the repository's config/gcp/org.yaml)
+// (with the repository's config/gcp/org.yaml; the run checks the custom role and its grant by
+// address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
+// prints, for a predefined Cloud Run role.)
 func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 	t.Parallel()
+	name := "The workloads read-write identity manages Cloud Run"
 	runScenario(t, scenario{
-		name:  "The workloads read-write identity manages Cloud Run",
-		stage: "0-bootstrap",
-		file:  "workloads-rw-manages-run.tftest.hcl",
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "workloads-rw-manages-run.tftest.hcl",
+		planRun: "the_workloads_read_write_identity_manages_cloud_run",
+		check: func(t *testing.T, plan string) {
+			grants := plannedGrants(plan)
+			if len(grants) == 0 {
+				t.Fatalf("Scenario %q: the plan holds no grant, so the check read nothing", name)
+			}
+			for _, g := range grants {
+				if strings.HasPrefix(g.attrs["role"], "roles/run.") && strings.Contains(g.attrs["member"], "tackler-workloads-rw@") {
+					t.Errorf("Scenario %q: %s gives tackler-workloads-rw the predefined role %s", name, g.addr, g.attrs["role"])
+				}
+			}
+		},
 	})
 }
 

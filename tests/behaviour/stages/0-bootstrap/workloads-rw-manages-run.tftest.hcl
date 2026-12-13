@@ -1,5 +1,6 @@
 # Scenario: The workloads read-write identity manages Cloud Run
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org.yaml.)
+# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org.yaml.
+# The Go test checks that no planned grant, whatever its address, gives it a roles/run.* role.)
 
 mock_provider "google" {}
 
@@ -130,11 +131,29 @@ override_resource {
   }
 }
 
+override_resource {
+  target = google_project_iam_custom_role.run_deployer
+  values = { name = "projects/t49-seedaa/roles/tacklerRunDeployer" }
+}
+
 run "the_workloads_read_write_identity_manages_cloud_run" {
   command = plan
 
   assert {
-    condition     = anytrue([for g in google_project_iam_member.stage : trimprefix(g.project, "projects/") == "t49-seedaa" && g.role == "roles/run.admin" && g.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"])
-    error_message = "tackler-workloads-rw does not hold roles/run.admin on the seed project t49-seedaa"
+    condition     = google_project_iam_custom_role.run_deployer.project == "t49-seedaa" && google_project_iam_custom_role.run_deployer.role_id == "tacklerRunDeployer"
+    error_message = "the custom role tacklerRunDeployer is not planned in the seed project t49-seedaa"
+  }
+  assert {
+    condition = toset(google_project_iam_custom_role.run_deployer.permissions) == toset([
+      "run.services.create", "run.services.get", "run.services.list", "run.services.update", "run.services.delete",
+      "run.services.getIamPolicy", "run.services.setIamPolicy", "run.operations.get", "run.operations.list",
+      "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
+      "run.routes.get", "run.routes.list", "run.locations.list",
+    ])
+    error_message = "tacklerRunDeployer does not hold exactly the permissions deploying the sign-in service needs"
+  }
+  assert {
+    condition     = trimprefix(google_project_iam_member.run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.run_deployer.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    error_message = "tackler-workloads-rw does not hold tacklerRunDeployer on the seed project t49-seedaa"
   }
 }
