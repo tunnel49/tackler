@@ -295,6 +295,10 @@ func startStage2(t *testing.T, s stage2) s2result {
 	for k, v := range s.env {
 		env[k] = v
 	}
+	// A run that names its own SIGNIN_IMAGE gets a layout that names that image.
+	if d, ok := s.env["SIGNIN_IMAGE"]; ok && d != "" && s.env["SIGNIN_IMAGE_LAYOUT"] == "" {
+		env["SIGNIN_IMAGE_LAYOUT"] = layoutNaming(t, d)
+	}
 	files := stage2Files(t)
 	for k, v := range s.files {
 		files[k] = v

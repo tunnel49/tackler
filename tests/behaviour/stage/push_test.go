@@ -93,6 +93,25 @@ func TestAPlanThatDeploysNoImagePushesNothing(t *testing.T) {
 	})
 }
 
+// layoutNaming is a layout whose index names the image digest, whose manifest it holds under
+// that name (for runs that give SIGNIN_IMAGE a value of their own).
+func layoutNaming(t *testing.T, digest string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "blobs", "sha256", strings.TrimPrefix(digest, "sha256:"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"schemaVersion":2}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	index := `{"schemaVersion":2,"manifests":[{"mediaType":"` + manifestType + `","digest":"` + digest + `"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // --- Requirement: Stage 2's settings are checked before anything is called (modified) ---
 
 // Scenario: The built image is missing
@@ -102,7 +121,7 @@ func TestTheBuiltImageIsMissing(t *testing.T) {
 		want []string
 	}{
 		"unset":               {stage2{unset: []string{"SIGNIN_IMAGE_LAYOUT"}}, []string{"SIGNIN_IMAGE_LAYOUT"}},
-		"a layout without it": {stage2{env: map[string]string{"SIGNIN_IMAGE": digestA}}, []string{"SIGNIN_IMAGE_LAYOUT", digestA}},
+		"a layout without it": {stage2{env: map[string]string{"SIGNIN_IMAGE": digestA, "SIGNIN_IMAGE_LAYOUT": builtImage(t).layout}}, []string{"SIGNIN_IMAGE_LAYOUT", digestA}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startStage2(t, tc.s)

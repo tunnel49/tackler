@@ -56,7 +56,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 ## 6. Apply pushes the image
 
 - [x] 6.1 stage-apply, Scenario "A plan that deploys no image pushes nothing" (stage 2 labels only, then stage 1)
-- [ ] 6.2 stage-apply, Scenario "The built image is missing" (unset, then a layout without the image)
+- [x] 6.2 stage-apply, Scenario "The built image is missing" (unset, then a layout without the image)
 - [ ] 6.3 stage-apply, Scenario "Other stages need no GitHub settings" (still passes with `SIGNIN_IMAGE_LAYOUT` unset)
 - [ ] 6.4 stage-apply, Scenario "The image is pushed before the stage is applied"
 - [ ] 6.5 object-writes, Scenario "A manifest is pushed by digest, never by tag"
