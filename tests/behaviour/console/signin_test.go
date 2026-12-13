@@ -224,3 +224,36 @@ func refusedBeforeGitHub(t *testing.T, b *browser, p page) {
 		t.Errorf("GitHub was asked to exchange the code %d times", n)
 	}
 }
+
+// Scenario: GitHub refuses the code
+func TestGitHubRefusesTheCode(t *testing.T) {
+	t.Run("the exchange", func(t *testing.T) {
+		b := open(t, setup{})
+		q := b.signIn()
+		p := b.get("/callback?" + url.Values{"code": {"not-a-code"}, "state": {q.Get("state")}}.Encode())
+		shownAndLogged(t, b, p, "The code passed is incorrect or expired.")
+	})
+	t.Run("the user", func(t *testing.T) {
+		b := open(t, setup{})
+		b.github.FailUser(http.StatusInternalServerError, `{"message":"Server Error"}`)
+		p := b.complete(b.signIn(), approver)
+		shownAndLogged(t, b, p, "500: Server Error")
+	})
+}
+
+// shownAndLogged checks that p shows upstream's message, the log holds it, and no session was made.
+func shownAndLogged(t *testing.T, b *browser, p page, message string) {
+	t.Helper()
+	if p.StatusCode < 400 {
+		t.Errorf("answer = %d, want an error", p.StatusCode)
+	}
+	if !strings.Contains(p.body, message) {
+		t.Errorf("the page doesn't hold %q:\n%s", message, p.body)
+	}
+	if !strings.Contains(b.log.String(), message) {
+		t.Errorf("the log doesn't hold %q:\n%s", message, b.log.String())
+	}
+	if home := b.get("/"); !strings.Contains(home.body, "Sign in with GitHub") {
+		t.Errorf("a session was made:\n%s", home.body)
+	}
+}

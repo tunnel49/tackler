@@ -7,7 +7,7 @@
 - [x] 1.5 Scenario "The token never reaches the browser" and "No refresh token is kept"
 - [x] 1.6 Scenario "Someone else is refused and their token revoked"
 - [x] 1.7 Scenario "A callback without the browser's state is refused"
-- [ ] 1.8 Scenario "GitHub refuses the code"
+- [x] 1.8 Scenario "GitHub refuses the code"
 - [ ] 1.9 Scenario "A sign-in is not set up yet" and "Google refuses the secret"
 - [ ] 1.10 Scenario "The installed Apps are listed" and "GitHub's data is shown as text only"
 - [ ] 1.11 Scenario "GitHub refuses the installations"
