@@ -79,24 +79,38 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	der, err := app.pkcs8()
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
-	label := "tackler-role=app-" + role
-	key := keys[role]
-	version, err := k.importKey(key, job, der)
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
+	var report string
+	if role == signinRole {
+		version, err := k.addSecretVersion(app.ClientSecret)
+		if err != nil {
+			return stop(stderr, err.Error()+". Delete the App and create it again from the console's /setup page")
+		}
+		report = fmt.Sprintf(`## %s: client secret stored
 
-	report := fmt.Sprintf(`## %s: key imported
+The App's client secret is now version %s of secret %s in project %s. It was never stored in GitHub, and no private key of this App is kept.
+
+1. Install the App on the organization: https://github.com/apps/%s/installations/new
+2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
+`, app.Slug, version, clientSecret, k.project, app.Slug, role, app.ClientID)
+	} else {
+		der, err := app.pkcs8()
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		label := "tackler-role=app-" + role
+		key := keys[role]
+		version, err := k.importKey(key, job, der)
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		report = fmt.Sprintf(`## %s: key imported
 
 The private key is now version %s of Cloud KMS key %s (label %s). It was never stored in GitHub.
 
 1. Install the App on all repositories: https://github.com/apps/%s/installations/new
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
+	}
 	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
 		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's key is imported (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, chosen)
 	}
@@ -145,6 +159,8 @@ type app struct {
 	Permissions map[string]string `json:"permissions"`
 	Events      []string          `json:"events"`
 	PEM         string            `json:"pem"`
+	// ClientSecret is kept for the sign-in App only, in Secret Manager.
+	ClientSecret string `json:"client_secret"`
 }
 
 // convert turns the code into the App's details and private key.
