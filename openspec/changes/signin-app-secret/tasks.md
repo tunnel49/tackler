@@ -5,7 +5,7 @@ loop adds and removes items as it learns.
 
 ## 1. Stage 0: the sign-in secret (stage tests)
 
-- [ ] 1.1 Scenario "The sign-in secret is planned without a value" (stage-code): secret `github-app-signin` in the seed project, the inputs' location, no version planned
+- [x] 1.1 Scenario "The sign-in secret is planned without a value" (stage-code): secret `github-app-signin` in the seed project, the inputs' location, no version planned
 - [ ] 1.2 Scenario "Stage code declares no secret version" (stage-code, text check), passing, and failing on a copy with a planted version
 - [ ] 1.3 Scenario "Approved app-import runs add versions to the sign-in secret and read none" (stage-access)
 - [ ] 1.4 Scenario "Approved app-import runs import App keys and never touch a state key" (stage-access): still holds with the new grant
