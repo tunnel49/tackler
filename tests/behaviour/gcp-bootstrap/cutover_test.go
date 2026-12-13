@@ -834,3 +834,75 @@ func TestCutoverRunPrintsWhatThePreviewShowed(t *testing.T) {
 		t.Errorf("the run doesn't end saying the states are taken over: its last line is %q\nstdout:\n%s", last, res.Stdout)
 	}
 }
+
+// Requirement: The cut-over changes only states.
+
+// gcloudChanges reports whether a gcloud call would change anything in Google Cloud: a verb
+// that creates, changes or deletes, or a storage copy, move or removal.
+func gcloudChanges(c fakecli.Call) bool {
+	if c.Refused || isChanging(c) {
+		return true
+	}
+	for _, a := range c.Args {
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		if slices.Contains([]string{"cp", "mv", "rm", "rsync", "update", "patch", "set", "add", "remove", "enable", "disable", "destroy", "restore"}, a) {
+			return true
+		}
+		for _, p := range []string{"add-", "remove-", "set-", "update-", "enable", "disable", "destroy"} {
+			if strings.HasPrefix(a, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Scenario: A run changes only the states
+func TestCutoverRunChangesOnlyTheStates(t *testing.T) {
+	// GitHub and Gandi credentials in the operator's environment.
+	credentials := map[string]string{
+		"GITHUB_TOKEN":                "ghs_ambient",
+		"GH_TOKEN":                    "gho_ambient",
+		"GANDI_PERSONAL_ACCESS_TOKEN": "gandi-pat",
+		"TF_VAR_token_labels":         "ghs_labels",
+		"TF_VAR_token_gandi":          "gandi-token",
+	}
+	res := runAfterPreview(t, cutoverOrg{env: credentials})
+	exitZero(t, res.Result)
+
+	// The local files a state object is copied from: what OpenTofu wrote there is the state.
+	copied := map[string]bool{}
+	for _, c := range res.Calls {
+		if c.Is("gcloud", "storage", "cp") && len(c.Args) == 4 && slices.Contains(stateObjects(), c.Args[3]) {
+			copied[filepath.Dir(c.Args[2])] = true
+		}
+	}
+	for _, c := range res.Calls {
+		switch c.Program {
+		case "gcloud":
+			if c.Is("gcloud", "storage", "cp") && len(c.Args) == 4 && slices.Contains(stateObjects(), c.Args[3]) {
+				continue
+			}
+			if gcloudChanges(c) {
+				t.Errorf("a gcloud call that changes something other than a state: %s", c.Line())
+			}
+		case "tofu":
+			if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") && !copied[c.Dir] {
+				t.Errorf("an OpenTofu apply that isn't a refresh nor the writing of a state: %s", c.Line())
+			}
+			for _, e := range c.Env {
+				name, _, _ := strings.Cut(e, "=")
+				if _, ok := credentials[name]; ok {
+					t.Errorf("OpenTofu is given %s: %s", name, c.Line())
+				}
+			}
+		}
+	}
+}
+
+// stateObjects are the three state objects in the state bucket.
+func stateObjects() []string {
+	return []string{stateObject("0-bootstrap"), stateObject("1-resman"), stateObject("2-workloads")}
+}
