@@ -28,3 +28,15 @@ func TestTheServicesAccountIsPlanned(t *testing.T) {
 		file:  "signin-account.tftest.hcl",
 	})
 }
+
+// Requirement: Stage 2 runs the sign-in service from the built image
+
+// Scenario: The service is planned
+func TestTheServiceIsPlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service is planned",
+		stage: "2-workloads",
+		file:  "service-planned.tftest.hcl",
+	})
+}
