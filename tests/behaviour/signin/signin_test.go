@@ -989,3 +989,15 @@ func TestGitHubFailsToSayWhoSignedIn(t *testing.T) {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
 }
+
+// Scenario: An idle hour ends the session
+func TestAnIdleHourEndsTheSession(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	cookie := s.signedIn(t)
+	now.move(time.Hour + time.Second)
+	if p := s.get(t, "/", cookie); !strings.Contains(p.body, signInOffer) {
+		t.Errorf("GET / after an idle hour and one second = %d with\n%s\nwant the sign-in offer", p.status, p.body)
+	}
+	s.checkRevoked(t)
+}
