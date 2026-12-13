@@ -375,6 +375,9 @@ It stops with a non-zero exit, naming the cause and changing nothing, when:
   destroy anything but a grant or an object the rebuild doesn't manage, or would create an
   object of a type it can't look up live (as every object of the organization baseline is when
   main's stage 0 state is empty or missing);
+- the logs project is live and in no state, but its ID isn't `t49-` and six lowercase letters or
+  digits (stage 0's `random_string.logs` can't hold it, so its first Plan would replace the
+  project);
 - there was no preview, a state was written since the preview, or the changes differ from it:
   run `PLAN=1` again, read it, then run it again.
 
