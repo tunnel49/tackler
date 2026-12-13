@@ -1065,3 +1065,13 @@ func TestStoppingRevokesEverySession(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A new secret version is used at the next sign-in
+func TestANewSecretVersionIsUsedAtTheNextSignIn(t *testing.T) {
+	s := start(t)
+	s.signedIn(t)
+	s.secrets.SetLatest(secretName, `{"client_id":"Iv1.other","client_secret":"cs_other"}`)
+	if got := s.authorizeQuery(t, s.get(t, "/signin")).Get("client_id"); got != "Iv1.other" {
+		t.Errorf("after a new secret version, the redirect's client_id = %q, want Iv1.other", got)
+	}
+}
