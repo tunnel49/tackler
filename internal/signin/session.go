@@ -16,8 +16,16 @@ type session struct {
 	created, lastUsed time.Time
 }
 
-// idleLife is how long a session lives without a request.
-const idleLife = time.Hour
+// A session lives an hour without a request, and 8 hours at most.
+const (
+	idleLife = time.Hour
+	maxLife  = 8 * time.Hour
+)
+
+// over reports whether se is past either limit at now.
+func (se *session) over(now time.Time) bool {
+	return now.Sub(se.lastUsed) > idleLife || now.Sub(se.created) > maxLife
+}
 
 // session is the session r's cookie names, or nil. Sessions are kept by the SHA-256 of their
 // ID, so finding one compares no ID byte by byte. A session past its limit is ended here.
@@ -30,7 +38,7 @@ func (s *Service) session(r *http.Request) *session {
 	s.mu.Lock()
 	se := s.sessions[key]
 	now := s.cfg.Now()
-	ended := se != nil && now.Sub(se.lastUsed) > idleLife
+	ended := se != nil && se.over(now)
 	switch {
 	case ended:
 		delete(s.sessions, key)
