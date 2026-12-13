@@ -82,11 +82,15 @@ func (s *Service) user(token string) (githubUser, error) {
 	return u, err
 }
 
-// revoke revokes the user token token at GitHub, as the sign-in App a, and logs a failure
-// with GitHub's own words: the caller goes on either way.
+// revoke revokes the user token token, just got, at GitHub, as the sign-in App a, and logs a
+// failure with GitHub's own words and keeps the token to try again at the next sweep: the
+// caller goes on either way.
 func (s *Service) revoke(ctx context.Context, a app, token string) {
 	if err := s.revokeAt(ctx, a, token); err != nil {
 		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
+		s.mu.Lock()
+		s.unrevoked = append(s.unrevoked, &session{token: token, clientID: a.ClientID, created: s.cfg.Now()})
+		s.mu.Unlock()
 	}
 }
 
