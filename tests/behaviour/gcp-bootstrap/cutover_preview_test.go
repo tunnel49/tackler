@@ -172,6 +172,20 @@ func TestCutoverPreviewListsMoves(t *testing.T) {
 	}
 }
 
+// Scenario: The preview lists the changes per stage
+func TestCutoverPreviewSaysADataSourceIsDroppedFromTheState(t *testing.T) {
+	res := runCutover(t, cutoverOrg{preview: true})
+	exitZero(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	a := `data.google_project.seed`
+	if !hasLineWith(section, a, "dropped from the state", "read again") {
+		t.Errorf("under the heading of 0-bootstrap, no line saying %s is dropped from the state and read again by the stage's code\nstdout:\n%s", a, res.Stdout)
+	}
+	if hasLineWith(section, a, "stays live") {
+		t.Errorf("says the data source %s stays live, where it is a read, not an object\nstdout:\n%s", a, res.Stdout)
+	}
+}
+
 // Requirement: Main's organization baseline is kept.
 
 // Scenario: The organization baseline is kept (preview side)
