@@ -1,6 +1,7 @@
 # The configuration can't widen a read-only identity (docs/design.md, Access): every identity
 # named under stages: in config/gcp/org.yaml must be one of the three read-write identities. Nor
-# can it give a person a role: every entry under groups: is a group's address.
+# can it give a person a role: every entry under groups: is a group's address. Nor can it hold
+# an address: the only entry under contacts: is alerts.
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
@@ -25,6 +26,8 @@ locals {
     ]
   ])
   typed_group_entries = [for e in local.group_entries : e if strcontains(e.group, ":")]
+  # Under contacts:, only alerts, which stands for the address the stage is given.
+  other_contacts = [for c, _ in try(local.org.contacts, {}) : c if c != "alerts"]
 }
 
 resource "terraform_data" "config" {
@@ -42,6 +45,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = length(local.typed_group_entries) == 0
       error_message = join("\n", [for e in local.typed_group_entries : "config/gcp/org.yaml names ${e.group} under groups.${e.scope}: roles go to a group, named by its address only"])
+    }
+    precondition {
+      condition     = length(local.other_contacts) == 0
+      error_message = join("\n", [for c in local.other_contacts : "config/gcp/org.yaml names ${c} under contacts: the only contact is alerts, the address the stage is given"])
     }
   }
 }
