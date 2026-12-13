@@ -112,6 +112,7 @@ func TestASettingIsMissing(t *testing.T) {
 // service is one running service with the spec's settings, against its own fakes.
 type service struct {
 	fakes
+	svc *signin.Service
 	url string
 	log *bytes.Buffer
 }
@@ -135,7 +136,7 @@ func start(t *testing.T, setups ...func(fakes, *signin.Config)) *service {
 	}
 	srv := httptest.NewServer(svc)
 	t.Cleanup(srv.Close)
-	return &service{f, srv.URL, &log}
+	return &service{f, svc, srv.URL, &log}
 }
 
 // page is one answer of the service.
@@ -1029,5 +1030,15 @@ func TestEightHoursEndTheSession(t *testing.T) {
 	if p := s.get(t, "/", cookie); !strings.Contains(p.body, signInOffer) {
 		t.Errorf("GET / 8 hours and one second after sign-in = %d with\n%s\nwant the sign-in offer", p.status, p.body)
 	}
+	s.checkRevoked(t)
+}
+
+// Scenario: An ended session is revoked without a request
+func TestAnEndedSessionIsRevokedWithoutARequest(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	s.signedIn(t)
+	now.move(time.Hour + 2*time.Minute)
+	s.svc.Sweep() // what the service does each minute
 	s.checkRevoked(t)
 }
