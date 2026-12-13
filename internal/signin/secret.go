@@ -30,7 +30,7 @@ func (s *Service) readApp() (app, error) {
 	req.Header.Set("Metadata-Flavor", "Google")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return app{}, err
+		return app{}, fmt.Errorf("The service's Google token couldn't be got: %w", err)
 	}
 	defer resp.Body.Close()
 	var token struct {
