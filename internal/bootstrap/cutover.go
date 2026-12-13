@@ -384,44 +384,42 @@ func (c *cutover) placeAll() error {
 
 // printChanges prints to w, under a heading, what the cut-over changes in the state of stage.
 func (c *cutover) printChanges(w io.Writer, stage string) {
-	{
-		fmt.Fprintf(w, "\nStage %s:\n", stage)
-		c.printPlaced(w, stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
-		if stage == "0-bootstrap" {
-			for _, i := range c.imports {
-				fmt.Fprintf(w, "  import  %s = %s\n", i.Address, i.ID)
-			}
-			for _, a := range c.creates {
-				fmt.Fprintf(w, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
-			}
+	fmt.Fprintf(w, "\nStage %s:\n", stage)
+	c.printPlaced(w, stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
+	if stage == "0-bootstrap" {
+		for _, i := range c.imports {
+			fmt.Fprintf(w, "  import  %s = %s\n", i.Address, i.ID)
 		}
-		if stage == "0-bootstrap" {
-			for _, a := range c.updates {
-				fmt.Fprintf(w, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
-			}
-			for _, a := range c.replaces {
-				fmt.Fprintf(w, "  ⚠ replace %s (a grant whose condition changes: %s's first Apply destroys it and creates it again)\n", a, stage)
-			}
+		for _, a := range c.creates {
+			fmt.Fprintf(w, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
 		}
-		if stage == "1-resman" && c.handedOn != "" {
-			fmt.Fprintln(w, c.handedOn)
+	}
+	if stage == "0-bootstrap" {
+		for _, a := range c.updates {
+			fmt.Fprintf(w, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
 		}
-		c.printPlaced(w, stage, Removed, func(a string, _ Placement) string {
-			return "  remove  " + a + " (a data source: dropped from the state, read again by " + stage + "'s code)"
-		})
-		c.printPlaced(w, stage, Deleted, func(a string, _ Placement) string {
-			return "  ⚠ destroy " + a + " (not managed by the rebuild: it stays in the state, and " + stage + "'s first Apply deletes it)"
-		})
-		c.printPlaced(w, stage, Dropped, func(a string, _ Placement) string {
-			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
-		})
-		fmt.Fprintf(w, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
-			c.names.Bucket, stage, stage, c.names.StateKeys[stage])
-		if g := c.generations[stage]; g != "" {
-			fmt.Fprintf(w, "; main's state is kept as its previous version, generation %s\n", g)
-		} else {
-			fmt.Fprintln(w, "; main has none: it is started empty")
+		for _, a := range c.replaces {
+			fmt.Fprintf(w, "  ⚠ replace %s (a grant whose condition changes: %s's first Apply destroys it and creates it again)\n", a, stage)
 		}
+	}
+	if stage == "1-resman" && c.handedOn != "" {
+		fmt.Fprintln(w, c.handedOn)
+	}
+	c.printPlaced(w, stage, Removed, func(a string, _ Placement) string {
+		return "  remove  " + a + " (a data source: dropped from the state, read again by " + stage + "'s code)"
+	})
+	c.printPlaced(w, stage, Deleted, func(a string, _ Placement) string {
+		return "  ⚠ destroy " + a + " (not managed by the rebuild: it stays in the state, and " + stage + "'s first Apply deletes it)"
+	})
+	c.printPlaced(w, stage, Dropped, func(a string, _ Placement) string {
+		return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
+	})
+	fmt.Fprintf(w, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
+		c.names.Bucket, stage, stage, c.names.StateKeys[stage])
+	if g := c.generations[stage]; g != "" {
+		fmt.Fprintf(w, "; main's state is kept as its previous version, generation %s\n", g)
+	} else {
+		fmt.Fprintln(w, "; main has none: it is started empty")
 	}
 }
 
