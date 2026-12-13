@@ -192,6 +192,17 @@ from what the work directory and the bucket hold.
 - A random bucket name taken by someone else (very unlikely) fails the apply at the bucket.
   Delete the work directory by hand only if `terraform.tfstate` holds nothing.
 
+## Creating the GitHub Apps
+
+Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each one:
+
+1. On the App bootstrap page, create the App from its manifest. GitHub shows a one-time code.
+2. Within the hour, run Actions → **Setup · Import an App key** with that code. It checks the
+   App against its manifest and puts the App's private key into Cloud KMS (the key labelled
+   `tackler-role=app-<role>`). The key is never shown or stored in GitHub.
+3. Install the App on all repositories (the link is in the run's summary).
+4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

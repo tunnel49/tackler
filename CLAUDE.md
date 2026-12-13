@@ -122,7 +122,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
-  `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
+  `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the bootstrap page's one-time
+  code → the App's private key as a new version of its Cloud KMS key; the App must be named in a
+  manifest, owned by the repository's owner, with exactly its permissions), logic in
+  `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
@@ -133,13 +136,13 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
-  signature; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
+  signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
-  non-GET), records requests), `internal/testsupport/tofuplan`
+  non-GET), manifest codes (`SetConversion`, answered once), records requests), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
   (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what

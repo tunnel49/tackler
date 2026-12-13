@@ -21,9 +21,6 @@ import (
 	"github.com/tunnel49/tackler/internal/run"
 )
 
-// prefix is the name every Tackler App has: tunnel49-tackler-<role>.
-const prefix = "tunnel49-tackler-"
-
 // appsDir holds each App's manifest, <role>.json.
 const appsDir = "config/github/apps"
 
@@ -156,30 +153,35 @@ func convert(api, code string) (app, error) {
 	return a, nil
 }
 
-// check is the App's role when it is one of Tackler's Apps, owned by owner, with exactly its
-// manifest's permissions and events.
+// check is the App's role when it is one of Tackler's Apps (the name of a manifest
+// config/github/apps/<role>.json), owned by owner, with exactly that manifest's permissions and
+// events.
 func (a app) check(dir, owner string) (string, error) {
-	role, ok := strings.CutPrefix(a.Slug, prefix)
-	notOurs := fmt.Errorf("App %s (owner %s) is not one of Tackler's Apps (%s<role>, owned by %s, with %s/<role>.json)", a.Slug, a.Owner.Login, prefix, owner, appsDir)
-	if !ok || !roleForm.MatchString(role) || !strings.EqualFold(a.Owner.Login, owner) {
+	notOurs := fmt.Errorf("App %s (owner %s) is not one of Tackler's Apps (named in %s/<role>.json, owned by %s)", a.Slug, a.Owner.Login, appsDir, owner)
+	if !strings.EqualFold(a.Owner.Login, owner) {
 		return "", notOurs
 	}
-	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(appsDir), role+".json"))
-	if err != nil {
-		return "", notOurs
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	for _, path := range paths {
+		role := strings.TrimSuffix(filepath.Base(path), ".json")
+		data, err := os.ReadFile(path)
+		if err != nil || !roleForm.MatchString(role) {
+			continue
+		}
+		var m struct {
+			Name        string            `json:"name"`
+			Permissions map[string]string `json:"default_permissions"`
+			Events      []string          `json:"default_events"`
+		}
+		if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
+			continue
+		}
+		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
+			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+		}
+		return role, nil
 	}
-	var m struct {
-		Name        string            `json:"name"`
-		Permissions map[string]string `json:"default_permissions"`
-		Events      []string          `json:"default_events"`
-	}
-	if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
-		return "", notOurs
-	}
-	if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
-		return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
-	}
-	return role, nil
+	return "", notOurs
 }
 
 // withMetadata is p with metadata read, which every App has.

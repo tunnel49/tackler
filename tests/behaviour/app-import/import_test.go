@@ -73,10 +73,22 @@ func manifest(t *testing.T, role string) string {
 	return string(data)
 }
 
-// labelsApp is the conversion of a code for tunnel49-tackler-labels as its manifest defines it.
+// labelsName is the labels App's name, from its manifest.
+func labelsName(t *testing.T) string {
+	t.Helper()
+	var m struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(manifest(t, "labels")), &m); err != nil || m.Name == "" {
+		t.Fatalf("config/github/apps/labels.json has no name: %v", err)
+	}
+	return m.Name
+}
+
+// labelsApp is the conversion of a code for the labels App as its manifest defines it.
 func labelsApp(t *testing.T) githubapi.Conversion {
 	return githubapi.Conversion{
-		Slug: "tunnel49-tackler-labels", Name: "tunnel49-tackler-labels", ClientID: clientID, Owner: org,
+		Slug: labelsName(t), Name: labelsName(t), ClientID: clientID, Owner: org,
 		Permissions: map[string]string{"issues": "write", "metadata": "read"}, Events: []string{},
 		PEM: pemOf(key(t)), ClientSecret: "client-secret-example-123", WebhookSecret: "webhook-secret-example-456",
 	}
@@ -186,8 +198,8 @@ func TestACodeBecomesAKeyVersion(t *testing.T) {
 		t.Errorf("the imported key file is not the App's private key (PKCS #8, DER): %d bytes, want %d", len(got), len(want))
 	}
 	for name, text := range map[string]string{"run summary": res.Summary, "log": res.Stdout} {
-		for _, w := range []string{"tunnel49-tackler-labels", "version 1", clientID, "config/github/apps/labels.client-id",
-			"https://github.com/apps/tunnel49-tackler-labels/installations/new"} {
+		for _, w := range []string{labelsName(t), "version 1", clientID, "config/github/apps/labels.client-id",
+			"https://github.com/apps/" + labelsName(t) + "/installations/new"} {
 			if !strings.Contains(text, w) {
 				t.Errorf("the %s doesn't name %q:\n%s", name, w, text)
 			}
@@ -271,7 +283,7 @@ func TestAnAppThatIsntTacklersIsRefused(t *testing.T) {
 	foreign := labelsApp(t)
 	foreign.Owner = "mallory"
 	res, _ = runImport(t, importRun{conversion: &foreign})
-	stopsWithoutKMS(t, res, "tunnel49-tackler-labels")
+	stopsWithoutKMS(t, res, labelsName(t))
 }
 
 // Scenario: An App with other permissions is refused
