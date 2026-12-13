@@ -28,11 +28,14 @@ type User struct {
 // SignIn is what the web flow gives: the code the authorize address sends the browser back
 // with, the user token its exchange answers and the user that token belongs to. Refused makes
 // the exchange answer bad_verification_code, as GitHub does for an incorrect or expired code.
+// RefreshToken, when set, is in the exchange's answer too, as GitHub gives one for an App whose
+// user tokens expire.
 type SignIn struct {
-	Code    string
-	Token   string
-	User    User
-	Refused bool
+	Code         string
+	Token        string
+	RefreshToken string
+	User         User
+	Refused      bool
 }
 
 // SetSignIn makes the web flow sign in as si, replacing any earlier sign-in.
@@ -79,12 +82,17 @@ func (s *Server) serveWebFlow(w http.ResponseWriter, r *http.Request, token stri
 			})
 			return true
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		answer := map[string]any{
 			"access_token": si.Token,
 			"expires_in":   28800,
 			"token_type":   "bearer",
 			"scope":        "",
-		})
+		}
+		if si.RefreshToken != "" {
+			answer["refresh_token"] = si.RefreshToken
+			answer["refresh_token_expires_in"] = 15897600
+		}
+		writeJSON(w, http.StatusOK, answer)
 	case "/user":
 		if !allow(w, r, http.MethodGet) {
 			return true

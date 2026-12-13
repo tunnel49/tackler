@@ -1075,3 +1075,41 @@ func TestANewSecretVersionIsUsedAtTheNextSignIn(t *testing.T) {
 		t.Errorf("after a new secret version, the redirect's client_id = %q, want Iv1.other", got)
 	}
 }
+
+// Scenario: A refresh token is never kept
+func TestARefreshTokenIsNeverKept(t *testing.T) {
+	const refreshToken = "ghr_example"
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, RefreshToken: refreshToken, User: approver})
+	})
+	callback := s.signIn(t).callback
+	exchanged := len(s.github.Requests())
+	cookie := cookieNamed(callback, sessionCookie)
+	if cookie == nil {
+		t.Fatalf("signing in set no %s cookie", sessionCookie)
+	}
+	pages := []page{callback, s.get(t, "/", cookie), s.post(t, "/signout", cookie)}
+	for i, p := range pages {
+		if strings.Contains(p.body, refreshToken) || strings.Contains(fmt.Sprint(p.header), refreshToken) {
+			t.Errorf("answer %d holds %s: %v\n%s", i, refreshToken, p.header, p.body)
+		}
+	}
+	if strings.Contains(s.log.String(), refreshToken) {
+		t.Errorf("the log holds %s:\n%s", refreshToken, s.log.String())
+	}
+	for _, r := range s.github.Requests()[exchanged:] {
+		if strings.Contains(fmt.Sprint(r), refreshToken) {
+			t.Errorf("GitHub got %s %s holding %s", r.Method, r.Path, refreshToken)
+		}
+	}
+	for _, r := range s.metadata.Requests() {
+		if strings.Contains(fmt.Sprint(r), refreshToken) {
+			t.Errorf("the metadata server got %s %s holding %s", r.Method, r.Path, refreshToken)
+		}
+	}
+	for _, r := range s.secrets.Requests() {
+		if strings.Contains(fmt.Sprint(r), refreshToken) {
+			t.Errorf("Secret Manager got %s %s holding %s", r.Method, r.Path, refreshToken)
+		}
+	}
+}
