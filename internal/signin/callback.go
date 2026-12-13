@@ -3,6 +3,7 @@ package signin
 // The callback: GitHub's return after the user signed in (design.md Decisions 5 and 8).
 
 import (
+	"crypto/sha256"
 	"io"
 	"net/http"
 	"strconv"
@@ -64,6 +65,10 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
 		return
 	}
+	now := s.cfg.Now()
+	s.mu.Lock()
+	s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
+	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name: preSignInCookie, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,

@@ -38,9 +38,11 @@ type Service struct {
 	secret   string // the sign-in secret's full name
 	address  string // the service's own address, SERVICE_URL
 	approver string // the approver's GitHub user ID, APPROVER_GITHUB_ID
+	org      string // the organization, GITHUB_ORG
 
-	mu      sync.Mutex
-	pending map[string]signInStart // pre-sign-in cookie value -> its sign-in
+	mu       sync.Mutex
+	pending  map[string]signInStart // pre-sign-in cookie value -> its sign-in
+	sessions map[[32]byte]*session  // SHA-256 of the session cookie's value -> its session
 }
 
 // settings the service needs to start.
@@ -71,7 +73,9 @@ func New(cfg Config) (*Service, error) {
 		secret:   get("SIGNIN_SECRET"),
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),
+		org:      get("GITHUB_ORG"),
 		pending:  map[string]signInStart{},
+		sessions: map[[32]byte]*session{},
 	}, nil
 }
 
@@ -85,6 +89,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/callback":
 		s.callback(w, r)
+		return
+	}
+	if se := s.session(r); se != nil {
+		s.home(w, se)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

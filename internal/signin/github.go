@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // exchange trades a sign-in's code and PKCE verifier for a user token at GitHub's token
@@ -86,4 +87,31 @@ func (s *Service) revoke(a app, token string) error {
 	}
 	resp.Body.Close()
 	return nil
+}
+
+// installation is an App installed on the organization.
+type installation struct {
+	AppSlug             string    `json:"app_slug"`
+	RepositorySelection string    `json:"repository_selection"`
+	CreatedAt           time.Time `json:"created_at"`
+}
+
+// installations are the organization's installed Apps, read with the user token token.
+func (s *Service) installations(token string) ([]installation, error) {
+	req, err := http.NewRequest("GET", s.cfg.GitHubAPIURL+"/orgs/"+url.PathEscape(s.org)+"/installations?per_page=100", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var answer struct {
+		Installations []installation `json:"installations"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&answer)
+	return answer.Installations, err
 }
