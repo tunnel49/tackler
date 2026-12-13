@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -1253,6 +1254,26 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		}
 		if m := eventAttribute.FindString(p.body); m != "" {
 			t.Errorf("%s holds an event attribute (%s):\n%s", what, m, p.body)
+		}
+	}
+}
+
+// Scenario: Nothing is written to disk
+func TestNothingIsWrittenToDisk(t *testing.T) {
+	work, temp := t.TempDir(), t.TempDir()
+	t.Chdir(work)
+	t.Setenv("TMPDIR", temp)
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.get(t, "/", cookie)
+	s.post(t, "/signout", cookie)
+	for what, dir := range map[string]string{"the working directory": work, "the temporary directory": temp} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			t.Errorf("%s holds %s", what, e.Name())
 		}
 	}
 }
