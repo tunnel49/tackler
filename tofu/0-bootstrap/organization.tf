@@ -32,6 +32,10 @@ resource "google_project" "logs" {
   labels          = { tackler-role = "audit-logs", integrity-tier = "control", data-class = "confidential" }
   folder_id       = google_folder.foundation.folder_id
   billing_account = var.billing_account
+  deletion_policy = "PREVENT"
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
