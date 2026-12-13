@@ -3,6 +3,10 @@
 # billing account, resman-rw one on the units folder.
 approver_github_id: "424242"
 
+# The logs project's display name, as the repository's configuration has it.
+logs:
+  project: t49-logs
+
 stages:
   seed_project:
     bootstrap-rw:

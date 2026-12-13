@@ -122,12 +122,13 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 }
 
 // Scenario: Keys, ring, bucket and project come from the inputs
-// (the requirement's "the stage SHALL generate no random name": design.md, Decision 7, no
-// random_ resource in stage 0).
+// (the requirement's "the stage SHALL generate no random name but the logs project's ID":
+// design.md, Decision 7, no random_ resource in stage 0 but random_string.logs, main's address,
+// stage-0-organization-baseline's design.md, Decision 1).
 func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	t.Parallel()
 	for _, b := range blocks(readStage(t, "0-bootstrap")) {
-		if strings.HasPrefix(b.typ, "random_") {
+		if strings.HasPrefix(b.typ, "random_") && b.kind+" "+b.typ+"."+b.name != "resource random_string.logs" {
 			t.Errorf("%s:%d: %s %q %q generates a name: kept objects are named from inputs", b.file, b.line, b.kind, b.typ, b.name)
 		}
 	}

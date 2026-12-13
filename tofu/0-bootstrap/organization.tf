@@ -15,6 +15,25 @@ resource "google_folder" "foundation" {
   }
 }
 
+# The logs project: the organization's audit logs and the billing export, in foundation. A
+# project ID can't change and stays taken after deletion, so it is opaque (t49-<random>, made once
+# and kept in the state); the display name and labels say what the project is for.
+resource "random_string" "logs" {
+  length  = 6
+  upper   = false
+  special = false
+}
+
+resource "google_project" "logs" {
+  project_id = "t49-${random_string.logs.result}"
+  name       = local.org.logs.project
+  # managed-by and tackler-stage come from the provider's default_labels. Classes
+  # (docs/design.md): Tackler's own; audit logs name people and principals.
+  labels          = { tackler-role = "audit-logs", integrity-tier = "control", data-class = "confidential" }
+  folder_id       = google_folder.foundation.folder_id
+  billing_account = var.billing_account
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
