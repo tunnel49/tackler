@@ -15,6 +15,16 @@ import (
 // Requirement: The logs project's ID is random and kept for its life
 
 // Scenario: The logs project gets a random ID
+func TestTheLogsProjectGetsARandomID(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The logs project gets a random ID",
+		stage: "0-bootstrap",
+		file:  "logs-project-random-id.tftest.hcl",
+	})
+}
+
+// Scenario: The logs project gets a random ID
 // (What it needs: stage 0 requires hashicorp/random at main's 3.9.1, exactly, and locks it with
 // the hashes stage 2 locks it with (design.md, Decision 1); and the stage declares the input
 // alert_email, sensitive and with no value by default (design.md, Decision 2), so the existing
