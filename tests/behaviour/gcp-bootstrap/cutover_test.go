@@ -291,3 +291,37 @@ func TestCutoverPlanThatFailsStops(t *testing.T) {
 		})
 	}
 }
+
+// Requirement: A run makes exactly the previewed changes.
+
+// Scenario: A run without a preview stops
+func TestCutoverRunWithoutPreviewStops(t *testing.T) {
+	// A fresh HOME: no preview of this seed project was made.
+	res := runCutover(t, cutoverOrg{})
+	exitNonZero(t, res.Result)
+	// Changes nothing, as the preview (Scenario "The preview changes nothing"): the rehearsal
+	// on the run's own copies of the states (design.md Decision 2) may still happen.
+	changesNothing(t, res.Result)
+	for _, c := range res.Calls {
+		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
+			t.Errorf("a gcloud call that changes something: %s", c.Line())
+		}
+		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") {
+			t.Errorf("applied a change: %s", c.Line())
+		}
+	}
+	for _, c := range bucketWrites(res) {
+		t.Errorf("wrote to the state bucket: %s", c.Line())
+	}
+	for _, dir := range []string{res.home, res.Dir} {
+		if p := stateCopies(t, dir); len(p) > 0 {
+			t.Errorf("left a copy of a state behind: %v", p)
+		}
+	}
+	if !strings.Contains(res.Stderr, "PLAN=1") {
+		t.Errorf("doesn't say to run it with PLAN=1 first\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	if strings.Contains(strings.ToLower(output(res.Result)), "taken over") {
+		t.Errorf("says the states are taken over after stopping\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
