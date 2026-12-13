@@ -82,6 +82,9 @@ type Server struct {
 
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion
+
+	// The user-token web flow and what a user token reads (oauth.go).
+	oa *oauthState
 }
 
 var (
@@ -175,6 +178,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveApps(w, r, token) {
+		return
+	}
+	if s.serveOAuth(w, r, token, sent) {
 		return
 	}
 	if s.serveConversions(w, r) {

@@ -15,17 +15,24 @@ import (
 // Handler is the console for the settings in env (design.md of console-sign-in, Decision 3),
 // logging to log and telling the time with now.
 func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, error) {
-	c := &console{log: log, now: now}
+	s, err := readSettings(env)
+	if err != nil {
+		return nil, err
+	}
+	c := &console{s: s, log: log, now: now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", c.home)
+	mux.HandleFunc("POST /signin", c.signin)
 	c.mux = mux
 	return c, nil
 }
 
 type console struct {
-	mux *http.ServeMux
-	log io.Writer
-	now func() time.Time
+	s       settings
+	signins flows
+	mux     *http.ServeMux
+	log     io.Writer
+	now     func() time.Time
 }
 
 // csp lets the page load its own style sheet and post forms to itself and GitHub, and nothing

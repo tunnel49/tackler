@@ -20,12 +20,28 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/console"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/googleapi"
+)
+
+const (
+	clientID     = "Iv23liSignInExample"
+	clientSecret = "signin-client-secret-0123456789abcdef"
+	secretName   = "projects/t49-seedaa/secrets/console-github-client-secret"
+)
+
+// The approver (config/gcp/org.yaml's approver_github_id) and someone else.
+var (
+	approver = githubapi.User{Login: "owner-login", ID: 97741965}
+	stranger = githubapi.User{Login: "someone-else", ID: 1234}
 )
 
 // browser is one browser on the console: its cookies, and the console's log.
 type browser struct {
 	t      *testing.T
 	srv    *httptest.Server
+	github *githubapi.Server
+	google *googleapi.Server
 	client *http.Client
 	log    *syncBuffer
 }
@@ -50,7 +66,8 @@ func (b *syncBuffer) String() string {
 
 // setup is what a test changes from the defaults.
 type setup struct {
-	env map[string]string // settings added to or replacing the defaults
+	env      map[string]string // settings added to or replacing the defaults
+	noSecret bool              // the client secret has no version yet
 }
 
 // configDir is the image's /config: the sign-in App's manifest and client ID.
@@ -72,7 +89,11 @@ func configDir(t *testing.T, clientID string) string {
 // open starts the console with s and returns a browser on it.
 func open(t *testing.T, s setup) *browser {
 	t.Helper()
-	b := &browser{t: t, log: &syncBuffer{}}
+	b := &browser{t: t, log: &syncBuffer{}, github: githubapi.New(t), google: googleapi.New(t)}
+	b.github.SetOAuthApp(clientID, clientSecret)
+	if !s.noSecret {
+		b.google.SetSecret(secretName, clientSecret)
+	}
 	var h http.Handler
 	b.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	b.srv.StartTLS()
@@ -81,8 +102,12 @@ func open(t *testing.T, s setup) *browser {
 		"CONSOLE_URL":        b.srv.URL,
 		"APPROVER_GITHUB_ID": "97741965",
 		"GITHUB_ORG":         "tunnel49",
-		"CLIENT_SECRET":      "projects/t49-seedaa/secrets/console-github-client-secret",
-		"CONFIG_DIR":         configDir(t, "Iv23liSignInExample"),
+		"CLIENT_SECRET":      secretName,
+		"CONFIG_DIR":         configDir(t, clientID),
+		"GITHUB_URL":         b.github.URL(),
+		"GITHUB_API_URL":     b.github.URL(),
+		"METADATA_URL":       b.google.URL(),
+		"SECRET_MANAGER_URL": b.google.URL(),
 	}
 	for k, v := range s.env {
 		env[k] = v
