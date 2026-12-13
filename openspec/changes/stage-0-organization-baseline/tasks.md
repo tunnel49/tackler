@@ -8,7 +8,7 @@
 - [x] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
 - [x] 1.7 stage-code, Scenario "Replacing foundation or the logs project fails" (logs project)
 - [x] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
-- [ ] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
+- [x] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
 - [ ] 1.10 organization-baseline, Scenario "The audit bucket keeps logs for the configured days"
 - [ ] 1.11 organization-baseline, Scenario "The organization sink takes every project's audit logs"
 - [ ] 1.12 organization-baseline, Scenario "The sink's identity may only write logs to the logs project"
@@ -41,3 +41,4 @@
 ## 2. Documentation
 
 - [ ] 2.1 Update `config/gcp/org.yaml` (main's `logs`, `policies`, `groups`, `contacts`, with comments), `docs/design.md` (Stage 0: the baseline, the random logs ID, what stays by hand), `docs/bootstrap.md` (set `GCP_ALERT_EMAIL`; the billing export click; the new-organization gaps), `docs/owner-review.md` (design.md Open Questions, proposal's Known gaps) and `CLAUDE.md` (stage 0's layout, the `ALERT_EMAIL` setting)
+- [ ] 2.2 design.md, Decision 1's differences from main: the logs project's APIs gain `disable_dependent_services = false` (the scenario "The logs project's APIs are on" asks for it; main leaves it unset), an update in place
