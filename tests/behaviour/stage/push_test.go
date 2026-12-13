@@ -346,3 +346,22 @@ func TestThePushFails(t *testing.T) {
 	mentions(t, msg, "nothing was applied to stage 2-workloads", "Permission 'artifactregistry.repositories.uploadArtifacts' denied")
 	notShown(t, res, []string{rwToken})
 }
+
+// Requirement "Apply pushes the image the agreed plan deploys, before applying": the read-write
+// access goes to the plan's registry only, also when the registry gives an upload address on
+// another host.
+func TestAnUploadAddressOnAnotherHostIsRefused(t *testing.T) {
+	img := builtImage(t)
+	elsewhere := registry.New(t)
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, nil)
+	setUp := s.registry
+	s.registry = func(r *registry.Server) {
+		setUp(r)
+		r.SendUploadsTo(elsewhere.URL())
+	}
+	res := startStage2(t, s)
+	msg := stopped(t, res.Result, "")
+	nothingApplied(t, res.Result)
+	mentions(t, msg, "nothing was applied to stage 2-workloads", strings.TrimPrefix(elsewhere.URL(), "http://"))
+	noRegistryRequests(t, elsewhere)
+}

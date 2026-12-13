@@ -61,6 +61,7 @@ type Server struct {
 	uploads    int
 	refuseCode int // when not 0, every later write (POST, PUT) gets it
 	refuseBody string
+	uploadsTo  string // when not "", the address upload Locations point at instead of this one
 }
 
 // New starts an empty stand-in; it is closed when the test ends.
@@ -120,6 +121,13 @@ func (s *Server) RefusePushes(status int, body string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refuseCode, s.refuseBody = status, body
+}
+
+// SendUploadsTo makes the stand-in give upload addresses at base (another registry's URL).
+func (s *Server) SendUploadsTo(base string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.uploadsTo = base
 }
 
 // Manifest is the manifest of repository name under reference, if the stand-in holds it.
@@ -250,7 +258,7 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, body []byte) {
 		w.WriteHeader(http.StatusOK)
 	case r.Method == http.MethodPost && uploadsPath.MatchString(r.URL.Path):
 		s.uploads++
-		w.Header().Set("Location", fmt.Sprintf("/v2/%s/blobs/uploads/%d", uploadsPath.FindStringSubmatch(r.URL.Path)[1], s.uploads))
+		w.Header().Set("Location", fmt.Sprintf("%s/v2/%s/blobs/uploads/%d", s.uploadsTo, uploadsPath.FindStringSubmatch(r.URL.Path)[1], s.uploads))
 		w.WriteHeader(http.StatusAccepted)
 	case r.Method == http.MethodPut && uploadPath.MatchString(r.URL.Path):
 		name, d := uploadPath.FindStringSubmatch(r.URL.Path)[1], r.URL.Query().Get("digest")
