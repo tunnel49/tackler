@@ -383,7 +383,7 @@ their own state and what is handed on to their stage.
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
 the key ring by label (owner's review, replacing the state key settings that were proposed;
 main never had them: the variables of main's that the rebuild no longer reads are listed in
-`docs/cutover.md`, step 11). Proposed and
+`docs/cutover.md`, step 10). Proposed and
 awaiting the owner: the no-state stop (`openspec/changes/archive/*-plan-one-stage/design.md`
 and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
