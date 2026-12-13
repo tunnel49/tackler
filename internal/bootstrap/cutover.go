@@ -143,8 +143,19 @@ func (c *cutover) run() error {
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
 		return nil
 	}
-	if _, err := os.Stat(record); err != nil {
+	recorded, err := os.ReadFile(record)
+	if err != nil {
 		return fmt.Errorf("no preview of %s was made: run it with PLAN=1 first, read what it shows, then run it again without", c.s.Project)
+	}
+	var previewed previewRecord
+	if err := json.Unmarshal(recorded, &previewed); err != nil {
+		return fmt.Errorf("reading the preview's record %s: %v; run it with PLAN=1 again", record, err)
+	}
+	for _, stage := range StateKeyStages {
+		if g, p := c.generations[stage], previewed.Generations[stage]; g != p {
+			return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed",
+				stage, g, p)
+		}
 	}
 	if err := c.writeStates(); err != nil {
 		return err
