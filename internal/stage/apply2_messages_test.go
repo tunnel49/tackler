@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 const notApplied2 = "; nothing was applied to stage 2-workloads"
 
-func errorsOf(res clitest.Result) []string {
+func errorsOf(res inproc.Result) []string {
 	var out []string
 	for _, l := range strings.Split(res.Stderr, "\n") {
 		if strings.HasPrefix(l, "::error::") {
@@ -30,12 +30,12 @@ func TestStage2sCredentialStops(t *testing.T) {
 	for name, tc := range map[string]struct {
 		rules  []fakecli.Rule
 		github func(*githubapi.Server)
-		opt    func(*clitest.Options)
+		opt    func(*options)
 		want   string
 	}{
 		"no readonly key": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{}, "gcloud", keysListCall("readonly")...)},
 			want: read + "labels: no key labelled tackler-role=app-readonly in " + ring},
-		"readonly not installed": {opt: func(o *clitest.Options) { o.Env["GITHUB_REPOSITORY_OWNER"] = "someone-else" },
+		"readonly not installed": {opt: func(o *options) { o.Env["GITHUB_REPOSITORY_OWNER"] = "someone-else" },
 			want: read + "labels: GitHub answered 404 for the installation of tunnel49-tackler-readonly"},
 		"planning read refused": {github: func(api *githubapi.Server) {
 			api.RefuseToken("tunnel49-tackler-readonly", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
@@ -59,7 +59,7 @@ func TestStage2sCredentialStops(t *testing.T) {
 			if tc.github != nil {
 				tc.github(api)
 			}
-			opts := []func(*clitest.Options){withEarlierSummary}
+			opts := []func(*options){withEarlierSummary}
 			if tc.opt != nil {
 				opts = append(opts, tc.opt)
 			}
@@ -153,7 +153,7 @@ func TestTheWriteAccessSection(t *testing.T) {
 
 func TestStagesOtherThan2GetNoModuleCredential(t *testing.T) {
 	api := githubFake(t)
-	res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+	res := applyResman(t, applyFake(t), func(o *options) {
 		o.Env["KEYRING"] = ring
 		o.Env["GITHUB_API_URL"] = api.URL()
 		o.Env["GITHUB_REPOSITORY_OWNER"] = "tunnel49"
@@ -165,7 +165,7 @@ func TestStagesOtherThan2GetNoModuleCredential(t *testing.T) {
 
 func TestAWriteAccessSectionThatCantBeWrittenStopsBeforeApplying(t *testing.T) {
 	api := githubFake(t)
-	res := applyWorkloads(t, stage2Fake(t), api, func(o *clitest.Options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" })
+	res := applyWorkloads(t, stage2Fake(t), api, func(o *options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" })
 	errs := errorsOf(res)
 	if res.Code != 1 || len(errs) != 1 || !strings.HasPrefix(errs[0], "::error::nothing was applied to stage 2-workloads: the run page can't be written: ") {
 		t.Errorf("exit %d, errors %q", res.Code, errs)

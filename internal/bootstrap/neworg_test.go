@@ -33,9 +33,8 @@ type unitRun struct {
 
 func newUnitRun(t *testing.T) *unitRun {
 	t.Helper()
-	fake := fakecli.New(t)
-	os.Remove(filepath.Join(fake.BinDir(), "tofu"))
-	archive, sum := fake.TofuArchive(t)
+	fake := fakecli.InProcess(t)
+	archive, sum := fakecli.TofuArchive(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v9.9.9/tofu_9.9.9_linux_amd64.tar.gz" {
 			http.NotFound(w, r)
@@ -60,7 +59,6 @@ func newUnitRun(t *testing.T) *unitRun {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("PATH", fake.BinDir())
 	return &unitRun{fake: fake, clone: clone, home: t.TempDir(), srv: srv}
 }
 
@@ -108,14 +106,13 @@ func startCalls(bucket string) []string {
 
 func (u *unitRun) run(t *testing.T, plan bool) (int, string, string) {
 	t.Helper()
-	t.Chdir(u.clone)
 	env := []string{"PROJECT=" + uProject, "ORG=100", "BILLING=AAAAAA-BBBBBB-CCCCCC", "REPO_ID=11", "OWNER_ID=22",
-		"HOME=" + u.home, "TACKLER_TOFU_RELEASES=" + u.srv.URL, "PATH=" + u.fake.BinDir()}
+		"HOME=" + u.home, "TACKLER_TOFU_RELEASES=" + u.srv.URL}
 	if plan {
 		env = append(env, "PLAN=1")
 	}
 	var out, errb bytes.Buffer
-	code := bootstrap.Main(nil, env, &out, &errb)
+	code := bootstrap.Main(u.fake.Runner(), u.clone, nil, env, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -277,14 +274,7 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 	}
 
 	u2 := *u
-	u2.fake = fakecli.New(t)
-	os.Remove(filepath.Join(u2.fake.BinDir(), "tofu"))
-	// The kept release is the first fake's; a fresh pin makes the run download this fake's.
-	archive, sum := u2.fake.TofuArchive(t)
-	u2.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
-	defer u2.srv.Close()
-	os.WriteFile(filepath.Join(u.clone, bootstrap.PinFile), []byte("TOFU_VERSION: \"9.9.9\"\nTOFU_SHA256: "+sum+"\n"), 0o644)
-	t.Setenv("PATH", u2.fake.BinDir())
+	u2.fake = fakecli.InProcess(t)
 	var bucket string
 	for _, c := range u.fake.Calls(t) {
 		if c.Is("tofu", "plan") {

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // ringKey is one key on the fake key ring: its short name and its tackler-role label ("" for
@@ -87,7 +87,7 @@ const cantList = "can't list the keys of " + keyring
 
 // ringListings are the calls that list the key ring's keys (not Apply's App key lookups, which
 // filter by label).
-func ringListings(res clitest.Result) []fakecli.Call {
+func ringListings(res inproc.Result) []fakecli.Call {
 	var out []fakecli.Call
 	for _, c := range calls(res, "gcloud", "kms", "keys", "list") {
 		filtered := false
@@ -147,7 +147,7 @@ func listedAsJob(t *testing.T, c fakecli.Call) {
 
 // onlyListedAsJob checks that the key ring was listed exactly once, with the job's own
 // sign-in, and returns the index of that call in res.Calls (-1 when not listed once).
-func onlyListedAsJob(t *testing.T, res clitest.Result) int {
+func onlyListedAsJob(t *testing.T, res inproc.Result) int {
 	t.Helper()
 	ls := ringListings(res)
 	if len(ls) != 1 {

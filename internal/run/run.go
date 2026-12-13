@@ -25,8 +25,20 @@ type Result struct {
 	Stdout, Stderr string
 }
 
-// Run runs the command. The error is only for a command that could not run.
-func (c Command) Run() (Result, error) {
+// Runner runs external commands. Code that runs programs takes a Runner, so that tests can
+// pass one that answers in-process instead of starting real programs.
+type Runner interface {
+	Run(Command) (Result, error)
+}
+
+// Exec is the Runner that starts the real program.
+type Exec struct{}
+
+// Run runs the command with Exec.
+func (c Command) Run() (Result, error) { return Exec{}.Run(c) }
+
+// Run starts c.Name and waits for it. The error is only for a command that could not run.
+func (Exec) Run(c Command) (Result, error) {
 	cmd := exec.Command(c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	cmd.Env = append([]string{}, c.Env...)

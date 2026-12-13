@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -90,7 +90,7 @@ func githubFake(t *testing.T) *githubapi.Server {
 // stage2Fake answers a valid stage 2 apply whose plans both change labels and dns, unless an
 // extra rule answers otherwise.
 func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
 	plan := planJSON(bugLabel(), wwwRecord())
 	f.Answer(t,
@@ -113,8 +113,8 @@ func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	return f
 }
 
-func applyWorkloads(t *testing.T, f *fakecli.Fake, api *githubapi.Server, opts ...func(*clitest.Options)) clitest.Result {
-	opts = append([]func(*clitest.Options){workloads, stage2Config(t), func(o *clitest.Options) {
+func applyWorkloads(t *testing.T, f *fakecli.Fake, api *githubapi.Server, opts ...func(*options)) inproc.Result {
+	opts = append([]func(*options){workloads, stage2Config(t), func(o *options) {
 		o.Env["PLANNED_GENERATION"] = wlGen
 		o.Env["GITHUB_API_URL"] = api.URL()
 	}}, opts...)
@@ -122,7 +122,7 @@ func applyWorkloads(t *testing.T, f *fakecli.Fake, api *githubapi.Server, opts .
 }
 
 // shortCalls are the calls as lines, without the signing call's temporary files.
-func shortCalls(res clitest.Result) []string {
+func shortCalls(res inproc.Result) []string {
 	var out []string
 	for _, c := range res.Calls {
 		args := c.Args

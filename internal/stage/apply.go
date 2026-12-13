@@ -13,24 +13,24 @@ import (
 
 // apply applies one stage from the sealed plan `plan-id open` placed in it
 // (openspec/specs/stage-apply).
-func apply(stage string, env []string, stdout, stderr io.Writer) int {
-	if !known(stage) {
+func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
+	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
 	dir := filepath.Join("tofu", stage)
 	// No new plan of an earlier run survives, and none of this run's outlives it.
-	freshPlan := filepath.Join(dir, "fresh.tfplan")
+	freshPlan := j.path(filepath.Join(dir, "fresh.tfplan"))
 	_ = os.Remove(freshPlan)
 	defer os.Remove(freshPlan)
 	get := lookup(env)
-	cfg, problems := applySettings(stage, get)
+	cfg, problems := applySettings(j.root, stage, get)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	if _, err := os.Stat(filepath.Join(dir, "plan.tfplan")); err != nil {
+	if _, err := os.Stat(j.path(filepath.Join(dir, "plan.tfplan"))); err != nil {
 		return stop(stderr, "no approved plan for stage "+stage+" in "+dir+"/; plan-id open places it")
 	}
-	declared, err := FindVariables(dir)
+	declared, err := FindVariables(j.path(dir))
 	if err != nil {
 		return stop(stderr, "can't read the code of stage "+stage+": "+err.Error())
 	}
@@ -40,7 +40,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
-		return run.Command{Name: "gcloud", Args: args, Env: gcloudEnv}.Run()
+		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
 	keys, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
@@ -71,7 +71,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return run.Command{Name: "tofu", Args: args, Dir: dir, Env: withSettings(TofuEnvironment(env, token, keys, creds), declared, get), Stdout: out, Stderr: errw}.Run()
+		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: withSettings(TofuEnvironment(env, token, keys, creds), declared, get), Stdout: out, Stderr: errw})
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
@@ -94,7 +94,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if write, err = WriteSet(approved); err != nil {
 			return stop(stderr, cantRead)
 		}
-		creds = newCredentials(cfg, gcloudEnv, stdout, stderr)
+		creds = newCredentials(j, cfg, gcloudEnv, stdout, stderr)
 		defer creds.revoke()
 		if readCreds, err = creds.read(); err != nil {
 			return stop(stderr, err.Error())
@@ -130,7 +130,7 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
 			"If a data source or the code it reads changed, run Setup · Plan again. " +
 			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
-		if err := appendTo(cfg.summary, notApplied(stage, diffs)); err != nil {
+		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		return stop(stderr, msg)
@@ -140,14 +140,14 @@ func apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := appendTo(cfg.summary, writeAccess(write)); err != nil {
+		if err := appendTo(j.path(cfg.summary), writeAccess(write)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
 		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
 	}
-	if err := appendTo(cfg.summary, applied(stage)); err != nil {
+	if err := appendTo(j.path(cfg.summary), applied(stage)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0
@@ -163,8 +163,9 @@ type applyConfig struct {
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
-// malformed. No state key setting is read: the stage's key is found on KEYRING.
-func applySettings(stage string, get func(string) string) (applyConfig, []string) {
+// malformed. No state key setting is read: the stage's key is found on KEYRING. The App files
+// are read in the working directory root.
+func applySettings(root, stage string, get func(string) string) (applyConfig, []string) {
 	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
 	var missing, problems []string
@@ -198,7 +199,7 @@ func applySettings(stage string, get func(string) string) (applyConfig, []string
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
 	if stage == workloads {
-		problems = append(problems, c.checkStage2()...)
+		problems = append(problems, c.checkStage2(root)...)
 	}
 	return c, problems
 }

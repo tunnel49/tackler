@@ -11,5 +11,5 @@ import (
 )
 
 func main() {
-	os.Exit(planid.Main(os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(planid.Main("", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }

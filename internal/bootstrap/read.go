@@ -16,17 +16,19 @@ const Location = "europe-north1"
 // gcloud runs gcloud with the program's environment plus CLOUDSDK_CORE_PROJECT, so the
 // operator's own gcloud configuration is left alone (design.md Decision 2).
 type gcloud struct {
+	r   run.Runner
+	dir string
 	env []string
 }
 
-func newGcloud(environ []string, project string) gcloud {
+func newGcloud(r run.Runner, dir string, environ []string, project string) gcloud {
 	env := append([]string{}, environ...)
-	return gcloud{env: append(env, "CLOUDSDK_CORE_PROJECT="+project)}
+	return gcloud{r: r, dir: dir, env: append(env, "CLOUDSDK_CORE_PROJECT="+project)}
 }
 
 // call runs gcloud with args; a non-zero exit is a gcloudError carrying gcloud's error output.
 func (g gcloud) call(args ...string) (string, error) {
-	res, err := run.Command{Name: "gcloud", Args: args, Env: g.env}.Run()
+	res, err := g.r.Run(run.Command{Name: "gcloud", Args: args, Dir: g.dir, Env: g.env})
 	if err != nil {
 		return "", err
 	}

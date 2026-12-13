@@ -24,15 +24,25 @@ type client struct {
 	owner string
 }
 
-type githubProvider struct{}
+type githubProvider struct {
+	// getenv reads the provider's settings (GITHUB_API_URL).
+	getenv func(string) string
+}
 
 type providerModel struct {
 	Owner types.String `tfsdk:"owner"`
 	Token types.String `tfsdk:"token"`
 }
 
-// New returns the provider.
-func New() provider.Provider { return githubProvider{} }
+// New returns the provider, reading its settings from the process's environment.
+func New() provider.Provider { return githubProvider{getenv: os.Getenv} }
+
+// Reading returns a constructor of the provider that reads its settings through getenv
+// instead of the process's environment: for a provider served in a process whose environment
+// isn't OpenTofu's, as in tests.
+func Reading(getenv func(string) string) func() provider.Provider {
+	return func() provider.Provider { return githubProvider{getenv: getenv} }
+}
 
 func (githubProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
 	resp.TypeName = "github"
@@ -49,14 +59,14 @@ func (githubProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *
 
 // Configure makes the client, sending requests to GITHUB_API_URL, by default
 // https://api.github.com (design.md, Decision 3).
-func (githubProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+func (p githubProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	var m providerModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	opts := []github.ClientOptionsFunc{github.WithAuthToken(m.Token.ValueString())}
-	if u := os.Getenv("GITHUB_API_URL"); u != "" {
+	if u := p.getenv("GITHUB_API_URL"); u != "" {
 		opts = append(opts, github.WithURLs(&u, nil))
 	}
 	gh, err := github.NewClient(opts...)

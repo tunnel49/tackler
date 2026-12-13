@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // changingVerbs are argv words of a call that changes something in Google Cloud.
@@ -39,7 +39,7 @@ func isChanging(c fakecli.Call) bool {
 }
 
 // changingCalls are the calls of res that change something, in order.
-func changingCalls(res clitest.Result) []fakecli.Call {
+func changingCalls(res inproc.Result) []fakecli.Call {
 	var out []fakecli.Call
 	for _, c := range res.Calls {
 		if isChanging(c) {
@@ -50,7 +50,7 @@ func changingCalls(res clitest.Result) []fakecli.Call {
 }
 
 // changesNothing checks that the run made no changing call.
-func changesNothing(t *testing.T, res clitest.Result) {
+func changesNothing(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range changingCalls(res) {
 		t.Errorf("the program made a changing call: %s", c.Line())
@@ -58,7 +58,7 @@ func changesNothing(t *testing.T, res clitest.Result) {
 }
 
 // noUnscripted checks that every call the program made was one the test scripted.
-func noUnscripted(t *testing.T, res clitest.Result) {
+func noUnscripted(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range res.Calls {
 		if c.Unscripted {
@@ -167,7 +167,7 @@ func parseChange(c fakecli.Call) (change, error) {
 // after replays res's recorded binding changes on before and gives the organization a run
 // leaves. A change of an object the fixture doesn't hold, or a removal of a grant that isn't
 // there, is an error.
-func after(t *testing.T, before org, res clitest.Result) org {
+func after(t *testing.T, before org, res inproc.Result) org {
 	t.Helper()
 	o := before.clone()
 	for _, c := range changingCalls(res) {
@@ -199,10 +199,10 @@ func after(t *testing.T, before org, res clitest.Result) org {
 }
 
 // output is everything the program printed.
-func output(res clitest.Result) string { return res.Stdout + "\n" + res.Stderr }
+func output(res inproc.Result) string { return res.Stdout + "\n" + res.Stderr }
 
 // changeLines are the lines the program printed for changes ("  + …" and "  - …"), in order.
-func changeLines(res clitest.Result) []string {
+func changeLines(res inproc.Result) []string {
 	var out []string
 	for _, l := range strings.Split(output(res), "\n") {
 		if strings.HasPrefix(l, "  + ") || strings.HasPrefix(l, "  - ") {
@@ -243,7 +243,7 @@ func splitObj(obj string) (kind, id string) {
 }
 
 // wantChangeLines checks that the printed change lines are exactly one per wanted change.
-func wantChangeLines(t *testing.T, res clitest.Result, want []change) {
+func wantChangeLines(t *testing.T, res inproc.Result, want []change) {
 	t.Helper()
 	lines := changeLines(res)
 	used := make([]bool, len(lines))
@@ -287,7 +287,7 @@ func removalsOf(extras ...map[string][]grant) []change {
 }
 
 // exitZero checks a successful run.
-func exitZero(t *testing.T, res clitest.Result) {
+func exitZero(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Fatalf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
@@ -295,7 +295,7 @@ func exitZero(t *testing.T, res clitest.Result) {
 }
 
 // exitNonZero checks a stopped run.
-func exitNonZero(t *testing.T, res clitest.Result) {
+func exitNonZero(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code == 0 {
 		t.Errorf("exit code = 0, want non-zero\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
@@ -303,7 +303,7 @@ func exitNonZero(t *testing.T, res clitest.Result) {
 }
 
 // mentions checks that the program's output names each part.
-func mentions(t *testing.T, res clitest.Result, parts ...string) {
+func mentions(t *testing.T, res inproc.Result, parts ...string) {
 	t.Helper()
 	for _, p := range parts {
 		if !strings.Contains(output(res), p) {
@@ -313,7 +313,7 @@ func mentions(t *testing.T, res clitest.Result, parts ...string) {
 }
 
 // lastLine is the last non-empty line of stdout (or of stderr when stdout has none).
-func lastLine(res clitest.Result) string {
+func lastLine(res inproc.Result) string {
 	for _, s := range []string{res.Stdout, res.Stderr} {
 		lines := strings.Split(strings.TrimSpace(s), "\n")
 		if l := strings.TrimSpace(lines[len(lines)-1]); l != "" {

@@ -2,7 +2,7 @@
 // Plan refuses a stage whose code would adopt an object not yet in its state, an adoption it
 // can't check and a saved plan that adopts; the Plan run stops at a reached stage that would
 // adopt and not at one it doesn't reach; Apply adopts nothing. One test per scenario, each
-// named after it. They run only the built binary, with the fakes.
+// named after it. They call stage.Main in-process with the fakes.
 //
 // How the fakes are used (the change's tasks.md and design.md, Decisions 1, 5 and 6): the
 // stage's code is written as files under the temporary tofu/<stage>/; the fake tofu answers
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -144,7 +144,7 @@ func showState(stdout string) fakecli.Rule {
 }
 
 // noPlanCall checks that OpenTofu was not asked to plan.
-func noPlanCall(t *testing.T, res clitest.Result) {
+func noPlanCall(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range calls(res, "tofu", "plan") {
 		t.Errorf("OpenTofu plans the stage: [%s] %s", res.Rel(c.Dir), c.Line())
@@ -153,7 +153,7 @@ func noPlanCall(t *testing.T, res clitest.Result) {
 
 // adoptRun is a valid run of `stage plan 1-resman` with the given code files in tofu/1-resman/
 // (name -> content) and the stage's state holding the given addresses.
-func adoptRun(t *testing.T, code map[string]string, state []string, answers ...fakecli.Rule) clitest.Result {
+func adoptRun(t *testing.T, code map[string]string, state []string, answers ...fakecli.Rule) inproc.Result {
 	t.Helper()
 	files := map[string]string{}
 	for name, content := range code {

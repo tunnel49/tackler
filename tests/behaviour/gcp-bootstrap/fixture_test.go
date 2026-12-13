@@ -1,6 +1,6 @@
 // Behaviour tests for `gcp-bootstrap access` (the access sweep), one per scenario of the bootstrap-program spec
 // (openspec/specs/bootstrap-program/spec.md, with the change bootstrap-cleans-all-read-only).
-// They run only the built binary (clitest) against the fake gcloud (fakecli). Settings, command
+// They call bootstrap.Main in-process (inproc) with the in-process fake gcloud (fakecli). Settings, command
 // forms and output lines are bootstrap-minimal-access's design.md Decisions 2 to 7; the four
 // managed members and their wanted bindings, the new reads (the units folder, the key listing
 // role, the two other read-only accounts) and the grown "set up from main" fixture are
@@ -9,12 +9,14 @@ package gcpbootstrap_test
 
 import (
 	"encoding/json"
+	"io"
 	"sort"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/bootstrap"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // Test values (bootstrap-minimal-access design.md Decision 7; this change's Decision 6).
@@ -621,12 +623,12 @@ type run struct {
 	unset []string
 }
 
-// runOn runs the built program's access sweep (`gcp-bootstrap access`, change
+// runOn runs the access sweep in this process (`gcp-bootstrap access`, change
 // bootstrap-runs-stage-0's design.md Decision 1) against the organization o: reads answered
 // from o, changing calls answered exit 0 except in a preview, which scripts none.
-func runOn(t *testing.T, o org, r run) clitest.Result {
+func runOn(t *testing.T, o org, r run) inproc.Result {
 	t.Helper()
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.first...)
 	fake.Answer(t, readRules(o)...)
 	if !r.preview {
@@ -644,10 +646,11 @@ func runOn(t *testing.T, o org, r run) clitest.Result {
 	for k, v := range r.env {
 		env[k] = v
 	}
-	return clitest.Run(t, fake, clitest.Options{
-		Command: "gcp-bootstrap",
-		Args:    []string{"access"},
-		Env:     env,
-		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
+	return inproc.Invoke(t, inproc.Invocation{
+		Env:   env,
+		Unset: append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
+		Fake:  fake,
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return bootstrap.Main(fake.Runner(), dir, []string{"access"}, env, stdout, stderr)
 	})
 }

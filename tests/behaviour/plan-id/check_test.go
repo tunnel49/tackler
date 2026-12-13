@@ -7,13 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // refusedCheck checks a refused check-run (no tofu/ is ever there) and returns its message.
-func refusedCheck(t *testing.T, res clitest.Result, initial string) string {
+func refusedCheck(t *testing.T, res inproc.Result, initial string) string {
 	t.Helper()
 	msg := refused(t, res, initial, nil)
 	if got := listFiles(t, res.Dir); len(got) != 0 {
@@ -57,9 +56,7 @@ func TestWrongArgumentsToPlanID(t *testing.T) {
 		t.Run(strings.Join(append([]string{"plan-id"}, args...), " "), func(t *testing.T) {
 			api := githubapi.New(t)
 			api.SetRun(repo, acceptableRun())
-			res := clitest.Run(t, fakecli.New(t), clitest.Options{
-				Command: "plan-id",
-				Args:    args,
+			res := inproc.Invoke(t, inproc.Invocation{
 				Env: map[string]string{
 					"PLAN_ID":           checkID,
 					"GITHUB_REPOSITORY": repo,
@@ -68,7 +65,7 @@ func TestWrongArgumentsToPlanID(t *testing.T) {
 					"GITHUB_TOKEN":      ghToken,
 				},
 				Files: checkout,
-			})
+			}, planIDCommand(args))
 			if res.Code != 2 {
 				t.Errorf("exit code = %d, want 2\nstderr:\n%s", res.Code, res.Stderr)
 			}

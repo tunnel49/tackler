@@ -341,8 +341,8 @@ var providerRequirement = regexp.MustCompile(`(?m)^\s*[a-z][a-z0-9_-]*\s*=\s*\{(
 // Scenario: Stage 2 is planned with the Gandi provider and no network
 func TestStage2IsPlannedWithTheGandiProviderAndNoNetwork(t *testing.T) {
 	t.Parallel()
-	// The pinned Gandi provider and Tackler's provider built from this repository, from the
-	// harness's mirror or the registry (newLiveStage initialises the copy), a stand-in Google
+	// The pinned Gandi provider from the harness's mirror or the registry and Tackler's
+	// provider served from this repository's code (newLiveStage initialises the copy), a stand-in Google
 	// handing on weave, on an empty local state, the test zones as config/gandi/dns.yaml, the
 	// proxies at a closed port (Gandi's API is reached only through them) and GITHUB_API_URL
 	// naming the fake, which serves no repository: any request to it would be recorded.
