@@ -989,3 +989,37 @@ func TestCutoverKeepsMainsStateAsPreviousVersion(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: The other stages' states are rewritten or started.
+
+// Scenario: An empty state of main's is rewritten
+func TestCutoverRewritesAnEmptyStateOfMains(t *testing.T) {
+	// 1-resman/default.tfstate is there, an empty state main wrote.
+	empty := `{"version": 4, "serial": 3, "lineage": "main-resman", "resources": []}` + "\n"
+	states := map[string][]string{"0-bootstrap": mainStates["0-bootstrap"], "1-resman": nil}
+	res := runAfterPreview(t, cutoverOrg{states: states, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: empty}, "tofu", "state", "pull").In("1-resman"),
+	}})
+	exitZero(t, res.Result)
+	object := stateObject("1-resman")
+	data, ok := res.objects[object]
+	if !ok {
+		t.Fatalf("%s was not rewritten\nstdout:\n%s\nstderr:\n%s", object, res.Stdout, res.Stderr)
+	}
+	var s standInState
+	if err := json.Unmarshal([]byte(data), &s); err != nil {
+		t.Fatalf("%s is not a state OpenTofu wrote: %q", object, data)
+	}
+	var held struct {
+		Lineage   string            `json:"lineage"`
+		Resources []json.RawMessage `json:"resources"`
+	}
+	if err := json.Unmarshal(s.Pushed, &held); err != nil || held.Lineage != "main-resman" {
+		t.Errorf("%s is not main's empty state rewritten: %q", object, data)
+	}
+	if len(held.Resources) != 0 {
+		t.Errorf("%s holds resources: %s", object, s.Pushed)
+	}
+	key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-1-resman"]
+	planEncryption(t, object, parseEncryption(s.Encryption), key)
+}
