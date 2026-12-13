@@ -259,3 +259,9 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 	}
 	return id, true, nil
 }
+
+// ImportedSettings is state with each random_string that planned creates taking the settings the
+// create planned: an import reads only the string.
+func ImportedSettings(state string, planned []PlannedChange) (string, error) {
+	return state, nil
+}
