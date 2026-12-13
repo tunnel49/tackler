@@ -1562,3 +1562,17 @@ func TestThePreSignInCookieHoldsNothingReadable(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: An altered pre-sign-in cookie is refused
+func TestAnAlteredPreSignInCookieIsRefused(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSignIn(t)
+	b, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(b) < 17 {
+		t.Fatalf("the pre-sign-in cookie %q isn't base64url of at least 17 bytes: %v", cookie.Value, err)
+	}
+	b[len(b)-17] ^= 1 // one bit of one character, past any nonce and before any tag
+	altered := &http.Cookie{Name: cookie.Name, Value: base64.RawURLEncoding.EncodeToString(b)}
+	s.checkRefused(t, "the callback with an altered pre-sign-in cookie",
+		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), altered))
+}
