@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -88,8 +89,17 @@ func (c *cutover) logsProject() (string, bool, error) {
 		}
 	}
 	id, err := exactlyOne("logs project", found, "")
-	return id, err == nil, err
+	if err != nil {
+		return "", false, err
+	}
+	if !logsProjectID.MatchString(id) {
+		return "", false, fmt.Errorf("the logs project %s is live, but stage 0 names it t49- and six lowercase letters or digits (random_string.logs), so its first Plan would replace it: nothing was changed (docs/bootstrap.md)", id)
+	}
+	return id, true, nil
 }
+
+// logsProjectID is the ID stage 0 gives the logs project: t49-${random_string.logs.result}.
+var logsProjectID = regexp.MustCompile(`^t49-[a-z0-9]{6}$`)
 
 // sinkWriter reads the organization's log sink name: its writer identity, and whether it is live.
 func (c *cutover) sinkWriter(name string) (string, bool, error) {
