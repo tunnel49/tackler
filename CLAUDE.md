@@ -104,10 +104,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
-  stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
+  stage to apply (stage 2 leaves out, with `-exclude`, each module whose App or the read-only
+  App isn't ready: manifest, client ID, an enabled key version; the run page says what to do,
+  and the seal carries the modules left out in `2-workloads/left-out.json`);
+  `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
   `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
-  and write only after the plans agree, all revoked at the end), logic in `internal/stage` (also
+  and write only after the plans agree, all revoked at the end, and the modules the sealed plan
+  left out left out again), logic in `internal/stage` (also
   the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and

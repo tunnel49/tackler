@@ -13,7 +13,11 @@ directory that holds `tofu/1-resman/`, with the settings `SEED_PROJECT=example-s
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
 access (that of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
 state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), and `tofu` succeeds. How the access is obtained
-is in the design (by impersonation, after the job's single sign-in).
+is in the design (by impersonation, after the job's single sign-in). In a valid run
+`config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
+`planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
+listed with the job's own sign-in, has one enabled version, unless the scenario says otherwise;
+only stage `2-workloads` looks at them.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.

@@ -44,7 +44,9 @@ each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
 manifest names (`t49-tackler-plan`, `-repos`, `-labels`, `-tracking`) installed on `tunnel49`, accepts an App's login only when Cloud KMS
 signed it with that App's key, and makes a token only for permissions the App has; and the
 approved plan and the new plan both update `module.labels.github_label.bug` (its `color`), so
-the approved plan changes the module `labels`. "A read token for
+the approved plan changes the module `labels`; the sealed plan left out no module, unless the
+scenario says otherwise (a sealed plan that left modules out holds, among the files `plan-id
+open` lays, the Plan run's record of them and why). "A read token for
 `<module>`" is a token the fake GitHub API made for `t49-tackler-plan` with exactly the
 permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
 made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module

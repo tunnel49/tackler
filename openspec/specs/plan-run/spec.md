@@ -14,7 +14,8 @@ account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" 
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`, and
 `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`); every stage's
 read-only access can be obtained, every stage has a state, with generation
-`170000000000000<n+1>` for stage `<n>-<name>`, OpenTofu succeeds (its initialization leaves a
+`170000000000000<n+1>` for stage `<n>-<name>`, `config/github/apps/` holds main's App manifests and
+a client ID for each and each App key has an enabled version (spec `stage-plan`), OpenTofu succeeds (its initialization leaves a
 dependency lock and a provider binary naming the stage), and no stage has changes unless the
 scenario says so. A stage is "planned" when OpenTofu has planned its directory against its
 state; a stage is "used" when anything is done for it: its read-only access obtained, or its key,

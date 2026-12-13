@@ -207,6 +207,16 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
+An App that isn't ready yet blocks only the modules that need it. Setup · Plan, on reaching
+stage 2, leaves out of the plan each module whose App (or the read-only App, `t49-tackler-plan`,
+which every module reads through) has no manifest, no client ID, or no key with an enabled
+version, and plans the rest. Its run page has a section "Stage 2-workloads: modules left out"
+naming each module, its App, what is missing and where to fix it (this page's steps 1 to 4), and
+its last section says "Left out until their Apps are ready: …". Nothing in a module left out
+changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
+Plan can't see whether an App is installed: a missing installation still stops Apply, after
+approval, with GitHub's reason.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

@@ -41,4 +41,4 @@
 
 ## 5. Documentation
 
-- [ ] 5.1 Update docs/design.md (stage 2 at Plan and Apply, the seal, the `plan` environment's access), docs/bootstrap.md (a missing App blocks only its modules; where the run page says what to do) and CLAUDE.md; the conventions of the `stage-plan`, `plan-run` and `stage-apply` specs name the App fixtures of a valid stage 2 run
+- [x] 5.1 Update docs/design.md (stage 2 at Plan and Apply, the seal, the `plan` environment's access), docs/bootstrap.md (a missing App blocks only its modules; where the run page says what to do) and CLAUDE.md; the conventions of the `stage-plan`, `plan-run` and `stage-apply` specs name the App fixtures of a valid stage 2 run
