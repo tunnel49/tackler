@@ -66,6 +66,13 @@ resource "google_logging_organization_sink" "audit" {
   filter           = "logName:\"/logs/cloudaudit.googleapis.com\""
 }
 
+# The sink's own identity may write to the logs project's log buckets, and nothing else.
+resource "google_project_iam_member" "audit_sink" {
+  project = google_project.logs.project_id
+  role    = "roles/logging.bucketWriter"
+  member  = google_logging_organization_sink.audit.writer_identity
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name

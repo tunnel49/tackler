@@ -123,6 +123,10 @@ override_resource {
   target = random_string.logs
   values = { result = "logsaa" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "audit_bucket_keeps_logs_for_the_configured_days" {
   command = plan

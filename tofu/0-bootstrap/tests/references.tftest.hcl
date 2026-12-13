@@ -116,6 +116,10 @@ override_resource {
   target = google_folder.units
   values = { name = "stand-in/folders/units" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "service_accounts_are_impersonated_by_name" {
   command = plan

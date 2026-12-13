@@ -117,6 +117,10 @@ override_resource {
   target = google_project_iam_custom_role.key_lister
   values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "logs_project_gets_a_random_id" {
   command = apply

@@ -122,6 +122,10 @@ override_resource {
   target = google_folder.units
   values = { name = "folders/300000000003" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "configured_roles_reach_read_write_identities" {
   command = plan

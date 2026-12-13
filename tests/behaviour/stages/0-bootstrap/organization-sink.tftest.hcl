@@ -126,6 +126,10 @@ override_resource {
   target = google_logging_project_bucket_config.audit
   values = { id = "projects/t49-logsaa/locations/europe-north1/buckets/audit-logs" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "organization_sink_takes_every_projects_audit_logs" {
   command = plan

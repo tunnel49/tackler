@@ -129,6 +129,10 @@ override_resource {
     name      = "folders/222200000001"
   }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "logs_project_is_planned_in_foundation" {
   command = plan

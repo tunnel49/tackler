@@ -116,6 +116,10 @@ override_resource {
   target = google_project_iam_custom_role.key_importer
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
 
 run "read_only_identities_cant_list_the_state_bucket" {
   command = plan
