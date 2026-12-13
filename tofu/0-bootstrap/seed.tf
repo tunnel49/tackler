@@ -223,7 +223,10 @@ resource "google_project_iam_custom_role" "run_deployer" {
 
 # The sign-in service (openspec/specs/signin-service): its image repository and its own account,
 # both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
-# applied). Stage 2 names them from these fixed names.
+# applied). Stage 2 names them from these fixed names. The repository (and so its grant,
+# access.tf) waits for the seed project's configured grants: among them
+# roles/artifactregistry.admin for tackler-bootstrap-rw, who applies this stage and may get it
+# in the same run (config/gcp/org.yaml).
 resource "google_artifact_registry_repository" "tackler" {
   project       = var.seed_project
   location      = var.location
@@ -231,7 +234,7 @@ resource "google_artifact_registry_repository" "tackler" {
   format        = "DOCKER"
   mode          = "STANDARD_REPOSITORY"
   description   = local.description
-  depends_on    = [google_project_service.seed]
+  depends_on    = [google_project_service.seed, google_project_iam_member.stage]
 }
 
 resource "google_service_account" "web" {
