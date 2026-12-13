@@ -48,7 +48,7 @@
 - [x] 1.37a Requirement "A run makes exactly the previewed changes", design.md Decision 4: right before writing a stage's state the run reads its generation again and stops, naming the stage, when it moved since the run read it (a write between the run's read and its write)
 - [x] 1.38 Scenario "Changes that differ from the preview stop it"
 - [x] 1.39 Scenario "A stopped run is picked up"
-- [ ] 1.39a A preview (`PLAN=1`) after a run that stopped midway: the spec doesn't say what it shows (it would read a written stage with the rebuild's method and stop on its rebuild addresses); needs a spec decision before a test (propose, don't implement)
+- [ ] 1.39a Scenario "A preview after a stopped run shows what is left" (design.md Open Questions, owner to review)
 - [x] 1.40 Scenario "A finished run changes nothing"
 - [x] 1.41 Scenario "The cut-over runs only when asked for"
 - [ ] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test -count=1 ./...`

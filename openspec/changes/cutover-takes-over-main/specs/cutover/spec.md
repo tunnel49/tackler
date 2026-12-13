@@ -234,13 +234,19 @@ write or read-back SHALL stop it naming the stage.
 
 ### Requirement: A stopped cut-over is picked up
 Run again after a run that stopped, the cut-over SHALL leave alone each state it already wrote
-and read back, and continue with the rest. Run again after a run that finished, it SHALL say the
-states are taken over and change nothing.
+and read back, and continue with the rest; a preview after such a run SHALL list each of those
+states as already taken over and preview the rest. Run again after a run that finished, it SHALL
+say the states are taken over and change nothing.
 
 #### Scenario: A stopped run is picked up
 - **WHEN** the cut-over runs again without `PLAN=1` after a run that wrote stage 0's state and stopped writing `1-resman`'s
 - **THEN** it reads stage 0's state with the rebuild's encryption alone and writes nothing there
 - **AND** it rewrites `1-resman` and `2-workloads` and says the states are taken over
+
+#### Scenario: A preview after a stopped run shows what is left
+- **WHEN** the cut-over runs with `PLAN=1` after a run that wrote stage 0's state and stopped writing `1-resman`'s
+- **THEN** it reads stage 0's state with the rebuild's encryption alone, lists `0-bootstrap` as already taken over with no change lines, and lists the changes of `1-resman` and `2-workloads` as a preview does
+- **AND** it changes nothing, and a run without `PLAN=1` after it makes the changes it listed and says the states are taken over
 
 #### Scenario: A finished run changes nothing
 - **WHEN** the cut-over runs again, with `PLAN=1` or without, after a run that finished
