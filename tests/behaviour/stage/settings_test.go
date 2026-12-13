@@ -433,3 +433,25 @@ func TestStage2StopsWithoutTheImagesDigest(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Only a stage that declares it gets the digest
+func TestOnlyAStageThatDeclaresItGetsTheDigest(t *testing.T) {
+	res := startRO(t, run{
+		env:   map[string]string{"TF_VAR_signin_image": digestB},
+		unset: []string{"SIGNIN_IMAGE"},
+		files: map[string]string{stageDir + "/variables.tf": declaring()},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 0 {
+			t.Errorf("%s gets TF_VAR_signin_image = %q, which the stage doesn't declare", c.Line(), v)
+		}
+		for _, kv := range append(c.Env, c.Args...) {
+			if strings.Contains(kv, strings.Repeat("b", 64)) {
+				t.Errorf("%s gets the caller's value (%s)", c.Line(), kv)
+			}
+		}
+	}
+}
