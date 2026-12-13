@@ -68,6 +68,38 @@ func TestTheOnlyWholeWriteToGandiIsARecordSetRefusesAPlantedOne(t *testing.T) {
 	}
 }
 
+// Scenario: Organization policies are written one rule per object
+func TestOrganizationPoliciesAreWrittenOneRulePerObject(t *testing.T) {
+	t.Parallel()
+	for _, problem := range orgPolicyWrites(root) {
+		t.Error(problem)
+	}
+}
+
+// Scenario: Organization policies are written one rule per object
+// (The check fails on a copy with one planted organization policy resource of another kind.)
+func TestOrganizationPoliciesAreWrittenOneRulePerObjectRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []planted{
+		{"an organization's policy through the older API in stage code", "tofu/0-bootstrap/planted.tf",
+			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-bootstrap/planted.tf"},
+		{"a folder's policy through the older API in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
+			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
+		{"a project's policy through the older API in stage code", "tofu/1-resman/planted.tf",
+			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/1-resman/planted.tf"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := copyRepo(t)
+			plant(t, copied, c.file, c.text)
+			problems := orgPolicyWrites(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted an organization policy resource in %s; the check found %q, want a problem naming the file", c.file, problems)
+			}
+		})
+	}
+}
+
 // planted is one violation planted in a copy of the repository.
 type planted struct {
 	name string
