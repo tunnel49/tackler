@@ -26,4 +26,4 @@ the list changes as the design emerges.
 ## 2. Documentation and suite
 
 - [x] 2.1 Update docs/design.md ("Sign-in service") and CLAUDE.md for the setup page and `SIGNIN_MANIFEST`
-- [ ] 2.2 `go test ./...` (with tofu) and `openspec validate --all --strict` pass
+- [x] 2.2 `go test ./...` (with tofu) and `openspec validate --all --strict` pass
