@@ -213,6 +213,8 @@ type newRun struct {
 	downloads []string
 	// tofuNotFromRelease are the tofu programs the run ran that aren't the served release's.
 	tofuNotFromRelease []string
+	// objects are the state objects the cut-over wrote, by gs:// URL: their content.
+	objects map[string]string
 }
 
 // gcloudReads are the fake gcloud's answers for the new-organization run's reads.

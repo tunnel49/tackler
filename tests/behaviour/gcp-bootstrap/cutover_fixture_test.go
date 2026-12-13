@@ -10,16 +10,27 @@ package gcpbootstrap_test
 // The organization is one set up from main: the seven keys stage 0 finds by label, the six
 // identities, the state bucket (versioned, no lock), and the states of 0-bootstrap and 1-resman.
 // The fake tofu reads a stage's state in a working directory named after the stage.
+//
+// The runner (bucketRunner) keeps the state objects a run writes: a tofu `state push` or `apply`
+// (but a refresh-only one) that succeeds writes a stand-in encrypted state, naming the
+// TF_ENCRYPTION it was made with, to terraform.tfstate in its directory (the local backend's
+// default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
+// as the object's.
 
 import (
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/bootstrap"
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
@@ -167,6 +178,7 @@ func cutoverGcloud(r cutoverOrg) []fakecli.Rule {
 		fakecli.Prefix(ok(accountList), "gcloud", "iam", "service-accounts", "list"),
 		fakecli.Prefix(ok(bucket+"\n"), "gcloud", "storage", "buckets", "list"),
 		fakecli.Prefix(ok("True\n"), "gcloud", "storage", "buckets", "describe"),
+		fakecli.Prefix(ok(""), "gcloud", "storage", "cp"),
 	}
 	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
 		rules = append(rules, fakecli.Prefix(notFoundAnswer(lockObject(stage)), "gcloud", "storage", "objects", "describe", lockObject(stage)))
@@ -255,7 +267,7 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	if args == nil {
 		args = []string{"cutover"}
 	}
-	runner := newFixtureRunner(t, fake, false)
+	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{}}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -267,5 +279,74 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 
 	mu.Lock()
 	defer mu.Unlock()
-	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...), tofuNotFromRelease: runner.tofuNotFromRelease()}
+	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...), tofuNotFromRelease: runner.tofuNotFromRelease(),
+		objects: runner.written()}
+}
+
+// bucketRunner is the cut-over's runner: fixtureRunner, keeping the state objects a run writes
+// (see the top of this file).
+type bucketRunner struct {
+	*fixtureRunner
+	mu      sync.Mutex
+	objects map[string]string
+}
+
+// standInState is the stand-in encrypted state the fake tofu writes.
+type standInState struct {
+	EncryptedData string `json:"encrypted_data"`
+	// Encryption is the TF_ENCRYPTION it was written with.
+	Encryption string `json:"encryption"`
+}
+
+func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
+	res, err := b.fixtureRunner.Run(c)
+	if err != nil || res.Code != 0 {
+		return res, err
+	}
+	args := c.Args
+	switch filepath.Base(c.Name) {
+	case "tofu":
+		push := len(args) > 1 && args[0] == "state" && args[1] == "push"
+		apply := len(args) > 0 && args[0] == "apply" && !slices.Contains(args, "-refresh-only")
+		if push || apply {
+			call := fakecli.Call{Env: c.Env}
+			enc, _ := call.Getenv("TF_ENCRYPTION")
+			data, err := json.Marshal(standInState{EncryptedData: "stand-in", Encryption: enc})
+			if err != nil {
+				return res, err
+			}
+			if err := os.WriteFile(filepath.Join(c.Dir, "terraform.tfstate"), data, 0o600); err != nil {
+				return res, err
+			}
+		}
+	case "gcloud":
+		if len(args) < 2 || args[0] != "storage" || args[1] != "cp" {
+			break
+		}
+		var paths []string
+		for _, a := range args[2:] {
+			if !strings.HasPrefix(a, "-") {
+				paths = append(paths, a)
+			}
+		}
+		if len(paths) == 2 && strings.HasPrefix(paths[1], "gs://") {
+			if data, err := os.ReadFile(paths[0]); err == nil {
+				b.mu.Lock()
+				b.objects[paths[1]] = string(data)
+				b.mu.Unlock()
+			}
+		}
+	}
+	return res, nil
+}
+
+// written are the state objects written, by gs:// URL: their content.
+func (b *bucketRunner) written() map[string]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[string]string{}
+	for k, v := range b.objects {
+		out[k] = v
+	}
+	return out
 }

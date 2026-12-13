@@ -4,6 +4,7 @@ package gcpbootstrap_test
 // (openspec/specs/cutover/spec.md). The fixture is in cutover_fixture_test.go.
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -323,5 +324,30 @@ func TestCutoverRunWithoutPreviewStops(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(output(res.Result)), "taken over") {
 		t.Errorf("says the states are taken over after stopping\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
+// Requirement: The cut-over takes main's states over.
+
+// Scenario: Main's states end in the rebuild's layout
+func TestCutoverRunWritesEachStateWithPlansEncryption(t *testing.T) {
+	home := t.TempDir()
+	exitZero(t, runCutover(t, cutoverOrg{home: home, preview: true}).Result)
+	res := runCutover(t, cutoverOrg{home: home})
+	exitZero(t, res.Result)
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
+		object := stateObject(stage)
+		data, ok := res.objects[object]
+		if !ok {
+			t.Errorf("%s was not written\nstdout:\n%s\nstderr:\n%s", object, res.Stdout, res.Stderr)
+			continue
+		}
+		var s standInState
+		if err := json.Unmarshal([]byte(data), &s); err != nil || s.EncryptedData == "" {
+			t.Errorf("%s is not a state OpenTofu wrote: %q", object, data)
+			continue
+		}
+		key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-"+stage]
+		planEncryption(t, object, parseEncryption(s.Encryption), key)
 	}
 }

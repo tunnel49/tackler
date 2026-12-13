@@ -47,24 +47,25 @@ func (n names) stageKey(project, s string) string {
 	return "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "/cryptoKeys/" + n.state[s]
 }
 
-// planEncryption checks that e is the encryption Plan gives a stage: its key in Cloud KMS
-// alone, enforced, one method and no fallback, named as Plan names them ("stage").
-func planEncryption(t *testing.T, c fakecli.Call, e encryption, key string) {
+// planEncryption checks that e, the encryption of what, is the encryption Plan gives a stage:
+// its key in Cloud KMS alone, enforced, one method and no fallback, named as Plan names them
+// ("stage").
+func planEncryption(t *testing.T, what string, e encryption, key string) {
 	t.Helper()
 	if len(e.providers) != 1 || e.providers["gcp_kms.stage"] != "gcp_kms" {
-		t.Errorf("%s: the key providers are not the stage's key alone: %v\n%s", c.Line(), e.providers, e.raw)
+		t.Errorf("%s: the key providers are not the stage's key alone: %v\n%s", what, e.providers, e.raw)
 	}
 	if bodies := e.kmsBodies(); len(bodies) != 1 || !strings.Contains(bodies[0], `"`+key+`"`) {
-		t.Errorf("%s: the key is not %s:\n%s", c.Line(), key, e.raw)
+		t.Errorf("%s: the key is not %s:\n%s", what, key, e.raw)
 	}
 	if len(e.methods) != 1 || e.statePrimary != "stage" || e.methodType["stage"] != "aes_gcm" {
-		t.Errorf("%s: the state's method is not aes_gcm \"stage\" alone:\n%s", c.Line(), e.raw)
+		t.Errorf("%s: the state's method is not aes_gcm \"stage\" alone:\n%s", what, e.raw)
 	}
 	if e.stateFallback != "" {
-		t.Errorf("%s: the state has a fallback:\n%s", c.Line(), e.raw)
+		t.Errorf("%s: the state has a fallback:\n%s", what, e.raw)
 	}
 	if !e.stateEnforced {
-		t.Errorf("%s: encryption is not enforced:\n%s", c.Line(), e.raw)
+		t.Errorf("%s: encryption is not enforced:\n%s", what, e.raw)
 	}
 }
 
@@ -81,7 +82,7 @@ func TestNewOrgRunWritesResmanStateWithItsEncryption(t *testing.T) {
 	}
 	key := n.stageKey(newSeed, "1-resman")
 	for _, c := range calls {
-		planEncryption(t, c, encryptionOf(t, c), key)
+		planEncryption(t, c.Line(), encryptionOf(t, c), key)
 	}
 }
 
@@ -96,7 +97,7 @@ func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 	}
 	key := n.stageKey(newSeed, "2-workloads")
 	for _, c := range calls {
-		planEncryption(t, c, encryptionOf(t, c), key)
+		planEncryption(t, c.Line(), encryptionOf(t, c), key)
 	}
 }
 
@@ -123,7 +124,7 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 			if c.Is("tofu", "init") || isApply(c) {
 				continue
 			}
-			planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, s))
+			planEncryption(t, c.Line(), encryptionOf(t, c), n.stageKey(newSeed, s))
 			readBack = true
 		}
 		if !readBack {
@@ -282,7 +283,7 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 		t.Errorf("no tofu apply wrote the missing state with the backend gs://%s/2-workloads/\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
 	}
 	for _, c := range calls {
-		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
+		planEncryption(t, c.Line(), encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
 	}
 	wantVariables(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
@@ -384,7 +385,7 @@ func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 		t.Errorf("the run made again didn't start the state of 2-workloads (no tofu apply with the backend gs://%s/2-workloads/)\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
 	}
 	for _, c := range calls {
-		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
+		planEncryption(t, c.Line(), encryptionOf(t, c), n.stageKey(newSeed, "2-workloads"))
 	}
 
 	// The state of 1-resman, started by the first run, is left as it is.
