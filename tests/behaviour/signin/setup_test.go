@@ -336,3 +336,17 @@ func TestAPreSignInCookieIsntASetupCookie(t *testing.T) {
 	asSetup := &http.Cookie{Name: setupCookie, Value: signInCookie.Value}
 	checkSetupRefused(t, "the return with the pre-sign-in cookie as the setup cookie", s.get(t, setupBack(state), asSetup))
 }
+
+// Scenario: A setup cookie isn't a pre-sign-in cookie
+func TestASetupCookieIsntAPreSignInCookie(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetup(t)
+	asSignIn := &http.Cookie{Name: preSignIn, Value: cookie.Value}
+	p := s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), asSignIn)
+	if p.status != http.StatusBadRequest {
+		t.Errorf("the callback with the setup cookie as the pre-sign-in cookie = %d, want 400", p.status)
+	}
+	if n := len(s.tokenRequests()); n != 0 {
+		t.Errorf("%d requests reached GitHub's token address, want none", n)
+	}
+}
