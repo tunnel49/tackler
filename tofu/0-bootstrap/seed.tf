@@ -215,3 +215,11 @@ resource "google_artifact_registry_repository" "tackler" {
   description   = local.description
   depends_on    = [google_project_service.seed]
 }
+
+resource "google_service_account" "web" {
+  project      = var.seed_project
+  account_id   = "tackler-web"
+  display_name = "Tackler sign-in service"
+  description  = local.description
+  depends_on   = [google_project_service.seed]
+}
