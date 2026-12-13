@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -1218,5 +1219,40 @@ func TestEveryOtherAnswerCarriesTheHeaders(t *testing.T) {
 			t.Errorf("%s = %d, want %d", a.what, a.p.status, a.status)
 		}
 		checkHeaders(t, a.what, a.p)
+	}
+}
+
+// eventAttribute is an on…= attribute inside a tag.
+var eventAttribute = regexp.MustCompile(`(?i)<[^>]*\son[a-z]+\s*=`)
+
+// Scenario: No page holds a script
+func TestNoPageHoldsAScript(t *testing.T) {
+	s := start(t)
+	pages := map[string]page{
+		"GET / without a session": s.get(t, "/"),
+		"GET /signin":             s.get(t, "/signin"),
+		"a refused callback":      s.get(t, "/callback?code=c0de"),
+		"an unknown path":         s.get(t, "/no-such-page"),
+	}
+	in := s.signIn(t)
+	pages["the signed-in callback"] = in.callback
+	cookie := cookieNamed(in.callback, sessionCookie)
+	if cookie == nil {
+		t.Fatalf("signing in set no %s cookie", sessionCookie)
+	}
+	pages["GET / signed in"] = s.get(t, "/", cookie)
+	pages["GET /signout"] = s.get(t, "/signout", cookie)
+	pages["POST /signout"] = s.post(t, "/signout", cookie)
+	s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+	pages["the 403 callback"] = s.signIn(t).callback
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	pages["an upstream error"] = s.get(t, "/signin")
+	for what, p := range pages {
+		if strings.Contains(strings.ToLower(p.body), "<script") {
+			t.Errorf("%s holds a <script element:\n%s", what, p.body)
+		}
+		if m := eventAttribute.FindString(p.body); m != "" {
+			t.Errorf("%s holds an event attribute (%s):\n%s", what, m, p.body)
+		}
 	}
 }
