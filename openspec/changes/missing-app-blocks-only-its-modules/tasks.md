@@ -10,8 +10,8 @@
 - [x] 2.2 Scenario "A module's App isn't ready": no client ID
 - [x] 2.3 Scenario "A module's App isn't ready": no enabled version (pending import, disabled, destroyed)
 - [x] 2.4 Scenario "A module's App isn't ready": no key carries the label
-- [ ] 2.5 Scenario "The read-only App isn't ready"
-- [ ] 2.6 Scenario "A module left out reports no changes"
+- [x] 2.5 Scenario "The read-only App isn't ready"
+- [x] 2.6 Scenario "A module left out reports no changes"
 - [ ] 2.7 Scenario "Other stages check no App"
 - [ ] 2.8 Scenario "Stage 2 reads only the App keys' versions"
 - [ ] 2.9 Scenario "An App key's versions can't be listed"

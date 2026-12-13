@@ -122,3 +122,23 @@ func TestAModulesAppIsntReadyNoKey(t *testing.T) {
 	res := startWorkloads(t, run{answers: []fakecli.Rule{listing(ringWithout("app-planning"))}})
 	wantLeftOut(t, res, "planning")
 }
+
+// Scenario: The read-only App isn't ready
+func TestTheReadOnlyAppIsntReady(t *testing.T) {
+	res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("readonly", "PENDING_IMPORT")}})
+	wantLeftOut(t, res, "labels", "planning", "repos")
+}
+
+// Scenario: A module left out reports no changes
+func TestAModuleLeftOutReportsNoChanges(t *testing.T) {
+	res := startWorkloads(t, run{
+		remove:  []string{"config/github/apps/planning.client-id"},
+		answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: showJSON([]change{{"module.labels", []string{"update"}}}, false)}, "tofu", "show")},
+	})
+	wantLeftOut(t, res, "planning")
+	for _, line := range []string{"changes=true", "modules=labels"} {
+		if !hasLine(res.Output, line) {
+			t.Errorf("GITHUB_OUTPUT has no line %q:\n%s", line, res.Output)
+		}
+	}
+}
