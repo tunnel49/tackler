@@ -275,6 +275,16 @@ func TestTheServicesSettings(t *testing.T) {
 	})
 }
 
+// Scenario: The service is given the App's manifest (change signin-deploy-review-fixes)
+func TestTheServiceIsGivenTheAppsManifest(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service is given the App's manifest",
+		stage: "2-workloads",
+		file:  "service-manifest.tftest.hcl",
+	})
+}
+
 // Scenario: No secret reaches the service's configuration
 func TestNoSecretReachesTheServicesConfiguration(t *testing.T) {
 	t.Parallel()
