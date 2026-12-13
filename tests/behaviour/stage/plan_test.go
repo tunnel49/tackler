@@ -2,8 +2,8 @@
 // (openspec/specs/stage-plan/spec.md, as changed by
 // openspec/changes/plan-stops-at-first-changed-stage/specs/stage-plan/spec.md and
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md and
-// openspec/specs/stage-plan/spec.md). They run only
-// the built binary, with fake gcloud and tofu on PATH.
+// openspec/specs/stage-plan/spec.md). They call stage.Main
+// in-process (runStage), with the in-process fake gcloud and tofu (fakecli.InProcess).
 //
 // Tests of the requirements that change kept their scenarios run with readOnly set: the job is
 // signed in as the plan environment and the fakes give each stage's read-only access as
@@ -14,13 +14,15 @@ package behaviour_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // "A valid run", as the spec's conventions define it; from change plan-finds-keys-by-label on,
@@ -172,7 +174,7 @@ type run struct {
 	readOnly bool
 }
 
-func start(t *testing.T, r run) clitest.Result {
+func start(t *testing.T, r run) inproc.Result {
 	t.Helper()
 	if r.args == nil {
 		r.args = []string{"plan", stage}
@@ -187,16 +189,14 @@ func start(t *testing.T, r run) clitest.Result {
 	for k, v := range r.env {
 		env[k] = v
 	}
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	if r.readOnly {
 		fake.Answer(t, readOnlyDefaults()...)
 	} else {
 		fake.Answer(t, defaults(r.account)...)
 	}
-	return clitest.Run(t, fake, clitest.Options{
-		Command: "stage",
-		Args:    r.args,
+	return runStage(t, fake, r.args, inproc.Invocation{
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    r.dirs,
@@ -206,8 +206,17 @@ func start(t *testing.T, r run) clitest.Result {
 	})
 }
 
+// runStage calls stage.Main in-process with args, fake's runner and inv.
+func runStage(t *testing.T, fake *fakecli.Fake, args []string, inv inproc.Invocation) inproc.Result {
+	t.Helper()
+	inv.Fake = fake
+	return inproc.Invoke(t, inv, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return tackler.Main(fake.Runner(), dir, args, env, stdout, stderr)
+	})
+}
+
 // startRO starts r with readOnly set.
-func startRO(t *testing.T, r run) clitest.Result {
+func startRO(t *testing.T, r run) inproc.Result {
 	t.Helper()
 	r.readOnly = true
 	return start(t, r)
@@ -226,7 +235,7 @@ func errorLines(stderr string) []string {
 
 // stopped checks "Stops" as the spec's conventions define it and returns the ::error:: line.
 // planFile is the stage's saved plan when the stage is known, or "" when it isn't.
-func stopped(t *testing.T, res clitest.Result, planFile string) string {
+func stopped(t *testing.T, res inproc.Result, planFile string) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1 (stopped)\nstderr:\n%s", res.Code, res.Stderr)
@@ -259,7 +268,7 @@ func mentions(t *testing.T, msg string, parts ...string) {
 	}
 }
 
-func calls(res clitest.Result, program string, args ...string) []fakecli.Call {
+func calls(res inproc.Result, program string, args ...string) []fakecli.Call {
 	var out []fakecli.Call
 	for _, c := range res.Calls {
 		if c.Is(program, args...) {
@@ -269,14 +278,14 @@ func calls(res clitest.Result, program string, args ...string) []fakecli.Call {
 	return out
 }
 
-func noExternalCalls(t *testing.T, res clitest.Result) {
+func noExternalCalls(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range res.Calls {
 		t.Errorf("unexpected external call: %s", c.Line())
 	}
 }
 
-func noTofu(t *testing.T, res clitest.Result) {
+func noTofu(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range calls(res, "tofu") {
 		t.Errorf("unexpected tofu call: %s", c.Line())
@@ -285,7 +294,7 @@ func noTofu(t *testing.T, res clitest.Result) {
 
 // tofuCalls are all tofu calls, failing the test if there are none (so checks on every call
 // can't pass by making none).
-func tofuCalls(t *testing.T, res clitest.Result) []fakecli.Call {
+func tofuCalls(t *testing.T, res inproc.Result) []fakecli.Call {
 	t.Helper()
 	cs := calls(res, "tofu")
 	if len(cs) == 0 {
@@ -294,7 +303,7 @@ func tofuCalls(t *testing.T, res clitest.Result) []fakecli.Call {
 	return cs
 }
 
-func callList(res clitest.Result) string {
+func callList(res inproc.Result) string {
 	var b strings.Builder
 	for _, c := range res.Calls {
 		fmt.Fprintf(&b, "  [%s] %s\n", res.Rel(c.Dir), c.Line())
@@ -549,7 +558,7 @@ var handedTo = map[string]string{"1-resman": handedOn, "2-workloads": resmanHand
 
 // onlyStateRead checks that every object a gcloud call names is s's state object (or the object
 // handed on to s), and that at least one call read it.
-func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
+func onlyStateRead(t *testing.T, res inproc.Result, s roStage) {
 	t.Helper()
 	if len(stateReads(res, s)) == 0 {
 		t.Errorf("%s was not read; calls:\n%s", s.object(), callList(res))
@@ -564,7 +573,7 @@ func onlyStateRead(t *testing.T, res clitest.Result, s roStage) {
 }
 
 // readsObject reports whether a gcloud storage call names object.
-func readsObject(res clitest.Result, object string) bool {
+func readsObject(res inproc.Result, object string) bool {
 	for _, c := range calls(res, "gcloud", "storage") {
 		if names(c, object) {
 			return true
@@ -808,7 +817,7 @@ func TestOpenTofusArgumentVariablesAreNotPassedOn(t *testing.T) {
 // Scenario: Main's refresh settings have no effect
 func TestMainsRefreshSettingsHaveNoEffect(t *testing.T) {
 	// A call as program, argv and directory relative to the run's working directory.
-	shape := func(res clitest.Result) []string {
+	shape := func(res inproc.Result) []string {
 		var out []string
 		for _, c := range res.Calls {
 			out = append(out, fmt.Sprintf("[%s] %q", res.Rel(c.Dir), append([]string{c.Program}, c.Args...)))
@@ -1042,7 +1051,7 @@ func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
 }
 
 // readAs checks that object was read, and only with s's read-only access.
-func readAs(t *testing.T, res clitest.Result, object string, s roStage) {
+func readAs(t *testing.T, res inproc.Result, object string, s roStage) {
 	t.Helper()
 	var reads []fakecli.Call
 	for _, c := range calls(res, "gcloud", "storage") {
@@ -1406,7 +1415,7 @@ func TestTheKeysAreListedWithTheJobsOwnSignInBeforeTheReadOnlyAccess(t *testing.
 
 // keyStopped checks a stop on the key ring's listing: the read-only access is not obtained,
 // the state is not read and no tofu is called.
-func keyStopped(t *testing.T, res clitest.Result, s roStage) string {
+func keyStopped(t *testing.T, res inproc.Result, s roStage) string {
 	t.Helper()
 	msg := stopped(t, res, s.plan())
 	if i := obtainedAt(res, s); i >= 0 {
@@ -1447,7 +1456,7 @@ func TestTheKeyRingCantBeListed(t *testing.T) {
 
 // Scenario: Main's state key settings have no effect
 func TestMainsStateKeySettingsHaveNoEffect(t *testing.T) {
-	shape := func(res clitest.Result) []string {
+	shape := func(res inproc.Result) []string {
 		var out []string
 		for _, c := range res.Calls {
 			out = append(out, fmt.Sprintf("[%s] %q", res.Rel(c.Dir), append([]string{c.Program}, c.Args...)))

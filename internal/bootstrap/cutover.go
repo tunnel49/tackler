@@ -16,13 +16,13 @@ import (
 
 // cutoverMain is the cut-over (gcp-bootstrap cutover; change cutover-takes-over-main). It needs
 // the new-organization run's settings (spec cutover: "The cut-over needs its settings").
-func cutoverMain(environ []string, stdout, stderr io.Writer) int {
+func cutoverMain(r run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
 	s, err := NewOrgSettingsFrom(environ)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c := &cutover{held: map[string][]string{}, s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
+	c := &cutover{held: map[string][]string{}, s: s, runner: r, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(r, dir, environ, s.Project)}
 	if err := c.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -31,7 +31,10 @@ func cutoverMain(environ []string, stdout, stderr io.Writer) int {
 
 // cutover is one run of the cut-over.
 type cutover struct {
-	s              NewOrgSettings
+	s      NewOrgSettings
+	runner run.Runner
+	// clone is the clone the cut-over is started in.
+	clone          string
 	environ        []string
 	stdout, stderr io.Writer
 	g              gcloud
@@ -73,7 +76,7 @@ func (c *cutover) run() error {
 	if c.s.Home == "" {
 		return errors.New("HOME is not set: the cut-over keeps its work directory under it")
 	}
-	pinText, err := os.ReadFile(PinFile)
+	pinText, err := os.ReadFile(filepath.Join(c.clone, PinFile))
 	if err != nil {
 		return fmt.Errorf("run it from the root of a clone of the repository: %v", err)
 	}
@@ -397,7 +400,7 @@ func (c *cutover) readState(stage string) error {
 // to stdout when set, and returns that output.
 func (c *cutover) tofuIn(dir, stage, enc string, stdout io.Writer, args ...string) (string, error) {
 	env := TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil)
-	res, err := run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stdout: stdout, Stderr: c.stderr}.Run()
+	res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stdout: stdout, Stderr: c.stderr})
 	if err != nil {
 		return "", fmt.Errorf("reading the state of %s: %v", stage, err)
 	}

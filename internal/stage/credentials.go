@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -81,8 +82,8 @@ var (
 )
 
 // checkStage2 checks stage 2's settings and reads each App's manifest and client ID, listing
-// every problem.
-func (c *applyConfig) checkStage2() []string {
+// every problem. The files are read in the working directory root.
+func (c *applyConfig) checkStage2(root string) []string {
 	var problems []string
 	if u, err := url.Parse(c.api); c.api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
 		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", c.api))
@@ -94,7 +95,7 @@ func (c *applyConfig) checkStage2() []string {
 	for _, role := range appRoles {
 		app := apptoken.App{Role: role, Name: "tunnel49-tackler-" + role}
 		path := appsDir + "/" + role + ".json"
-		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+		if data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path))); err != nil {
 			problems = append(problems, path+" can't be read")
 		} else if perms, ok := manifestPermissions(data, app.Name); !ok {
 			problems = append(problems, path+" is not the App manifest of "+app.Name)
@@ -102,7 +103,7 @@ func (c *applyConfig) checkStage2() []string {
 			c.permissions[role] = perms
 		}
 		path = appsDir + "/" + role + ".client-id"
-		if data, err := os.ReadFile(filepath.FromSlash(path)); err != nil {
+		if data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path))); err != nil {
 			problems = append(problems, path+" can't be read")
 		} else if id := strings.TrimSpace(string(data)); !clientIDForm.MatchString(id) {
 			problems = append(problems, path+" does not hold a client ID")
@@ -134,6 +135,7 @@ func manifestPermissions(data []byte, name string) (map[string]string, bool) {
 // credentials gets, masks and revokes stage 2's module credentials (design.md of
 // apply-credentials-for-stage-2, Decisions 5 to 9).
 type credentials struct {
+	job       job
 	cfg       applyConfig
 	gcloudEnv []string
 	stdout    io.Writer
@@ -148,10 +150,10 @@ type madeToken struct {
 	module, kind, value string
 }
 
-func newCredentials(cfg applyConfig, gcloudEnv []string, stdout, stderr io.Writer) *credentials {
-	c := &credentials{cfg: cfg, gcloudEnv: gcloudEnv, stdout: stdout, stderr: stderr}
+func newCredentials(j job, cfg applyConfig, gcloudEnv []string, stdout, stderr io.Writer) *credentials {
+	c := &credentials{job: j, cfg: cfg, gcloudEnv: gcloudEnv, stdout: stdout, stderr: stderr}
 	c.github = apptoken.GitHub{API: cfg.api, Owner: cfg.owner, Mask: c.mask}
-	c.kms = apptoken.KMS{Keyring: cfg.keyring, Env: gcloudEnv}
+	c.kms = apptoken.KMS{Keyring: cfg.keyring, Env: gcloudEnv, Runner: j.r, Dir: j.root}
 	return c
 }
 
@@ -252,8 +254,8 @@ func (c *credentials) token(l *appLogin, module, kind string, permissions map[st
 
 // secret reads a Gandi token from Secret Manager in the seed project.
 func (c *credentials) secret(name string) (string, error) {
-	res, err := run.Command{Name: "gcloud", Args: []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=" + c.cfg.seed},
-		Env: c.gcloudEnv}.Run()
+	res, err := c.job.run(run.Command{Name: "gcloud", Args: []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=" + c.cfg.seed},
+		Env: c.gcloudEnv})
 	value := strings.TrimSuffix(res.Stdout, "\n")
 	if err != nil || res.Code != 0 || strings.TrimSpace(value) == "" {
 		return "", fmt.Errorf("the secret %s can't be read", name)

@@ -771,18 +771,19 @@ with its etag: they change one binding and fail on a concurrent change rather th
 ## Tests
 
 - Unit tests next to the code, on exported names only (`package x_test`).
-- Behaviour tests in `tests/behaviour/<command>/` run the built command with a fake `gcloud` and
-  `tofu` on PATH (`internal/testsupport/fakecli`, driven by `internal/testsupport/clitest`). The
-  fake records every call with its directory and environment and fails on any call a test didn't
+- Behaviour tests in `tests/behaviour/<command>/` call the command's entry point in-process
+  (`internal/testsupport/inproc`: a fresh working directory, the test's environment only,
+  temporary `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY`), with the in-process fake `gcloud` and
+  `tofu` as its `run.Runner` (`fakecli.InProcess(t).Runner()`). The fake records every call with its directory and environment and fails on any call a test didn't
   script (`fakecli.Rule.Dir` matches a call's working directory, e.g. `tofu/1-resman`). Each test
   names the spec scenario it covers in a `// Scenario: <name>` comment. Behaviour tests check
   outcomes (which stages were planned, with whose access, what is reported); the exact calls
   and environments are pinned by unit tests in `internal/stage`.
 - `plan-id check-run`'s behaviour tests give it a fake GitHub API
   (`internal/testsupport/githubapi`, a local HTTP server that serves the runs a test sets and
-  records every request). Tests make "a sealed plan" by running the built `stage plan-run` with
-  the fakes and copying its `sealed-plan/` into the next run's directory with
-  `clitest.Options.Prepare`; they read plan IDs from the run page and never compute a hash.
+  records every request). Tests make "a sealed plan" by calling `stage plan-run` with the fakes
+  and copying its `sealed-plan/` into the next run's directory with
+  `inproc.Invocation.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
   `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`). Stage 2's use its
@@ -795,9 +796,13 @@ with its etag: they change one binding and fail on a concurrent change rather th
   from main", and read the outcome by replaying the recorded `add-`/`remove-iam-policy-binding`
   calls on it; a preview scripts no changing call. The new-organization run's run in a fixture
   clone (stage 0, `config/`, an `action.yaml` pinning a stand-in release) with a temporary
-  `HOME`; the fake `tofu` is only in that release (`fakecli.Fake.TofuArchive`: a `.tar.gz`
-  whose `tofu`, extracted anywhere, records its calls in the same fake), served by an `httptest`
-  server that `TACKLER_TOFU_RELEASES` names; a stopped run is a run with a failing answer, then
+  `HOME`; the release is a stand-in (`fakecli.TofuArchive`: a `.tar.gz` holding
+  `fakecli.StandInTofu`), served by an `httptest` server that `TACKLER_TOFU_RELEASES` names,
+  and the runner answers the `tofu` the program extracts from it as the fake `tofu` (matched by
+  base name; the fixture's runner also notes any other `tofu` it is asked to run). The
+  cut-over's run the same way. A gcloud read the fixture must answer differently by moment
+  (stage 0's state after the move, another stage's state) is sent by the fixture's runner to a
+  directory a `Rule.Dir` matches; a stopped run is a run with a failing answer, then
   another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
   and the endings are unit tests in `internal/bootstrap`.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.

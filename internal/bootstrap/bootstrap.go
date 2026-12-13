@@ -7,7 +7,10 @@ package bootstrap
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Settings are the program's settings, read from the environment (design.md Decision 2).
@@ -58,24 +61,32 @@ const Usage = `usage: gcp-bootstrap [access|cutover]
                  into the rebuild's layout, changing only the states
 Settings come from the environment; PLAN=1 previews (docs/bootstrap.md).`
 
-// Main runs the program with environ as its environment and returns its exit code: no
-// argument is the new-organization run, access the access sweep, cutover the cut-over,
-// anything else usage.
-func Main(args, environ []string, stdout, stderr io.Writer) int {
+// Main runs the program in dir (the current directory when empty), with environ as its
+// environment, every external program (gcloud and the downloaded tofu) through r, and returns
+// its exit code: no argument is the new-organization run, access the access sweep, cutover the
+// cut-over, anything else usage.
+func Main(r run.Runner, dir string, args, environ []string, stdout, stderr io.Writer) int {
+	if dir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return stopped(stderr, err)
+		}
+		dir = wd
+	}
 	switch {
 	case len(args) == 0:
-		return newOrgMain(environ, stdout, stderr)
+		return newOrgMain(r, dir, environ, stdout, stderr)
 	case len(args) == 1 && args[0] == "access":
-		return accessMain(environ, stdout, stderr)
+		return accessMain(r, dir, environ, stdout, stderr)
 	case len(args) == 1 && args[0] == "cutover":
-		return cutoverMain(environ, stdout, stderr)
+		return cutoverMain(r, dir, environ, stdout, stderr)
 	}
 	fmt.Fprintln(stderr, Usage)
 	return 2
 }
 
 // accessMain is the access sweep (gcp-bootstrap access).
-func accessMain(environ []string, stdout, stderr io.Writer) int {
+func accessMain(r run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
 	s, err := SettingsFrom(environ)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -84,7 +95,7 @@ func accessMain(environ []string, stdout, stderr io.Writer) int {
 	if s.Plan {
 		fmt.Fprintln(stdout, "PLAN=1: reading only; nothing will be changed.")
 	}
-	g := newGcloud(environ, s.Project)
+	g := newGcloud(r, dir, environ, s.Project)
 	w, err := read(g, s)
 	if err != nil {
 		return stopped(stderr, err)

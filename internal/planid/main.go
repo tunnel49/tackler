@@ -13,10 +13,11 @@ const usage = "usage: plan-id check-run | plan-id open <dir>"
 
 var repoForm = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// Main runs the command plan-id with its arguments and environment and returns the exit code.
+// Main runs the command plan-id in the working directory dir ("" is the current directory)
+// with its arguments and environment and returns the exit code.
 // Settings come from the environment, so a value the approver typed never reaches a command
 // line.
-func Main(args, env []string, stdout, stderr io.Writer) int {
+func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	open := len(args) == 2 && args[0] == "open" && !strings.HasPrefix(args[1], "-")
 	if !open && (len(args) != 1 || args[0] != "check-run") {
 		fmt.Fprintln(stderr, usage)
@@ -31,9 +32,9 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return refuse(stderr, strings.Join(problems, "; "))
 	}
 	id, _ := ParseID(get("PLAN_ID"))
-	sha, output := get("GITHUB_SHA"), get("GITHUB_OUTPUT")
+	sha, output := get("GITHUB_SHA"), In(dir, get("GITHUB_OUTPUT"))
 	if open {
-		r, err := Open(args[1], get("PLAN_ID"), sha)
+		r, err := Open(dir, args[1], get("PLAN_ID"), sha)
 		if err != nil {
 			return refuse(stderr, err.Error())
 		}

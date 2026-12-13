@@ -10,12 +10,12 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // wantStop checks that the run stopped with exactly msg, before any call, and wrote nothing to
 // the run page.
-func wantStop(t *testing.T, res clitest.Result, msg string) {
+func wantStop(t *testing.T, res inproc.Result, msg string) {
 	t.Helper()
 	if res.Code != 1 || res.Stderr != "::error::"+msg+"\n" {
 		t.Errorf("exit %d, stderr:\n%s\nwant:\n::error::%s", res.Code, res.Stderr, msg)
@@ -25,7 +25,7 @@ func wantStop(t *testing.T, res clitest.Result, msg string) {
 	}
 }
 
-func noCalls(t *testing.T, res clitest.Result) {
+func noCalls(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range res.Calls {
 		t.Errorf("called %s", c.Line())
@@ -34,7 +34,7 @@ func noCalls(t *testing.T, res clitest.Result) {
 
 func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
 	for _, args := range [][]string{{"apply"}, {"apply", "1-resman", "2-workloads"}, {"apply", "-auto-approve"}, {"apply", "--stage=1-resman"}} {
-		res := applyResman(t, applyFake(t), func(o *clitest.Options) { o.Args = args })
+		res := applyResman(t, applyFake(t), func(o *options) { o.Args = args })
 		if res.Code != 2 || res.Stderr != "usage: stage apply <stage>\n" {
 			t.Errorf("%q: exit %d, stderr %q", args, res.Code, res.Stderr)
 		}
@@ -44,7 +44,7 @@ func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
 
 func TestAnUnknownStageIsNamedBeforeTheSettings(t *testing.T) {
 	for _, stage := range []string{"3-nothing", "resman", "1-RESMAN", "../1-resman"} {
-		res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+		res := applyResman(t, applyFake(t), func(o *options) {
 			o.Args = []string{"apply", stage}
 			o.Env = map[string]string{}
 			o.Files["tofu/3-nothing.txt"] = ""
@@ -76,7 +76,7 @@ func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
 			want: `missing settings: STATE_BUCKET; PLANNED_GENERATION is not a state generation (digits only): "-1"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t), func(o *clitest.Options) {
+			res := applyResman(t, applyFake(t), func(o *options) {
 				for k, v := range tc.env {
 					o.Env[k] = v
 				}
@@ -88,7 +88,7 @@ func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
 	}
 }
 
-func workloads(o *clitest.Options) {
+func workloads(o *options) {
 	o.Args = []string{"apply", "2-workloads"}
 	o.Files["tofu/2-workloads/main.tf"] = ""
 	o.Files["tofu/2-workloads/plan.tfplan"] = "approved plan"
@@ -103,7 +103,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
 			"gs://example-state/0-bootstrap/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
-	res := applyResman(t, f, func(o *clitest.Options) {
+	res := applyResman(t, f, func(o *options) {
 		o.Args = []string{"apply", "0-bootstrap"}
 		o.Files = map[string]string{"tofu/0-bootstrap/main.tf": "", "tofu/0-bootstrap/plan.tfplan": "approved plan"}
 	})
@@ -124,10 +124,10 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 }
 
 func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {
-	res := applyResman(t, applyFake(t), func(o *clitest.Options) { delete(o.Files, "tofu/1-resman/plan.tfplan") })
+	res := applyResman(t, applyFake(t), func(o *options) { delete(o.Files, "tofu/1-resman/plan.tfplan") })
 	wantStop(t, res, "no approved plan for stage 1-resman in tofu/1-resman/; plan-id open places it")
 	noCalls(t, res)
-	res = applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *clitest.Options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
+	res = applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
 	wantStop(t, res, "no approved plan for stage 2-workloads in tofu/2-workloads/; plan-id open places it")
 	noCalls(t, res)
 }
@@ -174,7 +174,7 @@ func TestApplysStopMessages(t *testing.T) {
 
 const earlier = "## Earlier step\n\nKept.\n"
 
-func withEarlierSummary(o *clitest.Options) { o.Summary = earlier }
+func withEarlierSummary(o *options) { o.Summary = earlier }
 
 func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
 	approved := tofuplan.Plan{Changes: []tofuplan.Change{
@@ -229,7 +229,7 @@ func TestOtherStopsWriteNothingToTheRunPage(t *testing.T) {
 }
 
 func TestARunPageThatCantBeWrittenIsSaid(t *testing.T) {
-	unwritable := func(o *clitest.Options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" }
+	unwritable := func(o *options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" }
 	res := applyResman(t, applyFake(t), unwritable)
 	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::stage 1-resman was applied, but the run page can't be written: ") {
 		t.Errorf("applied: exit %d, stderr %q", res.Code, res.Stderr)

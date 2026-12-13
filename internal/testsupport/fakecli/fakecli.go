@@ -1,19 +1,15 @@
-// Package fakecli provides fake command-line programs (gcloud, tofu) for tests.
+// Package fakecli provides fake command-line programs (gcloud, tofu) for tests, answered
+// in-process: InProcess makes a Fake, and Fake.Runner is the run.Runner the code under test is
+// given instead of starting programs. A test scripts the answers with Fake.Answer; every call
+// is recorded (program, argv, working directory, full environment) and given back by
+// Fake.Calls. A call that matches no scripted answer fails with exit code 99, so unexpected
+// calls show up as failures. A gcloud call with the argument set-iam-policy is refused before
+// any scripted answer (exit code 98, spec object-writes): a test cannot script a whole-policy
+// call into passing.
 //
-// New builds one small Go program (./cmd/fakecli in this directory) and installs copies of it
-// under the names gcloud and tofu in a temporary bin directory. A test scripts each program's
-// answers with Fake.Answer; every call is recorded (program, argv, working directory, full
-// environment) and given back by Fake.Calls. A call that matches no scripted answer fails with
-// exit code 99, so unexpected calls show up as failures. A gcloud call with the argument
-// set-iam-policy is refused before any scripted answer (exit code 98, spec object-writes):
-// a test cannot script a whole-policy call into passing.
-//
-// The installed programs find their script and log next to their own bin directory, so they
-// work whatever environment the program under test gives them.
-//
-// TofuArchive packs the fake tofu as a stand-in OpenTofu release (a .tar.gz with tofu at its
-// root) for a program that downloads, checks and extracts its own tofu: once extracted
-// anywhere, that tofu still records its calls in the same Fake and answers from its rules.
+// TofuArchive packs a stand-in OpenTofu release (a .tar.gz with tofu at its root) for a program
+// that downloads, checks and extracts its own tofu and then runs it through the Runner: the
+// Runner matches the extracted tofu by its base name.
 package fakecli
 
 import (
@@ -26,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -34,10 +31,9 @@ import (
 	"sync"
 	"testing"
 	"time"
-)
 
-// Programs are the names New installs.
-var Programs = []string{"gcloud", "tofu"}
+	"github.com/tunnel49/tackler/internal/run"
+)
 
 // UnscriptedExit is the exit code of a call that matches no scripted answer.
 const UnscriptedExit = 99
@@ -46,14 +42,7 @@ const UnscriptedExit = 99
 // sets a whole access policy (set-iam-policy; spec object-writes).
 const RefusedExit = 98
 
-const (
-	scriptFile = "script.json"
-	logFile    = "calls.jsonl"
-	binDir     = "bin"
-	// releaseDir holds the fake tofu that TofuArchive's tofu runs: a directory next to bin, so
-	// that the program finds the script and log as the installed ones do.
-	releaseDir = "release"
-)
+const logFile = "calls.jsonl"
 
 // Answer is what a fake program does when a call matches.
 type Answer struct {
@@ -154,43 +143,20 @@ func (c Call) Lookup(name string) []string {
 	return values
 }
 
-// Fake is a set of installed fake programs with their script and call log.
+// Fake is a set of fake programs with their scripted answers and call log.
 type Fake struct {
 	dir   string
 	mu    sync.Mutex
 	rules []Rule
+	// logMu keeps calls from writing the log at the same time.
+	logMu sync.Mutex
 }
 
-// New builds the fake program (once per test binary) and installs it as gcloud and tofu in a
-// fresh temporary directory. It starts with no answers: every call exits 99 until scripted.
-func New(t testing.TB) *Fake {
+// InProcess is a Fake with no answers: every call exits 99 until scripted.
+func InProcess(t testing.TB) *Fake {
 	t.Helper()
-	prog, err := build()
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	f := &Fake{dir: t.TempDir()}
-	bin := filepath.Join(f.dir, binDir)
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	data, err := os.ReadFile(prog)
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	for _, name := range Programs {
-		if err := os.WriteFile(filepath.Join(bin, name), data, 0o755); err != nil {
-			t.Fatalf("fakecli: %v", err)
-		}
-	}
-	if err := f.writeScript(); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	return f
+	return &Fake{dir: t.TempDir()}
 }
-
-// BinDir is the directory holding the fake programs; put it on PATH.
-func (f *Fake) BinDir() string { return filepath.Join(f.dir, binDir) }
 
 // Answer adds rules after the ones already added (earlier rules win).
 func (f *Fake) Answer(t testing.TB, rules ...Rule) {
@@ -198,46 +164,26 @@ func (f *Fake) Answer(t testing.TB, rules ...Rule) {
 	f.mu.Lock()
 	f.rules = append(f.rules, rules...)
 	f.mu.Unlock()
-	if err := f.writeScript(); err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
 }
 
-// TofuArchive is the fake tofu packed as a stand-in OpenTofu release, as
-// tofu_<version>_linux_amd64.tar.gz is: a .tar.gz with an executable tofu at its root, and the
-// archive's SHA-256 in hex. Extracted anywhere, that tofu runs this Fake's program (a copy kept
-// next to its bin directory, so removing bin/tofu doesn't affect it): its calls are recorded in
-// Calls and answered from the rules. The archive is the same on every call for one Fake.
-func (f *Fake) TofuArchive(t testing.TB) (archive []byte, sha256sum string) {
+// StandInTofu is the tofu inside TofuArchive: a script that only says it is a stand-in, since
+// code under test runs the tofu it extracts through Fake.Runner, which matches it by its base
+// name and never starts it.
+const StandInTofu = "#!/bin/sh\necho 'stand-in OpenTofu: run it through fakecli.Fake.Runner' >&2\nexit 99\n"
+
+// TofuArchive is a stand-in OpenTofu release, as tofu_<version>_linux_amd64.tar.gz is: a
+// .tar.gz with an executable tofu (StandInTofu) at its root, and the archive's SHA-256 in hex.
+// It is the same on every call.
+func TofuArchive(t testing.TB) (archive []byte, sha256sum string) {
 	t.Helper()
-	prog, err := build()
-	if err != nil {
-		t.Fatalf("fakecli: %v", err)
-	}
-	target := filepath.Join(f.dir, releaseDir, "tofu")
-	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-		data, err := os.ReadFile(prog)
-		if err == nil {
-			err = os.MkdirAll(filepath.Dir(target), 0o755)
-		}
-		if err == nil {
-			err = os.WriteFile(target, data, 0o755)
-		}
-		if err != nil {
-			t.Fatalf("fakecli: %v", err)
-		}
-	}
-	// The packed tofu is a small script that runs the copy: the copy's own path tells it where
-	// the script and log are, wherever the archive is extracted.
-	script := "#!/bin/sh\nexec '" + strings.ReplaceAll(target, "'", `'\''`) + "' \"$@\"\n"
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(zw)
-	hdr := &tar.Header{Name: "tofu", Mode: 0o755, Size: int64(len(script)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}
+	hdr := &tar.Header{Name: "tofu", Mode: 0o755, Size: int64(len(StandInTofu)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg}
 	if err := tw.WriteHeader(hdr); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
-	if _, err := tw.Write([]byte(script)); err != nil {
+	if _, err := tw.Write([]byte(StandInTofu)); err != nil {
 		t.Fatalf("fakecli: %v", err)
 	}
 	if err := tw.Close(); err != nil {
@@ -286,108 +232,118 @@ func (f *Fake) Calls(t testing.TB) []Call {
 	return calls
 }
 
-func (f *Fake) writeScript() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	rules := f.rules
-	if rules == nil {
-		rules = []Rule{}
+// respond is what a fake program does with a call: refuse a
+// whole-policy call, or answer from the first rule script gives that matches, record the call
+// in the log at logPath and return the exit code.
+func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.Writer) int {
+	if call.Args == nil {
+		call.Args = []string{}
 	}
-	data, err := json.Marshal(rules)
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(f.dir, scriptFile+".tmp")
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(f.dir, scriptFile))
-}
-
-// Main is the fake program itself: it records the call and answers as scripted.
-// It returns the exit code.
-func Main() int {
-	exe, err := os.Executable()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
-		return UnscriptedExit
-	}
-	program := filepath.Base(exe)
-	dir := filepath.Dir(filepath.Dir(exe))
-	args := os.Args[1:]
-	if args == nil {
-		args = []string{}
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
-		return UnscriptedExit
-	}
-
-	if refused(program, args) {
-		call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Refused: true}
-		if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
-			fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+	if refused(call.Program, call.Args) {
+		call.Refused = true
+		if err := appendCall(logPath, call); err != nil {
+			fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		}
-		fmt.Fprintln(os.Stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
+		fmt.Fprintln(stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
 		return RefusedExit
 	}
 
-	var rules []Rule
-	data, err := os.ReadFile(filepath.Join(dir, scriptFile))
-	if err == nil {
-		err = json.Unmarshal(data, &rules)
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: script: %v\n", err)
-	}
-
+	rules := script()
 	var match *Rule
 	for i := range rules {
-		if rules[i].Matches(program, args, cwd) {
+		if rules[i].Matches(call.Program, call.Args, call.Dir) {
 			match = &rules[i]
 			break
 		}
 	}
 
-	call := Call{Program: program, Args: args, Dir: cwd, Env: os.Environ(), Unscripted: match == nil}
-	if err := appendCall(filepath.Join(dir, logFile), call); err != nil {
-		fmt.Fprintf(os.Stderr, "fakecli: call log: %v\n", err)
+	call.Unscripted = match == nil
+	if err := appendCall(logPath, call); err != nil {
+		fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		return UnscriptedExit
 	}
 
 	if match == nil {
-		fmt.Fprintf(os.Stderr, "fakecli: no answer scripted for: %s\n", call.Line())
+		fmt.Fprintf(stderr, "fakecli: no answer scripted for: %s\n", call.Line())
 		return UnscriptedExit
 	}
 	for name, content := range match.Answer.Files {
-		path := filepath.Join(cwd, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+		path := filepath.Join(call.Dir, name)
+		err := os.MkdirAll(filepath.Dir(path), 0o755)
+		if err == nil {
 			err = os.WriteFile(path, []byte(content), 0o644)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+			fmt.Fprintf(stderr, "fakecli: %v\n", err)
 			return UnscriptedExit
 		}
 	}
 	for prefix, content := range match.Answer.ArgFiles {
-		for _, a := range args {
+		for _, a := range call.Args {
 			name, ok := strings.CutPrefix(a, prefix)
 			if !ok || name == "" {
 				continue
 			}
 			if !filepath.IsAbs(name) {
-				name = filepath.Join(cwd, name)
+				name = filepath.Join(call.Dir, name)
 			}
 			if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
-				fmt.Fprintf(os.Stderr, "fakecli: %v\n", err)
+				fmt.Fprintf(stderr, "fakecli: %v\n", err)
 				return UnscriptedExit
 			}
 		}
 	}
-	os.Stdout.WriteString(match.Answer.Stdout)
-	os.Stderr.WriteString(match.Answer.Stderr)
+	_, _ = io.WriteString(stdout, match.Answer.Stdout)
+	_, _ = io.WriteString(stderr, match.Answer.Stderr)
 	return match.Answer.Exit
+}
+
+// Runner is a run.Runner that answers in-process: the program
+// is the base name of Command.Name, the call is recorded in Calls with Command's argv,
+// directory (the current one when empty) and environment, refused or answered from the rules,
+// with the answer's output also passed on to Command.Stdout and Command.Stderr. Command.Stdin
+// is not read. Its error is only for a directory that can't be found.
+func (f *Fake) Runner() run.Runner { return runner{f} }
+
+type runner struct{ f *Fake }
+
+func (r runner) Run(c run.Command) (run.Result, error) {
+	dir := c.Dir
+	if dir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return run.Result{}, err
+		}
+		dir = wd
+	}
+	if !filepath.IsAbs(dir) {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return run.Result{}, err
+		}
+		dir = abs
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return run.Result{}, fmt.Errorf("fakecli: %s: no such directory", dir)
+	}
+	call := Call{Program: filepath.Base(c.Name), Args: append([]string{}, c.Args...), Dir: dir, Env: append([]string{}, c.Env...)}
+	script := func() []Rule {
+		r.f.mu.Lock()
+		defer r.f.mu.Unlock()
+		return append([]Rule{}, r.f.rules...)
+	}
+	var out, errb bytes.Buffer
+	r.f.logMu.Lock()
+	code := respond(call, script, filepath.Join(r.f.dir, logFile), tee(&out, c.Stdout), tee(&errb, c.Stderr))
+	r.f.logMu.Unlock()
+	return run.Result{Code: code, Stdout: out.String(), Stderr: errb.String()}, nil
+}
+
+func tee(buf *bytes.Buffer, w io.Writer) io.Writer {
+	if w == nil {
+		return buf
+	}
+	return io.MultiWriter(buf, w)
 }
 
 // refused reports whether a call is refused whatever the script says: gcloud with the argument
@@ -418,35 +374,6 @@ func appendCall(path string, c Call) error {
 		return err
 	}
 	return f.Close()
-}
-
-var (
-	buildOnce sync.Once
-	buildPath string
-	buildErr  error
-)
-
-// build compiles ./cmd/fakecli once per test binary, with the test's own environment.
-func build() (string, error) {
-	buildOnce.Do(func() {
-		root, err := ModuleRoot()
-		if err != nil {
-			buildErr = err
-			return
-		}
-		out, err := os.MkdirTemp("", "fakecli-")
-		if err != nil {
-			buildErr = err
-			return
-		}
-		buildPath = filepath.Join(out, "fakecli")
-		cmd := exec.Command("go", "build", "-o", buildPath, "./internal/testsupport/fakecli/cmd/fakecli")
-		cmd.Dir = root
-		if msg, err := cmd.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("building the fake program: %v\n%s", err, msg)
-		}
-	})
-	return buildPath, buildErr
 }
 
 // ModuleRoot is the directory of the main module's go.mod, as seen from the current directory.

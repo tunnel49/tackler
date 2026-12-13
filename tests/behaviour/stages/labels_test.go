@@ -1,7 +1,7 @@
 // Behaviour tests for stage 2's labels, one per scenario of the github-labels spec
 // (openspec/specs/github-labels/spec.md). Each runs the scenario's
 // .tftest.hcl in tests/behaviour/stages/2-workloads/ with stand-in providers, as
-// stages_test.go describes; Tackler's provider comes from the harness's mirror. The rename
+// stages_test.go describes; Tackler's provider is served in the test process (withProvider). The rename
 // scenario runs on a liveStage instead, with the fake GitHub API (stages_test.go says why).
 package stages_test
 
@@ -208,8 +208,8 @@ func TestTheConfigurationSaysHowToRename(t *testing.T) {
 // Scenario: Stage 2 is planned with Tackler's provider and no network
 func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	t.Parallel()
-	// Tackler's provider built from this repository, from the harness's mirror (newLiveStage
-	// initialises the copy with it), a stand-in Google handing on weave, on an empty local state, with the repository's
+	// Tackler's provider served in the test process from this repository's code (newLiveStage
+	// attaches the copy to it), a stand-in Google handing on weave, on an empty local state, with the repository's
 	// config/github/labels.yaml as copied, the proxies at a closed port and GITHUB_API_URL
 	// naming the fake, which serves no repository: any request would be recorded.
 	api := githubapi.New(t)

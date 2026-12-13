@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -17,14 +17,14 @@ var stateShowCall = []string{"show", "-json"}
 func importBlock(to string) string { return "import {\n  to = " + to + "\n  id = \"x\"\n}\n" }
 
 // planResmanWith plans stage 1-resman with the given code files and state.
-func planResmanWith(t *testing.T, code map[string]string, state string, planExit int) clitest.Result {
+func planResmanWith(t *testing.T, code map[string]string, state string, planExit int) inproc.Result {
 	f := resmanFake(t, planExit, fakecli.Exact(fakecli.Answer{Stdout: state}, "tofu", stateShowCall...))
 	files := map[string]string{}
 	for name, content := range code {
 		files["tofu/1-resman/"+name] = content
 	}
-	return clitest.Run(t, f, clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
-		Env: planSettings(), Files: files})
+	return runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
+		Env: planSettings(), Files: files}})
 }
 
 // Scenario: An object already in the state is not adopted again
@@ -74,8 +74,8 @@ func TestAnImportBlockPlanCantCheckStopsBeforeAnyCall(t *testing.T) {
 func TestASavedPlanThatImportsIsDiscarded(t *testing.T) {
 	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: `{"resource_changes":[` +
 		`{"address":"google_folder.units","change":{"actions":["no-op"],"importing":{"id":"folders/123"}}}]}`}, "tofu", showCall...))
-	res := clitest.Run(t, f, clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
-		Env: planSettings(), Files: map[string]string{"tofu/1-resman/plan.tfplan": "saved"}})
+	res := runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
+		Env: planSettings(), Files: map[string]string{"tofu/1-resman/plan.tfplan": "saved"}}})
 	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.units (not in its state yet)") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

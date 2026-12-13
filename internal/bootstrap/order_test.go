@@ -18,7 +18,7 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 	bucketCond := bootstrap.ReadOnlyBucketCondition("b", "0-bootstrap")
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	empty := ok("{}\n")
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t,
 		fakecli.Prefix(ok("1\n"), "gcloud", "projects", "describe", "p"),
 		fakecli.Prefix(ok("r\n"), "gcloud", "kms", "keyrings", "list"),
@@ -44,9 +44,8 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 		fakecli.Prefix(ok(""), "gcloud", "storage", "buckets", "remove-iam-policy-binding"),
 		fakecli.Prefix(ok(""), "gcloud", "iam", "service-accounts", "add-iam-policy-binding"),
 	)
-	t.Setenv("PATH", fake.BinDir())
 	var errb strings.Builder
-	code := bootstrap.Main([]string{"access"}, []string{"PROJECT=p", "ORG=o1", "BILLING=b1", "REPO=o/r"}, io.Discard, &errb)
+	code := bootstrap.Main(fake.Runner(), t.TempDir(), []string{"access"}, []string{"PROJECT=p", "ORG=o1", "BILLING=b1", "REPO=o/r"}, io.Discard, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}

@@ -89,13 +89,13 @@ func getenv(environ []string, name string) string {
 }
 
 // newOrgMain is the new-organization run (gcp-bootstrap with no argument).
-func newOrgMain(environ []string, stdout, stderr io.Writer) int {
+func newOrgMain(runner run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
 	s, err := NewOrgSettingsFrom(environ)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	r := &newRun{s: s, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(environ, s.Project)}
+	r := &newRun{s: s, runner: runner, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(runner, dir, environ, s.Project)}
 	if err := r.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -113,10 +113,12 @@ func WorkDir(home, project string) string {
 // newRun is one new-organization run.
 type newRun struct {
 	s              NewOrgSettings
+	runner         run.Runner
 	environ        []string
 	stdout, stderr io.Writer
 	g              gcloud
 
+	// clone is the clone the run is started in; work its work directory.
 	clone, work string
 	pin         Pin
 	names       Names
@@ -139,12 +141,7 @@ func (r *newRun) run() error {
 	if r.s.Home == "" {
 		return errors.New("HOME is not set: the run keeps its work directory under it")
 	}
-	clone, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	r.clone = clone
-	pinText, err := os.ReadFile(filepath.Join(clone, PinFile))
+	pinText, err := os.ReadFile(filepath.Join(r.clone, PinFile))
 	if err != nil {
 		return fmt.Errorf("run it from the root of a clone of the repository: %v", err)
 	}
@@ -437,7 +434,7 @@ func (r *newRun) tofuStepIn(dir, step, encryption string, inputs []string, args 
 // tofuOutputIn is tofuStepIn that also returns what tofu wrote to its standard output.
 func (r *newRun) tofuOutputIn(dir, step, encryption string, inputs []string, args ...string) (string, error) {
 	env := TofuEnvironment(r.environ, r.token, r.s.Project, encryption, inputs)
-	res, err := run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr}.Run()
+	res, err := r.runner.Run(run.Command{Name: r.tofu, Args: args, Dir: dir, Env: env, Stdout: r.stdout, Stderr: r.stderr})
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", step, err)
 	}

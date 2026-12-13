@@ -1,7 +1,7 @@
 // Behaviour tests for stage 2's module credentials in `stage apply 2-workloads`, one per
 // scenario of openspec/changes/apply-credentials-for-stage-2/specs/stage-apply/spec.md (the
-// workflow's scenarios are in tests/behaviour/workflows/apply_test.go). They run only the built
-// binary, with fake gcloud and tofu on PATH and a fake GitHub API, and check outcomes: which
+// workflow's scenarios are in tests/behaviour/workflows/apply_test.go). They call stage.Main
+// in-process, with the in-process fake gcloud and tofu and a fake GitHub API, and check outcomes: which
 // module got which credential from which App with which permissions, when write access exists,
 // what is masked, revoked, refused and shown.
 //
@@ -23,9 +23,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -198,7 +198,7 @@ type stage2 struct {
 }
 
 type s2result struct {
-	clitest.Result
+	inproc.Result
 	api *githubapi.Server
 }
 
@@ -312,12 +312,10 @@ func startStage2(t *testing.T, s stage2) s2result {
 	for _, f := range s.remove {
 		delete(files, f)
 	}
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, s.answers...)
 	fake.Answer(t, stage2Rules(s)...)
-	res := clitest.Run(t, fake, clitest.Options{
-		Command: "stage",
-		Args:    []string{"apply", wlStage},
+	res := runStage(t, fake, []string{"apply", wlStage}, inproc.Invocation{
 		Env:     env,
 		Unset:   s.unset,
 		Files:   files,

@@ -84,7 +84,7 @@ func with(files map[string]string, kv ...string) map[string]string {
 // Scenario: A sealed plan is opened; Outputs of an opened plan
 func TestOpenReportsTheRecord(t *testing.T) {
 	id := openDir(t, fetched(), nil)
-	r, err := planid.Open("fetched", " "+strings.ToUpper(id)+"\n", commit)
+	r, err := planid.Open("", "fetched", " "+strings.ToUpper(id)+"\n", commit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestOpenLaysTheFilesOverTheCheckout(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if _, err := planid.Open("fetched", id, commit); err != nil {
+	if _, err := planid.Open("", "fetched", id, commit); err != nil {
 		t.Fatal(err)
 	}
 	got := tree(t, "tofu")
@@ -255,7 +255,7 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			if tc.sha != "" {
 				sha = tc.sha
 			}
-			_, err := planid.Open("fetched", id, sha)
+			_, err := planid.Open("", "fetched", id, sha)
 			if name == "6 before 7: another commit, no stage directory" {
 				if err == nil || err.Error() != tc.want {
 					t.Errorf("got %v, want %s", err, tc.want)
@@ -283,7 +283,7 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 	for name, record := range bad {
 		t.Run(name, func(t *testing.T) {
 			id := openDir(t, with(fetched(), "plan-meta.json", record), nil)
-			_, err := planid.Open("fetched", id, commit)
+			_, err := planid.Open("", "fetched", id, commit)
 			refusedWith(t, err, "the record of the sealed plan is malformed")
 		})
 	}
@@ -293,12 +293,12 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		_, err := planid.Open("fetched", id, commit)
+		_, err := planid.Open("", "fetched", id, commit)
 		refusedWith(t, err, "the record of the sealed plan is malformed")
 	})
 	t.Run("no modules", func(t *testing.T) {
 		id := openDir(t, with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "[]", 1)), nil)
-		r, err := planid.Open("fetched", id, commit)
+		r, err := planid.Open("", "fetched", id, commit)
 		if err != nil || r.Modules == nil || len(r.Modules) != 0 {
 			t.Errorf("%+v %v", r, err)
 		}
@@ -312,7 +312,7 @@ func TestOpenIgnoresEmptyDirectoriesInsideTheStage(t *testing.T) {
 	if err := os.Remove(filepath.Join("fetched", providerBin)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := planid.Open("fetched", id, commit)
+	_, err := planid.Open("", "fetched", id, commit)
 	if err == nil || !strings.Contains(err.Error(), "don't match plan ID") {
 		t.Errorf("%v", err)
 	}
