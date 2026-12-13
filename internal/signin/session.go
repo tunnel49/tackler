@@ -77,11 +77,14 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// end revokes an ended session's token at GitHub.
+// end revokes an ended session's token at GitHub, and logs why when it can't.
 func (s *Service) end(se *session) {
-	if a, err := s.readApp(); err == nil {
-		s.revoke(a, se.token)
+	a, err := s.readApp()
+	if err != nil {
+		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
+		return
 	}
+	s.revoke(a, se.token)
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
