@@ -1318,3 +1318,23 @@ func TestSecretManagerCantBeReached(t *testing.T) {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
 }
+
+// Scenario: A failed user lookup revokes the token
+func TestAFailedUserLookupRevokesTheToken(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable"}`)
+	})
+	p := s.signIn(t).callback
+	s.checkRevoked(t)
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	for _, want := range []string{"503", "Service Unavailable"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+}
