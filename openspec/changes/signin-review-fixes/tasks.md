@@ -9,7 +9,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.2 Requirement "The sign-in service shows the upstream reason", modified: no upstream text on pages without a session, a reference instead ("GitHub refuses the code", "Google refuses the secret", "The metadata server can't be reached", "The sign-in App isn't set up, seen without a session", "GitHub's token address answers an error", "GitHub doesn't answer", "A failed user lookup revokes the token") (L2)
 - [x] 1.3 Scenario "Many sign-ins started don't block the approver's" (H1; the 429 scenarios go)
 - [x] 1.4 Scenario "Sign-ins never finished take no memory" (H1)
-- [ ] 1.5 Scenario "The pre-sign-in cookie holds nothing readable" (H1)
+- [x] 1.5 Scenario "The pre-sign-in cookie holds nothing readable" (H1)
 - [ ] 1.6 Scenario "An altered pre-sign-in cookie is refused" (H1)
 - [ ] 1.7 Scenario "A restart cancels sign-ins under way" (H1)
 - [ ] 1.8 Scenario "A sign-in finishing while the service stops gets no session" (M3)
