@@ -479,3 +479,15 @@ func TestStage2sApplyGetsTheImagesDigest(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Stage 2's Apply stops without the image's digest
+func TestStage2sApplyStopsWithoutTheImagesDigest(t *testing.T) {
+	res := startStage2(t, stage2{
+		unset: []string{"SIGNIN_IMAGE"},
+		files: map[string]string{wlDir + "/variables.tf": declaring("signin_image")},
+	})
+	msg := stopped(t, res.Result, wlFresh)
+	nothingApplied(t, res.Result)
+	mentions(t, msg, "SIGNIN_IMAGE")
+	noExternalCalls(t, res.Result)
+}
