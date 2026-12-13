@@ -30,8 +30,9 @@ resource "google_kms_key_ring_iam_member" "find_keys" {
   member      = each.value
 }
 
-# Plan finds each stage's key by label: the plan environment may list the ring's keys with their
-# labels, and nothing more (no versions, no key material, no use of a key).
+# Plan finds each stage's key by label, and sees whether each App key has an enabled version: the
+# plan environment may list the ring's keys with their labels and their versions' states, and
+# nothing more (no key material, no use of a key).
 resource "google_kms_key_ring_iam_member" "list_keys" {
   key_ring_id = google_kms_key_ring.tackler.id
   role        = google_project_iam_custom_role.key_lister.name

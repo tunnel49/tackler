@@ -181,7 +181,7 @@ resource "google_project_iam_custom_role" "key_lister" {
   project     = var.seed_project
   role_id     = "tacklerKeyLister"
   title       = "tackler key lister"
-  description = "List the keys of the key ring with their labels; no key versions, no key material, no use of a key"
-  permissions = ["cloudkms.cryptoKeys.list"]
+  description = "List the keys of the key ring with their labels, and their versions' states; no key material, no use of a key"
+  permissions = ["cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"]
   depends_on  = [google_project_service.seed]
 }

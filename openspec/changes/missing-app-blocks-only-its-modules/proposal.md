@@ -56,10 +56,14 @@ None.
 - `stage-access`: modified "The plan environment can act as the read-only identities and list the
   keys" (and their versions) and "Only approved runs act as a read-write identity, sign with an
   App's key or read a Gandi token" (a key's versions are no longer approved-only).
+- `bootstrap-program`: modified "The bootstrap program stops rather than guess": the access
+  sweep's check of `tacklerKeyLister`, which runs after stage 0's first apply, accepts exactly
+  the role stage 0 now makes (`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`).
 
 ## Impact
 
 `internal/stage` (stage 2's plan, the seal, Apply's new plan and apply), `tofu/0-bootstrap/seed.tf`
-(the `tacklerKeyLister` role), stage 0's stage tests, the stage and plan-run behaviour tests
+(the `tacklerKeyLister` role), `internal/bootstrap` (the access sweep's role check), stage 0's
+stage tests, the stage and plan-run behaviour tests
 (fixtures for a valid stage 2 run gain App manifests, client IDs and enabled key versions),
 `docs/design.md`, `docs/bootstrap.md`. No workflow changes.
