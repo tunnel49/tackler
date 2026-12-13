@@ -1113,3 +1113,37 @@ func TestARefreshTokenIsNeverKept(t *testing.T) {
 		}
 	}
 }
+
+// linesWith are the log's lines that hold each of texts.
+func (s *service) linesWith(texts ...string) []string {
+	var out []string
+	for _, line := range strings.Split(s.log.String(), "\n") {
+		all := true
+		for _, text := range texts {
+			all = all && strings.Contains(line, text)
+		}
+		if all {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// Scenario: Sign-ins are logged with the user and the result
+func TestSignInsAreLoggedWithTheUserAndTheResult(t *testing.T) {
+	s := start(t)
+	s.signedIn(t)
+	s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+	s.signIn(t)
+	_, cookie := s.startSignIn(t)
+	s.get(t, "/callback?code=c0de&state=d3Jvbmctc3RhdGUtdGhlLXNlcnZpY2UtbmV2ZXItZ2F2ZQ", cookie)
+	for what, texts := range map[string][]string{
+		"the approver signed in": {"1001", "signed in"},
+		"mallory was refused":    {"2002", "refused"},
+		"a state was refused":    {"state", "refused"},
+	} {
+		if lines := s.linesWith(texts...); len(lines) != 1 {
+			t.Errorf("the log has %d lines saying %s (holding %q), want one:\n%s", len(lines), what, texts, s.log.String())
+		}
+	}
+}
