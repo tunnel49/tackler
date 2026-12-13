@@ -162,3 +162,24 @@ func TestTheTokenNeverReachesTheBrowser(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Someone else is refused and their token revoked
+func TestSomeoneElseIsRefusedAndTheirTokenRevoked(t *testing.T) {
+	b := open(t, setup{})
+	p := b.complete(b.signIn(), stranger)
+	if p.StatusCode != http.StatusForbidden {
+		t.Errorf("callback for someone else = %d, want 403:\n%s", p.StatusCode, p.body)
+	}
+	for _, c := range p.Cookies() {
+		if c.Name == "__Host-session" && c.MaxAge >= 0 {
+			t.Errorf("a session cookie was set for someone else")
+		}
+	}
+	tokens := b.github.UserTokens()
+	if len(tokens) != 1 || !tokens[0].Revoked {
+		t.Errorf("someone else's token was not revoked: %+v", tokens)
+	}
+	if home := b.get("/"); !strings.Contains(home.body, "Sign in with GitHub") {
+		t.Errorf("/ is not the signed-out page after a refused sign-in:\n%s", home.body)
+	}
+}

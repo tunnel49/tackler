@@ -3,6 +3,7 @@ package console
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -55,6 +56,15 @@ func (c *console) callback(w http.ResponseWriter, r *http.Request) {
 		c.failed(w, http.StatusBadGateway, "sign-in failed", err)
 		return
 	}
+	if strconv.FormatInt(u.ID, 10) != c.s.approver {
+		msg := fmt.Sprintf("sign-in: GitHub user %d (%s) refused: not the approver", u.ID, u.Login)
+		if err := c.revoke(token); err != nil {
+			msg += "; the token could not be revoked: " + err.Error()
+		}
+		fmt.Fprintln(c.log, msg)
+		c.problem(w, http.StatusForbidden, "Only Tackler's approver may sign in here. Your sign-in was refused, and its token revoked.")
+		return
+	}
 	id := random()
 	now := c.now()
 	c.sessions.mu.Lock()
@@ -95,4 +105,3 @@ func (c *console) failed(w http.ResponseWriter, status int, what string, err err
 	fmt.Fprintf(c.log, "%s: %v\n", what, err)
 	c.problem(w, status, err.Error())
 }
-
