@@ -555,6 +555,20 @@ func TestTooManySignInsUnderWayAreRefused(t *testing.T) {
 	}
 }
 
+// Scenario: A sign-in never finished is forgotten
+func TestASignInNeverFinishedIsForgotten(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	for i := 0; i < 100; i++ {
+		s.get(t, "/signin")
+	}
+	now.move(10*time.Minute + time.Second)
+	s.svc.Sweep() // what the service does each minute
+	if p := s.get(t, "/signin"); p.status != http.StatusFound {
+		t.Errorf("GET /signin after the sweep = %d with\n%s\nwant the redirect to GitHub", p.status, p.body)
+	}
+}
+
 // signingIn is one pass through "Signing in": the redirect's query to GitHub's authorize
 // address, the callback's path and query as GitHub sent the browser there, the pre-sign-in
 // cookie it came with and its answer.
