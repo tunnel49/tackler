@@ -7,7 +7,7 @@
 - [x] 1.5 organization-baseline, Scenario "The logs project gets a random ID"
 - [x] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
 - [x] 1.7 stage-code, Scenario "Replacing foundation or the logs project fails" (logs project)
-- [ ] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
+- [x] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
 - [ ] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
 - [ ] 1.10 organization-baseline, Scenario "The audit bucket keeps logs for the configured days"
 - [ ] 1.11 organization-baseline, Scenario "The organization sink takes every project's audit logs"
