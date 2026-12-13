@@ -254,7 +254,7 @@ func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key"} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup">`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
