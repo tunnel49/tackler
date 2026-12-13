@@ -4,11 +4,15 @@ package githubapi
 //
 //	GET /orgs/{org}/installations   (with the user token of the sign-in given to SetSignIn)
 //
-// for the installations given to SetInstallations.
+// for the installations given to SetInstallations, in pages as GitHub gives them: per_page
+// (30 by default, at most 100) from page (1 by default), with a Link header naming the next
+// page while there is one.
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -53,8 +57,24 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 		notFound(w)
 		return true
 	}
+	q := r.URL.Query()
+	perPage, err := strconv.Atoi(q.Get("per_page"))
+	if err != nil || perPage < 1 {
+		perPage = 30
+	}
+	perPage = min(perPage, 100)
+	page, err := strconv.Atoi(q.Get("page"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+	from := min((page-1)*perPage, len(list))
+	to := min(from+perPage, len(list))
+	if to < len(list) {
+		next := fmt.Sprintf("%s%s?per_page=%d&page=%d", s.srv.URL, r.URL.Path, perPage, page+1)
+		w.Header().Set("Link", fmt.Sprintf(`<%s>; rel="next"`, next))
+	}
 	out := []map[string]any{}
-	for _, in := range list {
+	for _, in := range list[from:to] {
 		out = append(out, map[string]any{
 			"id":                   in.ID,
 			"app_slug":             in.AppSlug,

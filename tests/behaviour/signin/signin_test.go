@@ -808,3 +808,24 @@ func TestGitHubsTextIsEscaped(t *testing.T) {
 		t.Errorf("the page holds a <b> element:\n%s", p.body)
 	}
 }
+
+// Scenario: Every page of installations is shown
+func TestEveryPageOfInstallationsIsShown(t *testing.T) {
+	var list []githubapi.Installation
+	for i := range 120 {
+		list = append(list, githubapi.Installation{
+			ID: int64(i + 1), AppSlug: fmt.Sprintf("app-%03d", i+1), RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+		})
+	}
+	s := start(t, func(f fakes, _ *signin.Config) { f.github.SetInstallations("tunnel49", list) })
+	p := s.get(t, "/", s.signedIn(t))
+	missing := 0
+	for _, in := range list {
+		if !rowWith(p.body, in.AppSlug) {
+			missing++
+		}
+	}
+	if missing != 0 {
+		t.Errorf("the page shows %d of the 120 installed Apps:\n%s", 120-missing, p.body)
+	}
+}
