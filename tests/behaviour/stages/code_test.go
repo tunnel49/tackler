@@ -363,6 +363,8 @@ var grantAddresses = map[string]bool{
 	"google_folder_iam_member.stage":                true,
 	"google_billing_account_iam_member.stage":       true,
 	"google_project_iam_member.audit_sink":          true,
+	"google_organization_iam_member.groups":         true,
+	"google_billing_account_iam_member.groups":      true,
 }
 
 // Scenario: The stage tests run without credentials

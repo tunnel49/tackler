@@ -149,6 +149,8 @@ run "sinks_identity_may_only_write_logs_to_the_logs_project" {
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
       [{ address = "audit_sink", member = google_project_iam_member.audit_sink.member, role = google_project_iam_member.audit_sink.role, on = "projects/${trimprefix(google_project_iam_member.audit_sink.project, "projects/")}", cond = try(google_project_iam_member.audit_sink.condition[0].expression, "") }],
+      [for k, g in google_organization_iam_member.groups : { address = "groups_organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_billing_account_iam_member.groups : { address = "groups_billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
       ) : { role = x.role, on = x.on, cond = x.cond } if x.member == "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com"] == [
       { role = "roles/logging.bucketWriter", on = "projects/t49-logsaa", cond = "" },
     ]

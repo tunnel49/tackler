@@ -110,6 +110,26 @@ resource "google_org_policy_policy" "list" {
   }
 }
 
+# The admin groups (config/gcp/org.yaml, groups:; made by hand in Cloud Identity): roles go to
+# groups, never to a person, so a second admin is a group membership.
+resource "google_organization_iam_member" "groups" {
+  for_each = merge([
+    for g, roles in try(local.org.groups.organization, {}) : { for r in roles : "${g} ${r}" => { group = g, role = r } }
+  ]...)
+  org_id = var.org_id
+  role   = each.value.role
+  member = "group:${each.value.group}"
+}
+
+resource "google_billing_account_iam_member" "groups" {
+  for_each = merge([
+    for g, roles in try(local.org.groups.billing_account, {}) : { for r in roles : "${g} ${r}" => { group = g, role = r } }
+  ]...)
+  billing_account_id = var.billing_account
+  role               = each.value.role
+  member             = "group:${each.value.group}"
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
