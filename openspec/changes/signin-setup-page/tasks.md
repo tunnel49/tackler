@@ -6,7 +6,7 @@ the list changes as the design emerges.
 ## 1. Test list
 
 - [x] 1.1 Scenario "A setting is missing", case: without the sign-in App's manifest
-- [ ] 1.2 Scenario "A manifest that isn't a JSON object" (not JSON; JSON, not an object)
+- [x] 1.2 Scenario "A manifest that isn't a JSON object" (not JSON; JSON, not an object)
 - [ ] 1.3 Scenario "A manifest for another address" (another address; two addresses; missing)
 - [ ] 1.4 Scenario "The Create form"
 - [ ] 1.5 Scenario "The setup cookie"

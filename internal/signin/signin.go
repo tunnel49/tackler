@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -72,6 +73,12 @@ func New(cfg Config) (*Service, error) {
 	}
 	if len(missing) > 0 {
 		err := errors.New("missing settings: " + strings.Join(missing, ", "))
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	var manifest map[string]any
+	if json.Unmarshal([]byte(get("SIGNIN_MANIFEST")), &manifest) != nil || manifest == nil {
+		err := errors.New("SIGNIN_MANIFEST isn't a JSON object")
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
