@@ -28,7 +28,17 @@ type console struct {
 	now func() time.Time
 }
 
+// csp lets the page load its own style sheet and post forms to itself and GitHub, and nothing
+// else: no script, no frame, no other origin.
+const csp = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://github.com; frame-ancestors 'none'; base-uri 'none'"
+
 func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", csp)
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-store")
 	c.mux.ServeHTTP(w, r)
 }
 
