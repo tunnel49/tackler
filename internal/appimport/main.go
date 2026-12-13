@@ -373,14 +373,32 @@ func (s secrets) mayAddVersion(secret string) error {
 		return fmt.Errorf("Secret Manager can't be reached to check secret %s: %w", secret, err)
 	}
 	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("Secret Manager refused to check secret %s in project %s: %s", secret, s.project, googleMessage(res.Status, body))
+	}
 	var answer struct {
 		Permissions []string `json:"permissions"`
 	}
-	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&answer)
+	_ = json.Unmarshal(body, &answer)
 	if !slices.Contains(answer.Permissions, add) {
 		return fmt.Errorf("this run may not add a version to secret %s in project %s; stage 0 makes it and lets environment app-import add versions", secret, s.project)
 	}
 	return nil
+}
+
+// googleMessage is Google's own message in an error answer ({"error": {"message"}}), or the
+// whole answer when it holds none.
+func googleMessage(status string, body []byte) string {
+	var answer struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) == nil && answer.Error.Message != "" {
+		return status + ": " + answer.Error.Message
+	}
+	return status + ": " + strings.TrimSpace(string(body))
 }
 
 func lookup(env []string) func(string) string {
