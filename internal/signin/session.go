@@ -121,8 +121,8 @@ func (s *Service) keepToRevoke(se *session) {
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
-func (s *Service) home(w http.ResponseWriter, se *session) {
-	list, err := s.installations(se.token)
+func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
+	list, err := s.installations(r.Context(), se.token)
 	failed := ""
 	if err != nil {
 		failed = err.Error()

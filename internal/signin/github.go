@@ -123,9 +123,9 @@ type installation struct {
 	CreatedAt           time.Time `json:"created_at"`
 }
 
-// installations are the organization's installed Apps, read with the user token token, page
-// after page as long as GitHub's Link header names a next one.
-func (s *Service) installations(token string) ([]installation, error) {
+// installations are the organization's installed Apps, read with the user token token for as
+// long as ctx lasts, page after page as long as GitHub's Link header names a next one.
+func (s *Service) installations(ctx context.Context, token string) ([]installation, error) {
 	api, err := url.Parse(s.cfg.GitHubAPIURL)
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ func (s *Service) installations(token string) ([]installation, error) {
 		if to.Scheme != api.Scheme || to.Host != api.Host {
 			return nil, fmt.Errorf("The list of installed Apps couldn't be read completely: GitHub named a next page on %s://%s, not on its API address, and it wasn't followed", to.Scheme, to.Host)
 		}
-		req, err := http.NewRequest("GET", next, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", next, nil)
 		if err != nil {
 			return nil, err
 		}

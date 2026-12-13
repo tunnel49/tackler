@@ -131,7 +131,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // root is GET /: the signed-in page, or the sign-in offer without a session.
 func (s *Service) root(w http.ResponseWriter, r *http.Request) {
 	if se := s.session(r); se != nil {
-		s.home(w, se)
+		s.home(w, r, se)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

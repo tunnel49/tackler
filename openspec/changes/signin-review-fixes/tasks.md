@@ -23,7 +23,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.14 Scenario "A redirect is not followed" (L1)
 - [x] 1.15 Scenario "A long answer is cut" (L3)
 - [x] 1.16 Scenario "At most five pages are read" (L3)
-- [ ] 1.17 Scenario "A browser that leaves stops the reading" (L3)
+- [x] 1.17 Scenario "A browser that leaves stops the reading" (L3)
 - [ ] 1.18 Scenario "A sign-out from another site is refused" (L6)
 - [ ] 1.19 Scenario "A sign-out from another origin is refused" (L6)
 - [ ] 1.20 Scenario "A sign-out from the service's own page" (L6)
