@@ -419,6 +419,16 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 	})
 }
 
+// Scenario: The deployer role reaches only the service tackler (change signin-deploy-review-fixes)
+func TestTheDeployerRoleReachesOnlyTheServiceTackler(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The deployer role reaches only the service tackler",
+		stage: "0-bootstrap",
+		file:  "deployer-only-tackler.tftest.hcl",
+	})
+}
+
 // Scenario: The workloads read-write identity manages Cloud Run
 // (with the repository's config/gcp/org.yaml; the run checks the custom role and its grant by
 // address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
