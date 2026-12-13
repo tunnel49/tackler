@@ -49,6 +49,7 @@ type Service struct {
 	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
 	org      string       // the organization, GITHUB_ORG
 	manifest string       // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
+	appName  string       // the sign-in App's name, from its manifest
 
 	mu        sync.Mutex
 	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
@@ -76,7 +77,7 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
-	manifest, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL"))
+	manifest, appName, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL"))
 	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
@@ -111,6 +112,7 @@ func New(cfg Config) (*Service, error) {
 		approver: get("APPROVER_GITHUB_ID"),
 		org:      get("GITHUB_ORG"),
 		manifest: manifest,
+		appName:  appName,
 		sealer:   sealer,
 		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},

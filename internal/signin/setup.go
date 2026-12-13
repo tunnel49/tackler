@@ -12,20 +12,21 @@ import (
 )
 
 // readManifest is the sign-in App's manifest in value, SIGNIN_MANIFEST, with its redirect_url
-// set to address/setup, indented; or an error when value isn't a JSON object or isn't the App of
+// set to address/setup, indented, and the App's name; or an error when value isn't a JSON object or isn't the App of
 // the service at address: its callback_urls must be exactly [address/callback].
-func readManifest(value, address string) (string, error) {
-	var manifest map[string]any
-	if json.Unmarshal([]byte(value), &manifest) != nil || manifest == nil {
-		return "", errors.New("SIGNIN_MANIFEST isn't a JSON object")
+func readManifest(value, address string) (manifest, name string, err error) {
+	var m map[string]any
+	if json.Unmarshal([]byte(value), &m) != nil || m == nil {
+		return "", "", errors.New("SIGNIN_MANIFEST isn't a JSON object")
 	}
 	callback := address + "/callback"
-	if urls, ok := manifest["callback_urls"].([]any); !ok || len(urls) != 1 || urls[0] != callback {
-		return "", fmt.Errorf("SIGNIN_MANIFEST isn't this service's sign-in App: its callback_urls must be exactly [%q]", callback)
+	if urls, ok := m["callback_urls"].([]any); !ok || len(urls) != 1 || urls[0] != callback {
+		return "", "", fmt.Errorf("SIGNIN_MANIFEST isn't this service's sign-in App: its callback_urls must be exactly [%q]", callback)
 	}
-	manifest["redirect_url"] = address + "/setup"
-	b, err := json.MarshalIndent(manifest, "", "  ")
-	return string(b), err
+	m["redirect_url"] = address + "/setup"
+	b, err := json.MarshalIndent(m, "", "  ")
+	name, _ = m["name"].(string)
+	return string(b), name, err
 }
 
 // setupCookie binds a browser to its setup's state, for an hour: GitHub's life for the code.
@@ -33,6 +34,11 @@ const setupCookie = "__Host-setup"
 
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
+	if code := r.URL.Query().Get("code"); code != "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		codePage.Execute(w, codeShown{Code: code, App: s.appName, Workflow: importWorkflow})
+		return
+	}
 	state, err := s.randomID()
 	var sealed string
 	if err == nil {
@@ -66,6 +72,27 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <input type="hidden" name="manifest" value="{{.Manifest}}">
 <button type="submit">Create the App on GitHub</button>
 </form>
+</body>
+</html>
+`))
+
+// importWorkflow is the workflow that imports an App's key with GitHub's code.
+const importWorkflow = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
+
+// codeShown is what the return from GitHub shows: the code and the steps to import it.
+type codeShown struct{ Code, App, Workflow string }
+
+var codePage = template.Must(template.New("code").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler: import the sign-in App's key</title></head>
+<body>
+<p>GitHub created the App. Its code, valid for an hour and once:</p>
+<pre>{{.Code}}</pre>
+<ol>
+<li>Open the repository's Actions and the workflow <a href="{{.Workflow}}">Setup · Import an App key</a>.</li>
+<li>Run it with this code, and pick the App {{.App}}.</li>
+<li>Do it within the hour: the code expires then.</li>
+</ol>
 </body>
 </html>
 `))
