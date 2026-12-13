@@ -57,7 +57,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.50 Scenario "A session whose token can't be revoked for want of the secret is logged" (upstream-errors; found at verify)
 - [x] 1.51 Scenario "Too many sign-ins under way are refused" (found at verify)
 - [x] 1.52 Scenario "A sign-in never finished is forgotten" (found at verify)
-- [ ] 1.53 Scenario "GitHub's token address answers an error" (upstream-errors; found at verify)
+- [x] 1.53 Scenario "GitHub's token address answers an error" (upstream-errors; found at verify)
 - [ ] 1.54 Scenario "GitHub doesn't answer" (upstream-errors; found at verify)
 - [ ] 1.55 Scenario "Stopping ends within its bound even when GitHub hangs" (found at verify)
 - [ ] 1.56 Refactor: the behaviour tests give GitHub's web flow and its API different addresses, so a mix-up fails (found at verify)

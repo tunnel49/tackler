@@ -35,6 +35,10 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		answer, _ := io.ReadAll(resp.Body)
+		return "", errors.New(ghanswer.Message(resp.StatusCode, answer))
+	}
 	var answer struct {
 		AccessToken      string `json:"access_token"`
 		Error            string `json:"error"`
