@@ -707,3 +707,32 @@ func TestTheApproverGetsASession(t *testing.T) {
 		t.Errorf("the token was revoked: %+v", r)
 	}
 }
+
+// Scenario: The session cookie
+func TestTheSessionCookie(t *testing.T) {
+	random := &randomSource{}
+	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
+	p := s.signIn(t).callback
+	if p.status != http.StatusOK {
+		t.Errorf("the callback = %d, want 200", p.status)
+	}
+	c := cookieNamed(p, sessionCookie)
+	if c == nil {
+		t.Fatalf("the callback sets no %s cookie: %q", sessionCookie, p.header.Values("Set-Cookie"))
+	}
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || c.Path != "/" {
+		t.Errorf("the session cookie is %q, want HttpOnly, Secure, SameSite=Strict and Path=/", c.Raw)
+	}
+	if c.Value == userToken {
+		t.Errorf("the session cookie holds the token")
+	}
+	random.checkRandom(t, "the session cookie's value", c.Value)
+	if pre := cookieNamed(p, preSignIn); pre == nil || pre.MaxAge >= 0 || pre.Value != "" {
+		t.Errorf("the callback doesn't clear the pre-sign-in cookie: %q", p.header.Values("Set-Cookie"))
+	}
+	for _, want := range []string{`href="/"`, `<meta http-equiv="refresh" content="0; url=/">`} {
+		if !strings.Contains(p.body, want) {
+			t.Errorf("the callback's page doesn't hold %s:\n%s", want, p.body)
+		}
+	}
+}
