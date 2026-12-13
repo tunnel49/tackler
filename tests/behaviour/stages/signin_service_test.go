@@ -4,6 +4,7 @@
 package stages_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -378,5 +379,26 @@ func TestStage2NamesWhatStage0Makes(t *testing.T) {
 	wantAccount := account["account_id"] + "@" + account["project"] + ".iam.gserviceaccount.com"
 	if got := service["service_account"]; got != wantAccount {
 		t.Errorf("Scenario %q: stage 2's service runs as %q, want stage 0's account %s", name, got, wantAccount)
+	}
+}
+
+// Scenario: The repository's manifest names the seed project's service
+// (change signin-deploy-review-fixes: the stage tests' copy names the test inputs' callback, so
+// this reads the repository's own manifest.)
+func TestTheRepositorysManifestNamesTheSeedProjectsService(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, "config", "github", "apps", "signin.json"))
+	if err != nil {
+		t.Fatalf("config/github/apps/signin.json: %v", err)
+	}
+	var manifest struct {
+		CallbackURLs []string `json:"callback_urls"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatalf("config/github/apps/signin.json: %v", err)
+	}
+	form := regexp.MustCompile(`^https://tackler-[0-9]{12}\.europe-north1\.run\.app/callback$`)
+	if len(manifest.CallbackURLs) != 1 || !form.MatchString(manifest.CallbackURLs[0]) {
+		t.Errorf("config/github/apps/signin.json names the callbacks %q, want one of the form https://tackler-<12 digits>.europe-north1.run.app/callback", manifest.CallbackURLs)
 	}
 }
