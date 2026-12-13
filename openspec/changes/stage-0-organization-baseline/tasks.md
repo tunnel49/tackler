@@ -19,7 +19,7 @@
 - [x] 1.17 object-writes, Scenario "Organization policies are written one rule per object"
 - [x] 1.18 organization-baseline, Scenario "Configured group roles are granted to the group"
 - [x] 1.19 organization-baseline, Scenario "Main's groups keep their roles"
-- [ ] 1.20 organization-baseline, Scenario "A role for a person is refused"
+- [x] 1.20 organization-baseline, Scenario "A role for a person is refused"
 - [ ] 1.21 organization-baseline, Scenario "The alert address gets main's kinds of mail"
 - [ ] 1.22 organization-baseline, Scenario "An address in the configuration is refused"
 - [ ] 1.23 organization-baseline, Scenario "A plan without the alert address fails"
