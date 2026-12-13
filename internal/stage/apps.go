@@ -1,11 +1,14 @@
 package stage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 // LeftOut is a stage 2 module left out of the plan because an App it needs isn't ready, and why.
@@ -15,13 +18,47 @@ type LeftOut struct {
 }
 
 // appReadiness tells, for each App of stage 2, why it isn't ready ("" when it is), from its
-// manifest and client ID in the working directory root.
-func appReadiness(root string) map[string]string {
+// manifest and client ID in the working directory root and its key's versions, listed with
+// gcloud (the job's own sign-in). keys are the App keys' short names on keyring by role. A
+// listing that fails is an error.
+func appReadiness(root, keyring string, keys map[string][]string, gcloud func(...string) (run.Result, error)) (map[string]string, error) {
 	why := map[string]string{}
 	for _, role := range appRoles {
 		why[role] = appFilesProblem(root, role)
+		problem, err := appKeyProblem(keyring, role, keys["app-"+role], gcloud)
+		if err != nil {
+			return nil, err
+		}
+		if why[role] == "" {
+			why[role] = problem
+		}
 	}
-	return why
+	return why, nil
+}
+
+// appKeyProblem says what is wrong with role's key (found holds the names of the keys
+// labelled for it): "" when it is the one key with the label and has an enabled version.
+func appKeyProblem(keyring, role string, found []string, gcloud func(...string) (run.Result, error)) (string, error) {
+	label := "tackler-role=app-" + role
+	if len(found) != 1 {
+		return fmt.Sprintf("%d keys labelled %s on key ring %s", len(found), label, keyring), nil
+	}
+	res, err := gcloud(VersionsArgs(keyring, found[0])...)
+	if f := res.Failed(err); f != nil {
+		return "", fmt.Errorf("can't list the versions of the key labelled %s on %s; check that stage 0 lets this job's environment list them: %s", label, keyring, f.Error())
+	}
+	if !slices.Contains(strings.Fields(res.Stdout), "ENABLED") {
+		return "the key labelled " + label + " has no enabled version", nil
+	}
+	return "", nil
+}
+
+// VersionsArgs are gcloud's arguments that list the states of the versions of key (its short
+// name) on keyring.
+func VersionsArgs(keyring, key string) []string {
+	parts := strings.Split(keyring, "/")
+	return []string{"kms", "keys", "versions", "list", "--key=" + key, "--keyring=" + parts[5], "--location=" + parts[3],
+		"--project=" + parts[1], "--format=value(state)"}
 }
 
 // appFilesProblem says what is wrong with role's manifest or client ID, or "" when nothing is.

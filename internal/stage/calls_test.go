@@ -252,7 +252,8 @@ func fullListing() string {
 
 // runRules are runFake's answers.
 func runRules(changed string) []fakecli.Rule {
-	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...)}
+	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
+		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
 	for n, name := range []string{"bootstrap", "resman", "workloads"} {
 		stage := fmt.Sprintf("%d-%s", n, name)
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"

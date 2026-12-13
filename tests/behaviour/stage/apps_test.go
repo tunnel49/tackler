@@ -103,3 +103,15 @@ func TestAModulesAppIsntReadyNoClientID(t *testing.T) {
 	res := startWorkloads(t, run{remove: []string{"config/github/apps/planning.client-id"}})
 	wantLeftOut(t, res, "planning")
 }
+
+// Scenario: A module's App isn't ready
+// (no enabled version: the key labelled tackler-role=app-planning has only a version pending
+// import, disabled or destroyed.)
+func TestAModulesAppIsntReadyNoEnabledVersion(t *testing.T) {
+	for _, states := range [][]string{{"PENDING_IMPORT"}, {"DISABLED"}, {"DESTROYED"}, {"DESTROYED", "DISABLED", "PENDING_IMPORT"}, nil} {
+		t.Run(strings.Join(states, ",")+"/", func(t *testing.T) {
+			res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("planning", states...)}})
+			wantLeftOut(t, res, "planning")
+		})
+	}
+}

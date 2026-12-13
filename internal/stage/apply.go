@@ -42,7 +42,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, _, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}

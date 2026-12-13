@@ -242,6 +242,7 @@ var readOnlyGcloud = [][]string{
 	{"auth", "print-access-token"},
 	{"auth", "list"},
 	{"kms", "keys", "list"},
+	{"kms", "keys", "versions", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
 	{"storage", "ls"},

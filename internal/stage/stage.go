@@ -245,7 +245,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, byRole, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return planned{}, err.Error()
 	}
@@ -311,7 +311,11 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	var left []LeftOut
 	if stage == workloads {
-		left = leftOut(appReadiness(j.root))
+		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
+		if err != nil {
+			return planned{}, err.Error()
+		}
+		left = leftOut(why)
 	}
 	plan, err := tofu(append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
 		excludeArgs(left)...)...)
