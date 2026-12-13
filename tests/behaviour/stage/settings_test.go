@@ -12,13 +12,14 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-// stage0Settings are "the stage 0 settings": a valid run's plus the five the bootstrap program
-// prints or the runner sets.
+// stage0Settings are "the stage 0 settings": a valid run's plus the six the bootstrap program
+// prints, the operator sets or the runner sets.
 func stage0Settings() map[string]string {
 	return map[string]string{
 		"SEED_PROJECT_NUMBER":        "123456789012",
 		"ORG_ID":                     "111122223333",
 		"BILLING_ACCOUNT":            "0A0A0A-1B1B1B-2C2C2C",
+		"ALERT_EMAIL":                "alerts@example.com",
 		"GITHUB_REPOSITORY_ID":       "987654321",
 		"GITHUB_REPOSITORY_OWNER_ID": "12345678",
 	}
@@ -36,7 +37,7 @@ func declaring(names ...string) string {
 // tableInputs are the inputs of the table in "A stage gets the settings it declares" but `owner`:
 // what stage 0 declares in "Stage 0 gets its settings".
 var tableInputs = []string{"seed_project", "seed_project_number", "state_bucket", "kms_key_ring",
-	"org_id", "billing_account", "repo_id", "owner_id"}
+	"org_id", "billing_account", "alert_email", "repo_id", "owner_id"}
 
 // stage0Values are the values the table's inputs get from the stage 0 settings.
 var stage0Values = map[string]string{
@@ -46,6 +47,7 @@ var stage0Values = map[string]string{
 	"kms_key_ring":        keyring,
 	"org_id":              "111122223333",
 	"billing_account":     "0A0A0A-1B1B1B-2C2C2C",
+	"alert_email":         "alerts@example.com",
 	"repo_id":             "987654321",
 	"owner_id":            "12345678",
 }
