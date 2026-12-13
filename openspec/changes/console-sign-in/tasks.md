@@ -15,7 +15,7 @@
 - [x] 1.13 Scenarios "Sign-out" and "Sign-out from elsewhere is refused"
 - [x] 1.14 Scenario "Wrong method and oversized body"
 - [x] 1.15 Scenario "Sign-in attempts are logged"
-- [ ] 1.16 Scenarios "The setup page posts the manifest", "The code is shown with the way on", "A code for another browser is not shown"
+- [x] 1.16 Scenarios "The setup page posts the manifest", "The code is shown with the way on", "A code for another browser is not shown"
 - [ ] 1.17 `cmd/console` serves on `PORT` (unit test of the settings)
 
 ## 2. The image (console-image)

@@ -26,6 +26,7 @@ func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, e
 	mux.HandleFunc("POST /signin", c.signin)
 	mux.HandleFunc("GET /callback", c.callback)
 	mux.HandleFunc("POST /signout", c.signout)
+	mux.HandleFunc("GET /setup", c.setup)
 	c.mux = mux
 	return c, nil
 }
@@ -33,6 +34,7 @@ func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, e
 type console struct {
 	s        settings
 	signins  flows
+	setups   flows
 	sessions sessions
 	secret   secretCache
 	http     *http.Client
@@ -111,6 +113,22 @@ var pages = template.Must(template.New("").Parse(`
 {{define "problem"}}{{template "top"}}
 <p>{{.}}</p>
 <p><a href="/">Back</a></p>
+{{template "bottom"}}{{end}}
+{{define "setup"}}{{template "top"}}
+<h2>Create the sign-in App</h2>
+<p>This sends the manifest below to GitHub, which shows the App it would create for the organization. Create it there; GitHub then sends you back here with a one-time code.</p>
+<form method="post" action="{{.Action}}"><input type="hidden" name="manifest" value="{{.Manifest}}"><button type="submit">Create {{.Name}}</button></form>
+<pre>{{.Pretty}}</pre>
+{{template "bottom"}}{{end}}
+{{define "created"}}{{template "top"}}
+<h2>{{.Name}} is created</h2>
+<p>Within the hour:</p>
+<ol>
+<li>Copy the code: <code>{{.Code}}</code></li>
+<li>Open <a href="{{.Import}}">Setup · Import an App key</a>, Run workflow, choose {{.Name}}, paste the code, Run workflow.</li>
+<li>The run's summary links the install page and names the client ID to commit.</li>
+</ol>
+<p>The code works once; the import stores the App's client secret in Secret Manager.</p>
 {{template "bottom"}}{{end}}
 {{define "home"}}{{template "top"}}
 <form method="post" action="/signin"><button type="submit">Sign in with GitHub</button></form>
