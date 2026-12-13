@@ -57,8 +57,8 @@
 - [x] 5.2 Scenarios "The image digest is missing or malformed" and "A caller's image doesn't reach OpenTofu"
 - [x] 5.3 Scenario "Stage 0's Apply gets the image as Plan did"
 - [x] 5.4 Scenario "The planned image is pushed before the apply"
-- [ ] 5.5 Scenarios "A plan that doesn't touch the service pushes nothing" and "Plans that differ push nothing"
-- [ ] 5.6 Scenarios "Another image than the planned one stops Apply" and "A push the registry refuses stops Apply"
+- [x] 5.5 Scenarios "A plan that doesn't touch the service pushes nothing" and "Plans that differ push nothing"
+- [x] 5.6 Scenarios "Another image than the planned one stops Apply" and "A push the registry refuses stops Apply"
 - [ ] 5.7 Workflows: "The workflow builds the console image before signing in", "Apply builds the console image", "Apply's steps run in order"
 
 ## 6. Docs

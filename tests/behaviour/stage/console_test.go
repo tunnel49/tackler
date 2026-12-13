@@ -314,3 +314,57 @@ func wantApplied0(t *testing.T, res inproc.Result) {
 		t.Errorf("OpenTofu applied %d times, want once in %s; calls:\n%s", len(as), stage0Dir, callList(res))
 	}
 }
+
+// Scenario: A plan that doesn't touch the service pushes nothing
+func TestAPlanThatDoesntTouchTheServicePushesNothing(t *testing.T) {
+	_, d := layout(t)
+	for name, plan := range map[string]*tofuplan.Plan{
+		"no change of it": nil,
+		"no-op":           servicePlan(noOpAction, imageRef(d)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			reg := registry.New(t, rwToken)
+			res := startConsoleApply(t, consoleApply{approved: plan, fresh: plan, reg: reg})
+			wantApplied0(t, res)
+			nothingPushed(t, reg)
+		})
+	}
+}
+
+// Scenario: Plans that differ push nothing
+func TestPlansThatDifferPushNothing(t *testing.T) {
+	_, d := layout(t)
+	reg := registry.New(t, rwToken)
+	res := startConsoleApply(t, consoleApply{approved: servicePlan(createAction, imageRef(d)), reg: reg})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (refused)\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	nothingApplied(t, res)
+	nothingPushed(t, reg)
+}
+
+// Scenario: Another image than the planned one stops Apply
+func TestAnotherImageThanThePlannedOneStopsApply(t *testing.T) {
+	other := "sha256:" + strings.Repeat("e", 64)
+	_, d := layout(t)
+	reg := registry.New(t, rwToken)
+	plan := servicePlan(createAction, imageRef(other))
+	res := startConsoleApply(t, consoleApply{approved: plan, fresh: plan, reg: reg})
+	msg := stopped(t, res, "tofu/0-bootstrap/fresh.tfplan")
+	mentions(t, msg, other, d)
+	nothingApplied(t, res)
+	nothingPushed(t, reg)
+}
+
+// Scenario: A push the registry refuses stops Apply
+func TestAPushTheRegistryRefusesStopsApply(t *testing.T) {
+	const refusal = "Permission \"artifactregistry.repositories.uploadArtifacts\" denied on resource"
+	_, d := layout(t)
+	reg := registry.New(t, rwToken)
+	reg.Refuse(403, `{"errors":[{"code":"DENIED","message":"`+refusal+`"}]}`)
+	plan := servicePlan(createAction, imageRef(d))
+	res := startConsoleApply(t, consoleApply{approved: plan, fresh: plan, reg: reg})
+	msg := stopped(t, res, "tofu/0-bootstrap/fresh.tfplan")
+	mentions(t, msg, "403", refusal)
+	nothingApplied(t, res)
+}
