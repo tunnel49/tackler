@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -305,5 +306,63 @@ func TestTheMetadataServerCantBeReached(t *testing.T) {
 		if !strings.Contains(s.log.String(), want) {
 			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
 		}
+	}
+}
+
+// cookieNamed is the cookie named name that p sets, or nil.
+func cookieNamed(p page, name string) *http.Cookie {
+	for _, c := range (&http.Response{Header: p.header}).Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+// authorizeQuery is the query of the redirect to GitHub's authorize address that p holds,
+// failing the test when p is no such redirect.
+func (s *service) authorizeQuery(t *testing.T, p page) url.Values {
+	t.Helper()
+	if p.status != http.StatusFound && p.status != http.StatusSeeOther {
+		t.Fatalf("GET /signin = %d with\n%s\nwant a redirect", p.status, p.body)
+	}
+	to, err := url.Parse(p.header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base := to.Scheme + "://" + to.Host + to.Path; base != s.github.URL()+"/login/oauth/authorize" {
+		t.Fatalf("GET /signin redirects to %s, want %s/login/oauth/authorize", base, s.github.URL())
+	}
+	return to.Query()
+}
+
+// preSignIn is the name of the pre-sign-in cookie.
+const preSignIn = "__Host-signin"
+
+// Scenario: The redirect to GitHub
+func TestTheRedirectToGitHub(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/signin")
+	q := s.authorizeQuery(t, p)
+	for name, want := range map[string]string{
+		"client_id":             "Iv1.example",
+		"redirect_uri":          "https://tackler.example/callback",
+		"code_challenge_method": "S256",
+	} {
+		if got := q.Get(name); got != want {
+			t.Errorf("the redirect's %s = %q, want %q", name, got, want)
+		}
+	}
+	for _, name := range []string{"state", "code_challenge"} {
+		if q.Get(name) == "" {
+			t.Errorf("the redirect has no %s: %s", name, q.Encode())
+		}
+	}
+	c := cookieNamed(p, preSignIn)
+	if c == nil {
+		t.Fatalf("GET /signin sets no %s cookie: %q", preSignIn, p.header.Values("Set-Cookie"))
+	}
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 {
+		t.Errorf("the pre-sign-in cookie is %q, want HttpOnly, Secure, SameSite=Lax, Path=/ and Max-Age=600", c.Raw)
 	}
 }
