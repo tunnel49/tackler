@@ -17,7 +17,7 @@
 - [x] 1.15 organization-baseline, Scenario "Main's rules are in force"
 - [x] 1.16 organization-baseline, Scenario "A rule taken out is lifted"
 - [x] 1.17 object-writes, Scenario "Organization policies are written one rule per object"
-- [ ] 1.18 organization-baseline, Scenario "Configured group roles are granted to the group"
+- [x] 1.18 organization-baseline, Scenario "Configured group roles are granted to the group"
 - [ ] 1.19 organization-baseline, Scenario "Main's groups keep their roles"
 - [ ] 1.20 organization-baseline, Scenario "A role for a person is refused"
 - [ ] 1.21 organization-baseline, Scenario "The alert address gets main's kinds of mail"
