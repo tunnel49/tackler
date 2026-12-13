@@ -18,7 +18,7 @@
 //
 // Any other path is answered 404, each answer with Google's error body. Fail makes it answer
 // every request with one error, RefuseAdd only every addVersion; AnswerAddWithoutName answers
-// addVersion without the new version's name.
+// addVersion without the new version's name; StopFailing undoes Fail.
 package secretmanager
 
 import (
@@ -127,6 +127,13 @@ func (s *Server) Versions(project, id string) [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([][]byte(nil), s.versions["projects/"+project+"/secrets/"+id]...)
+}
+
+// StopFailing undoes Fail: later requests are answered as before it.
+func (s *Server) StopFailing() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail = nil
 }
 
 // Requests are the requests received so far, in order.

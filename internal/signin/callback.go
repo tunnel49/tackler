@@ -36,47 +36,54 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.refuseState(w)
 		return
 	}
-	s.mu.Lock()
-	start, known := s.pending[c.Value]
-	delete(s.pending, c.Value) // used once, whatever happens next
-	s.mu.Unlock()
-	sameState := subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
-	if !known || !sameState || s.cfg.Now().Sub(start.at) > stateLife {
+	start, err := s.open(c.Value)
+	sameState := err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
+	if !sameState || s.cfg.Now().Sub(start.at) > stateLife || !s.use(start) {
 		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused")
 		s.refuseState(w)
 		return
 	}
 	a, err := s.readApp(context.Background())
 	if err != nil {
-		s.failSignIn(w, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+		s.failSignIn(w, "The sign-in App's secret couldn't be read: "+err.Error())
 		return
 	}
 	token, err := s.exchange(a, r.URL.Query().Get("code"), start.verifier)
 	if err != nil {
-		s.failSignIn(w, problem{"GitHub didn't sign you in.", err.Error()})
+		s.failSignIn(w, "GitHub didn't sign the user in: "+err.Error())
 		return
 	}
 	u, err := s.user(token)
 	if err != nil {
 		s.revoke(context.Background(), a, token)
-		s.failSignIn(w, problem{"GitHub didn't say who signed in.", err.Error()})
+		s.failSignIn(w, "GitHub didn't say who signed in: "+err.Error())
 		return
 	}
 	if strconv.FormatInt(u.ID, 10) != s.approver {
 		fmt.Fprintf(s.cfg.Log, "sign-in: user %d refused: not the approver\n", u.ID)
 		s.revoke(context.Background(), a, token)
-		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
+		writeProblem(w, http.StatusForbidden, problem{Message: "Only the approver may sign in."})
 		return
 	}
 	id, err := s.randomID()
 	if err != nil {
-		s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
+		s.revoke(context.Background(), a, token)
+		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
 		return
 	}
 	now := s.cfg.Now()
 	s.mu.Lock()
-	s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
+	stopping := s.stopping
+	if !stopping {
+		s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, clientID: a.ClientID, created: now, lastUsed: now}
+	}
 	s.mu.Unlock()
+	if stopping {
+		fmt.Fprintf(s.cfg.Log, "sign-in: user %d refused: the service is stopping\n", u.ID)
+		s.revoke(context.Background(), a, token)
+		writeProblem(w, http.StatusServiceUnavailable, problem{Message: "The service is stopping: sign in again in a moment."})
+		return
+	}
 	fmt.Fprintf(s.cfg.Log, "sign-in: user %d signed in\n", u.ID)
 	http.SetCookie(w, &http.Cookie{
 		Name: preSignInCookie, Path: "/", MaxAge: -1,
@@ -90,10 +97,21 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, signedInPage)
 }
 
+// use marks start's state used, once, until it expires, and reports whether it wasn't used yet.
+func (s *Service) use(start signInStart) bool {
+	key := sha256.Sum256([]byte(start.state))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, used := s.used[key]; used {
+		return false
+	}
+	s.used[key] = start.at.Add(stateLife)
+	return true
+}
+
 // failSignIn answers a callback that failed upstream, logging it in one line with the reason.
-func (s *Service) failSignIn(w http.ResponseWriter, p problem) {
-	fmt.Fprintf(s.cfg.Log, "sign-in: failed: %s\n", p.Upstream)
-	writeProblem(w, http.StatusBadGateway, p)
+func (s *Service) failSignIn(w http.ResponseWriter, reason string) {
+	s.unavailable(w, http.StatusBadGateway, notAvailable, reason)
 }
 
 // refuseState answers a callback without its valid state, offering to sign in again.

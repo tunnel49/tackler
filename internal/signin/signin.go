@@ -4,6 +4,7 @@ package signin
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -48,9 +49,13 @@ type Service struct {
 	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
 	org      string       // the organization, GITHUB_ORG
 
-	mu       sync.Mutex
-	pending  map[string]signInStart // pre-sign-in cookie value -> its sign-in
-	sessions map[[32]byte]*session  // SHA-256 of the session cookie's value -> its session
+	mu        sync.Mutex
+	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
+	used      map[[32]byte]time.Time // SHA-256 of each state a callback used -> when that state expires
+	sessions  map[[32]byte]*session  // SHA-256 of the session cookie's value -> its session
+	unrevoked []*session             // ended sessions whose token couldn't be revoked yet
+	stopping  bool                   // Stop was called: no new session
+	failures  int                    // failures shown with a reference so far
 }
 
 // settings the service needs to start.
@@ -82,14 +87,25 @@ func New(cfg Config) (*Service, error) {
 	if cfg.StopWithin == 0 {
 		cfg.StopWithin = 4 * time.Second
 	}
+	sealer, err := newSealer(cfg.Random)
+	if err != nil {
+		fmt.Fprintln(cfg.Log, "No key could be made for the pre-sign-in cookie:", err)
+		return nil, err
+	}
 	return &Service{
-		cfg:      cfg,
-		client:   &http.Client{Timeout: cfg.CallTimeout},
+		cfg: cfg,
+		client: &http.Client{
+			Timeout: cfg.CallTimeout,
+			// A redirect is answered as it is, and fails the call's status check: Go would send
+			// a 307's or 308's body (a secret, the verifier, a token) again to the new address.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		secret:   get("SIGNIN_SECRET"),
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),
 		org:      get("GITHUB_ORG"),
-		pending:  map[string]signInStart{},
+		sealer:   sealer,
+		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},
 	}, nil
 }
@@ -115,39 +131,26 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // root is GET /: the signed-in page, or the sign-in offer without a session.
 func (s *Service) root(w http.ResponseWriter, r *http.Request) {
 	if se := s.session(r); se != nil {
-		s.home(w, se)
+		s.home(w, r, se)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signInPage)
 }
 
-// maxPending is how many sign-ins may be under way at once.
-const maxPending = 100
-
 // signIn starts a sign-in: GET /signin.
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	full := len(s.pending) >= maxPending
-	s.mu.Unlock()
-	if full {
-		fmt.Fprintln(s.cfg.Log, "sign-in: refused: too many sign-ins are under way")
-		writeProblem(w, http.StatusTooManyRequests, problem{"Too many sign-ins are under way; try again later.", ""})
-		return
-	}
 	a, err := s.readApp(context.Background())
 	switch {
 	case errors.Is(err, errNotSetUp):
-		s.showProblem(w, http.StatusServiceUnavailable, problem{
+		s.unavailable(w, http.StatusServiceUnavailable,
 			"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
-			err.Error(),
-		})
+			err.Error())
 	case errors.Is(err, errUnreadable):
-		s.showProblem(w, http.StatusInternalServerError, problem{
-			"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", "",
-		})
+		s.unavailable(w, http.StatusInternalServerError,
+			"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", err.Error())
 	case err != nil:
-		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+		s.unavailable(w, http.StatusBadGateway, notAvailable, "The sign-in App's secret couldn't be read: "+err.Error())
 	default:
 		s.redirectToGitHub(w, r, a)
 	}
@@ -156,21 +159,23 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 // redirectToGitHub sends the browser to GitHub's authorize address for a with a new state and
 // PKCE challenge, bound to the browser by a new pre-sign-in cookie.
 func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app) {
-	var state, verifier, pending string
-	for _, v := range []*string{&state, &verifier, &pending} {
+	var state, verifier string
+	for _, v := range []*string{&state, &verifier} {
 		id, err := s.randomID()
 		if err != nil {
-			s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
+			s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
 			return
 		}
 		*v = id
 	}
-	s.mu.Lock()
-	s.pending[pending] = signInStart{state, verifier, s.cfg.Now()}
-	s.mu.Unlock()
+	sealed, err := s.seal(signInStart{state, verifier, s.cfg.Now()})
+	if err != nil {
+		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
+		return
+	}
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
-		Name: preSignInCookie, Value: pending, Path: "/", MaxAge: 600,
+		Name: preSignInCookie, Value: sealed, Path: "/", MaxAge: 600,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	q := url.Values{
@@ -201,25 +206,37 @@ var securityHeaders = map[string]string{
 	"Cache-Control":              "no-store",
 }
 
-// problem is a page that says what went wrong, with the upstream's own words.
-type problem struct{ Message, Upstream string }
+// problem is a page that says what went wrong, with a reference to the log line that says why.
+type problem struct{ Message, Reference string }
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>{{.Message}}</p>
-<p>{{.Upstream}}</p>
-</body>
+{{if .Reference}}<p>Reference: {{.Reference}}</p>
+{{end}}</body>
 </html>
 `))
 
-// showProblem answers with a page that shows p, and logs p's upstream reason.
-func (s *Service) showProblem(w http.ResponseWriter, status int, p problem) {
-	if p.Upstream != "" {
-		fmt.Fprintln(s.cfg.Log, p.Upstream)
-	}
-	writeProblem(w, status, p)
+// notAvailable is what a visitor without a session is told when an upstream call failed.
+const notAvailable = "Sign-in isn't available right now. Give the reference below to whoever runs the service: the service's log says why."
+
+// unavailable answers a visitor without a session with message and a new reference, and logs
+// upstream, the reason, with that reference: the reason stays out of the page.
+func (s *Service) unavailable(w http.ResponseWriter, status int, message, upstream string) {
+	ref := s.reference()
+	fmt.Fprintf(s.cfg.Log, "sign-in: failed (reference %s): %q\n", ref, upstream)
+	writeProblem(w, status, problem{Message: message, Reference: ref})
+}
+
+// reference names one failure in the log: the time to the second and a count, no random value.
+func (s *Service) reference() string {
+	s.mu.Lock()
+	s.failures++
+	n := s.failures
+	s.mu.Unlock()
+	return fmt.Sprintf("%s #%d", s.cfg.Now().UTC().Format(time.RFC3339), n)
 }
 
 // writeProblem answers status with p's page.
@@ -248,3 +265,9 @@ func lookup(env []string) func(string) string {
 	}
 	return func(name string) string { return m[name] }
 }
+
+// maxAnswer is as much of an upstream answer as the service reads.
+const maxAnswer = 1 << 20
+
+// limited is resp's body, cut at maxAnswer.
+func limited(resp *http.Response) io.Reader { return io.LimitReader(resp.Body, maxAnswer) }
