@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Requirement: The logs project's ID is random, made once and kept
+// Requirement: The logs project's ID is random and kept for its life
 
 // Scenario: The logs project gets a random ID
 // (What it needs: stage 0 requires hashicorp/random at main's 3.9.1, exactly, and locks it with
@@ -70,4 +70,16 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 	if !declared {
 		t.Error("tofu/0-bootstrap/ does not declare the input alert_email")
 	}
+}
+
+// Requirement: Stage 0 makes the folder `foundation`
+
+// Scenario: The foundation folder is made under the organization
+func TestTheFoundationFolderIsMadeUnderTheOrganization(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The foundation folder is made under the organization",
+		stage: "0-bootstrap",
+		file:  "foundation-folder-made.tftest.hcl",
+	})
 }
