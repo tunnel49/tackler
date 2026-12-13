@@ -51,6 +51,8 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [ ] 1.44 Requirement "The sign-in service shows the upstream reason" (upstream-errors): Secret Manager can't be reached
 - [x] 1.45 Requirement "The sign-in service shows the upstream reason" (upstream-errors): GitHub answers `GET /user` with an error status (found at 1.17)
 - [x] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
+- [ ] 1.47 Scenario "A failed user lookup revokes the token"
+- [ ] 1.48 Scenario "Only GitHub's own next page is followed"
 
 ## 2. Docs
 

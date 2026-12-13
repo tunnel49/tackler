@@ -110,12 +110,18 @@ got. A refresh token in GitHub's answer SHALL be dropped.
 ### Requirement: Only the approver gets a session
 When the user who signed in is not the approver (by GitHub user ID), the service SHALL revoke
 their token at once and answer 403, giving no session. The approver SHALL get a session.
+When GitHub can't say who signed in, the token SHALL be revoked too, and no session given.
 
 #### Scenario: Someone else is refused and their token revoked
 - **WHEN** GitHub knows the user who signs in as user `2002`, login `mallory`
 - **THEN** the answer is 403, sets no session cookie and says that only the approver may sign in
 - **AND** GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example`, authenticated as `Iv1.example` with `cs_example`, before the answer
 - **AND** no other request was made with `ghu_example` after `GET /user`
+
+#### Scenario: A failed user lookup revokes the token
+- **WHEN** a browser signs in, the code's exchange succeeds, and GitHub answers `GET /user` with 503 and the message `Service Unavailable`
+- **THEN** GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example`, and the callback's answer sets no session cookie
+- **AND** the page and the log hold `503` and `Service Unavailable`
 
 #### Scenario: The approver gets a session
 - **WHEN** the approver signs in
@@ -175,7 +181,8 @@ at GitHub and its cookie no longer works.
 ### Requirement: The signed-in page lists the organization's installed Apps
 Signed in, `GET /` SHALL show `Signed in as <login>` and, read with the approver's token on the
 server, every App installed on the organization: its slug, `all` or `selected` repositories, and
-its created date. Every value from GitHub SHALL be shown as escaped text.
+its created date. Every value from GitHub SHALL be shown as escaped text. A next page SHALL be
+followed only on GitHub's API address, so the token goes nowhere else.
 
 #### Scenario: The installed Apps are shown
 - **WHEN** a signed-in browser asks for `GET /` and the organization has the Apps `t49-tackler-labels` (all repositories, created 2026-12-01) and `t49-tackler-signin` (selected, created 2026-12-10)
@@ -185,6 +192,11 @@ its created date. Every value from GitHub SHALL be shown as escaped text.
 #### Scenario: Every page of installations is shown
 - **WHEN** the organization has 120 installed Apps and GitHub answers in pages
 - **THEN** the page shows all 120
+
+#### Scenario: Only GitHub's own next page is followed
+- **WHEN** a signed-in browser asks for `GET /` and GitHub's answer to the installations has a Link header whose `rel="next"` names an address on another host, or with another scheme, than GitHub's API address
+- **THEN** no request reaches that address and `ghu_example` is sent nowhere but GitHub's API
+- **AND** the page says the list of installed Apps couldn't be read completely, and the log names the refused address's host
 
 #### Scenario: GitHub's text is escaped
 - **WHEN** an installation's slug is `<b>x</b>&"'`
