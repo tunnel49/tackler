@@ -29,7 +29,7 @@
 - [x] 1.27 stage-access, Scenario "No read-only identity gains access through the baseline"
 - [x] 1.28 stage-code, Scenario "The APIs stage 0 uses are turned on in the seed project" (three more APIs); "An API stage 0 stops managing stays on" still passes
 - [x] 1.29 stage-code, Scenario "The baseline's objects have main's names"
-- [ ] 1.30 stage-code, Scenario "Keys, ring, bucket and project come from the inputs" (baseline objects outside the seed project); "Objects are marked as stage 0's" covers the logs project and the dataset
+- [x] 1.30 stage-code, Scenario "Keys, ring, bucket and project come from the inputs" (baseline objects outside the seed project); "Objects are marked as stage 0's" covers the logs project and the dataset
 - [ ] 1.31 bootstrap-targets, Scenario "The first run makes none of the baseline"
 - [ ] 1.32 bootstrap-targets, Scenario "The first run needs no alert address"; the other bootstrap-targets scenarios still pass
 - [ ] 1.33 stage-plan, Scenario "Stage 0 gets its settings" (`alert_email` from `ALERT_EMAIL`)
