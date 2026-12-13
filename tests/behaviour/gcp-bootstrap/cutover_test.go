@@ -377,6 +377,31 @@ func TestCutoverStateChangedSincePreviewStops(t *testing.T) {
 	}
 }
 
+// Scenario: Changes that differ from the preview stop it
+func TestCutoverChangesThatDifferFromThePreviewStop(t *testing.T) {
+	const addr = "google_project_iam_custom_role.key_lister"
+	// Stage 0's rehearsal plan creates the custom role, which wasn't live at the preview.
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: addr,
+		Actions: []string{"create"},
+		After:   map[string]any{"project": seed, "role_id": "tacklerKeyLister"},
+	}}}
+	shown := fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap")
+	home := t.TempDir()
+	preview := runCutover(t, cutoverOrg{home: home, preview: true, first: []fakecli.Rule{shown,
+		fakecli.Prefix(notFoundAnswer("projects/"+seed+"/roles/tacklerKeyLister"), "gcloud", "iam", "roles", "describe", "tacklerKeyLister"),
+	}})
+	exitZero(t, preview.Result)
+	// It exists now: the run would import it, where the preview showed it created.
+	res := runCutover(t, cutoverOrg{home: home, first: []fakecli.Rule{shown,
+		fakecli.Prefix(fakecli.Answer{Stdout: "projects/" + seed + "/roles/tacklerKeyLister\n"}, "gcloud", "iam", "roles", "describe", "tacklerKeyLister"),
+	}})
+	stoppedBeforeWriting(t, res)
+	if !strings.Contains(res.Stderr, "differ from the preview") {
+		t.Errorf("doesn't say the changes differ from the preview\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
 // runAfterPreview runs the cut-over's preview and then a run without PLAN=1 in the same HOME,
 // as the operator does; the preview must succeed. It returns the run.
 func runAfterPreview(t *testing.T, r cutoverOrg) newRun {
