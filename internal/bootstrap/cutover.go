@@ -232,7 +232,8 @@ func (c *cutover) run() error {
 
 // writeStates writes each stage's rewritten state to <stage>/default.tfstate, encrypted with the
 // rebuild's encryption alone (design.md Decision 2): OpenTofu writes it to a local file, which
-// is copied into the bucket. A stage main has no state of is started empty.
+// is copied into the bucket. A stage main has no state of is started empty: an apply of a
+// configuration with no resource.
 func (c *cutover) writeStates() error {
 	dir := filepath.Join(c.work, "write")
 	defer os.RemoveAll(dir)
@@ -250,6 +251,11 @@ func (c *cutover) writeStates() error {
 		}
 		sdir := filepath.Join(dir, stage)
 		if err := os.MkdirAll(sdir, 0o700); err != nil {
+			return err
+		}
+		// A configuration with no resource and the local backend: OpenTofu applies nothing
+		// without one.
+		if err := os.WriteFile(filepath.Join(sdir, "main.tf"), []byte("terraform {}\n"), 0o600); err != nil {
 			return err
 		}
 		enc := StageEncryption(StateKeyPath(c.s.Project, c.names, stage))

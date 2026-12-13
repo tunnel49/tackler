@@ -56,7 +56,8 @@ with the rebuild's encryption alone and reads it back.
 
 The write: OpenTofu pushes the copy, in plain form (`tofu state pull` of the rehearsal's copy, or
 of main's state for a stage without rehearsal), into a new local state encrypted with the stage's
-configuration alone (a stage main has no state of: an `apply` with no code), and `gcloud storage
+configuration alone (a stage main has no state of: an `apply` of a `main.tf` holding only `terraform {}`, no
+resource and the local backend, since OpenTofu refuses an apply with no configuration), and `gcloud storage
 cp` copies that file to the object. A `state push` through the gcs backend would first read main's
 object, which the stage's encryption alone can't decrypt.
 

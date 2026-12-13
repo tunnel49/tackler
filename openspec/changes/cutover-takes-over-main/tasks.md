@@ -53,6 +53,7 @@
 - [x] 1.41 Scenario "The cut-over runs only when asked for"
 - [x] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test ./...` (Go's test cache on)
 - [x] 1.43 Scenario "Missing settings stop it before any call" and "The alert address reaches stage 0 and is never printed": `ALERT_EMAIL` is a cut-over setting, given to stage 0's rehearsed refresh and plan as `alert_email` (verify C-1: real OpenTofu's plan fails on the contact's precondition without it)
+- [x] 1.44 Scenario "A missing state is started" with a fake tofu that, as OpenTofu, refuses an apply, plan or import in a directory with no `.tf` file (verify C-2: the write directory gets a `main.tf` first)
 
 ## 2. Documentation
 
