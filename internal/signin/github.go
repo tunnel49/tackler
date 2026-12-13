@@ -132,7 +132,10 @@ func (s *Service) installations(token string) ([]installation, error) {
 	}
 	var all []installation
 	next := s.cfg.GitHubAPIURL + "/orgs/" + url.PathEscape(s.org) + "/installations?per_page=100"
-	for next != "" {
+	for pages := 0; next != ""; pages++ {
+		if pages == maxPages {
+			return all, fmt.Errorf("The list of installed Apps couldn't be read completely: it has more than %d pages, and only %d are read", maxPages, maxPages)
+		}
 		to, err := url.Parse(next)
 		if err != nil {
 			return nil, err
@@ -168,6 +171,9 @@ func (s *Service) installations(token string) ([]installation, error) {
 	}
 	return all, nil
 }
+
+// maxPages is how many pages of installed Apps are read at most: 500 Apps.
+const maxPages = 5
 
 // nextPage is the address a Link header names rel="next", or "".
 func nextPage(link string) string {
