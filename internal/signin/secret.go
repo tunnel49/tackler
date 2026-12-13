@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,12 +25,12 @@ type app struct {
 
 // readApp reads the latest version of the sign-in secret from Secret Manager, as the
 // service's own Google identity (a token from the metadata server).
-func (s *Service) readApp() (app, error) {
-	token, err := s.googleToken()
+func (s *Service) readApp(ctx context.Context) (app, error) {
+	token, err := s.googleToken(ctx)
 	if err != nil {
 		return app{}, err
 	}
-	data, err := s.accessSecret(token)
+	data, err := s.accessSecret(ctx, token)
 	if err != nil {
 		return app{}, err
 	}
@@ -42,8 +43,8 @@ func (s *Service) readApp() (app, error) {
 
 // googleToken is an access token for the service's own Google identity, from the metadata
 // server.
-func (s *Service) googleToken() (string, error) {
-	req, err := http.NewRequest("GET", s.cfg.MetadataURL+"/computeMetadata/v1/instance/service-accounts/default/token", nil)
+func (s *Service) googleToken(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", s.cfg.MetadataURL+"/computeMetadata/v1/instance/service-accounts/default/token", nil)
 	if err != nil {
 		return "", err
 	}
@@ -67,8 +68,8 @@ func (s *Service) googleToken() (string, error) {
 }
 
 // accessSecret is the data of the sign-in secret's latest version, read with token.
-func (s *Service) accessSecret(token string) ([]byte, error) {
-	req, err := http.NewRequest("GET", s.cfg.SecretManagerURL+"/v1/"+s.secret+"/versions/latest:access", nil)
+func (s *Service) accessSecret(ctx context.Context, token string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", s.cfg.SecretManagerURL+"/v1/"+s.secret+"/versions/latest:access", nil)
 	if err != nil {
 		return nil, err
 	}

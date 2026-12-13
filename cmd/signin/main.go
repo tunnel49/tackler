@@ -46,7 +46,7 @@ func main() {
 		<-stop.Done()
 		ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		srv.Shutdown(ctx) // Cloud Run leaves 10 seconds after SIGTERM
+		srv.Shutdown(ctx) // Cloud Run leaves 10 seconds after SIGTERM: 5 here, at most 4 in Stop
 		close(closed)
 	}()
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {

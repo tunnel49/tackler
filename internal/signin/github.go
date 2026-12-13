@@ -2,6 +2,7 @@ package signin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,19 +84,19 @@ func (s *Service) user(token string) (githubUser, error) {
 
 // revoke revokes the user token token at GitHub, as the sign-in App a, and logs a failure
 // with GitHub's own words: the caller goes on either way.
-func (s *Service) revoke(a app, token string) {
-	if err := s.revokeAt(a, token); err != nil {
+func (s *Service) revoke(ctx context.Context, a app, token string) {
+	if err := s.revokeAt(ctx, a, token); err != nil {
 		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
 	}
 }
 
 // revokeAt is DELETE /applications/{client_id}/token for token.
-func (s *Service) revokeAt(a app, token string) error {
+func (s *Service) revokeAt(ctx context.Context, a app, token string) error {
 	body, err := json.Marshal(map[string]string{"access_token": token})
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("DELETE", s.cfg.GitHubAPIURL+"/applications/"+url.PathEscape(a.ClientID)+"/token", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "DELETE", s.cfg.GitHubAPIURL+"/applications/"+url.PathEscape(a.ClientID)+"/token", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

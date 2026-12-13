@@ -3,6 +3,7 @@
 package signin
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -33,6 +34,9 @@ type Config struct {
 	// CallTimeout is how long a call to GitHub, the metadata server or Secret Manager may take;
 	// 0 is 10 seconds.
 	CallTimeout time.Duration
+	// StopWithin is how long Stop may take; 0 is 4 seconds, so that it fits in Cloud Run's
+	// 10 seconds after the 5 the command gives requests under way.
+	StopWithin time.Duration
 }
 
 // Service is the sign-in web service, an http.Handler.
@@ -74,6 +78,9 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.CallTimeout == 0 {
 		cfg.CallTimeout = 10 * time.Second
+	}
+	if cfg.StopWithin == 0 {
+		cfg.StopWithin = 4 * time.Second
 	}
 	return &Service{
 		cfg:      cfg,
@@ -128,7 +135,7 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusTooManyRequests, problem{"Too many sign-ins are under way; try again later.", ""})
 		return
 	}
-	a, err := s.readApp()
+	a, err := s.readApp(context.Background())
 	switch {
 	case errors.Is(err, errNotSetUp):
 		s.showProblem(w, http.StatusServiceUnavailable, problem{

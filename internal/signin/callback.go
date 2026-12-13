@@ -3,6 +3,7 @@ package signin
 // The callback: GitHub's return after the user signed in (design.md Decisions 5 and 8).
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -43,7 +44,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.refuseState(w)
 		return
 	}
-	a, err := s.readApp()
+	a, err := s.readApp(context.Background())
 	if err != nil {
 		s.failSignIn(w, problem{"The sign-in App's secret couldn't be read.", err.Error()})
 		return
@@ -55,13 +56,13 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := s.user(token)
 	if err != nil {
-		s.revoke(a, token)
+		s.revoke(context.Background(), a, token)
 		s.failSignIn(w, problem{"GitHub didn't say who signed in.", err.Error()})
 		return
 	}
 	if strconv.FormatInt(u.ID, 10) != s.approver {
 		fmt.Fprintf(s.cfg.Log, "sign-in: user %d refused: not the approver\n", u.ID)
-		s.revoke(a, token)
+		s.revoke(context.Background(), a, token)
 		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
 		return
 	}

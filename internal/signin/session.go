@@ -3,6 +3,7 @@ package signin
 // Sessions: the approver's token in memory under a random ID (design.md Decision 3).
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"html/template"
@@ -47,7 +48,7 @@ func (s *Service) session(r *http.Request) *session {
 	}
 	s.mu.Unlock()
 	if ended {
-		s.end(se)
+		s.end(context.Background(), se)
 		return nil
 	}
 	return se
@@ -67,7 +68,7 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		delete(s.sessions, key)
 		s.mu.Unlock()
 		if se != nil {
-			s.end(se)
+			s.end(context.Background(), se)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -78,13 +79,13 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 }
 
 // end revokes an ended session's token at GitHub, and logs why when it can't.
-func (s *Service) end(se *session) {
-	a, err := s.readApp()
+func (s *Service) end(ctx context.Context, se *session) {
+	a, err := s.readApp(ctx)
 	if err != nil {
 		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
 		return
 	}
-	s.revoke(a, se.token)
+	s.revoke(ctx, a, se.token)
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
@@ -128,17 +129,20 @@ func (s *Service) Sweep() {
 		}
 	}
 	s.mu.Unlock()
-	s.endWhere(func(se *session) bool { return se.over(now) })
+	s.endWhere(context.Background(), func(se *session) bool { return se.over(now) })
 }
 
-// Stop ends every session and revokes its token before it returns. The command calls it when
-// it is told to stop, once it takes no more requests.
+// Stop ends every session and revokes its token before it returns, within cfg.StopWithin: a
+// revocation not done by then is logged as failed. The command calls it when it is told to
+// stop, once it takes no more requests.
 func (s *Service) Stop() {
-	s.endWhere(func(*session) bool { return true })
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StopWithin)
+	defer cancel()
+	s.endWhere(ctx, func(*session) bool { return true })
 }
 
 // endWhere ends every session for which ends is true and revokes its token.
-func (s *Service) endWhere(ends func(*session) bool) {
+func (s *Service) endWhere(ctx context.Context, ends func(*session) bool) {
 	var ended []*session
 	s.mu.Lock()
 	for key, se := range s.sessions {
@@ -149,6 +153,6 @@ func (s *Service) endWhere(ends func(*session) bool) {
 	}
 	s.mu.Unlock()
 	for _, se := range ended {
-		s.end(se)
+		s.end(ctx, se)
 	}
 }
