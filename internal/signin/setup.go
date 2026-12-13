@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // readManifest is the sign-in App's manifest in value, SIGNIN_MANIFEST, with its redirect_url
@@ -31,8 +32,11 @@ func readManifest(value, address string) (manifest, name string, err error) {
 	return string(b), name, err
 }
 
-// setupCookie binds a browser to its setup's state, for an hour: GitHub's life for the code.
+// setupCookie binds a browser to its setup's state, for setupLife.
 const setupCookie = "__Host-setup"
+
+// setupLife is how long a setup's state may be used: GitHub's life for the code.
+const setupLife = time.Hour
 
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +61,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: setupCookie, Value: sealed, Path: "/", MaxAge: 3600,
+		Name: setupCookie, Value: sealed, Path: "/", MaxAge: int(setupLife.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -84,14 +88,16 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 </html>
 `))
 
-// setupStateValid reports whether r's state is the one sealed in its setup cookie.
+// setupStateValid reports whether r's state is the one sealed in its setup cookie, at most an
+// hour ago.
 func (s *Service) setupStateValid(r *http.Request) bool {
 	c, err := r.Cookie(setupCookie)
 	if err != nil {
 		return false
 	}
 	start, err := s.open(c.Value)
-	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
+	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
+		s.cfg.Now().Sub(start.at) <= setupLife
 }
 
 const refusedSetupPage = `<!DOCTYPE html>
