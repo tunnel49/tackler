@@ -25,6 +25,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/registry"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -186,13 +187,12 @@ type stage2 struct {
 	answers []fakecli.Rule // tried before the defaults
 	// github sets up the fake GitHub API further (refusals, failing revocations).
 	github func(api *githubapi.Server)
-	// registry is the stand-in registry's URL ("" is none).
-	registry string
 }
 
 type s2result struct {
 	inproc.Result
 	api *githubapi.Server
+	reg *registry.Server // the stand-in registry every image request goes to
 }
 
 func (s stage2) key(role string) string {
@@ -287,6 +287,11 @@ func startStage2(t *testing.T, s stage2) s2result {
 	env["KEYRING"] = keyring
 	env["GITHUB_REPOSITORY_OWNER"] = owner
 	env["GITHUB_API_URL"] = api.URL()
+	// The built sign-in image (spec stage-apply's "a valid stage 2 apply").
+	img := builtImage(t)
+	env["SIGNIN_IMAGE"] = img.digest
+	env["SIGNIN_IMAGE_LAYOUT"] = img.layout
+	reg := registry.New(t)
 	for k, v := range s.env {
 		env[k] = v
 	}
@@ -300,13 +305,13 @@ func startStage2(t *testing.T, s stage2) s2result {
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, s.answers...)
 	fake.Answer(t, stage2Rules(s)...)
-	res := runStageWith(t, fake, s.registry, []string{"apply", wlStage}, inproc.Invocation{
+	res := runStageWith(t, fake, reg.URL(), []string{"apply", wlStage}, inproc.Invocation{
 		Env:     env,
 		Unset:   s.unset,
 		Files:   files,
 		Summary: s.summary,
 	})
-	return s2result{res, api}
+	return s2result{res, api, reg}
 }
 
 // --- What a stage 2 run did ---
