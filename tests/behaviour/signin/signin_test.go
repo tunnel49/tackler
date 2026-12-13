@@ -458,9 +458,6 @@ func TestEverySignInHasItsOwnStateAndChallenge(t *testing.T) {
 	for i, v := range []string{q1.Get("state"), q2.Get("state")} {
 		random.checkRandom(t, fmt.Sprintf("sign-in %d's state", i+1), v)
 	}
-	for i, v := range []string{c1.Value, c2.Value} {
-		random.checkRandom(t, fmt.Sprintf("sign-in %d's cookie value", i+1), v)
-	}
 }
 
 // startSignIn asks for GET /signin and gives the state it redirects with and the pre-sign-in

@@ -36,12 +36,9 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.refuseState(w)
 		return
 	}
-	s.mu.Lock()
-	start, known := s.pending[c.Value]
-	delete(s.pending, c.Value) // used once, whatever happens next
-	s.mu.Unlock()
-	sameState := subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
-	if !known || !sameState || s.cfg.Now().Sub(start.at) > stateLife {
+	start, err := s.open(c.Value)
+	sameState := err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
+	if !sameState || s.cfg.Now().Sub(start.at) > stateLife || !s.use(start) {
 		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused")
 		s.refuseState(w)
 		return
@@ -88,6 +85,18 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signedInPage)
+}
+
+// use marks start's state used, once, until it expires, and reports whether it wasn't used yet.
+func (s *Service) use(start signInStart) bool {
+	key := sha256.Sum256([]byte(start.state))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, used := s.used[key]; used {
+		return false
+	}
+	s.used[key] = start.at.Add(stateLife)
+	return true
 }
 
 // failSignIn answers a callback that failed upstream, logging it in one line with the reason.

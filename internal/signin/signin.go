@@ -4,6 +4,7 @@ package signin
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -49,7 +50,8 @@ type Service struct {
 	org      string       // the organization, GITHUB_ORG
 
 	mu       sync.Mutex
-	pending  map[string]signInStart // pre-sign-in cookie value -> its sign-in
+	sealer   cipher.AEAD          // seals the sign-in under way in its cookie, under a key made at start
+	used     map[[32]byte]time.Time // SHA-256 of each state a callback used -> when that state expires
 	sessions map[[32]byte]*session  // SHA-256 of the session cookie's value -> its session
 	failures int                    // failures shown with a reference so far
 }
@@ -83,6 +85,11 @@ func New(cfg Config) (*Service, error) {
 	if cfg.StopWithin == 0 {
 		cfg.StopWithin = 4 * time.Second
 	}
+	sealer, err := newSealer(cfg.Random)
+	if err != nil {
+		fmt.Fprintln(cfg.Log, "No key could be made for the pre-sign-in cookie:", err)
+		return nil, err
+	}
 	return &Service{
 		cfg:      cfg,
 		client:   &http.Client{Timeout: cfg.CallTimeout},
@@ -90,7 +97,8 @@ func New(cfg Config) (*Service, error) {
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),
 		org:      get("GITHUB_ORG"),
-		pending:  map[string]signInStart{},
+		sealer:   sealer,
+		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},
 	}, nil
 }
@@ -144,8 +152,8 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 // redirectToGitHub sends the browser to GitHub's authorize address for a with a new state and
 // PKCE challenge, bound to the browser by a new pre-sign-in cookie.
 func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app) {
-	var state, verifier, pending string
-	for _, v := range []*string{&state, &verifier, &pending} {
+	var state, verifier string
+	for _, v := range []*string{&state, &verifier} {
 		id, err := s.randomID()
 		if err != nil {
 			s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
@@ -153,12 +161,14 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		}
 		*v = id
 	}
-	s.mu.Lock()
-	s.pending[pending] = signInStart{state, verifier, s.cfg.Now()}
-	s.mu.Unlock()
+	sealed, err := s.seal(signInStart{state, verifier, s.cfg.Now()})
+	if err != nil {
+		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
+		return
+	}
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
-		Name: preSignInCookie, Value: pending, Path: "/", MaxAge: 600,
+		Name: preSignInCookie, Value: sealed, Path: "/", MaxAge: 600,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	q := url.Values{

@@ -123,9 +123,9 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 func (s *Service) Sweep() {
 	now := s.cfg.Now()
 	s.mu.Lock()
-	for key, start := range s.pending {
-		if now.Sub(start.at) > stateLife {
-			delete(s.pending, key)
+	for key, expires := range s.used {
+		if now.After(expires) {
+			delete(s.used, key)
 		}
 	}
 	s.mu.Unlock()
