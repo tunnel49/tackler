@@ -23,7 +23,7 @@ func cutoverMain(r run.Runner, dir string, environ []string, stdout, stderr io.W
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c := &cutover{held: map[string][]string{}, taken: map[string][]string{}, s: s, runner: r, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(r, dir, environ, s.Project)}
+	c := &cutover{held: map[string][]string{}, taken: map[string][]string{}, done: map[string]bool{}, s: s, runner: r, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(r, dir, environ, s.Project)}
 	if err := c.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -626,9 +626,6 @@ func (c *cutover) readState(stage string) error {
 	// A stage an earlier run took over reads with its encryption alone and holds the previewed
 	// entries: it is never written again (design.md Decision 6).
 	if c.previewed != nil && c.readAlone(stage, c.previewed.Entries[stage], io.Discard) == nil {
-		if c.done == nil {
-			c.done = map[string]bool{}
-		}
 		c.done[stage] = true
 		return nil
 	}
@@ -636,9 +633,6 @@ func (c *cutover) readState(stage string) error {
 	// (design.md Open Questions).
 	if c.s.Plan {
 		if held, err := c.listAlone(stage, io.Discard); err == nil {
-			if c.done == nil {
-				c.done = map[string]bool{}
-			}
 			c.done[stage] = true
 			c.taken[stage] = held
 			return nil
