@@ -1636,3 +1636,21 @@ func TestAFailedRevocationIsTriedAgainAtTheNextSweep(t *testing.T) {
 	s.svc.Sweep() // what the service does each minute
 	s.checkRevoked(t)
 }
+
+// Requirement: A failed revocation is tried again: the token is revoked only with the client ID
+// it was got under.
+func TestATokenIsRevokedWithTheClientIDItWasGotUnder(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.SetLatest(secretName, `{"client_id":"Iv1.other","client_secret":"cs_other"}`)
+	s.post(t, "/signout", cookie)
+	if r := s.revocations(); len(r) != 0 {
+		t.Fatalf("a revocation reached GitHub under another App: %+v", r)
+	}
+	if lines := s.linesWith("couldn't be revoked", "Iv1.other"); len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token couldn't be revoked under Iv1.other, want one:\n%s", len(lines), s.log.String())
+	}
+	s.secrets.SetLatest(secretName, appSecret)
+	s.svc.Sweep()
+	s.checkRevoked(t)
+}
