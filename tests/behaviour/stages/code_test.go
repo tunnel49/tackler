@@ -170,6 +170,13 @@ func TestObjectsAreMarkedAsStage0s(t *testing.T) {
 // which mock_provider doesn't apply to planned objects: read from the code).
 func TestObjectsAreMarkedAsStage0sByTheProvider(t *testing.T) {
 	t.Parallel()
+	markedByTheProvider(t)
+}
+
+// markedByTheProvider checks that stage 0's provider "google" labels every object
+// managed-by=tackler and tackler-stage=0-bootstrap, and that no code names tackler-root.
+func markedByTheProvider(t *testing.T) {
+	t.Helper()
 	files := readStage(t, "0-bootstrap")
 	var text strings.Builder
 	for _, f := range files {

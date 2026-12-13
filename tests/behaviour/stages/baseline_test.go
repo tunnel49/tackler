@@ -83,3 +83,18 @@ func TestTheFoundationFolderIsMadeUnderTheOrganization(t *testing.T) {
 		file:  "foundation-folder-made.tftest.hcl",
 	})
 }
+
+// Requirement: The logs project is stage 0's, in `foundation`, with billing
+
+// Scenario: The logs project is planned in foundation
+// (managed-by and tackler-stage come from the provider's default_labels, which mock_provider
+// doesn't apply: read from the stage's provider block.)
+func TestTheLogsProjectIsPlannedInFoundation(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The logs project is planned in foundation",
+		stage: "0-bootstrap",
+		file:  "logs-project-in-foundation.tftest.hcl",
+	})
+	markedByTheProvider(t)
+}

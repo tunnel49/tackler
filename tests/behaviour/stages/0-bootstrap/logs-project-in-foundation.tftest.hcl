@@ -1,0 +1,156 @@
+# Scenario: The logs project is planned in foundation
+# (openspec/changes/stage-0-organization-baseline/specs/organization-baseline/spec.md.)
+# Runs with the repository's config/gcp/org.yaml. managed-by=tackler and
+# tackler-stage=0-bootstrap come from the provider's default_labels, which mock_provider doesn't
+# apply to planned objects: the Go test reads them from the stage's provider block, and this file
+# checks that the project sets exactly the other three. The folder foundation gets a stand-in
+# ID, as the provider would return it.
+
+mock_provider "google" {}
+
+# The test inputs (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 1).
+variables {
+  seed_project        = "t49-seedaa"
+  seed_project_number = "123456789012"
+  state_bucket        = "t49-tackler-state-aaaaaa"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+  state_keys          = {
+    "0-bootstrap" = "t49-st0aaa"
+    "1-resman"    = "t49-st1aaa"
+    "2-workloads" = "t49-st2aaa"
+  }
+  app_keys            = {
+    readonly = "t49-apprdo"
+    repos    = "t49-apprep"
+    labels   = "t49-applab"
+    planning = "t49-applan"
+  }
+  repo                = "example/tackler"
+  repo_id             = "1001"
+  owner_id            = "2002"
+  org_id              = "100000000001"
+  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
+}
+
+# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
+# mock_provider a computed attribute gets a random value, so the attributes a grant may take its
+# member or object from are given the values the provider returns for the test inputs.
+override_resource {
+  target = google_service_account.tackler["bootstrap-ro"]
+  values = {
+    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["bootstrap-rw"]
+  values = {
+    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-ro"]
+  values = {
+    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["resman-rw"]
+  values = {
+    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-ro"]
+  values = {
+    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["workloads-rw"]
+  values = {
+    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_kms_crypto_key.state["bootstrap"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["resman"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["workloads"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["readonly"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["repos"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["labels"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab" }
+}
+override_resource {
+  target = google_kms_crypto_key.app["planning"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan" }
+}
+override_resource {
+  target = google_kms_key_ring.tackler
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa" }
+}
+override_resource {
+  target = google_project_iam_custom_role.import_jobs
+  values = { name = "projects/t49-seedaa/roles/tacklerImportJobs" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_importer
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
+}
+
+override_resource {
+  target = google_folder.foundation
+  values = {
+    folder_id = "222200000001"
+    name      = "folders/222200000001"
+  }
+}
+
+run "logs_project_is_planned_in_foundation" {
+  command = plan
+
+  assert {
+    condition     = try(google_project.logs.name == "t49-logs", false)
+    error_message = "stage 0 plans no project with display name t49-logs (google_project.logs)"
+  }
+  assert {
+    condition     = try(google_project.logs.folder_id == "222200000001", false)
+    error_message = "the logs project is not planned in the folder foundation (222200000001)"
+  }
+  assert {
+    condition     = try(google_project.logs.billing_account == "AAAAAA-BBBBBB-CCCCCC", false)
+    error_message = "the logs project is not linked to the billing account AAAAAA-BBBBBB-CCCCCC"
+  }
+  assert {
+    condition = try(google_project.logs.labels == tomap({
+      tackler-role   = "audit-logs"
+      integrity-tier = "control"
+      data-class     = "confidential"
+    }), false)
+    error_message = "the logs project does not set exactly the labels tackler-role=audit-logs, integrity-tier=control and data-class=confidential (beside the provider's managed-by and tackler-stage)"
+  }
+}
