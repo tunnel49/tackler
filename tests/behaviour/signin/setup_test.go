@@ -186,3 +186,44 @@ func TestEverySetupHasItsOwnState(t *testing.T) {
 		random.checkRandom(t, fmt.Sprintf("setup %d's state", i+1), v)
 	}
 }
+
+// setupBack is the path GitHub sends the browser back to after a setup with state.
+func setupBack(state string) string {
+	return "/setup?code=c0de-setup&state=" + url.QueryEscape(state)
+}
+
+// startSetup asks for GET /setup and gives its form's state and the setup cookie it sets.
+func (s *service) startSetup(t *testing.T) (string, *http.Cookie) {
+	t.Helper()
+	p := s.get(t, "/setup")
+	c := cookieNamed(p, setupCookie)
+	if c == nil {
+		t.Fatalf("GET /setup sets no %s cookie", setupCookie)
+	}
+	return formOf(t, p).state(t), c
+}
+
+// Scenario: The setup page's policy
+func TestTheSetupPagesPolicy(t *testing.T) {
+	s := start(t)
+	create := s.get(t, "/setup")
+	state, cookie := s.startSetup(t)
+	pages := map[string]page{
+		"GET /setup":                    create,
+		"the return with its state":     s.get(t, setupBack(state), cookie),
+		"the return with another state": s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), cookie),
+	}
+	want := map[string]string{}
+	for name, value := range securityHeaders {
+		want[name] = value
+	}
+	want["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; img-src 'self'; form-action " +
+		s.github.WebURL() + "; frame-ancestors 'none'; base-uri 'none'"
+	for what, p := range pages {
+		for name, value := range want {
+			if got := p.header.Values(name); len(got) != 1 || got[0] != value {
+				t.Errorf("%s carries %s: %q, want exactly %q", what, name, got, value)
+			}
+		}
+	}
+}
