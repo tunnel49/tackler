@@ -460,7 +460,12 @@ func (b *bucketRunner) keepEntries(dir string, args []string, res *cmdrun.Result
 				res.Stdout += a + "\n"
 			}
 		} else {
-			b.entries[dir] = strings.Fields(res.Stdout)
+			b.entries[dir] = nil
+			for _, line := range strings.Split(res.Stdout, "\n") {
+				if a := strings.TrimSpace(line); a != "" {
+					b.entries[dir] = append(b.entries[dir], a)
+				}
+			}
 		}
 	case args[0] == "state" && args[1] == "pull":
 		changed = false

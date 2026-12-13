@@ -205,7 +205,8 @@ func (c *cutover) writeStates() error {
 }
 
 // readBack reads the state of stage written to the bucket with the stage's encryption alone,
-// through the gcs backend in a directory of its own.
+// through the gcs backend in a directory of its own, and checks it holds the entries the preview
+// showed.
 func (c *cutover) readBack(stage string) error {
 	dir := filepath.Join(c.work, "readback", stage)
 	defer os.RemoveAll(dir)
@@ -216,6 +217,7 @@ func (c *cutover) readBack(stage string) error {
 		return err
 	}
 	env := TofuEnvironment(c.environ, c.token, c.s.Project, StageEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil)
+	list := ""
 	for _, args := range [][]string{
 		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
 		{"state", "list"},
@@ -227,8 +229,51 @@ func (c *cutover) readBack(stage string) error {
 		if res.Code != 0 {
 			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone (tofu %s exited %d)", stage, args[0], res.Code)
 		}
+		list = res.Stdout
+	}
+	var held []string
+	for _, line := range strings.Split(list, "\n") {
+		if a := strings.TrimSpace(line); a != "" {
+			held = append(held, a)
+		}
+	}
+	want := c.entries(stage)
+	var problems []string
+	for _, a := range want {
+		if !slices.Contains(held, a) {
+			problems = append(problems, "missing "+a)
+		}
+	}
+	for _, a := range held {
+		if !slices.Contains(want, a) {
+			problems = append(problems, "holding "+a)
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("the state of %s, written and read back, doesn't hold the entries the preview showed: %s", stage, strings.Join(problems, ", "))
 	}
 	return nil
+}
+
+// entries are the entries the preview showed for the state of stage once taken over: main's,
+// moved or removed, and stage 0's imports.
+func (c *cutover) entries(stage string) []string {
+	var out []string
+	for _, a := range c.held[stage] {
+		switch p, _ := Place(stage, a); p.Placing {
+		case Moved:
+			out = append(out, p.To)
+		case Removed:
+		default:
+			out = append(out, a)
+		}
+	}
+	if stage == "0-bootstrap" {
+		for _, i := range c.imports {
+			out = append(out, i.Address)
+		}
+	}
+	return out
 }
 
 // placingSteps are the OpenTofu state commands that place main's entries of stage in a copy of
