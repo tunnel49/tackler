@@ -215,3 +215,49 @@ func TestAnAppKeysVersionsCantBeListed(t *testing.T) {
 		t.Errorf("tofu plan called: %s", ps[0].Line())
 	}
 }
+
+// leftOutLines are the lines of the run page's section on the modules left out ("" when there
+// is none), and whether it comes right after the stage's own section.
+func leftOutLines(t *testing.T, summary string) ([]string, bool) {
+	t.Helper()
+	at := strings.Index(summary, leftOutSection+"\n")
+	if at < 0 {
+		return nil, false
+	}
+	stageAt := strings.Index(summary, "## Stage 2-workloads\n")
+	after := stageAt >= 0 && stageAt < at && !strings.Contains(summary[stageAt+1:at], "\n## ")
+	rest := summary[at+len(leftOutSection)+1:]
+	if end := strings.Index(rest, "\n## "); end >= 0 {
+		rest = rest[:end]
+	}
+	return strings.Split(rest, "\n"), after
+}
+
+// moduleLine is the line of lines that starts with "- `module`" ("" when none does).
+func moduleLine(lines []string, module string) string {
+	for _, l := range lines {
+		if strings.HasPrefix(l, "- `"+module+"`") {
+			return l
+		}
+	}
+	return ""
+}
+
+// Requirement: The run page names each module left out and what to do
+
+// Scenario: A module left out for its client ID
+func TestAModuleLeftOutForItsClientID(t *testing.T) {
+	res := startWorkloads(t, run{remove: []string{"config/github/apps/planning.client-id"}})
+	wantLeftOut(t, res, "planning")
+	lines, after := leftOutLines(t, res.Summary)
+	if !after {
+		t.Fatalf("no section %q right after ## Stage 2-workloads:\n%s", leftOutSection, res.Summary)
+	}
+	line := moduleLine(lines, "planning")
+	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", bootstrapPage)
+	for _, l := range lines {
+		if strings.Contains(l, "repos") || strings.Contains(l, "labels") {
+			t.Errorf("a line names another module: %q", l)
+		}
+	}
+}

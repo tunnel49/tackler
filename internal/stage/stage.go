@@ -165,10 +165,12 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
+	left                             []LeftOut // stage 2's modules left out
 }
 
+// section is the run page section of the plan, and of the modules it left out.
 func (p planned) section() string {
-	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
+	return summary(p.stage, p.changes, p.modules, p.generation, p.text) + leftOutSection(p.left)
 }
 
 // sealedDir is where the run seals the stage to apply for Apply.
@@ -322,7 +324,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
-	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout, left: left}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
