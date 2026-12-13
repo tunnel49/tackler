@@ -30,15 +30,19 @@ type Config struct {
 	Random io.Reader
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// CallTimeout is how long a call to GitHub, the metadata server or Secret Manager may take;
+	// 0 is 10 seconds.
+	CallTimeout time.Duration
 }
 
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
 	cfg      Config
-	secret   string // the sign-in secret's full name
-	address  string // the service's own address, SERVICE_URL
-	approver string // the approver's GitHub user ID, APPROVER_GITHUB_ID
-	org      string // the organization, GITHUB_ORG
+	client   *http.Client // every outgoing call, given up after cfg.CallTimeout
+	secret   string       // the sign-in secret's full name
+	address  string       // the service's own address, SERVICE_URL
+	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
+	org      string       // the organization, GITHUB_ORG
 
 	mu       sync.Mutex
 	pending  map[string]signInStart // pre-sign-in cookie value -> its sign-in
@@ -68,8 +72,12 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Random == nil {
 		cfg.Random = rand.Reader
 	}
+	if cfg.CallTimeout == 0 {
+		cfg.CallTimeout = 10 * time.Second
+	}
 	return &Service{
 		cfg:      cfg,
+		client:   &http.Client{Timeout: cfg.CallTimeout},
 		secret:   get("SIGNIN_SECRET"),
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),

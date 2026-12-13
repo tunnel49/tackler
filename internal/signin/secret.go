@@ -48,7 +48,7 @@ func (s *Service) googleToken() (string, error) {
 		return "", err
 	}
 	req.Header.Set("Metadata-Flavor", "Google")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("The service's Google token couldn't be got: %w", err)
 	}
@@ -73,7 +73,7 @@ func (s *Service) accessSecret(token string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Secret Manager couldn't be reached: %w", err)
 	}
