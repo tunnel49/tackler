@@ -31,8 +31,8 @@ changes, and say on its run page that they were left out.
 
 #### Scenario: Every module left out and a project changes
 - **WHEN** a valid run is made as in "Every module left out and nothing else changes", but stage `2-workloads` plans to create `module.unit["weave"].module.project["example"].google_project.this`
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-workloads`, `changes=true` and `modules=`, and the stage is sealed
-- **AND** the last section holds the lines `Modules that need write access at Apply: none` and `Left out until their Apps are ready: labels, planning, repos`
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-workloads`, `changes=true` and `modules=unit`, and the stage is sealed
+- **AND** the last section holds the lines `Modules that need write access at Apply: unit` and `Left out until their Apps are ready: labels, planning, repos`
 
 ## MODIFIED Requirements
 

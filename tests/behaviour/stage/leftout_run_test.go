@@ -6,6 +6,8 @@ package behaviour_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 const noPlanningClientID = "config/github/apps/planning.client-id"
@@ -50,5 +52,49 @@ func TestNoLineWhenNothingIsLeftOut(t *testing.T) {
 	succeeded(t, res)
 	if hasLineStarting(res.Summary, "Left out until their Apps are ready") {
 		t.Errorf("the run page names modules left out:\n%s", res.Summary)
+	}
+}
+
+// Requirement: Leaving out every credentialed module is a valid result
+
+// readOnlyNotReady leaves the read-only App's key without an enabled version.
+var readOnlyNotReady = []fakecli.Rule{versionsOf("readonly", "PENDING_IMPORT")}
+
+// Scenario: Every module left out and nothing else changes
+func TestEveryModuleLeftOutAndNothingElseChanges(t *testing.T) {
+	res := startRun(t, planRun{answers: readOnlyNotReady, files: map[string]string{"sealed-plan/plan-meta.json": "stale"}})
+	succeeded(t, res)
+	for _, line := range []string{"stage=", "changes=false"} {
+		if !hasLine(res.Output, line) {
+			t.Errorf("GITHUB_OUTPUT has no line %q:\n%s", line, res.Output)
+		}
+	}
+	if res.Exists("sealed-plan") {
+		t.Error("sealed-plan/ exists afterwards")
+	}
+	last := lastSection(res.Summary)
+	if !strings.HasPrefix(last, "## Nothing to apply\n") || !hasLine(last, "Left out until their Apps are ready: labels, planning, repos") {
+		t.Errorf("the last section is not `## Nothing to apply` with the modules left out:\n%s", res.Summary)
+	}
+}
+
+// Scenario: Every module left out and a project changes
+func TestEveryModuleLeftOutAndAProjectChanges(t *testing.T) {
+	show := showJSON([]change{{`module.unit["weave"].module.project["example"]`, []string{"create"}}}, false)
+	res := startRun(t, planRun{answers: readOnlyNotReady, changes: workloads.name, show: show})
+	succeeded(t, res)
+	for _, line := range []string{"stage=2-workloads", "changes=true", "modules=unit"} {
+		if !hasLine(res.Output, line) {
+			t.Errorf("GITHUB_OUTPUT has no line %q:\n%s", line, res.Output)
+		}
+	}
+	if !res.Exists("sealed-plan/2-workloads/plan.tfplan") {
+		t.Error("stage 2-workloads is not sealed")
+	}
+	last := lastSection(res.Summary)
+	for _, line := range []string{"Modules that need write access at Apply: unit", "Left out until their Apps are ready: labels, planning, repos"} {
+		if !hasLine(last, line) {
+			t.Errorf("the last section has no line %q:\n%s", line, last)
+		}
 	}
 }

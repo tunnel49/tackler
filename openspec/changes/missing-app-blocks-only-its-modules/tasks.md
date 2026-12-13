@@ -25,8 +25,8 @@
 - [x] 3.1 Scenario "Modules left out when stage 2 is to apply"
 - [x] 3.2 Scenario "Modules left out when nothing changed"
 - [x] 3.3 Scenario "No line when nothing is left out"
-- [ ] 3.4 Scenario "Every module left out and nothing else changes"
-- [ ] 3.5 Scenario "Every module left out and a project changes"
+- [x] 3.4 Scenario "Every module left out and nothing else changes"
+- [x] 3.5 Scenario "Every module left out and a project changes"
 - [ ] 3.6 Scenario "Different modules left out give a different plan ID"
 - [ ] 3.7 Scenario "The modules left out are sealed for Apply"
 
