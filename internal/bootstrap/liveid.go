@@ -16,7 +16,7 @@ import (
 // that is created too is unknown in the plan, so missing from After: each is then built from
 // the names the cut-over found and the address's key, as stage 0's code builds it.
 
-// liveRead is the answer of one gcloud read: its output, or that the object isn't there.
+// liveRead is the answer of one read: its output, or that the object isn't there.
 type liveRead struct {
 	out   string
 	found bool
@@ -24,23 +24,16 @@ type liveRead struct {
 
 // readLive runs a gcloud read once per run; an object not found is not an error.
 func (c *cutover) readLive(what string, args ...string) (liveRead, error) {
-	line := strings.Join(args, " ")
-	if r, ok := c.reads[line]; ok {
-		return r, nil
-	}
-	out, err := c.g.call(args...)
-	var ge gcloudError
-	r := liveRead{out: out, found: true}
-	if errors.As(err, &ge) && IsNotFound(ge.stderr) {
-		r = liveRead{}
-	} else if err != nil {
-		return liveRead{}, fmt.Errorf("reading %s: %v", what, err)
-	}
-	if c.reads == nil {
-		c.reads = map[string]liveRead{}
-	}
-	c.reads[line] = r
-	return r, nil
+	return c.readOnce(strings.Join(args, " "), func() (liveRead, error) {
+		out, err := c.g.call(args...)
+		var ge gcloudError
+		if errors.As(err, &ge) && IsNotFound(ge.stderr) {
+			return liveRead{}, nil
+		} else if err != nil {
+			return liveRead{}, fmt.Errorf("reading %s: %v", what, err)
+		}
+		return liveRead{out: out, found: true}, nil
+	})
 }
 
 // readDataset reads a BigQuery dataset once per run with the bq CLI (the Cloud SDK's, as Cloud
@@ -48,22 +41,30 @@ func (c *cutover) readLive(what string, args ...string) (liveRead, error) {
 // on its standard output, when there is none.
 func (c *cutover) readDataset(project, dataset string) (liveRead, error) {
 	args := []string{"show", "--format=prettyjson", project + ":" + dataset}
-	line := "bq " + strings.Join(args, " ")
+	return c.readOnce("bq "+strings.Join(args, " "), func() (liveRead, error) {
+		res, err := c.g.r.Run(run.Command{Name: "bq", Args: args, Dir: c.g.dir, Env: c.g.env})
+		if err != nil {
+			return liveRead{}, fmt.Errorf("reading dataset %s: %v", dataset, err)
+		}
+		said := strings.TrimSpace(strings.TrimSpace(res.Stdout) + "\n" + strings.TrimSpace(res.Stderr))
+		switch {
+		case res.Code == 0:
+			return liveRead{out: res.Stdout, found: true}, nil
+		case strings.Contains(said, "Not found: Dataset"):
+			return liveRead{}, nil
+		}
+		return liveRead{}, fmt.Errorf("reading dataset %s: %s", dataset, said)
+	})
+}
+
+// readOnce answers the read named line with read, once per run: a read that fails isn't kept.
+func (c *cutover) readOnce(line string, read func() (liveRead, error)) (liveRead, error) {
 	if r, ok := c.reads[line]; ok {
 		return r, nil
 	}
-	res, err := c.g.r.Run(run.Command{Name: "bq", Args: args, Dir: c.g.dir, Env: c.g.env})
+	r, err := read()
 	if err != nil {
-		return liveRead{}, fmt.Errorf("reading dataset %s: %v", dataset, err)
-	}
-	said := strings.TrimSpace(strings.TrimSpace(res.Stdout) + "\n" + strings.TrimSpace(res.Stderr))
-	r := liveRead{out: res.Stdout, found: true}
-	switch {
-	case res.Code == 0:
-	case strings.Contains(said, "Not found: Dataset"):
-		r = liveRead{}
-	default:
-		return liveRead{}, fmt.Errorf("reading dataset %s: %s", dataset, said)
+		return liveRead{}, err
 	}
 	if c.reads == nil {
 		c.reads = map[string]liveRead{}
