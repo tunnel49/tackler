@@ -507,3 +507,23 @@ func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
 	buildsTheProviderBeforeSigningIn(t, applyWorkflow)
 }
+
+// --- Requirement: Apply builds the sign-in image from the checked-out code
+// (openspec/specs/stage-apply/spec.md) ---
+
+// Scenario: Apply builds the image before signing in
+func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
+	buildsTheImageBeforeSigningIn(t, applyWorkflow, "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
+	// As the Plan workflow's step does: the same run: line.
+	_, planLines := read(t, planWorkflow)
+	_, applyLines := read(t, applyWorkflow)
+	plan, apply := steps(planLines), steps(applyLines)
+	p, a := stepRunning(t, plan, buildSigninImage), stepRunning(t, apply, buildSigninImage)
+	if p >= 0 && a >= 0 {
+		pr, _ := plan[p].field("run")
+		ar, _ := apply[a].field("run")
+		if pr != ar {
+			t.Errorf("Apply builds the image with %q, Plan with %q", ar, pr)
+		}
+	}
+}
