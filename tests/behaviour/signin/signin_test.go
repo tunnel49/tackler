@@ -1159,6 +1159,26 @@ func TestStoppingRevokesEverySession(t *testing.T) {
 	}
 }
 
+// Scenario: Stopping ends within its bound even when GitHub hangs
+func TestStoppingEndsWithinItsBoundEvenWhenGitHubHangs(t *testing.T) {
+	s := start(t, func(_ fakes, c *signin.Config) { c.StopWithin = 300 * time.Millisecond })
+	s.signedIn(t)
+	s.github.HangPath("DELETE", "/applications/Iv1.example/token") // after start: released before the service closes
+	stopped := make(chan struct{})
+	go func() {
+		s.svc.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Stop hasn't returned after 3 seconds, with 300 milliseconds to stop")
+	}
+	if lines := s.linesWith("couldn't be revoked", "deadline exceeded"); len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token couldn't be revoked, with the reason, want 1:\n%s", len(lines), s.log.String())
+	}
+}
+
 // Scenario: A new secret version is used at the next sign-in
 func TestANewSecretVersionIsUsedAtTheNextSignIn(t *testing.T) {
 	s := start(t)
