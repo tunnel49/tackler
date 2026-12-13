@@ -55,7 +55,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.48 Scenario "Only GitHub's own next page is followed"
 - [x] 1.49 Scenario "A failed sign-in is logged" (requirement "Each sign-in is logged, and no secret is"; found at 1.38)
 - [x] 1.50 Scenario "A session whose token can't be revoked for want of the secret is logged" (upstream-errors; found at verify)
-- [ ] 1.51 Scenario "Too many sign-ins under way are refused" (found at verify)
+- [x] 1.51 Scenario "Too many sign-ins under way are refused" (found at verify)
 - [ ] 1.52 Scenario "A sign-in never finished is forgotten" (found at verify)
 - [ ] 1.53 Scenario "GitHub's token address answers an error" (upstream-errors; found at verify)
 - [ ] 1.54 Scenario "GitHub doesn't answer" (upstream-errors; found at verify)

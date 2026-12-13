@@ -107,8 +107,19 @@ func (s *Service) root(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, signInPage)
 }
 
+// maxPending is how many sign-ins may be under way at once.
+const maxPending = 100
+
 // signIn starts a sign-in: GET /signin.
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	full := len(s.pending) >= maxPending
+	s.mu.Unlock()
+	if full {
+		fmt.Fprintln(s.cfg.Log, "sign-in: refused: too many sign-ins are under way")
+		writeProblem(w, http.StatusTooManyRequests, problem{"Too many sign-ins are under way; try again later.", ""})
+		return
+	}
 	a, err := s.readApp()
 	switch {
 	case errors.Is(err, errNotSetUp):
