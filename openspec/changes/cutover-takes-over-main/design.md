@@ -207,7 +207,7 @@ the fixture's bucket. Every call but `init` gets proxies at a closed port.
 
 ## Migration Plan
 
-O-6, written into `docs/bootstrap.md`: live inventory (Q-1..Q-14) → stop main's workflows →
+O-6, written into `docs/cutover.md`: live inventory (Q-1..Q-14) → stop main's workflows →
 `PLAN=1 gcp-bootstrap cutover`, read → `gcp-bootstrap cutover` → set `GCP_SEED_PROJECT_NUMBER` →
 Plan/Apply stage 0 → `gcp-bootstrap access` → Plan/Apply stage 1 → Plan/Apply stage 2 → delete
 main's old repository variables. Rollback: restore each object's previous generation (main's

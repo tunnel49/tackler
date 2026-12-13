@@ -125,7 +125,7 @@ func (c *cutover) logsProject() (string, bool, error) {
 		return "", false, err
 	}
 	if !logsProjectID.MatchString(id) {
-		return "", false, fmt.Errorf("the logs project %s is live, but stage 0 names it t49- and six lowercase letters or digits (random_string.logs), so its first Plan would replace it: nothing was changed (docs/bootstrap.md)", id)
+		return "", false, fmt.Errorf("the logs project %s is live, but stage 0 names it t49- and six lowercase letters or digits (random_string.logs), so its first Plan would replace it: nothing was changed (docs/cutover.md)", id)
 	}
 	return id, true, nil
 }
@@ -357,7 +357,7 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 			b.Condition = &Condition{Title: title, Expression: expr}
 		}
 	default:
-		return "", false, fmt.Errorf("stage 0's first Plan creates %s, and the cut-over can't look up whether a %s is live, to import it: nothing was changed (docs/bootstrap.md)", pc.Address, pc.Type)
+		return "", false, fmt.Errorf("stage 0's first Plan creates %s, and the cut-over can't look up whether a %s is live, to import it: nothing was changed (docs/cutover.md)", pc.Address, pc.Type)
 	}
 	r, err := c.readLive("the policy of "+what, append(policy, "--format=json")...)
 	if err != nil || !r.found {

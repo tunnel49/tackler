@@ -383,7 +383,7 @@ their own state and what is handed on to their stage.
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
 the key ring by label (owner's review, replacing the state key settings that were proposed;
 main never had them: the variables of main's that the rebuild no longer reads are listed in
-`docs/bootstrap.md`, the cut-over's step 11). Proposed and
+`docs/cutover.md`, step 11). Proposed and
 awaiting the owner: the no-state stop (`openspec/changes/archive/*-plan-one-stage/design.md`
 and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
@@ -741,7 +741,7 @@ For an organization set up from main, at the cut-over:
 ### Cut-over (`cutover`)
 
 The one-off that takes an organization set up from main over (change `cutover-takes-over-main`,
-whose design.md holds the details; the order is in `docs/bootstrap.md`). It lives only on branch
+whose design.md holds the details; the order is in `docs/cutover.md`). It lives only on branch
 `cutover-takes-over-main`, which is never merged: right after its run, `spec-first` is renamed
 `main` (main becomes `main-before-rebuild`), since Google trusts Plan and Apply runs from `main`
 only, and the branch's pull request is closed unmerged. Adoption of main's Google

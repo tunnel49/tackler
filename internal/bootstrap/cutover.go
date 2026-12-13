@@ -472,7 +472,7 @@ func (c *cutover) placeAll() error {
 		}
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("%s: an address that is neither the rebuild's nor one the cut-over can place; nothing was changed (docs/bootstrap.md)",
+		return fmt.Errorf("%s: an address that is neither the rebuild's nor one the cut-over can place; nothing was changed (docs/cutover.md)",
 			strings.Join(problems, "; "))
 	}
 	return nil
@@ -612,7 +612,7 @@ func (c *cutover) findKeys() error {
 		problems = append(problems, "more than one key labelled "+strings.Join(twice, "; "))
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("%s: stage 0 finds each of its keys by label, and the cut-over creates none (docs/bootstrap.md)",
+		return fmt.Errorf("%s: stage 0 finds each of its keys by label, and the cut-over creates none (docs/cutover.md)",
 			strings.Join(problems, "; "))
 	}
 	c.names = Names{KeyRing: ring, StateKeys: map[string]string{}, AppKeys: map[string]string{}}
@@ -642,7 +642,7 @@ func (c *cutover) checkBootstrapAccounts() error {
 		}
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("no service account %s: stage 0's Plan and Apply run as it, so its first Apply can't create it, and the cut-over creates none (docs/bootstrap.md)",
+		return fmt.Errorf("no service account %s: stage 0's Plan and Apply run as it, so its first Apply can't create it, and the cut-over creates none (docs/cutover.md)",
 			strings.Join(missing, ", "))
 	}
 	return nil
@@ -665,7 +665,7 @@ func (c *cutover) findBucket() error {
 		return fmt.Errorf("reading the versioning of %s: %v", b, err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(out), "true") {
-		return fmt.Errorf("the state bucket %s keeps no previous versions (versioning is off), so main's states could not be kept: turn versioning on first (docs/bootstrap.md)", b)
+		return fmt.Errorf("the state bucket %s keeps no previous versions (versioning is off), so main's states could not be kept: turn versioning on first (docs/cutover.md)", b)
 	}
 	return nil
 }
@@ -680,7 +680,7 @@ func (c *cutover) checkLocks() error {
 			return err
 		}
 		if locked {
-			return fmt.Errorf("the state of %s is locked: %s exists (a run of main's under way, or one that crashed); let it finish, or remove the lock once nothing runs (docs/bootstrap.md)", stage, lock)
+			return fmt.Errorf("the state of %s is locked: %s exists (a run of main's under way, or one that crashed); let it finish, or remove the lock once nothing runs (docs/cutover.md)", stage, lock)
 		}
 	}
 	return nil
@@ -713,7 +713,7 @@ func (c *cutover) readState(stage string) error {
 				if c.previewed == nil {
 					problems = []string{"no preview recorded"}
 				}
-				return fmt.Errorf("the state of %s reads with the rebuild's encryption alone, but doesn't hold the entries the preview showed (%s): a run wrote it and stopped before it was read back as previewed; nothing was changed. Check it, restore main's state (its previous version) to take it over again, then run it with PLAN=1 again (docs/bootstrap.md)",
+				return fmt.Errorf("the state of %s reads with the rebuild's encryption alone, but doesn't hold the entries the preview showed (%s): a run wrote it and stopped before it was read back as previewed; nothing was changed. Check it, restore main's state (its previous version) to take it over again, then run it with PLAN=1 again (docs/cutover.md)",
 					stage, strings.Join(problems, ", "))
 			}
 		}

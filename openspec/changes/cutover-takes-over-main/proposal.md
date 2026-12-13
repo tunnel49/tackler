@@ -36,7 +36,7 @@ Setup · Apply settled earlier for main's objects (tackler#48); Plan still refus
   state is locked, unreadable or changed since the preview, or when the bucket keeps no previous
   versions.
 - Picked up by running again; run again after it finished, it says so and changes nothing.
-- Docs: `docs/bootstrap.md` (cut-over section with the order), `docs/design.md`,
+- Docs: `docs/cutover.md` (its own page, with the order), `docs/design.md`,
   `docs/owner-review.md` (O-1 to O-6 as made), `CLAUDE.md`.
 
 ## Capabilities

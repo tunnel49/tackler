@@ -169,7 +169,7 @@ func (c *cutover) rehearse() error {
 		}
 	}
 	if len(refused) > 0 {
-		return fmt.Errorf("stage 0's first Plan after the rewrite would replace or destroy %s: only a grant may be; nothing was changed (docs/bootstrap.md)",
+		return fmt.Errorf("stage 0's first Plan after the rewrite would replace or destroy %s: only a grant may be; nothing was changed (docs/cutover.md)",
 			strings.Join(refused, ", "))
 	}
 	for _, i := range c.imports {
