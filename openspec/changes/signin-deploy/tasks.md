@@ -49,7 +49,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 
 ## 5. The workflows build it
 
-- [ ] 5.1 plan-run, Scenario "The workflow builds the image before signing in"
+- [x] 5.1 plan-run, Scenario "The workflow builds the image before signing in"
 - [ ] 5.2 stage-apply, Scenario "Apply builds the image before signing in"
 - [ ] 5.3 stage-apply, Scenario "Apply's steps run in order" (the image build left out, as the provider build is)
 
