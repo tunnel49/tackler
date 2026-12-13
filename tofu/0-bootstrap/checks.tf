@@ -1,5 +1,6 @@
 # The configuration can't widen a read-only identity (docs/design.md, Access): every identity
-# named under stages: in config/gcp/org.yaml must be one of the three read-write identities.
+# named under stages: in config/gcp/org.yaml must be one of the three read-write identities. Nor
+# can it give a person a role: every entry under groups: is a group's address.
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
@@ -16,6 +17,14 @@ locals {
     for e in local.configured_entries : e
     if !contains(concat(local.read_write_identities, local.read_only_identities), e.identity)
   ]
+  # Under groups:, only a group's bare address: one with a member type (user:, serviceAccount:,
+  # ...) is refused (design.md of stage-0-organization-baseline, Decision 4).
+  group_entries = flatten([
+    for scope, groups in try(local.org.groups, {}) : [
+      for group, _ in groups : { scope = scope, group = group }
+    ]
+  ])
+  typed_group_entries = [for e in local.group_entries : e if strcontains(e.group, ":")]
 }
 
 resource "terraform_data" "config" {
@@ -29,6 +38,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = length(local.unknown_entries) == 0
       error_message = join("\n", [for e in local.unknown_entries : "config/gcp/org.yaml names ${e.identity} under stages.${e.scope}: not an identity of Tackler"])
+    }
+    precondition {
+      condition     = length(local.typed_group_entries) == 0
+      error_message = join("\n", [for e in local.typed_group_entries : "config/gcp/org.yaml names ${e.group} under groups.${e.scope}: roles go to a group, named by its address only"])
     }
   }
 }
