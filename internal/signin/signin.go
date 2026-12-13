@@ -5,6 +5,7 @@ package signin
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"net/http"
 	"strings"
@@ -51,7 +52,14 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(name, value)
 	}
 	if r.URL.Path == "/signin" {
-		s.readApp()
+		if _, err := s.readApp(); errors.Is(err, errNotSetUp) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			problemPage.Execute(w, problem{
+				"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
+				err.Error(),
+			})
+		}
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -66,6 +74,19 @@ var securityHeaders = map[string]string{
 	"X-Content-Type-Options":     "nosniff",
 	"Cache-Control":              "no-store",
 }
+
+// problem is a page that says what went wrong, with the upstream's own words.
+type problem struct{ Message, Upstream string }
+
+var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>{{.Message}}</p>
+<p>{{.Upstream}}</p>
+</body>
+</html>
+`))
 
 const signInPage = `<!DOCTYPE html>
 <html lang="en">

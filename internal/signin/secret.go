@@ -2,8 +2,13 @@ package signin
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 )
+
+// errNotSetUp is a sign-in secret without a version: Secret Manager's 404.
+var errNotSetUp = errors.New("the sign-in App isn't set up")
 
 // app is the sign-in App's client ID and secret.
 type app struct {
@@ -40,6 +45,17 @@ func (s *Service) readApp() (app, error) {
 		return app{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		var answer struct {
+			Error struct {
+				Status, Message string
+			}
+		}
+		json.NewDecoder(resp.Body).Decode(&answer)
+		if resp.StatusCode == http.StatusNotFound {
+			return app{}, fmt.Errorf("%w: %s: %s", errNotSetUp, answer.Error.Status, answer.Error.Message)
+		}
+	}
 	var version struct {
 		Payload struct {
 			Data []byte `json:"data"`
