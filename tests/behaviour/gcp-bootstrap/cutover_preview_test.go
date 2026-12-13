@@ -383,6 +383,41 @@ func TestCutoverPreviewListsImportsOfEachProgramMadeType(t *testing.T) {
 	}
 }
 
+// Scenario: A baseline object outside main's state is imported
+func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
+	const logs = "t49-ab12cd"
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+	// The logs project, found by its label: what is in it is created too, so its ID is unknown
+	// in the plan.
+	project := fakecli.Prefix(ok(logs+"\n"), "gcloud", "projects", "list", "--filter=labels.tackler-role=audit-logs")
+
+	// Each create of the rehearsal's plan (the baseline's objects, all missing from main's
+	// state), as OpenTofu shows it; then the import line the preview prints, and the reads that
+	// find the object.
+	for _, tc := range []struct {
+		address string
+		after   map[string]any
+		want    string
+		reads   []fakecli.Rule
+	}{
+		{`google_project_service.logs["logging.googleapis.com"]`,
+			map[string]any{"service": "logging.googleapis.com", "disable_on_destroy": false},
+			logs + "/logging.googleapis.com",
+			[]fakecli.Rule{fakecli.Prefix(ok("bigquery.googleapis.com\nlogging.googleapis.com\n"), "gcloud", "services", "list", "--enabled", "--project="+logs)}},
+	} {
+		t.Run(tc.address, func(t *testing.T) {
+			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
+			first := append([]fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"), project}, tc.reads...)
+			res := runCutover(t, cutoverOrg{preview: true, first: first})
+			exitZero(t, res.Result)
+			changesNothing(t, res.Result)
+			if line := tc.address + " = " + tc.want; !strings.Contains(stageSection(res.Stdout, "0-bootstrap"), line) {
+				t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s\nstderr:\n%s", line, res.Stdout, res.Stderr)
+			}
+		})
+	}
+}
+
 // Scenario: The placeholder handed-on object is not imported
 func TestCutoverPlaceholderHandedOnObjectIsNotImported(t *testing.T) {
 	const addr = "google_storage_bucket_object.outputs"
