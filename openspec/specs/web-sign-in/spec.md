@@ -24,7 +24,8 @@ pre-sign-in cookie, and GitHub answers the code's exchange with the token `ghu_e
 
 ### Requirement: Every answer carries the security headers
 Every answer of the service, whatever its path, method or status, SHALL carry
-`Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+`Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+(but on `/setup`, see "The setup page's form may go to GitHub only"),
 `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. No page SHALL hold a script.
 
@@ -37,7 +38,7 @@ Every answer of the service, whatever its path, method or status, SHALL carry
 - **THEN** each answer carries each of the five headers with exactly the values above
 
 #### Scenario: No page holds a script
-- **WHEN** each page of the service is fetched, signed in and not
+- **WHEN** each page of the service is fetched, signed in and not, the setup page and both of its returns included
 - **THEN** no page holds a `<script` element or an `on…=` event attribute
 
 ### Requirement: No session offers the sign-in
@@ -57,8 +58,8 @@ Manager.
 ### Requirement: Signing in starts GitHub's web flow with state and PKCE
 `GET /signin` SHALL answer with a redirect to GitHub's authorize address for the sign-in App,
 holding its client ID, the exact `redirect_uri` `<address>/callback`, a new random `state` and
-a PKCE S256 `code_challenge`, and SHALL set a pre-sign-in cookie that binds the browser to that
-state for 10 minutes.
+a PKCE S256 `code_challenge`, and SHALL set a pre-sign-in cookie for 10 minutes that holds the
+state, verifier and start time sealed (encrypted and authenticated with a key made at start).
 
 #### Scenario: The redirect to GitHub
 - **WHEN** a browser asks for `GET /signin`
@@ -67,28 +68,19 @@ state for 10 minutes.
 
 #### Scenario: Every sign-in has its own state and challenge
 - **WHEN** two browsers ask for `GET /signin`
-- **THEN** their `state`, `code_challenge` and pre-sign-in cookie values all differ, and each `state` and cookie value holds at least 128 random bits
+- **THEN** their `state`, `code_challenge` and pre-sign-in cookie values all differ, and each `state` holds at least 128 random bits
 
-### Requirement: Sign-ins under way are bounded
-At most 100 sign-ins SHALL be under way (started by `GET /signin` and not yet called back) at
-once. A `GET /signin` beyond that SHALL be refused with 429 and a page that says to try again
-later, making no request to the metadata server, Secret Manager or GitHub. The sweep that runs
-each minute SHALL forget a sign-in started more than 10 minutes ago.
-
-#### Scenario: Too many sign-ins under way are refused
-- **WHEN** 100 browsers ask for `GET /signin` and none comes back, and one more asks
-- **THEN** that answer is 429 with a page that says too many sign-ins are under way and to try again later
-- **AND** no request reached any fake for it
-
-#### Scenario: A sign-in never finished is forgotten
-- **WHEN** 100 sign-ins are under way, the clock moves 10 minutes and one second, the sweep runs, and one more browser asks for `GET /signin`
-- **THEN** the answer is the redirect to GitHub
+#### Scenario: The pre-sign-in cookie holds nothing readable
+- **WHEN** a browser asks for `GET /signin`
+- **THEN** the pre-sign-in cookie's value, as it is and decoded from base64url, holds neither the `state` nor the `code_verifier` that the callback later sends to GitHub
 
 ### Requirement: A callback without its valid state is refused
 `GET /callback` SHALL be refused with 400, exchanging no code, when the `state` is missing,
-differs from the one bound to the browser's pre-sign-in cookie, was already used, or is older
-than 10 minutes, or when the pre-sign-in cookie is missing. The page SHALL offer to sign in
-again.
+differs from the one sealed in the browser's pre-sign-in cookie, was already used, or is older
+than 10 minutes, or when the pre-sign-in cookie is missing, altered, or was made before the
+service last started (a restart cancels sign-ins under way). The page SHALL offer to sign in
+again. A state SHALL be used once: the service remembers each state a callback used until that
+state would have expired anyway.
 
 #### Scenario: A missing or wrong state is refused
 - **WHEN** after `GET /signin` the callback comes without `state`, with another `state`, or without the pre-sign-in cookie
@@ -105,6 +97,14 @@ again.
 
 #### Scenario: An expired state is refused
 - **WHEN** the clock moves 10 minutes and one second between `GET /signin` and its callback
+- **THEN** the answer is 400 and no code is exchanged
+
+#### Scenario: An altered pre-sign-in cookie is refused
+- **WHEN** after `GET /signin` the callback comes with its own `state` and the pre-sign-in cookie with one character changed
+- **THEN** the answer is 400 and no code is exchanged
+
+#### Scenario: A restart cancels sign-ins under way
+- **WHEN** a browser asks for `GET /signin`, the service is started again with the same settings, and the browser's callback comes to the new service with its `state` and pre-sign-in cookie
 - **THEN** the answer is 400 and no code is exchanged
 
 ### Requirement: The code is exchanged once, with the verifier
@@ -125,7 +125,8 @@ got. A refresh token in GitHub's answer SHALL be dropped.
 ### Requirement: Only the approver gets a session
 When the user who signed in is not the approver (by GitHub user ID), the service SHALL revoke
 their token at once and answer 403, giving no session. The approver SHALL get a session.
-When GitHub can't say who signed in, the token SHALL be revoked too, and no session given.
+When GitHub can't say who signed in, or the session's ID can't be made, the token SHALL be
+revoked too, and no session given.
 
 #### Scenario: Someone else is refused and their token revoked
 - **WHEN** GitHub knows the user who signs in as user `2002`, login `mallory`
@@ -136,7 +137,11 @@ When GitHub can't say who signed in, the token SHALL be revoked too, and no sess
 #### Scenario: A failed user lookup revokes the token
 - **WHEN** a browser signs in, the code's exchange succeeds, and GitHub answers `GET /user` with 503 and the message `Service Unavailable`
 - **THEN** GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example`, and the callback's answer sets no session cookie
-- **AND** the page and the log hold `503` and `Service Unavailable`
+- **AND** the log holds `503` and `Service Unavailable`, and the page holds neither (spec `upstream-errors`)
+
+#### Scenario: A session ID that can't be made revokes the token
+- **WHEN** the approver signs in and the random source fails once GitHub has said who signed in
+- **THEN** the callback's answer sets no session cookie and GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example`
 
 #### Scenario: The approver gets a session
 - **WHEN** the approver signs in
@@ -245,12 +250,12 @@ afterwards.
 
 ### Requirement: A sign-in App that isn't set up stops before GitHub
 When the sign-in secret has no version, `GET /signin` SHALL show a page that says the sign-in
-App isn't set up and names the workflow `Setup · Import an App key`, and SHALL make no request
-to GitHub.
+App isn't set up, names the workflow `Setup · Import an App key` and links to `/setup`, and
+SHALL make no request to GitHub.
 
 #### Scenario: No version of the secret yet
 - **WHEN** Secret Manager answers the access to the latest version with 404 `NOT_FOUND` and a browser asks for `GET /signin`
-- **THEN** the page says the sign-in App isn't set up and names `Setup · Import an App key`
+- **THEN** the page says the sign-in App isn't set up, names `Setup · Import an App key` and links to `/setup`
 - **AND** no request reached any GitHub fake
 
 #### Scenario: A secret that isn't the App's
@@ -261,6 +266,8 @@ to GitHub.
 The service SHALL write one log line for each callback that names the GitHub user ID (when
 known) and the result: signed in, refused as not the approver, refused state, or failed. No
 code, state, verifier, token, client secret or session ID SHALL ever reach a page or the log.
+Text from GitHub or Google SHALL reach a log line quoted, with its line breaks and other control
+characters escaped, so that it can't start a log line of its own.
 
 #### Scenario: Sign-ins are logged with the user and the result
 - **WHEN** the approver signs in, `mallory` (user `2002`) is refused, and a callback with a wrong state is refused
@@ -274,12 +281,211 @@ code, state, verifier, token, client secret or session ID SHALL ever reach a pag
 - **WHEN** the approver signs in, browses, signs out, someone else is refused and GitHub fails an exchange
 - **THEN** none of `c0de`, any `state`, any `code_verifier`, `ghu_example`, `ghr_example`, `cs_example`, `ya29.example` or any session cookie value appears in any page or in the log
 
+#### Scenario: Upstream text can't forge a log line
+- **WHEN** a browser signs in and GitHub answers `GET /user` with 503 and the message `Service Unavailable` followed by a line break and `sign-in: user 1001 signed in`
+- **THEN** no log line starts with `sign-in: user 1001 signed in`, and the log holds `Service Unavailable`
+
 ### Requirement: The service needs its settings to start
 The service SHALL start only when the approver's GitHub user ID, the organization, its own
-address and the sign-in secret's name are all set; otherwise it SHALL stop before listening,
-with one log line that names each missing setting.
+address, the sign-in secret's name and the sign-in App's manifest are all set; otherwise it
+SHALL stop before listening, with one log line that names each missing setting.
 
 #### Scenario: A setting is missing
-- **WHEN** the service is started without the organization, or without the approver's ID
+- **WHEN** the service is started without the organization, without the approver's ID, or without the sign-in App's manifest
 - **THEN** it returns an error before it listens, and the log names the missing setting
 - **AND** no request reached any fake
+
+### Requirement: A callback while stopping gives no session
+Once the service is told to stop, a callback SHALL give no session: a token it got is revoked at
+once and the page says to sign in again.
+
+#### Scenario: A sign-in finishing while the service stops gets no session
+- **WHEN** the approver signs in and the service is told to stop while GitHub answers `GET /user`
+- **THEN** the callback's answer sets no session cookie and says to sign in again
+- **AND** GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example` before the answer
+
+### Requirement: The reading of installed Apps is bounded
+The signed-in page SHALL read at most 5 pages (of 100 Apps) of installed Apps; with more, it
+says the list couldn't be read completely. The reading SHALL stop when the browser that asked
+has gone.
+
+#### Scenario: At most five pages are read
+- **WHEN** a signed-in browser asks for `GET /` and the organization has 600 installed Apps, answered 100 to a page
+- **THEN** GitHub's API received 5 requests for the installations
+- **AND** the page says the list of installed Apps couldn't be read completely
+
+#### Scenario: A browser that leaves stops the reading
+- **WHEN** a signed-in browser asks for `GET /`, GitHub doesn't answer the installations, and the browser gives up waiting
+- **THEN** the log says the installed Apps couldn't be read because the request was canceled, well before the time for a call is up
+
+### Requirement: Sign-ins under way keep nothing on the server
+Before its callback, a sign-in SHALL leave nothing in the service's memory: any number of
+sign-ins started and never finished SHALL neither take memory nor keep the approver from
+signing in. No `GET /signin` SHALL be refused for the number of sign-ins under way.
+
+#### Scenario: Many sign-ins started don't block the approver's
+- **WHEN** 1000 browsers ask for `GET /signin` and none comes back
+- **THEN** the approver still signs in and gets a session
+
+#### Scenario: Sign-ins never finished take no memory
+- **WHEN** 20000 browsers ask for `GET /signin` and none comes back
+- **THEN** the service holds less than 1 MiB more memory than before them
+
+### Requirement: A failed revocation is tried again
+A revocation that fails (the secret can't be read, GitHub fails or doesn't answer) SHALL be
+tried again, with the client ID the token was got under, at each sweep and when the service is
+told to stop, until 8 hours after the token was got, when GitHub has expired it; the log says
+when the service gives up.
+
+#### Scenario: A failed revocation is tried again at the next sweep
+- **WHEN** a signed-in browser signs out while Secret Manager refuses the sign-in secret, Secret Manager then gives it again, and the sweep runs
+- **THEN** GitHub received `DELETE /applications/Iv1.example/token` holding `ghu_example`
+
+#### Scenario: A failed revocation is tried again at stop
+- **WHEN** a signed-in browser signs out while GitHub answers the revocation with 500, GitHub then answers it again, and the service is told to stop
+- **THEN** GitHub received a second `DELETE /applications/Iv1.example/token` holding `ghu_example` before the service returned
+
+#### Scenario: Retries end with the token's life
+- **WHEN** a signed-in browser signs out while Secret Manager refuses the sign-in secret, the clock moves to 8 hours and one second after sign-in, Secret Manager gives the secret again and the sweep runs
+- **THEN** GitHub received no revocation, and the log says the token wasn't revoked and has expired
+
+### Requirement: A sign-out whose revocation failed says so
+A sign-out whose revocation failed SHALL say so on its page, with a reference that the log line
+also holds, instead of the plain sign-out; the session ends anyway.
+
+#### Scenario: A sign-out whose revocation failed says so
+- **WHEN** a signed-in browser signs out while Secret Manager refuses the sign-in secret
+- **THEN** the answer says the token couldn't be revoked yet and will be tried again, with a reference the log also holds
+- **AND** it clears the session cookie, and the old cookie value now gets the sign-in offer
+
+### Requirement: Sign-out only from the service's own pages
+`POST /signout` SHALL be refused with 403, ending no session, when its `Sec-Fetch-Site` header
+is present and not `same-origin`, or its `Origin` header is present and is not the service's own
+address.
+
+#### Scenario: A sign-out from another site is refused
+- **WHEN** a signed-in browser sends `POST /signout` with `Sec-Fetch-Site: cross-site`, or with `Sec-Fetch-Site: same-site`
+- **THEN** the answer is 403, no revocation reached GitHub and the session still works
+
+#### Scenario: A sign-out from another origin is refused
+- **WHEN** a signed-in browser sends `POST /signout` with `Origin: https://elsewhere.example`
+- **THEN** the answer is 403, no revocation reached GitHub and the session still works
+
+#### Scenario: A sign-out from the service's own page
+- **WHEN** a signed-in browser sends `POST /signout` with `Sec-Fetch-Site: same-origin` and `Origin: https://tackler.example`
+- **THEN** the session ends as in "Signing out"
+
+### Requirement: Outgoing calls follow no redirect and read at most 1 MiB
+A call of the service to GitHub, the metadata server or Secret Manager SHALL never follow a
+redirect: a redirect answer is a failed call, with its status as the reason, and nothing is
+sent to the address it names. At most 1 MiB of any answer SHALL be read.
+
+#### Scenario: A redirect is not followed
+- **WHEN** a browser signs in and GitHub's token address answers 307 with a `Location` on another address
+- **THEN** no request reaches that address, no session cookie is set, and the log holds `307`
+
+#### Scenario: A long answer is cut
+- **WHEN** Secret Manager, the metadata server or GitHub's token address answers an error with a body of 8 MiB
+- **THEN** the service answers, and its log grows by less than 2 MiB
+
+### Requirement: The server limits its connections
+The service's HTTP server SHALL give up reading a request's headers after 10 seconds and a whole
+request after 15 seconds, SHALL give up writing an answer after 60 seconds (longer than the
+longest request: five calls of 10 seconds, at the callback), SHALL close an idle connection
+after 120 seconds, and SHALL refuse request headers over 16 KiB.
+
+#### Scenario: The server's limits
+- **WHEN** the service's HTTP server is made for an address
+- **THEN** it listens on that address, serves the service, and has those five limits
+
+### Requirement: The service starts only with its own App's manifest
+The service SHALL start only when the setting `SIGNIN_MANIFEST` holds a JSON object whose
+`callback_urls` is exactly one address, `<address>/callback`; otherwise it SHALL stop before
+listening, with one log line that names `SIGNIN_MANIFEST` and says what is wrong with it. In
+the scenarios, "the sign-in App's manifest" is
+`{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://tackler.example/callback"],"public":false}`.
+
+#### Scenario: A manifest that isn't a JSON object
+- **WHEN** the service is started with `SIGNIN_MANIFEST` set to `{"name":` (not JSON), or to `["t49-tackler-signin"]` (JSON, not an object)
+- **THEN** it returns an error before it listens, and the log names `SIGNIN_MANIFEST` and says it isn't a JSON object
+- **AND** no request reached any fake
+
+#### Scenario: A manifest for another address
+- **WHEN** the service is started with the sign-in App's manifest whose `callback_urls` is `["https://elsewhere.example/callback"]`, or `["https://tackler.example/callback","https://elsewhere.example/callback"]`, or missing
+- **THEN** it returns an error before it listens, and the log names `SIGNIN_MANIFEST` and `https://tackler.example/callback`
+- **AND** no request reached any fake
+
+### Requirement: The setup page offers to create the sign-in App
+`GET /setup` without a `code`, with or without a session, SHALL answer 200 with a page that shows
+the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form that
+posts it in the field `manifest` to GitHub's address for a new App of the organization with a new
+random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
+pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server or Secret Manager.
+
+#### Scenario: The Create form
+- **WHEN** a browser without a session asks for `GET /setup`
+- **THEN** the answer is 200 with a form whose method is `post` and whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the sign-in App's manifest with `"redirect_url":"https://tackler.example/setup"`
+- **AND** the page shows that manifest as text
+- **AND** no request reached any fake
+
+#### Scenario: The setup cookie
+- **WHEN** a browser asks for `GET /setup`
+- **THEN** the answer sets a cookie named `__Host-setup`, with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` and `Max-Age=3600`
+- **AND** its value, as it is and decoded from base64url, doesn't hold the form's `state`
+
+#### Scenario: Every setup has its own state
+- **WHEN** two browsers ask for `GET /setup`
+- **THEN** their form's `state` and their setup cookie values differ, and each `state` holds at least 128 random bits
+
+### Requirement: GitHub's code is shown only to the browser that started the setup
+`GET /setup?code=<code>&state=<state>` SHALL, when `state` is the one sealed in the browser's
+setup cookie by this run of the service at most an hour before, answer 200 with a page that shows
+the code as text, the steps to import it with `Setup · Import an App key` and a link to that
+workflow; otherwise 400, with a page that doesn't hold the code and links to `/setup`. The
+service SHALL never redeem the code, nor log the code or the state.
+
+#### Scenario: The code is shown with the steps
+- **WHEN** a browser asks for `GET /setup` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
+- **THEN** the answer is 200 and its page holds `c0de-setup`, names `Setup · Import an App key` and `t49-tackler-signin`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
+- **AND** no request reached any fake
+
+#### Scenario: A return without its valid state is refused
+- **WHEN** after `GET /setup` the browser comes back with `code=c0de-setup` and no `state`, another `state`, no setup cookie, the setup cookie with one character changed
+- **THEN** the answer is 400, its page doesn't hold `c0de-setup` and links to `/setup`
+
+#### Scenario: An expired setup is refused
+- **WHEN** the clock moves an hour and one second between `GET /setup` and the return with its state and cookie
+- **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
+
+#### Scenario: A restart cancels setups under way
+- **WHEN** a browser asks for `GET /setup`, the service is started again with the same settings, and the browser comes back to the new service with its state and setup cookie
+- **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
+
+#### Scenario: The code's page is neither kept nor referred
+- **WHEN** a browser comes back with `code=c0de-setup` and its state and cookie
+- **THEN** the answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`
+
+#### Scenario: The code never reaches the log
+- **WHEN** a browser comes back with `code=c0de-setup` once with its state and cookie and once with another state
+- **THEN** neither `c0de-setup` nor the state appears in the log
+
+### Requirement: The setup page's form may go to GitHub only
+Every answer to `/setup` SHALL carry the five headers of "Every answer carries the security
+headers", with `form-action` naming GitHub's web address (the fake's in tests) instead of
+`'self'` in its content security policy.
+
+#### Scenario: The setup page's policy
+- **WHEN** a browser asks for `GET /setup`, and comes back with `code=c0de-setup` once with its state and cookie and once with another state
+- **THEN** each answer carries `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action https://github.com; frame-ancestors 'none'; base-uri 'none'` and the other four headers with exactly the values above
+
+### Requirement: A setup cookie and a pre-sign-in cookie don't stand in for each other
+A setup cookie's value SHALL be refused where a pre-sign-in cookie is expected, and a
+pre-sign-in cookie's value where a setup cookie is expected, as an altered cookie is.
+
+#### Scenario: A setup cookie isn't a pre-sign-in cookie
+- **WHEN** a browser asks for `GET /setup` and sends the callback with the form's `state` and the setup cookie's value as the pre-sign-in cookie
+- **THEN** the answer is 400 and no code is exchanged
+
+#### Scenario: A pre-sign-in cookie isn't a setup cookie
+- **WHEN** a browser asks for `GET /signin` and comes back to `GET /setup?code=c0de-setup` with that sign-in's `state` and the pre-sign-in cookie's value as the setup cookie
+- **THEN** the answer is 400 and its page doesn't hold `c0de-setup`

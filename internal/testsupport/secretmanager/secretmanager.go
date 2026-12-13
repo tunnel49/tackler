@@ -129,6 +129,13 @@ func (s *Server) Versions(project, id string) [][]byte {
 	return append([][]byte(nil), s.versions["projects/"+project+"/secrets/"+id]...)
 }
 
+// StopFailing undoes Fail: later requests are answered as before it.
+func (s *Server) StopFailing() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail = nil
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()

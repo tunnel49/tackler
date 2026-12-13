@@ -222,6 +222,20 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change signin-review-fixes
+
+- **Upstream text only for the signed-in approver** (narrows `upstream-errors`): a visitor
+  without a session sees "sign-in isn't available" and a reference (time and a count) to look up
+  in the log, not Google's or GitHub's message. The service's own texts (the App isn't set up,
+  naming the import workflow) still show.
+- **A state stays single-use** (design.md Decision 2): the hashes of used states are kept up to
+  10 minutes, rather than relying on GitHub's single-use code alone.
+- **At most 5 pages (500) of installed Apps** are read, so the page fits the 60-second write
+  limit; the review suggested 20.
+- **Failed revocations are tried again until the token's 8 hours are over**, then given up with
+  a log line; a secret that now names another App counts as a failure, not as a reason to revoke
+  under the new App.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

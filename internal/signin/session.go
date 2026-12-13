@@ -14,6 +14,7 @@ import (
 // session is a signed-in approver's.
 type session struct {
 	token, login      string
+	clientID          string // the sign-in App the token was got under
 	created, lastUsed time.Time
 }
 
@@ -61,6 +62,13 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign out with POST.", http.StatusMethodNotAllowed)
 		return
 	}
+	site, origin := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Origin")
+	if site != "" && site != "same-origin" || origin != "" && origin != s.address {
+		fmt.Fprintf(s.cfg.Log, "sign-out: refused: it came from another site (Sec-Fetch-Site %q, Origin %q)\n", site, origin)
+		writeProblem(w, http.StatusForbidden, problem{Message: "Sign out from the service's own page."})
+		return
+	}
+	var failed error
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		key := sha256.Sum256([]byte(c.Value))
 		s.mu.Lock()
@@ -68,33 +76,63 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		delete(s.sessions, key)
 		s.mu.Unlock()
 		if se != nil {
-			s.end(context.Background(), se)
+			failed = s.tryEnd(context.Background(), se)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
+	if failed != nil {
+		ref := s.reference()
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked (reference %s): %q\n", ref, failed.Error())
+		writeProblem(w, http.StatusOK, problem{
+			Message:   "Signed out, but your GitHub token couldn't be revoked yet: it will be tried again each minute until GitHub expires it, 8 hours after sign-in.",
+			Reference: ref,
+		})
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// end revokes an ended session's token at GitHub, and logs why when it can't.
+// end revokes an ended session's token at GitHub; when it can't, it logs why and keeps the
+// session to try again at the next sweep.
 func (s *Service) end(ctx context.Context, se *session) {
-	a, err := s.readApp(ctx)
-	if err != nil {
-		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
-		return
+	if err := s.tryEnd(ctx, se); err != nil {
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
 	}
-	s.revoke(ctx, a, se.token)
+}
+
+// tryEnd revokes an ended session's token at GitHub; when it can't, it keeps the session to try
+// again at the next sweep and returns why.
+func (s *Service) tryEnd(ctx context.Context, se *session) error {
+	a, err := s.readApp(ctx)
+	if err == nil && a.ClientID != se.clientID {
+		err = fmt.Errorf("the sign-in secret now names the App %s, not %s, which the token was got under", a.ClientID, se.clientID)
+	}
+	if err == nil {
+		err = s.revokeAt(ctx, a, se.token)
+	}
+	if err != nil {
+		s.keepToRevoke(se)
+	}
+	return err
+}
+
+// keepToRevoke keeps se, whose token couldn't be revoked, to try again at the next sweep.
+func (s *Service) keepToRevoke(se *session) {
+	s.mu.Lock()
+	s.unrevoked = append(s.unrevoked, se)
+	s.mu.Unlock()
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
-func (s *Service) home(w http.ResponseWriter, se *session) {
-	list, err := s.installations(se.token)
+func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
+	list, err := s.installations(r.Context(), se.token)
 	failed := ""
 	if err != nil {
 		failed = err.Error()
-		fmt.Fprintln(s.cfg.Log, failed)
+		fmt.Fprintf(s.cfg.Log, "The installed Apps couldn't be listed: %q\n", failed)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {
@@ -123,13 +161,30 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 func (s *Service) Sweep() {
 	now := s.cfg.Now()
 	s.mu.Lock()
-	for key, start := range s.pending {
-		if now.Sub(start.at) > stateLife {
-			delete(s.pending, key)
+	for key, expires := range s.used {
+		if now.After(expires) {
+			delete(s.used, key)
 		}
 	}
 	s.mu.Unlock()
+	s.retryRevocations(context.Background())
 	s.endWhere(context.Background(), func(se *session) bool { return se.over(now) })
+}
+
+// retryRevocations tries again to revoke the tokens whose revocation failed.
+func (s *Service) retryRevocations(ctx context.Context) {
+	s.mu.Lock()
+	retry := s.unrevoked
+	s.unrevoked = nil
+	s.mu.Unlock()
+	now := s.cfg.Now()
+	for _, se := range retry {
+		if now.Sub(se.created) > maxLife {
+			fmt.Fprintln(s.cfg.Log, "A token wasn't revoked, and isn't tried again: GitHub has expired it, 8 hours after it was got.")
+			continue
+		}
+		s.end(ctx, se)
+	}
 }
 
 // Stop ends every session and revokes its token before it returns, within cfg.StopWithin: a
@@ -138,6 +193,10 @@ func (s *Service) Sweep() {
 func (s *Service) Stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StopWithin)
 	defer cancel()
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.retryRevocations(ctx)
 	s.endWhere(ctx, func(*session) bool { return true })
 }
 

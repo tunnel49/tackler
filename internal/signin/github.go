@@ -37,7 +37,7 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return "", errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	var answer struct {
@@ -45,7 +45,7 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 		Error            string `json:"error"`
 		ErrorDescription string `json:"error_description"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+	if err := json.NewDecoder(limited(resp)).Decode(&answer); err != nil {
 		return "", err
 	}
 	if answer.Error != "" {
@@ -74,19 +74,21 @@ func (s *Service) user(token string) (githubUser, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return githubUser{}, errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	var u githubUser
-	err = json.NewDecoder(resp.Body).Decode(&u)
+	err = json.NewDecoder(limited(resp)).Decode(&u)
 	return u, err
 }
 
-// revoke revokes the user token token at GitHub, as the sign-in App a, and logs a failure
-// with GitHub's own words: the caller goes on either way.
+// revoke revokes the user token token, just got, at GitHub, as the sign-in App a, and logs a
+// failure with GitHub's own words and keeps the token to try again at the next sweep: the
+// caller goes on either way.
 func (s *Service) revoke(ctx context.Context, a app, token string) {
 	if err := s.revokeAt(ctx, a, token); err != nil {
-		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
+		s.keepToRevoke(&session{token: token, clientID: a.ClientID, created: s.cfg.Now()})
 	}
 }
 
@@ -108,7 +110,7 @@ func (s *Service) revokeAt(ctx context.Context, a app, token string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return errors.New(ghanswer.Message(resp.StatusCode, answer))
 	}
 	return nil
@@ -121,16 +123,19 @@ type installation struct {
 	CreatedAt           time.Time `json:"created_at"`
 }
 
-// installations are the organization's installed Apps, read with the user token token, page
-// after page as long as GitHub's Link header names a next one.
-func (s *Service) installations(token string) ([]installation, error) {
+// installations are the organization's installed Apps, read with the user token token for as
+// long as ctx lasts, page after page as long as GitHub's Link header names a next one.
+func (s *Service) installations(ctx context.Context, token string) ([]installation, error) {
 	api, err := url.Parse(s.cfg.GitHubAPIURL)
 	if err != nil {
 		return nil, err
 	}
 	var all []installation
 	next := s.cfg.GitHubAPIURL + "/orgs/" + url.PathEscape(s.org) + "/installations?per_page=100"
-	for next != "" {
+	for pages := 0; next != ""; pages++ {
+		if pages == maxPages {
+			return all, fmt.Errorf("The list of installed Apps couldn't be read completely: it has more than %d pages, and only %d are read", maxPages, maxPages)
+		}
 		to, err := url.Parse(next)
 		if err != nil {
 			return nil, err
@@ -138,7 +143,7 @@ func (s *Service) installations(token string) ([]installation, error) {
 		if to.Scheme != api.Scheme || to.Host != api.Host {
 			return nil, fmt.Errorf("The list of installed Apps couldn't be read completely: GitHub named a next page on %s://%s, not on its API address, and it wasn't followed", to.Scheme, to.Host)
 		}
-		req, err := http.NewRequest("GET", next, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", next, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -149,14 +154,14 @@ func (s *Service) installations(token string) ([]installation, error) {
 			return nil, err
 		}
 		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
+			body, _ := io.ReadAll(limited(resp))
 			resp.Body.Close()
 			return nil, errors.New("GitHub didn't list the installed Apps: " + ghanswer.Message(resp.StatusCode, body))
 		}
 		var answer struct {
 			Installations []installation `json:"installations"`
 		}
-		err = json.NewDecoder(resp.Body).Decode(&answer)
+		err = json.NewDecoder(limited(resp)).Decode(&answer)
 		resp.Body.Close()
 		if err != nil {
 			return nil, err
@@ -166,6 +171,9 @@ func (s *Service) installations(token string) ([]installation, error) {
 	}
 	return all, nil
 }
+
+// maxPages is how many pages of installed Apps are read at most: 500 Apps.
+const maxPages = 5
 
 // nextPage is the address a Link header names rel="next", or "".
 func nextPage(link string) string {

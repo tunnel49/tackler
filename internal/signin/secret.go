@@ -55,13 +55,13 @@ func (s *Service) googleToken(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(limited(resp))
 		return "", fmt.Errorf("The service's Google token couldn't be got: %d %s", resp.StatusCode, strings.TrimSpace(string(answer)))
 	}
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil {
+	if err := json.NewDecoder(limited(resp)).Decode(&token); err != nil {
 		return "", err
 	}
 	return token.AccessToken, nil
@@ -85,7 +85,7 @@ func (s *Service) accessSecret(ctx context.Context, token string) ([]byte, error
 				Status, Message string
 			}
 		}
-		json.NewDecoder(resp.Body).Decode(&answer)
+		json.NewDecoder(limited(resp)).Decode(&answer)
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: %s: %s", errNotSetUp, answer.Error.Status, answer.Error.Message)
 		}
@@ -97,7 +97,7 @@ func (s *Service) accessSecret(ctx context.Context, token string) ([]byte, error
 			Data []byte `json:"data"`
 		} `json:"payload"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&version); err != nil {
+	if err := json.NewDecoder(limited(resp)).Decode(&version); err != nil {
 		return nil, err
 	}
 	return version.Payload.Data, nil

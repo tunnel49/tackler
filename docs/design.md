@@ -821,34 +821,58 @@ take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests un
 Run come in later changes.
 
 - **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
-  `<SERVICE_URL>/callback`) and `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`); one missing
-  stops it before it listens, naming it.
+  `<SERVICE_URL>/callback`), `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`) and
+  `SIGNIN_MANIFEST` (the JSON of the sign-in App's manifest, `config/github/apps/signin.json`);
+  one missing stops it before it listens, naming it, and so does a manifest that isn't a JSON
+  object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`.
+- **Setup page (`/setup`, no sign-in):** the sign-in App is created from the service's own
+  origin, not loom's shared-origin bootstrap page (review finding M1). `GET /setup` shows the
+  manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
+  (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
+  the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
+  cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
+  return `GET /setup?code=…&state=…` with that state shows the code as text, the steps and a
+  link to `Setup · Import an App key`; the service never redeems or logs the code. Only
+  `/setup`'s policy has `form-action https://github.com` (GitHub's web address) instead of
+  `'self'`. The "isn't set up" page of `/signin` links to it.
 - **Sign-in:** GitHub's web flow for a user access token, on the server: random `state` and PKCE
-  S256, kept in memory under a `__Host-` pre-sign-in cookie (`SameSite=Lax`, so it comes back
-  from github.com), used once, 10 minutes. At most 100 sign-ins are under way at once (one more
-  is answered 429), and the sweep forgets those older than 10 minutes. After the exchange `GET /user`; anyone but the
-  approver, or a failed lookup, has the token revoked at once. A refresh token is dropped.
+  S256, sealed with the start time in the `__Host-` pre-sign-in cookie (AES-256-GCM under a key
+  made from the random source at start; `SameSite=Lax`, so it comes back from github.com; 10
+  minutes). Nothing is kept before the callback, so no number of sign-ins started blocks the
+  approver's; a restart cancels those under way. A state is used once: the SHA-256 of each used
+  state is kept until it would have expired, and the sweep forgets it. After the exchange
+  `GET /user`; anyone but the approver, a failed lookup, a session ID that can't be made, or a
+  callback once `Stop` was called has the token revoked at once. A refresh token is dropped.
 - **Same-site end of the callback:** the callback answers 200 with a page that refreshes to `/`
   (no script, no 302), so the next hop is same-site and carries the `SameSite=Strict` session
   cookie.
 - **Sessions in memory, one instance:** the token stays in the process under a random session
-  ID (the cookie holds only that ID). A session ends after an idle hour, after 8 hours, on
-  sign-out (`POST`) and on stop, and its token is revoked (a revocation that fails, also for
-  want of the secret, is logged with the reason; on stop, one not done within 4 seconds too); nothing is written to disk, so a
-  restart ends every session and Cloud Run must run one instance.
+  ID (the cookie holds only that ID) with the client ID it was got under. A session ends after
+  an idle hour, after 8 hours, on sign-out (`POST`, refused with 403 when `Sec-Fetch-Site` isn't
+  `same-origin` or `Origin` isn't `SERVICE_URL`) and on stop, and its token is revoked. A
+  revocation that fails (also for want of the secret, or when the secret now names another App)
+  is logged with the reason and tried again at each sweep and at stop until the token's 8 hours
+  are over; a sign-out whose revocation failed says so. Stop gives up after 4 seconds. Nothing is
+  written to disk, so a restart ends every session and Cloud Run must run one instance.
+- **Server and calls:** `Service.Server(addr)` is the `http.Server` (headers 10 s, request 15 s,
+  write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
+  call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
+  context, at most 5 pages.
 - **The secret is read per use:** the App's client ID and secret come from Secret Manager
   (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
   revocation, and are kept for no longer than the request. A new version applies at once; no
   version yet means "not set up", and GitHub isn't called.
-- **Log:** plain lines on standard error: one per callback with the user ID when known and the
-  result (signed in, refused, state refused, failed with the upstream reason); never a code,
-  state, verifier, token, secret or session ID.
+- **Log and pages:** plain lines on standard error: one per callback with the user ID when known
+  and the result (signed in, refused, state refused, failed with the upstream reason); upstream
+  text is quoted (`%q`), so it can't start a line; never a code, state, verifier, token, secret
+  or session ID. A page for a visitor without a session holds no upstream text, only a reference
+  (the time and a count) that the log line holds too; the signed-in page shows GitHub's message.
 - **Tests:** `tests/behaviour/signin/` serves the handler with `httptest` against the fake GitHub
   API's web flow (`githubapi`: `SetSignIn` with the web flow on its own address, installations,
-  user-token revocation, `HangPath`), the fake
+  user-token revocation, `HangPath`, `RedirectPath`, `StopFailingPath`), the fake
   metadata server (`internal/testsupport/metadataserver`) and the fake Secret Manager
   (`internal/testsupport/secretmanager`, the same fake `app-import`'s tests use: `SetLatest`,
-  `RemoveVersions`; its latest-version access takes any token, which the tests read back).
+  `RemoveVersions`, `StopFailing`; its latest-version access takes any token, which the tests read back).
 
 ## Tests
 

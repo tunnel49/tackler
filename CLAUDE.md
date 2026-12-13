@@ -139,8 +139,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
   `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
   source); `cmd/signin` (the sign-in web service, not yet deployed: the approver signs in with
-  GitHub and sees the installed Apps; sessions in memory, the secret read per use), logic in
-  `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep` and `Stop`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program;
+  GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
+  memory, the secret read per use, failed revocations tried again; `/setup` creates the
+  sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
+  `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
@@ -155,12 +157,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
-  `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath`, `HangPath` never
-  answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver`
+  `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath` (`StopFailingPath`),
+  `RedirectPath`, `HangPath` never answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver`
   (fake metadata server for the sign-in service: `SetToken`, `Fail`) and `internal/testsupport/secretmanager`
   (one fake Secret Manager API for both: the sign-in service's latest version (`SetLatest`,
   `RemoveVersions`), app-import's permission test and `addVersion` (`SetSecret`, `Versions`,
-  `RefuseAdd`, its `Token`); `Fail(code, status, message)`, records requests), `internal/testsupport/tofuplan`
+  `RefuseAdd`, its `Token`); `Fail(code, status, message)`, `StopFailing`, records requests), `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
   (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what

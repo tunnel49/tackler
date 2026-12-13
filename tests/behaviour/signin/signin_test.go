@@ -19,9 +19,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -67,8 +69,13 @@ func settings() map[string]string {
 		"GITHUB_ORG":         "tunnel49",
 		"SERVICE_URL":        "https://tackler.example",
 		"SIGNIN_SECRET":      secretName,
+		"SIGNIN_MANIFEST":    manifest,
 	}
 }
+
+// manifest is the sign-in App's manifest of the spec (requirement "The service starts only with
+// its own App's manifest").
+const manifest = `{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://tackler.example/callback"],"public":false}`
 
 func environ(m map[string]string) []string {
 	var env []string
@@ -92,7 +99,7 @@ func config(f fakes, env map[string]string, log *bytes.Buffer) signin.Config {
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID"} {
+	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST"} {
 		t.Run(missing, func(t *testing.T) {
 			f := newFakes(t)
 			env := settings()
@@ -242,15 +249,17 @@ func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
 }
 
 // Scenario: No version of the secret yet
+// Scenario: The sign-in App isn't set up, seen without a session (upstream-errors)
 func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", "NOT_FOUND"} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup">`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
 	}
+	s.checkUpstreamOnlyInLog(t, "GET /signin", p, "NOT_FOUND")
 	if n := len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
@@ -280,22 +289,49 @@ func TestASecretThatIsntTheApps(t *testing.T) {
 	}
 }
 
-// Scenario: Google refuses the secret
+// Scenario: Google refuses the secret (upstream-errors)
 func TestGoogleRefusesTheSecret(t *testing.T) {
 	const message = "Permission 'secretmanager.versions.access' denied"
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.Fail(403, "PERMISSION_DENIED", message) })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"PERMISSION_DENIED", message} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "PERMISSION_DENIED", message)
 	if n := len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
+}
+
+// referencePattern finds the reference on a page without a session.
+var referencePattern = regexp.MustCompile(`Reference: ([^<]+)<`)
+
+// checkUpstreamOnlyInLog fails the test unless the log holds one line with each of upstream and
+// the reference that p, a page for a visitor without a session, holds, and p holds none of
+// upstream (Requirement: The sign-in service shows the upstream reason, upstream-errors).
+func (s *service) checkUpstreamOnlyInLog(t *testing.T, what string, p page, upstream ...string) {
+	t.Helper()
+	text := html.UnescapeString(p.body)
+	for _, want := range upstream {
+		if strings.Contains(text, want) {
+			t.Errorf("%s = %d, the page holds %q:\n%s", what, p.status, want, p.body)
+		}
+	}
+	m := referencePattern.FindStringSubmatch(text)
+	if m == nil {
+		t.Errorf("%s = %d, the page holds no reference:\n%s", what, p.status, p.body)
+		return
+	}
+	if lines := s.linesWith(append([]string{m[1]}, upstream...)...); len(lines) != 1 {
+		t.Errorf("the log has %d lines holding the reference %q and %q, want one:\n%s", len(lines), m[1], upstream, s.log.String())
+	}
+}
+
+// checkNotAvailable fails the test unless p says sign-in isn't available and holds upstream
+// only in the log, with its reference.
+func (s *service) checkNotAvailable(t *testing.T, what string, p page, upstream ...string) {
+	t.Helper()
+	if !strings.Contains(html.UnescapeString(p.body), "Sign-in isn't available") {
+		t.Errorf("%s = %d, the page doesn't say sign-in isn't available:\n%s", what, p.status, p.body)
+	}
+	s.checkUpstreamOnlyInLog(t, what, p, upstream...)
 }
 
 // closedURL is the address of a port that refuses connections.
@@ -310,19 +346,12 @@ func closedURL(t *testing.T) string {
 	return "http://" + addr
 }
 
-// Scenario: The metadata server can't be reached
+// Scenario: The metadata server can't be reached (upstream-errors)
 func TestTheMetadataServerCantBeReached(t *testing.T) {
 	closed := closedURL(t)
 	s := start(t, func(_ fakes, c *signin.Config) { c.MetadataURL = closed })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"The service's Google token couldn't be got", "connection refused"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "The service's Google token couldn't be got", "connection refused")
 }
 
 // cookieNamed is the cookie named name that p sets, or nil.
@@ -435,9 +464,6 @@ func TestEverySignInHasItsOwnStateAndChallenge(t *testing.T) {
 	for i, v := range []string{q1.Get("state"), q2.Get("state")} {
 		random.checkRandom(t, fmt.Sprintf("sign-in %d's state", i+1), v)
 	}
-	for i, v := range []string{c1.Value, c2.Value} {
-		random.checkRandom(t, fmt.Sprintf("sign-in %d's cookie value", i+1), v)
-	}
 }
 
 // startSignIn asks for GET /signin and gives the state it redirects with and the pre-sign-in
@@ -538,38 +564,6 @@ func TestAnExpiredStateIsRefused(t *testing.T) {
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
 }
 
-// Scenario: Too many sign-ins under way are refused
-func TestTooManySignInsUnderWayAreRefused(t *testing.T) {
-	s := start(t)
-	for i := 0; i < 100; i++ {
-		if p := s.get(t, "/signin"); p.status != http.StatusFound {
-			t.Fatalf("GET /signin number %d = %d with\n%s\nwant the redirect to GitHub", i+1, p.status, p.body)
-		}
-	}
-	before := s.requests()
-	p := s.get(t, "/signin")
-	if p.status != http.StatusTooManyRequests || !strings.Contains(p.body, "Too many sign-ins are under way") || !strings.Contains(p.body, "try again later") {
-		t.Errorf("GET /signin number 101 = %d with\n%s\nwant 429 saying too many sign-ins are under way and to try again later", p.status, p.body)
-	}
-	if n := s.requests() - before; n != 0 {
-		t.Errorf("GET /signin number 101 made %d requests to the fakes, want none", n)
-	}
-}
-
-// Scenario: A sign-in never finished is forgotten
-func TestASignInNeverFinishedIsForgotten(t *testing.T) {
-	now := newClock()
-	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
-	for i := 0; i < 100; i++ {
-		s.get(t, "/signin")
-	}
-	now.move(10*time.Minute + time.Second)
-	s.svc.Sweep() // what the service does each minute
-	if p := s.get(t, "/signin"); p.status != http.StatusFound {
-		t.Errorf("GET /signin after the sweep = %d with\n%s\nwant the redirect to GitHub", p.status, p.body)
-	}
-}
-
 // signingIn is one pass through "Signing in": the redirect's query to GitHub's authorize
 // address, the callback's path and query as GitHub sent the browser there, the pre-sign-in
 // cookie it came with and its answer.
@@ -650,14 +644,7 @@ func TestGitHubRefusesTheCode(t *testing.T) {
 		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver, Refused: true})
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"bad_verification_code", "The code passed is incorrect or expired."} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "bad_verification_code", "The code passed is incorrect or expired.")
 	for _, c := range (&http.Response{Header: p.header}).Cookies() {
 		if c.Name != preSignIn {
 			t.Errorf("the callback sets the cookie %q", c.Raw)
@@ -671,14 +658,7 @@ func TestGitHubsTokenAddressAnswersAnError(t *testing.T) {
 		f.github.FailPath("POST", "/login/oauth/access_token", 502, "<html>Bad Gateway</html>")
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"502", "Bad Gateway"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "502", "Bad Gateway")
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
@@ -692,13 +672,7 @@ func TestGitHubDoesntAnswer(t *testing.T) {
 	go func() { done <- s.signIn(t).callback }()
 	select {
 	case p := <-done:
-		const want = "Timeout exceeded"
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't say GitHub didn't answer in time (%q):\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't say GitHub didn't answer in time (%q):\n%s", want, s.log.String())
-		}
+		s.checkNotAvailable(t, "the callback", p, "Timeout exceeded")
 	case <-time.After(5 * time.Second):
 		t.Fatal("the callback hasn't answered after 5 seconds, with 200 milliseconds for a call")
 	}
@@ -1072,14 +1046,7 @@ func TestGitHubFailsToSayWhoSignedIn(t *testing.T) {
 		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable"}`)
 	})
 	p := s.signIn(t).callback
-	for _, want := range []string{"503", "Service Unavailable"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "the callback", p, "503", "Service Unavailable")
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
@@ -1379,7 +1346,11 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		"GET /signin":             s.get(t, "/signin"),
 		"a refused callback":      s.get(t, "/callback?code=c0de"),
 		"an unknown path":         s.get(t, "/no-such-page"),
+		"GET /setup":              s.get(t, "/setup"),
 	}
+	setupState, setupJar := s.startSetup(t)
+	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)
+	pages["a refused setup return"] = s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), setupJar)
 	in := s.signIn(t)
 	pages["the signed-in callback"] = in.callback
 	cookie := cookieNamed(in.callback, sessionCookie)
@@ -1429,14 +1400,7 @@ func TestTheMetadataServerAnswersAnError(t *testing.T) {
 	const message = "Service account default is not available"
 	s := start(t, func(f fakes, _ *signin.Config) { f.metadata.Fail(503, message) })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"The service's Google token couldn't be got", "503", message} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "The service's Google token couldn't be got", "503", message)
 	if n := len(s.secrets.Requests()) + len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached Secret Manager or GitHub, want none", n)
 	}
@@ -1448,14 +1412,7 @@ func TestSecretManagerCantBeReached(t *testing.T) {
 	closed := closedURL(t)
 	s := start(t, func(_ fakes, c *signin.Config) { c.SecretManagerURL = closed })
 	p := s.get(t, "/signin")
-	for _, want := range []string{"Secret Manager couldn't be reached", "connection refused"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkNotAvailable(t, "GET /signin", p, "Secret Manager couldn't be reached", "connection refused")
 	if strings.Contains(p.body+s.log.String(), googleToken) {
 		t.Errorf("the page or the log holds the Google token")
 	}
@@ -1474,14 +1431,7 @@ func TestAFailedUserLookupRevokesTheToken(t *testing.T) {
 	if c := cookieNamed(p, sessionCookie); c != nil {
 		t.Errorf("the callback sets the session cookie %q", c.Raw)
 	}
-	for _, want := range []string{"503", "Service Unavailable"} {
-		if !strings.Contains(html.UnescapeString(p.body), want) {
-			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
-		}
-		if !strings.Contains(s.log.String(), want) {
-			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
-		}
-	}
+	s.checkUpstreamOnlyInLog(t, "the callback", p, "503", "Service Unavailable")
 }
 
 // Scenario: Only GitHub's own next page is followed
@@ -1533,5 +1483,490 @@ func TestOnlyGitHubsOwnNextPageIsFollowed(t *testing.T) {
 				t.Errorf("the log doesn't name %s:\n%s", to.Host, s.log.String())
 			}
 		})
+	}
+}
+
+// Scenario: Upstream text can't forge a log line
+func TestUpstreamTextCantForgeALogLine(t *testing.T) {
+	const forged = "sign-in: user 1001 signed in"
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable\n`+forged+`"}`)
+	})
+	s.signIn(t)
+	for _, line := range strings.Split(s.log.String(), "\n") {
+		if strings.HasPrefix(line, forged) {
+			t.Errorf("a log line starts with %q:\n%s", forged, s.log.String())
+		}
+	}
+	if !strings.Contains(s.log.String(), "Service Unavailable") {
+		t.Errorf("the log doesn't hold Service Unavailable:\n%s", s.log.String())
+	}
+}
+
+// Scenario: Many sign-ins started don't block the approver's
+func TestManySignInsStartedDontBlockTheApprovers(t *testing.T) {
+	s := start(t)
+	for range 1000 {
+		s.get(t, "/signin")
+	}
+	s.signedIn(t)
+}
+
+// Scenario: Sign-ins never finished take no memory
+func TestSignInsNeverFinishedTakeNoMemory(t *testing.T) {
+	// Stand-ins for the metadata server and Secret Manager that, unlike the fakes, keep no
+	// record of the requests, so that only the service's memory is measured.
+	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == metadataserver.TokenPath {
+			io.WriteString(w, `{"access_token":"`+googleToken+`","expires_in":3599,"token_type":"Bearer"}`)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"payload": map[string]string{"data": base64.StdEncoding.EncodeToString([]byte(appSecret))}})
+	}))
+	t.Cleanup(google.Close)
+	s := start(t, func(_ fakes, c *signin.Config) { c.MetadataURL, c.SecretManagerURL = google.URL, google.URL })
+	signIn := func() {
+		w := httptest.NewRecorder()
+		s.svc.ServeHTTP(w, httptest.NewRequest("GET", "/signin", nil))
+		if w.Code != http.StatusFound {
+			t.Fatalf("GET /signin = %d with\n%s\nwant the redirect to GitHub", w.Code, w.Body)
+		}
+	}
+	signIn() // the connections to the stand-ins, made once
+	heap := func() uint64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	before := heap()
+	for range 20000 {
+		signIn()
+	}
+	if after := heap(); after > before+1<<20 {
+		t.Errorf("after 20000 sign-ins never finished, the heap holds %d bytes more, want less than 1 MiB", after-before)
+	}
+	runtime.KeepAlive(s.svc)
+}
+
+// Scenario: The pre-sign-in cookie holds nothing readable
+func TestThePreSignInCookieHoldsNothingReadable(t *testing.T) {
+	s := start(t)
+	in := s.signIn(t)
+	sent := s.tokenRequests()
+	if len(sent) != 1 {
+		t.Fatalf("GitHub's token address got %d requests, want one", len(sent))
+	}
+	form, err := url.ParseQuery(sent[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, _ := base64.RawURLEncoding.DecodeString(in.cookie.Value)
+	for what, secret := range map[string]string{"state": in.authorize.Get("state"), "code_verifier": form.Get("code_verifier")} {
+		if secret == "" {
+			t.Fatalf("no %s to look for", what)
+		}
+		if strings.Contains(in.cookie.Value, secret) || bytes.Contains(decoded, []byte(secret)) {
+			t.Errorf("the pre-sign-in cookie %q holds the %s %q", in.cookie.Value, what, secret)
+		}
+	}
+}
+
+// Scenario: An altered pre-sign-in cookie is refused
+func TestAnAlteredPreSignInCookieIsRefused(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSignIn(t)
+	b, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(b) < 17 {
+		t.Fatalf("the pre-sign-in cookie %q isn't base64url of at least 17 bytes: %v", cookie.Value, err)
+	}
+	b[len(b)-17] ^= 1 // one bit of one character, past any nonce and before any tag
+	altered := &http.Cookie{Name: cookie.Name, Value: base64.RawURLEncoding.EncodeToString(b)}
+	s.checkRefused(t, "the callback with an altered pre-sign-in cookie",
+		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), altered))
+}
+
+// Scenario: A restart cancels sign-ins under way
+func TestARestartCancelsSignInsUnderWay(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSignIn(t)
+	again, err := signin.New(config(s.fakes, settings(), s.log)) // the same settings, against the same fakes
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(again)
+	t.Cleanup(srv.Close)
+	restarted := &service{s.fakes, again, srv.URL, s.log}
+	s.checkRefused(t, "the callback after a restart",
+		restarted.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
+}
+
+// Scenario: A sign-in finishing while the service stops gets no session
+func TestASignInFinishingWhileTheServiceStopsGetsNoSession(t *testing.T) {
+	var svc *signin.Service
+	s := start(t, func(f fakes, c *signin.Config) {
+		api, err := url.Parse(f.github.URL())
+		if err != nil {
+			t.Fatal(err)
+		}
+		forward := httputil.NewSingleHostReverseProxy(api)
+		// GitHub's API, where the service is told to stop while GitHub answers GET /user.
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" && r.URL.Path == "/user" {
+				svc.Stop()
+			}
+			forward.ServeHTTP(w, r)
+		}))
+		t.Cleanup(proxy.Close)
+		c.GitHubAPIURL = proxy.URL
+	})
+	svc = s.svc
+	p := s.signIn(t).callback
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	if !strings.Contains(html.UnescapeString(p.body), "sign in again") {
+		t.Errorf("the callback = %d, the page doesn't say to sign in again:\n%s", p.status, p.body)
+	}
+	s.checkRevoked(t)
+}
+
+// Scenario: A failed revocation is tried again at the next sweep
+func TestAFailedRevocationIsTriedAgainAtTheNextSweep(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	s.post(t, "/signout", cookie)
+	if r := s.revocations(); len(r) != 0 {
+		t.Fatalf("a revocation reached GitHub while the secret couldn't be read: %+v", r)
+	}
+	s.secrets.StopFailing()
+	s.svc.Sweep() // what the service does each minute
+	s.checkRevoked(t)
+}
+
+// Requirement: A failed revocation is tried again: the token is revoked only with the client ID
+// it was got under.
+func TestATokenIsRevokedWithTheClientIDItWasGotUnder(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.SetLatest(secretName, `{"client_id":"Iv1.other","client_secret":"cs_other"}`)
+	s.post(t, "/signout", cookie)
+	if r := s.revocations(); len(r) != 0 {
+		t.Fatalf("a revocation reached GitHub under another App: %+v", r)
+	}
+	if lines := s.linesWith("couldn't be revoked", "Iv1.other"); len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token couldn't be revoked under Iv1.other, want one:\n%s", len(lines), s.log.String())
+	}
+	s.secrets.SetLatest(secretName, appSecret)
+	s.svc.Sweep()
+	s.checkRevoked(t)
+}
+
+// Scenario: A failed revocation is tried again at stop
+func TestAFailedRevocationIsTriedAgainAtStop(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, `{"message":"Server Error"}`)
+	s.post(t, "/signout", cookie)
+	s.github.StopFailingPath("DELETE", "/applications/Iv1.example/token")
+	s.svc.Stop()
+	if n := len(s.revocations()); n != 2 {
+		t.Errorf("GitHub got %d revocations when Stop returned, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
+	}
+}
+
+// Scenario: Retries end with the token's life
+func TestRetriesEndWithTheTokensLife(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	signedInAt := now.Now()
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	s.post(t, "/signout", cookie)
+	now.move(signedInAt.Add(8*time.Hour + time.Second).Sub(now.Now()))
+	s.secrets.StopFailing()
+	s.svc.Sweep()
+	if r := s.revocations(); len(r) != 0 {
+		t.Errorf("GitHub got a revocation after the token's 8 hours: %+v", r)
+	}
+	if lines := s.linesWith("wasn't revoked", "expired"); len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token wasn't revoked and has expired, want one:\n%s", len(lines), s.log.String())
+	}
+}
+
+// Scenario: A sign-out whose revocation failed says so
+func TestASignOutWhoseRevocationFailedSaysSo(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	p := s.post(t, "/signout", cookie)
+	text := html.UnescapeString(p.body)
+	for _, want := range []string{"couldn't be revoked", "tried again"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("POST /signout = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+	}
+	s.checkUpstreamOnlyInLog(t, "POST /signout", p, "PERMISSION_DENIED")
+	if c := cookieNamed(p, sessionCookie); c == nil || c.MaxAge >= 0 || c.Value != "" {
+		t.Errorf("POST /signout doesn't clear the session cookie: %q", p.header.Values("Set-Cookie"))
+	}
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
+	}
+}
+
+// failingRandom is crypto/rand's bytes until it is told to fail.
+type failingRandom struct {
+	mu   sync.Mutex
+	fail bool
+}
+
+func (r *failingRandom) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail {
+		return 0, fmt.Errorf("the random source failed")
+	}
+	return rand.Read(p)
+}
+
+// Scenario: A session ID that can't be made revokes the token
+func TestASessionIDThatCantBeMadeRevokesTheToken(t *testing.T) {
+	random := &failingRandom{}
+	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
+	state, cookie := s.startSignIn(t)
+	random.mu.Lock()
+	random.fail = true // from here on: GitHub's exchange and GET /user need none, the session ID does
+	random.mu.Unlock()
+	p := s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie)
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	s.checkRevoked(t)
+}
+
+// Requirement: A failed revocation is tried again: the revocation of someone else's token, at
+// the callback (Scenario: Someone else is refused and their token revoked).
+func TestSomeoneElsesFailedRevocationIsTriedAgain(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+		f.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, `{"message":"Server Error"}`)
+	})
+	if p := s.signIn(t).callback; p.status != http.StatusForbidden {
+		t.Fatalf("the callback = %d, want 403", p.status)
+	}
+	s.github.StopFailingPath("DELETE", "/applications/Iv1.example/token")
+	s.svc.Sweep()
+	if n := len(s.revocations()); n != 2 {
+		t.Errorf("GitHub got %d revocations after the sweep, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
+	}
+}
+
+// Scenario: A redirect is not followed
+func TestARedirectIsNotFollowed(t *testing.T) {
+	var mu sync.Mutex
+	var reached []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		reached = append(reached, r.Method+" "+r.URL.Path+" "+string(body))
+		mu.Unlock()
+		io.WriteString(w, `{"access_token":"ghu_elsewhere"}`)
+	}))
+	t.Cleanup(elsewhere.Close)
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.RedirectPath("POST", "/login/oauth/access_token", http.StatusTemporaryRedirect, elsewhere.URL+"/login/oauth/access_token")
+	})
+	p := s.signIn(t).callback
+	mu.Lock()
+	if len(reached) != 0 {
+		t.Errorf("the redirect was followed: %q", reached)
+	}
+	mu.Unlock()
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	if !strings.Contains(s.log.String(), "307") {
+		t.Errorf("the log doesn't hold 307:\n%s", s.log.String())
+	}
+}
+
+// Scenario: A long answer is cut
+func TestALongAnswerIsCut(t *testing.T) {
+	long := strings.Repeat("x", 8<<20)
+	for name, c := range map[string]struct {
+		setup func(fakes, *signin.Config)
+		ask   func(*testing.T, *service) page
+	}{
+		"Secret Manager": {
+			setup: func(f fakes, _ *signin.Config) { f.secrets.Fail(403, "PERMISSION_DENIED", long) },
+			ask:   func(t *testing.T, s *service) page { return s.get(t, "/signin") },
+		},
+		"the metadata server": {
+			setup: func(f fakes, _ *signin.Config) { f.metadata.Fail(503, long) },
+			ask:   func(t *testing.T, s *service) page { return s.get(t, "/signin") },
+		},
+		"GitHub's token address": {
+			setup: func(f fakes, _ *signin.Config) {
+				f.github.FailPath("POST", "/login/oauth/access_token", 502, `{"message":"`+long+`"}`)
+			},
+			ask: func(t *testing.T, s *service) page { return s.signIn(t).callback },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, c.setup)
+			if p := c.ask(t, s); p.status == 0 {
+				t.Fatalf("no answer")
+			}
+			if n := s.log.Len(); n >= 2<<20 {
+				t.Errorf("the log holds %d bytes, want less than 2 MiB", n)
+			}
+		})
+	}
+}
+
+// Scenario: At most five pages are read
+func TestAtMostFivePagesAreRead(t *testing.T) {
+	var list []githubapi.Installation
+	for i := range 600 {
+		list = append(list, githubapi.Installation{
+			ID: int64(i + 1), AppSlug: fmt.Sprintf("app-%03d", i+1), RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+		})
+	}
+	s := start(t, func(f fakes, _ *signin.Config) { f.github.SetInstallations("tunnel49", list) })
+	p := s.get(t, "/", s.signedIn(t))
+	read := 0
+	for _, r := range s.github.Requests() {
+		if r.Path == "/orgs/tunnel49/installations" {
+			read++
+		}
+	}
+	if read != 5 {
+		t.Errorf("GitHub's API got %d requests for the installations, want 5", read)
+	}
+	if !strings.Contains(html.UnescapeString(p.body), "couldn't be read completely") {
+		t.Errorf("GET / = %d, the page doesn't say the list couldn't be read completely:\n%s", p.status, p.body)
+	}
+}
+
+// lockedLog is a log that the service may write while the test reads it.
+type lockedLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// Scenario: A browser that leaves stops the reading
+func TestABrowserThatLeavesStopsTheReading(t *testing.T) {
+	log := &lockedLog{}
+	s := start(t, func(_ fakes, c *signin.Config) {
+		c.CallTimeout = 5 * time.Second
+		c.Log = log
+	})
+	cookie := s.signedIn(t)
+	s.github.HangPath("GET", "/orgs/tunnel49/installations") // after start: released before the service closes
+	req, err := http.NewRequest("GET", s.url+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	browser := &http.Client{Timeout: 200 * time.Millisecond}
+	if resp, err := browser.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatalf("GET / answered %d while GitHub doesn't answer", resp.StatusCode)
+	}
+	deadline := time.Now().Add(2 * time.Second) // well before the 5 seconds for a call
+	for !strings.Contains(log.String(), "canceled") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	found := false
+	for _, line := range strings.Split(log.String(), "\n") {
+		found = found || strings.Contains(line, "installed Apps") && strings.Contains(line, "canceled")
+	}
+	if !found {
+		t.Errorf("2 seconds after the browser left, the log doesn't say the installed Apps couldn't be read because the request was canceled:\n%s", log.String())
+	}
+}
+
+// signOutWith sends POST /signout with cookie and the headers given, following no redirect.
+func (s *service) signOutWith(t *testing.T, cookie *http.Cookie, headers map[string]string) page {
+	t.Helper()
+	req, err := http.NewRequest("POST", s.url+"/signout", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return page{resp.StatusCode, resp.Header, string(body)}
+}
+
+// checkSignOutRefused fails the test unless p is a 403, no revocation reached GitHub and cookie's
+// session still works.
+func (s *service) checkSignOutRefused(t *testing.T, what string, p page, cookie *http.Cookie) {
+	t.Helper()
+	if p.status != http.StatusForbidden {
+		t.Errorf("%s = %d, want 403", what, p.status)
+	}
+	if r := s.revocations(); len(r) != 0 {
+		t.Errorf("%s: a revocation reached GitHub: %+v", what, r)
+	}
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, "Signed in as owner") {
+		t.Errorf("after %s, GET / = %d with\n%s\nwant it signed in", what, again.status, again.body)
+	}
+}
+
+// Scenario: A sign-out from another site is refused
+func TestASignOutFromAnotherSiteIsRefused(t *testing.T) {
+	for _, site := range []string{"cross-site", "same-site"} {
+		t.Run(site, func(t *testing.T) {
+			s := start(t)
+			cookie := s.signedIn(t)
+			p := s.signOutWith(t, cookie, map[string]string{"Sec-Fetch-Site": site})
+			s.checkSignOutRefused(t, "POST /signout with Sec-Fetch-Site: "+site, p, cookie)
+		})
+	}
+}
+
+// Scenario: A sign-out from another origin is refused
+func TestASignOutFromAnotherOriginIsRefused(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	p := s.signOutWith(t, cookie, map[string]string{"Origin": "https://elsewhere.example"})
+	s.checkSignOutRefused(t, "POST /signout with Origin: https://elsewhere.example", p, cookie)
+}
+
+// Scenario: A sign-out from the service's own page
+func TestASignOutFromTheServicesOwnPage(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	p := s.signOutWith(t, cookie, map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://tackler.example"})
+	if p.status != http.StatusSeeOther || p.header.Get("Location") != "/" {
+		t.Errorf("POST /signout from the service's own page = %d (Location %q), want it to lead to /", p.status, p.header.Get("Location"))
+	}
+	s.checkRevoked(t)
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
 	}
 }
