@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"regexp"
@@ -1590,4 +1591,34 @@ func TestARestartCancelsSignInsUnderWay(t *testing.T) {
 	restarted := &service{s.fakes, again, srv.URL, s.log}
 	s.checkRefused(t, "the callback after a restart",
 		restarted.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
+}
+
+// Scenario: A sign-in finishing while the service stops gets no session
+func TestASignInFinishingWhileTheServiceStopsGetsNoSession(t *testing.T) {
+	var svc *signin.Service
+	s := start(t, func(f fakes, c *signin.Config) {
+		api, err := url.Parse(f.github.URL())
+		if err != nil {
+			t.Fatal(err)
+		}
+		forward := httputil.NewSingleHostReverseProxy(api)
+		// GitHub's API, where the service is told to stop while GitHub answers GET /user.
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" && r.URL.Path == "/user" {
+				svc.Stop()
+			}
+			forward.ServeHTTP(w, r)
+		}))
+		t.Cleanup(proxy.Close)
+		c.GitHubAPIURL = proxy.URL
+	})
+	svc = s.svc
+	p := s.signIn(t).callback
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	if !strings.Contains(html.UnescapeString(p.body), "sign in again") {
+		t.Errorf("the callback = %d, the page doesn't say to sign in again:\n%s", p.status, p.body)
+	}
+	s.checkRevoked(t)
 }
