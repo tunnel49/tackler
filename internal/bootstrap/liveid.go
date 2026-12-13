@@ -151,6 +151,15 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		sink := str("name")
 		_, found, err := c.sinkWriter(sink)
 		return "organizations/" + c.s.Org + "/sinks/" + sink, found, err
+	case "google_bigquery_dataset":
+		logs, found, err := c.logsProject()
+		if err != nil || !found {
+			return "", false, err
+		}
+		dataset := str("dataset_id")
+		// gcloud reads a dataset only in its alpha group (Cloud Shell has it).
+		return describe("dataset "+dataset, "projects/"+logs+"/datasets/"+dataset,
+			"alpha", "bq", "datasets", "describe", dataset, "--project="+logs, "--format=value(datasetReference.datasetId)")
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
