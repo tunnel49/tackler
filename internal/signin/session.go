@@ -62,6 +62,7 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign out with POST.", http.StatusMethodNotAllowed)
 		return
 	}
+	var failed error
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		key := sha256.Sum256([]byte(c.Value))
 		s.mu.Lock()
@@ -69,19 +70,36 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 		delete(s.sessions, key)
 		s.mu.Unlock()
 		if se != nil {
-			s.end(context.Background(), se)
+			failed = s.tryEnd(context.Background(), se)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
+	if failed != nil {
+		ref := s.reference()
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked (reference %s): %q\n", ref, failed.Error())
+		writeProblem(w, http.StatusOK, problem{
+			Message:   "Signed out, but your GitHub token couldn't be revoked yet: it will be tried again each minute until GitHub expires it, 8 hours after sign-in.",
+			Reference: ref,
+		})
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // end revokes an ended session's token at GitHub; when it can't, it logs why and keeps the
 // session to try again at the next sweep.
 func (s *Service) end(ctx context.Context, se *session) {
+	if err := s.tryEnd(ctx, se); err != nil {
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
+	}
+}
+
+// tryEnd revokes an ended session's token at GitHub; when it can't, it keeps the session to try
+// again at the next sweep and returns why.
+func (s *Service) tryEnd(ctx context.Context, se *session) error {
 	a, err := s.readApp(ctx)
 	if err == nil && a.ClientID != se.clientID {
 		err = fmt.Errorf("the sign-in secret now names the App %s, not %s, which the token was got under", a.ClientID, se.clientID)
@@ -90,11 +108,11 @@ func (s *Service) end(ctx context.Context, se *session) {
 		err = s.revokeAt(ctx, a, se.token)
 	}
 	if err != nil {
-		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
 		s.mu.Lock()
 		s.unrevoked = append(s.unrevoked, se)
 		s.mu.Unlock()
 	}
+	return err
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
