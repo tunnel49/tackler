@@ -1891,3 +1891,51 @@ func TestABrowserThatLeavesStopsTheReading(t *testing.T) {
 		t.Errorf("2 seconds after the browser left, the log doesn't say the installed Apps couldn't be read because the request was canceled:\n%s", log.String())
 	}
 }
+
+// signOutWith sends POST /signout with cookie and the headers given, following no redirect.
+func (s *service) signOutWith(t *testing.T, cookie *http.Cookie, headers map[string]string) page {
+	t.Helper()
+	req, err := http.NewRequest("POST", s.url+"/signout", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return page{resp.StatusCode, resp.Header, string(body)}
+}
+
+// checkSignOutRefused fails the test unless p is a 403, no revocation reached GitHub and cookie's
+// session still works.
+func (s *service) checkSignOutRefused(t *testing.T, what string, p page, cookie *http.Cookie) {
+	t.Helper()
+	if p.status != http.StatusForbidden {
+		t.Errorf("%s = %d, want 403", what, p.status)
+	}
+	if r := s.revocations(); len(r) != 0 {
+		t.Errorf("%s: a revocation reached GitHub: %+v", what, r)
+	}
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, "Signed in as owner") {
+		t.Errorf("after %s, GET / = %d with\n%s\nwant it signed in", what, again.status, again.body)
+	}
+}
+
+// Scenario: A sign-out from another site is refused
+func TestASignOutFromAnotherSiteIsRefused(t *testing.T) {
+	for _, site := range []string{"cross-site", "same-site"} {
+		t.Run(site, func(t *testing.T) {
+			s := start(t)
+			cookie := s.signedIn(t)
+			p := s.signOutWith(t, cookie, map[string]string{"Sec-Fetch-Site": site})
+			s.checkSignOutRefused(t, "POST /signout with Sec-Fetch-Site: "+site, p, cookie)
+		})
+	}
+}
