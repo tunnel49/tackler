@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/signinimage"
@@ -517,5 +518,55 @@ func TestTheBuildOnlyReads(t *testing.T) {
 		if strings.Contains(r.Authorization+r.Query+r.Path, ambient) {
 			t.Errorf("%s %s carries %s", r.Method, r.Path, ambient)
 		}
+	}
+}
+
+// blobs are the layout's blobs the built image refers to (its manifest, configuration and
+// layers), by digest.
+func blobs(t *testing.T, b built) map[string][]byte {
+	t.Helper()
+	layout, m := builtImage(t, b)
+	out := map[string][]byte{b.settings["SIGNIN_IMAGE"]: blob(t, layout, b.settings["SIGNIN_IMAGE"])}
+	for _, d := range append([]descriptor{m.Config}, m.Layers...) {
+		out[d.Digest] = blob(t, layout, d.Digest)
+	}
+	return out
+}
+
+// Scenario: Two builds of one commit give one digest
+func TestTwoBuildsOfOneCommitGiveOneDigest(t *testing.T) {
+	reg := registry.New(t)
+	base := serveBase(t, reg)
+	ref := "gcr.io/" + baseRepo + "@" + base.digest
+	first := workspace(t)
+	nameBase(t, first, ref)
+	one := build(t, first, reg, nil)
+	succeeded(t, one)
+
+	// Later, in another directory, with an untracked file in the checkout and every file's
+	// modification time now.
+	time.Sleep(1100 * time.Millisecond)
+	second := workspace(t)
+	nameBase(t, second, ref)
+	if err := os.WriteFile(filepath.Join(second, "untracked.txt"), []byte("not committed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	two := build(t, second, reg, nil)
+	succeeded(t, two)
+
+	if one.runnerTemp == two.runnerTemp || first == second {
+		t.Fatalf("the builds share a directory")
+	}
+	if one.settings["SIGNIN_IMAGE"] != two.settings["SIGNIN_IMAGE"] {
+		t.Errorf("the builds name %s and %s, want one digest", one.settings["SIGNIN_IMAGE"], two.settings["SIGNIN_IMAGE"])
+	}
+	a, b := blobs(t, one), blobs(t, two)
+	for d, content := range a {
+		if !bytes.Equal(content, b[d]) {
+			t.Errorf("blob %s differs between the builds", d)
+		}
+	}
+	if len(a) != len(b) {
+		t.Errorf("the builds' images refer to %d and %d blobs", len(a), len(b))
 	}
 }
