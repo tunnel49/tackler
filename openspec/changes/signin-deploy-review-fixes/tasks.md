@@ -5,7 +5,7 @@ as the design emerges.
 
 ## 1. Test list
 
-- [ ] 1.1 Scenario "CPU is kept between requests" (M2)
+- [x] 1.1 Scenario "CPU is kept between requests" (M2)
 - [ ] 1.2 Scenario "A service account is used only in its own project" (M7)
 - [ ] 1.3 Scenario "The service is given the App's manifest"
 - [ ] 1.4 Scenario "A manifest whose callback is another address"

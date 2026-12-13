@@ -44,6 +44,11 @@ resource "google_cloud_run_v2_service" "tackler" {
     }
     containers {
       image = "${local.signin_repository}/signin@${var.signin_image}"
+      # CPU kept between requests while the instance runs, so the service's own minute sweep
+      # (which revokes idle sessions' tokens) runs; still none when no instance runs.
+      resources {
+        cpu_idle = false
+      }
       dynamic "env" {
         for_each = local.signin_settings
         content {
