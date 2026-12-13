@@ -41,6 +41,10 @@ loop adds and removes items as it learns.
 - [x] 5.5 Scenario "An App with a callback address its manifest has not is refused": callback, then redirect URL
 - [x] 5.6 Scenario "A sign-in code becomes a secret version": GitHub's answer holds the manifest's callback URL, which passes (passing at once; seen failing with the comparison inverted)
 
+## 5b. App import: the Google access token
+
+- [ ] 5b.1 Scenario "The Google access token is masked before it can show": the labels App, then the sign-in App
+
 ## 6. Docs
 
 - [x] 6.1 Update docs/design.md (the sign-in App, its secret, app-import's grant, the import's two outcomes), CLAUDE.md (app-import's description, `config/github/apps/` holding an App with no key) and the header of `.github/workflows/app-import.yaml`; note the loom bootstrap-page follow-up in docs/owner-review.md

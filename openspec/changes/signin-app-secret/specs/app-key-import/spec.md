@@ -108,3 +108,11 @@ When Google refuses to add the sign-in App's version after GitHub has redeemed t
 - **WHEN** the App import runs with a valid code for `t49-tackler-signin` and Google refuses to add the version, printing `PERMISSION_DENIED` on standard error
 - **THEN** it stops with an `::error::` line that holds Google's message and says to delete the App and create it again from the bootstrap page
 - **AND** no part of the client secret appears in its output
+
+### Requirement: The job's Google access token is masked in the log
+The App import SHALL tell the runner to mask the Google access token it uses for Secret Manager before it writes any line that could hold it, and SHALL never write the token otherwise.
+
+#### Scenario: The Google access token is masked before it can show
+- **WHEN** the App import runs with a valid code, for the labels App and again for the sign-in App
+- **THEN** its output holds an `::add-mask::` line for the token before any other line that holds the token
+- **AND** the token appears nowhere else in its output, standard error or the run summary
