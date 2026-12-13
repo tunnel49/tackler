@@ -1273,6 +1273,87 @@ func TestCutoverStoppedRunIsPickedUp(t *testing.T) {
 	}
 }
 
+// cutoverStageLines are the lines of a cut-over's output under the heading of stage, up to the next
+// heading.
+func cutoverStageLines(stdout, stage string) []string {
+	var out []string
+	in := false
+	for _, l := range cutoverChangeLines(stdout) {
+		if strings.HasPrefix(l, "Stage ") {
+			in = strings.HasPrefix(l, "Stage "+stage+":")
+			continue
+		}
+		if in {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Scenario: A preview after a stopped run shows what is left
+func TestCutoverPreviewAfterAStoppedRunShowsWhatIsLeft(t *testing.T) {
+	home := t.TempDir()
+	// A run that wrote stage 0's state and stopped writing 1-resman's.
+	stopped := runAfterPreview(t, cutoverOrg{home: home, failCopy: "1-resman"})
+	exitNonZero(t, stopped.Result)
+	written, ok := stopped.objects[stateObject("0-bootstrap")]
+	if !ok {
+		t.Fatalf("the stopped run didn't write stage 0's state\nstdout:\n%s\nstderr:\n%s", stopped.Stdout, stopped.Stderr)
+	}
+	after := cutoverOrg{home: home,
+		objects: map[string]string{stateObject("0-bootstrap"): written},
+		first: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "0-bootstrap/default.tfstate", "generation": "1700000000000002"}` + "\n"},
+			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))},
+	}
+
+	after.preview = true
+	preview := runCutover(t, after)
+	exitZero(t, preview.Result)
+	changesNothing(t, preview.Result)
+	for _, c := range bucketWrites(preview) {
+		t.Errorf("the preview wrote to the state bucket: %s", c.Line())
+	}
+	// Stage 0 is listed as already taken over, with no change lines.
+	block := cutoverStageLines(preview.Stdout, "0-bootstrap")
+	if !slices.ContainsFunc(block, func(l string) bool { return strings.Contains(strings.ToLower(l), "already taken over") }) {
+		t.Errorf("the preview doesn't list 0-bootstrap as already taken over: %q\nstdout:\n%s\nstderr:\n%s", block, preview.Stdout, preview.Stderr)
+	}
+	for _, l := range block {
+		for _, verb := range []string{"move ", "import ", "create ", "update ", "remove ", "⚠", "state "} {
+			if strings.HasPrefix(strings.TrimSpace(l), verb) {
+				t.Errorf("the preview lists a change for 0-bootstrap: %q", l)
+			}
+		}
+	}
+	// The other stages are previewed as usual.
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if !slices.ContainsFunc(cutoverStageLines(preview.Stdout, stage), func(l string) bool {
+			return strings.Contains(l, "written to gs://"+bucket+"/"+stage+"/default.tfstate")
+		}) {
+			t.Errorf("the preview doesn't preview %s\nstdout:\n%s", stage, preview.Stdout)
+		}
+	}
+
+	// A run after it makes the changes it listed.
+	after.preview = false
+	res := runCutover(t, after)
+	exitZero(t, res.Result)
+	if got, shown := cutoverChangeLines(res.Stdout), cutoverChangeLines(preview.Stdout); !slices.Equal(got, shown) {
+		t.Errorf("the run prints\n%s\nnot what the preview showed:\n%s", strings.Join(got, "\n"), strings.Join(shown, "\n"))
+	}
+	if w := stateWrite(res, "0-bootstrap"); w >= 0 {
+		t.Errorf("wrote stage 0's state again: %s", res.Calls[w].Line())
+	}
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if _, ok := res.objects[stateObject(stage)]; !ok {
+			t.Errorf("%s was not written\nstdout:\n%s\nstderr:\n%s", stateObject(stage), res.Stdout, res.Stderr)
+		}
+	}
+	if !strings.Contains(output(res.Result), "taken over") {
+		t.Errorf("doesn't say the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
 // Scenario: A finished run changes nothing
 func TestCutoverFinishedRunChangesNothing(t *testing.T) {
 	for name, preview := range map[string]bool{"PLAN=1": true, "run": false} {
