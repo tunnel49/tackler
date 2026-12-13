@@ -15,7 +15,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.8 Scenario "Google refuses the secret"
 - [x] 1.9 Scenario "The metadata server can't be reached"
 - [x] 1.10 Scenario "The redirect to GitHub"
-- [ ] 1.11 Scenario "Every sign-in has its own state and challenge"
+- [x] 1.11 Scenario "Every sign-in has its own state and challenge"
 - [ ] 1.12 Scenario "A missing or wrong state is refused": no `state`
 - [ ] 1.13 Scenario "A missing or wrong state is refused": another `state`
 - [ ] 1.14 Scenario "A missing or wrong state is refused": no pre-sign-in cookie

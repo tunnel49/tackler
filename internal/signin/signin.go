@@ -3,6 +3,9 @@
 package signin
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -20,6 +23,9 @@ type Config struct {
 	GitHubURL, GitHubAPIURL, MetadataURL, SecretManagerURL string
 	// Log is where log lines go: the service's standard error.
 	Log io.Writer
+	// Random is the source of the state, the PKCE verifier and the cookie values; nil is
+	// crypto/rand.
+	Random io.Reader
 }
 
 // Service is the sign-in web service, an http.Handler.
@@ -45,6 +51,9 @@ func New(cfg Config) (*Service, error) {
 		err := errors.New("missing settings: " + strings.Join(missing, ", "))
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
+	}
+	if cfg.Random == nil {
+		cfg.Random = rand.Reader
 	}
 	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL")}, nil
 }
@@ -77,19 +86,46 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
 	default:
+		s.redirectToGitHub(w, r, a)
+	}
+}
+
+// redirectToGitHub sends the browser to GitHub's authorize address for a with a new state and
+// PKCE challenge, bound to the browser by a new pre-sign-in cookie.
+func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app) {
+	var state, verifier, pending string
+	for _, v := range []*string{&state, &verifier, &pending} {
+		id, err := s.randomID()
+		if err != nil {
+			s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
+			return
+		}
+		*v = id
+	}
+	challenge := sha256.Sum256([]byte(verifier))
+	{
 		http.SetCookie(w, &http.Cookie{
-			Name: "__Host-signin", Value: "pending", Path: "/", MaxAge: 600,
+			Name: "__Host-signin", Value: pending, Path: "/", MaxAge: 600,
 			HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 		})
 		q := url.Values{
 			"client_id":             {a.ClientID},
 			"redirect_uri":          {s.address + "/callback"},
-			"state":                 {"state"},
-			"code_challenge":        {"challenge"},
+			"state":                 {state},
+			"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
 			"code_challenge_method": {"S256"},
 		}
 		http.Redirect(w, r, s.cfg.GitHubURL+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 	}
+}
+
+// randomID is 32 bytes from the random source, base64url.
+func (s *Service) randomID() (string, error) {
+	b := make([]byte, 32)
+	if _, err := io.ReadFull(s.cfg.Random, b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // securityHeaders go on every answer.
