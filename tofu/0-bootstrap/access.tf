@@ -52,11 +52,13 @@ resource "google_kms_crypto_key_iam_member" "app_import" {
   member        = local.environment["app-import"]
 }
 
-# Both Gandi tokens, to approved Apply runs only.
+# Both Gandi tokens, to approved Apply runs only. The keys are written out (seed.tf's), not read
+# from the secrets: a for_each over a resource is unknown while it is in no state, which fails
+# every `tofu import` into the stage.
 resource "google_secret_manager_secret_iam_member" "gandi" {
-  for_each  = google_secret_manager_secret.gandi
-  project   = each.value.project
-  secret_id = each.value.secret_id
+  for_each  = toset(["gandi-read", "gandi-write"])
+  project   = google_secret_manager_secret.gandi[each.key].project
+  secret_id = google_secret_manager_secret.gandi[each.key].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = local.environment.apply
 }
