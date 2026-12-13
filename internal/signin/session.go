@@ -117,10 +117,17 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 </html>
 `))
 
-// Sweep ends every session past its limit and revokes its token, with no request needed. The
-// command calls it each minute.
+// Sweep ends every session past its limit and revokes its token, with no request needed, and
+// forgets every sign-in whose state has expired. The command calls it each minute.
 func (s *Service) Sweep() {
 	now := s.cfg.Now()
+	s.mu.Lock()
+	for key, start := range s.pending {
+		if now.Sub(start.at) > stateLife {
+			delete(s.pending, key)
+		}
+	}
+	s.mu.Unlock()
 	s.endWhere(func(se *session) bool { return se.over(now) })
 }
 
