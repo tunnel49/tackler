@@ -35,3 +35,16 @@ func TestAPublicAppIsRefused(t *testing.T) {
 	stopsWithoutImport(t, res, "public")
 	stopsWithoutImport(t, res, "create it again")
 }
+
+// Scenario: GitHub can't tell whether the App is public or has a webhook
+func TestGitHubCantTellWhetherTheAppIsPublicOrHasAWebhook(t *testing.T) {
+	hook := labelsApp(t)
+	hook.HookStatus, hook.HookBody = 500, `{"message":"Server Error"}`
+	res, _ := runImport(t, importRun{conversion: &hook})
+	stopsWithoutImport(t, res, "500: Server Error")
+
+	public := labelsApp(t)
+	public.PublicStatus, public.PublicBody = 403, `{"message":"API rate limit exceeded"}`
+	res, _ = runImport(t, importRun{conversion: &public})
+	stopsWithoutImport(t, res, "403: API rate limit exceeded")
+}

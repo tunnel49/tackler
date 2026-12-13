@@ -38,7 +38,7 @@
 - [x] 3.5 Scenario "Google refuses the new version"
 - [x] 3.6 Scenario "An App that differs from its manifest otherwise is refused"
 - [x] 3.7 Scenarios "An App with a webhook is refused" and "A public App is refused"
-- [ ] 3.8 Scenario "GitHub can't tell whether the App is public or has a webhook"
+- [x] 3.8 Scenario "GitHub can't tell whether the App is public or has a webhook"
 - [ ] 3.9 Scenario "The workflow is started by hand with a code and its App" (five Apps); `config/github/apps/signin.json`
 
 ## 4. Stage 0 (stage-code, stage-access)
