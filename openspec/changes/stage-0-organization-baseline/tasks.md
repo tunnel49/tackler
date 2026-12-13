@@ -36,7 +36,7 @@
 - [x] 1.34 stage-plan, Scenario "Stage 0 stops without the alert address"
 - [x] 1.35 stage-apply, Scenario "Stage 0's Apply gets its settings" (nine inputs)
 - [x] 1.36 plan-run, Scenario "The workflow passes the settings the bootstrap printed" (`ALERT_EMAIL` from `vars.GCP_ALERT_EMAIL`); stage-apply's "Apply gets the same inputs as Plan" still passes
-- [ ] 1.37 The stage's address lists in the tests and every existing scenario still pass; `go test ./...` (Go's test cache on) and `openspec validate --all --strict` green
+- [x] 1.37 The stage's address lists in the tests and every existing scenario still pass; `go test ./...` (Go's test cache on) and `openspec validate --all --strict` green
 
 ## 2. Documentation
 
