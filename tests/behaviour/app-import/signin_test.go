@@ -55,6 +55,16 @@ func TestASignInCodeBecomesASecretVersion(t *testing.T) {
 	for _, c := range imports(res) {
 		t.Errorf("Cloud KMS key version imported for the sign-in App: %s", c.Line())
 	}
+	for name, text := range map[string]string{"run summary": res.Summary, "log": res.Stdout} {
+		for _, w := range []string{app.Slug, "github-app-signin", "version 1", "https://github.com/apps/" + app.Slug + "/installations/new"} {
+			if !strings.Contains(text, w) {
+				t.Errorf("the %s doesn't name %q:\n%s", name, w, text)
+			}
+		}
+		if strings.Contains(text, "client-id") {
+			t.Errorf("the %s asks for a client-id file:\n%s", name, text)
+		}
+	}
 }
 
 // Scenario: The sign-in App's manifest is what the import checks
