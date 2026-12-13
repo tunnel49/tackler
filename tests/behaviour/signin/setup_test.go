@@ -248,3 +248,32 @@ func TestTheCodeIsShownWithTheSteps(t *testing.T) {
 		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
+
+// checkSetupRefused fails the test unless p is a 400 that doesn't hold the code and links to
+// /setup.
+func checkSetupRefused(t *testing.T, what string, p page) {
+	t.Helper()
+	if p.status != http.StatusBadRequest || strings.Contains(p.body, "c0de-setup") || !strings.Contains(p.body, `href="/setup"`) {
+		t.Errorf("%s = %d with\n%s\nwant 400 without the code, with a link to /setup", what, p.status, p.body)
+	}
+}
+
+// Scenario: A return without its valid state is refused
+func TestAReturnWithoutItsValidStateIsRefused(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetup(t)
+	b, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(b) < 17 {
+		t.Fatalf("the setup cookie %q isn't base64url of at least 17 bytes: %v", cookie.Value, err)
+	}
+	b[len(b)-17] ^= 1 // one bit of one character, past any nonce and before any tag
+	altered := &http.Cookie{Name: setupCookie, Value: base64.RawURLEncoding.EncodeToString(b)}
+	for what, p := range map[string]page{
+		"no state":       s.get(t, "/setup?code=c0de-setup", cookie),
+		"another state":  s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), cookie),
+		"no cookie":      s.get(t, setupBack(state)),
+		"altered cookie": s.get(t, setupBack(state), altered),
+	} {
+		checkSetupRefused(t, "the return with "+what, p)
+	}
+}
