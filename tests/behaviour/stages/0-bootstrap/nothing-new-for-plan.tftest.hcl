@@ -130,6 +130,11 @@ override_resource {
   }
 }
 
+override_resource {
+  target = google_project_iam_custom_role.run_deployer
+  values = { name = "projects/t49-seedaa/roles/tacklerRunDeployer" }
+}
+
 run "nothing_new_for_plan" {
   command = plan
 }

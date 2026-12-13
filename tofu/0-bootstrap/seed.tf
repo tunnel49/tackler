@@ -203,6 +203,24 @@ resource "google_project_iam_custom_role" "key_lister" {
   depends_on  = [google_project_service.seed]
 }
 
+# Deploying the sign-in service (stage 2, as workloads-rw): its Cloud Run service made, read,
+# changed and deleted, with its invoker check off (setIamPolicy), and nothing else of Cloud Run
+# (no jobs, worker pools or domain mappings). Granted on the seed project (access.tf): the
+# service doesn't exist before stage 2 makes it.
+resource "google_project_iam_custom_role" "run_deployer" {
+  project     = var.seed_project
+  role_id     = "tacklerRunDeployer"
+  title       = "tackler run deployer"
+  description = "Create, read, update and delete Cloud Run services and their invoker setting; nothing else of Cloud Run"
+  permissions = [
+    "run.services.create", "run.services.get", "run.services.list", "run.services.update", "run.services.delete",
+    "run.services.getIamPolicy", "run.services.setIamPolicy", "run.operations.get", "run.operations.list",
+    "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
+    "run.routes.get", "run.routes.list", "run.locations.list",
+  ]
+  depends_on = [google_project_service.seed]
+}
+
 # The sign-in service (openspec/specs/signin-service): its image repository and its own account,
 # both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
 # applied). Stage 2 names them from these fixed names.

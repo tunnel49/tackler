@@ -396,6 +396,7 @@ var grantAddresses = map[string]string{
 	"google_secret_manager_secret_iam_member.web":         "stage-access",
 	"google_artifact_registry_repository_iam_member.push": "stage-access",
 	"google_project_iam_member.stage":                     "stage-access",
+	"google_project_iam_member.run_deployer":              "stage-access",
 	"google_organization_iam_member.stage":                "stage-access",
 	"google_folder_iam_member.stage":                      "stage-access",
 	"google_billing_account_iam_member.stage":             "stage-access",

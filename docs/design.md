@@ -876,8 +876,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` only; `tackler-workloads-rw` writes to the repository
-  (`artifactregistry.writer`), acts as `tackler-web` and has `roles/run.admin` on the seed
-  project (`config/gcp/org.yaml`); `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
+  `tacklerRunDeployer` on the seed project (Cloud Run services made, read, changed, deleted and
+  their invoker setting, their operations, revisions, configurations, routes and locations read;
+  no jobs, worker pools or domain mappings); `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
   new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
   before the stage that deploys is applied, and stage 0 is always applied first.
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project

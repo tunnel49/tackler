@@ -80,13 +80,19 @@ resource "google_secret_manager_secret_iam_member" "web" {
 }
 
 # Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
-# repository (and acts as tackler-web, and manages Cloud Run through config/gcp/org.yaml).
+# repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
 resource "google_artifact_registry_repository_iam_member" "push" {
   project    = google_artifact_registry_repository.tackler.project
   location   = google_artifact_registry_repository.tackler.location
   repository = google_artifact_registry_repository.tackler.repository_id
   role       = "roles/artifactregistry.writer"
   member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_project_iam_member" "run_deployer" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_deployer.name
+  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
 resource "google_service_account_iam_member" "act_as_web" {

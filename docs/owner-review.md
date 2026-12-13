@@ -224,11 +224,17 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 
 ## Change signin-deploy
 
-- **`roles/run.admin` for `tackler-workloads-rw` on the seed project** (design.md, Decision 7):
-  turning the invoker check off (`invoker_iam_disabled`) needs `run.services.setIamPolicy`,
-  which `run.developer` lacks. It covers every Cloud Run service in the seed project and their
-  IAM; the seed project holds only this one. An IAM condition on the service's name can narrow
-  it later.
+- **Custom role `tacklerRunDeployer` for `tackler-workloads-rw` on the seed project**
+  (design.md, Decision 7), instead of `roles/run.admin`: turning the invoker check off
+  (`invoker_iam_disabled`) needs `run.services.setIamPolicy`, which `run.developer` lacks, and
+  `run.admin` also covers jobs, worker pools and domain mappings. The role holds
+  `run.services.{create,get,list,update,delete,getIamPolicy,setIamPolicy}`,
+  `run.operations.{get,list}`, `run.revisions.{get,list}`, `run.configurations.{get,list}`,
+  `run.routes.{get,list}` and `run.locations.list`. Google's role reference couldn't be reached
+  when it was written; the list is kept to permissions known to be in `run.admin`. It still
+  covers every Cloud Run service in the seed project and their IAM (the seed project holds only
+  this one; an IAM condition on the service's name can narrow it later). It sits on the project
+  because the service doesn't exist before stage 2 makes it.
 - **Base image `gcr.io/distroless/static-debian12`**, its linux/amd64 manifest pinned by digest
   in `internal/signinimage/base-image` (Decision 4): CA certificates, time zones, no shell.
   Plan and Apply read it anonymously from gcr.io; a bump changes the digest, so the next Plan
@@ -313,7 +319,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change `signin-deploy`: that Artifact Registry accepts a manifest put by digest with no
   tag (fallback: a tag derived from the digest, a spec change), the blob upload in one `PUT`
   after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that it
-  accepts the image with fewer `history` entries than layers; that `run.admin` suffices to set
+  accepts the image with fewer `history` entries than layers; that `tacklerRunDeployer` suffices to make the service and set
   `invoker_iam_disabled`; that the service's address is
   `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
   that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
