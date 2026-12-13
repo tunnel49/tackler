@@ -1042,3 +1042,26 @@ func TestAnEndedSessionIsRevokedWithoutARequest(t *testing.T) {
 	s.svc.Sweep() // what the service does each minute
 	s.checkRevoked(t)
 }
+
+// Scenario: Stopping revokes every session
+func TestStoppingRevokesEverySession(t *testing.T) {
+	s := start(t)
+	s.signedIn(t)
+	s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: "ghu_second", User: approver})
+	s.signedIn(t)
+	s.svc.Stop()
+	revoked := map[string]bool{}
+	for _, r := range s.revocations() {
+		var body struct {
+			AccessToken string `json:"access_token"`
+		}
+		if json.Unmarshal([]byte(r.Body), &body) == nil {
+			revoked[body.AccessToken] = true
+		}
+	}
+	for _, token := range []string{userToken, "ghu_second"} {
+		if !revoked[token] {
+			t.Errorf("%s wasn't revoked when Stop returned: %+v", token, s.revocations())
+		}
+	}
+}
