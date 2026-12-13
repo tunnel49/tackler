@@ -829,3 +829,23 @@ func TestEveryPageOfInstallationsIsShown(t *testing.T) {
 		t.Errorf("the page shows %d of the 120 installed Apps:\n%s", 120-missing, p.body)
 	}
 }
+
+// Scenario: GitHub fails to list the installations (upstream-errors)
+func TestGitHubFailsToListTheInstallations(t *testing.T) {
+	const message = "Resource not accessible by integration"
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.github.FailInstallations(403, `{"message":"`+message+`","documentation_url":"https://docs.github.com/rest/orgs/orgs#list-app-installations-for-an-organization","status":"403"}`)
+	p := s.get(t, "/", cookie)
+	if !strings.Contains(p.body, "Signed in as owner") {
+		t.Errorf("GET / = %d, the page doesn't show Signed in as owner:\n%s", p.status, p.body)
+	}
+	for _, want := range []string{"403", message} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("GET / = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+}

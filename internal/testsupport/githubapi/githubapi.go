@@ -88,7 +88,8 @@ type Server struct {
 	signIn SignIn
 
 	// Organizations' installed Apps (installations.go): lower-cased org -> its list.
-	installations map[string][]Installation
+	installations     map[string][]Installation
+	installationsFail *failure
 }
 
 var (
