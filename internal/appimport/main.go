@@ -189,6 +189,8 @@ type app struct {
 	HookAttributes *struct {
 		URL string `json:"url"`
 	} `json:"hook_attributes"`
+	// CallbackURLs are compared only when GitHub's answer holds them.
+	CallbackURLs []string `json:"callback_urls"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -239,6 +241,7 @@ func (a app) check(dir, owner string) (string, error) {
 			Name        string            `json:"name"`
 			Permissions map[string]string `json:"default_permissions"`
 			Events      []string          `json:"default_events"`
+			Callbacks   []string          `json:"callback_urls"`
 		}
 		if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
 			continue
@@ -251,6 +254,9 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		if a.HookAttributes != nil && a.HookAttributes.URL != "" {
 			return "", fmt.Errorf("App %s: GitHub's answer holds the webhook URL %s; Tackler's Apps have no webhook. Delete the App and create it again from the bootstrap page", a.Slug, a.HookAttributes.URL)
+		}
+		if a.CallbackURLs != nil && !slices.Equal(sorted(a.CallbackURLs), sorted(m.Callbacks)) {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the callback URLs %v, %s/%s.json has %v. Delete the App and create it again from the bootstrap page", a.Slug, a.CallbackURLs, appsDir, role, m.Callbacks)
 		}
 		return role, nil
 	}

@@ -37,7 +37,7 @@ loop adds and removes items as it learns.
 - [x] 5.1 Scenario "A public App is refused": the labels App
 - [x] 5.2 Scenario "A public App is refused": the sign-in App, no secret version
 - [x] 5.3 Scenario "An App with a webhook URL is refused": the labels App, then the sign-in App
-- [ ] 5.4 Scenario "An App whose callback address differs from its manifest is refused"
+- [x] 5.4 Scenario "An App whose callback address differs from its manifest is refused"
 - [ ] 5.5 Scenario "An App with a callback address its manifest has not is refused": callback, then redirect URL
 
 ## 6. Docs
