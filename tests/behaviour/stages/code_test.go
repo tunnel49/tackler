@@ -265,6 +265,16 @@ func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
 			wantRE:     []string{`Resource instance google_folder\.foundation has prevent_destroy set, but the plan calls for it to be destroyed`},
 		})
 	})
+	t.Run("the logs project", func(t *testing.T) {
+		t.Parallel()
+		runScenario(t, scenario{
+			name:       "Replacing foundation or the logs project fails",
+			stage:      "0-bootstrap",
+			file:       "replace-logs-project.tftest.hcl",
+			failingRun: "plan_replacing_the_logs_project",
+			wantRE:     []string{`Resource instance google_project\.logs has prevent_destroy set, but the plan calls for it to be destroyed`},
+		})
+	})
 }
 
 // Requirement: A stage's access is tested without Google Cloud
