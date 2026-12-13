@@ -36,13 +36,20 @@ func (f fakes) requests() int {
 	return len(f.github.Requests()) + len(f.metadata.Requests()) + len(f.secrets.Requests())
 }
 
+// The spec's conventions.
+const (
+	googleToken = "ya29.example"
+	secretName  = "projects/seed/secrets/signin"
+	appSecret   = `{"client_id":"Iv1.example","client_secret":"cs_example"}`
+)
+
 // settings are the spec's conventions, as the environment names them.
 func settings() map[string]string {
 	return map[string]string{
 		"APPROVER_GITHUB_ID": "1001",
 		"GITHUB_ORG":         "tunnel49",
 		"SERVICE_URL":        "https://tackler.example",
-		"SIGNIN_SECRET":      "projects/seed/secrets/signin",
+		"SIGNIN_SECRET":      secretName,
 	}
 }
 
@@ -98,6 +105,8 @@ type service struct {
 func start(t *testing.T) *service {
 	t.Helper()
 	f := newFakes(t)
+	f.metadata.SetToken(googleToken)
+	f.secrets.SetLatest(secretName, appSecret)
 	var log bytes.Buffer
 	svc, err := signin.New(config(f, settings(), &log))
 	if err != nil {
@@ -179,5 +188,30 @@ func TestAnUnknownSessionCookieIsIgnored(t *testing.T) {
 	p := s.get(t, "/", &http.Cookie{Name: "__Host-session", Value: "bm90LWEtc2Vzc2lvbi1pZC1ldmVyLWdpdmVu"})
 	if p.status != 200 || !strings.Contains(p.body, signInOffer) {
 		t.Errorf("GET / with an unknown session cookie = %d with\n%s\nwant 200 holding %s", p.status, p.body, signInOffer)
+	}
+}
+
+// Scenario: The secret is read as the service's own identity
+func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
+	s := start(t)
+	s.get(t, "/signin")
+	asked := false
+	for _, r := range s.metadata.Requests() {
+		if r.Path == metadataserver.TokenPath && r.Header.Get("Metadata-Flavor") == "Google" {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Errorf("the metadata server got no token request with Metadata-Flavor: Google: %+v", s.metadata.Requests())
+	}
+	read := false
+	for _, r := range s.secrets.Requests() {
+		if r.Method == "GET" && r.Path == "/v1/"+secretName+"/versions/latest:access" &&
+			r.Header.Get("Authorization") == "Bearer "+googleToken {
+			read = true
+		}
+	}
+	if !read {
+		t.Errorf("Secret Manager got no access to the latest version of %s with %s: %+v", secretName, googleToken, s.secrets.Requests())
 	}
 }
