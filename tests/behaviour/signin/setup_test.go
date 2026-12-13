@@ -302,3 +302,15 @@ func TestARestartCancelsSetupsUnderWay(t *testing.T) {
 	restarted := &service{s.fakes, again, srv.URL, s.log}
 	checkSetupRefused(t, "the return after a restart", restarted.get(t, setupBack(state), cookie))
 }
+
+// Scenario: The code's page is neither kept nor referred
+func TestTheCodesPageIsNeitherKeptNorReferred(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetup(t)
+	p := s.get(t, setupBack(state), cookie)
+	for name, want := range map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"} {
+		if got := p.header.Values(name); len(got) != 1 || got[0] != want {
+			t.Errorf("the code's page carries %s: %q, want exactly %q", name, got, want)
+		}
+	}
+}
