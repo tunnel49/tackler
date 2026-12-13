@@ -130,6 +130,16 @@ created by the first Apply (mapping NEW).
 A stage whose object reads with the rebuild's encryption alone and holds the previewed entries
 is done and never written again; a `done` marker in the work directory ends later runs at once.
 
+### 7. One test with the real OpenTofu
+
+The fake tofu hid two refusals of OpenTofu's (an apply with no configuration, a precondition on
+stage 0's contact). `tests/behaviour/gcp-bootstrap/cutover_realtofu_test.go` runs the local steps
+with the `tofu` on PATH through the same API: the rehearsal against a missing stage 0 state (an
+entry would make the refresh call Google Cloud) and the writes. gcloud and every gcs-backend call
+stay fake; for the writes the runner swaps the rebuild's Cloud KMS key provider for a passphrase
+provider of the same name, and reads each copied state with the real tofu to hand its entries to
+the fixture's bucket. Every call but `init` gets proxies at a closed port.
+
 ## Risks / Trade-offs
 
 - [Import ID formats (Q-11) differ in google 8.12.0] → the rehearsal's `tofu import` fails in the

@@ -59,6 +59,8 @@
 - [x] 1.47 Scenario "A preview after a stopped run stops on a state that doesn't hold what was previewed": a preview lists a stage as already taken over only when it holds the recorded entries, the run's pick-up check (verify W-3)
 - [x] 1.48 Scenario "A stop after a write names the states written": a line per state written and read back, and every stop after the first write names the states already written (verify W-5)
 - [x] 1.49 Scenario "A state changed since the preview stops it": a state written right before the copy is not written over; the copy carries `--if-generation-match` (verify S-1)
+- [x] 1.50 Real OpenTofu (verify S-4): stage 0's rehearsal (init, refresh-only apply, `plan -refresh=false`, `show -json` with the rebuild's code and inputs, against a missing stage 0 state) and the writes (a missing state started, main's state pushed and its entries moved) run with the `tofu` on PATH, gcloud and the gcs backend fake, Cloud KMS replaced by a passphrase provider of the same name; shown failing without the fixes of 1.43 and 1.44. Not covered with real OpenTofu: reading main's states and reading back through the gcs backend, the refresh and imports of main's entries (they call Google Cloud), the rebuild's KMS encryption
+- [ ] 1.51 Found with real OpenTofu (1.50): with main's stage 0 state empty or missing, every object of the organization baseline is a planned create, and the first of a type the cut-over can't look up live (`google_bigquery_dataset.billing`) stops it (task 1.16b), so Scenario "An empty or missing stage 0 state is rehearsed" can't end in a written state against a real organization. Owner to decide: look the baseline's types up live, or stop at once with a message saying main's stage 0 state is empty
 
 ## 2. Documentation
 

@@ -102,6 +102,9 @@ type cutoverOrg struct {
 	// run's copy to it: as Cloud Storage, a copy with --if-generation-match fails then (HTTP
 	// 412), and one without it writes over theirs.
 	writtenBeforeCopy string
+	// realTofu, when set, runs the real OpenTofu for the tofu calls in the directories it
+	// names (cutover_realtofu_test.go).
+	realTofu *realTofu
 	// objects are state objects already in the bucket, written by an earlier run, by gs:// URL:
 	// their content (newRun.objects).
 	objects map[string]string
@@ -316,13 +319,18 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{},
 		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered,
 		movedAfterRead: r.movedAfterRead, writtenBeforeCopy: r.writtenBeforeCopy, generation: map[string]string{}}
+	var run cmdrun.Runner = runner
+	if r.realTofu != nil {
+		r.realTofu.bucket = runner
+		run = r.realTofu
+	}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
 		Prepare: prepareClone(root, sum),
 		Fake:    fake,
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return bootstrap.Main(runner, dir, args, env, stdout, stderr)
+		return bootstrap.Main(run, dir, args, env, stdout, stderr)
 	})
 
 	mu.Lock()
