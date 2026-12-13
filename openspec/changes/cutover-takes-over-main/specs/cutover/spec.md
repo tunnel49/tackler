@@ -119,6 +119,10 @@ SHALL change nothing.
 - **THEN** it prints, under a heading per stage, each move as `<old address> → <new address>`, each import as `<address> = <ID>`, each data source dropped from the state (saying the stage's code reads it again), each object the first Apply will create, each in-place change the first Plan will show, and each replacement or destroy, flagged
 - **AND** it prints, for each stage, `gs://<bucket>/<stage>/default.tfstate`, the key labelled `tackler-role=state-<stage>` and the version of main's state that will be kept
 
+#### Scenario: A planned destroy no table lists is flagged
+- **WHEN** the cut-over runs with `PLAN=1` against an organization where stage 0's first Plan after the rewrite would destroy the grant `google_organization_iam_member.groups["gcp-organization-admins roles/iam.organizationRoleViewer"]`, which main's state holds at that address
+- **THEN** it lists that grant under the heading of `0-bootstrap` among the objects stage 0's first Apply will destroy, flagged, once
+
 #### Scenario: The intended replacements are flagged
 - **WHEN** the cut-over runs with `PLAN=1` against an organization set up from main
 - **THEN** it flags `google_storage_bucket_iam_member.state["bootstrap-ro"]`, `["resman-ro"]`, `["workloads-ro"]` and `["resman-rw"]` as replaced at stage 0's first Apply

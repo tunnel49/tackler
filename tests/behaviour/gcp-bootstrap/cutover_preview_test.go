@@ -534,3 +534,39 @@ func TestCutoverPreviewFlagsIntendedReplacements(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A planned destroy no table lists is flagged
+func TestCutoverPreviewFlagsAPlannedDestroyNoTableLists(t *testing.T) {
+	// A kept group grant whose role the rebuild's org.yaml no longer names: no table lists it,
+	// and stage 0's first Plan destroys it.
+	unlisted := `google_organization_iam_member.groups["gcp-organization-admins roles/iam.organizationRoleViewer"]`
+	// A grant the rebuild drops, which the tables list: the plan destroys it too.
+	dropped := `google_project_iam_member.seed["bootstrap-ro roles/viewer"]`
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: unlisted, Actions: []string{"delete"}, Before: map[string]any{"org_id": orgID}},
+		{Address: dropped, Actions: []string{"delete"}, Before: map[string]any{"project": seed}},
+	}}
+	held := append(slices.Clone(mainStates["0-bootstrap"]), unlisted)
+	res := runCutover(t, cutoverOrg{
+		preview: true,
+		states:  map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
+		first:   []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json")},
+	})
+	exitZero(t, res.Result)
+	changesNothing(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	for _, a := range []string{unlisted, dropped} {
+		n := 0
+		for _, l := range strings.Split(section, "\n") {
+			if strings.Contains(l, a) {
+				n++
+				if !strings.Contains(l, "⚠ destroy") {
+					t.Errorf("the line for %s isn't a flagged destroy: %q", a, l)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("under the heading of 0-bootstrap, %d lines name %s, not one flagged destroy\nstdout:\n%s", n, a, res.Stdout)
+		}
+	}
+}
