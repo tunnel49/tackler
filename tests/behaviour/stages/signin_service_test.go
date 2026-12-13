@@ -44,3 +44,21 @@ func TestTheServiceIsPlanned(t *testing.T) {
 		file:  "service-planned.tftest.hcl",
 	})
 }
+
+// Scenario: An image not named by digest is refused
+// (one case per file: signin_image = latest, then sha256:abc. A plan that fails plans nothing.)
+func TestAnImageNotNamedByDigestIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"image-tag-refused.tftest.hcl", "image-short-digest-refused.tftest.hcl"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			runScenario(t, scenario{
+				name:       "An image not named by digest is refused",
+				stage:      "2-workloads",
+				file:       file,
+				failingRun: "an_image_not_named_by_digest_is_refused",
+				want:       []string{"signin_image"},
+			})
+		})
+	}
+}
