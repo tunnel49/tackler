@@ -63,4 +63,4 @@
 
 ## 6. Docs
 
-- [ ] 6.1 CLAUDE.md (commands, layout), docs/design.md (the console), docs/bootstrap.md (owner steps), docs/owner-review.md (decisions taken without the owner, what to check on the first run)
+- [x] 6.1 CLAUDE.md (commands, layout), docs/design.md (the console), docs/bootstrap.md (owner steps), docs/owner-review.md (decisions taken without the owner, what to check on the first run)

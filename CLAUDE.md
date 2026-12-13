@@ -33,7 +33,7 @@ old implementation, which still owns the live state until the cut-over.
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels.yaml (exists),
-                     apps/<module>.json),
+                     apps/<module>.json, apps/signin.json: the console's sign-in App),
                      gcp/ (org.yaml: approver_github_id, stages: (the
                      read-write identities' roles) and stage 0's baseline: logs, policies,
                      groups, contacts; units.yaml: the units, stage 1's folders)
@@ -43,7 +43,8 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      outputs/0-bootstrap.json, its ID handed on to stage 1; the organization
                      baseline: folder foundation, the groups' roles, org policies, the logs
                      project with random kept ID, audit bucket and sink, billing_export
-                     dataset, essential contacts), access,
+                     dataset, essential contacts), console (image repository,
+                     identity, client secret, Cloud Run service), access,
                      checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
@@ -64,7 +65,11 @@ tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/github-provider/  the provider served in-process, real tofu against the
                             fake GitHub API (install_test.go: built into a mirror)
 tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
-tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
+tests/behaviour/build-console/  the console image build with real Go, the push to a fake
+                            registry
+tests/behaviour/console/    the console's pages against the fake GitHub and Google APIs
+tests/behaviour/object-writes/  text checks: no whole-policy call, no `PUT` (but the registry
+                            push)
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
                             in directories beside them), plus text checks of tofu/<stage>/*.tf
@@ -102,12 +107,16 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
   `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL`, the runner's `GITHUB_REPOSITORY_ID`,
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2)), a declared one missing stops it before any call, and a
-  caller's `TF_VAR_` for them never reaches OpenTofu; and
+  caller's `TF_VAR_` for them never reaches OpenTofu; a stage declaring `console_image` needs
+  `CONSOLE_IMAGE` (`sha256:<hex>`) and gets it only once its state holds
+  `google_artifact_registry_repository.console`, else `""`; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
   `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
-  and write only after the plans agree, all revoked at the end), logic in `internal/stage` (also
+  and write only after the plans agree, all revoked at the end; stage 0 pushes the console
+  image the approved plan names (`CONSOLE_IMAGE_DIR`, digest checked) after the plans agree and
+  before `tofu apply`), logic in `internal/stage` (also
   the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
@@ -126,8 +135,16 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the bootstrap page's one-time
   code → the App's private key as a new version of its Cloud KMS key; it finds every App's key
   and makes the import job before redeeming the code; the App must be named in a
-  manifest, owned by the repository's owner, with exactly its permissions), logic in
-  `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
+  manifest, owned by the repository's owner, with exactly its permissions, description and
+  homepage, no webhook, private; the sign-in App (role `signin`) keeps no key: its client secret
+  becomes a new version of the secret `console-github-client-secret`), logic in
+  `internal/appimport`; `cmd/console` (the approver's web page on Cloud Run: sign in with GitHub,
+  the organization's installed Apps, `/setup` for the sign-in App's manifest; no script, the
+  user token on the server only, client secret from Secret Manager), logic in
+  `internal/console`; `cmd/build-console` (Plan's and Apply's step before the sign-in: the
+  reproducible OCI image of `cmd/console` under `RUNNER_TEMP`, `CONSOLE_IMAGE` and
+  `CONSOLE_IMAGE_DIR` through `GITHUB_ENV`), logic in `internal/consoleimage` (also `Push`, the
+  registry upload, the committed CA bundle and its SHA-256); `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
@@ -146,7 +163,11 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
-  non-GET), manifest codes (`SetConversion`, answered once), records requests), `internal/testsupport/tofuplan`
+  non-GET), manifest codes (`SetConversion`, answered once; the created App's hook config and
+  public page), the user-token flow (`SetOAuthApp`, `Authorize`, `SetInstallations`,
+  `UserTokens`), records requests), `internal/testsupport/googleapi` (fake metadata server and
+  Secret Manager), `internal/testsupport/registry` (fake container registry),
+  `internal/testsupport/tofuplan`
   (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
   (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what

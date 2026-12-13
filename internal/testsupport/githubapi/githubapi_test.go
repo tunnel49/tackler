@@ -112,14 +112,14 @@ func TestUnknownRunsAndPathsAre404AndRecorded(t *testing.T) {
 		"/repos/tunnel49/tackler/actions/runs/556",
 		"/repos/tunnel49/other/actions/runs/555",
 		"/repos/tunnel49/tackler/actions/runs/555/artifacts",
-		"/user",
+		"/nothing/here",
 	} {
 		if code, _ := get(t, api.URL()+p, "ghs_x"); code != http.StatusNotFound {
 			t.Errorf("GET %s: status %d, want 404", p, code)
 		}
 	}
 	reqs := api.Requests()
-	if len(reqs) != 4 || reqs[3].Path != "/user" || reqs[3].Method != "GET" || reqs[3].Token != "ghs_x" {
+	if len(reqs) != 4 || reqs[3].Path != "/nothing/here" || reqs[3].Method != "GET" || reqs[3].Token != "ghs_x" {
 		t.Errorf("requests = %+v", reqs)
 	}
 }

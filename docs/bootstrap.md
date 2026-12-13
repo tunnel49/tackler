@@ -207,6 +207,39 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
+## The console and its sign-in App
+
+The console (`cmd/console`, on Cloud Run in the seed project) is where the approver signs in with
+GitHub; for now it shows the organization's installed Apps. Stage 0 makes it; its sign-in App,
+`t49-tackler-signin` (`config/github/apps/signin.json`), is created from the console itself.
+After the change that brings it is merged, in order:
+
+1. **Setup · Plan** runs and stops at stage 0 → **Setup · Apply** with its plan ID: the APIs, the
+   image repository `tackler`, the identity `tackler-console`, the secret
+   `console-github-client-secret` (with no value) and their grants.
+2. **Setup · Plan** again (start it by hand if nothing did) → **Setup · Apply** with the new plan
+   ID: Apply pushes the console image the plan names, then starts the service `console`. Stage 0
+   gets the image only once its state holds the repository, hence two rounds on the first deploy.
+3. Open `https://console-737222645890.europe-north1.run.app/setup` → **Create**. GitHub's
+   "Create GitHub App" page for the organization opens; create the App. The console shows the
+   one-time code and a link to the import workflow.
+4. Within the hour: Actions → **Setup · Import an App key**, App `t49-tackler-signin`, paste the
+   code. It checks first that it can see the secret; then it checks the App against its manifest
+   (permissions, description, homepage, no webhook, private) and stores the App's client secret
+   as a new version of `console-github-client-secret`. No private key is kept.
+5. Install the App on the organization (the link is in the run's summary): "Only select
+   repositories" with none selected if GitHub allows it, else all repositories (it reads
+   nothing in them).
+6. Add `config/github/apps/signin.client-id`, holding the client ID from the summary, in a PR.
+   After the merge, Plan and Apply stage 0 once more: the client ID is baked into the image, so
+   the new image is deployed.
+7. Open `https://console-737222645890.europe-north1.run.app/` → **Sign in with GitHub**. Only
+   the approver (`approver_github_id` in `config/gcp/org.yaml`) gets in; anyone else is refused
+   and their token revoked.
+
+Until step 4 the console answers sign-in with "not set up yet" (no secret version); until step 6
+with no client ID.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

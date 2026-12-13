@@ -52,8 +52,9 @@ For tests only, base URLs: `GITHUB_URL`, `GITHUB_API_URL`, `METADATA_URL`,
 0, uid/gid 0, fixed modes; gzip header without name or time), an OCI config (no creation time,
 `User 65532:65532`, `Entrypoint ["/console"]`, `SSL_CERT_FILE`), an OCI manifest, all in an OCI
 layout under `RUNNER_TEMP/console-image`. The digest only depends on the commit and the pinned Go
-toolchain. The CA bundle is committed (`internal/consoleimage/ca-certificates.crt`, from the
-Mozilla bundle curl publishes) with its SHA-256 beside it, checked at every build.
+toolchain. The CA bundle is committed (`internal/consoleimage/ca-certificates.crt`: Mozilla's
+set as Ubuntu 24.04's `ca-certificates` 20260816ubuntu0.24.04.2 ships it, 117 certificates; curl's
+copy was unreachable from where it was built) with its SHA-256 beside it, checked at every build.
 
 ### 5. The chicken-and-egg of the first deploy: the service waits for the repository's state
 

@@ -222,6 +222,51 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change console-sign-in
+
+The first deliverable of the console (tackler#106, with the security review on #9): the approver
+signs in with GitHub and sees the organization's installed Apps. Choices made without the owner:
+
+- **No script on the page at all** (design.md Decision 1): server-rendered `html/template` pages
+  and forms, CSP `default-src 'none'`; not the WebAssembly page of #9, which "show something
+  trivial" doesn't need.
+- **The sign-in App is created from the console's own `/setup` page**, not from loom's App
+  bootstrap page (Decision 8): loom's page holds a fixed copy of the four other manifests, and
+  changing it is a loom change. `/setup` is public; the form only works for an organization owner
+  signed in on github.com.
+- **The sign-in App's role is `signin`, fixed in app-import**: the one App with no private key in
+  Cloud KMS; app-import stores its client secret in Secret Manager instead
+  (`console-github-client-secret`) and throws the key away. Stage 0's `app_keys` stay the four
+  Apps.
+- **The first deploy takes two rounds of Plan and Apply** (Decision 5): stage 0 gets the image's
+  digest only once its state holds the image repository, since Apply pushes the image before
+  applying and the repository is stage 0's own object. Rejected: a `local-exec` provisioner
+  (`tofu test` runs it even under stand-in providers).
+- **Apply pushes the image with the registry API and basic auth `oauth2accesstoken:<token>`**,
+  standard library only, to the reference the approved plan names, after the plans agree and
+  before `tofu apply`; a `PUT` (blob upload, manifest by digest) is allowed in
+  `internal/consoleimage/push.go` only (spec `object-writes`).
+- **The image is built twice** (Plan and Apply, same commit, same pinned Go) and compared by
+  digest; nothing is pushed at Plan. The CA bundle is Mozilla's set as Ubuntu 24.04's
+  `ca-certificates` ships it (curl's copy was unreachable), committed with its SHA-256.
+- **Anyone may call the service** (`allUsers` holds `roles/run.invoker`): the console checks who
+  signs in itself. An organization policy for domain-restricted sharing would refuse the grant;
+  none is set today.
+- **Sessions live in the one instance's memory** (at most one instance): 8 hours at most, 1 hour
+  idle; a new instance (scale to zero, a deploy) ends every session without revoking its token,
+  which then expires on GitHub's side.
+- **The App's checks beyond its permissions** (review M3): app-import also compares
+  `description` and `external_url` with the manifest, refuses an App with a webhook URL
+  (`GET /app/hook/config` with the App's own new key: 404 or an empty `url` counts as none) and a
+  public App (`GET /apps/<slug>` without credentials answers only for a public App).
+- **app-import's grants on the secret**: `secretVersionAdder` and `viewer` (metadata only, for the
+  check before the code is used); no grant reads a value but the console's own identity's.
+- **`deletion_protection = false` on the service**: it holds no data; reverting the change plans
+  the repository, the secret and the service away (none has `prevent_destroy`).
+- **The manifest asks for `organization_administration: read`** (to list the organization's
+  installations) and `metadata: read`, with no events, no webhook and `request_oauth_on_install`
+  false.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -279,3 +324,15 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
+- From change `console-sign-in`: that the manifest key `organization_administration` is the one
+  GitHub takes (GitHub's docs were unreachable; a wrong key fails the permission check, and the
+  App is created again); that `GET /app/hook/config` answers 404 or an empty `url` for an App
+  without a webhook (else the import stops after the code is used: create the App again); that
+  Artifact Registry takes `oauth2accesstoken` basic auth on the registry API (else Apply stops
+  with the registry's message, nothing applied); that `roles/run.admin` and
+  `roles/artifactregistry.admin` with `iam.serviceAccountUser` on `tackler-console` are all
+  `tackler-bootstrap-rw` needs to deploy; that the service starts from the image (user 65532, no
+  shell) and reads the secret through the metadata server; the address
+  `https://console-737222645890.europe-north1.run.app` (Cloud Run's deterministic form) matching
+  the App's callback; GitHub's "Only select repositories" with none selected for a read-only
+  organization App.

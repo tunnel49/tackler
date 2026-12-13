@@ -91,7 +91,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   project has `depends_on` on them, so a run limited to a few resources turns them on first
   (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
-  (turning an API on creates nothing).
+  (turning an API on creates nothing). The console adds `run` and `artifactregistry`.
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
   `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
 - **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
@@ -746,6 +746,61 @@ Apply is in "Stage 2".
   proxies and no credential, against the fake GitHub API's labels and issues. After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
+## Console (specs: `console-sign-in`, `console-image`)
+
+The approver's web page: sign in with GitHub, then (for now) the organization's installed Apps.
+`cmd/console` is the server, `internal/console` the logic, standard library only.
+
+- **Pages, no script:** `html/template` pages and forms for every action (`GET /`,
+  `POST /signin`, `GET /callback`, `POST /signout`, `GET /setup`, `/style.css`), CSP
+  `default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://github.com;
+  frame-ancestors 'none'; base-uri 'none'`, `nosniff`, `no-referrer`, `Cache-Control: no-store`,
+  bodies up to 8 KiB. Every sign-in attempt is logged (who, outcome, never a token); GitHub's
+  and Google's errors are shown and logged in their own words.
+- **Sign-in:** GitHub App user-token web flow with `state` and PKCE (S256); the flow cookie
+  (`__Host-signin`, `Lax`, 10 minutes, one use) points to the state kept on the server. The
+  callback exchanges the code, reads `GET /user` and admits only `APPROVER_GITHUB_ID`; anyone
+  else's token is revoked at once. The session cookie (`__Host-session`, `Strict`) points to the
+  token kept in memory, never in the browser; the callback answers with a same-site
+  `<meta http-equiv="refresh">` page so the `Strict` cookie is sent on. Sessions end after 1 hour
+  idle or 8 hours, or on sign-out (`POST`, `Origin` checked), and the token is revoked then.
+  The view lists `GET /orgs/<org>/installations` as text.
+- **Client secret:** read from Secret Manager (`CLIENT_SECRET`, `…/versions/latest:access`) with a
+  metadata-server token, when first needed; kept in memory after.
+- **Setup:** `/setup` posts the sign-in App's manifest to GitHub's organization manifest flow and
+  shows the one-time code GitHub returns, with a link to Setup · Import an App key.
+- **Settings:** `CONSOLE_URL`, `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `TACKLER_REPOSITORY`,
+  `CLIENT_SECRET` from stage 0; `signin.json` and `signin.client-id` baked into the image under
+  `/config/`; base URLs for tests (`GITHUB_URL`, `GITHUB_API_URL`, `METADATA_URL`,
+  `SECRET_MANAGER_URL`).
+- **Image** (`cmd/build-console`, `internal/consoleimage`): built from the checkout,
+  `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags=-buildid=`,
+  one gzip tar layer (sorted, mtime 0, uid/gid 0) with the binary, the config and the committed
+  CA bundle (its SHA-256 checked), an OCI config (user 65532, entrypoint `/console`), an OCI
+  layout under `RUNNER_TEMP/console-image`. Same commit and Go, same digest. It hands
+  `CONSOLE_IMAGE` (the digest) and `CONSOLE_IMAGE_DIR` on through `GITHUB_ENV`. Plan and Apply
+  both build it, after the toolchain and before the sign-in.
+- **Stage 0** (`console.tf`, grants in `access.tf`): the Docker repository `tackler`, the
+  identity `tackler-console`, the secret `console-github-client-secret` (no version: app-import
+  adds it) and the Cloud Run service `console` (europe-north1, image by digest, 0 to 1
+  instances, 30 s timeout, public ingress). Grants: `tackler-console` reads that secret only;
+  approved app-import runs see it and add versions; `tackler-bootstrap-rw` may act as
+  `tackler-console` (and holds `run.admin` and `artifactregistry.admin` on the seed project from
+  `config/gcp/org.yaml`); `allUsers` may call the service.
+- **Plan and Apply:** a stage that declares `console_image` needs `CONSOLE_IMAGE`
+  (`sha256:<hex>`) before any call, and gets it once its state holds
+  `google_artifact_registry_repository.console` (`tofu show -json`), else `""`, so the first
+  deploy takes two rounds; a caller's `TF_VAR_console_image` never reaches OpenTofu. After the
+  plans agree and before `tofu apply`, Apply reads the approved plan's
+  `google_cloud_run_v2_service.console[0]` (create or update), checks that its image's digest is
+  `CONSOLE_IMAGE` and pushes `CONSOLE_IMAGE_DIR` there with the stage's read-write token
+  (registry API, `oauth2accesstoken` basic auth; `CONSOLE_REGISTRY_URL` in tests). Nothing is
+  pushed for another plan; a refused push stops Apply with the registry's answer, nothing applied.
+- **The sign-in App** (`config/github/apps/signin.json`, role `signin`): read-only
+  (`organization_administration`, `metadata`), no events or webhook. app-import stores its client
+  secret instead of a private key, after checking it can see the secret, and also checks the
+  App's description and homepage, that it has no webhook and that it is private.
+
 ## Object writes (spec: `object-writes`)
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
@@ -760,9 +815,11 @@ Four checks hold the rule:
   `local-exec` could call `gcloud`). No file holds `set-iam-policy` or `setIamPolicy`; no Go file
   holds `http.MethodPut` or `"PUT"`, and no workflow or action `-X PUT`, `--method PUT`,
   `--method=PUT` or `--request PUT` (any case). `PUT` is banned outright, not by a list of
-  whole-object endpoints: such a list silently misses an endpoint not on it, and today nothing
-  sends a `PUT`. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
-  secret); the first change that needs one narrows the check to allowed paths. Each check fails
+  whole-object endpoints: such a list silently misses an endpoint not on it. One file is
+  exempt: `internal/consoleimage/push.go`, whose `PUT`s go to a container registry only (a blob
+  upload, a manifest by digest: content that can't change, never a whole GitHub or Google
+  object). GitHub also uses `PUT` for some per-item calls (add a collaborator, set a secret);
+  the first change that needs one narrows the check to allowed paths. Each check fails
   if it read no `.go` file or no workflow, and planted violations in temporary copies keep it
   from rotting into reading nothing.
 - **Text check of the stages** (`tests/behaviour/stages/code_test.go`): every block of every
