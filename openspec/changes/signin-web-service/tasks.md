@@ -38,7 +38,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.31 Scenario "An idle hour ends the session"
 - [x] 1.32 Scenario "A request keeps the session alive"
 - [x] 1.33 Scenario "Eight hours end the session"
-- [ ] 1.34 Scenario "An ended session is revoked without a request"
+- [x] 1.34 Scenario "An ended session is revoked without a request"
 - [ ] 1.35 Scenario "Stopping revokes every session"
 - [ ] 1.36 Scenario "A new secret version is used at the next sign-in"
 - [ ] 1.37 Scenario "A refresh token is never kept"

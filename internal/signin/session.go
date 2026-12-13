@@ -113,3 +113,21 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 </body>
 </html>
 `))
+
+// Sweep ends every session past its limit and revokes its token, with no request needed. The
+// command calls it each minute.
+func (s *Service) Sweep() {
+	now := s.cfg.Now()
+	var ended []*session
+	s.mu.Lock()
+	for key, se := range s.sessions {
+		if se.over(now) {
+			delete(s.sessions, key)
+			ended = append(ended, se)
+		}
+	}
+	s.mu.Unlock()
+	for _, se := range ended {
+		s.end(se)
+	}
+}

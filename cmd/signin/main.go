@@ -7,6 +7,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/signin"
 )
@@ -23,6 +24,11 @@ func main() {
 	if err != nil {
 		os.Exit(1)
 	}
+	go func() {
+		for range time.Tick(time.Minute) {
+			svc.Sweep()
+		}
+	}()
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
