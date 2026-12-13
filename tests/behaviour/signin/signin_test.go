@@ -1947,3 +1947,17 @@ func TestASignOutFromAnotherOriginIsRefused(t *testing.T) {
 	p := s.signOutWith(t, cookie, map[string]string{"Origin": "https://elsewhere.example"})
 	s.checkSignOutRefused(t, "POST /signout with Origin: https://elsewhere.example", p, cookie)
 }
+
+// Scenario: A sign-out from the service's own page
+func TestASignOutFromTheServicesOwnPage(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	p := s.signOutWith(t, cookie, map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://tackler.example"})
+	if p.status != http.StatusSeeOther || p.header.Get("Location") != "/" {
+		t.Errorf("POST /signout from the service's own page = %d (Location %q), want it to lead to /", p.status, p.header.Get("Location"))
+	}
+	s.checkRevoked(t)
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
+	}
+}
