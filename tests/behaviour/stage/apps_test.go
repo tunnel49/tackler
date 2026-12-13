@@ -201,3 +201,17 @@ func TestStage2ReadsOnlyTheAppKeysVersions(t *testing.T) {
 	}
 	onlyReads(t, res)
 }
+
+// Requirement: App readiness that can't be read stops the plan
+
+// Scenario: An App key's versions can't be listed
+func TestAnAppKeysVersionsCantBeListed(t *testing.T) {
+	denied := fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: (gcloud.kms.keys.versions.list) PERMISSION_DENIED: example-denial\n", Exit: 1},
+		"gcloud", "kms", "keys", "versions", "list", "--key=app-labels")
+	res := startWorkloads(t, run{answers: []fakecli.Rule{denied}})
+	msg := stopped(t, res, wlDir+"/plan.tfplan")
+	mentions(t, msg, "tackler-role=app-labels", "PERMISSION_DENIED: example-denial")
+	if ps := calls(res, "tofu", "plan"); len(ps) != 0 {
+		t.Errorf("tofu plan called: %s", ps[0].Line())
+	}
+}

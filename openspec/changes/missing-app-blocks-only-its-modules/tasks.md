@@ -14,7 +14,7 @@
 - [x] 2.6 Scenario "A module left out reports no changes"
 - [x] 2.7 Scenario "Other stages check no App"
 - [x] 2.8 Scenario "Stage 2 reads only the App keys' versions"
-- [ ] 2.9 Scenario "An App key's versions can't be listed"
+- [x] 2.9 Scenario "An App key's versions can't be listed"
 - [ ] 2.10 Scenario "A module left out for its client ID"
 - [ ] 2.11 Scenario "A module left out for its key"
 - [ ] 2.12 Scenario "Modules left out for the read-only App"
