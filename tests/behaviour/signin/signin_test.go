@@ -1150,6 +1150,39 @@ func TestSignInsAreLoggedWithTheUserAndTheResult(t *testing.T) {
 	}
 }
 
+// Scenario: A failed sign-in is logged
+func TestAFailedSignInIsLogged(t *testing.T) {
+	for name, c := range map[string]struct {
+		fail   func(*service)
+		reason string
+	}{
+		"the secret can't be read by then": {
+			fail:   func(s *service) { s.secrets.Fail(403, "PERMISSION_DENIED", "secret access denied") },
+			reason: "secret access denied",
+		},
+		"GitHub refuses the code": {
+			fail: func(s *service) {
+				s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver, Refused: true})
+			},
+			reason: "bad_verification_code",
+		},
+		"GitHub answers GET /user with 503": {
+			fail:   func(s *service) { s.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable"}`) },
+			reason: "Service Unavailable",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t)
+			state, cookie := s.startSignIn(t)
+			c.fail(s)
+			s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie)
+			if lines := s.linesWith("failed", c.reason); len(lines) != 1 {
+				t.Errorf("the log has %d lines saying the sign-in failed with %q, want one:\n%s", len(lines), c.reason, s.log.String())
+			}
+		})
+	}
+}
+
 // Scenario: No secret in any page or log line
 func TestNoSecretInAnyPageOrLogLine(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) {
