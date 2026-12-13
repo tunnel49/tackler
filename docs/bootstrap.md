@@ -23,7 +23,7 @@ keys.
 
 **Cutting over from main?** Follow [The cut-over, step by step](#the-cut-over-step-by-step)
 at the end of this page, and only its commands. Don't run the commands under "Setting up a new
-organization": they clone the default branch, which is main's code until the cut-over's step 5,
+organization": they clone the default branch, which is main's code until the cut-over's step 3,
 and without `PLAN=1` they run main's bootstrap for real.
 
 ## Setting up a new organization
@@ -297,7 +297,7 @@ this job the rebuild's first Plan would recreate or destroy objects that exist.
 
 **It runs from its own branch.** The job is in branch `cutover-takes-over-main` only, which is
 never merged: once the cut-over is done it has no further use. Clone that branch to run it.
-After the run, `spec-first` is renamed `main` (step 5 below); the branch's pull request then
+Before the run, `spec-first` is renamed `main` (step 3 below); the branch's pull request then
 targets `main` and is closed unmerged.
 
 ### What the cut-over does
@@ -423,9 +423,9 @@ states are already taken over and changes nothing.
 ## The cut-over, step by step
 
 Every step is done in GitHub's web UI or in Cloud Shell in a browser. Rollback until step 7:
-restore each state object's previous version (printed by step 4), rename the branches back
-(`main` → `spec-first`, `main-before-rebuild` → `main`) if step 5 was done, and keep running
-main.
+rename the branches back (`main` → `spec-first`, `main-before-rebuild` → `main`) if step 3 was
+done, restore each state object's previous version (printed by step 5) if step 5 ran, enable
+main's workflows and keep running main.
 
 1. **Inventory** (read only, Cloud Shell): read what the cut-over and the first Plans depend on,
    items Q-1 to Q-14 of the mapping (`docs/owner-review.md`, "To check on the first real run"):
@@ -436,22 +436,23 @@ main.
    `Setup · Apply`, `Setup · Check for drift` and `Setup · Import an App key` → `…` → Disable
    workflow). Check that no run is in progress. From here on nothing but the cut-over writes the
    states.
-3. **Preview** (Cloud Shell): the whole block under
-   [How to run the cut-over](#how-to-run-the-cut-over), which signs in, clones the branch
-   `cutover-takes-over-main`, reads the settings and ends with `PLAN=1 go run
-   ./cmd/gcp-bootstrap cutover`. It changes nothing. Read it.
-4. **Run** (Cloud Shell, same session and directory): `go run ./cmd/gcp-bootstrap cutover`.
-   Note the kept versions it prints.
-5. **Make the rebuild `main`** (GitHub: Settings → Branches, or the branch list's rename;
+3. **Make the rebuild `main`** (GitHub: Settings → Branches, or the branch list's rename;
    decided 2026-12-13): rename `main` to `main-before-rebuild`, then `spec-first` to `main`,
    and make `main` the default branch again (Settings → General → Default branch: the default
    follows the first rename). Google trusts Plan and Apply runs from `main` only, so the rebuild's Plan and Apply run from
-   there from now on. GitHub moves the pull requests that targeted `spec-first`, the cut-over
-   branch's included, to `main`; close the cut-over branch's pull request unmerged (the run is
-   done). Then check in Actions that `Setup · Plan` and `Setup · Apply` are enabled (step 2
-   disabled main's; GitHub keeps a workflow's enabled state by its file's path, which the
-   rebuild shares): enable them if not, and leave `Setup · Check for drift` and `Setup · Import
-   an App key` disabled.
+   there from now on. Done before the cut-over so that a plain clone gets the rebuild; it
+   changes no commit, and the cut-over runs from its own branch whatever the names. Leave the
+   workflows disabled (GitHub keeps a workflow's enabled state by its file's path, which the
+   rebuild shares, so step 2's still holds). GitHub moves the pull requests that targeted
+   `spec-first`, the cut-over branch's included, to `main`; the cut-over's stays unmerged.
+4. **Preview** (Cloud Shell): the whole block under
+   [How to run the cut-over](#how-to-run-the-cut-over), which signs in, clones the branch
+   `cutover-takes-over-main`, reads the settings and ends with `PLAN=1 go run
+   ./cmd/gcp-bootstrap cutover`. It changes nothing. Read it.
+5. **Run** (Cloud Shell, same session and directory): `go run ./cmd/gcp-bootstrap cutover`.
+   Note the kept versions it prints. Then close the cut-over branch's pull request unmerged,
+   and in Actions enable `Setup · Plan` and `Setup · Apply` (leave `Setup · Check for drift`
+   and `Setup · Import an App key` disabled).
 6. **Set the new variables** (GitHub: Settings → Secrets and variables → Actions → Variables):
    `GCP_SEED_PROJECT_NUMBER` (`gcloud projects describe "$PROJECT"
    --format='value(projectNumber)'` in Cloud Shell) and `GCP_ALERT_EMAIL` (see "Setting the
@@ -461,7 +462,7 @@ main.
    cut-over listed, and nothing else. Read it, then run `Setup · Apply` with its plan ID, from
    `main`.
 8. **The access sweep** (Cloud Shell): in the cut-over's clone (or the block under
-   [How to run the sweep](#how-to-run-the-sweep), which after step 5 clones the rebuild),
+   [How to run the sweep](#how-to-run-the-sweep), which after step 3 clones the rebuild),
    `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
    `go run ./cmd/gcp-bootstrap access`.
 9. **Plan and Apply stage 1**, as in step 7. Its first Apply writes over main's placeholder
