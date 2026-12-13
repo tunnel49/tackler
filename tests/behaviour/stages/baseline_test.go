@@ -307,3 +307,19 @@ func TestAnAddressInTheConfigurationIsRefused(t *testing.T) {
 		want:       []string{"config/gcp/org.yaml names alice@example.com under contacts"},
 	})
 }
+
+// Requirement: The alert address is needed and never shown
+
+// Scenario: A plan without the alert address fails
+// (design.md, Decision 2: the contact refuses a plan without the address. The message itself
+// must name the input, not only the source line OpenTofu quotes beside an error.)
+func TestAPlanWithoutTheAlertAddressFails(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A plan without the alert address fails",
+		stage:      "0-bootstrap",
+		file:       "no-alert-address.tftest.hcl",
+		failingRun: "plan_without_the_alert_address_fails",
+		want:       []string{"stage 0 needs the input alert_email"},
+	})
+}
