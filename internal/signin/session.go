@@ -78,14 +78,19 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// end revokes an ended session's token at GitHub, and logs why when it can't.
+// end revokes an ended session's token at GitHub; when it can't, it logs why and keeps the
+// session to try again at the next sweep.
 func (s *Service) end(ctx context.Context, se *session) {
 	a, err := s.readApp(ctx)
+	if err == nil {
+		err = s.revokeAt(ctx, a, se.token)
+	}
 	if err != nil {
 		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
-		return
+		s.mu.Lock()
+		s.unrevoked = append(s.unrevoked, se)
+		s.mu.Unlock()
 	}
-	s.revoke(ctx, a, se.token)
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
@@ -128,7 +133,12 @@ func (s *Service) Sweep() {
 			delete(s.used, key)
 		}
 	}
+	retry := s.unrevoked
+	s.unrevoked = nil
 	s.mu.Unlock()
+	for _, se := range retry {
+		s.end(context.Background(), se)
+	}
 	s.endWhere(context.Background(), func(se *session) bool { return se.over(now) })
 }
 
