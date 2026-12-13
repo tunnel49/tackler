@@ -31,6 +31,7 @@ loop adds and removes items as it learns.
 - [x] 4.3 Scenario "The sign-in App's key and secrets stay out of sight": not in output, summary or any program's arguments
 - [x] 4.4 Scenario "The sign-in App's key and secrets stay out of sight": no file left, no part of the key or webhook secret given to a program
 - [x] 4.5 Scenario "Google refuses the new version": Google's message, the code used up, no secret shown
+- [ ] 4.6 Scenario "Google's answer names no new version": a stop that says so and that the code is used up, no secret shown
 
 ## 5. App import: GitHub's answer against the manifest (M3)
 

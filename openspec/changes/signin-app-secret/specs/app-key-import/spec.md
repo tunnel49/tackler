@@ -102,12 +102,17 @@ For the sign-in App, the App import SHALL keep GitHub's private key and webhook 
 - **AND** no file holding the private key or the client secret remains afterwards, and no part of the private key or webhook secret is given to any program it runs
 
 ### Requirement: A version the sign-in secret refuses says the code is used
-When Google refuses to add the sign-in App's version after GitHub has redeemed the code, the App import SHALL stop with Google's reason, show no secret, and say that the code is used up: delete the App and create it again from the bootstrap page.
+When Google refuses to add the sign-in App's version after GitHub has redeemed the code, or answers without naming the new version, the App import SHALL stop with Google's reason or say that Google's answer names no version, show no secret, and say that the code is used up: delete the App and create it again from the bootstrap page.
 
 #### Scenario: Google refuses the new version
 - **WHEN** the App import runs with a valid code for `t49-tackler-signin` and Google refuses to add the version, printing `PERMISSION_DENIED` on standard error
 - **THEN** it stops with an `::error::` line that holds Google's message and says to delete the App and create it again from the bootstrap page
 - **AND** no part of the client secret appears in its output
+
+#### Scenario: Google's answer names no new version
+- **WHEN** the App import runs with a valid code for `t49-tackler-signin` and Google answers the new version without its name
+- **THEN** it stops with an `::error::` line that says Google's answer names no version of `github-app-signin` and says to delete the App and create it again from the bootstrap page
+- **AND** it reports no stored client ID and secret, no part of the client secret appears in its output, and it exits 1
 
 ### Requirement: The job's Google access token is masked in the log
 The App import SHALL tell the runner to mask the Google access token it uses for Secret Manager before it writes any line that could hold it, and SHALL never write the token otherwise.
