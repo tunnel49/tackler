@@ -57,9 +57,15 @@ OpenTofu, and its own `gcloud` calls only read. It needs your access: organizati
 Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
 toolchain from `go.mod`, checked against Go's checksum database). The repository is private, so
 sign in to GitHub for the clone, and read the repository's and its owner's GitHub IDs (stage 0
-trusts only runs of that repository and owner) before signing out:
+trusts only runs of that repository and owner) before signing out.
+The GitHub sign-in is throwaway: its settings and the git credential helper live in temporary
+files, nothing is kept in your home directory, and the token expires without refresh.
+`gh auth setup-git --force` comes first, so the sign-in doesn't ask about the credential helper.
 
 ```
+export GH_CONFIG_DIR=$(mktemp -d)
+export GIT_CONFIG_GLOBAL=$(mktemp)
+gh auth setup-git --hostname github.com --force
 gh auth login --hostname github.com --git-protocol https --web --expiring
 gh repo clone tunnel49/tackler -- --depth 1
 export REPO=tunnel49/tackler
@@ -248,6 +254,9 @@ toolchain from `go.mod`, checked against Go's checksum database). The repository
 sign in to GitHub for the clone only:
 
 ```
+export GH_CONFIG_DIR=$(mktemp -d)
+export GIT_CONFIG_GLOBAL=$(mktemp)
+gh auth setup-git --hostname github.com --force
 gh auth login --hostname github.com --git-protocol https --web --expiring
 gh repo clone tunnel49/tackler -- --depth 1
 gh auth logout --hostname github.com
@@ -333,6 +342,9 @@ Open **Cloud Shell** in the seed project, as for the other jobs, and clone the c
 branch:
 
 ```
+export GH_CONFIG_DIR=$(mktemp -d)
+export GIT_CONFIG_GLOBAL=$(mktemp)
+gh auth setup-git --hostname github.com --force
 gh auth login --hostname github.com --git-protocol https --web --expiring
 gh repo clone tunnel49/tackler -- --depth 1 --branch cutover-takes-over-main
 export REPO=tunnel49/tackler
