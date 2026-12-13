@@ -1535,3 +1535,20 @@ func TestOnlyGitHubsOwnNextPageIsFollowed(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Upstream text can't forge a log line
+func TestUpstreamTextCantForgeALogLine(t *testing.T) {
+	const forged = "sign-in: user 1001 signed in"
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.FailPath("GET", "/user", 503, `{"message":"Service Unavailable\n`+forged+`"}`)
+	})
+	s.signIn(t)
+	for _, line := range strings.Split(s.log.String(), "\n") {
+		if strings.HasPrefix(line, forged) {
+			t.Errorf("a log line starts with %q:\n%s", forged, s.log.String())
+		}
+	}
+	if !strings.Contains(s.log.String(), "Service Unavailable") {
+		t.Errorf("the log doesn't hold Service Unavailable:\n%s", s.log.String())
+	}
+}
