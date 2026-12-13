@@ -201,3 +201,15 @@ func TestDataAccessLoggingIsNotTurnedOn(t *testing.T) {
 // folder or a project in the plan `tofu test -verbose` prints: its address on a `# <address>`
 // line, in a module or not.
 var auditConfig = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?google_(?:organization|folder|project)_iam_audit_config\.\S+)`)
+
+// Requirement: The billing export has its dataset
+
+// Scenario: The billing export dataset is in the logs project
+func TestTheBillingExportDatasetIsInTheLogsProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The billing export dataset is in the logs project",
+		stage: "0-bootstrap",
+		file:  "billing-dataset.tftest.hcl",
+	})
+}
