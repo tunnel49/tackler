@@ -570,3 +570,23 @@ func TestTwoBuildsOfOneCommitGiveOneDigest(t *testing.T) {
 		t.Errorf("the builds' images refer to %d and %d blobs", len(a), len(b))
 	}
 }
+
+// Scenario: A change to the program changes the digest
+func TestAChangeToTheProgramChangesTheDigest(t *testing.T) {
+	reg := registry.New(t)
+	base := serveBase(t, reg)
+	ref := "gcr.io/" + baseRepo + "@" + base.digest
+	ws := workspace(t)
+	nameBase(t, ws, ref)
+	before := build(t, ws, reg, nil)
+	succeeded(t, before)
+	changed := "package main\n\nfunc init() { println(\"a change to the sign-in program\") }\n"
+	if err := os.WriteFile(filepath.Join(ws, "cmd", "signin", "changed.go"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	after := build(t, ws, reg, nil)
+	succeeded(t, after)
+	if before.settings["SIGNIN_IMAGE"] == after.settings["SIGNIN_IMAGE"] {
+		t.Errorf("both builds name %s, want different digests", before.settings["SIGNIN_IMAGE"])
+	}
+}

@@ -45,7 +45,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 4.6 signin-image, Scenario "The base registry fails"
 - [x] 4.7 signin-image, Scenario "The build only reads"
 - [x] 4.8 signin-image, Scenario "Two builds of one commit give one digest"
-- [ ] 4.9 signin-image, Scenario "A change to the program changes the digest"
+- [x] 4.9 signin-image, Scenario "A change to the program changes the digest"
 
 ## 5. The workflows build it
 
