@@ -263,3 +263,34 @@ func TestAManifestIsPushedByDigestNeverByTag(t *testing.T) {
 		t.Errorf("no manifest was put; requests: %v", reg.Requests())
 	}
 }
+
+// Scenario: What the repository holds is not uploaded again
+func TestWhatTheRepositoryHoldsIsNotUploadedAgain(t *testing.T) {
+	img := builtImage(t)
+	var reg *registry.Server
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, nil)
+	setUp := s.registry
+	s.registry = func(r *registry.Server) {
+		reg = r
+		setUp(r)
+		for _, d := range img.base {
+			r.AddBlob(signinRepository, img.blobs[d])
+		}
+	}
+	res := startStage2(t, s)
+	wantStage2Applied(t, res)
+	uploads := 0
+	for _, r := range writes(reg) {
+		if r.Method == http.MethodPost {
+			uploads++
+		}
+		for _, d := range img.base {
+			if strings.Contains(r.Query, strings.TrimPrefix(d, "sha256:")) {
+				t.Errorf("%s %s?%s uploads the base layer %s, which the repository holds", r.Method, r.Path, r.Query, d)
+			}
+		}
+	}
+	if want := len(img.blobs) - len(img.base); uploads != want {
+		t.Errorf("%d uploads started, want %d (the blobs the repository doesn't hold)", uploads, want)
+	}
+}
