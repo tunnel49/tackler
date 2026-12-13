@@ -56,6 +56,16 @@ resource "google_logging_project_bucket_config" "audit" {
   depends_on     = [google_project_service.logs]
 }
 
+# Every project's audit logs (admin activity, system events, policy denials) go to that bucket.
+# Data-access logs stay off: they are where logging costs grow.
+resource "google_logging_organization_sink" "audit" {
+  name             = "audit-logs"
+  org_id           = var.org_id
+  include_children = true
+  destination      = "logging.googleapis.com/${google_logging_project_bucket_config.audit.id}"
+  filter           = "logName:\"/logs/cloudaudit.googleapis.com\""
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
