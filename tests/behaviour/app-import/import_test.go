@@ -204,3 +204,44 @@ func lookup(args []string, prefix string) (string, bool) {
 	}
 	return "", false
 }
+
+// Scenario: The private key is never shown or kept
+func TestThePrivateKeyIsNeverShownOrKept(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	res, _ := runImport(t, importRun{})
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	app := labelsApp(t)
+	der, _ := x509.MarshalPKCS8PrivateKey(key(t))
+	secrets := []string{app.ClientSecret, app.WebhookSecret}
+	for _, line := range strings.Split(strings.TrimSpace(app.PEM), "\n") {
+		if !strings.HasPrefix(line, "-----") {
+			secrets = append(secrets, line)
+		}
+	}
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "run summary": res.Summary} {
+		for _, s := range secrets {
+			if strings.Contains(text, s) {
+				t.Errorf("the %s holds a secret of the App (%.12s…)", name, s)
+			}
+		}
+	}
+	for _, root := range []string{tmp, res.Dir} {
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			data, _ := os.ReadFile(path)
+			if bytes.Contains(data, der) || bytes.Contains(data, []byte(app.PEM)) {
+				t.Errorf("%s still holds the App's private key", path)
+			}
+			return nil
+		})
+	}
+	entries, _ := os.ReadDir(tmp)
+	for _, e := range entries {
+		t.Errorf("left behind in the temporary directory: %s", e.Name())
+	}
+}
