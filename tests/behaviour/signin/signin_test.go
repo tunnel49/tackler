@@ -236,3 +236,27 @@ func TestNoVersionOfTheSecretYet(t *testing.T) {
 		t.Errorf("%d requests reached GitHub, want none", n)
 	}
 }
+
+// Scenario: A secret that isn't the App's
+func TestASecretThatIsntTheApps(t *testing.T) {
+	for name, tc := range map[string]struct{ value, private string }{
+		"not JSON":             {"s3cr3t-not-json", "s3cr3t"},
+		"no client_secret":     {`{"client_id":"Iv1.s3cr3t"}`, "s3cr3t"},
+		"no client_id":         {`{"client_secret":"cs_s3cr3t"}`, "s3cr3t"},
+		"JSON of another kind": {`["s3cr3t"]`, "s3cr3t"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, func(f fakes) { f.secrets.SetLatest(secretName, tc.value) })
+			p := s.get(t, "/signin")
+			if text := html.UnescapeString(p.body); !strings.Contains(text, "The sign-in secret can't be read") {
+				t.Errorf("GET /signin = %d, the page doesn't say the sign-in secret can't be read:\n%s", p.status, p.body)
+			}
+			if strings.Contains(p.body, tc.private) {
+				t.Errorf("the page shows the secret's value:\n%s", p.body)
+			}
+			if n := len(s.github.Requests()); n != 0 {
+				t.Errorf("%d requests reached GitHub, want none", n)
+			}
+		})
+	}
+}
