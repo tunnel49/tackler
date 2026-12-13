@@ -55,6 +55,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := s.user(token)
 	if err != nil {
+		s.revoke(a, token)
 		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't say who signed in.", err.Error()})
 		return
 	}
