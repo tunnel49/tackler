@@ -192,8 +192,9 @@ func (s *Server) FailWrites(status int, body string) {
 
 // failure is an answer the fake gives instead of serving a path.
 type failure struct {
-	status int
-	body   string
+	status   int
+	body     string
+	location string // a redirect's Location (RedirectPath)
 }
 
 // FailPath makes every later request of method on path get status and body, whatever else is
@@ -204,7 +205,18 @@ func (s *Server) FailPath(method, path string, status int, body string) {
 	if s.pathFails == nil {
 		s.pathFails = map[string]failure{}
 	}
-	s.pathFails[method+" "+path] = failure{status, body}
+	s.pathFails[method+" "+path] = failure{status: status, body: body}
+}
+
+// RedirectPath makes every later request of method on path get status (such as 307) with a
+// Location header naming location, as a GitHub that sent the client elsewhere.
+func (s *Server) RedirectPath(method, path string, status int, location string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pathFails == nil {
+		s.pathFails = map[string]failure{}
+	}
+	s.pathFails[method+" "+path] = failure{status: status, location: location}
 }
 
 // StopFailingPath undoes FailPath for method on path.
@@ -260,10 +272,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	sent := s.record(r)
 	s.mu.Lock()
-	failCode, failBody := s.failCode, s.failBody
+	failCode, failBody, location := s.failCode, s.failBody, ""
 	hang := s.hangs[r.Method+" "+r.URL.Path]
 	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {
-		failCode, failBody = f.status, f.body
+		failCode, failBody, location = f.status, f.body, f.location
 	}
 	if failCode == 0 && r.Method != http.MethodGet {
 		failCode, failBody = s.writeFailCode, s.writeFailBody
@@ -278,6 +290,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if failCode != 0 {
+		if location != "" {
+			w.Header().Set("Location", location)
+		}
 		w.WriteHeader(failCode)
 		_, _ = w.Write([]byte(failBody))
 		return

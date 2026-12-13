@@ -1754,3 +1754,32 @@ func TestSomeoneElsesFailedRevocationIsTriedAgain(t *testing.T) {
 		t.Errorf("GitHub got %d revocations after the sweep, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
 	}
 }
+
+// Scenario: A redirect is not followed
+func TestARedirectIsNotFollowed(t *testing.T) {
+	var mu sync.Mutex
+	var reached []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		reached = append(reached, r.Method+" "+r.URL.Path+" "+string(body))
+		mu.Unlock()
+		io.WriteString(w, `{"access_token":"ghu_elsewhere"}`)
+	}))
+	t.Cleanup(elsewhere.Close)
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.RedirectPath("POST", "/login/oauth/access_token", http.StatusTemporaryRedirect, elsewhere.URL+"/login/oauth/access_token")
+	})
+	p := s.signIn(t).callback
+	mu.Lock()
+	if len(reached) != 0 {
+		t.Errorf("the redirect was followed: %q", reached)
+	}
+	mu.Unlock()
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+	if !strings.Contains(s.log.String(), "307") {
+		t.Errorf("the log doesn't hold 307:\n%s", s.log.String())
+	}
+}
