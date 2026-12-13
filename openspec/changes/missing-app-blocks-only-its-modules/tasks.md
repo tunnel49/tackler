@@ -1,0 +1,43 @@
+## 1. Stage 0: Plan may list key versions (stage-access)
+
+- [ ] 1.1 Scenario "The plan environment lists the keys and nothing more" (now their versions too)
+- [ ] 1.2 Scenarios "The plan environment holds nothing else" and the approved-run scenarios still hold
+
+## 2. Stage 2 at Plan (stage-plan)
+
+- [ ] 2.1 Scenario "Every App is ready" (the fixtures of a valid stage 2 plan gain manifests, client IDs and enabled App key versions)
+- [ ] 2.2 Scenario "A module's App isn't ready": no client ID
+- [ ] 2.3 Scenario "A module's App isn't ready": no enabled version (pending import, disabled, destroyed)
+- [ ] 2.4 Scenario "A module's App isn't ready": no key carries the label
+- [ ] 2.5 Scenario "The read-only App isn't ready"
+- [ ] 2.6 Scenario "A module left out reports no changes"
+- [ ] 2.7 Scenario "Other stages check no App"
+- [ ] 2.8 Scenario "Stage 2 reads only the App keys' versions"
+- [ ] 2.9 Scenario "An App key's versions can't be listed"
+- [ ] 2.10 Scenario "A module left out for its client ID"
+- [ ] 2.11 Scenario "A module left out for its key"
+- [ ] 2.12 Scenario "Modules left out for the read-only App"
+- [ ] 2.13 Scenario "No section when nothing is left out"
+
+## 3. The Plan run (plan-run)
+
+- [ ] 3.1 Scenario "Modules left out when stage 2 is to apply"
+- [ ] 3.2 Scenario "Modules left out when nothing changed"
+- [ ] 3.3 Scenario "No line when nothing is left out"
+- [ ] 3.4 Scenario "Every module left out and nothing else changes"
+- [ ] 3.5 Scenario "Every module left out and a project changes"
+- [ ] 3.6 Scenario "Different modules left out give a different plan ID"
+- [ ] 3.7 Scenario "The modules left out are sealed for Apply"
+
+## 4. Apply (stage-apply)
+
+- [ ] 4.1 Scenario "A module left out at Plan is left out at Apply"
+- [ ] 4.2 Scenario "A module whose App became ready since Plan stays left out"
+- [ ] 4.3 Scenario "A module that was planned still needs its credential"
+- [ ] 4.4 Scenario "A sealed plan that left nothing out" (also a seal with no record)
+- [ ] 4.5 Scenario "The run page names the modules left out"
+- [ ] 4.6 Scenario "No section when nothing was left out"
+
+## 5. Documentation
+
+- [ ] 5.1 Update docs/design.md (stage 2 at Plan and Apply, the seal, the `plan` environment's access), docs/bootstrap.md (a missing App blocks only its modules; where the run page says what to do) and CLAUDE.md; the conventions of the `stage-plan`, `plan-run` and `stage-apply` specs name the App fixtures of a valid stage 2 run
