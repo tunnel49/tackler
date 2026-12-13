@@ -170,6 +170,22 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 			set = set || n[strings.LastIndex(n, "/")+1:] == name[strings.LastIndex(name, "/")+1:]
 		}
 		return name, set, err
+	case "google_essential_contacts_contact":
+		// The contact whose address is ALERT_EMAIL, which is never printed.
+		r, err := c.readLive("the organization's essential contacts", "essential-contacts", "list", "--organization="+c.s.Org, "--format=json")
+		if err != nil {
+			return "", false, err
+		}
+		var contacts []struct{ Name, Email string }
+		if err := json.Unmarshal([]byte(r.out), &contacts); r.found && err != nil {
+			return "", false, fmt.Errorf("reading the organization's essential contacts: not a list of contacts")
+		}
+		for _, ct := range contacts {
+			if strings.EqualFold(ct.Email, c.s.AlertEmail) {
+				return ct.Name, true, nil
+			}
+		}
+		return "", false, nil
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
