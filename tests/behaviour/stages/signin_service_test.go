@@ -3,7 +3,14 @@
 // the scenario's .tftest.hcl with stand-in providers, as stages_test.go describes.
 package stages_test
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
 
 // signinService is the sign-in service's address in stage 2: every whole plan of stage 2 holds
 // it, so the scenarios of other specs that read a whole plan leave it out.
@@ -85,4 +92,103 @@ func TestTheInvokerCheckIsOffAndIngressIsOpen(t *testing.T) {
 		stage: "2-workloads",
 		file:  "invoker-check-off.tftest.hcl",
 	})
+}
+
+// Scenario: No public grant
+// (read from the code of every tofu/<n>-<name>/, modules included, comments blanked out; seen
+// failing on a copy with a planted allUsers member, a planted allAuthenticatedUsers member and a
+// planted Cloud Run IAM resource, so it can't rot into reading nothing.)
+func TestNoPublicGrant(t *testing.T) {
+	t.Parallel()
+	for _, problem := range publicAccess(root) {
+		t.Errorf("Scenario %q: %s", "No public grant", problem)
+	}
+}
+
+// Scenario: No public grant
+func TestNoPublicGrantRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, file, code, want string }{
+		{"an allUsers member", "0-bootstrap/planted.tf",
+			`resource "google_project_iam_member" "planted" {
+  project = "p"
+  role    = "roles/viewer"
+  member  = "allUsers"
+}`, "allUsers"},
+		{"an allAuthenticatedUsers member in a module", "2-workloads/modules/planted/main.tf",
+			`resource "google_storage_bucket_iam_member" "planted" {
+  bucket = "b"
+  role   = "roles/storage.objectViewer"
+  member = "allAuthenticatedUsers"
+}`, "allAuthenticatedUsers"},
+		{"a Cloud Run IAM resource", "2-workloads/planted.tf",
+			`resource "google_cloud_run_v2_service_iam_member" "planted" {}`, "google_cloud_run_v2_service_iam_member"},
+		{"a Cloud Run IAM resource, google-beta", "1-resman/planted.tf",
+			`resource "google-beta_cloud_run_service_iam_binding" "planted" {}`, "google-beta_cloud_run_service_iam_binding"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			plant(t, filepath.Join(copied, "tofu", filepath.FromSlash(c.file)), "\n"+c.code+"\n")
+			if problems := publicAccess(copied); !mentions(problems, c.want) || !mentions(problems, c.file) {
+				t.Errorf("planted %s in tofu/%s; the check found %q, want a problem naming %s in that file", c.name, c.file, problems, c.want)
+			}
+		})
+	}
+	t.Run("a commented-out member is not code", func(t *testing.T) {
+		t.Parallel()
+		copied := t.TempDir()
+		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+		plant(t, filepath.Join(copied, "tofu", "2-workloads", "planted.tf"), "# member = \"allUsers\"\n")
+		if problems := publicAccess(copied); len(problems) != 0 {
+			t.Errorf("the check found %q in a comment, want nothing", problems)
+		}
+	})
+}
+
+// cloudRunIAM is a Cloud Run IAM resource type (a service's or a job's member, binding or
+// policy), from either Google provider.
+var cloudRunIAM = regexp.MustCompile(`^google(-beta)?_cloud_run(_v2)?_\w+_iam_\w+$`)
+
+// publicAccess reads every tofu/<n>-<name>/ under repo (modules included; .terraform/ and the
+// stage's own tests/ left out) as text, comments blanked out, and returns a problem for each
+// line that names allUsers or allAuthenticatedUsers and each Cloud Run IAM resource, plus one
+// when it read no stage.
+func publicAccess(repo string) []string {
+	var problems []string
+	entries, err := os.ReadDir(filepath.Join(repo, "tofu"))
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/: %v", err)}
+	}
+	stages := 0
+	for _, e := range entries {
+		if !e.IsDir() || !stageDirRE.MatchString(e.Name()) {
+			continue
+		}
+		stages++
+		files, err := readStageAt(repo, e.Name())
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("read tofu/%s/: %v", e.Name(), err))
+			continue
+		}
+		for _, f := range files {
+			for i, l := range f.lines {
+				for _, public := range []string{"allUsers", "allAuthenticatedUsers"} {
+					if strings.Contains(l, public) {
+						problems = append(problems, fmt.Sprintf("%s:%d: names %s: no stage grants to everyone", f.path, i+1, public))
+					}
+				}
+			}
+		}
+		for _, b := range blocks(files) {
+			if b.kind == "resource" && cloudRunIAM.MatchString(b.typ) {
+				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is a Cloud Run IAM resource: the service turns its invoker check off instead", b.file, b.line, b.typ, b.name))
+			}
+		}
+	}
+	if stages == 0 {
+		problems = append(problems, "tofu/ holds no <n>-<name>/ stage directory")
+	}
+	return problems
 }
