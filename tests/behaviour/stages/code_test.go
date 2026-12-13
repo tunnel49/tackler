@@ -170,6 +170,16 @@ func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 	})
 }
 
+// Scenario: The baseline's objects have main's names
+func TestTheBaselinesObjectsHaveMainsNames(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The baseline's objects have main's names",
+		stage: "0-bootstrap",
+		file:  "baseline-names.tftest.hcl",
+	})
+}
+
 // Scenario: A key name that is not opaque is refused
 func TestAKeyNameThatIsNotOpaqueIsRefused(t *testing.T) {
 	t.Parallel()
