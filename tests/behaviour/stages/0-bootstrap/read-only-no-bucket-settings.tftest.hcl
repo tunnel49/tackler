@@ -1,7 +1,9 @@
 # Scenario: A read-only identity can't read the bucket's settings or another stage's state
 # (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/: no listing allowance;
 # modified by openspec/specs/stage-access/spec.md: or the values handed on to
-# its stage, for stage 1 the object outputs/0-bootstrap.json, for stage 2 the objects under outputs/.)
+# its stage, for stage 1 the object outputs/0-bootstrap.json, for stage 2 the objects under outputs/;
+# and by openspec/changes/archive/2026-12-13-ro-lists-state-bucket/: the listing clause resource.type ==
+# "storage.googleapis.com/Bucket" is allowed, roles/storage.objectViewer grants no bucket setting.)
 
 mock_provider "google" {}
 
@@ -156,8 +158,8 @@ run "read_only_identities_stay_in_their_prefix" {
       [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
-    ) : trimspace(replace(replace(replace(replace(replace(x.cond, "/resource\\.name\\.startsWith\\(\\s*[\"']projects/_/buckets/[^/\"']+/objects/[^/\"']+/[\"']\\s*\\)/", ""), "/resource\\.name\\s*==\\s*[\"']projects/_/buckets/[^/\"']+/objects/[^\"']+[\"']/", ""), "||", ""), "(", ""), ")", "")) == "" if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))])
-    error_message = "a grant of the state bucket to a read-only identity is not limited to objects: its condition has a clause other than resource.name.startsWith(\"projects/_/buckets/<bucket>/objects/<prefix>/\") or resource.name == \"projects/_/buckets/<bucket>/objects/<object>\" (such as resource.type == \"storage.googleapis.com/Bucket\", which reaches the bucket itself)"
+    ) : trimspace(replace(replace(replace(replace(replace(replace(x.cond, "resource.type == \"storage.googleapis.com/Bucket\"", ""), "/resource\\.name\\.startsWith\\(\\s*[\"']projects/_/buckets/[^/\"']+/objects/[^/\"']+/[\"']\\s*\\)/", ""), "/resource\\.name\\s*==\\s*[\"']projects/_/buckets/[^/\"']+/objects/[^\"']+[\"']/", ""), "||", ""), "(", ""), ")", "")) == "" if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))])
+    error_message = "a grant of the state bucket to a read-only identity is not limited to objects: its condition has a clause other than resource.name.startsWith(\"projects/_/buckets/<bucket>/objects/<prefix>/\"), resource.name == \"projects/_/buckets/<bucket>/objects/<object>\" or the listing clause resource.type == \"storage.googleapis.com/Bucket\""
   }
   assert {
     condition     = length([for x in concat(

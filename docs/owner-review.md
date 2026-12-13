@@ -233,9 +233,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 - The bootstrap program: `gh repo clone` using gh's HTTPS credential in Cloud Shell; the field
   names in real gcloud output (`billing accounts get-iam-policy`, `kms keys list`); the
   `--condition` forms.
-- Whether `tofu init` with the gcs backend needs to list the bucket: the read-only identities
-  can't (change `stage-0-grants-by-reference`), so if it does, the first real Plan fails at
-  `tofu init` and listing comes back in a change of its own.
+- Settled: `tofu init` with the gcs backend does list the bucket. The first real Plan after the
+  cut-over stopped there, and change `ro-lists-state-bucket` gave the read-only identities
+  listing back.
 - From change `plan-finds-keys-by-label`: that `gcloud kms keys list` works with only
   `cloudkms.cryptoKeys.list` on the ring (fallback: add the missing permission, such as
   `cloudkms.keyRings.get`, to `tacklerKeyLister` in a change of its own; still no key material),

@@ -97,7 +97,9 @@ resource "google_storage_bucket_iam_member" "state" {
   condition {
     title = "${local.service_accounts[each.key].prefix} only"
     expression = join(" || ", concat(
-      local.service_accounts[each.key].mode == "rw" ? ["resource.type == \"storage.googleapis.com/Bucket\""] : [],
+      # Listing the bucket's object names: OpenTofu's gcs backend lists them at init, so
+      # read-only identities need it as well as read-write ones (no bucket setting comes with it).
+      ["resource.type == \"storage.googleapis.com/Bucket\""],
       [for p in each.value.prefixes : "resource.name.startsWith(\"${local.bucket_object}${p}\")"],
       [for o in each.value.objects : "resource.name == \"${local.bucket_object}${o}\""],
     ))

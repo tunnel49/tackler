@@ -19,11 +19,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
 
 - **Read-only identities** (`tackler-<name>-ro`, one per stage) hold their own state only: read
   the objects under the stage's prefix in the state bucket (`roles/storage.objectViewer`, with a
-  condition on `projects/_/buckets/<bucket>/objects/<stage>/` only) and encrypt and decrypt with
-  the stage's own state key. No listing of the bucket's object names (listing is checked against
-  the bucket, which the condition leaves out; if `tofu init` with the gcs backend turns out to
-  need it, the first real Plan fails there and listing comes back in a change of its own). No
-  role on any project, folder, the organization or the billing account; nothing on the bucket's
+  condition on `projects/_/buckets/<bucket>/objects/<stage>/` only), list the bucket's object
+  names (a `resource.type == "storage.googleapis.com/Bucket"` clause in the same condition, as
+  the read-write identities have: `tofu init` with the gcs backend lists them, change
+  `ro-lists-state-bucket`) and encrypt and decrypt with the stage's own state key. No role on any project, folder, the organization or the billing account; nothing on the bucket's
   settings, another stage's state or key; no create, overwrite or delete, so no first state and
   no lock; no other identity, key or secret.
   Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
