@@ -105,6 +105,28 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 	})
 }
 
+// Scenario: Stage 0 stops without the alert address
+func TestStage0StopsWithoutTheAlertAddress(t *testing.T) {
+	// Stage 0 declares alert_email as tofu/0-bootstrap/variables.tf does: with a null default,
+	// so the first run (-target-file) needs no address. The stop must come from the command,
+	// before any call, not from OpenTofu.
+	var others []string
+	for _, input := range tableInputs {
+		if input != "alert_email" {
+			others = append(others, input)
+		}
+	}
+	r := bootstrapRun
+	r.env = stage0Settings()
+	r.unset = []string{"ALERT_EMAIL"}
+	r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(others...) +
+		"variable \"alert_email\" {\n  type      = string\n  sensitive = true\n  default   = null\n}\n"}
+	res := startRO(t, r)
+	msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+	mentions(t, msg, "ALERT_EMAIL")
+	noExternalCalls(t, res)
+}
+
 // --- Requirement: A stage gets no setting it doesn't declare ---
 
 // Scenario: A stage gets only the settings it declares
