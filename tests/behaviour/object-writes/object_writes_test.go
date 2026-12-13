@@ -279,7 +279,8 @@ type sourceFile struct {
 }
 
 // wholePolicyCallRE is a call that sets a whole access policy: gcloud's verb or the API method.
-var wholePolicyCallRE = regexp.MustCompile(`set-iam-policy|setIamPolicy`)
+// A permission name (`<service>.<resource>.setIamPolicy`, in a custom role) is no call.
+var wholePolicyCallRE = regexp.MustCompile(`set-iam-policy|(?:^|[^.\w])setIamPolicy`)
 
 // wholePolicyCalls reads the code Tackler runs under repo (Go commands and logic, workflows,
 // actions, stage code) and returns a problem for each line holding a whole-policy call, plus

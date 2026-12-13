@@ -204,8 +204,8 @@ resource "google_project_iam_custom_role" "key_lister" {
 }
 
 # Deploying the sign-in service (stage 2, as workloads-rw): its Cloud Run service made, read,
-# changed and deleted, with its invoker check off (setIamPolicy), and nothing else of Cloud Run
-# (no jobs, worker pools or domain mappings). Granted on the seed project (access.tf): the
+# changed and deleted, with its invoker check off (run.services.setIamPolicy), and nothing else
+# of Cloud Run (no jobs, worker pools or domain mappings). Granted on the seed project (access.tf): the
 # service doesn't exist before stage 2 makes it.
 resource "google_project_iam_custom_role" "run_deployer" {
   project     = var.seed_project

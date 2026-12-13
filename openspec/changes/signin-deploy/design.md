@@ -103,7 +103,9 @@ instance; anything the program does (change 1); the App and its secret (change 2
    list is kept to permissions known to be in `roles/run.admin`, and the first Apply of stage 2
    confirms it (a missing one fails with Google's message, before anything is half-made). The
    grant can't sit on the service itself: the service doesn't exist before stage 2 makes it.
-   Acting as `tackler-web` stays its own grant on that account.
+   Acting as `tackler-web` stays its own grant on that account. The object-writes text check
+   tells the role's permission name `run.services.setIamPolicy` (dotted) from the
+   `setIamPolicy` API method, which it still refuses.
 
 8. **At most one instance: service-level `max_instance_count = 1` and the template's too.** The
    template's limit is per revision; the service's caps all revisions together, which matters
