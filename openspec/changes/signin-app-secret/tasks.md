@@ -21,7 +21,7 @@ loop adds and removes items as it learns.
 - [x] 3.1 Scenario "No key is looked for the sign-in App"
 - [x] 3.2 Scenario "A sign-in secret the run can't add to keeps the code": Google answers the run may not add a version
 - [x] 3.3 Scenario "A sign-in secret the run can't add to keeps the code": the secret doesn't exist
-- [ ] 3.4 Scenario "A sign-in secret the run can't add to keeps the code": Google refuses the check, its reason in the log
+- [x] 3.4 Scenario "A sign-in secret the run can't add to keeps the code": Google refuses the check, its reason in the log
 - [ ] 3.5 Scenario "A code becomes a key version" still holds with the secret check in place
 
 ## 4. App import: the sign-in App's secret version

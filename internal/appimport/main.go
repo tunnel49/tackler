@@ -299,10 +299,10 @@ func (k kms) accessToken() (string, error) {
 	res, err := k.r.Run(run.Command{Name: "gcloud", Args: []string{"auth", "print-access-token"}, Dir: k.dir, Env: k.env})
 	token := strings.TrimSpace(res.Stdout)
 	if f := res.Failed(err); f != nil {
-		return "", fmt.Errorf("no Google access token for Secret Manager: %w", f)
+		return "", fmt.Errorf("no Google access token to check secret %s: %w", signinSecret, f)
 	}
 	if token == "" {
-		return "", errors.New("no Google access token for Secret Manager: gcloud printed none")
+		return "", fmt.Errorf("no Google access token to check secret %s: gcloud printed none", signinSecret)
 	}
 	return token, nil
 }
