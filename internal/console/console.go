@@ -19,20 +19,24 @@ func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, e
 	if err != nil {
 		return nil, err
 	}
-	c := &console{s: s, log: log, now: now}
+	c := &console{s: s, log: log, now: now, http: &http.Client{Timeout: 20 * time.Second}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", c.home)
 	mux.HandleFunc("POST /signin", c.signin)
+	mux.HandleFunc("GET /callback", c.callback)
 	c.mux = mux
 	return c, nil
 }
 
 type console struct {
-	s       settings
-	signins flows
-	mux     *http.ServeMux
-	log     io.Writer
-	now     func() time.Time
+	s        settings
+	signins  flows
+	sessions sessions
+	secret   secretCache
+	http     *http.Client
+	mux      *http.ServeMux
+	log      io.Writer
+	now      func() time.Time
 }
 
 // csp lets the page load its own style sheet and post forms to itself and GitHub, and nothing
@@ -50,7 +54,12 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *console) home(w http.ResponseWriter, r *http.Request) {
-	render(w, http.StatusOK, "home", nil)
+	s := c.current(r)
+	if s == nil {
+		render(w, http.StatusOK, "home", nil)
+		return
+	}
+	render(w, http.StatusOK, "signed-in", map[string]any{"Login": s.user.Login})
 }
 
 var pages = template.Must(template.New("").Parse(`
@@ -59,6 +68,17 @@ var pages = template.Must(template.New("").Parse(`
 <title>Tackler console</title><link rel="stylesheet" href="/style.css"></head><body><h1>Tackler</h1>{{end}}
 {{define "bottom"}}</body></html>
 {{end}}
+{{define "signed-in"}}{{template "top"}}
+<p>Signed in as {{.Login}}</p>
+{{template "bottom"}}{{end}}
+{{define "continue"}}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Tackler console</title></head>
+<body><p>Signed in. <a href="/">Continue</a></p></body></html>
+{{end}}
+{{define "problem"}}{{template "top"}}
+<p>{{.}}</p>
+<p><a href="/">Back</a></p>
+{{template "bottom"}}{{end}}
 {{define "home"}}{{template "top"}}
 <form method="post" action="/signin"><button type="submit">Sign in with GitHub</button></form>
 {{template "bottom"}}{{end}}

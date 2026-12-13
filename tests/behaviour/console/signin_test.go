@@ -1,6 +1,8 @@
 package console_test
 
 import (
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/googleapi"
 	"net/http"
 	"net/url"
 	"strings"
@@ -52,5 +54,73 @@ func TestSignInSendsTheBrowserToGitHub(t *testing.T) {
 	other := b.signIn()
 	if other.Get("state") == q.Get("state") || other.Get("code_challenge") == q.Get("code_challenge") {
 		t.Errorf("two sign-ins got the same state or challenge")
+	}
+}
+
+// complete has user consent on GitHub to the sign-in whose authorize query is q, and opens the
+// callback GitHub sends the browser back to.
+func (b *browser) complete(q url.Values, user githubapi.User) page {
+	b.t.Helper()
+	code, err := b.github.Authorize(q, user)
+	if err != nil {
+		b.t.Fatalf("GitHub would refuse the sign-in: %v", err)
+	}
+	return b.get("/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode())
+}
+
+// exchanges are the requests made to GitHub's token exchange.
+func (b *browser) exchanges() []githubapi.Request {
+	var out []githubapi.Request
+	for _, r := range b.github.Requests() {
+		if r.Path == "/login/oauth/access_token" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Scenario: The approver signs in
+// (with Scenario: The secret is read with the service's identity)
+func TestTheApproverSignsIn(t *testing.T) {
+	b := open(t, setup{})
+	q := b.signIn()
+	p := b.complete(q, approver)
+	if p.StatusCode != http.StatusOK || !strings.Contains(p.body, `http-equiv="refresh"`) {
+		t.Fatalf("callback = %d, want 200 with a page that sends the browser on:\n%s", p.StatusCode, p.body)
+	}
+	ex := b.exchanges()
+	if len(ex) != 1 {
+		t.Fatalf("%d exchanges, want 1", len(ex))
+	}
+	form, _ := url.ParseQuery(ex[0].Body)
+	if ex[0].Method != http.MethodPost || ex[0].Query != "" {
+		t.Errorf("exchange %s with query %q, want a POST with everything in the body", ex[0].Method, ex[0].Query)
+	}
+	for k, want := range map[string]string{"client_id": clientID, "client_secret": clientSecret, "redirect_uri": b.srv.URL + "/callback"} {
+		if form.Get(k) != want {
+			t.Errorf("exchange %s = %q, want %q", k, form.Get(k), want)
+		}
+	}
+	var session *http.Cookie
+	for _, c := range p.Cookies() {
+		if c.Name == "__Host-session" {
+			session = c
+		}
+	}
+	if session == nil || !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("no HttpOnly, Secure, SameSite=Strict session cookie: %v", p.Cookies())
+	}
+	for _, tok := range b.github.UserTokens() {
+		if strings.Contains(session.Value, tok.Value) {
+			t.Errorf("the session cookie holds the token")
+		}
+	}
+	home := b.get("/")
+	if !strings.Contains(home.body, "Signed in as owner-login") {
+		t.Errorf("/ doesn't say who is signed in:\n%s", home.body)
+	}
+	g := b.google.Requests()
+	if len(g) < 2 || g[0].MetadataFlavor != "Google" || !strings.HasSuffix(g[1].Path, "/versions/latest:access") || g[1].Authorization != "Bearer "+googleapi.Token {
+		t.Errorf("the secret wasn't read with the metadata server's token: %+v", g)
 	}
 }
