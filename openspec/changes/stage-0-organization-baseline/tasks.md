@@ -2,7 +2,7 @@
 
 - [x] 1.1 Stage tests run with `hashicorp/random` (3.9.1, as main and stage 2) in stage 0; existing stage 0 scenarios still pass with the input `alert_email` declared
 - [x] 1.2 organization-baseline, Scenario "The foundation folder is made under the organization"
-- [ ] 1.3 stage-code, Scenario "Replacing foundation or the logs project fails" (foundation)
+- [x] 1.3 stage-code, Scenario "Replacing foundation or the logs project fails" (foundation)
 - [ ] 1.4 organization-baseline, Scenario "The logs project is planned in foundation"
 - [ ] 1.5 organization-baseline, Scenario "The logs project gets a random ID"
 - [ ] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
