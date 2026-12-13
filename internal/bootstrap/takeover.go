@@ -16,7 +16,7 @@ const (
 	Kept Placing = iota
 	// Moved to the rebuild's address To.
 	Moved
-	// Removed from the state; the object stays live, unmanaged (O-1).
+	// Removed from the state: a data source.
 	Removed
 	// Deleted: an object the rebuild doesn't manage. It stays at its address, so the stage's
 	// first Apply deletes it (O-1 as decided 2026-12-13).
@@ -92,23 +92,10 @@ var moves = map[string]map[string]mover{
 	},
 }
 
-// mustStayLive are main's resources that leave the state and stay live, per stage: data
-// sources, and settings for the baseline (tackler#49).
+// mustStayLive are main's resources that leave the state, per stage: data sources.
 var mustStayLive = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
-		"data.google_project.seed":                   every,
-		"google_folder.foundation":                   every,
-		"google_org_policy_policy.boolean":           every,
-		"google_org_policy_policy.list":              every,
-		"google_organization_iam_member.groups":      every,
-		"google_billing_account_iam_member.groups":   every,
-		"google_project.logs":                        every,
-		"google_project_service.logs":                every,
-		"google_logging_project_bucket_config.audit": every,
-		"google_logging_organization_sink.audit":     every,
-		"google_project_iam_member.audit_sink":       every,
-		"google_bigquery_dataset.billing":            every,
-		"google_essential_contacts_contact.org":      every,
+		"data.google_project.seed": every,
 	},
 	"2-workloads": {
 		"data.google_storage_bucket_object_content.resman": every,
@@ -119,9 +106,7 @@ var mustStayLive = map[string]map[string]func(key string) bool{
 // stage.
 var mainOnly = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
-		"random_string.logs":          every,
-		"random_string.key":           every,
-		"google_project_service.seed": oneOf("orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"),
+		"random_string.key": every,
 	},
 }
 
@@ -136,7 +121,8 @@ var kept = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
 		"google_project_service.seed": oneOf("iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com",
 			"cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com",
-			"cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com"),
+			"cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com",
+			"orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"),
 		"google_iam_workload_identity_pool.github":           is(""),
 		"google_iam_workload_identity_pool_provider.tackler": is(""),
 		"google_kms_key_ring.tackler":                        is(""),
@@ -155,6 +141,20 @@ var kept = map[string]map[string]func(key string) bool{
 		"google_kms_crypto_key_iam_member.state":             oneOf(identities...),
 		"google_storage_bucket_iam_member.state":             oneOf(identities...),
 		"google_storage_bucket_iam_member.outputs":           oneOf("workloads-ro", "workloads-rw"),
+		// main's organization baseline (tackler PR 72)
+		"google_folder.foundation":                   every,
+		"google_org_policy_policy.boolean":           every,
+		"google_org_policy_policy.list":              every,
+		"google_organization_iam_member.groups":      every,
+		"google_billing_account_iam_member.groups":   every,
+		"random_string.logs":                         every,
+		"google_project.logs":                        every,
+		"google_project_service.logs":                every,
+		"google_logging_project_bucket_config.audit": every,
+		"google_logging_organization_sink.audit":     every,
+		"google_project_iam_member.audit_sink":       every,
+		"google_bigquery_dataset.billing":            every,
+		"google_essential_contacts_contact.org":      every,
 	},
 	"1-resman": {
 		"google_folder.unit":                   every,
