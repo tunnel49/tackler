@@ -27,6 +27,10 @@ func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, e
 	mux.HandleFunc("GET /callback", c.callback)
 	mux.HandleFunc("POST /signout", c.signout)
 	mux.HandleFunc("GET /setup", c.setup)
+	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		_, _ = io.WriteString(w, style)
+	})
 	c.mux = mux
 	return c, nil
 }
@@ -145,3 +149,12 @@ func render(w http.ResponseWriter, status int, name string, data any) {
 	w.WriteHeader(status)
 	_, _ = io.WriteString(w, b.String())
 }
+
+// style is the console's one style sheet (the CSP allows style from the console only).
+const style = `body { font: 17px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+button { padding: .7rem 1.2rem; font: inherit; font-weight: 600; border: 1px solid #1f883d; border-radius: 8px; background: #1f883d; color: #fff; }
+table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #d0d7de; }
+code { font-size: 1.1rem; word-break: break-all; background: #f6f8fa; padding: .2rem .4rem; border-radius: 4px; }
+pre { font-size: .8rem; overflow-x: auto; background: #f6f8fa; padding: .5rem; }
+.err { color: #cf222e; }
+`
