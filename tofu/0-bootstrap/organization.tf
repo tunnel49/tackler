@@ -10,6 +10,9 @@ resource "google_folder" "units" {
 resource "google_folder" "foundation" {
   display_name = "foundation"
   parent       = "organizations/${var.org_id}"
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
