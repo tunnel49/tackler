@@ -24,13 +24,27 @@ import (
 // project's number.
 var signinCallback = regexp.MustCompile(`^https://tackler-[0-9]+\.europe-north1\.run\.app/callback$`)
 
-// signinApp is the conversion of a code for the sign-in App as its manifest defines it.
+// signinApp is the conversion of a code for the sign-in App as its manifest defines it, its
+// callback URL included, so that the import compares it with the manifest's.
 func signinApp(t *testing.T) githubapi.Conversion {
 	return githubapi.Conversion{
 		Slug: "t49-tackler-signin", Name: "t49-tackler-signin", ClientID: "Iv23liSignInClient", Owner: org,
 		Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}, Events: []string{},
 		PEM: pemOf(key(t)), ClientSecret: "signin-client-secret-789", WebhookSecret: "signin-webhook-secret-012",
+		CallbackURLs: signinCallbacks(t),
 	}
+}
+
+// signinCallbacks are the callback URLs of config/github/apps/signin.json.
+func signinCallbacks(t *testing.T) []string {
+	t.Helper()
+	var m struct {
+		CallbackURLs []string `json:"callback_urls"`
+	}
+	if err := json.Unmarshal([]byte(manifest(t, "signin")), &m); err != nil || len(m.CallbackURLs) == 0 {
+		t.Fatalf("config/github/apps/signin.json has no callback URL: %v", err)
+	}
+	return m.CallbackURLs
 }
 
 // signinRun is a valid import run for the sign-in App, with every App's manifest.
@@ -39,7 +53,8 @@ func signinRun(t *testing.T) importRun {
 	return importRun{conversion: &c, app: c.Slug, manifests: []string{"labels", "planning", "readonly", "repos", "signin"}}
 }
 
-// Scenario: A sign-in code becomes a secret version
+// Scenario: A sign-in code becomes a secret version (GitHub's answer holds the manifest's
+// callback URL, which passes the comparison)
 func TestASignInCodeBecomesASecretVersion(t *testing.T) {
 	res, _, sm := runImportWith(t, signinRun(t))
 	if res.Code != 0 {

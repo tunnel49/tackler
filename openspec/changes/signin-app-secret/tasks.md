@@ -39,6 +39,7 @@ loop adds and removes items as it learns.
 - [x] 5.3 Scenario "An App with a webhook URL is refused": the labels App, then the sign-in App
 - [x] 5.4 Scenario "An App whose callback address differs from its manifest is refused"
 - [x] 5.5 Scenario "An App with a callback address its manifest has not is refused": callback, then redirect URL
+- [x] 5.6 Scenario "A sign-in code becomes a secret version": GitHub's answer holds the manifest's callback URL, which passes (passing at once; seen failing with the comparison inverted)
 
 ## 6. Docs
 
