@@ -5,7 +5,7 @@
 - [x] 1.3 stage-code, Scenario "Replacing foundation or the logs project fails" (foundation)
 - [x] 1.4 organization-baseline, Scenario "The logs project is planned in foundation"
 - [x] 1.5 organization-baseline, Scenario "The logs project gets a random ID"
-- [ ] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
+- [x] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
 - [ ] 1.7 stage-code, Scenario "Replacing foundation or the logs project fails" (logs project)
 - [ ] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
 - [ ] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
