@@ -306,3 +306,26 @@ func TestPlansThatDifferPushNothing(t *testing.T) {
 		t.Errorf("the registry got %d writes, want none: %v", len(w), w)
 	}
 }
+
+// Scenario: The plan deploys another image
+func TestThePlanDeploysAnotherImage(t *testing.T) {
+	img := builtImage(t)
+	for name, image := range map[string]string{
+		"another digest":                        signinRegistry + "/" + signinRepository + "@" + digestB,
+		"a repository outside the seed project": signinRegistry + "/other-project/tackler/signin@" + img.digest,
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := []string{"nothing was applied to stage 2-workloads", image}
+			if name == "another digest" {
+				want = append(want, img.digest)
+			}
+			res := startStage2(t, deploying(image, nil))
+			msg := stopped(t, res.Result, "")
+			nothingApplied(t, res.Result)
+			mentions(t, msg, want...)
+			if w := writes(res.reg); len(w) > 0 {
+				t.Errorf("the registry got %d writes, want none: %v", len(w), w)
+			}
+		})
+	}
+}
