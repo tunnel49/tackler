@@ -3,6 +3,7 @@ package console_test
 import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/googleapi"
+	"html"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -247,7 +248,7 @@ func shownAndLogged(t *testing.T, b *browser, p page, message string) {
 	if p.StatusCode < 400 {
 		t.Errorf("answer = %d, want an error", p.StatusCode)
 	}
-	if !strings.Contains(p.body, message) {
+	if !strings.Contains(html.UnescapeString(p.body), message) {
 		t.Errorf("the page doesn't hold %q:\n%s", message, p.body)
 	}
 	if !strings.Contains(b.log.String(), message) {
@@ -255,5 +256,41 @@ func shownAndLogged(t *testing.T, b *browser, p page, message string) {
 	}
 	if home := b.get("/"); !strings.Contains(home.body, "Sign in with GitHub") {
 		t.Errorf("a session was made:\n%s", home.body)
+	}
+}
+
+// notSetUp checks that a sign-in was not started: 503, a page that says so, and no redirect.
+func notSetUp(t *testing.T, p page, message string) {
+	t.Helper()
+	if p.StatusCode != http.StatusServiceUnavailable || p.Header.Get("Location") != "" {
+		t.Errorf("POST /signin = %d to %q, want 503 and no redirect", p.StatusCode, p.Header.Get("Location"))
+	}
+	for _, want := range []string{"isn't set up yet", message} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the page doesn't hold %q:\n%s", want, p.body)
+		}
+	}
+}
+
+// Scenario: A sign-in is not set up yet
+func TestASignInIsNotSetUpYet(t *testing.T) {
+	t.Run("no secret version", func(t *testing.T) {
+		b := open(t, setup{noSecret: true})
+		notSetUp(t, b.post("/signin", nil), "not found or has no versions")
+	})
+	t.Run("no client ID", func(t *testing.T) {
+		b := open(t, setup{env: map[string]string{"CONFIG_DIR": configDir(t, "")}})
+		notSetUp(t, b.post("/signin", nil), "signin.client-id")
+	})
+}
+
+// Scenario: Google refuses the secret
+func TestGoogleRefusesTheSecret(t *testing.T) {
+	b := open(t, setup{})
+	b.google.FailSecrets(http.StatusForbidden, `{"error":{"code":403,"message":"Permission 'secretmanager.versions.access' denied","status":"PERMISSION_DENIED"}}`)
+	p := b.post("/signin", nil)
+	notSetUp(t, p, "Permission 'secretmanager.versions.access' denied")
+	if !strings.Contains(b.log.String(), "Permission 'secretmanager.versions.access' denied") {
+		t.Errorf("the log doesn't hold Google's message:\n%s", b.log.String())
 	}
 }

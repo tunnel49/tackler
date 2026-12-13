@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sync"
@@ -67,6 +68,15 @@ func challenge(verifier string) string {
 const signinCookie = "__Host-signin"
 
 func (c *console) signin(w http.ResponseWriter, r *http.Request) {
+	if c.s.clientID == "" {
+		c.problem(w, http.StatusServiceUnavailable, "Sign-in isn't set up yet: the image holds no client ID of the sign-in App (config/github/apps/signin.client-id). Create the App at /setup, import its code, and commit its client ID.")
+		return
+	}
+	if _, err := c.clientSecret(); err != nil {
+		fmt.Fprintf(c.log, "sign-in isn't set up yet: %v\n", err)
+		c.problem(w, http.StatusServiceUnavailable, "Sign-in isn't set up yet: the sign-in App's client secret can't be read. "+err.Error())
+		return
+	}
 	id, fl := random(), flow{state: random(), verifier: random(), expires: c.now().Add(flowTTL)}
 	c.signins.put(id, fl)
 	http.SetCookie(w, &http.Cookie{Name: signinCookie, Value: id, Path: "/", MaxAge: int(flowTTL.Seconds()),
