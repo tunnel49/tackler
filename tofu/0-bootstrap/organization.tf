@@ -73,6 +73,16 @@ resource "google_project_iam_member" "audit_sink" {
   member  = google_logging_organization_sink.audit.writer_identity
 }
 
+# The billing export lands here. Turning the export on is a Console click the API doesn't offer
+# (docs/bootstrap.md).
+resource "google_bigquery_dataset" "billing" {
+  project       = google_project.logs.project_id
+  dataset_id    = "billing_export"
+  location      = "EU"
+  friendly_name = "Billing export"
+  depends_on    = [google_project_service.logs]
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
