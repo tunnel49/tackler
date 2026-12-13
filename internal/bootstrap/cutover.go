@@ -131,10 +131,7 @@ func (c *cutover) run() error {
 		return err
 	}
 	var changes strings.Builder
-	out := c.stdout
-	c.stdout = &changes
-	c.printChanges()
-	c.stdout = out
+	c.printChanges(&changes)
 	fmt.Fprint(c.stdout, changes.String())
 	record := filepath.Join(c.work, PreviewRecord)
 	if c.s.Plan {
@@ -340,45 +337,45 @@ func (c *cutover) placeAll() error {
 	return nil
 }
 
-// printChanges prints, under a heading per stage, what the cut-over changes in its state.
-func (c *cutover) printChanges() {
+// printChanges prints to w, under a heading per stage, what the cut-over changes in its state.
+func (c *cutover) printChanges(w io.Writer) {
 	for _, stage := range StateKeyStages {
-		fmt.Fprintf(c.stdout, "\nStage %s:\n", stage)
-		c.printPlaced(stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
+		fmt.Fprintf(w, "\nStage %s:\n", stage)
+		c.printPlaced(w, stage, Moved, func(a string, p Placement) string { return "  move    " + a + " → " + p.To })
 		if stage == "0-bootstrap" {
 			for _, i := range c.imports {
-				fmt.Fprintf(c.stdout, "  import  %s = %s\n", i.Address, i.ID)
+				fmt.Fprintf(w, "  import  %s = %s\n", i.Address, i.ID)
 			}
 			for _, a := range c.creates {
-				fmt.Fprintf(c.stdout, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
+				fmt.Fprintf(w, "  create  %s (not live: %s's first Apply creates it)\n", a, stage)
 			}
 		}
 		if stage == "0-bootstrap" {
 			for _, a := range c.updates {
-				fmt.Fprintf(c.stdout, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
+				fmt.Fprintf(w, "  update  %s (changed in-place by %s's first Apply)\n", a, stage)
 			}
 			for _, a := range c.replaces {
-				fmt.Fprintf(c.stdout, "  ⚠ replace %s (a grant whose condition changes: %s's first Apply destroys it and creates it again)\n", a, stage)
+				fmt.Fprintf(w, "  ⚠ replace %s (a grant whose condition changes: %s's first Apply destroys it and creates it again)\n", a, stage)
 			}
 		}
 		if stage == "1-resman" && c.handedOn != "" {
-			fmt.Fprintln(c.stdout, c.handedOn)
+			fmt.Fprintln(w, c.handedOn)
 		}
-		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
+		c.printPlaced(w, stage, Removed, func(a string, _ Placement) string {
 			return "  remove  " + a + " (a data source: dropped from the state, read again by " + stage + "'s code)"
 		})
-		c.printPlaced(stage, Deleted, func(a string, _ Placement) string {
+		c.printPlaced(w, stage, Deleted, func(a string, _ Placement) string {
 			return "  ⚠ destroy " + a + " (not managed by the rebuild: it stays in the state, and " + stage + "'s first Apply deletes it)"
 		})
-		c.printPlaced(stage, Dropped, func(a string, _ Placement) string {
+		c.printPlaced(w, stage, Dropped, func(a string, _ Placement) string {
 			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
 		})
-		fmt.Fprintf(c.stdout, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
+		fmt.Fprintf(w, "  state   written to gs://%s/%s/default.tfstate, encrypted with the key labelled tackler-role=state-%s (%s)",
 			c.names.Bucket, stage, stage, c.names.StateKeys[stage])
 		if g := c.generations[stage]; g != "" {
-			fmt.Fprintf(c.stdout, "; main's state is kept as its previous version, generation %s\n", g)
+			fmt.Fprintf(w, "; main's state is kept as its previous version, generation %s\n", g)
 		} else {
-			fmt.Fprintln(c.stdout, "; main has none: it is started empty")
+			fmt.Fprintln(w, "; main has none: it is started empty")
 		}
 	}
 }
@@ -406,11 +403,11 @@ func (c *cutover) findHandedOn() error {
 	return nil
 }
 
-// printPlaced prints a line for each entry of main's state of stage placed so.
-func (c *cutover) printPlaced(stage string, placing Placing, line func(string, Placement) string) {
+// printPlaced prints to w a line for each entry of main's state of stage placed so.
+func (c *cutover) printPlaced(w io.Writer, stage string, placing Placing, line func(string, Placement) string) {
 	for _, a := range c.held[stage] {
 		if p, _ := Place(stage, a); p.Placing == placing {
-			fmt.Fprintln(c.stdout, line(a, p))
+			fmt.Fprintln(w, line(a, p))
 		}
 	}
 }
