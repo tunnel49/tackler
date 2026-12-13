@@ -297,3 +297,88 @@ func TestTheImageIsHandedOn(t *testing.T) {
 		t.Errorf("the image's manifest names no layer")
 	}
 }
+
+// builtImage is the built image's manifest, read from its layout.
+func builtImage(t *testing.T, b built) (string, manifest) {
+	t.Helper()
+	layout := b.settings["SIGNIN_IMAGE_LAYOUT"]
+	var m manifest
+	if err := json.Unmarshal(blob(t, layout, b.settings["SIGNIN_IMAGE"]), &m); err != nil {
+		t.Fatalf("the image's manifest: %v", err)
+	}
+	return layout, m
+}
+
+// tarEntries are the entries of a gzip-compressed tar.
+func tarEntries(t *testing.T, gz []byte) map[*tar.Header][]byte {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		t.Fatalf("the layer is not gzip-compressed: %v", err)
+	}
+	tr := tar.NewReader(zr)
+	out := map[*tar.Header][]byte{}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			t.Fatalf("the layer is not a tar: %v", err)
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[h] = data
+	}
+}
+
+// Scenario: What the image holds
+func TestWhatTheImageHolds(t *testing.T) {
+	b, _, base := validBuild(t, nil)
+	succeeded(t, b)
+	layout, m := builtImage(t, b)
+	if len(m.Layers) != len(base.layers)+1 {
+		t.Fatalf("the image has %d layers, want the base's %d and one more", len(m.Layers), len(base.layers))
+	}
+	for i, d := range base.layers {
+		if m.Layers[i].Digest != d {
+			t.Errorf("layer %d is %s, want the base's %s", i, m.Layers[i].Digest, d)
+		}
+	}
+	entries := tarEntries(t, blob(t, layout, m.Layers[len(base.layers)].Digest))
+	if len(entries) != 1 {
+		t.Fatalf("the last layer holds %d entries, want one file", len(entries))
+	}
+	var program string
+	for h, data := range entries {
+		program = "/" + strings.TrimPrefix(h.Name, "/")
+		if h.Typeflag != tar.TypeReg || h.Mode&0o111 == 0 {
+			t.Errorf("%s is type %q mode %o, want an executable file", h.Name, h.Typeflag, h.Mode)
+		}
+		if !bytes.HasPrefix(data, []byte("\x7fELF")) {
+			t.Errorf("%s is not a program (no ELF header)", h.Name)
+		}
+	}
+	var config struct {
+		OS           string `json:"os"`
+		Architecture string `json:"architecture"`
+		Config       struct {
+			User       string   `json:"User"`
+			Entrypoint []string `json:"Entrypoint"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(blob(t, layout, m.Config.Digest), &config); err != nil {
+		t.Fatalf("the image's configuration: %v", err)
+	}
+	if config.OS != "linux" || config.Architecture != "amd64" {
+		t.Errorf("the configuration names %s/%s, want linux/amd64", config.OS, config.Architecture)
+	}
+	if len(config.Config.Entrypoint) != 1 || config.Config.Entrypoint[0] != program {
+		t.Errorf("the entry point is %q, want [%q]", config.Config.Entrypoint, program)
+	}
+	if u, _, _ := strings.Cut(config.Config.User, ":"); u == "" || u == "0" || u == "root" {
+		t.Errorf("the configuration's user is %q, want one that is not root", config.Config.User)
+	}
+}
