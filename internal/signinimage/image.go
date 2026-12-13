@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
 )
@@ -120,10 +121,14 @@ func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
 }
 
 // programLayer is the layer holding only the program: its tar and that tar gzip-compressed.
+// Nothing in it depends on when or where it is built: the file's time, owner and mode are fixed,
+// and the gzip header names no file and no time.
 func programLayer(program []byte) (tarball, layer []byte, err error) {
 	var tb bytes.Buffer
 	tw := tar.NewWriter(&tb)
-	if err := tw.WriteHeader(&tar.Header{Name: "signin", Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg}); err != nil {
+	h := &tar.Header{Typeflag: tar.TypeReg, Name: "signin", Mode: 0o755, Size: int64(len(program)),
+		Uid: 0, Gid: 0, ModTime: time.Unix(0, 0), Format: tar.FormatUSTAR}
+	if err := tw.WriteHeader(h); err != nil {
 		return nil, nil, err
 	}
 	if _, err := tw.Write(program); err != nil {
@@ -133,7 +138,8 @@ func programLayer(program []byte) (tarball, layer []byte, err error) {
 		return nil, nil, err
 	}
 	var gz bytes.Buffer
-	zw := gzip.NewWriter(&gz)
+	zw, _ := gzip.NewWriterLevel(&gz, gzip.BestCompression)
+	zw.Header = gzip.Header{ModTime: time.Time{}, OS: 255}
 	if _, err := zw.Write(tb.Bytes()); err != nil {
 		return nil, nil, err
 	}
