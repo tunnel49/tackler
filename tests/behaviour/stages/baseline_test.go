@@ -1,0 +1,73 @@
+// Behaviour tests for stage 0's organization baseline, one per scenario of the
+// organization-baseline spec (openspec/changes/stage-0-organization-baseline/specs/
+// organization-baseline/spec.md). Each runs the scenario's .tftest.hcl in
+// tests/behaviour/stages/0-bootstrap/ with stand-in providers, as stages_test.go describes.
+package stages_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Requirement: The logs project's ID is random, made once and kept
+
+// Scenario: The logs project gets a random ID
+// (What it needs: stage 0 requires hashicorp/random at main's 3.9.1, exactly, and locks it with
+// the hashes stage 2 locks it with (design.md, Decision 1); and the stage declares the input
+// alert_email, sensitive and with no value by default (design.md, Decision 2), so the existing
+// scenarios run with it declared.)
+func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
+	t.Parallel()
+	var required []string
+	for _, f := range readStage(t, "0-bootstrap") {
+		code := strings.Join(f.lines, "\n")
+		for _, m := range providerRequirement.FindAllStringSubmatch(code, -1) {
+			if attr(m[1], "source") != `"hashicorp/random"` {
+				continue
+			}
+			required = append(required, f.path)
+			if got := strings.TrimSpace(attr(m[1], "version")); got != `"3.9.1"` {
+				t.Errorf("%s requires hashicorp/random with the version constraint %s, want exactly \"3.9.1\"", f.path, got)
+			}
+		}
+	}
+	if len(required) == 0 {
+		t.Error("tofu/0-bootstrap/ does not require hashicorp/random")
+	}
+
+	entry := regexp.MustCompile(`(?s)provider "registry\.opentofu\.org/hashicorp/random" \{.*?\n\}`)
+	lock := func(stage string) string {
+		data, err := os.ReadFile(filepath.Join(stageDir(t, stage), ".terraform.lock.hcl"))
+		if err != nil {
+			t.Fatalf("tofu/%s/ has no dependency lock: %v", stage, err)
+		}
+		return string(entry.Find(data))
+	}
+	want := lock("2-workloads")
+	if want == "" {
+		t.Fatal("tofu/2-workloads/'s dependency lock does not name registry.opentofu.org/hashicorp/random")
+	}
+	if got := lock("0-bootstrap"); got != want {
+		t.Errorf("tofu/0-bootstrap/'s dependency lock names hashicorp/random as\n%s\nwant stage 2's entry\n%s", got, want)
+	}
+
+	var declared bool
+	for _, v := range hclBlocks(readStage(t, "0-bootstrap"), "variable") {
+		if v.name != "alert_email" {
+			continue
+		}
+		declared = true
+		if attr(v.body, "sensitive") != "true" {
+			t.Errorf("%s:%d: the input alert_email is not sensitive", v.file, v.line)
+		}
+		if got := attr(v.body, "default"); got != "null" {
+			t.Errorf("%s:%d: the input alert_email has the default %q, want null (no value)", v.file, v.line, got)
+		}
+	}
+	if !declared {
+		t.Error("tofu/0-bootstrap/ does not declare the input alert_email")
+	}
+}
