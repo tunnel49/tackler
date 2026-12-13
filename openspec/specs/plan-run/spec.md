@@ -381,3 +381,11 @@ dependency lock names, from the registry.
 - **THEN** the initialisation succeeds, and the dependency lock names `tunnel49.local/tackler/github`
 - **AND** `tofu/2-workloads/.terraform/` holds the provider as a regular file with the build's content, and no link to anything outside `tofu/2-workloads/`
 - **AND** every other provider is installed at the version the committed dependency lock names, and the lock's hashes for it are unchanged
+
+### Requirement: Plan builds the console image from the checked-out code
+The Plan workflow SHALL build the console image from the checked-out commit before the Google
+sign-in, so that stage 0 is planned with that image's digest; nothing is pushed at Plan.
+
+#### Scenario: The workflow builds the console image before signing in
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** exactly one step runs `build-console`, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`

@@ -1,6 +1,6 @@
 package workflows_test
 
-// Workflow tests of the console image build (openspec/changes/console-sign-in:
+// Workflow tests of the console image build (openspec/changes/archive/2026-12-13-console-sign-in:
 // specs/plan-run/spec.md and specs/stage-apply/spec.md).
 
 import "testing"

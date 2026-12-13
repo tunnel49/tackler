@@ -1,5 +1,5 @@
 // Behaviour tests for the console, one per scenario of the console-sign-in spec
-// (openspec/changes/console-sign-in/specs/console-sign-in/spec.md). They serve the console's
+// (openspec/changes/archive/2026-12-13-console-sign-in/specs/console-sign-in/spec.md). They serve the console's
 // handler in-process over TLS (httptest), as a browser would reach it, with its GitHub and Google
 // base URLs pointed at the fakes: githubapi for GitHub's web flow and API, googleapi for the
 // metadata server and Secret Manager.

@@ -1,5 +1,5 @@
 # Scenario: The console is public
-# (openspec/changes/console-sign-in/specs/stage-access/spec.md.)
+# (openspec/changes/archive/2026-12-13-console-sign-in/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 

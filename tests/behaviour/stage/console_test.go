@@ -1,6 +1,6 @@
 package behaviour_test
 
-// Behaviour tests of the console image at Plan and Apply (openspec/changes/console-sign-in:
+// Behaviour tests of the console image at Plan and Apply (openspec/changes/archive/2026-12-13-console-sign-in:
 // specs/stage-plan/spec.md, "Stage 0 gets the console image once its image repository exists",
 // and specs/stage-apply/spec.md, "Apply pushes the console image before applying it").
 

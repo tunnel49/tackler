@@ -1,5 +1,5 @@
 // Behaviour tests for the console's objects in stage 0, one per scenario of the stage-code and
-// stage-access specs that console-sign-in adds (openspec/changes/console-sign-in/specs/). Each
+// stage-access specs that console-sign-in adds (openspec/changes/archive/2026-12-13-console-sign-in/specs/). Each
 // runs the scenario's .tftest.hcl in tests/behaviour/stages/0-bootstrap/ with stand-in
 // providers, as stages_test.go describes.
 package stages_test

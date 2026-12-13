@@ -1,5 +1,5 @@
 # Scenario: A malformed digest is refused
-# (openspec/changes/console-sign-in/specs/stage-code/spec.md.)
+# (openspec/changes/archive/2026-12-13-console-sign-in/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
 

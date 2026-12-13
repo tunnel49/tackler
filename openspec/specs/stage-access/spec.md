@@ -89,8 +89,8 @@ environment.
 
 #### Scenario: Approved app-import runs import App keys and never touch a state key
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** approved runs of the `app-import` environment may list the key ring, use import jobs on it and add versions to the four App keys
-- **AND** no planned grant names them on a state key, a secret or an identity
+- **THEN** approved runs of the `app-import` environment may list the key ring, use import jobs on it, add versions to the four App keys, and see and add versions to the secret `console-github-client-secret`
+- **AND** no planned grant names them on a state key, another secret or an identity, and none lets them read a secret's value
 
 #### Scenario: A run counts as approved only when the approver started its first attempt
 - **WHEN** stage 0 is planned with the test inputs and an approver ID in the configuration
@@ -171,3 +171,30 @@ identity SHALL gain any access through the baseline.
 #### Scenario: No read-only identity gains access through the baseline
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** no planned grant on the organization, the billing account, the folder `foundation` or the logs project names a read-only identity or the `plan` environment
+
+### Requirement: The console's identity reads only the client secret
+`tackler-console` SHALL hold exactly one grant: reading the versions of
+`console-github-client-secret`. No other identity SHALL read that secret's value.
+
+#### Scenario: The console reads its secret and nothing else
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-console` holds `roles/secretmanager.secretAccessor` on `console-github-client-secret` and no other planned grant names it
+- **AND** no other planned grant gives `roles/secretmanager.secretAccessor` on that secret
+
+### Requirement: Anyone may call the console
+The Cloud Run service `console` SHALL be callable by anyone (`allUsers` holds the invoker role on
+it, one grant), since the console checks who signs in itself.
+
+#### Scenario: The console is public
+- **WHEN** stage 0 is planned with the test inputs and a console image
+- **THEN** `allUsers` holds `roles/run.invoker` on the service `console`, through a grant of one member
+
+### Requirement: Stage 0's read-write identity can deploy the console
+`config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` on the seed project the roles to manage
+Cloud Run services and Artifact Registry repositories, and stage 0 SHALL let it act as
+`tackler-console` only (no other identity), so it can deploy the service as that identity.
+
+#### Scenario: The bootstrap read-write identity can deploy the console
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** `tackler-bootstrap-rw` holds `roles/run.admin` and `roles/artifactregistry.admin` on the seed project, and `roles/iam.serviceAccountUser` on `tackler-console`
+- **AND** no planned grant gives a read-only identity or the `plan` environment any role on the console's service, repository, secret or identity
