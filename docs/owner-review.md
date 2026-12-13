@@ -219,6 +219,37 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change cutover-takes-over-main
+
+- **O-1, decided by the owner 2026-12-13** (tackler PR 72): stage 0 manages main's organization
+  baseline (folder `foundation`, the organization policies, the admin groups' grants, the logs
+  project with its APIs, log bucket, sink, sink grant and billing dataset, the essential
+  contacts, all twelve seed APIs), at main's addresses, so the cut-over keeps those entries as
+  they are. What the rebuild doesn't declare stays in the state for stage 0's first Apply to
+  delete; that is only main's six key-name random strings (`random_string.key[*]`), which have no
+  live object.
+- **O-2 to O-6, accepted by the owner 2026-12-13:** O-2 the grants the rebuild drops stay in the
+  state, so stage 0's first Apply removes them and its Plan shows them; O-3 the cut-over never
+  creates a Google Cloud object: a missing or doubled key of the seven, or a missing
+  `tackler-bootstrap-ro`/`-rw`, stops it; O-4 `outputs/1-resman.json` (main's placeholder) is not
+  imported, stage 1's first Apply writes over it; O-5 the cut-over refreshes stage 0 against the
+  live objects, and only stage 0 (stages 1 and 2 can't be planned before stage 0's first
+  Apply); O-6 the order in `docs/bootstrap.md` ("The cut-over, step by step").
+- **The cut-over is a one-off job of the bootstrap program** (design.md Decision 1), on its own
+  branch, never merged into `spec-first`; it replaces the adopt mode of Setup · Apply (tackler#48)
+  for main's objects.
+- **What `PLAN=1` shows after a run that stopped midway** (design.md, Open Questions): the
+  preview reads each stage's state with the stage's encryption alone first; a stage that reads so
+  is listed as `already taken over`, with no change lines, and the others are previewed as
+  usual. The new preview replaces the recorded one, so the next run follows it. Alternative: no
+  preview after a stopped run, only a run.
+- **Stages 1 and 2 are not refreshed** (design.md, Risks): if main's states of them hold entries,
+  their first Plan compares with main's last-known values.
+- **`tackler:smoke`** (a label live at GitHub, in no state) is not imported: stage 2's first
+  Apply fails creating it unless it is deleted by hand first, or imported later.
+- **Folder `weave`**, if live but not in stage 1's state, fails stage 1's first Apply on a
+  duplicate name; the cut-over can't see it (it can't plan stage 1). The inventory reads it.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -276,3 +307,27 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
+- From change `cutover-takes-over-main`, before the cut-over (the mapping's live inventory, read
+  only): Q-1 the names fit the rebuild's checks (seed project `t49-<6>`, ring, bucket, keys
+  `t49-<6>`, billing account in capitals); Q-2 for each stage whether `default.tfstate` exists,
+  its generation, any `default.tflock`, and its `tofu state list` with main's encryption (and
+  whether main's Apply left a partial state); Q-3 exactly one key for each of the seven labels;
+  Q-4 folder `weave` under `units`, the content of `outputs/1-resman.json`, the label
+  `tackler:smoke`, no unit project; Q-5 which of the six `tackler-*` accounts exist; Q-6 pool
+  `github` and provider `tackler` (not deleted, mapping and condition); Q-7 the bucket's labels,
+  versioning (on: the cut-over stops otherwise), uniform access, public-access prevention,
+  location and its policy; Q-8 the IAM policies of the seed project, organization, billing
+  account, `units`, `weave`, key ring, the seven keys, `gandi-read`, `gandi-write` and the six
+  accounts; Q-9 custom roles `tacklerKeyImporter`, `tacklerImportJobs` present and
+  `tacklerKeyLister` absent; Q-10 no operator `orgpolicy.policyAdmin` left, no `repo_env/…:apply`
+  member, no other `tackler-role=state` bucket; Q-12 which seed APIs are enabled; Q-13 which of
+  main's baseline objects exist; Q-14 the Gandi secrets exist with a version each.
+- From change `cutover-takes-over-main`, on the run: the import ID formats in google 8.12.0
+  (Q-11): `"<resource> <role> <member>"` for IAM members, with the condition title appended for a
+  conditional `google_storage_bucket_iam_member`, and the forms for
+  `google_billing_account_iam_member` and `google_kms_key_ring_iam_member` (a wrong one fails the
+  preview's rehearsal, naming the address; nothing is written); that `tofu state push` of the
+  rewritten state into a local state with the stage's encryption, then `gcloud storage cp`, gives
+  an object Plan reads with that encryption alone; that the operator can encrypt with all three
+  state keys; that the refresh shows `disable_dependent_services` and the labels only as
+  in-place changes; the real `storage objects describe` generation field.
