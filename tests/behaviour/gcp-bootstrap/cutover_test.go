@@ -1082,3 +1082,35 @@ func TestCutoverStateThatCantBeReadBackStops(t *testing.T) {
 		}
 	}
 }
+
+// The read-back checks that the written state holds the entries the preview showed (Requirement
+// "Every written state is read back"): a missing or an extra address stops it, naming the stage.
+//
+// Scenario: A state that can't be read back stops it
+func TestCutoverReadBackWithoutThePreviewedEntriesStops(t *testing.T) {
+	moved := `google_kms_crypto_key_iam_member.app_sign["labels"]`
+	stray := `google_storage_bucket.stray`
+	for name, alter := range map[string]func([]string) []string{
+		"missing": func(e []string) []string {
+			return slices.DeleteFunc(slices.Clone(e), func(a string) bool { return a == moved })
+		},
+		"extra": func(e []string) []string { return append(slices.Clone(e), stray) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runAfterPreview(t, cutoverOrg{altered: map[string]func([]string) []string{"0-bootstrap": alter}})
+			exitNonZero(t, res.Result)
+			mentions(t, res.Result, "0-bootstrap", "read back")
+			if !strings.Contains(res.Stderr, map[string]string{"missing": moved, "extra": stray}[name]) {
+				t.Errorf("doesn't name the address the state read back differs in\nstderr:\n%s", res.Stderr)
+			}
+			if strings.Contains(output(res.Result), "taken over") {
+				t.Errorf("says the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			}
+			for _, stage := range []string{"1-resman", "2-workloads"} {
+				if _, ok := res.objects[stateObject(stage)]; ok {
+					t.Errorf("went on to write %s after stage 0's state read back without the previewed entries", stateObject(stage))
+				}
+			}
+		})
+	}
+}

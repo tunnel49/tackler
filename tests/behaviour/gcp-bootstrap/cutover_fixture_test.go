@@ -15,7 +15,11 @@ package gcpbootstrap_test
 // (but a refresh-only one) that succeeds writes a stand-in encrypted state, naming the
 // TF_ENCRYPTION it was made with and holding the plain state a push was given, to
 // terraform.tfstate in its directory (the local backend's default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
-// as the object's. A refresh-only `tofu apply` that succeeds stands for the live objects: after
+// as the object's. The fake tofu keeps the entries of the state in each directory: those a state
+// list answers there, those of the state last pulled with the same text for a push, none for an
+// apply, changed by a state mv, a state rm and an import; a stand-in state holds them, and a state
+// list through the gcs backend at a prefix whose object was written answers them from that
+// object. A refresh-only `tofu apply` that succeeds stands for the live objects: after
 // it, a `tofu state pull` in the same directory prints its state with the live attributes of
 // cutoverOrg.live over its entries'.
 
@@ -74,6 +78,9 @@ type cutoverOrg struct {
 	// unreadable names a stage whose state in the bucket can't be read with the stage's
 	// encryption alone: every tofu call but init that reads it so fails.
 	unreadable string
+	// altered changes the entries of a stage's state on their way to the bucket: the object
+	// written holds what it returns.
+	altered map[string]func([]string) []string
 }
 
 // mainStates are the addresses main's states hold in an organization set up from main: some of
@@ -277,7 +284,8 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 		args = []string{"cutover"}
 	}
 	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{},
-		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{}}
+		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{},
+		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -306,6 +314,11 @@ type bucketRunner struct {
 	// init set it up in.
 	unreadable string
 	prefix     map[string]string
+	// entries are the entries of the state in each directory; pulled the entries of each state
+	// pulled, by the text pulled; altered is cutoverOrg.altered.
+	entries map[string][]string
+	pulled  map[string][]string
+	altered map[string]func([]string) []string
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -315,6 +328,8 @@ type standInState struct {
 	Encryption string `json:"encryption"`
 	// Pushed is the plain state a state push was given.
 	Pushed json.RawMessage `json:"pushed,omitempty"`
+	// Entries are the addresses it holds.
+	Entries []string `json:"entries"`
 }
 
 func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
@@ -357,12 +372,19 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 			}
 			res.Stdout = out
 		}
+		dir := filepath.Clean(c.Dir)
+		if err := b.keepEntries(dir, args, &res); err != nil {
+			return res, err
+		}
 		push := len(args) > 1 && args[0] == "state" && args[1] == "push"
 		apply := len(args) > 0 && args[0] == "apply" && !slices.Contains(args, "-refresh-only")
 		if push || apply {
 			call := fakecli.Call{Env: c.Env}
 			enc, _ := call.Getenv("TF_ENCRYPTION")
 			written := standInState{EncryptedData: "stand-in", Encryption: enc}
+			b.mu.Lock()
+			b.entries[dir] = nil
+			b.mu.Unlock()
 			if push && c.Stdin != nil {
 				pushed, err := io.ReadAll(c.Stdin)
 				if err != nil {
@@ -371,7 +393,13 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 				if json.Valid(pushed) {
 					written.Pushed = pushed
 				}
+				b.mu.Lock()
+				b.entries[dir] = slices.Clone(b.pulled[string(pushed)])
+				b.mu.Unlock()
 			}
+			b.mu.Lock()
+			written.Entries = slices.Clone(b.entries[dir])
+			b.mu.Unlock()
 			data, err := json.Marshal(written)
 			if err != nil {
 				return res, err
@@ -392,6 +420,14 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		}
 		if len(paths) == 2 && strings.HasPrefix(paths[1], "gs://") {
 			if data, err := os.ReadFile(paths[0]); err == nil {
+				stage := strings.TrimSuffix(strings.TrimPrefix(paths[1], "gs://"+bucket+"/"), "/default.tfstate")
+				var s standInState
+				if alter := b.altered[stage]; alter != nil && json.Unmarshal(data, &s) == nil {
+					s.Entries = alter(s.Entries)
+					if data, err = json.Marshal(s); err != nil {
+						return res, err
+					}
+				}
 				b.mu.Lock()
 				b.objects[paths[1]] = string(data)
 				b.mu.Unlock()
@@ -399,6 +435,65 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// keepEntries keeps the entries of the state in dir through a successful tofu call with args
+// (see the top of this file), answering a state list through the gcs backend from the object
+// written at its prefix.
+func (b *bucketRunner) keepEntries(dir string, args []string, res *cmdrun.Result) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(args) < 2 {
+		return nil
+	}
+	changed := true
+	switch {
+	case args[0] == "state" && args[1] == "list":
+		changed = false
+		if data, ok := b.objects[stateObject(b.prefix[dir])]; ok && b.prefix[dir] != "" {
+			var s standInState
+			if err := json.Unmarshal([]byte(data), &s); err != nil {
+				return err
+			}
+			res.Stdout = ""
+			for _, a := range s.Entries {
+				res.Stdout += a + "\n"
+			}
+		} else {
+			b.entries[dir] = strings.Fields(res.Stdout)
+		}
+	case args[0] == "state" && args[1] == "pull":
+		changed = false
+		b.pulled[res.Stdout] = slices.Clone(b.entries[dir])
+	case args[0] == "state" && args[1] == "mv" && len(args) == 4:
+		if i := slices.Index(b.entries[dir], args[2]); i >= 0 {
+			b.entries[dir][i] = args[3]
+		}
+	case args[0] == "state" && args[1] == "rm" && len(args) == 3:
+		b.entries[dir] = slices.DeleteFunc(b.entries[dir], func(a string) bool { return a == args[2] })
+	case args[0] == "import":
+		b.entries[dir] = append(b.entries[dir], args[len(args)-2])
+	default:
+		changed = false
+	}
+	if !changed {
+		return nil
+	}
+	// A stand-in state already in dir holds the entries changed.
+	file := filepath.Join(dir, "terraform.tfstate")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var s standInState
+	if json.Unmarshal(data, &s) != nil || s.EncryptedData == "" {
+		return nil
+	}
+	s.Entries = slices.Clone(b.entries[dir])
+	if data, err = json.Marshal(s); err != nil {
+		return err
+	}
+	return os.WriteFile(file, data, 0o600)
 }
 
 // written are the state objects written, by gs:// URL: their content.
