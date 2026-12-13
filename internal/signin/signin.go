@@ -155,6 +155,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	start, known := s.pending[c.Value]
+	delete(s.pending, c.Value) // used once, whatever happens next
 	s.mu.Unlock()
 	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
 		s.refuseState(w)
