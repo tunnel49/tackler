@@ -64,6 +64,7 @@ gh auth login --hostname github.com --git-protocol https --web --expiring
 gh repo clone tunnel49/tackler -- --depth 1
 export REPO=tunnel49/tackler
 read -r REPO_ID OWNER_ID < <(gh api "repos/$REPO" --jq '"\(.id) \(.owner.id)"'); export REPO_ID OWNER_ID
+export ALERT_EMAIL=$(gh variable get GCP_ALERT_EMAIL --repo "$REPO")
 gh auth logout --hostname github.com
 cd tackler
 export PROJECT=$(gcloud config get-value project)
@@ -287,7 +288,9 @@ branch to run it.
 ### What the cut-over does
 
 1. Checks its settings (the new-organization run's: `PROJECT`, `ORG`, `BILLING`, `REPO_ID`,
-   `OWNER_ID`, `REPO`) before any call, and downloads and checks the pinned OpenTofu.
+   `OWNER_ID`, `REPO`; and `ALERT_EMAIL`, the address of stage 0's essential contact, main's
+   `GCP_ALERT_EMAIL`) before any call, and downloads and checks the pinned OpenTofu. It gives
+   the alert address to stage 0's rehearsal only and never prints it.
 2. Finds the seven keys stage 0 finds by label (three state keys, four App keys), the accounts
    `tackler-bootstrap-ro` and `tackler-bootstrap-rw` and the state bucket (which must keep
    previous versions), and checks that no stage's state is locked.
@@ -299,12 +302,16 @@ branch to run it.
    imports into stage 0 each object stage 0 declares that exists live but is in no state. It
    creates no Google Cloud object: what isn't live is left for stage 0's first Apply.
 5. Prints, per stage, every change: moves (`old → new`), imports (`address = ID`), data sources
-   dropped, what the first Apply will create, change in place, replace or destroy (flagged ⚠),
+   dropped, what the first Apply will create, change in place, replace or destroy (flagged ⚠,
+   every destroy stage 0's first Plan makes included),
    and where the state will be written, with which key, and which version of main's state is
    kept.
 6. Without `PLAN=1`, and only after a preview of the same seed project that read the same states
    and showed the same changes: writes each stage's state with the rebuild's encryption alone,
-   reads it back, and ends with `Main's states are taken over`. Main's last state of each stage
+   reads it back, printing `Written and read back: gs://…/<stage>/default.tfstate` for each,
+   and ends with `Main's states are taken over`. Each copy to the bucket succeeds only at the
+   generation of the object it read (none, for a missing state), so a state written by anyone
+   else meanwhile is never written over. Main's last state of each stage
    stays in the bucket as the object's previous version (printed), readable with main's
    encryption: that is the way back.
 
@@ -331,6 +338,11 @@ echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID
 PLAN=1 go run ./cmd/gcp-bootstrap cutover
 ```
 
+`ALERT_EMAIL` is main's `GCP_ALERT_EMAIL` (the `echo` leaves it out: it is a personal address).
+If main has none, set it by hand (`read -r ALERT_EMAIL; export ALERT_EMAIL`) to the address the
+organization's essential contact has now (Google Cloud console → IAM & Admin → Essential
+contacts); another address would replace the contact, and the cut-over stops on that.
+
 `PLAN=1` previews: it prints the lines above and changes nothing (it records what it read and
 showed in its work directory, `~/.tackler-bootstrap/<PROJECT>/cutover/`, and leaves no copy of a
 state behind). Read every line, the flagged ones above all. Then run it:
@@ -345,22 +357,29 @@ It prints the same lines and ends with `Main's states are taken over`.
 
 It stops with a non-zero exit, naming the cause and changing nothing, when:
 
-- a setting is missing or malformed, or the downloaded OpenTofu doesn't match its pin;
+- a setting is missing or malformed (`ALERT_EMAIL` included), or the downloaded OpenTofu doesn't
+  match its pin;
 - one of the seven keys is missing or found twice, or `tackler-bootstrap-ro` or
   `tackler-bootstrap-rw` is missing (it never creates them: make them first, the way they were
   made on main);
 - the bucket keeps no previous versions, a stage's state is locked (`<stage>/default.tflock`: a
   run of main's is under way or crashed), or a state can be read with neither encryption;
 - a state holds an address it can't place, or stage 0's rehearsed Plan fails or would replace or
-  destroy anything but a grant or an object the rebuild doesn't manage;
+  destroy anything but a grant or an object the rebuild doesn't manage, or would create an
+  object of a type it can't look up live (as every object of the organization baseline is when
+  main's stage 0 state is empty or missing);
 - there was no preview, a state was written since the preview, or the changes differ from it:
   run `PLAN=1` again, read it, then run it again.
 
 A run that stops while writing (a write or read-back that fails, a state written by someone else
-between its read and its write) names the stage. **Run it again** after fixing the cause: each
-stage already written and read back is left alone, and the rest are written. `PLAN=1` after a
-stopped run lists such a stage as `already taken over`, with no change lines, and previews the
-rest; that preview is then the one the run follows. Run again after it finished, it says the
+between its read and its write) names the stage, and the stages it already wrote and read back.
+**Run it again** after fixing the cause: each stage already written and read back is left alone,
+and the rest are written. `PLAN=1` after a stopped run lists such a stage as `already taken
+over`, with no change lines, and previews the rest; that preview is then the one the run follows.
+A stage whose state reads with the rebuild's encryption alone but doesn't hold the entries the
+preview showed (a write whose read-back failed) stops `PLAN=1`, naming the stage and the entries:
+check it, restore main's state (the object's previous version, printed by the run) to take it
+over again, then preview again. Run again after it finished, it says the
 states are already taken over and changes nothing.
 
 ## The cut-over, step by step
@@ -395,5 +414,8 @@ restore each state object's previous version (printed by step 4) and keep runnin
    `outputs/1-resman.json`.
 9. **Plan and Apply stage 2**, as in step 6.
 10. **Delete main's old variables** (GitHub: Settings → Secrets and variables → Actions →
-    Variables): `GCP_FOUNDATION_FOLDER`, `GCP_UNITS_FOLDER` and any `GCP_STATE_KEY_*`, which the
-    rebuild doesn't read.
+    Variables), which main's workflows read and the rebuild's don't: `GCP_FOUNDATION_FOLDER`,
+    `GCP_UNITS_FOLDER`, `READONLY_KEY_VERSION`, `REPOS_KEY_VERSION`, `LABELS_KEY_VERSION` and
+    `PLANNING_KEY_VERSION`. Keep `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
+    `GCP_KMS_KEYRING`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` and `GCP_ALERT_EMAIL`, which both
+    read, and `GCP_SEED_PROJECT_NUMBER` (step 5).

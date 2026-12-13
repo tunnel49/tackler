@@ -381,8 +381,9 @@ approved run that reads the live objects, which isn't built yet. The `-ro` accou
 their own state and what is handed on to their stage.
 
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
-the key ring by label (owner's review, replacing the state key settings; repository variables
-`GCP_STATE_KEY_*` are no longer read; the owner deletes them at the cut-over). Proposed and
+the key ring by label (owner's review, replacing the state key settings that were proposed;
+main never had them: the variables of main's that the rebuild no longer reads are listed in
+`docs/bootstrap.md`, the cut-over's step 10). Proposed and
 awaiting the owner: the no-state stop (`openspec/changes/archive/*-plan-one-stage/design.md`
 and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
@@ -752,14 +753,17 @@ first Plan shows only real differences.
 - **Rehearsed on a local copy** (passphrase-encrypted, in `~/.tackler-bootstrap/<PROJECT>/cutover/`):
   main's state read with the rebuild's encryption and main's as fallback; moves and data-source
   removals from fixed tables (`internal/bootstrap/takeover.go`); stage 0 refreshed and planned
-  with its own code; live objects stage 0 declares and no state holds imported (IDs in
+  with its own code and inputs (`ALERT_EMAIL` a setting of its own, never printed); live objects stage 0 declares and no state holds imported (IDs in
   `liveid.go`); a planned replace or destroy of anything but a grant or a main-only entry stops
   it.
 - **Tied to its preview:** `PLAN=1` records the generations it read and the lines it printed
   (`preview.json`); a run recomputes them and stops on any difference, reads each generation again
-  just before writing, writes each state with the stage's encryption alone and reads it back.
-- **Picked up:** a stage whose object reads with its own encryption alone is not written again;
-  a preview lists it as already taken over; `done` ends later runs.
+  just before writing, writes each state with the stage's encryption alone, copying it only at
+  the generation read (`--if-generation-match`), and reads it back.
+- **Picked up:** a stage whose object reads with its own encryption alone and holds the entries
+  the preview showed is not written again; a preview lists it as already taken over (one that
+  reads so but holds other entries stops the preview); a stop after a write names the stages
+  written; `done` ends later runs.
 
 ## GitHub provider (spec: `github-provider`)
 
