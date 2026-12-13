@@ -77,6 +77,8 @@ stages:
       - roles/iam.roleAdmin
       - roles/storage.admin
       - roles/serviceusage.serviceUsageAdmin
+    workloads-rw:
+      - roles/run.admin   # deploy the sign-in service; turning its invoker check off needs run.admin
   organization:
     bootstrap-rw:
       - roles/resourcemanager.organizationAdmin
