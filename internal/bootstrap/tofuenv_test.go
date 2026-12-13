@@ -44,7 +44,7 @@ func TestStage0Inputs(t *testing.T) {
 func TestTofuEnvironment(t *testing.T) {
 	environ := []string{"HOME=/h", "PATH=/p", "GOOGLE_APPLICATION_CREDENTIALS=/c", "CLOUDSDK_CONFIG=/x",
 		"TF_CLI_ARGS_plan=-refresh=false", "TF_VAR_seed_project=other", "TF_ENCRYPTION=x", "TF_IN_AUTOMATION=0",
-		"TF_INPUT=1", "GITHUB_TOKEN=t", "GH_TOKEN=t", "PLAN=1"}
+		"TF_INPUT=1", "GITHUB_TOKEN=t", "GH_TOKEN=t", "GANDI_PERSONAL_ACCESS_TOKEN=t", "PLAN=1"}
 	got := bootstrap.TofuEnvironment(environ, "tok", "t49-abc123", "ENC", []string{"TF_VAR_a=1"})
 	want := []string{"HOME=/h", "PATH=/p", "PLAN=1",
 		"GOOGLE_OAUTH_ACCESS_TOKEN=tok", "GOOGLE_BILLING_PROJECT=t49-abc123", "USER_PROJECT_OVERRIDE=true",
