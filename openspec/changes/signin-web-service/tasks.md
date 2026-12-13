@@ -6,7 +6,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 ## 1. Test list
 
 - [x] 1.1 Scenario "A setting is missing"
-- [ ] 1.2 Scenario "A new visitor is offered the sign-in"
+- [x] 1.2 Scenario "A new visitor is offered the sign-in"
 - [ ] 1.3 Scenario "The home page carries the headers"
 - [ ] 1.4 Scenario "An unknown session cookie is ignored"
 - [ ] 1.5 Scenario "The secret is read as the service's own identity"

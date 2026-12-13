@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 )
 
@@ -19,7 +20,7 @@ type Config struct {
 	Log io.Writer
 }
 
-// Service is the sign-in web service.
+// Service is the sign-in web service, an http.Handler.
 type Service struct{}
 
 // settings the service needs to start.
@@ -41,6 +42,20 @@ func New(cfg Config) (*Service, error) {
 	}
 	return &Service{}, nil
 }
+
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, signInPage)
+}
+
+const signInPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p><a href="/signin">Sign in with GitHub</a></p>
+</body>
+</html>
+`
 
 // lookup returns the value of a variable in env, the last one winning as in exec.
 func lookup(env []string) func(string) string {
