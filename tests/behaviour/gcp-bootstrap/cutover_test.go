@@ -19,11 +19,48 @@ import (
 
 // Scenario: Missing settings stop it before any call
 func TestCutoverMissingSettingsStopBeforeAnyCall(t *testing.T) {
-	res := runCutover(t, cutoverOrg{unset: []string{"ORG", "OWNER_ID"}})
+	res := runCutover(t, cutoverOrg{unset: []string{"ORG", "OWNER_ID", "ALERT_EMAIL"}})
 	exitNonZero(t, res.Result)
-	mentions(t, res.Result, "ORG", "OWNER_ID")
+	mentions(t, res.Result, "ORG", "OWNER_ID", "ALERT_EMAIL")
 	noCalls(t, res)
 	noDownload(t, res)
+}
+
+// Scenario: The alert address reaches stage 0 and is never printed
+func TestCutoverGivesStage0TheAlertAddressAndNeverPrintsIt(t *testing.T) {
+	for name, runIt := range map[string]func(*testing.T, cutoverOrg) newRun{
+		"PLAN=1": func(t *testing.T, r cutoverOrg) newRun { r.preview = true; return runCutover(t, r) },
+		"run":    runAfterPreview,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runIt(t, cutoverOrg{})
+			exitZero(t, res.Result)
+			for _, step := range []struct {
+				name string
+				is   func(fakecli.Call) bool
+			}{
+				{"refresh", func(c fakecli.Call) bool { return c.Is("tofu", "apply") && hasArg(c, "-refresh-only") }},
+				{"plan", func(c fakecli.Call) bool { return c.Is("tofu", "plan") }},
+			} {
+				given := false
+				for _, c := range res.Calls {
+					if !step.is(c) {
+						continue
+					}
+					if v, _ := c.Getenv("TF_VAR_alert_email"); v != alertEmail {
+						t.Errorf("stage 0's rehearsed %s is given alert_email %q, not ALERT_EMAIL: %s", step.name, v, c.Line())
+					}
+					given = true
+				}
+				if !given {
+					t.Errorf("no rehearsed %s of stage 0", step.name)
+				}
+			}
+			if strings.Contains(output(res.Result), alertEmail) {
+				t.Errorf("prints the alert address\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			}
+		})
+	}
 }
 
 // Scenario: A release that doesn't match its pin stops it

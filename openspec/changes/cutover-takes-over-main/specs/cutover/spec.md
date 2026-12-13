@@ -253,14 +253,21 @@ say the states are taken over and change nothing.
 - **THEN** it says the states are already taken over, exits 0, writes nothing and makes no changing call
 
 ### Requirement: The cut-over needs its settings and the pinned OpenTofu
-The cut-over SHALL need `PROJECT`, `ORG`, `BILLING`, `REPO_ID` and `OWNER_ID`, the last two digits
-only, taking `REPO` as `tunnel49/tackler` when unset, and SHALL stop naming each one missing or
-malformed before any call or download. It SHALL run only the pinned OpenTofu, checked against
-its pinned SHA-256.
+The cut-over SHALL need `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` and `ALERT_EMAIL`
+(the address stage 0's essential contact gets, main's `GCP_ALERT_EMAIL`), `REPO_ID` and
+`OWNER_ID` digits only, taking `REPO` as `tunnel49/tackler` when unset, and SHALL stop naming
+each one missing or malformed before any call or download. It SHALL give stage 0's rehearsal the
+alert address as stage 0's input and SHALL never print it. It SHALL run only the pinned OpenTofu,
+checked against its pinned SHA-256.
 
 #### Scenario: Missing settings stop it before any call
-- **WHEN** the cut-over starts without `ORG` and `OWNER_ID`
-- **THEN** it exits non-zero naming both, calls neither `gcloud` nor `tofu` and downloads nothing
+- **WHEN** the cut-over starts without `ORG`, `OWNER_ID` and `ALERT_EMAIL`
+- **THEN** it exits non-zero naming the three, calls neither `gcloud` nor `tofu` and downloads nothing
+
+#### Scenario: The alert address reaches stage 0 and is never printed
+- **WHEN** the cut-over runs, with `PLAN=1` or without, with `ALERT_EMAIL` set
+- **THEN** stage 0's rehearsed refresh and plan are given that address as stage 0's input `alert_email`
+- **AND** the address appears nowhere in what it prints
 
 #### Scenario: A release that doesn't match its pin stops it
 - **WHEN** the cut-over starts and the release it downloads doesn't match the pinned SHA-256

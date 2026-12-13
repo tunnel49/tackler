@@ -58,6 +58,9 @@ var cutoverKeys = map[string]string{
 	"app-planning":      "t49-apppla",
 }
 
+// alertEmail is the cut-over's setting ALERT_EMAIL: the address stage 0's essential contact gets.
+const alertEmail = "alerts-7f3a@example.com"
+
 // cutoverOrg describes one cut-over run.
 type cutoverOrg struct {
 	// args are the program's arguments; nil is ["cutover"].
@@ -282,6 +285,7 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 		"REPO":                  repo,
 		"REPO_ID":               repoID,
 		"OWNER_ID":              ownerID,
+		"ALERT_EMAIL":           alertEmail,
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}
