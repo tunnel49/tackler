@@ -537,6 +537,24 @@ func TestAnExpiredStateIsRefused(t *testing.T) {
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
 }
 
+// Scenario: Too many sign-ins under way are refused
+func TestTooManySignInsUnderWayAreRefused(t *testing.T) {
+	s := start(t)
+	for i := 0; i < 100; i++ {
+		if p := s.get(t, "/signin"); p.status != http.StatusFound {
+			t.Fatalf("GET /signin number %d = %d with\n%s\nwant the redirect to GitHub", i+1, p.status, p.body)
+		}
+	}
+	before := s.requests()
+	p := s.get(t, "/signin")
+	if p.status != http.StatusTooManyRequests || !strings.Contains(p.body, "Too many sign-ins are under way") || !strings.Contains(p.body, "try again later") {
+		t.Errorf("GET /signin number 101 = %d with\n%s\nwant 429 saying too many sign-ins are under way and to try again later", p.status, p.body)
+	}
+	if n := s.requests() - before; n != 0 {
+		t.Errorf("GET /signin number 101 made %d requests to the fakes, want none", n)
+	}
+}
+
 // signingIn is one pass through "Signing in": the redirect's query to GitHub's authorize
 // address, the callback's path and query as GitHub sent the browser there, the pre-sign-in
 // cookie it came with and its answer.
