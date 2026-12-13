@@ -708,6 +708,28 @@ func TestCutoverBaselineObjectIsImported(t *testing.T) {
 	}
 }
 
+// Scenario: A logs project whose ID stage 0 can't hold stops it
+func TestCutoverLogsProjectIDStage0CantHoldStops(t *testing.T) {
+	// random_string.logs can't hold "logs-2024": stage 0's first Plan would replace the project.
+	const logs = "logs-2024"
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `random_string.logs`, Actions: []string{"create"},
+			After: map[string]any{"length": 6, "upper": false, "special": false, "lower": true, "numeric": true}},
+		{Address: `google_project.logs`, Actions: []string{"create"}, After: map[string]any{"name": "t49-logs"}},
+	}}
+	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
+	for _, preview := range []bool{true, false} {
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, cutoverOrg{preview: preview, first: []fakecli.Rule{
+				fakecli.Prefix(ok(plan.JSON()), "tofu", "show", "-json").In("0-bootstrap"),
+				fakecli.Prefix(ok(logs+"\n"), "gcloud", "projects", "list"),
+			}})
+			stoppedAfterRehearsal(t, res)
+			mentions(t, res.Result, logs)
+		})
+	}
+}
+
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.
 
 // mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only
