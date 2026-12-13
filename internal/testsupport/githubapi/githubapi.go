@@ -9,7 +9,7 @@
 // repository, GET one label or the list, POST a new one, PATCH or DELETE one, for the
 // repositories given to SetRepo and SetLabel; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
-// sign-in given to SetSignIn). It answers 404 for an unknown run, login, repository or
+// sign-in given to SetSignIn; the web flow on its own address, WebURL). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
 // with one status and body, and FailWrites every request but a GET.
@@ -59,6 +59,7 @@ type Request struct {
 // Server is a running fake.
 type Server struct {
 	srv *httptest.Server
+	web *httptest.Server // GitHub's web flow, /login/oauth/… only (webflow.go)
 
 	mu       sync.Mutex
 	runs     map[string]Run    // "<owner>/<repo>/<id>" -> run
@@ -119,13 +120,43 @@ var permissions = map[string]string{
 func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{t: t, runs: map[string]Run{}, roles: map[string]string{}, released: make(chan struct{})}
-	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
+	s.srv = httptest.NewServer(http.HandlerFunc(s.serveAPI))
 	t.Cleanup(s.srv.Close)
+	s.web = httptest.NewServer(http.HandlerFunc(s.serveWeb))
+	t.Cleanup(s.web.Close)
 	return s
 }
 
 // URL is the API's address, to give as GITHUB_API_URL (no trailing slash).
 func (s *Server) URL() string { return s.srv.URL }
+
+// WebURL is the address of GitHub's web flow, github.com's stand-in (no trailing slash). It
+// serves /login/oauth/… only, and the API's address doesn't serve those, so a request sent to
+// the wrong one is answered 404.
+func (s *Server) WebURL() string { return s.web.URL }
+
+// serveAPI is the API's address: anything but the web flow.
+func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, webFlowPrefix) {
+		s.record(r)
+		notFound(w)
+		return
+	}
+	s.serve(w, r)
+}
+
+// serveWeb is the web flow's address: the web flow only.
+func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.URL.Path, webFlowPrefix) {
+		s.record(r)
+		notFound(w)
+		return
+	}
+	s.serve(w, r)
+}
+
+// webFlowPrefix starts every path of GitHub's web flow.
+const webFlowPrefix = "/login/oauth/"
 
 // SetRun serves run r as run r.ID of repo ("<owner>/<name>"), replacing any earlier one.
 func (s *Server) SetRun(repo string, r Run) {
@@ -196,7 +227,8 @@ func (s *Server) Requests() []Request {
 	return append([]Request(nil), s.requests...)
 }
 
-func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+// record adds r to the requests received, and returns its body, which it leaves readable.
+func (s *Server) record(r *http.Request) []byte {
 	auth := r.Header.Get("Authorization")
 	token := ""
 	if rest, ok := strings.CutPrefix(auth, "Bearer "); ok {
@@ -205,10 +237,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	sent, _ := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(sent))
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.requests = append(s.requests, Request{
 		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
 		Authorization: auth, Token: token, Body: string(sent),
 	})
+	return sent
+}
+
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	auth := r.Header.Get("Authorization")
+	token := ""
+	if rest, ok := strings.CutPrefix(auth, "Bearer "); ok {
+		token = rest
+	}
+	sent := s.record(r)
+	s.mu.Lock()
 	failCode, failBody := s.failCode, s.failBody
 	hang := s.hangs[r.Method+" "+r.URL.Path]
 	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {

@@ -1,7 +1,8 @@
 // Behaviour tests for the sign-in web service, one per scenario of the web-sign-in spec and the
 // sign-in requirement of upstream-errors (openspec/changes/signin-web-service/specs/). They build
 // the service in-process with signin.New, its settings and everything it depends on passed in,
-// against fakes of GitHub (internal/testsupport/githubapi), the metadata server
+// against fakes of GitHub (internal/testsupport/githubapi, its web flow and its API on different
+// addresses, so a request sent to the wrong one fails), the metadata server
 // (internal/testsupport/metadataserver) and Secret Manager (internal/testsupport/secretmanager).
 // Setting names are design.md's (Decision 2).
 package signin_test
@@ -81,7 +82,7 @@ func environ(m map[string]string) []string {
 func config(f fakes, env map[string]string, log *bytes.Buffer) signin.Config {
 	return signin.Config{
 		Env:              environ(env),
-		GitHubURL:        f.github.URL(),
+		GitHubURL:        f.github.WebURL(),
 		GitHubAPIURL:     f.github.URL(),
 		MetadataURL:      f.metadata.URL(),
 		SecretManagerURL: f.secrets.URL(),
@@ -345,8 +346,8 @@ func (s *service) authorizeQuery(t *testing.T, p page) url.Values {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if base := to.Scheme + "://" + to.Host + to.Path; base != s.github.URL()+"/login/oauth/authorize" {
-		t.Fatalf("GET /signin redirects to %s, want %s/login/oauth/authorize", base, s.github.URL())
+	if base := to.Scheme + "://" + to.Host + to.Path; base != s.github.WebURL()+"/login/oauth/authorize" {
+		t.Fatalf("GET /signin redirects to %s, want %s/login/oauth/authorize", base, s.github.WebURL())
 	}
 	return to.Query()
 }

@@ -8,7 +8,8 @@ package githubapi
 //	GET  /user                        (with a user token)
 //	DELETE /applications/{client_id}/token  (a user token's revocation: 204)
 //
-// for the sign-in given to SetSignIn; without one they are unknown paths (404). Every request is
+// for the sign-in given to SetSignIn; without one they are unknown paths (404). The
+// /login/oauth/… paths are served on WebURL only, the others on URL only. Every request is
 // recorded as any other.
 
 import (
