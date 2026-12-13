@@ -45,7 +45,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.38 Scenario "Sign-ins are logged with the user and the result"
 - [x] 1.39 Scenario "No secret in any page or log line"
 - [x] 1.40 Scenario "Every other answer carries the headers"
-- [ ] 1.41 Scenario "No page holds a script"
+- [x] 1.41 Scenario "No page holds a script"
 - [ ] 1.42 Scenario "Nothing is written to disk"
 - [ ] 1.43 Requirement "The sign-in service shows the upstream reason" (upstream-errors): the metadata server answers an error status instead of a token
 - [ ] 1.44 Requirement "The sign-in service shows the upstream reason" (upstream-errors): Secret Manager can't be reached
