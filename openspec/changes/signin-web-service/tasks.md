@@ -53,7 +53,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
 - [x] 1.47 Scenario "A failed user lookup revokes the token"
 - [x] 1.48 Scenario "Only GitHub's own next page is followed"
-- [ ] 1.49 Scenario "A failed sign-in is logged" (requirement "Each sign-in is logged, and no secret is"; found at 1.38)
+- [x] 1.49 Scenario "A failed sign-in is logged" (requirement "Each sign-in is logged, and no secret is"; found at 1.38)
 
 ## 2. Docs
 

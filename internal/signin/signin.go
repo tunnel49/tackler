@@ -193,6 +193,11 @@ func (s *Service) showProblem(w http.ResponseWriter, status int, p problem) {
 	if p.Upstream != "" {
 		fmt.Fprintln(s.cfg.Log, p.Upstream)
 	}
+	writeProblem(w, status, p)
+}
+
+// writeProblem answers status with p's page.
+func writeProblem(w http.ResponseWriter, status int, p problem) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	problemPage.Execute(w, p)

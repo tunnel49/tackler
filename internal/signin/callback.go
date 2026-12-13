@@ -45,18 +45,18 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := s.readApp()
 	if err != nil {
-		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+		s.failSignIn(w, problem{"The sign-in App's secret couldn't be read.", err.Error()})
 		return
 	}
 	token, err := s.exchange(a, r.URL.Query().Get("code"), start.verifier)
 	if err != nil {
-		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't sign you in.", err.Error()})
+		s.failSignIn(w, problem{"GitHub didn't sign you in.", err.Error()})
 		return
 	}
 	u, err := s.user(token)
 	if err != nil {
 		s.revoke(a, token)
-		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't say who signed in.", err.Error()})
+		s.failSignIn(w, problem{"GitHub didn't say who signed in.", err.Error()})
 		return
 	}
 	if strconv.FormatInt(u.ID, 10) != s.approver {
@@ -85,6 +85,12 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signedInPage)
+}
+
+// failSignIn answers a callback that failed upstream, logging it in one line with the reason.
+func (s *Service) failSignIn(w http.ResponseWriter, p problem) {
+	fmt.Fprintf(s.cfg.Log, "sign-in: failed: %s\n", p.Upstream)
+	writeProblem(w, http.StatusBadGateway, p)
 }
 
 // refuseState answers a callback without its valid state, offering to sign in again.
