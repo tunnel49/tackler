@@ -402,6 +402,27 @@ func TestCutoverChangesThatDifferFromThePreviewStop(t *testing.T) {
 	}
 }
 
+// Right before writing a stage's state, the run reads its generation again and stops when it
+// moved since the run read it (design.md Decision 4): naming the stage, writing nothing further.
+//
+// Scenario: A state changed since the preview stops it
+func TestCutoverStateChangedBeforeItsWriteStops(t *testing.T) {
+	home := t.TempDir()
+	preview := runCutover(t, cutoverOrg{home: home, preview: true})
+	exitZero(t, preview.Result)
+	res := runCutover(t, cutoverOrg{home: home, movedAfterRead: "1-resman"})
+	exitNonZero(t, res.Result)
+	mentions(t, res.Result, "1-resman", "PLAN=1")
+	for _, stage := range []string{"1-resman", "2-workloads"} {
+		if w := stateWrite(res, stage); w >= 0 {
+			t.Errorf("wrote %s after its generation moved: %s", stateObject(stage), res.Calls[w].Line())
+		}
+	}
+	if strings.Contains(output(res.Result), "taken over") {
+		t.Errorf("says the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
 // runAfterPreview runs the cut-over's preview and then a run without PLAN=1 in the same HOME,
 // as the operator does; the preview must succeed. It returns the run.
 func runAfterPreview(t *testing.T, r cutoverOrg) newRun {

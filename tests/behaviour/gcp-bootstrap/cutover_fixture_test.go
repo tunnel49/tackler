@@ -21,7 +21,9 @@ package gcpbootstrap_test
 // list through the gcs backend at a prefix whose object was written answers them from that
 // object. A refresh-only `tofu apply` that succeeds stands for the live objects: after
 // it, a `tofu state pull` in the same directory prints its state with the live attributes of
-// cutoverOrg.live over its entries'.
+// cutoverOrg.live over its entries'. A state object of cutoverOrg.movedAfterRead's stage is
+// written by someone else once the run has read it: each later read of its generation answers a
+// newer one.
 
 import (
 	"encoding/json"
@@ -81,6 +83,9 @@ type cutoverOrg struct {
 	// altered changes the entries of a stage's state on their way to the bucket: the object
 	// written holds what it returns.
 	altered map[string]func([]string) []string
+	// movedAfterRead names a stage whose state object is written by someone else after the run
+	// first reads its generation.
+	movedAfterRead string
 }
 
 // mainStates are the addresses main's states hold in an organization set up from main: some of
@@ -285,7 +290,8 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	}
 	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{},
 		live: r.live, refreshed: map[string]bool{}, unreadable: r.unreadable, prefix: map[string]string{},
-		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered}
+		entries: map[string][]string{}, pulled: map[string][]string{}, altered: r.altered,
+		movedAfterRead: r.movedAfterRead}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -319,6 +325,10 @@ type bucketRunner struct {
 	entries map[string][]string
 	pulled  map[string][]string
 	altered map[string]func([]string) []string
+	// movedAfterRead is cutoverOrg.movedAfterRead; generationReads counts the reads of its
+	// object's generation.
+	movedAfterRead  string
+	generationReads int
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -409,6 +419,16 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 			}
 		}
 	case "gcloud":
+		if b.movedAfterRead != "" && len(args) > 3 && args[0] == "storage" && args[1] == "objects" && args[2] == "describe" &&
+			args[3] == stateObject(b.movedAfterRead) {
+			b.mu.Lock()
+			b.generationReads++
+			later := b.generationReads > 1
+			b.mu.Unlock()
+			if later {
+				res.Stdout = `{"name": "` + b.movedAfterRead + `/default.tfstate", "generation": "1700000000000099"}` + "\n"
+			}
+		}
 		if len(args) < 2 || args[0] != "storage" || args[1] != "cp" {
 			break
 		}
