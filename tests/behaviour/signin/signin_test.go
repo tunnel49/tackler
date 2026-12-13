@@ -8,6 +8,7 @@ package signin_test
 
 import (
 	"bytes"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -102,11 +103,16 @@ type service struct {
 	log *bytes.Buffer
 }
 
-func start(t *testing.T) *service {
+// start starts a service against fakes set up as the spec's conventions say, then changed by
+// each of setups.
+func start(t *testing.T, setups ...func(fakes)) *service {
 	t.Helper()
 	f := newFakes(t)
 	f.metadata.SetToken(googleToken)
 	f.secrets.SetLatest(secretName, appSecret)
+	for _, setup := range setups {
+		setup(f)
+	}
 	var log bytes.Buffer
 	svc, err := signin.New(config(f, settings(), &log))
 	if err != nil {
@@ -213,5 +219,20 @@ func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
 	}
 	if !read {
 		t.Errorf("Secret Manager got no access to the latest version of %s with %s: %+v", secretName, googleToken, s.secrets.Requests())
+	}
+}
+
+// Scenario: No version of the secret yet
+func TestNoVersionOfTheSecretYet(t *testing.T) {
+	s := start(t, func(f fakes) { f.secrets.RemoveVersions(secretName) })
+	p := s.get(t, "/signin")
+	text := html.UnescapeString(p.body)
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", "NOT_FOUND"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+	}
+	if n := len(s.github.Requests()); n != 0 {
+		t.Errorf("%d requests reached GitHub, want none", n)
 	}
 }

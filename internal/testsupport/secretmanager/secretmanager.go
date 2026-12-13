@@ -50,6 +50,13 @@ func (s *Server) SetLatest(secret, data string) {
 	s.latest[secret] = data
 }
 
+// RemoveVersions leaves secret without a version, as a secret just created.
+func (s *Server) RemoveVersions(secret string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.latest, secret)
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
