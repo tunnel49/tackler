@@ -43,7 +43,7 @@
 
 ## 4. Stage 0 (stage-code, stage-access)
 
-- [ ] 4.1 Scenario "The APIs stage 0 uses are turned on in the seed project" (run, artifactregistry)
+- [x] 4.1 Scenario "The APIs stage 0 uses are turned on in the seed project" (run, artifactregistry)
 - [ ] 4.2 Scenario "The console's objects are made"
 - [ ] 4.3 Scenarios "The service runs the image by digest", "No digest, no service", "A malformed digest is refused"
 - [ ] 4.4 Scenario "The console reads its secret and nothing else"

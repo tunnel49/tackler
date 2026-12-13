@@ -28,6 +28,8 @@ resource "google_project_service" "seed" {
     "orgpolicy.googleapis.com",
     "logging.googleapis.com",
     "essentialcontacts.googleapis.com",
+    "run.googleapis.com",              # the console's service (console.tf)
+    "artifactregistry.googleapis.com", # the console's image repository (console.tf)
   ])
   project                    = var.seed_project
   service                    = each.key

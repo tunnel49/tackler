@@ -131,8 +131,8 @@ run "seed_projects_apis_are_in_the_bootstrap_set" {
   }
 
   assert {
-    condition     = try(toset([for s in google_project_service.seed : s.service]) == toset(["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com", "orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"]), false)
-    error_message = "the bootstrap set does not turn on every API stage 0 turns on in the seed project (google_project_service.seed): iam, iamcredentials, sts, cloudkms, storage, secretmanager, cloudresourcemanager, cloudbilling, serviceusage, orgpolicy, logging and essentialcontacts (.googleapis.com)"
+    condition     = try(toset([for s in google_project_service.seed : s.service]) == toset(["iam.googleapis.com", "iamcredentials.googleapis.com", "sts.googleapis.com", "cloudkms.googleapis.com", "storage.googleapis.com", "secretmanager.googleapis.com", "cloudresourcemanager.googleapis.com", "cloudbilling.googleapis.com", "serviceusage.googleapis.com", "orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com", "run.googleapis.com", "artifactregistry.googleapis.com"]), false)
+    error_message = "the bootstrap set does not turn on every API stage 0 turns on in the seed project (google_project_service.seed): iam, iamcredentials, sts, cloudkms, storage, secretmanager, cloudresourcemanager, cloudbilling, serviceusage, orgpolicy, logging, essentialcontacts, run and artifactregistry (.googleapis.com)"
   }
   assert {
     condition     = try(alltrue([for s in google_project_service.seed : trimprefix(s.project, "projects/") == "t49-seedaa"]), false)
