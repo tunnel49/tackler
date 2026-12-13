@@ -1,0 +1,104 @@
+package signin
+
+// The callback: GitHub's return after the user signed in (design.md Decisions 5 and 8).
+
+import (
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// signInStart is a sign-in GitHub hasn't sent back yet.
+type signInStart struct {
+	state, verifier string
+	at              time.Time
+}
+
+// stateLife is how long a sign-in's state may be used.
+const stateLife = 10 * time.Minute
+
+// preSignInCookie binds a browser to its sign-in's state.
+const preSignInCookie = "__Host-signin"
+
+// sessionCookie holds a session's ID.
+const sessionCookie = "__Host-session"
+
+// callback is GitHub's return: GET /callback.
+func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(preSignInCookie)
+	if err != nil {
+		s.refuseState(w)
+		return
+	}
+	s.mu.Lock()
+	start, known := s.pending[c.Value]
+	delete(s.pending, c.Value) // used once, whatever happens next
+	s.mu.Unlock()
+	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
+		s.refuseState(w)
+		return
+	}
+	a, err := s.readApp()
+	if err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+		return
+	}
+	token, err := s.exchange(a, r.URL.Query().Get("code"), start.verifier)
+	if err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't sign you in.", err.Error()})
+		return
+	}
+	u, err := s.user(token)
+	if err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't say who signed in.", err.Error()})
+		return
+	}
+	if strconv.FormatInt(u.ID, 10) != s.approver {
+		s.revoke(a, token)
+		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
+		return
+	}
+	id, err := s.randomID()
+	if err != nil {
+		s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: preSignInCookie, Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: id, Path: "/",
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, signedInPage)
+}
+
+// refuseState answers a callback without its valid state, offering to sign in again.
+func (s *Service) refuseState(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	io.WriteString(w, refusedStatePage)
+}
+
+const signedInPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title>
+<meta http-equiv="refresh" content="0; url=/"></head>
+<body>
+<p>Signed in. <a href="/">Continue</a></p>
+</body>
+</html>
+`
+
+const refusedStatePage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>This sign-in can't be finished: it didn't come back from GitHub with its own state.</p>
+<p><a href="/signin">Sign in with GitHub</a></p>
+</body>
+</html>
+`
