@@ -30,6 +30,11 @@ func (s *Service) session(r *http.Request) *session {
 
 // signOut ends r's session and revokes its token: POST /signout.
 func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "Sign out with POST.", http.StatusMethodNotAllowed)
+		return
+	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		key := sha256.Sum256([]byte(c.Value))
 		s.mu.Lock()
