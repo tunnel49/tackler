@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/signin"
 )
@@ -276,4 +277,13 @@ func TestAReturnWithoutItsValidStateIsRefused(t *testing.T) {
 	} {
 		checkSetupRefused(t, "the return with "+what, p)
 	}
+}
+
+// Scenario: An expired setup is refused
+func TestAnExpiredSetupIsRefused(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	state, cookie := s.startSetup(t)
+	now.move(time.Hour + time.Second)
+	checkSetupRefused(t, "the return an hour and one second after GET /setup", s.get(t, setupBack(state), cookie))
 }
