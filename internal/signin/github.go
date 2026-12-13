@@ -1,0 +1,62 @@
+package signin
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// exchange trades a sign-in's code and PKCE verifier for a user token at GitHub's token
+// address, as the sign-in App a.
+func (s *Service) exchange(a app, code, verifier string) (string, error) {
+	form := url.Values{
+		"client_id":     {a.ClientID},
+		"client_secret": {a.ClientSecret},
+		"code":          {code},
+		"redirect_uri":  {s.address + "/callback"},
+		"code_verifier": {verifier},
+	}
+	req, err := http.NewRequest("POST", s.cfg.GitHubURL+"/login/oauth/access_token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var answer struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return "", err
+	}
+	return answer.AccessToken, nil
+}
+
+// githubUser is who a user token belongs to.
+type githubUser struct {
+	ID    int64  `json:"id"`
+	Login string `json:"login"`
+}
+
+// user is who token belongs to: GET /user.
+func (s *Service) user(token string) (githubUser, error) {
+	req, err := http.NewRequest("GET", s.cfg.GitHubAPIURL+"/user", nil)
+	if err != nil {
+		return githubUser{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return githubUser{}, err
+	}
+	defer resp.Body.Close()
+	var u githubUser
+	err = json.NewDecoder(resp.Body).Decode(&u)
+	return u, err
+}

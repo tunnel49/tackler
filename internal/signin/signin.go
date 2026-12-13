@@ -44,8 +44,8 @@ type Service struct {
 
 // signInStart is a sign-in GitHub hasn't sent back yet.
 type signInStart struct {
-	state string
-	at    time.Time
+	state, verifier string
+	at              time.Time
 }
 
 // stateLife is how long a sign-in's state may be used.
@@ -126,7 +126,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		*v = id
 	}
 	s.mu.Lock()
-	s.pending[pending] = signInStart{state, s.cfg.Now()}
+	s.pending[pending] = signInStart{state, verifier, s.cfg.Now()}
 	s.mu.Unlock()
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
@@ -158,6 +158,21 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
 		s.refuseState(w)
+		return
+	}
+	a, err := s.readApp()
+	if err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+		return
+	}
+	token, err := s.exchange(a, r.URL.Query().Get("code"), start.verifier)
+	if err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't sign you in.", err.Error()})
+		return
+	}
+	if _, err := s.user(token); err != nil {
+		s.showProblem(w, http.StatusBadGateway, problem{"GitHub didn't say who signed in.", err.Error()})
+		return
 	}
 }
 

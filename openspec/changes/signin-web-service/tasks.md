@@ -21,7 +21,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.14 Scenario "A missing or wrong state is refused": no pre-sign-in cookie
 - [x] 1.15 Scenario "A state from another browser is refused"
 - [x] 1.16 Scenario "An expired state is refused"
-- [ ] 1.17 Scenario "What is sent to GitHub to exchange the code"
+- [x] 1.17 Scenario "What is sent to GitHub to exchange the code"
 - [ ] 1.18 Scenario "GitHub refuses the code"
 - [ ] 1.19 Scenario "A reused state is refused"
 - [ ] 1.20 Scenario "Someone else is refused and their token revoked"
@@ -49,6 +49,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [ ] 1.42 Scenario "Nothing is written to disk"
 - [ ] 1.43 Requirement "The sign-in service shows the upstream reason" (upstream-errors): the metadata server answers an error status instead of a token
 - [ ] 1.44 Requirement "The sign-in service shows the upstream reason" (upstream-errors): Secret Manager can't be reached
+- [ ] 1.45 Requirement "The sign-in service shows the upstream reason" (upstream-errors): GitHub answers `GET /user` with an error status (found at 1.17)
 
 ## 2. Docs
 
