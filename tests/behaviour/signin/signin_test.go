@@ -534,10 +534,13 @@ func TestAnExpiredStateIsRefused(t *testing.T) {
 }
 
 // signingIn is one pass through "Signing in": the redirect's query to GitHub's authorize
-// address and the callback's answer.
+// address, the callback's path and query as GitHub sent the browser there, the pre-sign-in
+// cookie it came with and its answer.
 type signingIn struct {
-	authorize url.Values
-	callback  page
+	authorize    url.Values
+	callbackPath string
+	cookie       *http.Cookie
+	callback     page
 }
 
 // signIn goes through "Signing in": GET /signin, GitHub's authorize address on the fake, and
@@ -563,7 +566,8 @@ func (s *service) signIn(t *testing.T) signingIn {
 	if back.Scheme+"://"+back.Host+back.Path != "https://tackler.example/callback" {
 		t.Fatalf("GitHub sends the browser to %s, want https://tackler.example/callback", back)
 	}
-	return signingIn{q, s.get(t, back.Path+"?"+back.RawQuery, cookie)}
+	path := back.Path + "?" + back.RawQuery
+	return signingIn{q, path, cookie, s.get(t, path, cookie)}
 }
 
 // Scenario: What is sent to GitHub to exchange the code
@@ -621,5 +625,18 @@ func TestGitHubRefusesTheCode(t *testing.T) {
 		if c.Name != preSignIn {
 			t.Errorf("the callback sets the cookie %q", c.Raw)
 		}
+	}
+}
+
+// Scenario: A reused state is refused
+func TestAReusedStateIsRefused(t *testing.T) {
+	s := start(t)
+	in := s.signIn(t)
+	again := s.get(t, in.callbackPath, in.cookie)
+	if again.status != http.StatusBadRequest {
+		t.Errorf("the callback's second time = %d with\n%s\nwant 400", again.status, again.body)
+	}
+	if n := len(s.tokenRequests()); n != 1 {
+		t.Errorf("GitHub's token address got %d requests, want exactly one", n)
 	}
 }
