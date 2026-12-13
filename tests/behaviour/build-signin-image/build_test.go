@@ -487,3 +487,16 @@ func TestAPartThatDoesntMatchItsDigest(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The base registry fails
+func TestTheBaseRegistryFails(t *testing.T) {
+	reg := registry.New(t)
+	base := serveBase(t, reg)
+	const message = "registry stand-in is down for maintenance"
+	reg.FailManifests(503, `{"errors":[{"code":"UNAVAILABLE","message":"`+message+`"}]}`)
+	ws := workspace(t)
+	nameBase(t, ws, "gcr.io/"+baseRepo+"@"+base.digest)
+	b := build(t, ws, reg, nil)
+	mentions(t, stopped(t, b), message)
+	noImage(t, b)
+}
