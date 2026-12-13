@@ -36,12 +36,12 @@ func keysListCall(role string) []string {
 }
 
 func versionsCall(role string) []string {
-	return []string{"kms", "keys", "versions", "list", "--key=" + keyName(role), "--keyring=example-ring",
+	return []string{"kms", "keys", "versions", "list", "--key=key-app-" + role, "--keyring=example-ring",
 		"--location=europe-north1", "--project=example-seed", "--filter=state=ENABLED", "--format=value(name)"}
 }
 
 func signCall(role string) []string {
-	return []string{"kms", "asymmetric-sign", "--key=" + keyName(role), "--version=1", "--keyring=example-ring",
+	return []string{"kms", "asymmetric-sign", "--key=key-app-" + role, "--version=1", "--keyring=example-ring",
 		"--location=europe-north1", "--project=example-seed", "--digest-algorithm=sha256"}
 }
 

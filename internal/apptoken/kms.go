@@ -31,7 +31,7 @@ type KMS struct {
 type Key struct {
 	kms           KMS
 	app           App
-	name, version string
+	name, version string // the key's own ID (last segment of its name), the version's number
 }
 
 // Key finds the one key labelled tackler-role=app-<role> in the ring and its highest enabled
@@ -51,7 +51,10 @@ func (k KMS) Key(app App) (Key, error) {
 	default:
 		return Key{}, fmt.Errorf("%d keys labelled %s", len(names), label)
 	}
-	key := Key{kms: k, app: app, name: names[0]}
+	// The listing gives the key's full name; the calls below take the key's own ID, which
+	// asymmetric-sign puts straight into the request's address beside --keyring, --location
+	// and --project (a full name there is answered 404).
+	key := Key{kms: k, app: app, name: names[0][strings.LastIndex(names[0], "/")+1:]}
 	res, err = k.gcloud("kms", "keys", "versions", "list", "--key="+key.name, "--keyring="+k.part(5),
 		"--location="+k.part(3), "--project="+k.part(1), "--filter=state=ENABLED", "--format=value(name)")
 	if f := res.Failed(err); f != nil {
