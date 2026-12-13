@@ -16,16 +16,29 @@ type session struct {
 	created, lastUsed time.Time
 }
 
+// idleLife is how long a session lives without a request.
+const idleLife = time.Hour
+
 // session is the session r's cookie names, or nil. Sessions are kept by the SHA-256 of their
-// ID, so finding one compares no ID byte by byte.
+// ID, so finding one compares no ID byte by byte. A session past its limit is ended here.
 func (s *Service) session(r *http.Request) *session {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return nil
 	}
+	key := sha256.Sum256([]byte(c.Value))
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sessions[sha256.Sum256([]byte(c.Value))]
+	se := s.sessions[key]
+	ended := se != nil && s.cfg.Now().Sub(se.lastUsed) > idleLife
+	if ended {
+		delete(s.sessions, key)
+	}
+	s.mu.Unlock()
+	if ended {
+		s.end(se)
+		return nil
+	}
+	return se
 }
 
 // signOut ends r's session and revokes its token: POST /signout.

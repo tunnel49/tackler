@@ -35,7 +35,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.28 Scenario "Signing out"
 - [x] 1.29 Scenario "Sign-out only by POST"
 - [x] 1.30 Scenario "A revocation that fails is logged"
-- [ ] 1.31 Scenario "An idle hour ends the session"
+- [x] 1.31 Scenario "An idle hour ends the session"
 - [ ] 1.32 Scenario "A request keeps the session alive"
 - [ ] 1.33 Scenario "Eight hours end the session"
 - [ ] 1.34 Scenario "An ended session is revoked without a request"
