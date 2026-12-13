@@ -247,6 +247,13 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   their first Plan compares with main's last-known values.
 - **`tackler:smoke`** (a label live at GitHub, in no state) is not imported: stage 2's first
   Apply fails creating it unless it is deleted by hand first, or imported later.
+- **The organization baseline outside main's state is imported** (decided 2026-12-13 without the
+  owner, task 1.51; design.md Decision 3): main's stage 0 may be only part-applied, or its state
+  empty, so the cut-over looks the baseline's objects up live (reads only) and imports each it
+  finds; what isn't live stays for stage 0's first Apply. The logs project is found by its label
+  `tackler-role=audit-logs`, else as main's `t49-logs` in `foundation`; an imported
+  `random_string.logs` is given stage 0's settings in the state, since random's import would
+  force a new project ID. Alternative: stop when main's stage 0 state is empty.
 - **Folder `weave`**, if live but not in stage 1's state, fails stage 1's first Apply on a
   duplicate name; the cut-over can't see it (it can't plan stage 1). The inventory reads it.
 
@@ -322,7 +329,11 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   `tacklerKeyLister` absent; Q-10 no operator `orgpolicy.policyAdmin` left, no `repo_env/…:apply`
   member, no other `tackler-role=state` bucket; Q-12 which seed APIs are enabled; Q-13 which of
   main's baseline objects exist; Q-14 the Gandi secrets exist with a version each.
-- From change `cutover-takes-over-main`, on the run: the import ID formats in google 8.12.0
+- From change `cutover-takes-over-main`, on the run: the baseline's reads in real gcloud output
+  (`projects list --filter=labels.tackler-role=audit-logs`, `logging buckets describe`,
+  `logging sinks describe --format=value(writerIdentity)`, `alpha bq datasets describe` and its
+  not-found text, `org-policies list --format=value(name)`, `essential-contacts list
+  --format=json`); the import ID formats in google 8.12.0
   (Q-11): `"<resource> <role> <member>"` for IAM members, with the condition title appended for a
   conditional `google_storage_bucket_iam_member`, and the forms for
   `google_billing_account_iam_member` and `google_kms_key_ring_iam_member` (a wrong one fails the

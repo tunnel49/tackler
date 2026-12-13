@@ -299,8 +299,15 @@ branch to run it.
 4. Rehearses on a local copy, encrypted with a one-time passphrase in its work directory: moves
    the entries the rebuild keys differently, drops data sources from the states, refreshes stage
    0 against the live objects with the rebuild's stage 0 code, plans stage 0 as Plan will, and
-   imports into stage 0 each object stage 0 declares that exists live but is in no state. It
-   creates no Google Cloud object: what isn't live is left for stage 0's first Apply.
+   imports into stage 0 each object stage 0 declares that exists live but is in no state, the
+   organization baseline included (with main's stage 0 state empty or missing, all of it): the
+   folder `foundation` by name, the logs project by its label `tackler-role=audit-logs` or as
+   main's `t49-logs` in `foundation` (and `random_string.logs` as its ID's suffix, with stage 0's
+   settings), what is in it, the audit sink, the organization policies set on the organization,
+   the groups' grants and the essential contact whose address is `ALERT_EMAIL`. It only reads
+   (`gcloud … describe`, `list`, `get-iam-policy`; the billing dataset through
+   `gcloud alpha bq`, which Cloud Shell has) and creates no Google Cloud object: what isn't live is
+   left for stage 0's first Apply.
 5. Prints, per stage, every change: moves (`old → new`), imports (`address = ID`), data sources
    dropped, what the first Apply will create, change in place, replace or destroy (flagged ⚠,
    every destroy stage 0's first Plan makes included),

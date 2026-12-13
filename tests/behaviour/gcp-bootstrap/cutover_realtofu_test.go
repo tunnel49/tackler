@@ -213,6 +213,32 @@ func under(name string) func(string) bool {
 	}
 }
 
+// nothingLive are the fake gcloud's answers for an organization where none of stage 0's
+// objects is live but those the cut-over finds first (keys, accounts, bucket).
+func nothingLive() []fakecli.Rule {
+	empty := fakecli.Answer{}
+	noPolicy := fakecli.Answer{Stdout: "{}\n"}
+	return []fakecli.Rule{
+		fakecli.Prefix(empty, "gcloud", "resource-manager", "folders", "list"),
+		fakecli.Prefix(empty, "gcloud", "projects", "list"),
+		fakecli.Prefix(empty, "gcloud", "services", "list"),
+		fakecli.Prefix(empty, "gcloud", "org-policies", "list"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "[]\n"}, "gcloud", "essential-contacts", "list"),
+		fakecli.Prefix(notFoundAnswer("sink"), "gcloud", "logging", "sinks", "describe"),
+		fakecli.Prefix(notFoundAnswer("secret"), "gcloud", "secrets", "describe"),
+		fakecli.Prefix(notFoundAnswer("pool"), "gcloud", "iam", "workload-identity-pools"),
+		fakecli.Prefix(notFoundAnswer("role"), "gcloud", "iam", "roles", "describe"),
+		fakecli.Prefix(noPolicy, "gcloud", "projects", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "organizations", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "billing", "accounts", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "iam", "service-accounts", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "kms", "keyrings", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "kms", "keys", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "storage", "buckets", "get-iam-policy"),
+		fakecli.Prefix(noPolicy, "gcloud", "secrets", "get-iam-policy"),
+	}
+}
+
 // Scenario: The alert address reaches stage 0 and is never printed
 func TestCutoverRehearsalWithRealOpenTofu(t *testing.T) {
 	real := newRealTofu(t, under("rehearsal"))
@@ -220,8 +246,8 @@ func TestCutoverRehearsalWithRealOpenTofu(t *testing.T) {
 	// no call to Google Cloud.
 	res := runCutover(t, cutoverOrg{preview: true, realTofu: real, env: realTofuEnv(),
 		states: map[string][]string{"1-resman": mainStates["1-resman"]},
-		first: []fakecli.Rule{fakecli.Prefix(notFoundAnswer(stateObject("0-bootstrap")),
-			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))},
+		first: append([]fakecli.Rule{fakecli.Prefix(notFoundAnswer(stateObject("0-bootstrap")),
+			"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))}, nothingLive()...),
 	})
 	calls := real.realCalls()
 	for _, step := range [][]string{{"init"}, {"apply", "-refresh-only"}, {"plan"}, {"show", "-json"}} {
@@ -244,12 +270,15 @@ func TestCutoverRehearsalWithRealOpenTofu(t *testing.T) {
 	if strings.Contains(output(res.Result), alertEmail) {
 		t.Errorf("prints the alert address\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
-	// With no state of main's, every object of stage 0 is a create, and the first, the billing
-	// dataset of the organization baseline, is of a type the cut-over can't look up live: it
-	// stops, changing nothing (Scenario "A program-made object outside main's state is
-	// imported", task 1.16b).
+	// With no state of main's, every object of stage 0 is a create, each of a type the cut-over
+	// looks up live (task 1.51): none stops it as one it can't look up. The keys it found are
+	// imported, and an import reads Google Cloud, which this test can't reach: the run stops
+	// there, changing nothing.
 	stoppedChangingNothing(t, res)
-	mentions(t, res.Result, "google_bigquery_dataset.billing", "can't look up")
+	if strings.Contains(output(res.Result), "can't look up") {
+		t.Errorf("a create of stage 0's is of a type the cut-over can't look up\nstderr:\n%s", res.Stderr)
+	}
+	mentions(t, res.Result, "tofu import")
 	if _, err := os.Stat(filepath.Join(bootstrapWorkDir(res), "rehearsal")); !os.IsNotExist(err) {
 		t.Errorf("the rehearsal's copy is left behind (%v)", err)
 	}

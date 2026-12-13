@@ -101,6 +101,30 @@ allowed in refresh-only mode).
   whose object the live reads find (Q-2..Q-9) is imported with its ID, built per resource type
   (mapping's ID column; conditional bucket grants append the condition title, Q-11). The
   placeholder `outputs/1-resman.json` is never imported (O-4).
+- **The organization baseline is imported too** (owner to review; decided 2026-12-13, task 1.51:
+  after the cut-over nothing live is unmanaged). Main's stage 0 may be only part-applied, or its
+  state empty, so the baseline's objects are looked up like the program's, by reads only, and
+  each found is imported (IDs checked against google 8.12.0's and random 3.9.1's importers):
+  `google_folder.foundation` (`folders/<id>`, by display name under the organization);
+  `google_project.logs` (`projects/<id>`: label `tackler-role=audit-logs`, else main's display
+  name `t49-logs` in `foundation`); `random_string.logs` (the project ID's suffix after `t49-`);
+  `google_project_service.logs[*]` (`<logs>/<api>`, enabled services);
+  `google_logging_project_bucket_config.audit` (`projects/<logs>/locations/<loc>/buckets/audit-logs`);
+  `google_logging_organization_sink.audit` (`organizations/<org>/sinks/audit-logs`);
+  `google_project_iam_member.audit_sink` (`<logs> roles/logging.bucketWriter <writer>`, the
+  writer identity read from the sink, the binding from the project's policy);
+  `google_bigquery_dataset.billing` (`projects/<logs>/datasets/billing_export`, read with
+  `gcloud alpha bq datasets describe`: GA gcloud has no dataset read);
+  `google_org_policy_policy.boolean[*]`/`.list[*]` (`organizations/<org>/policies/<constraint>`,
+  only a policy `gcloud org-policies list` shows set on the organization: a Google default is
+  no object); the groups' grants and the seed project's APIs as the program's; and
+  `google_essential_contacts_contact.org[*]` (its `name`, the contact whose email is
+  `ALERT_EMAIL`, never printed). An object in the logs project is live only if the project is.
+  random 3.9.1 imports a string with `upper` and `special` true, which stage 0 sets false and
+  which force a new string (so a new project ID, refused by `prevent_destroy`): the rewritten
+  state gives an imported `random_string` the settings of its planned create
+  (`ImportedSettings`). *Alternative:* stop at once when main's stage 0 state is empty, leaving
+  the baseline to be imported by hand.
 - **Stages 1 and 2:** moves, removals and the rewrite only, from the tables; no refresh, no
   import (their code can't be planned yet). The preview lists their entries as carried over.
 
@@ -156,6 +180,9 @@ the fixture's bucket. Every call but `init` gets proxies at a closed port.
   as in-place changes in the preview, which the owner reads before the run.
 - [The operator can't encrypt with a stage's key] → that stage's write fails, the run stops
   naming it, and a later run picks up.
+
+- [`gcloud alpha bq` missing where the cut-over runs] → the read of the billing dataset fails and
+  the run stops naming it, nothing written; Cloud Shell has the alpha group.
 
 ## Open Questions
 
