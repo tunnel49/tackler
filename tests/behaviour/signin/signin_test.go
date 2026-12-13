@@ -486,3 +486,12 @@ func TestNoPreSignInCookieIsRefused(t *testing.T) {
 	s.checkRefused(t, "the callback without the pre-sign-in cookie",
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state)))
 }
+
+// Scenario: A state from another browser is refused
+func TestAStateFromAnotherBrowserIsRefused(t *testing.T) {
+	s := start(t)
+	_, firstCookie := s.startSignIn(t)
+	secondState, _ := s.startSignIn(t)
+	s.checkRefused(t, "the first browser's callback with the second one's state",
+		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(secondState), firstCookie))
+}
