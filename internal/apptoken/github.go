@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/tunnel49/tackler/internal/ghanswer"
 	"io"
 	"maps"
 	"net/http"
@@ -38,13 +39,16 @@ func (*PermissionsError) Error() string { return "GitHub gave other permissions 
 func (g GitHub) Installation(app App, jwt string) (int64, error) {
 	status, body, err := g.do(http.MethodGet, "/orgs/"+g.Owner+"/installation", jwt, nil)
 	if err != nil {
-		return 0, unreachable(app)
+		return 0, unreachable(app, err)
+	}
+	if status != http.StatusOK {
+		return 0, fmt.Errorf("GitHub answered %s for the installation of %s", answer(status, body), app.Name)
 	}
 	var inst struct {
 		ID int64 `json:"id"`
 	}
-	if status != http.StatusOK || json.Unmarshal(body, &inst) != nil || inst.ID <= 0 {
-		return 0, fmt.Errorf("GitHub answered %d for the installation of %s", status, app.Name)
+	if err := json.Unmarshal(body, &inst); err != nil || inst.ID <= 0 {
+		return 0, fmt.Errorf("GitHub's answer for the installation of %s holds no installation ID: %v", app.Name, err)
 	}
 	return inst.ID, nil
 }
@@ -57,10 +61,10 @@ func (g GitHub) Token(app App, jwt string, installation int64, permissions map[s
 	}
 	status, body, err := g.do(http.MethodPost, "/app/installations/"+strconv.FormatInt(installation, 10)+"/access_tokens", jwt, ask)
 	if err != nil {
-		return "", unreachable(app)
+		return "", unreachable(app, err)
 	}
 	if status != http.StatusCreated {
-		return "", fmt.Errorf("GitHub answered %d for a token of %s", status, app.Name)
+		return "", fmt.Errorf("GitHub answered %s for a token of %s", answer(status, body), app.Name)
 	}
 	var got struct {
 		Token       string            `json:"token"`
@@ -78,18 +82,19 @@ func (g GitHub) Token(app App, jwt string, installation int64, permissions map[s
 
 // Revoke asks GitHub to revoke token.
 func (g GitHub) Revoke(token string) error {
-	status, _, err := g.do(http.MethodDelete, "/installation/token", token, nil)
+	status, body, err := g.do(http.MethodDelete, "/installation/token", token, nil)
 	if err != nil {
-		return fmt.Errorf("GitHub can't be reached")
+		return fmt.Errorf("GitHub can't be reached: %w", err)
 	}
 	if status != http.StatusNoContent {
-		return fmt.Errorf("GitHub answered %d", status)
+		return fmt.Errorf("GitHub answered %s", answer(status, body))
 	}
 	return nil
 }
 
 // do sends one request with bearer and gives GitHub's status and body. Its error is only for
-// a request that got no answer; it is never shown.
+// a request that got no answer; it never holds the bearer (only the URL and the transport's
+// reason).
 func (g GitHub) do(method, path, bearer string, body []byte) (int, []byte, error) {
 	timeout := g.Timeout
 	if timeout == 0 {
@@ -125,4 +130,9 @@ func (g GitHub) do(method, path, bearer string, body []byte) (int, []byte, error
 	return resp.StatusCode, data, nil
 }
 
-func unreachable(app App) error { return fmt.Errorf("GitHub can't be reached for %s", app.Name) }
+func unreachable(app App, err error) error {
+	return fmt.Errorf("GitHub can't be reached for %s: %w", app.Name, err)
+}
+
+// answer is GitHub's own message for an error answer.
+func answer(status int, body []byte) string { return ghanswer.Message(status, body) }

@@ -51,8 +51,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	as := "--impersonate-service-account=" + account
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
-	if err != nil || tok.Code != 0 || token == "" {
-		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing)")
+	if f := tok.Failed(err); f != nil || token == "" {
+		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): "+orEmpty(f, "gcloud printed no token").Error())
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
@@ -61,7 +61,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	generation := strings.TrimSpace(state.Stdout)
 	if err != nil || state.Code != 0 {
-		return stop(stderr, "can't read the state of stage "+stage+": "+firstLine(state.Stderr, err))
+		return stop(stderr, "can't read the state of stage "+stage+": "+state.Failed(err).Error())
 	}
 	if !isNumber(generation) {
 		return stop(stderr, "can't read the state of stage "+stage+": its generation is not a number")
@@ -78,12 +78,12 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
-	if err != nil || shown.Code != 0 {
-		return stop(stderr, cantRead)
+	if f := shown.Failed(err); f != nil {
+		return stop(stderr, cantRead+": "+f.Error())
 	}
 	approved := []byte(shown.Stdout)
 	if _, err := readPlan(approved); err != nil {
-		return stop(stderr, cantRead)
+		return stop(stderr, cantRead+": "+err.Error())
 	}
 	// Stage 2's modules plan with read credentials; the ones the approved plan changes apply
 	// with write credentials, got only once the plans agree. Every token is revoked at the end.
@@ -92,7 +92,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	var readCreds map[string]string
 	if stage == workloads {
 		if write, err = WriteSet(approved); err != nil {
-			return stop(stderr, cantRead)
+			return stop(stderr, cantRead+": "+err.Error())
 		}
 		creds = newCredentials(j, cfg, gcloudEnv, stdout, stderr)
 		defer creds.revoke()
@@ -102,13 +102,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return stop(stderr, "tofu plan failed for stage "+stage)
+		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
 	}
 	fresh := []byte("{}")
 	if plan.Code == 2 {
 		shown, err := tofu(nil, nil, "show", "-json", "fresh.tfplan")
-		if err != nil || shown.Code != 0 {
-			return stop(stderr, cantRead)
+		if f := shown.Failed(err); f != nil {
+			return stop(stderr, cantRead+": "+f.Error())
 		}
 		fresh = []byte(shown.Stdout)
 	}
@@ -116,7 +116,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	// before the comparison and before any write access.
 	adopt, err := importedBy(approved, fresh)
 	if err != nil {
-		return stop(stderr, cantRead)
+		return stop(stderr, cantRead+": "+err.Error())
 	}
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
@@ -124,7 +124,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	diffs, err := ComparePlans(approved, fresh)
 	if err != nil {
-		return stop(stderr, cantRead)
+		return stop(stderr, cantRead+": "+err.Error())
 	}
 	if len(diffs) > 0 {
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
@@ -144,8 +144,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}
-	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); err != nil || res.Code != 0 {
-		return stop(stderr, "tofu apply failed for stage "+stage+"; the state records what was done (see this step's log). Run Setup · Plan again to see what is left.")
+	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
+		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
 	if err := appendTo(j.path(cfg.summary), applied(stage)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))

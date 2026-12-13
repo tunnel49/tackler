@@ -141,21 +141,21 @@ func TestApplysStopMessages(t *testing.T) {
 		want string
 	}{
 		"can't act": {fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...),
-			"can't act as " + resmanRW + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing)"},
+			"can't act as " + resmanRW + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): exit status 1, nothing on standard error"},
 		"no state": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", rwDescribeCall...),
 			"stage 1-resman has no state: Apply can't tell whether it is the planned one; run Setup · Plan again"},
 		"state denied": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: HTTPError 403: denied\nmore\n", Exit: 1}, "gcloud", rwDescribeCall...),
-			"can't read the state of stage 1-resman: ERROR: HTTPError 403: denied"},
+			"can't read the state of stage 1-resman: exit status 1: ERROR: HTTPError 403: denied%0Amore"},
 		"not a generation": {fakecli.Exact(fakecli.Answer{Stdout: "12.5\n"}, "gcloud", rwDescribeCall...),
 			"can't read the state of stage 1-resman: its generation is not a number"},
 		"state changed": {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...),
 			"the state of stage 1-resman has changed since it was planned (generation 1700000000000009, planned at 1700000000000002): run Setup · Plan again"},
-		"approved unreadable": {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), "can't read the plan of stage 1-resman"},
-		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...), "tofu plan failed for stage 1-resman"},
-		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), "can't read the plan of stage 1-resman"},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), "can't read the plan of stage 1-resman: invalid character 'e' in literal true (expecting 'r')"},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...), "tofu plan failed for stage 1-resman: exit status 1, nothing on standard error"},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), "can't read the plan of stage 1-resman: exit status 1, nothing on standard error"},
 		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), differ},
 		"apply fails": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
-			"tofu apply failed for stage 1-resman; the state records what was done (see this step's log). Run Setup · Plan again to see what is left."},
+			"tofu apply failed for stage 1-resman: exit status 1, nothing on standard error; the state records what was done. Run Setup · Plan again to see what is left."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := applyResman(t, applyFake(t, tc.rule))

@@ -61,9 +61,9 @@ func TestAnAnswerThatCantBeReadIsAnError(t *testing.T) {
 		body   string
 		cause  string
 	}{
-		"server error":           {500, `{"role_name":"admin"}`, "status 500"},
-		"forbidden":              {403, `{"role_name":"admin"}`, "status 403"},
-		"redirect":               {301, ``, "status 301"},
+		"server error":           {500, `{"message":"Server Error"}`, "GitHub answered 500: Server Error"},
+		"forbidden":              {403, `{"message":"Resource not accessible by integration"}`, "GitHub answered 403: Resource not accessible by integration"},
+		"redirect":               {301, ``, "GitHub answered 301 with an empty body"},
 		"not JSON":               {200, `<html>admin</html>`, "not JSON"},
 		"no role_name":           {200, `{"permission":"admin"}`, "no role_name in the answer"},
 		"empty role_name":        {200, `{"permission":"admin","role_name":""}`, "no role_name in the answer"},

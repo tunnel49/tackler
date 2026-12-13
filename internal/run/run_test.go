@@ -50,3 +50,20 @@ func TestExecIsARunner(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+func TestFailedCarriesTheProgramsOwnMessage(t *testing.T) {
+	res, err := run.Command{Name: "/bin/sh", Args: []string{"-c", "echo 'ERROR: PERMISSION_DENIED on the ring' >&2; exit 1"}}.Run()
+	f := res.Failed(err)
+	if f == nil || !strings.Contains(f.Error(), "ERROR: PERMISSION_DENIED on the ring") {
+		t.Fatalf("Failed = %v, want the program's message", f)
+	}
+	if f := (run.Result{Code: 2, Stdout: "ya29.a-token\n"}).Failed(nil); f == nil || strings.Contains(f.Error(), "ya29") {
+		t.Errorf("Failed = %v, want a failure that never repeats standard output (it can hold a token)", f)
+	}
+	if f := (run.Result{}).Failed(nil); f != nil {
+		t.Errorf("Failed = %v for exit 0", f)
+	}
+	if _, err := (run.Command{Name: "/nonexistent"}).Run(); (run.Result{}).Failed(err) == nil {
+		t.Error("a program that can't start is no failure")
+	}
+}

@@ -988,11 +988,7 @@ func TestAReadCredentialCantBeObtained(t *testing.T) {
 			for _, c := range calls(res.Result, "tofu", "plan") {
 				t.Errorf("the new plan is made: %s", c.Line())
 			}
-			for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
-				if strings.Contains(text, "example-refusal") {
-					t.Errorf("%s shows the refusal:\n%s", where, text)
-				}
-			}
+			mentions(t, msg, "example-refusal") // GitHub's or Google's own reason
 		})
 	}
 }

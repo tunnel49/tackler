@@ -150,7 +150,7 @@ func TestAListingThatFailsStopsWithItsCause(t *testing.T) {
 		answer fakecli.Answer
 		want   string
 	}{
-		"refused":  {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\nmore\n", Exit: 1}, "ERROR: PERMISSION_DENIED"},
+		"refused":  {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\nmore\n", Exit: 1}, "exit status 1: ERROR: PERMISSION_DENIED%0Amore"},
 		"not JSON": {fakecli.Answer{Stdout: "key-1\n"}, "the listing is not a JSON list of the ring's keys"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -174,11 +174,15 @@ func TestAMissingKeyStopsAfterTheListing(t *testing.T) {
 }
 
 func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
-	want := "::error::can't act as " + resmanRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + resmanRO
-	for name, answer := range map[string]fakecli.Answer{
-		"refused":  {Stderr: "PERMISSION_DENIED\n", Exit: 1},
-		"no token": {Stdout: "\n"},
+	prefix := "::error::can't act as " + resmanRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + resmanRO + ": "
+	for name, tc := range map[string]struct {
+		answer fakecli.Answer
+		why    string
+	}{
+		"refused":  {fakecli.Answer{Stderr: "PERMISSION_DENIED\n", Exit: 1}, "exit status 1: PERMISSION_DENIED"},
+		"no token": {fakecli.Answer{Stdout: "\n"}, "gcloud printed no token"},
 	} {
+		answer, want := tc.answer, prefix+tc.why
 		t.Run(name, func(t *testing.T) {
 			res := planResman(t, resmanFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
 			wantCalls(t, res, listCall, tokenCall)

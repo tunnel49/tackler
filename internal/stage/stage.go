@@ -2,12 +2,15 @@
 package stage
 
 import (
+	"errors"
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/planid"
@@ -251,8 +254,8 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	as := "--impersonate-service-account=" + account
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
-	if err != nil || tok.Code != 0 || token == "" {
-		return planned{}, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s", account, account)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return planned{}, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s: %v", account, account, orEmpty(f, "gcloud printed no token"))
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
@@ -261,7 +264,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	generation := strings.TrimSpace(state.Stdout)
 	if err != nil || state.Code != 0 || !isNumber(generation) {
-		return planned{}, "can't read the state of stage " + stage + ": " + firstLine(state.Stderr, err)
+		return planned{}, "can't read the state of stage " + stage + ": " + orEmpty(state.Failed(err), "its generation is "+strconv.Quote(generation)).Error()
 	}
 	// A stage needs what the stage before it hands on; it is read with the stage's read-only
 	// access.
@@ -273,7 +276,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, "stage " + n + " has handed nothing on yet (" + object + "); apply stage " + n + " first"
 		}
 		if err != nil || res.Code != 0 {
-			return planned{}, "can't read " + object + ": " + firstLine(res.Stderr, err)
+			return planned{}, "can't read " + object + ": " + res.Failed(err).Error()
 		}
 	}
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
@@ -281,18 +284,18 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
 	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
-		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); err != nil || res.Code != 0 {
-		return planned{}, "tofu init failed for stage " + stage
+		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
+		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
 	if len(imports) > 0 {
 		// The state holds values: it is read, never printed.
 		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
-		if err != nil || shown.Code != 0 {
-			return planned{}, "can't read the state of stage " + stage
+		if f := shown.Failed(err); f != nil {
+			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
 		}
 		inState, err := StateAddresses([]byte(shown.Stdout))
 		if err != nil {
-			return planned{}, "can't read the state of stage " + stage
+			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
 		}
 		var adopt []string
 		for _, b := range imports {
@@ -308,7 +311,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return planned{}, "tofu plan failed for stage " + stage
+		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
 	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
 	if !p.changes {
@@ -316,17 +319,17 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		return p, ""
 	}
 	res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
-	if err == nil && res.Code == 0 {
-		p.modules, err = Modules([]byte(res.Stdout))
+	if f := res.Failed(err); f != nil {
+		return planned{}, "can't read the plan of stage " + stage + ": " + f.Error()
 	}
-	if err != nil || res.Code != 0 {
-		return planned{}, "can't read the plan of stage " + stage
+	if p.modules, err = Modules([]byte(res.Stdout)); err != nil {
+		return planned{}, "can't read the plan of stage " + stage + ": " + err.Error()
 	}
 	// A plan that imports is never kept, even if the code check missed it (Decision 5); the
 	// caller's stop removes the saved plan.
 	adopt, err := Importing([]byte(res.Stdout))
 	if err != nil {
-		return planned{}, "can't read the plan of stage " + stage
+		return planned{}, "can't read the plan of stage " + stage + ": " + err.Error()
 	}
 	if len(adopt) > 0 {
 		return planned{}, adoptMessage(stage, adopt)
@@ -419,13 +422,12 @@ func isNumber(s string) bool {
 	return true
 }
 
-// firstLine is the first line of a command's stderr, or the error that kept it from running.
-func firstLine(stderr string, err error) string {
-	if err != nil {
-		return err.Error()
+// orEmpty is f, or an error saying why when f is nil but the answer is still unusable.
+func orEmpty(f error, why string) error {
+	if f != nil {
+		return f
 	}
-	line, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
-	return line
+	return errors.New(why)
 }
 
 // appendTo appends text to a file.
@@ -459,6 +461,6 @@ func (j job) run(c run.Command) (run.Result, error) {
 
 // stop reports why the command stopped and returns exit code 1.
 func stop(stderr io.Writer, msg string) int {
-	fmt.Fprintln(stderr, "::error::"+msg)
+	annotate.Error(stderr, msg)
 	return 1
 }

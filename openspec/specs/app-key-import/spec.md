@@ -19,19 +19,19 @@ Given the one-time code GitHub gives back after creating one of Tackler's Apps f
 - **THEN** no part of the private key, the client secret or the webhook secret appears in its output or the run summary
 - **AND** no file holding the private key remains afterwards
 
-### Requirement: Only Tackler's Apps, as their manifests define them, get a key
-The App import SHALL refuse, before any Cloud KMS call, an App whose name is not the name of a manifest `config/github/apps/<role>.json`, that is not owned by the repository's owner, or whose permissions or events differ from its manifest.
+### Requirement: Only Tackler's Apps, as their manifests define them, get a key imported
+The App import SHALL refuse, importing nothing, an App whose name is not the name of a manifest `config/github/apps/<role>.json`, that is not owned by the repository's owner, or whose permissions or events differ from its manifest.
 
 #### Scenario: An App that isn't Tackler's is refused
 - **WHEN** the code is for an App named `someone-else`, or for the labels App owned by another account
-- **THEN** it stops with an error naming the App, and makes no Cloud KMS call
+- **THEN** it stops with an error naming the App, and imports no key
 
 #### Scenario: An App with other permissions is refused
 - **WHEN** the code is for the labels App with a permission its manifest doesn't give
-- **THEN** it stops with an error that says to delete the App and create it again from the bootstrap page, and makes no Cloud KMS call
+- **THEN** it stops with an error that says to delete the App and create it again from the bootstrap page, and imports no key
 
-### Requirement: A bad code or a missing key stops the import
-The App import SHALL stop with an error that says what to do, and import nothing, when the code is malformed, when GitHub refuses it, or when the ring doesn't hold exactly one key labelled for the App.
+### Requirement: A bad code stops the import
+The App import SHALL stop with an error that says what to do, and import nothing, when the code is malformed or GitHub refuses it; GitHub's answer SHALL be in the error.
 
 #### Scenario: A malformed code stops before any call
 - **WHEN** the code holds anything but letters and digits
@@ -39,11 +39,18 @@ The App import SHALL stop with an error that says what to do, and import nothing
 
 #### Scenario: A code GitHub refuses stops
 - **WHEN** GitHub refuses the code (used, or older than an hour)
-- **THEN** it stops with an error that says to create the App again, and makes no Cloud KMS call
+- **THEN** it stops with an error that says to create the App again, and imports no key
+
+### Requirement: Google's side is checked before the code is used
+Before GitHub redeems the one-time code, the App import SHALL find exactly one key labelled `tackler-role=app-<role>` for every App manifest and make an active import job; when either fails it SHALL stop with Google's reason, say that the code was not used, and not call GitHub.
 
 #### Scenario: No key, or more than one, labelled for the App stops
 - **WHEN** the ring holds no key labelled `tackler-role=app-labels`, or two
-- **THEN** it stops with an error naming the label, and imports nothing
+- **THEN** it stops with an error naming the label, imports nothing, and makes no request to GitHub
+
+#### Scenario: A key ring Google won't open keeps the code
+- **WHEN** gcloud refuses to list the key ring, or to make the import job, printing its reason
+- **THEN** it stops with an error that holds gcloud's reason and says the same code can be used again, and makes no request to GitHub
 
 ### Requirement: The App import workflow only runs the command
 The workflow "Setup · Import an App key" SHALL be started by hand with the code as its one input, check that whoever started it is an operator before anything else, sign in to Google Cloud as the `app-import` environment, and run the App import once.

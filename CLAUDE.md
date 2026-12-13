@@ -123,7 +123,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the bootstrap page's one-time
-  code → the App's private key as a new version of its Cloud KMS key; the App must be named in a
+  code → the App's private key as a new version of its Cloud KMS key; it finds every App's key
+  and makes the import job before redeeming the code; the App must be named in a
   manifest, owned by the repository's owner, with exactly its permissions), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
@@ -131,7 +132,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
   `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
-  source); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program). Test
+  source); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program;
+  `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
+  every line), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
   and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
@@ -183,6 +186,14 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
   local `TF_CLI_CONFIG_FILE` names; it must hold `go-gandi/gandi` too), for `mock_provider "github"`; `liveStage` runs plain
   tofu with the served provider against the fake GitHub API.
+- Never hide an upstream error (spec `upstream-errors`): when gcloud, OpenTofu or the GitHub API
+  fails, the stop or warning holds its own message (`run.Result.Failed` for a program's standard
+  error, `ghanswer.Message` for GitHub's answer, the transport's reason when GitHub can't be
+  reached), written with `annotate.Error` so every line reaches the run page. Never standard
+  output (it can hold a token or a state), never a credential or secret. A test of each failure
+  checks that the upstream message is in the log.
+- Before an irreversible step (a one-time code, a delete), check everything that can fail
+  first, so a failed run leaves nothing used up.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no

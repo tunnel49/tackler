@@ -5,8 +5,10 @@ package run
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
+	"strings"
 )
 
 // Command is one external call. Env is the whole environment (nil means empty, never
@@ -59,4 +61,22 @@ func tee(buf *bytes.Buffer, w io.Writer) io.Writer {
 		return buf
 	}
 	return io.MultiWriter(buf, w)
+}
+
+// Failed is nil when the command ran and exited 0. Otherwise it is an error that carries the
+// program's own message (its standard error, or why it could not start), so that a caller passes
+// the upstream reason on instead of hiding it. Standard output is never used: it can hold a
+// token or a state.
+func (r Result) Failed(err error) error {
+	if err != nil {
+		return err
+	}
+	if r.Code == 0 {
+		return nil
+	}
+	msg := strings.TrimSpace(r.Stderr)
+	if msg == "" {
+		return fmt.Errorf("exit status %d, nothing on standard error", r.Code)
+	}
+	return fmt.Errorf("exit status %d: %s", r.Code, msg)
 }

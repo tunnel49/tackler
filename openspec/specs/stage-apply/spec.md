@@ -424,14 +424,13 @@ change the outcome.
 - **THEN** the command exits 0 and the stage is applied
 - **AND** stderr holds a line that starts with `::warning::` and contains `could not be revoked` and `expires within the hour`, and no token appears in it
 
-### Requirement: A credential that can't be obtained stops Apply before anything is written
-When a credential a module needs can't be obtained, the command SHALL stop before applying, with a
-message that names the module and shows no credential, secret or response from GitHub or Google.
+### Requirement: A credential that can't be obtained stops Apply with the upstream reason
+When a credential a module needs can't be obtained, the command SHALL stop before applying, with a message that names the module and holds GitHub's or Google's reason, and shows no credential or secret.
 
 #### Scenario: A read credential can't be obtained
 - **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the read token for `planning` with status 422 and the body `example-refusal`, and again but `gandi-read` can't be read
-- **THEN** it stops with a message that contains `can't get read access for module planning` (the first time) or `can't get read access for module dns` (the second)
-- **AND** the new plan is not made, nothing is applied, and no message contains `example-refusal`
+- **THEN** it stops with a message that contains `can't get read access for module planning` and `example-refusal` (the first time) or `can't get read access for module dns` and gcloud's error (the second)
+- **AND** the new plan is not made and nothing is applied
 
 #### Scenario: A write credential can't be obtained
 - **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the write token for `labels`, and again but `gandi-write` can't be read

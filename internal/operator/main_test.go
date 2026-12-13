@@ -101,9 +101,12 @@ func TestALoginNotInGitHubsFormIsNoneWithoutARequest(t *testing.T) {
 }
 
 func TestARoleThatCantBeReadStops(t *testing.T) {
-	srv := serve(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) })
+	srv := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(500)
+		_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+	})
 	code, out, errb := check(nil, env(srv.URL))
-	if code != 1 || out != "" || errb != "::error::can't read the role of octo on tunnel49/tackler (status 500)\n" {
+	if code != 1 || out != "" || errb != "::error::can't read the role of octo on tunnel49/tackler (GitHub answered 500: Server Error)\n" {
 		t.Errorf("%d %q %q", code, out, errb)
 	}
 }

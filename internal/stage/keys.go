@@ -87,8 +87,8 @@ func ListArgs(keyring string) []string {
 // listKeys lists the keys of keyring with gcloud (the job's own sign-in) and finds stage's keys.
 func listKeys(keyring, stage string, gcloud func(...string) (run.Result, error)) (Keys, error) {
 	res, err := gcloud(ListArgs(keyring)...)
-	if err != nil || res.Code != 0 {
-		return Keys{}, cantList(keyring, firstLine(res.Stderr, err))
+	if f := res.Failed(err); f != nil {
+		return Keys{}, cantList(keyring, f.Error())
 	}
 	return FindKeys([]byte(res.Stdout), keyring, stage)
 }

@@ -36,23 +36,23 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"no readonly key": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{}, "gcloud", keysListCall("readonly")...)},
 			want: read + "labels: no key labelled tackler-role=app-readonly in " + ring},
 		"readonly not installed": {opt: func(o *options) { o.Env["GITHUB_REPOSITORY_OWNER"] = "someone-else" },
-			want: read + "labels: GitHub answered 404 for the installation of t49-tackler-plan"},
+			want: read + "labels: GitHub answered 404: Not Found (https://docs.github.com/rest) for the installation of t49-tackler-plan"},
 		"planning read refused": {github: func(api *githubapi.Server) {
 			api.RefuseToken("t49-tackler-plan", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
-		}, want: read + "planning: GitHub answered 422 for a token of t49-tackler-plan"},
+		}, want: read + "planning: GitHub answered 422: example-refusal for a token of t49-tackler-plan"},
 		"gandi-read": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-read")...)},
-			want: read + "dns: the secret gandi-read can't be read"},
+			want: read + "dns: the secret gandi-read can't be read: exit status 1: ERROR: example-refusal"},
 		"gandi-read empty": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "\n"}, "gcloud", secretCall("gandi-read")...)},
-			want: read + "dns: the secret gandi-read can't be read"},
+			want: read + "dns: the secret gandi-read can't be read: it is empty"},
 		"two labels keys": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: keyName("labels") + "\n" + keyName("labels") + "-2\n"}, "gcloud", keysListCall("labels")...)},
 			want: write + "labels: 2 keys labelled tackler-role=app-labels" + notApplied2},
 		"labels not signed": {rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", signCall("labels")...)},
-			want: write + "labels: Cloud KMS did not sign for t49-tackler-labels" + notApplied2},
+			want: write + "labels: Cloud KMS did not sign for t49-tackler-labels: exit status 1: ERROR: example-refusal" + notApplied2},
 		"labels write refused": {github: func(api *githubapi.Server) {
 			api.RefuseToken("t49-tackler-labels", map[string]string{"issues": "write", "metadata": "read"}, 403, "example-refusal")
-		}, want: write + "labels: GitHub answered 403 for a token of t49-tackler-labels" + notApplied2},
+		}, want: write + "labels: GitHub answered 403: example-refusal for a token of t49-tackler-labels" + notApplied2},
 		"gandi-write": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stderr: "ERROR: example-refusal\n", Exit: 1}, "gcloud", secretCall("gandi-write")...)},
-			want: write + "dns: the secret gandi-write can't be read" + notApplied2},
+			want: write + "dns: the secret gandi-write can't be read: exit status 1: ERROR: example-refusal" + notApplied2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := githubFake(t)
@@ -66,9 +66,6 @@ func TestStage2sCredentialStops(t *testing.T) {
 			res := applyWorkloads(t, stage2Fake(t, tc.rules...), api, opts...)
 			if errs := errorsOf(res); res.Code != 1 || len(errs) != 1 || errs[0] != "::error::"+tc.want {
 				t.Errorf("exit %d, errors %q\nwant ::error::%s", res.Code, errs, tc.want)
-			}
-			if strings.Contains(res.Stderr+res.Stdout, "example-refusal") {
-				t.Errorf("a refusal is shown:\n%s", res.Stderr)
 			}
 			if res.Summary != earlier {
 				t.Errorf("run page written: %q", res.Summary)

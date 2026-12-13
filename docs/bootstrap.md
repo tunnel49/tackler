@@ -196,10 +196,14 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each one:
 
-1. On the App bootstrap page, create the App from its manifest. GitHub shows a one-time code.
-2. Within the hour, run Actions → **Setup · Import an App key** with that code. It checks the
-   App against its manifest and puts the App's private key into Cloud KMS (the key labelled
-   `tackler-role=app-<role>`). The key is never shown or stored in GitHub.
+1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
+   tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
+   manifest changes), create the App from its manifest. GitHub shows a one-time code.
+2. Within the hour, run Actions → **Setup · Import an App key** with that code. It first checks
+   Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
+   same code works once the cause is fixed. Then it checks the App against its manifest and puts
+   the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
+   never shown or stored in GitHub.
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
@@ -212,7 +216,7 @@ from main:
 
 - **`tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`** each end with
   exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
-  `1-resman/`, `2-workloads/`) in the state bucket, without listing the bucket's object names,
+  `1-resman/`, `2-workloads/`) in the state bucket (and list the bucket's object names, which OpenTofu's init needs),
   and encrypt and decrypt with their own stage's state key (the key labelled
   `tackler-role=state-<n>-<name>`). `tackler-resman-ro` also reads the object stage 0 hands on,
   `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under

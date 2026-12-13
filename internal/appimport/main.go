@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"maps"
 	"net/http"
@@ -54,6 +55,18 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		return stop(stderr, "GITHUB_REPOSITORY_OWNER and GITHUB_API_URL must be set")
 	}
 
+	// Everything that can fail on Google's side is checked before GitHub redeems the one-time
+	// code, so a failed run leaves the code usable.
+	k := kms{r: r, dir: dir, project: ring[1], location: ring[2], ring: ring[3]}
+	keys, err := k.appKeys(dir)
+	if err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
+	job, err := k.importJob(get("GITHUB_RUN_ID"))
+	if err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
+
 	app, err := convert(api, code)
 	if err != nil {
 		return stop(stderr, err.Error())
@@ -66,14 +79,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-
-	k := kms{r: r, dir: dir, project: ring[1], location: ring[2], ring: ring[3]}
 	label := "tackler-role=app-" + role
-	key, err := k.key(label)
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
-	version, err := k.importKey(key, der, get("GITHUB_RUN_ID"))
+	key := keys[role]
+	version, err := k.importKey(key, job, der)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
@@ -134,21 +142,26 @@ func convert(api, code string) (app, error) {
 	refused := errors.New("GitHub refused the code: it works once, and only for an hour after the App was created. Delete the App and create it again from the bootstrap page")
 	req, err := http.NewRequest(http.MethodPost, api+"/app-manifests/"+code+"/conversions", nil)
 	if err != nil {
-		return app{}, refused
+		return app{}, fmt.Errorf("the request to convert the code can't be made: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
-		return app{}, errors.New("GitHub can't be reached to convert the code")
+		return app{}, fmt.Errorf("GitHub can't be reached to convert the code: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusCreated {
-		return app{}, refused
+		// GitHub's own answer to a refused code is an error message, never the App's key.
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
+		return app{}, fmt.Errorf("%s. GitHub answered %s: %s", refused, res.Status, strings.TrimSpace(string(body)))
 	}
 	var a app
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&a); err != nil || a.Slug == "" || a.PEM == "" {
-		return app{}, errors.New("GitHub's answer for the code is not an App with a key")
+		if err == nil {
+			err = errors.New("no slug or no key in it")
+		}
+		return app{}, fmt.Errorf("GitHub's answer for the code is not an App with a key: %w", err)
 	}
 	return a, nil
 }
@@ -225,52 +238,74 @@ func (k kms) gcloud(args ...string) (run.Result, error) {
 	return k.r.Run(run.Command{Name: "gcloud", Args: args, Dir: k.dir})
 }
 
-// key is the name of the one key labelled label.
-func (k kms) key(label string) (string, error) {
-	res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
-	if err != nil || res.Code != 0 {
-		return "", fmt.Errorf("the keys of key ring %s can't be listed", k.ring)
+// keepCode ends an error that stops the import before GitHub redeems the code.
+const keepCode = ". The code was not used: once this is fixed, run the import again with the same code (it expires an hour after the App was created)"
+
+// appKeys is the name of the one key labelled tackler-role=app-<role> for each App manifest
+// config/github/apps/<role>.json (role -> key name).
+func (k kms) appKeys(dir string) (map[string]string, error) {
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no App manifest in %s", appsDir)
 	}
-	names := strings.Fields(res.Stdout)
-	if len(names) != 1 {
-		return "", fmt.Errorf("expected one Cloud KMS key labelled %s on key ring %s, found %d; stage 0 makes it", label, k.ring, len(names))
+	keys := map[string]string{}
+	for _, p := range paths {
+		role := strings.TrimSuffix(filepath.Base(p), ".json")
+		label := "tackler-role=app-" + role
+		res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
+		if f := res.Failed(err); f != nil {
+			return nil, fmt.Errorf("the keys of key ring %s can't be listed: %w", k.ring, f)
+		}
+		names := strings.Fields(res.Stdout)
+		if len(names) != 1 {
+			return nil, fmt.Errorf("expected one Cloud KMS key labelled %s on key ring %s, found %d; stage 0 makes it", label, k.ring, len(names))
+		}
+		keys[role] = names[0][strings.LastIndex(names[0], "/")+1:]
 	}
-	return names[0][strings.LastIndex(names[0], "/")+1:], nil
+	return keys, nil
 }
 
-// importKey imports der as a new version of key through a new import job, and returns the
-// version's number. The key is in a private file only while gcloud reads it.
-func (k kms) importKey(key string, der []byte, runID string) (string, error) {
-	tmp, err := os.MkdirTemp("", "app-import-")
-	if err != nil {
-		return "", errors.New("no private directory for the key")
-	}
-	defer os.RemoveAll(tmp)
-	file := filepath.Join(tmp, "key.der")
-	if err := os.WriteFile(file, der, 0o600); err != nil {
-		return "", errors.New("the key can't be written to a private file")
-	}
+// importJob makes a new import job on the ring and waits until it is active.
+func (k kms) importJob(runID string) (string, error) {
 	if runID == "" {
 		runID = time.Now().UTC().Format("20060102150405")
 	}
 	job := "import-" + runID
-	if res, err := k.gcloud("kms", "import-jobs", "create", job, "--import-method=rsa-oaep-3072-sha1-aes-256", "--protection-level=software"); err != nil || res.Code != 0 {
-		return "", fmt.Errorf("import job %s can't be created", job)
+	res, err := k.gcloud("kms", "import-jobs", "create", job, "--import-method=rsa-oaep-3072-sha1-aes-256", "--protection-level=software")
+	if f := res.Failed(err); f != nil {
+		return "", fmt.Errorf("import job %s can't be created: %w", job, f)
 	}
 	for i := 0; ; i++ {
 		res, err := k.gcloud("kms", "import-jobs", "describe", job, "--format=value(state)")
-		if err == nil && res.Code == 0 && strings.TrimSpace(res.Stdout) == "ACTIVE" {
-			break
+		if f := res.Failed(err); f != nil {
+			return "", fmt.Errorf("import job %s can't be read: %w", job, f)
+		}
+		if strings.TrimSpace(res.Stdout) == "ACTIVE" {
+			return job, nil
 		}
 		if i == looks-1 {
-			return "", fmt.Errorf("import job %s did not become active", job)
+			return "", fmt.Errorf("import job %s did not become active (state %s)", job, strings.TrimSpace(res.Stdout))
 		}
 		time.Sleep(wait)
 	}
+}
+
+// importKey imports der as a new version of key through job, and returns the version's number.
+// The key is in a private file only while gcloud reads it.
+func (k kms) importKey(key, job string, der []byte) (string, error) {
+	tmp, err := os.MkdirTemp("", "app-import-")
+	if err != nil {
+		return "", fmt.Errorf("no private directory for the key: %w", err)
+	}
+	defer os.RemoveAll(tmp)
+	file := filepath.Join(tmp, "key.der")
+	if err := os.WriteFile(file, der, 0o600); err != nil {
+		return "", fmt.Errorf("the key can't be written to a private file: %w", err)
+	}
 	res, err := k.gcloud("kms", "keys", "versions", "import", "--key="+key, "--import-job="+job,
 		"--algorithm=rsa-sign-pkcs1-2048-sha256", "--target-key-file="+file, "--format=value(name)")
-	if err != nil || res.Code != 0 {
-		return "", fmt.Errorf("Cloud KMS did not import the key into %s", key)
+	if f := res.Failed(err); f != nil {
+		return "", fmt.Errorf("Cloud KMS did not import the key into %s: %w", key, f)
 	}
 	name := strings.TrimSpace(res.Stdout)
 	return name[strings.LastIndex(name, "/")+1:], nil
@@ -287,6 +322,6 @@ func lookup(env []string) func(string) string {
 
 // stop reports why the import stops and returns exit code 1.
 func stop(stderr io.Writer, msg string) int {
-	fmt.Fprintln(stderr, "::error::"+msg)
+	annotate.Error(stderr, msg)
 	return 1
 }
