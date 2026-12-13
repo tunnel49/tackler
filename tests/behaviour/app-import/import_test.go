@@ -117,6 +117,7 @@ type importRun struct {
 	checkRefused      string // Google refuses the secret check with this message (403)
 	tokenRefused      string // gcloud prints no access token, this on standard error
 	addRefused        string // Google refuses the new secret version with this message (403)
+	addUnnamed        bool   // Google adds the secret version but its answer names none
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -151,6 +152,9 @@ func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server,
 	}
 	if r.addRefused != "" {
 		sm.RefuseAdd(403, r.addRefused)
+	}
+	if r.addUnnamed {
+		sm.AnswerAddWithoutName()
 	}
 	if r.checkRefused != "" {
 		sm.Fail(403, "PERMISSION_DENIED", r.checkRefused)

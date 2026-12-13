@@ -275,6 +275,37 @@ func TestGoogleRefusesTheNewVersion(t *testing.T) {
 	}
 }
 
+// Scenario: Google's answer names no new version
+func TestGooglesAnswerNamesNoNewVersion(t *testing.T) {
+	r := signinRun(t)
+	r.addUnnamed = true
+	res, _ := runImport(t, r)
+	if res.Code != 1 {
+		t.Errorf("exit %d, want 1", res.Code)
+	}
+	var errLine string
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			errLine = l
+		}
+	}
+	for _, w := range []string{"names no version", "github-app-signin", "create it again from the bootstrap page"} {
+		if !strings.Contains(errLine, w) {
+			t.Errorf("the ::error:: line doesn't hold %q:\n%s", w, res.Stderr)
+		}
+	}
+	for name, text := range map[string]string{"log": res.Stdout, "run summary": res.Summary} {
+		if strings.Contains(text, "stored") {
+			t.Errorf("the %s reports the client ID and secret stored:\n%s", name, text)
+		}
+	}
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "run summary": res.Summary} {
+		if strings.Contains(text, signinApp(t).ClientSecret) {
+			t.Errorf("the %s holds the client secret", name)
+		}
+	}
+}
+
 // Requirement: The job's Google access token is masked in the log
 
 // Scenario: The Google access token is masked before it can show
