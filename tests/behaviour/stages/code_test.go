@@ -398,6 +398,11 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.audit_sink":          "organization-baseline",
 	"google_organization_iam_member.groups":         "organization-baseline",
 	"google_billing_account_iam_member.groups":      "organization-baseline",
+	// The console's (openspec/changes/console-sign-in).
+	"google_secret_manager_secret_iam_member.console_reader": "stage-access",
+	"google_secret_manager_secret_iam_member.console_import": "stage-access",
+	"google_service_account_iam_member.console_deployer":     "stage-access",
+	"google_cloud_run_v2_service_iam_member.public":          "stage-access",
 }
 
 // Scenario: The stage tests run without credentials

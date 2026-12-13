@@ -180,3 +180,37 @@ resource "google_billing_account_iam_member" "stage" {
   member             = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
   depends_on         = [terraform_data.config]
 }
+
+# The console (console.tf): its identity reads the client secret and nothing else; approved
+# app-import runs see that one secret and add versions to it (no access to a value); stage 0's
+# read-write identity may deploy the service as the console's identity (and as no other); anyone
+# may call the service, which checks who signs in itself.
+resource "google_secret_manager_secret_iam_member" "console_reader" {
+  project   = google_secret_manager_secret.console.project
+  secret_id = google_secret_manager_secret.console.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${local.console_email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "console_import" {
+  for_each  = toset(["roles/secretmanager.secretVersionAdder", "roles/secretmanager.viewer"])
+  project   = google_secret_manager_secret.console.project
+  secret_id = google_secret_manager_secret.console.secret_id
+  role      = each.key
+  member    = local.environment["app-import"]
+}
+
+resource "google_service_account_iam_member" "console_deployer" {
+  service_account_id = "projects/${google_service_account.console.project}/serviceAccounts/${local.console_email}"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.tackler["bootstrap-rw"].email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  count    = length(google_cloud_run_v2_service.console)
+  project  = google_cloud_run_v2_service.console[0].project
+  location = google_cloud_run_v2_service.console[0].location
+  name     = google_cloud_run_v2_service.console[0].name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}

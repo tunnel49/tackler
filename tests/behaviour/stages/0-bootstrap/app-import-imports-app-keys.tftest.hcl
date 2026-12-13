@@ -150,6 +150,10 @@ run "approved_app_import_runs_import_app_keys" {
     error_message = "approved app-import runs may not add versions to the planning App's key t49-applan (google_kms_crypto_key_iam_member.app_import[\"planning\"])"
   }
   assert {
+    condition     = try(join(",", sort([for k, g in google_secret_manager_secret_iam_member.console_import : g.role if g.member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import" && g.project == "t49-seedaa" && g.secret_id == "console-github-client-secret"])) == "roles/secretmanager.secretVersionAdder,roles/secretmanager.viewer", false)
+    error_message = "approved app-import runs may not see and add versions to the secret console-github-client-secret (google_secret_manager_secret_iam_member.console_import)"
+  }
+  assert {
     condition     = alltrue([for x in concat(
       [for k, g in google_service_account_iam_member.impersonate : { address = "impersonate[${k}]", member = g.member, role = g.role, on = g.service_account_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
@@ -162,11 +166,14 @@ run "approved_app_import_runs_import_app_keys" {
     [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
     [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],
       [for k, g in google_secret_manager_secret_iam_member.gandi : { address = "gandi[${k}]", member = g.member, role = g.role, on = strcontains(g.secret_id, "/secrets/") ? g.secret_id : "projects/${g.project}/secrets/${g.secret_id}", cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_secret_manager_secret_iam_member.console_import : { address = "console_import[${k}]", member = g.member, role = g.role, on = "projects/${g.project}/secrets/${g.secret_id}", cond = try(g.condition[0].expression, "") }],
+      [{ address = "console_reader", member = google_secret_manager_secret_iam_member.console_reader.member, role = google_secret_manager_secret_iam_member.console_reader.role, on = "projects/${google_secret_manager_secret_iam_member.console_reader.project}/secrets/${google_secret_manager_secret_iam_member.console_reader.secret_id}", cond = "" }],
+      [{ address = "console_deployer", member = google_service_account_iam_member.console_deployer.member, role = google_service_account_iam_member.console_deployer.role, on = google_service_account_iam_member.console_deployer.service_account_id, cond = "" }],
       [for k, g in google_project_iam_member.stage : { address = "project[${k}]", member = g.member, role = g.role, on = "projects/${trimprefix(g.project, "projects/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : contains(["projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan"], x.on) if strcontains(x.member, "example/tackler:app-import")])
-    error_message = "approved app-import runs hold a grant on something other than the key ring and the four App keys (a state key, a secret or an identity)"
+    ) : contains(["projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab", "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan", "projects/t49-seedaa/secrets/console-github-client-secret"], x.on) && x.role != "roles/secretmanager.secretAccessor" if strcontains(x.member, "example/tackler:app-import")])
+    error_message = "approved app-import runs hold a grant on something other than the key ring, the four App keys and the console's secret (a state key, another secret or an identity), or may read a secret's value"
   }
 }

@@ -77,6 +77,8 @@ stages:
       - roles/iam.roleAdmin
       - roles/storage.admin
       - roles/serviceusage.serviceUsageAdmin
+      - roles/run.admin              # the console's service (tofu/0-bootstrap/console.tf)
+      - roles/artifactregistry.admin # the console's image repository, and Apply's push to it
   organization:
     bootstrap-rw:
       - roles/resourcemanager.organizationAdmin

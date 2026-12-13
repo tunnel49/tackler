@@ -44,12 +44,12 @@
 ## 4. Stage 0 (stage-code, stage-access)
 
 - [x] 4.1 Scenario "The APIs stage 0 uses are turned on in the seed project" (run, artifactregistry)
-- [ ] 4.2 Scenario "The console's objects are made"
-- [ ] 4.3 Scenarios "The service runs the image by digest", "No digest, no service", "A malformed digest is refused"
-- [ ] 4.4 Scenario "The console reads its secret and nothing else"
-- [ ] 4.5 Scenario "The console is public"
-- [ ] 4.6 Scenario "Approved app-import runs import App keys and never touch a state key" (the secret)
-- [ ] 4.7 Scenario "The bootstrap read-write identity can deploy the console"; every grant-listing scenario file knows the new grants
+- [x] 4.2 Scenario "The console's objects are made"
+- [x] 4.3 Scenarios "The service runs the image by digest", "No digest, no service", "A malformed digest is refused"
+- [x] 4.4 Scenario "The console reads its secret and nothing else"
+- [x] 4.5 Scenario "The console is public"
+- [x] 4.6 Scenario "Approved app-import runs import App keys and never touch a state key" (the secret)
+- [x] 4.7 Scenario "The bootstrap read-write identity can deploy the console"; every grant-listing scenario file knows the new grants
 
 ## 5. Plan and Apply (stage-plan, stage-apply, plan-run)
 

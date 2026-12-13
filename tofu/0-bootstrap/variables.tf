@@ -126,3 +126,16 @@ variable "alert_email" {
   sensitive   = true
   default     = null
 }
+
+# The console image's digest (sha256:<64 hex>), built from the checkout by build-console. The
+# stage command gives it once the image repository is in the stage's state, and "" before: the
+# service waits for its repository (design.md of console-sign-in, Decision 5).
+variable "console_image" {
+  description = "Digest of the console's image, or \"\" while its repository doesn't exist yet."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.console_image == "" || can(regex("^sha256:[0-9a-f]{64}$", var.console_image))
+    error_message = "console_image: the console image is named by its digest, sha256:<64 lowercase hex digits>."
+  }
+}
