@@ -101,6 +101,8 @@ type apply struct {
 	// planText is what the new plan's `tofu plan` prints; "" is newPlanText.
 	planText string
 	answers  []fakecli.Rule // tried before the defaults
+	// registry is the stand-in registry's URL ("" is none).
+	registry string
 }
 
 func applyEnv() map[string]string {
@@ -156,7 +158,7 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, a.answers...)
 	fake.Answer(t, applyRules(a)...)
-	return runStage(t, fake, a.args, inproc.Invocation{
+	return runStageWith(t, fake, a.registry, a.args, inproc.Invocation{
 		Env:     env,
 		Unset:   a.unset,
 		Files:   files,

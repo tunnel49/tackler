@@ -206,12 +206,19 @@ func start(t *testing.T, r run) inproc.Result {
 	})
 }
 
-// runStage calls stage.Main in-process with args, fake's runner and inv.
+// runStage calls stage.Main in-process with args, fake's runner and inv, and no registry.
 func runStage(t *testing.T, fake *fakecli.Fake, args []string, inv inproc.Invocation) inproc.Result {
+	t.Helper()
+	return runStageWith(t, fake, "", args, inv)
+}
+
+// runStageWith calls stage.Main in-process as runStage does, with registry (a stand-in
+// registry's URL) as the address of every image registry request.
+func runStageWith(t *testing.T, fake *fakecli.Fake, registry string, args []string, inv inproc.Invocation) inproc.Result {
 	t.Helper()
 	inv.Fake = fake
 	return inproc.Invoke(t, inv, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return tackler.Main(fake.Runner(), dir, args, env, stdout, stderr)
+		return tackler.Main(fake.Runner(), registry, dir, args, env, stdout, stderr)
 	})
 }
 

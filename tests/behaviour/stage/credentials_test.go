@@ -186,6 +186,8 @@ type stage2 struct {
 	answers []fakecli.Rule // tried before the defaults
 	// github sets up the fake GitHub API further (refusals, failing revocations).
 	github func(api *githubapi.Server)
+	// registry is the stand-in registry's URL ("" is none).
+	registry string
 }
 
 type s2result struct {
@@ -298,7 +300,7 @@ func startStage2(t *testing.T, s stage2) s2result {
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, s.answers...)
 	fake.Answer(t, stage2Rules(s)...)
-	res := runStage(t, fake, []string{"apply", wlStage}, inproc.Invocation{
+	res := runStageWith(t, fake, s.registry, []string{"apply", wlStage}, inproc.Invocation{
 		Env:     env,
 		Unset:   s.unset,
 		Files:   files,
