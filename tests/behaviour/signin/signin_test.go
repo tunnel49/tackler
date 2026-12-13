@@ -1338,3 +1338,55 @@ func TestAFailedUserLookupRevokesTheToken(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Only GitHub's own next page is followed
+func TestOnlyGitHubsOwnNextPageIsFollowed(t *testing.T) {
+	var mu sync.Mutex
+	var reached []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		reached = append(reached, r.Method+" "+r.URL.String()+" "+r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"total_count":0,"installations":[]}`)
+	}))
+	t.Cleanup(elsewhere.Close)
+	other, err := url.Parse(elsewhere.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Host = "localhost:" + other.Port() // another host name, the same listener
+	for name, next := range map[string]func(s *service) *url.URL{
+		"another host": func(*service) *url.URL { return other },
+		"another scheme": func(s *service) *url.URL {
+			u, _ := url.Parse(s.github.URL())
+			u.Scheme = "https"
+			return u
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mu.Lock()
+			reached = nil
+			mu.Unlock()
+			s := start(t, func(f fakes, _ *signin.Config) {
+				f.github.SetInstallations("tunnel49", []githubapi.Installation{
+					{ID: 1, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+				})
+			})
+			to := next(s)
+			s.github.SetInstallationsNext("tunnel49", to.String()+"/orgs/tunnel49/installations?per_page=100&page=2")
+			p := s.get(t, "/", s.signedIn(t))
+			mu.Lock()
+			if len(reached) != 0 {
+				t.Errorf("the next page on %s was requested: %q", to.Host, reached)
+			}
+			mu.Unlock()
+			if !strings.Contains(html.UnescapeString(p.body), "couldn't be read completely") {
+				t.Errorf("GET / = %d, the page doesn't say the list couldn't be read completely:\n%s", p.status, p.body)
+			}
+			if lines := s.linesWith(to.Host); len(lines) == 0 {
+				t.Errorf("the log doesn't name %s:\n%s", to.Host, s.log.String())
+			}
+		})
+	}
+}

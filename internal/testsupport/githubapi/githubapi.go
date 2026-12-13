@@ -91,6 +91,8 @@ type Server struct {
 
 	// Organizations' installed Apps (installations.go): lower-cased org -> its list.
 	installations map[string][]Installation
+	// The next page the last page names instead of none (SetInstallationsNext).
+	installationsNext map[string]string
 }
 
 var (

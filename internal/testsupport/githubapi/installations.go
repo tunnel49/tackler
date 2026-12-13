@@ -36,6 +36,17 @@ func (s *Server) SetInstallations(org string, list []Installation) {
 	s.installations[strings.ToLower(org)] = append([]Installation(nil), list...)
 }
 
+// SetInstallationsNext makes the last page of org's installed Apps name next as its next page in
+// the Link header, as a GitHub that pointed elsewhere would.
+func (s *Server) SetInstallationsNext(org, next string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.installationsNext == nil {
+		s.installationsNext = map[string]string{}
+	}
+	s.installationsNext[strings.ToLower(org)] = next
+}
+
 // serveInstallations answers GET /orgs/{org}/installations and reports whether path was it.
 func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, token string) bool {
 	m := installationsPath.FindStringSubmatch(r.URL.Path)
@@ -48,6 +59,7 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 	s.mu.Lock()
 	si := s.signIn
 	list, ok := s.installations[strings.ToLower(m[1])]
+	elsewhere := s.installationsNext[strings.ToLower(m[1])]
 	s.mu.Unlock()
 	if si.Token == "" || token != si.Token {
 		unauthorized(w)
@@ -72,6 +84,8 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 	if to < len(list) {
 		next := fmt.Sprintf("%s%s?per_page=%d&page=%d", s.srv.URL, r.URL.Path, perPage, page+1)
 		w.Header().Set("Link", fmt.Sprintf(`<%s>; rel="next"`, next))
+	} else if elsewhere != "" {
+		w.Header().Set("Link", fmt.Sprintf(`<%s>; rel="next"`, elsewhere))
 	}
 	out := []map[string]any{}
 	for _, in := range list[from:to] {
