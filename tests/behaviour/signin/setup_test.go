@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -162,5 +163,26 @@ func TestTheSetupCookie(t *testing.T) {
 	decoded, _ := base64.RawURLEncoding.DecodeString(c.Value)
 	if strings.Contains(c.Value, state) || bytes.Contains(decoded, []byte(state)) {
 		t.Errorf("the setup cookie %q holds the state %q", c.Value, state)
+	}
+}
+
+// Scenario: Every setup has its own state
+func TestEverySetupHasItsOwnState(t *testing.T) {
+	random := &randomSource{}
+	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
+	first, second := s.get(t, "/setup"), s.get(t, "/setup")
+	s1, s2 := formOf(t, first).state(t), formOf(t, second).state(t)
+	c1, c2 := cookieNamed(first, setupCookie), cookieNamed(second, setupCookie)
+	if c1 == nil || c2 == nil {
+		t.Fatalf("a GET /setup set no %s cookie", setupCookie)
+	}
+	if s1 == s2 {
+		t.Errorf("both setups have the state %q", s1)
+	}
+	if c1.Value == c2.Value {
+		t.Errorf("both setups have the setup cookie value %q", c1.Value)
+	}
+	for i, v := range []string{s1, s2} {
+		random.checkRandom(t, fmt.Sprintf("setup %d's state", i+1), v)
 	}
 }

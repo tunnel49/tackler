@@ -10,7 +10,7 @@ the list changes as the design emerges.
 - [x] 1.3 Scenario "A manifest for another address" (another address; two addresses; missing)
 - [x] 1.4 Scenario "The Create form"
 - [x] 1.5 Scenario "The setup cookie"
-- [ ] 1.6 Scenario "Every setup has its own state"
+- [x] 1.6 Scenario "Every setup has its own state"
 - [ ] 1.7 Scenario "The setup page's policy"
 - [ ] 1.8 Scenario "The code is shown with the steps"
 - [ ] 1.9 Scenario "A return without its valid state is refused" (no state; another state; no cookie; altered cookie)
