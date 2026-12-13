@@ -4,8 +4,10 @@ package signin_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"html"
+	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -136,5 +138,29 @@ func TestTheCreateForm(t *testing.T) {
 	}
 	if n := s.requests(); n != 0 {
 		t.Errorf("%d requests reached the fakes, want none", n)
+	}
+}
+
+// setupCookie is the name of the setup cookie.
+const setupCookie = "__Host-setup"
+
+// Scenario: The setup cookie
+func TestTheSetupCookie(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/setup")
+	c := cookieNamed(p, setupCookie)
+	if c == nil {
+		t.Fatalf("GET /setup sets no %s cookie: %q", setupCookie, p.header.Values("Set-Cookie"))
+	}
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 3600 {
+		t.Errorf("the setup cookie is %q, want HttpOnly, Secure, SameSite=Lax, Path=/ and Max-Age=3600", c.Raw)
+	}
+	state := formOf(t, p).state(t)
+	if state == "" {
+		t.Fatal("the form has no state to look for")
+	}
+	decoded, _ := base64.RawURLEncoding.DecodeString(c.Value)
+	if strings.Contains(c.Value, state) || bytes.Contains(decoded, []byte(state)) {
+		t.Errorf("the setup cookie %q holds the state %q", c.Value, state)
 	}
 }
