@@ -29,7 +29,7 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 				continue
 			}
 			required = append(required, f.path)
-			if got := strings.TrimSpace(attr(m[1], "version")); got != `"3.9.1"` {
+			if got := strings.TrimSpace(strings.SplitN(attr(m[1], "version"), "#", 2)[0]); got != `"3.9.1"` {
 				t.Errorf("%s requires hashicorp/random with the version constraint %s, want exactly \"3.9.1\"", f.path, got)
 			}
 		}
