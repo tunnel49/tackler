@@ -41,7 +41,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.34 Scenario "An ended session is revoked without a request"
 - [x] 1.35 Scenario "Stopping revokes every session"
 - [x] 1.36 Scenario "A new secret version is used at the next sign-in"
-- [ ] 1.37 Scenario "A refresh token is never kept"
+- [x] 1.37 Scenario "A refresh token is never kept"
 - [ ] 1.38 Scenario "Sign-ins are logged with the user and the result"
 - [ ] 1.39 Scenario "No secret in any page or log line"
 - [ ] 1.40 Scenario "Every other answer carries the headers"
