@@ -1622,3 +1622,17 @@ func TestASignInFinishingWhileTheServiceStopsGetsNoSession(t *testing.T) {
 	}
 	s.checkRevoked(t)
 }
+
+// Scenario: A failed revocation is tried again at the next sweep
+func TestAFailedRevocationIsTriedAgainAtTheNextSweep(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	s.post(t, "/signout", cookie)
+	if r := s.revocations(); len(r) != 0 {
+		t.Fatalf("a revocation reached GitHub while the secret couldn't be read: %+v", r)
+	}
+	s.secrets.StopFailing()
+	s.svc.Sweep() // what the service does each minute
+	s.checkRevoked(t)
+}

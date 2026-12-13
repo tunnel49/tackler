@@ -72,6 +72,13 @@ func (s *Server) Fail(code int, status, message string) {
 	s.fail = &googleError{code, message, status}
 }
 
+// StopFailing undoes Fail: later requests are answered as before it.
+func (s *Server) StopFailing() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail = nil
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
