@@ -122,6 +122,13 @@ type base struct {
 	layers         []string
 }
 
+// baseHistory is the stand-in base's history: one entry for each of its layers, as the real
+// base's.
+var baseHistory = []map[string]any{
+	{"created": "1970-01-01T00:00:00Z", "created_by": "bazel build //base:certificates", "comment": "stand-in"},
+	{"created": "1970-01-01T00:00:00Z", "created_by": "bazel build //base:passwd"},
+}
+
 // serveBase puts a linux/amd64 base image of two layers, running as a non-root user, on reg.
 func serveBase(t *testing.T, reg *registry.Server) base {
 	t.Helper()
@@ -138,8 +145,9 @@ func serveBase(t *testing.T, reg *registry.Server) base {
 	}
 	config, _ := json.Marshal(map[string]any{
 		"architecture": "amd64", "os": "linux", "created": "1970-01-01T00:00:00Z",
-		"config": map[string]any{"User": "65532", "Env": []string{"PATH=/usr/local/bin:/usr/bin:/bin"}, "WorkingDir": "/home/nonroot"},
-		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{"sha256:" + strings.Repeat("1", 64), "sha256:" + strings.Repeat("2", 64)}},
+		"config":  map[string]any{"User": "65532", "Env": []string{"PATH=/usr/local/bin:/usr/bin:/bin"}, "WorkingDir": "/home/nonroot"},
+		"rootfs":  map[string]any{"type": "layers", "diff_ids": []string{"sha256:" + strings.Repeat("1", 64), "sha256:" + strings.Repeat("2", 64)}},
+		"history": baseHistory,
 	})
 	b.config = reg.AddBlob(baseRepo, config)
 	manifest, _ := json.Marshal(map[string]any{
@@ -381,6 +389,42 @@ func TestWhatTheImageHolds(t *testing.T) {
 	}
 	if u, _, _ := strings.Cut(config.Config.User, ":"); u == "" || u == "0" || u == "root" {
 		t.Errorf("the configuration's user is %q, want one that is not root", config.Config.User)
+	}
+}
+
+// Scenario: The image's history matches its layers
+func TestTheImagesHistoryMatchesItsLayers(t *testing.T) {
+	b, _, _ := validBuild(t, nil)
+	succeeded(t, b)
+	layout, m := builtImage(t, b)
+	var config struct {
+		History []map[string]any `json:"history"`
+	}
+	if err := json.Unmarshal(blob(t, layout, m.Config.Digest), &config); err != nil {
+		t.Fatalf("the image's configuration: %v", err)
+	}
+	var layered []map[string]any
+	for _, h := range config.History {
+		if h["empty_layer"] != true {
+			layered = append(layered, h)
+		}
+	}
+	if len(layered) != len(m.Layers) {
+		t.Fatalf("the history has %d entries for layers, the image %d layers: want one entry for each\nhistory: %v", len(layered), len(m.Layers), config.History)
+	}
+	for i, want := range baseHistory {
+		got, _ := json.Marshal(layered[i])
+		w, _ := json.Marshal(want)
+		if string(got) != string(w) {
+			t.Errorf("history entry %d is %s, want the base's %s", i, got, w)
+		}
+	}
+	last := layered[len(layered)-1]
+	if by, _ := last["created_by"].(string); !strings.Contains(by, "build-signin-image") || !strings.Contains(by, "cmd/signin") {
+		t.Errorf("the program's history entry's created_by is %q, want one naming the build of the sign-in program (build-signin-image, cmd/signin)", by)
+	}
+	if _, ok := last["created"]; ok {
+		t.Errorf("the program's history entry holds a time %v, want none", last["created"])
 	}
 }
 
