@@ -8,6 +8,9 @@ package signin_test
 
 import (
 	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -82,5 +85,66 @@ func TestASettingIsMissing(t *testing.T) {
 				t.Errorf("%d requests reached the fakes, want none", n)
 			}
 		})
+	}
+}
+
+// service is one running service with the spec's settings, against its own fakes.
+type service struct {
+	fakes
+	url string
+	log *bytes.Buffer
+}
+
+func start(t *testing.T) *service {
+	t.Helper()
+	f := newFakes(t)
+	var log bytes.Buffer
+	svc, err := signin.New(config(f, settings(), &log))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(svc)
+	t.Cleanup(srv.Close)
+	return &service{f, srv.URL, &log}
+}
+
+// page is one answer of the service.
+type page struct {
+	status int
+	header http.Header
+	body   string
+}
+
+// get asks for path with cookies, following no redirect.
+func (s *service) get(t *testing.T, path string, cookies ...*http.Cookie) page {
+	t.Helper()
+	req, err := http.NewRequest("GET", s.url+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return page{resp.StatusCode, resp.Header, string(body)}
+}
+
+const signInOffer = `<a href="/signin">Sign in with GitHub</a>`
+
+// Scenario: A new visitor is offered the sign-in
+func TestANewVisitorIsOfferedTheSignIn(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/")
+	if p.status != 200 || !strings.Contains(p.body, signInOffer) {
+		t.Errorf("GET / = %d with\n%s\nwant 200 holding %s", p.status, p.body, signInOffer)
+	}
+	if n := s.requests(); n != 0 {
+		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
