@@ -96,12 +96,19 @@ var moves = map[string]map[string]mover{
 // sources, and settings for the baseline (tackler#49).
 var mustStayLive = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
-		"data.google_project.seed":                 every,
-		"google_folder.foundation":                 every,
-		"google_org_policy_policy.boolean":         every,
-		"google_org_policy_policy.list":            every,
-		"google_organization_iam_member.groups":    every,
-		"google_billing_account_iam_member.groups": every,
+		"data.google_project.seed":                   every,
+		"google_folder.foundation":                   every,
+		"google_org_policy_policy.boolean":           every,
+		"google_org_policy_policy.list":              every,
+		"google_organization_iam_member.groups":      every,
+		"google_billing_account_iam_member.groups":   every,
+		"google_project.logs":                        every,
+		"google_project_service.logs":                every,
+		"google_logging_project_bucket_config.audit": every,
+		"google_logging_organization_sink.audit":     every,
+		"google_project_iam_member.audit_sink":       every,
+		"google_bigquery_dataset.billing":            every,
+		"google_essential_contacts_contact.org":      every,
 	},
 	"2-workloads": {
 		"data.google_storage_bucket_object_content.resman": every,
@@ -112,24 +119,10 @@ var mustStayLive = map[string]map[string]func(key string) bool{
 // stage.
 var mainOnly = map[string]map[string]func(key string) bool{
 	"0-bootstrap": {
-		"random_string.logs":                         every,
-		"google_project.logs":                        every,
-		"google_project_service.logs":                every,
-		"google_logging_project_bucket_config.audit": every,
-		"google_logging_organization_sink.audit":     every,
-		"google_project_iam_member.audit_sink":       every,
-		"google_bigquery_dataset.billing":            every,
-		"google_essential_contacts_contact.org":      every,
-		"random_string.key":                          every,
-		"google_project_service.seed":                oneOf("orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"),
+		"random_string.logs":          every,
+		"random_string.key":           every,
+		"google_project_service.seed": oneOf("orgpolicy.googleapis.com", "logging.googleapis.com", "essentialcontacts.googleapis.com"),
 	},
-}
-
-// deletionProtection are the settings that let the first Apply delete a main-only object whose
-// own protection main's state keeps, by resource type (design.md Decision 3).
-var deletionProtection = map[string]map[string]any{
-	"google_project":          {"deletion_policy": "DELETE"},
-	"google_bigquery_dataset": {"delete_contents_on_destroy": true},
 }
 
 // The keys of main's identities and App keys.

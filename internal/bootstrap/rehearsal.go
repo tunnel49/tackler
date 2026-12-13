@@ -124,9 +124,6 @@ func (c *cutover) rehearse() error {
 	if err != nil {
 		return err
 	}
-	if rewritten, err = LiftDeletionProtection(stage, rewritten); err != nil {
-		return fmt.Errorf("rehearsing stage 0: lifting deletion protection: %v", err)
-	}
 	c.rewritten = map[string]string{stage: rewritten}
 	shown, err := c.tofu0(code, local, inputs, "", "tofu show", "show", "-json", plan)
 	if err != nil {
@@ -188,50 +185,4 @@ func (c *cutover) tofu0(dir, enc string, inputs []string, stdin, step string, ar
 		return "", fmt.Errorf("rehearsing on a copy of the state of 0-bootstrap: %s failed (tofu exited %d); nothing was changed", step, res.Code)
 	}
 	return res.Stdout, nil
-}
-
-// LiftDeletionProtection sets, in the plain state of stage, the settings that let the first
-// Apply delete each entry the rebuild doesn't manage (design.md Decision 3).
-func LiftDeletionProtection(stage, plain string) (string, error) {
-	dec := json.NewDecoder(strings.NewReader(plain))
-	dec.UseNumber()
-	var state map[string]any
-	if err := dec.Decode(&state); err != nil {
-		return "", err
-	}
-	resources, _ := state["resources"].([]any)
-	changed := false
-	for _, r := range resources {
-		res, _ := r.(map[string]any)
-		typ, _ := res["type"].(string)
-		name, _ := res["name"].(string)
-		lift, ok := deletionProtection[typ]
-		if !ok || res["mode"] != "managed" {
-			continue
-		}
-		instances, _ := res["instances"].([]any)
-		for _, i := range instances {
-			inst, _ := i.(map[string]any)
-			address := typ + "." + name
-			if k, ok := inst["index_key"].(string); ok {
-				address = instance(address, k)
-			}
-			attrs, _ := inst["attributes"].(map[string]any)
-			if p, _ := Place(stage, address); p.Placing != Deleted || attrs == nil {
-				continue
-			}
-			for k, v := range lift {
-				attrs[k] = v
-			}
-			changed = true
-		}
-	}
-	if !changed {
-		return plain, nil
-	}
-	out, err := json.Marshal(state)
-	if err != nil {
-		return "", err
-	}
-	return string(out) + "\n", nil
 }

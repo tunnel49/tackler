@@ -33,7 +33,7 @@
 - [ ] 1.27 Scenario "A program-made object outside main's state is imported" (run)
 - [x] 1.28 Scenario "Main-only objects stay in the state to be deleted" (preview lists them as destroys, flagged; the rehearsal's plan doesn't stop on them)
 - [x] 1.28a Scenario "Objects that must stay live leave the state" (run)
-- [ ] 1.28c The logs project, its audit log bucket, sink and billing dataset, and the essential contacts leave the state and stay live (decided 2026-12-13; scenarios of 1.28 and 1.28a updated; no deletion protection left to lift)
+- [x] 1.28c The logs project, its audit log bucket, sink and billing dataset, and the essential contacts leave the state and stay live (decided 2026-12-13; scenarios of 1.28 and 1.28a updated; no deletion protection left to lift)
 - [ ] 1.28b Data sources leave the state of stages 1 and 2 too in a run (stage 2's `data.google_storage_bucket_object_content.resman`; the stages without rehearsal get only moves so far)
 - [ ] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
 - [ ] 1.30 Scenario "A kept entry holds the live value"
