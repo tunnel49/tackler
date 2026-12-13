@@ -1098,3 +1098,36 @@ func TestStageCodeDeclaresNoSecretVersion(t *testing.T) {
 		})
 	}
 }
+
+// secretVersion is a Secret Manager secret version resource type, regional or not, of either
+// Google provider.
+var secretVersion = regexp.MustCompile(`^google(-beta)?_secret_manager_(regional_)?secret_version$`)
+
+// secretInput is the name of an input that would hold a secret's value (state_keys and app_keys
+// name keys, they hold no key material).
+var secretInput = regexp.MustCompile(`secret|token|password|passphrase|private`)
+
+// secretValues reads tofu/0-bootstrap/ under repo (modules included) as text, comments blanked
+// out, and returns a problem for each secret version resource and each input named for a
+// secret's value, plus one when it read no .tf file.
+func secretValues(repo string) []string {
+	files, err := readStageAt(repo, "0-bootstrap")
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/0-bootstrap/: %v", err)}
+	}
+	if len(files) == 0 {
+		return []string{"tofu/0-bootstrap/ has no .tf file"}
+	}
+	var problems []string
+	for _, b := range blocks(files) {
+		if b.kind == "resource" && secretVersion.MatchString(b.typ) {
+			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q puts a secret's value in the plan and state", b.file, b.line, b.typ, b.name))
+		}
+	}
+	for _, v := range hclBlocks(files, "variable") {
+		if secretInput.MatchString(v.name) {
+			problems = append(problems, fmt.Sprintf("%s:%d: variable %q would hold a secret's value", v.file, v.line, v.name))
+		}
+	}
+	return problems
+}
