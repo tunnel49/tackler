@@ -172,3 +172,12 @@ func TestTheHomePageCarriesTheHeaders(t *testing.T) {
 	s := start(t)
 	checkHeaders(t, "GET /", s.get(t, "/"))
 }
+
+// Scenario: An unknown session cookie is ignored
+func TestAnUnknownSessionCookieIsIgnored(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/", &http.Cookie{Name: "__Host-session", Value: "bm90LWEtc2Vzc2lvbi1pZC1ldmVyLWdpdmVu"})
+	if p.status != 200 || !strings.Contains(p.body, signInOffer) {
+		t.Errorf("GET / with an unknown session cookie = %d with\n%s\nwant 200 holding %s", p.status, p.body, signInOffer)
+	}
+}
