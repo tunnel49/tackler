@@ -80,3 +80,20 @@ func TestAnAppWhoseCallbackAddressDiffersFromItsManifestIsRefused(t *testing.T) 
 		t.Errorf("%d secret versions added, want none", n)
 	}
 }
+
+// Scenario: An App with a callback address its manifest has not is refused
+func TestAnAppWithACallbackAddressItsManifestHasNotIsRefused(t *testing.T) {
+	const there = "https://there.example.test/callback"
+	t.Run("callback URL", func(t *testing.T) {
+		app := labelsApp(t)
+		app.CallbackURLs = []string{there}
+		res, _ := runImport(t, importRun{conversion: &app})
+		stopsWithoutImport(t, res, there)
+	})
+	t.Run("redirect URL", func(t *testing.T) {
+		app := labelsApp(t)
+		app.RedirectURL = there
+		res, _ := runImport(t, importRun{conversion: &app})
+		stopsWithoutImport(t, res, there)
+	})
+}
