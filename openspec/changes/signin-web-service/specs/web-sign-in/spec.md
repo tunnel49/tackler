@@ -244,6 +244,10 @@ code, state, verifier, token, client secret or session ID SHALL ever reach a pag
 - **WHEN** the approver signs in, `mallory` (user `2002`) is refused, and a callback with a wrong state is refused
 - **THEN** the log holds one line naming `1001` and that they signed in, one naming `2002` and that they were refused, and one saying a state was refused
 
+#### Scenario: A failed sign-in is logged
+- **WHEN** one callback fails because the sign-in secret can't be read by then, one because GitHub refuses the code, and one because GitHub answers `GET /user` with 503
+- **THEN** for each, the log holds one line saying the sign-in failed that also holds the upstream reason
+
 #### Scenario: No secret in any page or log line
 - **WHEN** the approver signs in, browses, signs out, someone else is refused and GitHub fails an exchange
 - **THEN** none of `c0de`, any `state`, any `code_verifier`, `ghu_example`, `ghr_example`, `cs_example`, `ya29.example` or any session cookie value appears in any page or in the log
