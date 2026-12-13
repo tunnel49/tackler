@@ -225,3 +225,21 @@ func TestMainsRulesAreInForce(t *testing.T) {
 		file:  "mains-rules-in-force.tftest.hcl",
 	})
 }
+
+// Scenario: A rule taken out is lifted
+// (Stage 0 reads its policies with file(), so the scenario file's helper module set-policies/
+// rewrites the stage copy's org.yaml between the apply and the plan; see
+// rule-lifted.tftest.hcl. The plan is read as `tofu test -verbose` prints it: the policy for
+// sql.restrictPublicIp destroyed, and nothing else added, changed or destroyed.)
+func TestARuleTakenOutIsLifted(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "A rule taken out is lifted",
+		stage:   "0-bootstrap",
+		file:    "rule-lifted.tftest.hcl",
+		config:  "rule-lifted.org.yaml",
+		planRun: "plan_with_the_rule_taken_out",
+		want:    []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
+		wantRE:  []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
+	})
+}
