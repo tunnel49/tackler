@@ -11,10 +11,12 @@ var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
 
 // dropped are the prefixes of variables OpenTofu must not see: other Google credentials, the
 // runner's OIDC endpoint, through which it could mint one, argument variables, through which a
-// caller could add -refresh=true, GitHub and Gandi credentials, main's state key settings, and
-// stage 0's key inputs, which only the key ring's listing gives.
+// caller could add -refresh=true, GitHub and Gandi credentials, main's state key settings,
+// stage 0's key inputs, which only the key ring's listing gives, and the console image, which
+// only the command gives (console.go).
 var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS",
-	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY", "TF_VAR_state_keys", "TF_VAR_app_keys"}
+	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY", "TF_VAR_state_keys", "TF_VAR_app_keys",
+	"TF_VAR_" + consoleInput}
 
 // placeholders are the module token variables: each is "none" unless the command
 // gives that input a credential (stage 2 at Apply), whatever the caller's environment held.

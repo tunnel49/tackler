@@ -54,7 +54,7 @@
 ## 5. Plan and Apply (stage-plan, stage-apply, plan-run)
 
 - [x] 5.1 Scenarios "Stage 0 gets the image once the repository exists" and "Before the repository exists, stage 0 gets no image"
-- [ ] 5.2 Scenarios "The image digest is missing or malformed" and "A caller's image doesn't reach OpenTofu"
+- [x] 5.2 Scenarios "The image digest is missing or malformed" and "A caller's image doesn't reach OpenTofu"
 - [ ] 5.3 Scenario "Stage 0's Apply gets the image as Plan did"
 - [ ] 5.4 Scenario "The planned image is pushed before the apply"
 - [ ] 5.5 Scenarios "A plan that doesn't touch the service pushes nothing" and "Plans that differ push nothing"

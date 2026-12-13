@@ -173,3 +173,11 @@ func TestTofuEnvironmentGivesTheFoundKeyInputsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTofuEnvironmentDropsACallersConsoleImage(t *testing.T) {
+	for _, kv := range stage.TofuEnvironment([]string{"TF_VAR_console_image=sha256:ff", "TF_VAR_other=x"}, "tok", stage.Keys{State: "key"}, nil) {
+		if strings.HasPrefix(kv, "TF_VAR_console_image=") {
+			t.Errorf("kept %s", kv)
+		}
+	}
+}

@@ -5,6 +5,7 @@ package behaviour_test
 // and specs/stage-apply/spec.md, "Apply pushes the console image before applying it").
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -70,4 +71,55 @@ func TestBeforeTheRepositoryExistsStage0GetsNoImage(t *testing.T) {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	planGets(t, res, "")
+}
+
+// Scenario: The image digest is missing or malformed
+func TestTheImageDigestIsMissingOrMalformed(t *testing.T) {
+	for name, r := range map[string]struct {
+		env   map[string]string
+		unset []string
+	}{
+		"unset":     {unset: []string{"CONSOLE_IMAGE"}},
+		"malformed": {env: map[string]string{"CONSOLE_IMAGE": "latest"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := consolePlanRun(t, r.env, r.unset, consoleRepository)
+			msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+			mentions(t, msg, "CONSOLE_IMAGE")
+			noExternalCalls(t, res)
+		})
+	}
+}
+
+// Scenario: A caller's image doesn't reach OpenTofu
+func TestACallersImageDoesntReachOpenTofu(t *testing.T) {
+	caller := "sha256:" + strings.Repeat("f", 64)
+	noCallerImage := func(t *testing.T, res inproc.Result) {
+		t.Helper()
+		for _, c := range tofuCalls(t, res) {
+			for _, kv := range append(c.Env, c.Args...) {
+				if strings.Contains(kv, caller) {
+					t.Errorf("%s gets the caller's image (%s)", c.Line(), kv)
+				}
+			}
+		}
+	}
+	t.Run("stage 0", func(t *testing.T) {
+		res := consolePlanRun(t, map[string]string{"TF_VAR_console_image": caller}, nil, consoleRepository)
+		if res.Code != 0 {
+			t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+		}
+		planGets(t, res, consoleDigest)
+		noCallerImage(t, res)
+	})
+	t.Run("a stage that doesn't declare it", func(t *testing.T) {
+		res := startRO(t, run{
+			env:   map[string]string{"TF_VAR_console_image": caller},
+			unset: []string{"CONSOLE_IMAGE"},
+		})
+		if res.Code != 0 {
+			t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+		}
+		noCallerImage(t, res)
+	})
 }
