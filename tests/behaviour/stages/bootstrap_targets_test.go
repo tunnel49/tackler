@@ -276,3 +276,34 @@ func TestStage0NeedsNoUnitsFolderInput(t *testing.T) {
 		file:  "no-units-folder-input.tftest.hcl",
 	})
 }
+
+// Requirement: The bootstrap set holds none of the organization baseline
+
+// Scenario: The first run makes none of the baseline
+// (The state the run leaves, as `tofu test -verbose` prints it, holds no object of the
+// organization baseline, baselineAddresses in baseline_test.go.)
+func TestTheFirstRunMakesNoneOfTheBaseline(t *testing.T) {
+	t.Parallel()
+	name := "The first run makes none of the baseline"
+	runTargetedScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "bootstrap-no-baseline.tftest.hcl",
+		planRun: "first_run_makes_none_of_the_baseline",
+		check: func(t *testing.T, state string) {
+			objects := stateObject.FindAllStringSubmatch(state, -1)
+			if len(objects) == 0 {
+				t.Fatalf("Scenario %q: the run left no object:\n%s", name, state)
+			}
+			for _, m := range objects {
+				if baselineAddresses[strings.SplitN(m[1], "[", 2)[0]] {
+					t.Errorf("Scenario %q: the first run made %s, an object of the organization baseline", name, m[1])
+				}
+			}
+		},
+	})
+}
+
+// stateObject finds an object in the state `tofu test -verbose` prints: its address on a line
+// `# <address>:`.
+var stateObject = regexp.MustCompile(`(?m)^\s*# ([\w.]+(?:\[.*\])?):\s*$`)
