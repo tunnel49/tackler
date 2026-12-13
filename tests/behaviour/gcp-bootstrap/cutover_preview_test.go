@@ -235,8 +235,11 @@ func TestCutoverAddressItCantPlaceStops(t *testing.T) {
 
 // Requirement: Live objects in no state are imported.
 
-// Scenario: A program-made object outside main's state is imported
-func TestCutoverPreviewListsImports(t *testing.T) {
+// programMadeImports is the organization of Scenario "A program-made object outside main's state
+// is imported": the folder units and the grant of roles/billing.admin to tackler-bootstrap-rw
+// are live, and main's stage 0 state holds neither. It returns the org and the imports
+// expected, address → ID.
+func programMadeImports() (cutoverOrg, map[string]string) {
 	var held []string
 	for _, a := range mainStates["0-bootstrap"] {
 		if a != `google_folder.units` {
@@ -253,23 +256,29 @@ func TestCutoverPreviewListsImports(t *testing.T) {
 			After: map[string]any{"billing_account_id": billing, "role": "roles/billing.admin", "member": rw}},
 	}}
 	policy := `{"bindings": [{"role": "roles/billing.admin", "members": ["` + rw + `", "user:owner@example.com"]}]}` + "\n"
-	res := runCutover(t, cutoverOrg{
-		preview: true,
-		states:  map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
-		first: []fakecli.Rule{
-			fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"),
-			fakecli.Prefix(fakecli.Answer{Stdout: "folders/" + unitsFolder + "\n"}, "gcloud", "resource-manager", "folders", "list"),
-			fakecli.Prefix(fakecli.Answer{Stdout: policy}, "gcloud", "billing", "accounts", "get-iam-policy", billing),
-		},
-	})
+	return cutoverOrg{
+			states: map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
+			first: []fakecli.Rule{
+				fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"),
+				fakecli.Prefix(fakecli.Answer{Stdout: "folders/" + unitsFolder + "\n"}, "gcloud", "resource-manager", "folders", "list"),
+				fakecli.Prefix(fakecli.Answer{Stdout: policy}, "gcloud", "billing", "accounts", "get-iam-policy", billing),
+			},
+		}, map[string]string{
+			`google_folder.units`: "folders/" + unitsFolder,
+			grant:                 billing + " roles/billing.admin " + rw,
+		}
+}
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverPreviewListsImports(t *testing.T) {
+	r, imports := programMadeImports()
+	r.preview = true
+	res := runCutover(t, r)
 	exitZero(t, res.Result)
 	changesNothing(t, res.Result)
 	section := stageSection(res.Stdout, "0-bootstrap")
-	for _, line := range []string{
-		`google_folder.units = folders/` + unitsFolder,
-		grant + ` = ` + billing + ` roles/billing.admin ` + rw,
-	} {
-		if !strings.Contains(section, line) {
+	for address, id := range imports {
+		if line := address + " = " + id; !strings.Contains(section, line) {
 			t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s", line, res.Stdout)
 		}
 	}

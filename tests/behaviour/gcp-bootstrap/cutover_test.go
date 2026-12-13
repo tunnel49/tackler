@@ -431,6 +431,60 @@ func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
 	}
 }
 
+// Requirement: Live objects in no state are imported.
+
+// Scenario: A program-made object outside main's state is imported
+func TestCutoverProgramMadeObjectIsImported(t *testing.T) {
+	r, imports := programMadeImports()
+	res := runAfterPreview(t, r)
+	exitZero(t, res.Result)
+	write := stateWrite(res, "0-bootstrap")
+	if write < 0 {
+		t.Fatalf("the state of 0-bootstrap was not written to %s\nstderr:\n%s", stateObject("0-bootstrap"), res.Stderr)
+	}
+	for _, c := range bucketWrites(res) {
+		if c.Is("tofu", "import") {
+			t.Errorf("imported into main's state in the bucket, not into a copy: %s", c.Line())
+		}
+	}
+	for address, id := range imports {
+		// The written state is the copy the object was imported into: an import of it with its
+		// ID before the write, and a pull of that copy after the import and before the write.
+		imported := -1
+		for i, c := range res.Calls[:write] {
+			if c.Is("tofu", "import") && slices.Contains(c.Args, address) {
+				if c.Args[len(c.Args)-2] != address || c.Args[len(c.Args)-1] != id {
+					t.Errorf("imported %s, not as %s = %s", c.Line(), address, id)
+				}
+				imported = i
+			}
+		}
+		if imported < 0 {
+			t.Errorf("the state of 0-bootstrap written doesn't hold %s: no import of it before the write", address)
+			continue
+		}
+		pulled := slices.ContainsFunc(res.Calls[imported:write], func(c fakecli.Call) bool {
+			return c.Is("tofu", "state", "pull") && c.Dir == res.Calls[imported].Dir
+		})
+		if !pulled {
+			t.Errorf("the state of 0-bootstrap written is not the copy %s was imported into: no state pull of it after the import", address)
+		}
+		for _, c := range res.Calls {
+			if c.Program == "tofu" && slices.Contains(c.Args, address) && !c.Is("tofu", "import") {
+				t.Errorf("a call names %s, which is imported, neither created nor changed: %s", address, c.Line())
+			}
+		}
+	}
+	for _, c := range res.Calls {
+		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
+			t.Errorf("a gcloud call that changes something: %s", c.Line())
+		}
+		if c.Is("tofu", "apply") && !hasArg(c, "-refresh-only") && filepath.Base(c.Dir) == "0-bootstrap" {
+			t.Errorf("applied a change to 0-bootstrap: %s", c.Line())
+		}
+	}
+}
+
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.
 
 // mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only
