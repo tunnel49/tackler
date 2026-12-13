@@ -282,8 +282,9 @@ different addresses, and main's states are encrypted under names the rebuild can
 this job the rebuild's first Plan would recreate or destroy objects that exist.
 
 **It runs from its own branch.** The job is in branch `cutover-takes-over-main` only, which is
-never merged into `spec-first`: once the cut-over is done it has no further use. Clone that
-branch to run it.
+never merged: once the cut-over is done it has no further use. Clone that branch to run it.
+After the run, `spec-first` is renamed `main` (step 5 below); the branch's pull request then
+targets `main` and is closed unmerged.
 
 ### What the cut-over does
 
@@ -395,8 +396,10 @@ states are already taken over and changes nothing.
 
 ## The cut-over, step by step
 
-Every step is done in GitHub's web UI or in Cloud Shell in a browser. Rollback until step 6:
-restore each state object's previous version (printed by step 4) and keep running main.
+Every step is done in GitHub's web UI or in Cloud Shell in a browser. Rollback until step 7:
+restore each state object's previous version (printed by step 4), rename the branches back
+(`main` → `spec-first`, `main-before-rebuild` → `main`) if step 5 was done, and keep running
+main.
 
 1. **Inventory** (read only, Cloud Shell): read what the cut-over and the first Plans depend on,
    items Q-1 to Q-14 of the mapping (`docs/owner-review.md`, "To check on the first real run"):
@@ -411,22 +414,32 @@ restore each state object's previous version (printed by step 4) and keep runnin
    branch (above). Read it.
 4. **Run** (Cloud Shell): `go run ./cmd/gcp-bootstrap cutover`. Note the kept versions it
    prints.
-5. **Set the new variables** (GitHub: Settings → Secrets and variables → Actions → Variables):
+5. **Make the rebuild `main`** (GitHub: Settings → Branches, or the branch list's rename;
+   decided 2026-12-13): rename `main` to `main-before-rebuild`, then `spec-first` to `main`,
+   and make `main` the default branch again (Settings → General → Default branch: the default
+   follows the first rename). Google trusts Plan and Apply runs from `main` only, so the rebuild's Plan and Apply run from
+   there from now on. GitHub moves the pull requests that targeted `spec-first`, the cut-over
+   branch's included, to `main`; close the cut-over branch's pull request unmerged (the run is
+   done). Then check in Actions that `Setup · Plan` and `Setup · Apply` are enabled (step 2
+   disabled main's; GitHub keeps a workflow's enabled state by its file's path, which the
+   rebuild shares): enable them if not, and leave `Setup · Check for drift` and `Setup · Import
+   an App key` disabled.
+6. **Set the new variables** (GitHub: Settings → Secrets and variables → Actions → Variables):
    `GCP_SEED_PROJECT_NUMBER` (`gcloud projects describe "$PROJECT"
    --format='value(projectNumber)'` in Cloud Shell) and `GCP_ALERT_EMAIL` (see "Setting the
    printed variables"; keep main's if it is set).
-6. **Plan and Apply stage 0** (GitHub: enable `Setup · Plan` and `Setup · Apply` again, then
-   Actions → `Setup · Plan` → Run workflow, from `spec-first`). The Plan shows the in-place
-   changes, the replaced grants, the destroys and the creates the cut-over listed, and nothing
-   else. Read it, then run `Setup · Apply` with its plan ID, from `spec-first`.
-7. **The access sweep** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
+7. **Plan and Apply stage 0** (GitHub: Actions → `Setup · Plan` → Run workflow, from `main`).
+   The Plan shows the in-place changes, the replaced grants, the destroys and the creates the
+   cut-over listed, and nothing else. Read it, then run `Setup · Apply` with its plan ID, from
+   `main`.
+8. **The access sweep** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
    `go run ./cmd/gcp-bootstrap access` ("The access sweep", above).
-8. **Plan and Apply stage 1**, as in step 6. Its first Apply writes over main's placeholder
+9. **Plan and Apply stage 1**, as in step 7. Its first Apply writes over main's placeholder
    `outputs/1-resman.json`.
-9. **Plan and Apply stage 2**, as in step 6.
-10. **Delete main's old variables** (GitHub: Settings → Secrets and variables → Actions →
+10. **Plan and Apply stage 2**, as in step 7.
+11. **Delete main's old variables** (GitHub: Settings → Secrets and variables → Actions →
     Variables), which main's workflows read and the rebuild's don't: `GCP_FOUNDATION_FOLDER`,
     `GCP_UNITS_FOLDER`, `READONLY_KEY_VERSION`, `REPOS_KEY_VERSION`, `LABELS_KEY_VERSION` and
     `PLANNING_KEY_VERSION`. Keep `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`,
     `GCP_KMS_KEYRING`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT` and `GCP_ALERT_EMAIL`, which both
-    read, and `GCP_SEED_PROJECT_NUMBER` (step 5).
+    read, and `GCP_SEED_PROJECT_NUMBER` (step 6).

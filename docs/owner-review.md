@@ -236,7 +236,7 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   live objects, and only stage 0 (stages 1 and 2 can't be planned before stage 0's first
   Apply); O-6 the order in `docs/bootstrap.md` ("The cut-over, step by step").
 - **The cut-over is a one-off job of the bootstrap program** (design.md Decision 1), on its own
-  branch, never merged into `spec-first`; it replaces the adopt mode of Setup · Apply (tackler#48)
+  branch, never merged (after its run `spec-first` becomes `main`, decided 2026-12-13); it replaces the adopt mode of Setup · Apply (tackler#48)
   for main's objects.
 - **What `PLAN=1` shows after a run that stopped midway** (design.md, Open Questions): the
   preview reads each stage's state with the stage's encryption alone first; a stage that reads so
