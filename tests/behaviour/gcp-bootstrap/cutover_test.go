@@ -331,9 +331,7 @@ func TestCutoverRunWithoutPreviewStops(t *testing.T) {
 
 // Scenario: Main's states end in the rebuild's layout
 func TestCutoverRunWritesEachStateWithPlansEncryption(t *testing.T) {
-	home := t.TempDir()
-	exitZero(t, runCutover(t, cutoverOrg{home: home, preview: true}).Result)
-	res := runCutover(t, cutoverOrg{home: home})
+	res := runAfterPreview(t, cutoverOrg{})
 	exitZero(t, res.Result)
 	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
 		object := stateObject(stage)
@@ -349,5 +347,85 @@ func TestCutoverRunWritesEachStateWithPlansEncryption(t *testing.T) {
 		}
 		key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-"+stage]
 		planEncryption(t, object, parseEncryption(s.Encryption), key)
+	}
+}
+
+// runAfterPreview runs the cut-over's preview and then a run without PLAN=1 in the same HOME,
+// as the operator does; the preview must succeed. It returns the run.
+func runAfterPreview(t *testing.T, r cutoverOrg) newRun {
+	t.Helper()
+	if r.home == "" {
+		r.home = t.TempDir()
+	}
+	r.preview = true
+	preview := runCutover(t, r)
+	exitZero(t, preview.Result)
+	r.preview = false
+	return runCutover(t, r)
+}
+
+// stateWrite is the index in res.Calls of the first call that writes stage's state object in
+// the bucket (one of bucketWrites: a gcloud storage call naming the object, or a tofu call in a
+// directory initialised with the bucket at the stage's prefix), or -1.
+func stateWrite(res newRun, stage string) int {
+	prefix := map[string]string{}
+	for _, c := range res.Calls {
+		if c.Is("tofu", "init") && hasArg(c, "-backend-config=bucket") {
+			if p, ok := argValue(c, "-backend-config=prefix"); ok {
+				prefix[c.Dir] = p
+			}
+		}
+	}
+	writes := bucketWrites(res)
+	for i, c := range res.Calls {
+		if !slices.ContainsFunc(writes, func(w fakecli.Call) bool { return slices.Equal(w.Args, c.Args) && w.Dir == c.Dir }) {
+			continue
+		}
+		if c.Program == "gcloud" && slices.Contains(c.Args, stateObject(stage)) {
+			return i
+		}
+		if c.Program == "tofu" && prefix[c.Dir] == stage {
+			return i
+		}
+	}
+	return -1
+}
+
+// Scenario: Entries the rebuild keys differently are moved
+func TestCutoverMovesEntriesTheRebuildKeysDifferently(t *testing.T) {
+	res := runAfterPreview(t, cutoverOrg{})
+	exitZero(t, res.Result)
+	for _, c := range bucketWrites(res) {
+		if c.Is("tofu", "state", "mv") {
+			t.Errorf("moved an entry in main's state in the bucket, not in a copy: %s", c.Line())
+		}
+	}
+	for stage, moves := range map[string][][2]string{
+		"0-bootstrap": {
+			{`google_kms_crypto_key_iam_member.app_sign["labels apply"]`, `google_kms_crypto_key_iam_member.app_sign["labels"]`},
+			{`google_secret_manager_secret_iam_member.gandi["gandi-write apply"]`, `google_secret_manager_secret_iam_member.gandi["gandi-write"]`},
+		},
+		"1-resman": {
+			{`google_folder_iam_member.workloads["weave rw roles/resourcemanager.projectCreator"]`, `google_folder_iam_member.unit["weave roles/resourcemanager.projectCreator"]`},
+		},
+	} {
+		write := stateWrite(res, stage)
+		if write < 0 {
+			t.Errorf("the state of %s was not written to %s\nstderr:\n%s", stage, stateObject(stage), res.Stderr)
+			continue
+		}
+		for _, m := range moves {
+			// The written state is the copy the entries were moved in: the last move that
+			// names either address before the write takes main's address to the rebuild's.
+			last := fakecli.Call{}
+			for _, c := range res.Calls[:write] {
+				if c.Is("tofu", "state", "mv") && (slices.Contains(c.Args, m[0]) || slices.Contains(c.Args, m[1])) {
+					last = c
+				}
+			}
+			if !slices.Equal(last.Args, []string{"state", "mv", m[0], m[1]}) {
+				t.Errorf("the state of %s written holds %s, not %s: the last move of it before the write is %q", stage, m[0], m[1], last.Line())
+			}
+		}
 	}
 }
