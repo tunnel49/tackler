@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -76,15 +75,7 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
-	var manifest map[string]any
-	if json.Unmarshal([]byte(get("SIGNIN_MANIFEST")), &manifest) != nil || manifest == nil {
-		err := errors.New("SIGNIN_MANIFEST isn't a JSON object")
-		fmt.Fprintln(cfg.Log, err)
-		return nil, err
-	}
-	callback := get("SERVICE_URL") + "/callback"
-	if urls, ok := manifest["callback_urls"].([]any); !ok || len(urls) != 1 || urls[0] != callback {
-		err := fmt.Errorf("SIGNIN_MANIFEST isn't this service's sign-in App: its callback_urls must be exactly [%q]", callback)
+	if _, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL")); err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
