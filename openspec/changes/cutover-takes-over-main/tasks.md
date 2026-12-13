@@ -35,7 +35,7 @@
 - [x] 1.28a Scenario "Objects that must stay live leave the state" (run)
 - [x] 1.28c The logs project, its audit log bucket, sink and billing dataset, and the essential contacts leave the state and stay live (decided 2026-12-13; scenarios of 1.28 and 1.28a updated; no deletion protection left to lift)
 - [x] 1.28b Data sources leave the state of stages 1 and 2 too in a run (stage 2's `data.google_storage_bucket_object_content.resman`)
-- [ ] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
+- [x] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
 - [ ] 1.30 Scenario "A kept entry holds the live value"
 - [ ] 1.31 Scenario "A run prints what the preview showed"
 - [ ] 1.32 Scenario "A run changes only the states"
