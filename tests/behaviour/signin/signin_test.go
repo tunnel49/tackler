@@ -1939,3 +1939,11 @@ func TestASignOutFromAnotherSiteIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A sign-out from another origin is refused
+func TestASignOutFromAnotherOriginIsRefused(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	p := s.signOutWith(t, cookie, map[string]string{"Origin": "https://elsewhere.example"})
+	s.checkSignOutRefused(t, "POST /signout with Origin: https://elsewhere.example", p, cookie)
+}
