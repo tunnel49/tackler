@@ -3,6 +3,7 @@
 package appimport
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -94,6 +95,16 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	if role == signinRole {
+		value, _ := json.Marshal(struct {
+			ClientID     string `json:"client_id"`
+			ClientSecret string `json:"client_secret"`
+		}{app.ClientID, app.ClientSecret})
+		if _, err := sm.addVersion(signinSecret, value); err != nil {
+			return stop(stderr, err.Error())
+		}
+		return 0
+	}
 	der, err := app.pkcs8()
 	if err != nil {
 		return stop(stderr, err.Error())
@@ -160,6 +171,8 @@ type app struct {
 	Permissions map[string]string `json:"permissions"`
 	Events      []string          `json:"events"`
 	PEM         string            `json:"pem"`
+	// ClientSecret is kept only for the sign-in App, whose secret version holds it.
+	ClientSecret string `json:"client_secret"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -385,6 +398,31 @@ func (s secrets) mayAddVersion(secret string) error {
 		return fmt.Errorf("this run may not add a version to secret %s in project %s; stage 0 makes it and lets environment app-import add versions", secret, s.project)
 	}
 	return nil
+}
+
+// addVersion adds value as a new version of secret and returns the version's number.
+func (s secrets) addVersion(secret string, value []byte) (string, error) {
+	body, _ := json.Marshal(map[string]any{"payload": map[string][]byte{"data": value}})
+	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/projects/"+s.project+"/secrets/"+secret+":addVersion", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("the request to add a version to secret %s can't be made: %w", secret, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return "", fmt.Errorf("Secret Manager can't be reached to add a version to secret %s: %w", secret, err)
+	}
+	defer res.Body.Close()
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("Secret Manager did not add a version to secret %s: %s", secret, googleMessage(res.Status, answer))
+	}
+	var v struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(answer, &v)
+	return v.Name[strings.LastIndex(v.Name, "/")+1:], nil
 }
 
 // googleMessage is Google's own message in an error answer ({"error": {"message"}}), or the
