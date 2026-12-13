@@ -44,3 +44,16 @@ func TestAManifestThatIsntAJSONObject(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A manifest for another address
+func TestAManifestForAnotherAddress(t *testing.T) {
+	for what, value := range map[string]string{
+		"another address": `{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://elsewhere.example/callback"],"public":false}`,
+		"two addresses":   `{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://tackler.example/callback","https://elsewhere.example/callback"],"public":false}`,
+		"no address":      `{"name":"t49-tackler-signin","url":"https://tackler.example","public":false}`,
+	} {
+		t.Run(what, func(t *testing.T) {
+			checkRefusesToStart(t, value, "SIGNIN_MANIFEST", "https://tackler.example/callback")
+		})
+	}
+}
