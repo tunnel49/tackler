@@ -86,6 +86,9 @@ type Server struct {
 
 	// The web flow's sign-in (webflow.go).
 	signIn SignIn
+
+	// Organizations' installed Apps (installations.go): lower-cased org -> its list.
+	installations map[string][]Installation
 }
 
 var (
@@ -182,6 +185,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveWebFlow(w, r, token) {
+		return
+	}
+	if s.serveInstallations(w, r, token) {
 		return
 	}
 	if s.serveConversions(w, r) {

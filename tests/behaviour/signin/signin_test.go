@@ -736,3 +736,59 @@ func TestTheSessionCookie(t *testing.T) {
 		}
 	}
 }
+
+// signedIn goes through "Signing in" with the approver and gives the session cookie it got.
+func (s *service) signedIn(t *testing.T) *http.Cookie {
+	t.Helper()
+	c := cookieNamed(s.signIn(t).callback, sessionCookie)
+	if c == nil {
+		t.Fatalf("signing in set no %s cookie", sessionCookie)
+	}
+	return c
+}
+
+// rowWith reports whether body has a table row holding each of texts.
+func rowWith(body string, texts ...string) bool {
+	for _, row := range strings.Split(body, "<tr")[1:] {
+		row, _, _ = strings.Cut(row, "</tr>")
+		all := true
+		for _, text := range texts {
+			all = all && strings.Contains(row, text)
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: The installed Apps are shown
+func TestTheInstalledAppsAreShown(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", []githubapi.Installation{
+			{ID: 1, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+			{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
+		})
+	})
+	p := s.get(t, "/", s.signedIn(t))
+	if p.status != 200 || !strings.Contains(p.body, "Signed in as owner") {
+		t.Errorf("GET / signed in = %d with\n%s\nwant 200 showing Signed in as owner", p.status, p.body)
+	}
+	for _, row := range [][]string{
+		{"t49-tackler-labels", "all", "2026-12-01"},
+		{"t49-tackler-signin", "selected", "2026-12-10"},
+	} {
+		if !rowWith(p.body, row...) {
+			t.Errorf("the page has no row with %q:\n%s", row, p.body)
+		}
+	}
+	read := false
+	for _, r := range s.github.Requests() {
+		if r.Method == "GET" && r.Path == "/orgs/tunnel49/installations" && r.Token == userToken {
+			read = true
+		}
+	}
+	if !read {
+		t.Errorf("GitHub's API got no GET /orgs/tunnel49/installations with %s: %+v", userToken, s.github.Requests())
+	}
+}
