@@ -46,7 +46,7 @@
 - [x] 1.36a Requirement "Every written state is read back": a read-back that doesn't hold the entries the preview showed (a missing or extra address) stops it naming the stage (the read-back only lists the state so far; the fixture's read-back answers from the written object)
 - [x] 1.37 Scenario "A state changed since the preview stops it"
 - [ ] 1.37a Requirement "A run makes exactly the previewed changes", design.md Decision 4: right before writing a stage's state the run reads its generation again and stops, naming the stage, when it moved since the run read it (a write between the run's read and its write)
-- [ ] 1.38 Scenario "Changes that differ from the preview stop it"
+- [x] 1.38 Scenario "Changes that differ from the preview stop it"
 - [ ] 1.39 Scenario "A stopped run is picked up"
 - [ ] 1.40 Scenario "A finished run changes nothing"
 - [ ] 1.41 Scenario "The cut-over runs only when asked for"
