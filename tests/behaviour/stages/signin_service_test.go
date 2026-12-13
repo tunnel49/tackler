@@ -227,3 +227,49 @@ func TestTheServicesLabels(t *testing.T) {
 		file:  "service-labels.tftest.hcl",
 	})
 }
+
+// Scenario: Stage 2 names what stage 0 makes
+// (stage 0 planned with its test inputs and stage 2 with the stage 2 test inputs, both seed
+// project t49-seedaa; each plan is read as `tofu test -verbose` prints it. Stage 0's repository
+// and account are read from what it plans for them, the account's email built as Google builds
+// it, from its ID and project; stage 2's image and account from the service it plans.)
+func TestStage2NamesWhatStage0Makes(t *testing.T) {
+	t.Parallel()
+	name := "Stage 2 names what stage 0 makes"
+	// planned plans the stage with the scenario file and returns the attributes of each address.
+	planned := func(t *testing.T, stage, file, run string, addrs ...string) []map[string]string {
+		found := map[string]map[string]string{}
+		runScenario(t, scenario{
+			name:    name,
+			stage:   stage,
+			file:    file,
+			planRun: run,
+			check: func(t *testing.T, plan string) {
+				for _, o := range plannedObjects(plan) {
+					found[o.addr] = o.attrs
+				}
+			},
+		})
+		var out []map[string]string
+		for _, addr := range addrs {
+			if found[addr] == nil {
+				t.Fatalf("Scenario %q: tofu/%s/ plans no %s", name, stage, addr)
+			}
+			out = append(out, found[addr])
+		}
+		return out
+	}
+	stage0 := planned(t, "0-bootstrap", "names-for-stage-2.tftest.hcl", "stage_0_makes_the_services_objects",
+		"google_artifact_registry_repository.tackler", "google_service_account.web")
+	repo, account := stage0[0], stage0[1]
+	service := planned(t, "2-workloads", "names-from-stage-0.tftest.hcl", "stage_2_names_stage_0s_objects", signinService)[0]
+
+	wantRepo := repo["location"] + "-docker.pkg.dev/" + repo["project"] + "/" + repo["repository_id"] + "/"
+	if image := service["image"]; !strings.HasPrefix(image, wantRepo) {
+		t.Errorf("Scenario %q: stage 2's image is %q, want it in stage 0's repository %s", name, image, wantRepo)
+	}
+	wantAccount := account["account_id"] + "@" + account["project"] + ".iam.gserviceaccount.com"
+	if got := service["service_account"]; got != wantAccount {
+		t.Errorf("Scenario %q: stage 2's service runs as %q, want stage 0's account %s", name, got, wantAccount)
+	}
+}
