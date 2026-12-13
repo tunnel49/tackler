@@ -108,11 +108,16 @@ func (s *Service) tryEnd(ctx context.Context, se *session) error {
 		err = s.revokeAt(ctx, a, se.token)
 	}
 	if err != nil {
-		s.mu.Lock()
-		s.unrevoked = append(s.unrevoked, se)
-		s.mu.Unlock()
+		s.keepToRevoke(se)
 	}
 	return err
+}
+
+// keepToRevoke keeps se, whose token couldn't be revoked, to try again at the next sweep.
+func (s *Service) keepToRevoke(se *session) {
+	s.mu.Lock()
+	s.unrevoked = append(s.unrevoked, se)
+	s.mu.Unlock()
 }
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
