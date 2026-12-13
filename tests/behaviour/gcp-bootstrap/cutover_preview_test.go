@@ -257,16 +257,16 @@ func programMadeImports() (cutoverOrg, map[string]string) {
 	}}
 	policy := `{"bindings": [{"role": "roles/billing.admin", "members": ["` + rw + `", "user:owner@example.com"]}]}` + "\n"
 	return cutoverOrg{
-			states: map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
-			first: []fakecli.Rule{
-				fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"),
-				fakecli.Prefix(fakecli.Answer{Stdout: "folders/" + unitsFolder + "\n"}, "gcloud", "resource-manager", "folders", "list"),
-				fakecli.Prefix(fakecli.Answer{Stdout: policy}, "gcloud", "billing", "accounts", "get-iam-policy", billing),
-			},
-		}, map[string]string{
-			`google_folder.units`: "folders/" + unitsFolder,
-			grant:                 billing + " roles/billing.admin " + rw,
-		}
+		states: map[string][]string{"0-bootstrap": held, "1-resman": mainStates["1-resman"]},
+		first: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json"),
+			fakecli.Prefix(fakecli.Answer{Stdout: "folders/" + unitsFolder + "\n"}, "gcloud", "resource-manager", "folders", "list"),
+			fakecli.Prefix(fakecli.Answer{Stdout: policy}, "gcloud", "billing", "accounts", "get-iam-policy", billing),
+		},
+	}, map[string]string{
+		`google_folder.units`: "folders/" + unitsFolder,
+		grant:                 billing + " roles/billing.admin " + rw,
+	}
 }
 
 // Scenario: A program-made object outside main's state is imported
