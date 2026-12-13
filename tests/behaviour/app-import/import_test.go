@@ -153,7 +153,7 @@ func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server,
 		sm.RefuseAdd(403, r.addRefused)
 	}
 	if r.checkRefused != "" {
-		sm.Fail(403, r.checkRefused)
+		sm.Fail(403, "PERMISSION_DENIED", r.checkRefused)
 	}
 	if !r.noSecret {
 		sm.SetSecret(seedProject, "github-app-signin", perms...)

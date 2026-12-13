@@ -810,6 +810,46 @@ Four checks hold the rule:
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.
 
+## Sign-in service (spec: `web-sign-in`)
+
+A small web service where only the approver signs in with GitHub and sees the organization's
+installed Apps (tackler#106). `cmd/signin` is the binary (listens on `PORT`, runs the sweep each
+minute, stops on SIGTERM), `internal/signin` the logic: `signin.New(Config)` is an
+`http.Handler` with `Sweep` and `Stop`, given every upstream's base URL, the environment, the
+log, a random source, a clock, the time a call may take (10 seconds) and the time `Stop` may
+take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests under way). Built and tested here; the sign-in App and its deploy to Cloud
+Run come in later changes.
+
+- **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
+  `<SERVICE_URL>/callback`) and `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`); one missing
+  stops it before it listens, naming it.
+- **Sign-in:** GitHub's web flow for a user access token, on the server: random `state` and PKCE
+  S256, kept in memory under a `__Host-` pre-sign-in cookie (`SameSite=Lax`, so it comes back
+  from github.com), used once, 10 minutes. At most 100 sign-ins are under way at once (one more
+  is answered 429), and the sweep forgets those older than 10 minutes. After the exchange `GET /user`; anyone but the
+  approver, or a failed lookup, has the token revoked at once. A refresh token is dropped.
+- **Same-site end of the callback:** the callback answers 200 with a page that refreshes to `/`
+  (no script, no 302), so the next hop is same-site and carries the `SameSite=Strict` session
+  cookie.
+- **Sessions in memory, one instance:** the token stays in the process under a random session
+  ID (the cookie holds only that ID). A session ends after an idle hour, after 8 hours, on
+  sign-out (`POST`) and on stop, and its token is revoked (a revocation that fails, also for
+  want of the secret, is logged with the reason; on stop, one not done within 4 seconds too); nothing is written to disk, so a
+  restart ends every session and Cloud Run must run one instance.
+- **The secret is read per use:** the App's client ID and secret come from Secret Manager
+  (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
+  revocation, and are kept for no longer than the request. A new version applies at once; no
+  version yet means "not set up", and GitHub isn't called.
+- **Log:** plain lines on standard error: one per callback with the user ID when known and the
+  result (signed in, refused, state refused, failed with the upstream reason); never a code,
+  state, verifier, token, secret or session ID.
+- **Tests:** `tests/behaviour/signin/` serves the handler with `httptest` against the fake GitHub
+  API's web flow (`githubapi`: `SetSignIn` with the web flow on its own address, installations,
+  user-token revocation, `HangPath`), the fake
+  metadata server (`internal/testsupport/metadataserver`) and the fake Secret Manager
+  (`internal/testsupport/secretmanager`, the same fake `app-import`'s tests use: `SetLatest`,
+  `RemoveVersions`; its latest-version access takes any token, which the tests read back).
+
 ## Tests
 
 - Unit tests next to the code, on exported names only (`package x_test`).
