@@ -8,7 +8,7 @@ the list changes as the design emerges.
 - [x] 1.1 Scenario "A setting is missing", case: without the sign-in App's manifest
 - [x] 1.2 Scenario "A manifest that isn't a JSON object" (not JSON; JSON, not an object)
 - [x] 1.3 Scenario "A manifest for another address" (another address; two addresses; missing)
-- [ ] 1.4 Scenario "The Create form"
+- [x] 1.4 Scenario "The Create form"
 - [ ] 1.5 Scenario "The setup cookie"
 - [ ] 1.6 Scenario "Every setup has its own state"
 - [ ] 1.7 Scenario "The setup page's policy"
