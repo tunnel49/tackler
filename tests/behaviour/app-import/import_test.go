@@ -105,6 +105,9 @@ type importRun struct {
 	listStderr string // what gcloud prints then; "" is denied
 	app        string // the App chosen when starting the run; "" is the labels App
 	jobFails   bool   // Google refuses to make an import job
+	// manifests are the roles whose config/github/apps/<role>.json the run's checkout holds;
+	// nil is labels only. The ring holds one key for each but the sign-in App.
+	manifests []string
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -144,6 +147,7 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t,
+		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "list", "--filter=labels.tackler-role=app-signin"),
 		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
 		fakecli.Prefix(ok("ACTIVE\n"), "gcloud", "kms", "import-jobs", "describe"),
@@ -171,12 +175,25 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
 			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",
 		},
-		Files: map[string]string{"config/github/apps/labels.json": manifest(t, "labels")},
+		Files: manifestFiles(t, r.manifests),
 		Fake:  fake,
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
 		return appimport.Main(runner, dir, env, stdout, stderr)
 	})
 	return res, api
+}
+
+// manifestFiles are the repository's manifests of roles (labels when none), as checkout files.
+func manifestFiles(t *testing.T, roles []string) map[string]string {
+	t.Helper()
+	if roles == nil {
+		roles = []string{"labels"}
+	}
+	files := map[string]string{}
+	for _, role := range roles {
+		files["config/github/apps/"+role+".json"] = manifest(t, role)
+	}
+	return files
 }
 
 // imports are the calls that import a key version.

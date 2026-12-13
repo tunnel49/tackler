@@ -43,3 +43,16 @@ func TestTheSignInAppsManifestIsWhatTheImportChecks(t *testing.T) {
 		t.Errorf("callback_urls = %v, want one https://tackler-<seed project number>.europe-north1.run.app/callback", m["callback_urls"])
 	}
 }
+
+// Requirement: Google's side is checked before the code is used
+
+// Scenario: No key is looked for the sign-in App
+func TestNoKeyIsLookedForTheSignInApp(t *testing.T) {
+	res, _ := runImport(t, importRun{manifests: []string{"labels", "planning", "readonly", "repos", "signin"}})
+	if res.Code != 0 {
+		t.Fatalf("exit %d, want 0 (the sign-in App has no key)\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if n := len(imports(res)); n != 1 {
+		t.Errorf("%d key imports, want 1 (the labels App's)", n)
+	}
+}
