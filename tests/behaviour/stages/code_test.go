@@ -1038,3 +1038,25 @@ func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 		t.Errorf("tofu/2-workloads/ declares no variable %q", name)
 	}
 }
+
+// Requirement: Stage 0 makes the sign-in App's secret, never a version
+
+// Scenario: The sign-in secret is planned without a value
+// (the run checks the secret; the plan `tofu test -verbose` prints holds no secret version.)
+func TestTheSignInSecretIsPlannedWithoutAValue(t *testing.T) {
+	t.Parallel()
+	name := "The sign-in secret is planned without a value"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "signin-secret-no-value.tftest.hcl",
+		planRun: "the_sign_in_secret_is_planned_without_a_value",
+		check: func(t *testing.T, plan string) {
+			for _, o := range plannedObjects(plan) {
+				if strings.HasPrefix(o.addr, "google_secret_manager_secret_version.") {
+					t.Errorf("Scenario %q: secret version %s is planned", name, o.addr)
+				}
+			}
+		},
+	})
+}
