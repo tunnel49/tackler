@@ -236,3 +236,30 @@ func TestTheImageIsPushedBeforeTheStageIsApplied(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Only the image push writes whole objects to a registry
+// (openspec/changes/signin-deploy/specs/object-writes/spec.md) ---
+
+// Scenario: A manifest is pushed by digest, never by tag
+func TestAManifestIsPushedByDigestNeverByTag(t *testing.T) {
+	img := builtImage(t)
+	var reg *registry.Server
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, nil)
+	setUp := s.registry
+	s.registry = func(r *registry.Server) { reg = r; setUp(r) }
+	res := startStage2(t, s)
+	wantStage2Applied(t, res)
+	puts := 0
+	for _, r := range reg.Requests() {
+		if r.Method != http.MethodPut || !strings.Contains(r.Path, "/manifests/") {
+			continue
+		}
+		puts++
+		if r.Path != "/v2/"+signinRepository+"/manifests/"+img.digest {
+			t.Errorf("PUT %s names the manifest by something other than its digest %s", r.Path, img.digest)
+		}
+	}
+	if puts == 0 {
+		t.Errorf("no manifest was put; requests: %v", reg.Requests())
+	}
+}
