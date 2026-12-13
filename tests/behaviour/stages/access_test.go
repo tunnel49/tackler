@@ -442,3 +442,62 @@ func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
 		file:  "bootstrap-rw-manages-registry.tftest.hcl",
 	})
 }
+
+// Requirement: No read-only identity reaches the sign-in service's objects
+
+// Scenario: Nothing new for Plan
+// (with the repository's config/gcp/org.yaml; every planned grant, whatever its address, is
+// read from the plan `tofu test -verbose` prints. The check fails when it read no grant on one
+// of the objects or of the roles, so it can't rot into reading nothing.)
+func TestNothingNewForPlan(t *testing.T) {
+	t.Parallel()
+	name := "Nothing new for Plan"
+	readOnly := []string{
+		"serviceAccount:tackler-bootstrap-ro@",
+		"serviceAccount:tackler-resman-ro@",
+		"serviceAccount:tackler-workloads-ro@",
+		"/attribute.repo_env/example/tackler:plan",
+	}
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "nothing-new-for-plan.tftest.hcl",
+		planRun: "nothing_new_for_plan",
+		check: func(t *testing.T, plan string) {
+			seen := map[string]int{}
+			for _, g := range plannedGrants(plan) {
+				role := g.attrs["role"]
+				var on []string
+				if strings.HasPrefix(g.addr, "google_artifact_registry_repository_iam_member.") && g.attrs["repository"] == "tackler" {
+					on = append(on, "the repository tackler")
+				}
+				if strings.Contains(g.attrs["service_account_id"], "/serviceAccounts/tackler-web@") {
+					on = append(on, "the account tackler-web")
+				}
+				if g.attrs["secret_id"] == "github-app-signin" {
+					on = append(on, "the secret github-app-signin")
+				}
+				if strings.HasPrefix(role, "roles/run.") {
+					on = append(on, "a Cloud Run role")
+				}
+				if strings.HasPrefix(role, "roles/artifactregistry.") {
+					on = append(on, "an Artifact Registry role")
+				}
+				for _, o := range on {
+					seen[o]++
+					m := g.attrs["member"]
+					for _, ro := range readOnly {
+						if strings.Contains(m, ro) || strings.Contains(m, "(known after apply)") {
+							t.Errorf("Scenario %q: %s (%s, %s) is planned for %s", name, g.addr, o, role, m)
+						}
+					}
+				}
+			}
+			for _, o := range []string{"the repository tackler", "the account tackler-web", "the secret github-app-signin", "a Cloud Run role", "an Artifact Registry role"} {
+				if seen[o] == 0 {
+					t.Errorf("Scenario %q: the plan holds no grant on %s, so the check read nothing there", name, o)
+				}
+			}
+		},
+	})
+}
