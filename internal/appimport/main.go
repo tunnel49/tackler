@@ -191,6 +191,8 @@ type app struct {
 	} `json:"hook_attributes"`
 	// CallbackURLs are compared only when GitHub's answer holds them.
 	CallbackURLs []string `json:"callback_urls"`
+	// RedirectURL is compared only when GitHub's answer holds one.
+	RedirectURL string `json:"redirect_url"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -242,6 +244,7 @@ func (a app) check(dir, owner string) (string, error) {
 			Permissions map[string]string `json:"default_permissions"`
 			Events      []string          `json:"default_events"`
 			Callbacks   []string          `json:"callback_urls"`
+			Redirect    string            `json:"redirect_url"`
 		}
 		if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
 			continue
@@ -257,6 +260,9 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		if a.CallbackURLs != nil && !slices.Equal(sorted(a.CallbackURLs), sorted(m.Callbacks)) {
 			return "", fmt.Errorf("App %s: GitHub's answer holds the callback URLs %v, %s/%s.json has %v. Delete the App and create it again from the bootstrap page", a.Slug, a.CallbackURLs, appsDir, role, m.Callbacks)
+		}
+		if a.RedirectURL != "" && a.RedirectURL != m.Redirect {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the redirect URL %s, %s/%s.json has %q. Delete the App and create it again from the bootstrap page", a.Slug, a.RedirectURL, appsDir, role, m.Redirect)
 		}
 		return role, nil
 	}
