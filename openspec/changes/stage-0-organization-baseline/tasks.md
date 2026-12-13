@@ -9,7 +9,7 @@
 - [x] 1.7 stage-code, Scenario "Replacing foundation or the logs project fails" (logs project)
 - [x] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
 - [x] 1.9 organization-baseline, Scenario "The logs project's APIs are on"
-- [ ] 1.10 organization-baseline, Scenario "The audit bucket keeps logs for the configured days"
+- [x] 1.10 organization-baseline, Scenario "The audit bucket keeps logs for the configured days"
 - [ ] 1.11 organization-baseline, Scenario "The organization sink takes every project's audit logs"
 - [ ] 1.12 organization-baseline, Scenario "The sink's identity may only write logs to the logs project"
 - [ ] 1.13 organization-baseline, Scenario "Data-access logging is not turned on"
