@@ -22,6 +22,7 @@ import (
 	"sync"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -187,6 +188,10 @@ type stage2 struct {
 	answers []fakecli.Rule // tried before the defaults
 	// github sets up the fake GitHub API further (refusals, failing revocations).
 	github func(api *githubapi.Server)
+	// registry sets up the stand-in registry further (what it holds, pushes it accepts).
+	registry func(reg *registry.Server)
+	// observe, when set, is told of each program call before the fake answers it.
+	observe func(cmdrun.Command)
 }
 
 type s2result struct {
@@ -292,6 +297,9 @@ func startStage2(t *testing.T, s stage2) s2result {
 	env["SIGNIN_IMAGE"] = img.digest
 	env["SIGNIN_IMAGE_LAYOUT"] = img.layout
 	reg := registry.New(t)
+	if s.registry != nil {
+		s.registry(reg)
+	}
 	for k, v := range s.env {
 		env[k] = v
 	}
@@ -309,7 +317,7 @@ func startStage2(t *testing.T, s stage2) s2result {
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, s.answers...)
 	fake.Answer(t, stage2Rules(s)...)
-	res := runStageWith(t, fake, reg.URL(), []string{"apply", wlStage}, inproc.Invocation{
+	res := runStageWith(t, fake, reg.URL(), s.observe, []string{"apply", wlStage}, inproc.Invocation{
 		Env:     env,
 		Unset:   s.unset,
 		Files:   files,

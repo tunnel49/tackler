@@ -158,7 +158,7 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, a.answers...)
 	fake.Answer(t, applyRules(a)...)
-	return runStageWith(t, fake, a.registry, a.args, inproc.Invocation{
+	return runStageWith(t, fake, a.registry, nil, a.args, inproc.Invocation{
 		Env:     env,
 		Unset:   a.unset,
 		Files:   files,

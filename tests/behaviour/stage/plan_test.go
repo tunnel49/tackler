@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -209,17 +210,33 @@ func start(t *testing.T, r run) inproc.Result {
 // runStage calls stage.Main in-process with args, fake's runner and inv, and no registry.
 func runStage(t *testing.T, fake *fakecli.Fake, args []string, inv inproc.Invocation) inproc.Result {
 	t.Helper()
-	return runStageWith(t, fake, "", args, inv)
+	return runStageWith(t, fake, "", nil, args, inv)
 }
 
 // runStageWith calls stage.Main in-process as runStage does, with registry (a stand-in
-// registry's URL) as the address of every image registry request.
-func runStageWith(t *testing.T, fake *fakecli.Fake, registry string, args []string, inv inproc.Invocation) inproc.Result {
+// registry's URL) as the address of every image registry request, and observe (when not nil)
+// told of each program call before the fake answers it.
+func runStageWith(t *testing.T, fake *fakecli.Fake, registry string, observe func(cmdrun.Command), args []string, inv inproc.Invocation) inproc.Result {
 	t.Helper()
 	inv.Fake = fake
+	var r cmdrun.Runner = fake.Runner()
+	if observe != nil {
+		r = observed{r, observe}
+	}
 	return inproc.Invoke(t, inv, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return tackler.Main(fake.Runner(), registry, dir, args, env, stdout, stderr)
+		return tackler.Main(r, registry, dir, args, env, stdout, stderr)
 	})
+}
+
+// observed is a runner that tells observe of each call before r runs it.
+type observed struct {
+	r       cmdrun.Runner
+	observe func(cmdrun.Command)
+}
+
+func (o observed) Run(c cmdrun.Command) (cmdrun.Result, error) {
+	o.observe(c)
+	return o.r.Run(c)
 }
 
 // startRO starts r with readOnly set.

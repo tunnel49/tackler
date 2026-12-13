@@ -6,13 +6,18 @@
 package behaviour_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/registry"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // image is a built sign-in image: an OCI image layout as build-signin-image leaves it.
@@ -132,5 +137,102 @@ func TestTheBuiltImageIsMissing(t *testing.T) {
 			noRequests(t, res.api)
 			noRegistryRequests(t, res.reg)
 		})
+	}
+}
+
+// --- Requirement: Apply pushes the image the agreed plan deploys, before applying ---
+
+// signinRepository is the seed project's image repository the sign-in image is pushed to, and
+// signinRegistry the host stage 2's code names it by.
+const (
+	signinRegistry   = "europe-north1-docker.pkg.dev"
+	signinRepository = "example-seed/tackler/signin"
+)
+
+// serviceCreate is a plan's creation of the sign-in service, deploying image.
+func serviceCreate(image string) tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_cloud_run_v2_service.tackler",
+		Actions: createAction,
+		After: map[string]any{
+			"name":     "tackler",
+			"location": "europe-north1",
+			"template": []any{map[string]any{
+				"containers": []any{map[string]any{"image": image}},
+			}},
+		},
+	}
+}
+
+// deploying is a valid stage 2 apply in which both plans create the sign-in service from
+// image, the stand-in registry accepting pushes with the read-write access, and snapshot
+// (when not nil) called just before OpenTofu applies.
+func deploying(image string, snapshot func()) stage2 {
+	p := planOf(labelsBug(), serviceCreate(image))
+	return stage2{
+		approved: p, fresh: p,
+		registry: func(reg *registry.Server) { reg.AcceptPushes(rwToken) },
+		observe: func(c cmdrun.Command) {
+			if snapshot != nil && c.Name == "tofu" && len(c.Args) > 0 && c.Args[0] == "apply" {
+				snapshot()
+			}
+		},
+	}
+}
+
+// writes are the requests that would write to a registry (anything but GET and HEAD).
+func writes(reg *registry.Server) []registry.Request {
+	var out []registry.Request
+	for _, r := range reg.Requests() {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Scenario: The image is pushed before the stage is applied
+func TestTheImageIsPushedBeforeTheStageIsApplied(t *testing.T) {
+	img := builtImage(t)
+	var reg *registry.Server
+	var heldAtApply map[string][]byte // what the repository held when OpenTofu applied
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, func() {
+		heldAtApply = map[string][]byte{}
+		if m, ok := reg.Manifest(signinRepository, img.digest); ok {
+			heldAtApply[img.digest] = m
+		}
+		for d := range img.blobs {
+			if b, ok := reg.Blob(signinRepository, d); ok {
+				heldAtApply[d] = b
+			}
+		}
+	})
+	setUp := s.registry
+	s.registry = func(r *registry.Server) { reg = r; setUp(r) }
+	res := startStage2(t, s)
+	wantStage2Applied(t, res)
+	if heldAtApply == nil {
+		t.Fatal("OpenTofu never applied")
+	}
+	if got := heldAtApply[img.digest]; !bytes.Equal(got, img.manifest) {
+		t.Errorf("when OpenTofu applied, %s held manifest %s = %q, want the layout's %q", signinRepository, img.digest, got, img.manifest)
+	}
+	for d, want := range img.blobs {
+		if got := heldAtApply[d]; !bytes.Equal(got, want) {
+			t.Errorf("when OpenTofu applied, %s held blob %s = %q, want the layout's %q", signinRepository, d, got, want)
+		}
+	}
+	// AND every request carries the read-write access as its credential, and none names a tag.
+	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("oauth2accesstoken:"+rwToken))
+	for _, r := range reg.Requests() {
+		if r.Authorization != auth {
+			t.Errorf("%s %s carries %q, want the read-write access", r.Method, r.Path, r.Authorization)
+		}
+		if strings.Contains(r.Path, "/manifests/") && !strings.HasSuffix(r.Path, "/manifests/"+img.digest) {
+			t.Errorf("%s %s names a manifest by something other than its digest", r.Method, r.Path)
+		}
+		if strings.Contains(r.Query, "tag=") {
+			t.Errorf("%s %s?%s names a tag", r.Method, r.Path, r.Query)
+		}
 	}
 }
