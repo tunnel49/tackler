@@ -27,6 +27,7 @@ variables {
   owner_id        = "2002"
   org_id          = "100000000001"
   billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  alert_email     = "alerts@example.com"
 }
 
 # Stand-ins no input could build.

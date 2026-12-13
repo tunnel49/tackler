@@ -130,6 +130,16 @@ resource "google_billing_account_iam_member" "groups" {
   member             = "group:${each.value.group}"
 }
 
+# Who gets Google's mail for the organization (config/gcp/org.yaml, contacts:). `alerts` stands
+# for the address the stage is given as a setting (input alert_email).
+resource "google_essential_contacts_contact" "org" {
+  for_each                            = try(local.org.contacts, {})
+  parent                              = "organizations/${var.org_id}"
+  email                               = var.alert_email
+  language_tag                        = "en"
+  notification_category_subscriptions = each.value
+}
+
 # What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name

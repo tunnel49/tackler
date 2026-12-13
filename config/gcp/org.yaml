@@ -53,6 +53,12 @@ groups:
     gcp-billing-admins@tunnel49.net:
       - roles/billing.admin
 
+# Essential contacts: who gets Google's security, billing and outage mail
+# (tofu/0-bootstrap/organization.tf). `alerts` stands for the address in the repository variable
+# GCP_ALERT_EMAIL, which keeps a personal address out of the repository.
+contacts:
+  alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
+
 # What each stage's read-write service account may do, beyond its state
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named here: a read-only identity holds nothing beyond its own state, and
