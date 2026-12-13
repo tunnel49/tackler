@@ -1,5 +1,5 @@
 # Scenario: A read-only identity lists the state bucket's object names
-# (specs/stage-access/spec.md in openspec/changes/ro-lists-state-bucket/.)
+# (specs/stage-access/spec.md in openspec/changes/archive/2026-12-13-ro-lists-state-bucket/.)
 #
 # OpenTofu's gcs backend lists the bucket's object names at init (its workspaces), and listing is
 # checked against the bucket itself, not an object: each read-only identity's read of its own

@@ -2,7 +2,7 @@
 # (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/: no listing allowance;
 # modified by openspec/specs/stage-access/spec.md: or the values handed on to
 # its stage, for stage 1 the object outputs/0-bootstrap.json, for stage 2 the objects under outputs/;
-# and by openspec/changes/ro-lists-state-bucket/: the listing clause resource.type ==
+# and by openspec/changes/archive/2026-12-13-ro-lists-state-bucket/: the listing clause resource.type ==
 # "storage.googleapis.com/Bucket" is allowed, roles/storage.objectViewer grants no bucket setting.)
 
 mock_provider "google" {}

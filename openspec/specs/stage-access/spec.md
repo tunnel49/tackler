@@ -8,12 +8,12 @@ must not widen a read-only identity.
 
 ## Requirements
 
-### Requirement: A read-only identity reaches only its own stage's state
+### Requirement: A read-only identity reaches only its own stage's state and lists the bucket
 Each stage's read-only identity `tackler-<name>-ro` SHALL be able to read its own stage's state
-object, use its own stage's state key (decrypt the state, encrypt the saved plan) and read the
-values handed on to its stage, and nothing else: no role on any project, folder, the
-organization or the billing account, no bucket settings or listing, no other stage's state or
-key, and no create, replace or delete.
+object, list the state bucket's object names (OpenTofu's init lists them), use its own stage's
+state key (decrypt the state, encrypt the saved plan) and read the values handed on to its
+stage, and nothing else: no role on any project, folder, the organization or the billing
+account, no bucket settings, no other stage's state or key, and no create, replace or delete.
 
 #### Scenario: A read-only identity reads its own state with its own key
 - **WHEN** stage 0 is planned with the test inputs
@@ -26,12 +26,12 @@ key, and no create, replace or delete.
 
 #### Scenario: A read-only identity can't read the bucket's settings or another stage's state
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix, or to the values handed on to its stage (for stage 1, the object `outputs/0-bootstrap.json`; for stage 2, the objects under `outputs/`)
+- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix, or to the values handed on to its stage (for stage 1, the object `outputs/0-bootstrap.json`; for stage 2, the objects under `outputs/`), apart from the listing of object names
 - **AND** none of them lets it read the bucket's settings
 
-#### Scenario: A read-only identity can't list the state bucket
+#### Scenario: A read-only identity lists the state bucket's object names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant of the state bucket to a read-only identity applies to the bucket itself, so none lets it list the bucket's object names
+- **THEN** each read-only identity's read of its own stage's prefix also applies to the state bucket itself, so it may list the bucket's object names, as a read-write identity may
 
 #### Scenario: A read-only identity can create, replace or delete nothing
 - **WHEN** stage 0 is planned with the test inputs
