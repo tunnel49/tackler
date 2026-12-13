@@ -5,6 +5,7 @@
 package console
 
 import (
+	"fmt"
 	"html/template"
 	"io"
 	"net/http"
@@ -59,7 +60,22 @@ func (c *console) home(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "home", nil)
 		return
 	}
-	render(w, http.StatusOK, "signed-in", map[string]any{"Login": s.user.Login})
+	type row struct{ Name, Repositories, Installed string }
+	var rows []row
+	list, err := c.installations(s.token)
+	problem := ""
+	if err != nil {
+		fmt.Fprintf(c.log, "installed Apps: %v\n", err)
+		problem = err.Error()
+	}
+	for _, i := range list {
+		installed := i.CreatedAt
+		if t, err := time.Parse(time.RFC3339, i.CreatedAt); err == nil {
+			installed = t.UTC().Format("2006-01-02")
+		}
+		rows = append(rows, row{i.AppSlug, i.RepositorySelection, installed})
+	}
+	render(w, http.StatusOK, "signed-in", map[string]any{"Login": s.user.Login, "Org": c.s.org, "Apps": rows, "Problem": problem})
 }
 
 var pages = template.Must(template.New("").Parse(`
@@ -70,6 +86,13 @@ var pages = template.Must(template.New("").Parse(`
 {{end}}
 {{define "signed-in"}}{{template "top"}}
 <p>Signed in as {{.Login}}</p>
+<form method="post" action="/signout"><button type="submit">Sign out</button></form>
+<h2>Apps installed on {{.Org}}</h2>
+{{if .Problem}}<p class="err">{{.Problem}}</p>{{else}}
+<table><thead><tr><th>App</th><th>Repositories</th><th>Installed</th></tr></thead><tbody>
+{{range .Apps}}<tr><td>{{.Name}}</td><td>{{.Repositories}}</td><td>{{.Installed}}</td></tr>
+{{else}}<tr><td colspan="3">No App is installed.</td></tr>
+{{end}}</tbody></table>{{end}}
 {{template "bottom"}}{{end}}
 {{define "continue"}}<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Tackler console</title></head>

@@ -9,7 +9,7 @@
 - [x] 1.7 Scenario "A callback without the browser's state is refused"
 - [x] 1.8 Scenario "GitHub refuses the code"
 - [x] 1.9 Scenario "A sign-in is not set up yet" and "Google refuses the secret"
-- [ ] 1.10 Scenario "The installed Apps are listed" and "GitHub's data is shown as text only"
+- [x] 1.10 Scenario "The installed Apps are listed" and "GitHub's data is shown as text only"
 - [ ] 1.11 Scenario "GitHub refuses the installations"
 - [ ] 1.12 Scenarios "An idle session ends" and "A session ends after eight hours"
 - [ ] 1.13 Scenarios "Sign-out" and "Sign-out from elsewhere is refused"

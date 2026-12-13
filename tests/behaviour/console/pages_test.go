@@ -1,6 +1,7 @@
 package console_test
 
 import (
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"net/http"
 	"strings"
 	"testing"
@@ -47,5 +48,46 @@ func TestTheHeadersOfEachPage(t *testing.T) {
 				t.Errorf("GET %s: %s = %q, want %q", path, name, got, want)
 			}
 		}
+	}
+}
+
+// signedIn is a browser on the console, signed in as the approver.
+func signedIn(t *testing.T, s setup) *browser {
+	t.Helper()
+	b := open(t, s)
+	if p := b.complete(b.signIn(), approver); p.StatusCode != http.StatusOK {
+		t.Fatalf("the approver's sign-in = %d:\n%s", p.StatusCode, p.body)
+	}
+	return b
+}
+
+// Scenario: The installed Apps are listed
+// (with Scenario: GitHub's data is shown as text only)
+func TestTheInstalledAppsAreListed(t *testing.T) {
+	b := open(t, setup{})
+	b.github.SetInstallations("tunnel49", []githubapi.Installation{
+		{ID: 1, AppSlug: "t49-tackler-plan", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+		{ID: 2, AppSlug: "<script>alert(1)</script>", RepositorySelection: "selected", CreatedAt: "2026-12-02T11:00:00Z"},
+	})
+	if p := b.complete(b.signIn(), approver); p.StatusCode != http.StatusOK {
+		t.Fatalf("sign-in = %d", p.StatusCode)
+	}
+	p := b.get("/")
+	for _, want := range []string{"t49-tackler-plan", "all", "2026-12-01", "selected", "2026-12-02", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
+		if !strings.Contains(p.body, want) {
+			t.Errorf("the signed-in page doesn't hold %q:\n%s", want, p.body)
+		}
+	}
+	if strings.Contains(p.body, "<script>") {
+		t.Errorf("GitHub's data reached the page as HTML:\n%s", p.body)
+	}
+	var asked bool
+	for _, r := range b.github.Requests() {
+		if r.Path == "/orgs/tunnel49/installations" && strings.HasPrefix(r.Token, "ghu_") {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Errorf("the installations were not read with the approver's token")
 	}
 }
