@@ -4,6 +4,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/googleapi"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"testing"
@@ -181,5 +182,45 @@ func TestSomeoneElseIsRefusedAndTheirTokenRevoked(t *testing.T) {
 	}
 	if home := b.get("/"); !strings.Contains(home.body, "Sign in with GitHub") {
 		t.Errorf("/ is not the signed-out page after a refused sign-in:\n%s", home.body)
+	}
+}
+
+// Scenario: A callback without the browser's state is refused
+func TestACallbackWithoutTheBrowsersStateIsRefused(t *testing.T) {
+	t.Run("another state", func(t *testing.T) {
+		b := open(t, setup{})
+		q := b.signIn()
+		code, _ := b.github.Authorize(q, approver)
+		p := b.get("/callback?" + url.Values{"code": {code}, "state": {"forged"}}.Encode())
+		refusedBeforeGitHub(t, b, p)
+	})
+	t.Run("no sign-in cookie", func(t *testing.T) {
+		b := open(t, setup{})
+		q := b.signIn()
+		code, _ := b.github.Authorize(q, approver)
+		b.client.Jar, _ = cookiejar.New(nil)
+		p := b.get("/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode())
+		refusedBeforeGitHub(t, b, p)
+	})
+	t.Run("a state already used", func(t *testing.T) {
+		b := open(t, setup{})
+		q := b.signIn()
+		b.complete(q, approver)
+		before := len(b.exchanges())
+		code, _ := b.github.Authorize(q, approver)
+		p := b.get("/callback?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode())
+		if p.StatusCode != http.StatusBadRequest || len(b.exchanges()) != before {
+			t.Errorf("a reused state = %d with %d more exchanges, want 400 and none", p.StatusCode, len(b.exchanges())-before)
+		}
+	})
+}
+
+func refusedBeforeGitHub(t *testing.T, b *browser, p page) {
+	t.Helper()
+	if p.StatusCode != http.StatusBadRequest {
+		t.Errorf("callback = %d, want 400:\n%s", p.StatusCode, p.body)
+	}
+	if n := len(b.exchanges()); n != 0 {
+		t.Errorf("GitHub was asked to exchange the code %d times", n)
 	}
 }
