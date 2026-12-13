@@ -28,7 +28,7 @@
 - [x] 3.4 Scenario "Every module left out and nothing else changes"
 - [x] 3.5 Scenario "Every module left out and a project changes"
 - [x] 3.6 Scenario "Different modules left out give a different plan ID" (plan-id: stage 2's record of the modules left out is a sealed path)
-- [ ] 3.7 Scenario "The modules left out are sealed for Apply"
+- [x] 3.7 Scenario "The modules left out are sealed for Apply"
 
 ## 4. Apply (stage-apply)
 

@@ -5,12 +5,17 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 const noPlanningClientID = "config/github/apps/planning.client-id"
@@ -113,6 +118,51 @@ func TestDifferentModulesLeftOutGiveADifferentPlanID(t *testing.T) {
 	succeeded(t, second)
 	if a, b := planIDOf(t, first), planIDOf(t, second); a == b {
 		t.Errorf("both runs show the plan ID %s, want different ones", a)
+	}
+}
+
+// Requirement: A run with a stage to apply seals it for Apply
+
+// Scenario: The modules left out are sealed for Apply
+func TestTheModulesLeftOutAreSealedForApply(t *testing.T) {
+	run := sealRun(t, planRun{changes: workloads.name, show: labelsOnly, remove: []string{noPlanningClientID}})
+	succeeded(t, run)
+	id := planIDOf(t, run)
+	planLines, _ := leftOutLines(t, run.Summary)
+	planLine := moduleLine(planLines, "planning")
+	if planLine == "" {
+		t.Fatalf("the Plan run's page has no line for planning:\n%s", run.Summary)
+	}
+
+	opened := inproc.Invoke(t, inproc.Invocation{
+		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
+		Prepare: func(t testing.TB, dir string) {
+			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
+		},
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+	})
+	if opened.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
+	}
+	// stage apply runs in the directory plan-id open laid the seal over: its stage 2 files.
+	placed := map[string]string{}
+	for _, f := range files(t, opened.Path(wlDir)) {
+		data, err := os.ReadFile(opened.Path(wlDir + "/" + f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		placed[wlDir+"/"+f] = string(data)
+	}
+	res := startStage2(t, stage2{files: placed})
+	wantStage2Applied(t, res)
+	if got := excluded(onlyCall(t, res, "tofu", "plan")); strings.Join(got, ",") != "planning" {
+		t.Errorf("stage apply leaves out %q, want planning and no other", got)
+	}
+	applyLines, _ := leftOutLines(t, res.Summary)
+	if got := moduleLine(applyLines, "planning"); got != planLine {
+		t.Errorf("Apply's page gives for planning:\n%s\nthe Plan run's page gave:\n%s", got, planLine)
 	}
 }
 
