@@ -36,7 +36,7 @@ run "google_iam_workload_identity_pool_github_waits_for_the_apis" {
     target = [google_iam_workload_identity_pool.github]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_iam_workload_identity_pool.github doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -47,7 +47,7 @@ run "google_iam_workload_identity_pool_provider_tackler_waits_for_the_apis" {
     target = [google_iam_workload_identity_pool_provider.tackler]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_iam_workload_identity_pool_provider.tackler doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -58,7 +58,7 @@ run "google_kms_key_ring_tackler_waits_for_the_apis" {
     target = [google_kms_key_ring.tackler]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_kms_key_ring.tackler doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -69,7 +69,7 @@ run "google_kms_crypto_key_state_waits_for_the_apis" {
     target = [google_kms_crypto_key.state]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_kms_crypto_key.state doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -80,7 +80,7 @@ run "google_kms_crypto_key_app_waits_for_the_apis" {
     target = [google_kms_crypto_key.app]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_kms_crypto_key.app doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -91,7 +91,7 @@ run "google_storage_bucket_state_waits_for_the_apis" {
     target = [google_storage_bucket.state]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_storage_bucket.state doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -102,7 +102,7 @@ run "google_secret_manager_secret_gandi_waits_for_the_apis" {
     target = [google_secret_manager_secret.gandi]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_secret_manager_secret.gandi doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -113,7 +113,7 @@ run "google_service_account_tackler_waits_for_the_apis" {
     target = [google_service_account.tackler]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_service_account.tackler doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -124,7 +124,7 @@ run "google_project_iam_custom_role_key_importer_waits_for_the_apis" {
     target = [google_project_iam_custom_role.key_importer]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_project_iam_custom_role.key_importer doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -135,7 +135,7 @@ run "google_project_iam_custom_role_import_jobs_waits_for_the_apis" {
     target = [google_project_iam_custom_role.import_jobs]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_project_iam_custom_role.import_jobs doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
@@ -146,7 +146,7 @@ run "google_project_iam_custom_role_key_lister_waits_for_the_apis" {
     target = [google_project_iam_custom_role.key_lister]
   }
   assert {
-    condition     = try(length(google_project_service.seed) == 12, false)
+    condition     = try(length(google_project_service.seed) == 14, false)
     error_message = "google_project_iam_custom_role.key_lister doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }

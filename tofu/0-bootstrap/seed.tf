@@ -28,6 +28,8 @@ resource "google_project_service" "seed" {
     "orgpolicy.googleapis.com",
     "logging.googleapis.com",
     "essentialcontacts.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "run.googleapis.com",
   ])
   project                    = var.seed_project
   service                    = each.key
