@@ -88,8 +88,18 @@ instance; anything the program does (change 1); the App and its secret (change 2
    traffic"), and `deletion_protection` (default true, kept). So no Cloud Run IAM resource is
    needed and the stage-code rule (grants only one member at a time) and the object-writes rule
    are untouched. Setting the invoker check off needs `run.services.setIamPolicy`, which
-   `roles/run.developer` lacks, hence `roles/run.admin` for `workloads-rw` on the seed project
-   through `config/gcp/org.yaml`.
+   `roles/run.developer` lacks. `roles/run.admin` has it but also jobs, worker pools, domain
+   mappings and more, so stage 0 makes a custom role `tacklerRunDeployer` in the seed project
+   (as `key_lister` and `import_jobs`) and grants it to `workloads-rw` there with one
+   `google_project_iam_member.run_deployer`: `run.services.{create,get,list,update,delete,
+   getIamPolicy,setIamPolicy}`, `run.operations.{get,list}` (the provider waits on the
+   long-running operation), `run.revisions.{get,list}`, `run.configurations.{get,list}`,
+   `run.routes.{get,list}` and `run.locations.list`, each one of `roles/run.admin`'s. Google's
+   role reference (docs.cloud.google.com) couldn't be reached from where this was written; the
+   list is kept to permissions known to be in `roles/run.admin`, and the first Apply of stage 2
+   confirms it (a missing one fails with Google's message, before anything is half-made). The
+   grant can't sit on the service itself: the service doesn't exist before stage 2 makes it.
+   Acting as `tackler-web` stays its own grant on that account.
 
 8. **At most one instance: service-level `max_instance_count = 1` and the template's too.** The
    template's limit is per revision; the service's caps all revisions together, which matters
@@ -105,9 +115,9 @@ instance; anything the program does (change 1); the App and its secret (change 2
 - [Artifact Registry and an untagged manifest] the registry protocol allows a manifest put by
   digest; if Artifact Registry refuses it, the first Apply fails before applying, with its
   message. → verify on the first Apply; fallback is a tag derived from the digest (a spec change).
-- [`roles/run.admin` is broad] it covers every Cloud Run service in the seed project and their
-  IAM. → the seed project holds only this one; an IAM condition on the service's name can narrow
-  it later.
+- [`tacklerRunDeployer` is project-wide] it covers every Cloud Run service in the seed project
+  and their IAM. → the seed project holds only this one; an IAM condition on the service's name
+  can narrow it later.
 - [Base registry down] Plan and Apply stop with the registry's message. → the pin keeps the
   content fixed; mirroring the base into the repository can come later.
 - [Toolchain or base bump] changes the digest, so the next Plan proposes a new revision. →

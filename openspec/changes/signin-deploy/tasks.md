@@ -72,6 +72,13 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 7.1 Whole suite green: `go test ./...` with `tofu` on PATH, and `openspec validate --all --strict`
 - [x] 7.2 Update `docs/design.md` (the sign-in service: stage placement, the image build, the push at Apply, public invocation), `docs/bootstrap.md` (the owner's steps: Apply stage 0, create and import the sign-in App, install it, Apply stage 2, open the address), `CLAUDE.md` (layout and commands: the image build, `SIGNIN_IMAGE`/`SIGNIN_IMAGE_LAYOUT`, Apply's push, stage 2's new inputs) and `docs/owner-review.md` (run.admin's breadth, the distroless base, untagged pushes); check them by reading against the specs
 
+## 8. From verify
+
+- [ ] 8.1 stage-access, Scenario "The workloads read-write identity manages Cloud Run" (reworded: the custom role `tacklerRunDeployer` instead of `roles/run.admin`)
+- [ ] 8.2 signin-image, Scenario "The caller's Go settings don't change the digest"
+- [ ] 8.3 signin-image, Scenario "The image's history matches its layers"
+- [ ] 8.4 stage-apply, Scenario "The plan deploys another image" (an image path holding `..`, then one with an empty segment)
+
 ## Workflow follow-up
 
 - At archive, add `SIGNIN_IMAGE=sha256:` followed by 64 `a` to the stage 2 settings of the

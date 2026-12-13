@@ -16,7 +16,9 @@ identity.
 ### Requirement: Stage 2's read-write identity can deploy the sign-in service
 `tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
 `tackler-web`, and manage Cloud Run services in the seed project, each from one grant of one
-member; the last from the repository's `config/gcp/org.yaml`.
+member. The last SHALL be a custom role stage 0 makes in the seed project, holding only what
+creating, reading, updating and deleting a Cloud Run service with its invoker check off needs,
+and no predefined Cloud Run role.
 
 #### Scenario: The workloads read-write identity pushes to the repository
 - **WHEN** stage 0 is planned with the test inputs
@@ -28,7 +30,9 @@ member; the last from the repository's `config/gcp/org.yaml`.
 
 #### Scenario: The workloads read-write identity manages Cloud Run
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** `tackler-workloads-rw` holds `roles/run.admin` on the seed project the inputs name
+- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project
+- **AND** that role holds exactly `run.services.create`, `run.services.get`, `run.services.list`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get`, `run.routes.list` and `run.locations.list`
+- **AND** no planned grant gives `tackler-workloads-rw` a predefined Cloud Run role (`roles/run.*`)
 
 ### Requirement: Stage 0's read-write identity can make the image repository
 The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the
@@ -45,4 +49,4 @@ read the App's secret.
 
 #### Scenario: Nothing new for Plan
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run or Artifact Registry role names a read-only identity or the `plan` environment
+- **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run role (`tacklerRunDeployer` included) or Artifact Registry role names a read-only identity or the `plan` environment

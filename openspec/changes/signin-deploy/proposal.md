@@ -14,7 +14,8 @@ Plan and Apply deploy it without a stored credential or a registry write at Plan
   account `tackler-web`, both in the seed project at stage 0's location.
 - Grants (stage 0): `tackler-web` may read the sign-in secret `github-app-signin` (made by
   `signin-app-secret`) and nothing else; `tackler-workloads-rw` may push to the repository, act
-  as `tackler-web` and manage Cloud Run services in the seed project; `tackler-bootstrap-rw` may
+  as `tackler-web` and manage Cloud Run services in the seed project (a custom role stage 0
+  makes, holding only what deploying the service needs); `tackler-bootstrap-rw` may
   manage Artifact Registry in the seed project. Read-only identities and the `plan` environment
   get nothing new.
 - New: the sign-in image is built from the checked-out code, before the Google sign-in, by Plan
@@ -66,8 +67,8 @@ Plan and Apply deploy it without a stored credential or a registry write at Plan
 - Depends on `signin-web-service` (the program the image runs, and the names of the settings it
   reads) and `signin-app-secret` (the secret `github-app-signin` in stage 0). This change lands
   after both.
-- Stage code: `tofu/0-bootstrap/` (APIs, repository, account, grants), `config/gcp/org.yaml`
-  (seed project roles of `bootstrap-rw` and `workloads-rw`), `tofu/2-workloads/` (new inputs
+- Stage code: `tofu/0-bootstrap/` (APIs, repository, account, the Cloud Run custom role,
+  grants), `config/gcp/org.yaml` (seed project role of `bootstrap-rw`), `tofu/2-workloads/` (new inputs
   `seed_project`, `seed_project_number`, `signin_image`; the Cloud Run service).
 - Go: a new build tool for the image (standard library only, OCI image layout, registry client
   for the base); `internal/stage` (settings row, Apply's push); stage tests and workflow tests.
