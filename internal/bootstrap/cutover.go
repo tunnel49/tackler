@@ -95,6 +95,10 @@ func (c *cutover) run() error {
 	if err := os.MkdirAll(c.work, 0o700); err != nil {
 		return err
 	}
+	if _, err := os.Stat(filepath.Join(c.work, DoneMarker)); err == nil {
+		fmt.Fprintln(c.stdout, "Main's states are already taken over: nothing was changed.")
+		return nil
+	}
 	if c.tofu, err = InstallTofu(pin, c.s.Releases, c.work); err != nil {
 		return err
 	}
@@ -190,6 +194,9 @@ func (c *cutover) run() error {
 	}
 	if err := c.writeStates(); err != nil {
 		return err
+	}
+	if err := os.WriteFile(filepath.Join(c.work, DoneMarker), nil, 0o600); err != nil {
+		return fmt.Errorf("marking the cut-over done: %v", err)
 	}
 	fmt.Fprintln(c.stdout, "\nMain's states are taken over: each is written in the rebuild's layout, with the rebuild's encryption.")
 	return nil
@@ -345,6 +352,10 @@ func (c *cutover) placingSteps(stage string) [][]string {
 	}
 	return steps
 }
+
+// DoneMarker is the file, in the cut-over's work directory, that marks it done: later runs end
+// at once (design.md Decision 6).
+const DoneMarker = "done"
 
 // PreviewRecord is the file, in the cut-over's work directory, where a preview records what it
 // read (design.md Decision 4).
