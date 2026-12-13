@@ -186,7 +186,19 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "session"})
+	id, err := s.randomID()
+	if err != nil {
+		s.showProblem(w, http.StatusInternalServerError, problem{"No random value could be made.", err.Error()})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: preSignInCookie, Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: id, Path: "/",
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signedInPage)
 }
@@ -250,7 +262,8 @@ const signInPage = `<!DOCTYPE html>
 
 const signedInPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><title>Tackler</title>
+<meta http-equiv="refresh" content="0; url=/"></head>
 <body>
 <p>Signed in. <a href="/">Continue</a></p>
 </body>

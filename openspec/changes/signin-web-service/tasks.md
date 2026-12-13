@@ -26,7 +26,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.19 Scenario "A reused state is refused"
 - [x] 1.20 Scenario "Someone else is refused and their token revoked"
 - [x] 1.21 Scenario "The approver gets a session"
-- [ ] 1.22 Scenario "The session cookie"
+- [x] 1.22 Scenario "The session cookie"
 - [ ] 1.23 Scenario "The installed Apps are shown"
 - [ ] 1.24 Scenario "GitHub's text is escaped"
 - [ ] 1.25 Scenario "Every page of installations is shown"
