@@ -151,6 +151,24 @@ func TestCPUIsKeptBetweenRequests(t *testing.T) {
 	})
 }
 
+// Requirement: The App's callback is the service's own address (change signin-deploy-review-fixes)
+
+// Scenario: A manifest whose callback is another address
+func TestAManifestWhoseCallbackIsAnotherAddress(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A manifest whose callback is another address",
+		stage:      "2-workloads",
+		file:       "callback-drift-refused.tftest.hcl",
+		failingRun: "a_manifest_whose_callback_is_another_address",
+		want: []string{
+			"config/github/apps/signin.json",
+			"https://tackler-123456789012.europe-north1.run.app/callback",
+			"https://tackler-999999999999.europe-north1.run.app/callback",
+		},
+	})
+}
+
 // Requirement: Anyone can reach the service without an access grant
 
 // Scenario: The invoker check is off and ingress is open
