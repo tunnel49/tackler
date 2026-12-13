@@ -1001,3 +1001,16 @@ func TestAnIdleHourEndsTheSession(t *testing.T) {
 	}
 	s.checkRevoked(t)
 }
+
+// Scenario: A request keeps the session alive
+func TestARequestKeepsTheSessionAlive(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	cookie := s.signedIn(t)
+	for elapsed := 50 * time.Minute; elapsed <= 7*time.Hour; elapsed += 50 * time.Minute {
+		now.move(50 * time.Minute)
+		if p := s.get(t, "/", cookie); !strings.Contains(p.body, "Signed in as owner") {
+			t.Fatalf("GET / %v after sign-in = %d with\n%s\nwant it signed in", elapsed, p.status, p.body)
+		}
+	}
+}
