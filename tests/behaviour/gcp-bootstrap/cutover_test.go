@@ -650,6 +650,41 @@ func pushedState(t *testing.T, res newRun, stage string) (map[string]map[string]
 	return out, true
 }
 
+// Scenario: An empty or missing stage 0 state is rehearsed
+func TestCutoverRehearsesAnEmptyOrMissingStage0State(t *testing.T) {
+	for _, name := range []string{"empty", "missing"} {
+		t.Run(name, func(t *testing.T) {
+			r, imports := programMadeImports()
+			r.states = map[string][]string{"0-bootstrap": {}, "1-resman": mainStates["1-resman"]}
+			if name == "missing" {
+				r.first = append(r.first, fakecli.Prefix(notFoundAnswer(stateObject("0-bootstrap")),
+					"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap")))
+			}
+			res := runAfterPreview(t, r)
+			exitZero(t, res.Result)
+			data, ok := res.objects[stateObject("0-bootstrap")]
+			if !ok {
+				t.Fatalf("%s was not written\nstdout:\n%s\nstderr:\n%s", stateObject("0-bootstrap"), res.Stdout, res.Stderr)
+			}
+			var s standInState
+			if err := json.Unmarshal([]byte(data), &s); err != nil {
+				t.Fatalf("%s is not a state OpenTofu wrote: %q", stateObject("0-bootstrap"), data)
+			}
+			for address, id := range imports {
+				if !slices.Contains(s.Entries, address) {
+					t.Errorf("stage 0's state doesn't hold %s; it holds %q\nstdout:\n%s", address, s.Entries, res.Stdout)
+				}
+				imported := slices.ContainsFunc(res.Calls, func(c fakecli.Call) bool {
+					return c.Is("tofu", "import") && slices.Equal(c.Args[len(c.Args)-2:], []string{address, id})
+				})
+				if !imported {
+					t.Errorf("%s was not imported with the ID %s", address, id)
+				}
+			}
+		})
+	}
+}
+
 // Scenario: Main-only objects stay in the state to be deleted
 func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 	mainOnly := []string{

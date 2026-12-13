@@ -38,6 +38,10 @@ exist live for the first Apply to create. It SHALL not import `outputs/1-resman.
 - **THEN** afterwards stage 0's state holds `google_folder.units` with that folder's ID and `google_billing_account_iam_member.stage["bootstrap-rw roles/billing.admin"]`
 - **AND** neither object was created or changed
 
+#### Scenario: An empty or missing stage 0 state is rehearsed
+- **WHEN** the cut-over runs without `PLAN=1` against an organization where `0-bootstrap/default.tfstate` is an empty state written by main, or doesn't exist, and the folder `units` and the grant of `roles/billing.admin` to `tackler-bootstrap-rw` exist live
+- **THEN** afterwards stage 0's state holds `google_folder.units` with that folder's ID and `google_billing_account_iam_member.stage["bootstrap-rw roles/billing.admin"]`
+
 #### Scenario: An object that isn't live is left for the first Apply
 - **WHEN** the cut-over previews an organization set up from main that has no custom role `tacklerKeyLister`
 - **THEN** it lists `google_project_iam_custom_role.key_lister` among the objects stage 0's first Apply will create, and a run adds no entry for it
