@@ -23,7 +23,7 @@ func cutoverMain(r run.Runner, dir string, environ []string, stdout, stderr io.W
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c := &cutover{held: map[string][]string{}, s: s, runner: r, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(r, dir, environ, s.Project)}
+	c := &cutover{held: map[string][]string{}, taken: map[string][]string{}, s: s, runner: r, clone: dir, environ: environ, stdout: stdout, stderr: stderr, g: newGcloud(r, dir, environ, s.Project)}
 	if err := c.run(); err != nil {
 		return stopped(stderr, err)
 	}
@@ -71,6 +71,8 @@ type cutover struct {
 	previewed *previewRecord
 	// done are the stages an earlier run already took over (design.md Decision 6).
 	done map[string]bool
+	// taken are the entries a preview read in the state of each stage already taken over.
+	taken map[string][]string
 }
 
 // CutoverWorkDir is the cut-over's work directory for a seed project under home (design.md
@@ -148,7 +150,10 @@ func (c *cutover) run() error {
 	}
 	changes := map[string]string{}
 	for _, stage := range StateKeyStages {
-		if c.done[stage] {
+		if c.done[stage] && c.s.Plan {
+			changes[stage] = fmt.Sprintf("\nStage %s:\n  already taken over: gs://%s/%s/default.tfstate reads with the rebuild's encryption alone; it is not written again\n",
+				stage, c.names.Bucket, stage)
+		} else if c.done[stage] {
 			changes[stage] = c.previewed.Changes[stage]
 		} else {
 			var b strings.Builder
@@ -160,7 +165,11 @@ func (c *cutover) run() error {
 	if c.s.Plan {
 		entries := map[string][]string{}
 		for _, stage := range StateKeyStages {
-			entries[stage] = c.entries(stage)
+			if c.done[stage] {
+				entries[stage] = c.taken[stage]
+			} else {
+				entries[stage] = c.entries(stage)
+			}
 		}
 		data, err := json.Marshal(previewRecord{Generations: c.generations, Changes: changes, Entries: entries})
 		if err != nil {
@@ -275,30 +284,10 @@ func (c *cutover) readBack(stage string) error {
 // the gcs backend in a directory of its own, passing OpenTofu's errors on to stderr, and checks
 // it holds the entries want.
 func (c *cutover) readAlone(stage string, want []string, stderr io.Writer) error {
-	dir := filepath.Join(c.work, "readback", stage)
-	defer os.RemoveAll(dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	held, err := c.listAlone(stage, stderr)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
-		return err
-	}
-	env := TofuEnvironment(c.environ, c.token, c.s.Project, StageEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil)
-	list := ""
-	for _, args := range [][]string{
-		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
-		{"state", "list"},
-	} {
-		res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stderr: stderr})
-		if err != nil {
-			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone: %v", stage, err)
-		}
-		if res.Code != 0 {
-			return fmt.Errorf("the state of %s, written, can't be read back with its encryption alone (tofu %s exited %d)", stage, args[0], res.Code)
-		}
-		list = res.Stdout
-	}
-	held := listed(list)
 	var problems []string
 	for _, a := range want {
 		if !slices.Contains(held, a) {
@@ -314,6 +303,36 @@ func (c *cutover) readAlone(stage string, want []string, stderr io.Writer) error
 		return fmt.Errorf("the state of %s, written and read back, doesn't hold the entries the preview showed: %s", stage, strings.Join(problems, ", "))
 	}
 	return nil
+}
+
+// listAlone reads the state of stage in the bucket with the stage's encryption alone, through
+// the gcs backend in a directory of its own, passing OpenTofu's errors on to stderr, and returns
+// the entries it holds.
+func (c *cutover) listAlone(stage string, stderr io.Writer) ([]string, error) {
+	dir := filepath.Join(c.work, "readback", stage)
+	defer os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return nil, err
+	}
+	env := TofuEnvironment(c.environ, c.token, c.s.Project, StageEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil)
+	list := ""
+	for _, args := range [][]string{
+		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + c.names.Bucket, "-backend-config=prefix=" + stage},
+		{"state", "list"},
+	} {
+		res, err := c.runner.Run(run.Command{Name: c.tofu, Args: args, Dir: dir, Env: env, Stderr: stderr})
+		if err != nil {
+			return nil, fmt.Errorf("the state of %s, written, can't be read back with its encryption alone: %v", stage, err)
+		}
+		if res.Code != 0 {
+			return nil, fmt.Errorf("the state of %s, written, can't be read back with its encryption alone (tofu %s exited %d)", stage, args[0], res.Code)
+		}
+		list = res.Stdout
+	}
+	return listed(list), nil
 }
 
 // entries are the entries the preview showed for the state of stage once taken over: main's,
@@ -612,6 +631,18 @@ func (c *cutover) readState(stage string) error {
 		}
 		c.done[stage] = true
 		return nil
+	}
+	// A preview lists a stage that reads with its encryption alone as already taken over
+	// (design.md Open Questions).
+	if c.s.Plan {
+		if held, err := c.listAlone(stage, io.Discard); err == nil {
+			if c.done == nil {
+				c.done = map[string]bool{}
+			}
+			c.done[stage] = true
+			c.taken[stage] = held
+			return nil
+		}
 	}
 	if c.generations == nil {
 		c.generations = map[string]string{}
