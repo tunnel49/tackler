@@ -130,3 +130,15 @@ func TestTheLogsProjectIsPlannedInFoundation(t *testing.T) {
 	})
 	markedByTheProvider(t)
 }
+
+// Requirement: The logs project's APIs are turned on and never off
+
+// Scenario: The logs project's APIs are on
+func TestTheLogsProjectsAPIsAreOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The logs project's APIs are on",
+		stage: "0-bootstrap",
+		file:  "logs-apis-on.tftest.hcl",
+	})
+}
