@@ -80,7 +80,7 @@ type puller struct {
 
 var challengeParam = regexp.MustCompile(`(\w+)="([^"]*)"`)
 
-// get reads the manifest or blob (kind) named reference.
+// get reads the manifest or blob (kind) of digest reference, checked against it.
 func (p *puller) get(kind, reference string) ([]byte, error) {
 	u := p.registry + "/v2/" + p.repository + "/" + kind + "/" + reference
 	body, status, challenge, err := p.do(u)
@@ -94,6 +94,9 @@ func (p *puller) get(kind, reference string) ([]byte, error) {
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("the base image's registry answered %d for %s: %s", status, reference, strings.TrimSpace(string(body)))
+	}
+	if got := digest(body); got != reference {
+		return nil, fmt.Errorf("the base image's registry served %s for %s, which doesn't match it", got, reference)
 	}
 	return body, nil
 }

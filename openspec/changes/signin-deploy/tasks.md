@@ -41,7 +41,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 4.2 signin-image, Scenario "What the image holds"
 - [x] 4.3 signin-image, Scenario "The base is fetched by its digest only"
 - [x] 4.4 signin-image, Scenario "A base named by tag is refused"
-- [ ] 4.5 signin-image, Scenario "A part that doesn't match its digest" (manifest, then configuration, then layer)
+- [x] 4.5 signin-image, Scenario "A part that doesn't match its digest" (manifest, then configuration, then layer)
 - [ ] 4.6 signin-image, Scenario "The base registry fails"
 - [ ] 4.7 signin-image, Scenario "The build only reads"
 - [ ] 4.8 signin-image, Scenario "Two builds of one commit give one digest"
