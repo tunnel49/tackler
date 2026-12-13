@@ -148,6 +148,9 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 // preSignInCookie binds a browser to its sign-in's state.
 const preSignInCookie = "__Host-signin"
 
+// sessionCookie holds a session's ID.
+const sessionCookie = "__Host-session"
+
 // callback is GitHub's return: GET /callback.
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(preSignInCookie)
@@ -183,6 +186,9 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.showProblem(w, http.StatusForbidden, problem{"Only the approver may sign in.", ""})
 		return
 	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "session"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, signedInPage)
 }
 
 // refuseState answers a callback without its valid state, offering to sign in again.
@@ -238,6 +244,15 @@ const signInPage = `<!DOCTYPE html>
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p><a href="/signin">Sign in with GitHub</a></p>
+</body>
+</html>
+`
+
+const signedInPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>Signed in. <a href="/">Continue</a></p>
 </body>
 </html>
 `
