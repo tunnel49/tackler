@@ -31,6 +31,7 @@ loop adds and removes items as it learns.
 - [x] 4.3 Scenario "The sign-in App's key and secrets stay out of sight": not in output, summary or any program's arguments
 - [x] 4.4 Scenario "The sign-in App's key and secrets stay out of sight": no file left, no part of the key or webhook secret given to a program
 - [x] 4.5 Scenario "Google refuses the new version": Google's message, the code used up, no secret shown
+- [x] 4.6 Scenario "Google's answer names no new version": a stop that says so and that the code is used up, no secret shown
 
 ## 5. App import: GitHub's answer against the manifest (M3)
 
@@ -39,6 +40,11 @@ loop adds and removes items as it learns.
 - [x] 5.3 Scenario "An App with a webhook URL is refused": the labels App, then the sign-in App
 - [x] 5.4 Scenario "An App whose callback address differs from its manifest is refused"
 - [x] 5.5 Scenario "An App with a callback address its manifest has not is refused": callback, then redirect URL
+- [x] 5.6 Scenario "A sign-in code becomes a secret version": GitHub's answer holds the manifest's callback URL, which passes (passing at once; seen failing with the comparison inverted)
+
+## 5b. App import: the Google access token
+
+- [x] 5b.1 Scenario "The Google access token is masked before it can show": the labels App, then the sign-in App (passing at once; seen failing with the mask line removed)
 
 ## 6. Docs
 

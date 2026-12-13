@@ -17,7 +17,8 @@
 // whose bearer token is not Token is answered 401 and an unknown secret 404.
 //
 // Any other path is answered 404, each answer with Google's error body. Fail makes it answer
-// every request with one error, RefuseAdd only every addVersion.
+// every request with one error, RefuseAdd only every addVersion; AnswerAddWithoutName answers
+// addVersion without the new version's name.
 package secretmanager
 
 import (
@@ -54,6 +55,7 @@ type Server struct {
 	requests []Request
 	fail     *googleError
 	refuse   *googleError
+	noName   bool
 }
 
 // googleError is the error member of Google's error answer.
@@ -110,6 +112,14 @@ func (s *Server) RefuseAdd(status int, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refuse = newError(status, message)
+}
+
+// AnswerAddWithoutName makes every later addVersion add the version but answer without its
+// name.
+func (s *Server) AnswerAddWithoutName() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noName = true
 }
 
 // Versions are the payloads of the versions added to secret id in project, in order.
@@ -221,7 +231,12 @@ func (s *Server) addVersion(w http.ResponseWriter, name string, held []string, b
 	s.mu.Lock()
 	s.versions[name] = append(s.versions[name], req.Payload.Data)
 	n := len(s.versions[name])
+	noName := s.noName
 	s.mu.Unlock()
+	if noName {
+		writeJSON(w, map[string]string{"state": "ENABLED"})
+		return
+	}
 	writeJSON(w, map[string]string{"name": fmt.Sprintf("%s/versions/%d", name, n), "state": "ENABLED"})
 }
 
