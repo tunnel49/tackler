@@ -185,6 +185,10 @@ type app struct {
 	// Public is compared with the manifest only when GitHub's answer holds it (it isn't in
 	// GitHub's documented answer).
 	Public *bool `json:"public"`
+	// HookAttributes is the App's webhook, compared only when GitHub's answer holds it.
+	HookAttributes *struct {
+		URL string `json:"url"`
+	} `json:"hook_attributes"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -244,6 +248,9 @@ func (a app) check(dir, owner string) (string, error) {
 		}
 		if a.Public != nil && *a.Public {
 			return "", fmt.Errorf("App %s: GitHub shows the App as public (public: true); Tackler's Apps are private. Delete the App and create it again from the bootstrap page", a.Slug)
+		}
+		if a.HookAttributes != nil && a.HookAttributes.URL != "" {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the webhook URL %s; Tackler's Apps have no webhook. Delete the App and create it again from the bootstrap page", a.Slug, a.HookAttributes.URL)
 		}
 		return role, nil
 	}
