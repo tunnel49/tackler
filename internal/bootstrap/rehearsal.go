@@ -15,7 +15,8 @@ import (
 // The rehearsal (design.md Decision 2 of cutover-takes-over-main): stage 0's state is pulled
 // into a local copy encrypted with a one-time passphrase, main's entries are moved and removed
 // there with OpenTofu's state commands, and stage 0 is planned as Plan does, to find what the
-// first Plan would create. The copy is deleted afterwards.
+// first Plan would create; the creates found live are imported into the copy, which is pulled in
+// plain form to be written. The copy is deleted afterwards.
 
 // Import is an object stage 0 declares that is live but in no state: its address and the ID
 // to import it with.
@@ -120,11 +121,6 @@ func (c *cutover) rehearse() error {
 			return err
 		}
 	}
-	rewritten, err := c.tofu0(code, local, inputs, "", "tofu state pull", "state", "pull")
-	if err != nil {
-		return err
-	}
-	c.rewritten = map[string]string{stage: rewritten}
 	shown, err := c.tofu0(code, local, inputs, "", "tofu show", "show", "-json", plan)
 	if err != nil {
 		return err
@@ -167,6 +163,16 @@ func (c *cutover) rehearse() error {
 		return fmt.Errorf("stage 0's first Plan after the rewrite would replace or destroy %s: only a grant may be; nothing was changed (docs/bootstrap.md)",
 			strings.Join(refused, ", "))
 	}
+	for _, i := range c.imports {
+		if _, err := c.tofu0(code, local, inputs, "", "tofu import "+i.Address, "import", "-input=false", "-no-color", i.Address, i.ID); err != nil {
+			return err
+		}
+	}
+	rewritten, err := c.tofu0(code, local, inputs, "", "tofu state pull", "state", "pull")
+	if err != nil {
+		return err
+	}
+	c.rewritten = map[string]string{stage: rewritten}
 	return nil
 }
 
