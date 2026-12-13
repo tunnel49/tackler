@@ -133,6 +133,14 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		// The logs project's ID is t49-<the string> (random 3.9.1 imports the string itself).
 		id, found, err := c.logsProject()
 		return strings.TrimPrefix(id, "t49-"), found, err
+	case "google_logging_project_bucket_config":
+		logs, found, err := c.logsProject()
+		if err != nil || !found {
+			return "", false, err
+		}
+		bucket, location := str("bucket_id"), str("location")
+		return describe("log bucket "+bucket, "projects/"+logs+"/locations/"+location+"/buckets/"+bucket,
+			"logging", "buckets", "describe", bucket, "--location="+location, "--project="+logs, "--format=value(name)")
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
