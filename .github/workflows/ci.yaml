@@ -28,17 +28,6 @@ jobs:
       - name: Install Go and OpenTofu (pinned versions, hashes checked)
         uses: ./.github/actions/install-toolchain
 
-      # Go's test cache keys a passing result by the files the test opened, by size and
-      # modification time; a checkout gives every file a new one. Each tracked file gets a time
-      # made from its blob hash instead, so a file changes time only when its content changes.
-      - name: Tracked files get modification times from their content (for Go's test cache)
-        run: |
-          git ls-files -s -z | while IFS= read -r -d '' entry; do
-            meta=${entry%%$'\t'*}; path=${entry#*$'\t'}
-            blob=${meta#* }; blob=${blob%% *}
-            touch -h -d "@$((946684800 + 16#${blob:0:7}))" -- "$path"
-          done
-
       # Go's build and test cache (GOCACHE) and module cache, kept across runs: tests whose
       # code and inputs haven't changed are not run again. A new entry is saved after each run.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -61,6 +50,24 @@ jobs:
           bad=$(git ls-files '*.yml')
           [ -z "$bad" ] || { echo "$bad"; echo "::error::rename to .yaml"; exit 1; }
 
+      # Go's test cache keys a passing result by the files and directories the test opened or
+      # stat'ed, by size and modification time; a checkout gives each a new time. Each tracked
+      # file gets a time made from its blob hash and each directory one from its tree hash, so
+      # a time changes only when the content does. Just before the tests, after every
+      # step that could write in the checkout.
+      - name: Tracked files and directories get modification times from their content (for Go's test cache)
+        run: |
+          stamp() { touch -h -d "@$((946684800 + 16#${1:0:7}))" -- "$2"; }
+          git ls-files -s -z | while IFS= read -r -d '' entry; do
+            meta=${entry%%$'\t'*}; blob=${meta#* }
+            stamp "${blob%% *}" "${entry#*$'\t'}"
+          done
+          git ls-tree -r -d -z HEAD | while IFS= read -r -d '' entry; do
+            meta=${entry%%$'\t'*}
+            stamp "${meta##* }" "${entry#*$'\t'}"
+          done
+          stamp "$(git rev-parse 'HEAD^{tree}')" .
+
       # go vet and go test fail when ./... matches nothing, so skip them until there is Go code.
       # go test runs with a fixed environment (env -i): a cached result is also keyed by the
       # variables the test read, and harnesses read all of them (internal/testsupport/cachekey),
@@ -71,7 +78,7 @@ jobs:
           mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
           if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
           go vet ./...
-          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true GODEBUG=gocachetest=1 go test -cover "${pkgs[@]}"
+          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test -cover "${pkgs[@]}"
 
       # The commands' entry points in-process with the fakes, and the stages and the provider
       # under real OpenTofu against a fake GitHub API: OpenTofu is installed above. Skipped
@@ -79,7 +86,7 @@ jobs:
       - name: Behaviour tests (tests/behaviour)
         run: |
           if [ ! -d tests ]; then echo "no behaviour tests yet"; exit 0; fi
-          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true GODEBUG=gocachetest=1 go test ./tests/...
+          env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test ./tests/...
 
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color

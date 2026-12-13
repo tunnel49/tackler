@@ -82,7 +82,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Two test suites, both on the exposed API only (`package x_test`): unit tests next to the code
   (`go test ./cmd/... ./internal/...`), behaviour tests in `tests/behaviour/` (`go test ./tests/...`,
   needs `tofu` on PATH). Both run in CI, with Go's test cache kept across runs (ci.yaml: tracked
-  files get modification times from their content, `go test` a fixed environment).
+  files and directories get modification times from their content, `go test` a fixed environment).
   Behaviour tests call the code's API in-process (the package's entry point with what it
   depends on passed in: a `run.Runner` for external programs, API base URLs, environment,
   working directory, standard streams), never a built command binary; external programs are
