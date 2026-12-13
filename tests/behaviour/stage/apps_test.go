@@ -142,3 +142,35 @@ func TestAModuleLeftOutReportsNoChanges(t *testing.T) {
 		}
 	}
 }
+
+// versionListings are the calls that list a key's versions.
+func versionListings(res inproc.Result) []fakecli.Call {
+	return calls(res, "gcloud", "kms", "keys", "versions", "list")
+}
+
+// Scenario: Other stages check no App
+func TestOtherStagesCheckNoApp(t *testing.T) {
+	var noApps []string
+	for f := range appFiles(t) {
+		noApps = append(noApps, f)
+	}
+	for _, s := range []string{"0-bootstrap", "1-resman"} {
+		t.Run(s, func(t *testing.T) {
+			res := startRO(t, run{
+				args: []string{"plan", s}, dirs: []string{"tofu/" + s}, remove: noApps,
+				answers: []fakecli.Rule{versionsOf("readonly"), versionsOf("repos"), versionsOf("labels"), versionsOf("planning")},
+			})
+			if res.Code != 0 {
+				t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+			}
+			for _, c := range tofuCalls(t, res) {
+				if got := excluded(c); len(got) != 0 {
+					t.Errorf("%s leaves out %q", c.Line(), got)
+				}
+			}
+			for _, c := range versionListings(res) {
+				t.Errorf("a key's versions are read: %s", c.Line())
+			}
+		})
+	}
+}
