@@ -26,6 +26,7 @@ on:
           - t49-tackler-repos
           - t49-tackler-labels
           - t49-tackler-tracking
+          - t49-tackler-signin
 
 permissions:
   contents: read

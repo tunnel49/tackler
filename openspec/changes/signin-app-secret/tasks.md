@@ -14,7 +14,7 @@ loop adds and removes items as it learns.
 ## 2. The sign-in App's manifest and workflow
 
 - [x] 2.1 Scenario "The sign-in App's manifest is what the import checks" (app-key-import)
-- [ ] 2.2 Scenario "The workflow is started by hand with a code and its App": five App names, `t49-tackler-signin` among them
+- [x] 2.2 Scenario "The workflow is started by hand with a code and its App": five App names, `t49-tackler-signin` among them
 
 ## 3. App import: Google's side before the code
 
