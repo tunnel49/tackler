@@ -160,6 +160,16 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		// gcloud reads a dataset only in its alpha group (Cloud Shell has it).
 		return describe("dataset "+dataset, "projects/"+logs+"/datasets/"+dataset,
 			"alpha", "bq", "datasets", "describe", dataset, "--project="+logs, "--format=value(datasetReference.datasetId)")
+	case "google_org_policy_policy":
+		// Only a policy set on the organization is live: a constraint without one has Google's
+		// default, which is not an object to import.
+		name := str("name")
+		r, err := c.readLive("the organization's policies", "org-policies", "list", "--organization="+c.s.Org, "--format=value(name)")
+		set := false
+		for _, n := range strings.Fields(r.out) {
+			set = set || n[strings.LastIndex(n, "/")+1:] == name[strings.LastIndex(name, "/")+1:]
+		}
+		return name, set, err
 	case "terraform_data":
 		// No live object: OpenTofu's own.
 		return "", false, nil
