@@ -17,7 +17,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.10 Scenario "The redirect to GitHub"
 - [x] 1.11 Scenario "Every sign-in has its own state and challenge"
 - [x] 1.12 Scenario "A missing or wrong state is refused": no `state`
-- [ ] 1.13 Scenario "A missing or wrong state is refused": another `state`
+- [x] 1.13 Scenario "A missing or wrong state is refused": another `state`
 - [ ] 1.14 Scenario "A missing or wrong state is refused": no pre-sign-in cookie
 - [ ] 1.15 Scenario "A state from another browser is refused"
 - [ ] 1.16 Scenario "An expired state is refused"

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 // Config is what the service depends on.
@@ -33,6 +34,9 @@ type Service struct {
 	cfg     Config
 	secret  string // the sign-in secret's full name
 	address string // the service's own address, SERVICE_URL
+
+	mu     sync.Mutex
+	states map[string]bool // the states given to sign-ins
 }
 
 // settings the service needs to start.
@@ -55,7 +59,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Random == nil {
 		cfg.Random = rand.Reader
 	}
-	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL")}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), states: map[string]bool{}}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +110,9 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		}
 		*v = id
 	}
+	s.mu.Lock()
+	s.states[state] = true
+	s.mu.Unlock()
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
 		Name: "__Host-signin", Value: pending, Path: "/", MaxAge: 600,
@@ -123,7 +130,11 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 
 // callback is GitHub's return: GET /callback.
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("state") == "" {
+	state := r.URL.Query().Get("state")
+	s.mu.Lock()
+	known := s.states[state]
+	s.mu.Unlock()
+	if !known {
 		s.refuseState(w)
 	}
 }
