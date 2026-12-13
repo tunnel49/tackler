@@ -1,0 +1,59 @@
+// Package console is the console: Tackler's own web page on Cloud Run, where the approver signs
+// in with GitHub through the read-only sign-in App (openspec/specs/console-sign-in). The user
+// token stays in the server's memory; the browser gets a session cookie only. No script: every
+// page is rendered here, every action is a form.
+package console
+
+import (
+	"html/template"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Handler is the console for the settings in env (design.md of console-sign-in, Decision 3),
+// logging to log and telling the time with now.
+func Handler(env []string, log io.Writer, now func() time.Time) (http.Handler, error) {
+	c := &console{log: log, now: now}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", c.home)
+	c.mux = mux
+	return c, nil
+}
+
+type console struct {
+	mux *http.ServeMux
+	log io.Writer
+	now func() time.Time
+}
+
+func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.mux.ServeHTTP(w, r)
+}
+
+func (c *console) home(w http.ResponseWriter, r *http.Request) {
+	render(w, http.StatusOK, "home", nil)
+}
+
+var pages = template.Must(template.New("").Parse(`
+{{define "top"}}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tackler console</title><link rel="stylesheet" href="/style.css"></head><body><h1>Tackler</h1>{{end}}
+{{define "bottom"}}</body></html>
+{{end}}
+{{define "home"}}{{template "top"}}
+<form method="post" action="/signin"><button type="submit">Sign in with GitHub</button></form>
+{{template "bottom"}}{{end}}
+`))
+
+func render(w http.ResponseWriter, status int, name string, data any) {
+	var b strings.Builder
+	if err := pages.ExecuteTemplate(&b, name, data); err != nil {
+		http.Error(w, "the page can't be shown: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, b.String())
+}

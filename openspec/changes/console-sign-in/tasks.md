@@ -1,6 +1,6 @@
 ## 1. The console (console-sign-in; one red-green-refactor cycle each)
 
-- [ ] 1.1 Scenario "The signed-out page"
+- [x] 1.1 Scenario "The signed-out page"
 - [ ] 1.2 Scenario "The headers of each page"
 - [ ] 1.3 Scenario "Sign-in sends the browser to GitHub"
 - [ ] 1.4 Scenario "The approver signs in" (with "The secret is read with the service's identity")

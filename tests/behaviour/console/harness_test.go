@@ -1,0 +1,136 @@
+// Behaviour tests for the console, one per scenario of the console-sign-in spec
+// (openspec/changes/console-sign-in/specs/console-sign-in/spec.md). They serve the console's
+// handler in-process over TLS (httptest), as a browser would reach it, with its GitHub and Google
+// base URLs pointed at the fakes: githubapi for GitHub's web flow and API, googleapi for the
+// metadata server and Secret Manager.
+package console_test
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tunnel49/tackler/internal/console"
+)
+
+// browser is one browser on the console: its cookies, and the console's log.
+type browser struct {
+	t      *testing.T
+	srv    *httptest.Server
+	client *http.Client
+	log    *syncBuffer
+}
+
+// syncBuffer is a log the console writes to from its handlers.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// setup is what a test changes from the defaults.
+type setup struct {
+	env map[string]string // settings added to or replacing the defaults
+}
+
+// configDir is the image's /config: the sign-in App's manifest and client ID.
+func configDir(t *testing.T, clientID string) string {
+	t.Helper()
+	dir := t.TempDir()
+	manifest := `{"name":"t49-tackler-signin","url":"https://github.com/tunnel49/tackler","public":false,"default_permissions":{"organization_administration":"read","metadata":"read"},"default_events":[],"callback_urls":["https://console.example/callback"]}`
+	if err := os.WriteFile(filepath.Join(dir, "signin.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if clientID != "" {
+		if err := os.WriteFile(filepath.Join(dir, "signin.client-id"), []byte(clientID+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// open starts the console with s and returns a browser on it.
+func open(t *testing.T, s setup) *browser {
+	t.Helper()
+	b := &browser{t: t, log: &syncBuffer{}}
+	var h http.Handler
+	b.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
+	b.srv.StartTLS()
+	t.Cleanup(b.srv.Close)
+	env := map[string]string{
+		"CONSOLE_URL":        b.srv.URL,
+		"APPROVER_GITHUB_ID": "97741965",
+		"GITHUB_ORG":         "tunnel49",
+		"CLIENT_SECRET":      "projects/t49-seedaa/secrets/console-github-client-secret",
+		"CONFIG_DIR":         configDir(t, "Iv23liSignInExample"),
+	}
+	for k, v := range s.env {
+		env[k] = v
+	}
+	var list []string
+	for k, v := range env {
+		list = append(list, k+"="+v)
+	}
+	var err error
+	h, err = console.Handler(list, b.log, time.Now)
+	if err != nil {
+		t.Fatalf("console.Handler: %v", err)
+	}
+	jar, _ := cookiejar.New(nil)
+	b.client = b.srv.Client()
+	b.client.Jar = jar
+	b.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return b
+}
+
+// page is one answer, its body read.
+type page struct {
+	*http.Response
+	body string
+}
+
+func (b *browser) do(method, path string, body io.Reader, header map[string]string) page {
+	b.t.Helper()
+	req, err := http.NewRequest(method, b.srv.URL+path, body)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	res, err := b.client.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	return page{res, string(data)}
+}
+
+func (b *browser) get(path string) page { return b.do(http.MethodGet, path, nil, nil) }
+
+// post posts form from the console's own page.
+func (b *browser) post(path string, form url.Values) page {
+	return b.do(http.MethodPost, path, strings.NewReader(form.Encode()),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Origin": b.srv.URL})
+}
