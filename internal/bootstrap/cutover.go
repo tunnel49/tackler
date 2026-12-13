@@ -173,6 +173,13 @@ func (c *cutover) writeStates() error {
 		if state != "" {
 			steps[1] = []string{"state", "push", "-"}
 		}
+		if !rewritten {
+			for _, a := range c.held[stage] {
+				if p, _ := Place(stage, a); p.Placing == Moved {
+					steps = append(steps, []string{"state", "mv", a, p.To})
+				}
+			}
+		}
 		for _, args := range steps {
 			cmd := run.Command{Name: c.tofu, Args: args, Dir: sdir, Env: TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil), Stderr: c.stderr}
 			if args[0] == "state" {
