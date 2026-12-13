@@ -32,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: apply
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
     permissions:
       contents: read
       actions: read # the Plan run and its artifact
@@ -83,6 +88,7 @@ jobs:
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          project_id: ${{ vars.GCP_SEED_PROJECT }}
 
       - name: Apply the stage, if the live objects still match the plan
         env:
