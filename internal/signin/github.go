@@ -119,9 +119,20 @@ type installation struct {
 // installations are the organization's installed Apps, read with the user token token, page
 // after page as long as GitHub's Link header names a next one.
 func (s *Service) installations(token string) ([]installation, error) {
+	api, err := url.Parse(s.cfg.GitHubAPIURL)
+	if err != nil {
+		return nil, err
+	}
 	var all []installation
 	next := s.cfg.GitHubAPIURL + "/orgs/" + url.PathEscape(s.org) + "/installations?per_page=100"
 	for next != "" {
+		to, err := url.Parse(next)
+		if err != nil {
+			return nil, err
+		}
+		if to.Scheme != api.Scheme || to.Host != api.Host {
+			return nil, fmt.Errorf("The list of installed Apps couldn't be read completely: GitHub named a next page on %s://%s, not on its API address, and it wasn't followed", to.Scheme, to.Host)
+		}
 		req, err := http.NewRequest("GET", next, nil)
 		if err != nil {
 			return nil, err
