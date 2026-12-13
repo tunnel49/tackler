@@ -1272,3 +1272,29 @@ func TestCutoverStoppedRunIsPickedUp(t *testing.T) {
 		t.Errorf("doesn't say the states are taken over\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
 }
+
+// Scenario: A finished run changes nothing
+func TestCutoverFinishedRunChangesNothing(t *testing.T) {
+	for name, preview := range map[string]bool{"PLAN=1": true, "run": false} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			finished := runAfterPreview(t, cutoverOrg{home: home})
+			exitZero(t, finished.Result)
+			res := runCutover(t, cutoverOrg{home: home, preview: preview, objects: finished.objects})
+			exitZero(t, res.Result)
+			mentionsFold(t, res.Result, "already taken over")
+			changesNothing(t, res.Result)
+			for _, c := range bucketWrites(res) {
+				t.Errorf("wrote to the state bucket: %s", c.Line())
+			}
+			for _, c := range res.Calls {
+				if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
+					t.Errorf("a gcloud call that changes something: %s", c.Line())
+				}
+				if c.Is("tofu", "apply") || c.Is("tofu", "state", "push") || c.Is("tofu", "import") {
+					t.Errorf("a tofu call that writes a state: %s", c.Line())
+				}
+			}
+		})
+	}
+}
