@@ -131,6 +131,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/signout":
 		s.signOut(w, r)
 	case "/setup":
+		// The Create form posts to GitHub: only that origin joins form-action, here only.
+		w.Header().Set("Content-Security-Policy", strings.Replace(securityHeaders["Content-Security-Policy"],
+			"form-action 'self'", "form-action "+s.cfg.GitHubURL, 1))
 		s.setup(w, r)
 	default:
 		http.NotFound(w, r)
