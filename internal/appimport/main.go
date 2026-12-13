@@ -437,7 +437,9 @@ func (s secrets) addVersion(secret string, value []byte) (string, error) {
 	var v struct {
 		Name string `json:"name"`
 	}
-	_ = json.Unmarshal(body, &v)
+	if json.Unmarshal(body, &v) != nil || v.Name == "" {
+		return "", fmt.Errorf("Secret Manager's answer to adding a version to secret %s in project %s names no version, so whether it holds the client ID and secret is unknown", secret, s.project)
+	}
 	return v.Name[strings.LastIndex(v.Name, "/")+1:], nil
 }
 
