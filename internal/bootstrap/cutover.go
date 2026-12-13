@@ -129,11 +129,32 @@ func (c *cutover) run() error {
 		return err
 	}
 	c.printChanges()
+	record := filepath.Join(c.work, PreviewRecord)
 	if c.s.Plan {
+		data, err := json.Marshal(previewRecord{Generations: c.generations})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(record, data, 0o600); err != nil {
+			return fmt.Errorf("recording the preview: %v", err)
+		}
 		fmt.Fprintln(c.stdout, "\nPLAN=1: nothing was changed. Run it again without PLAN=1 to take main's states over.")
 		return nil
 	}
+	if _, err := os.Stat(record); err != nil {
+		return fmt.Errorf("no preview of %s was made: run it with PLAN=1 first, read what it shows, then run it again without", c.s.Project)
+	}
 	return errors.New("the cut-over is not built yet")
+}
+
+// PreviewRecord is the file, in the cut-over's work directory, where a preview records what it
+// read (design.md Decision 4).
+const PreviewRecord = "preview.json"
+
+// previewRecord is what a preview records.
+type previewRecord struct {
+	// Generations are the generations of main's states the preview read, by stage.
+	Generations map[string]string `json:"generations"`
 }
 
 // placeAll stops the cut-over when an entry of main's states is at an address no table knows
