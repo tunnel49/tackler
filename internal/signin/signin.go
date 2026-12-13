@@ -52,24 +52,29 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(name, value)
 	}
 	if r.URL.Path == "/signin" {
-		_, err := s.readApp()
-		switch {
-		case errors.Is(err, errNotSetUp):
-			s.showProblem(w, http.StatusServiceUnavailable, problem{
-				"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
-				err.Error(),
-			})
-		case errors.Is(err, errUnreadable):
-			s.showProblem(w, http.StatusInternalServerError, problem{
-				"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", "",
-			})
-		case err != nil:
-			s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
-		}
+		s.signIn(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signInPage)
+}
+
+// signIn starts a sign-in: GET /signin.
+func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
+	_, err := s.readApp()
+	switch {
+	case errors.Is(err, errNotSetUp):
+		s.showProblem(w, http.StatusServiceUnavailable, problem{
+			"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
+			err.Error(),
+		})
+	case errors.Is(err, errUnreadable):
+		s.showProblem(w, http.StatusInternalServerError, problem{
+			"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", "",
+		})
+	case err != nil:
+		s.showProblem(w, http.StatusBadGateway, problem{"The sign-in App's secret couldn't be read.", err.Error()})
+	}
 }
 
 // securityHeaders go on every answer.

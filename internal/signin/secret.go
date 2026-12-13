@@ -23,30 +23,53 @@ type app struct {
 // readApp reads the latest version of the sign-in secret from Secret Manager, as the
 // service's own Google identity (a token from the metadata server).
 func (s *Service) readApp() (app, error) {
-	req, err := http.NewRequest("GET", s.cfg.MetadataURL+"/computeMetadata/v1/instance/service-accounts/default/token", nil)
+	token, err := s.googleToken()
 	if err != nil {
 		return app{}, err
+	}
+	data, err := s.accessSecret(token)
+	if err != nil {
+		return app{}, err
+	}
+	var a app
+	if json.Unmarshal(data, &a) != nil || a.ClientID == "" || a.ClientSecret == "" {
+		return app{}, errUnreadable
+	}
+	return a, nil
+}
+
+// googleToken is an access token for the service's own Google identity, from the metadata
+// server.
+func (s *Service) googleToken() (string, error) {
+	req, err := http.NewRequest("GET", s.cfg.MetadataURL+"/computeMetadata/v1/instance/service-accounts/default/token", nil)
+	if err != nil {
+		return "", err
 	}
 	req.Header.Set("Metadata-Flavor", "Google")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return app{}, fmt.Errorf("The service's Google token couldn't be got: %w", err)
+		return "", fmt.Errorf("The service's Google token couldn't be got: %w", err)
 	}
 	defer resp.Body.Close()
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil {
-		return app{}, err
+		return "", err
 	}
-	req, err = http.NewRequest("GET", s.cfg.SecretManagerURL+"/v1/"+s.secret+"/versions/latest:access", nil)
+	return token.AccessToken, nil
+}
+
+// accessSecret is the data of the sign-in secret's latest version, read with token.
+func (s *Service) accessSecret(token string) ([]byte, error) {
+	req, err := http.NewRequest("GET", s.cfg.SecretManagerURL+"/v1/"+s.secret+"/versions/latest:access", nil)
 	if err != nil {
-		return app{}, err
+		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-	resp, err = http.DefaultClient.Do(req)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return app{}, err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -57,9 +80,9 @@ func (s *Service) readApp() (app, error) {
 		}
 		json.NewDecoder(resp.Body).Decode(&answer)
 		if resp.StatusCode == http.StatusNotFound {
-			return app{}, fmt.Errorf("%w: %s: %s", errNotSetUp, answer.Error.Status, answer.Error.Message)
+			return nil, fmt.Errorf("%w: %s: %s", errNotSetUp, answer.Error.Status, answer.Error.Message)
 		}
-		return app{}, fmt.Errorf("Secret Manager refused to give the sign-in secret: %d %s: %s",
+		return nil, fmt.Errorf("Secret Manager refused to give the sign-in secret: %d %s: %s",
 			resp.StatusCode, answer.Error.Status, answer.Error.Message)
 	}
 	var version struct {
@@ -68,11 +91,7 @@ func (s *Service) readApp() (app, error) {
 		} `json:"payload"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&version); err != nil {
-		return app{}, err
+		return nil, err
 	}
-	var a app
-	if json.Unmarshal(version.Payload.Data, &a) != nil || a.ClientID == "" || a.ClientSecret == "" {
-		return app{}, errUnreadable
-	}
-	return a, nil
+	return version.Payload.Data, nil
 }
