@@ -22,11 +22,13 @@ type User struct {
 }
 
 // SignIn is what the web flow gives: the code the authorize address sends the browser back
-// with, the user token its exchange answers and the user that token belongs to.
+// with, the user token its exchange answers and the user that token belongs to. Refused makes
+// the exchange answer bad_verification_code, as GitHub does for an incorrect or expired code.
 type SignIn struct {
-	Code  string
-	Token string
-	User  User
+	Code    string
+	Token   string
+	User    User
+	Refused bool
 }
 
 // SetSignIn makes the web flow sign in as si, replacing any earlier sign-in.
@@ -57,7 +59,7 @@ func (s *Server) serveWebFlow(w http.ResponseWriter, r *http.Request, token stri
 		if !allow(w, r, http.MethodPost) {
 			return true
 		}
-		if r.ParseForm() != nil || r.PostForm.Get("code") != si.Code {
+		if si.Refused || r.ParseForm() != nil || r.PostForm.Get("code") != si.Code {
 			writeJSON(w, http.StatusOK, map[string]string{
 				"error":             "bad_verification_code",
 				"error_description": "The code passed is incorrect or expired.",

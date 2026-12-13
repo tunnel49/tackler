@@ -602,3 +602,24 @@ func TestWhatIsSentToGitHubToExchangeTheCode(t *testing.T) {
 		t.Errorf("GitHub's API got no GET /user with %s: %+v", userToken, s.github.Requests())
 	}
 }
+
+// Scenario: GitHub refuses the code (upstream-errors)
+func TestGitHubRefusesTheCode(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver, Refused: true})
+	})
+	p := s.signIn(t).callback
+	for _, want := range []string{"bad_verification_code", "The code passed is incorrect or expired."} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	for _, c := range (&http.Response{Header: p.header}).Cookies() {
+		if c.Name != preSignIn {
+			t.Errorf("the callback sets the cookie %q", c.Raw)
+		}
+	}
+}
