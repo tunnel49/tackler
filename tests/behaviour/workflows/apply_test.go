@@ -280,15 +280,16 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 			break
 		}
 	}
-	// The step that builds Tackler's provider is left out (its own scenario places it).
+	// The steps that build Tackler's provider and the sign-in image are left out (their own
+	// scenarios place them).
 	var all []int
 	for _, s := range ss {
-		if run, _ := s.field("run"); !strings.Contains(run, buildProvider) {
+		if run, _ := s.field("run"); !strings.Contains(run, buildProvider) && !strings.Contains(run, buildSigninImage) {
 			all = append(all, s.start)
 		}
 	}
 	if len(all) != len(order) {
-		t.Errorf("the workflow has %d steps besides the provider build (at lines %v), want exactly the %d named", len(all), all, len(order))
+		t.Errorf("the workflow has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
 	}
 
 	if download >= 0 {
