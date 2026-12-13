@@ -205,3 +205,13 @@ func TestTheServicesSettings(t *testing.T) {
 		file:  "service-settings.tftest.hcl",
 	})
 }
+
+// Scenario: No secret reaches the service's configuration
+func TestNoSecretReachesTheServicesConfiguration(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "No secret reaches the service's configuration",
+		stage: "2-workloads",
+		file:  "no-secret-in-service.tftest.hcl",
+	})
+}
