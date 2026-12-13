@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -243,5 +244,65 @@ func TestTheImageHoldsWhatTheConsoleNeeds(t *testing.T) {
 	}
 	if config["os"] != "linux" || config["architecture"] != "amd64" {
 		t.Errorf("the image is for %v/%v, want linux/amd64", config["os"], config["architecture"])
+	}
+}
+
+// Scenario: Other code gives another digest
+func TestOtherCodeGivesAnotherDigest(t *testing.T) {
+	ws := workspace(t)
+	before := mustBuild(t, ws).settings["CONSOLE_IMAGE"]
+	if err := os.WriteFile(filepath.Join(ws, "config", "github", "apps", "signin.client-id"), []byte("Iv23liSignInExample\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if after := mustBuild(t, ws).settings["CONSOLE_IMAGE"]; after == before {
+		t.Errorf("adding the client ID left the digest at %s", before)
+	}
+}
+
+// Scenario: A changed CA bundle stops the build
+func TestAChangedCABundleStopsTheBuild(t *testing.T) {
+	ws := workspace(t)
+	f, err := os.OpenFile(filepath.Join(ws, "internal", "consoleimage", "ca-certificates.crt"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("# planted\n")
+	f.Close()
+	b := build(t, ws, nil)
+	if b.res.Code == 0 || !strings.Contains(b.res.Stderr, "internal/consoleimage/ca-certificates.crt") {
+		t.Errorf("exit %d, stderr %q; want a stop naming the bundle", b.res.Code, b.res.Stderr)
+	}
+	if len(b.settings) != 0 {
+		t.Errorf("handed on %v", b.settings)
+	}
+}
+
+// Scenario: The digest is handed on
+func TestTheDigestIsHandedOn(t *testing.T) {
+	b := mustBuild(t, workspace(t))
+	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(b.settings["CONSOLE_IMAGE"]) {
+		t.Errorf("CONSOLE_IMAGE = %q, want sha256:<64 hex>", b.settings["CONSOLE_IMAGE"])
+	}
+	dir := b.settings["CONSOLE_IMAGE_DIR"]
+	if st, err := os.Stat(filepath.Join(dir, "index.json")); err != nil || st.IsDir() {
+		t.Errorf("CONSOLE_IMAGE_DIR %q holds no OCI layout: %v", dir, err)
+	}
+	if !strings.Contains(b.res.Stdout, b.settings["CONSOLE_IMAGE"]) {
+		t.Errorf("the log doesn't name the digest:\n%s", b.res.Stdout)
+	}
+}
+
+// Scenario: A failed build stops the step
+func TestAFailedBuildStopsTheStep(t *testing.T) {
+	ws := workspace(t)
+	if err := os.WriteFile(filepath.Join(ws, "cmd", "console", "broken.go"), []byte("package main\n\nfunc broken() { undefinedThing() }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := build(t, ws, nil)
+	if b.res.Code == 0 || !strings.Contains(b.res.Stderr, "undefined: undefinedThing") || !strings.HasPrefix(b.res.Stderr, "::error::") {
+		t.Errorf("exit %d, stderr %q; want an ::error:: with the compiler's message", b.res.Code, b.res.Stderr)
+	}
+	if len(b.settings) != 0 {
+		t.Errorf("handed on %v", b.settings)
 	}
 }

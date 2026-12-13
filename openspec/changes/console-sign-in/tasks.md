@@ -22,9 +22,9 @@
 
 - [x] 2.1 Scenario "The same code gives the same digest"
 - [x] 2.2 Scenario "The image holds what the console needs"
-- [ ] 2.3 Scenario "Other code gives another digest"
-- [ ] 2.4 Scenario "A changed CA bundle stops the build"
-- [ ] 2.5 Scenarios "The digest is handed on" and "A failed build stops the step"
+- [x] 2.3 Scenario "Other code gives another digest"
+- [x] 2.4 Scenario "A changed CA bundle stops the build"
+- [x] 2.5 Scenarios "The digest is handed on" and "A failed build stops the step"
 - [ ] 2.6 Scenarios "The image is pushed" and "Blobs already there are not sent again"
 - [ ] 2.7 Scenarios "Another digest is not pushed" and "The registry refuses"
 - [ ] 2.8 object-writes: "The only PUT is the image push by digest", "A PUT elsewhere is still refused"
