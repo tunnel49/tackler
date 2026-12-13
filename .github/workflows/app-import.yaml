@@ -21,9 +21,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: app-import
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps one queued run per group and cancels the one before it, so
+# a third import started while one runs would cancel the second, whose code then expires unused.
+# Imports don't clash: each has its own import job (named by run ID) and its own App's key.
 
 jobs:
   import:

@@ -92,3 +92,13 @@ func TestTheAppImportChecksTheOperatorFirst(t *testing.T) {
 		t.Errorf("sign-in provider %q", v)
 	}
 }
+
+// Scenario: Imports started one after another all run
+func TestImportsStartedOneAfterAnotherAllRun(t *testing.T) {
+	_, lines := read(t, appImportWorkflow)
+	for _, l := range lines {
+		if l.key == "concurrency" {
+			t.Errorf("line %d: concurrency: a third queued run would cancel the second, and its one-time code expires unused", l.n)
+		}
+	}
+}
