@@ -456,6 +456,12 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 			map[string]any{"project": seed, "service": "essentialcontacts.googleapis.com"},
 			seed + "/essentialcontacts.googleapis.com",
 			[]fakecli.Rule{fakecli.Prefix(ok("essentialcontacts.googleapis.com\norgpolicy.googleapis.com\n"), "gcloud", "services", "list", "--enabled", "--project="+seed)}},
+		{`google_essential_contacts_contact.org["alerts"]`,
+			map[string]any{"parent": "organizations/" + orgID, "language_tag": "en", "notification_category_subscriptions": []any{"SECURITY", "BILLING"}},
+			"organizations/" + orgID + "/contacts/400000000002",
+			[]fakecli.Rule{fakecli.Prefix(ok(`[{"name": "organizations/`+orgID+`/contacts/400000000001", "email": "someone-else@example.com"},
+  {"name": "organizations/`+orgID+`/contacts/400000000002", "email": "`+alertEmail+`", "languageTag": "en"}]`+"\n"),
+				"gcloud", "essential-contacts", "list", "--organization="+orgID)}},
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
@@ -465,6 +471,10 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 			changesNothing(t, res.Result)
 			if line := tc.address + " = " + tc.want; !strings.Contains(stageSection(res.Stdout, "0-bootstrap"), line) {
 				t.Errorf("under the heading of 0-bootstrap, no import %s\nstdout:\n%s\nstderr:\n%s", line, res.Stdout, res.Stderr)
+			}
+			// Scenario "The alert address reaches stage 0 and is never printed".
+			if strings.Contains(res.Stdout+res.Stderr, alertEmail) {
+				t.Errorf("printed the alert address")
 			}
 		})
 	}
