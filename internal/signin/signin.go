@@ -59,7 +59,7 @@ type Service struct {
 }
 
 // settings the service needs to start.
-var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET"}
+var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST"}
 
 // New makes the service from cfg, or stops with an error, logged, when a setting is missing.
 func New(cfg Config) (*Service, error) {
