@@ -207,6 +207,23 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
+## Bringing up the sign-in page
+
+On GitHub and in the Cloud Console only; no local checkout.
+
+1. Approve and merge the PR that brings the sign-in service.
+2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
+   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+   account `tackler-web`, the secret `github-app-signin` and the grants.
+3. Create the sign-in App from the App bootstrap page (above; it must carry
+   `config/github/apps/signin.json`, see docs/owner-review.md), then within the hour run
+   Actions → **Setup · Import an App key** with the code and App `t49-tackler-signin`. Its
+   client ID and secret go into the secret; nothing else is kept.
+4. Install the App on the organization (the link is in the run's summary).
+5. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
+   with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.
+6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

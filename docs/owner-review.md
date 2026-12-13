@@ -222,6 +222,25 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change signin-deploy
+
+- **`roles/run.admin` for `tackler-workloads-rw` on the seed project** (design.md, Decision 7):
+  turning the invoker check off (`invoker_iam_disabled`) needs `run.services.setIamPolicy`,
+  which `run.developer` lacks. It covers every Cloud Run service in the seed project and their
+  IAM; the seed project holds only this one. An IAM condition on the service's name can narrow
+  it later.
+- **Base image `gcr.io/distroless/static-debian12`**, its linux/amd64 manifest pinned by digest
+  in `internal/signinimage/base-image` (Decision 4): CA certificates, time zones, no shell.
+  Plan and Apply read it anonymously from gcr.io; a bump changes the digest, so the next Plan
+  proposes a new revision. The build keeps the base's `history` entries and adds none for the
+  program's layer, so `history` lists one layer fewer than `rootfs.diff_ids`.
+- **Untagged pushes** (Decision 6, spec `object-writes`): Apply puts the manifest by its digest
+  only, so the repository's images carry no tag; old images stay (no cleanup policy). The push
+  is the one `PUT` the object-writes check allows.
+- **The registry's address is an argument of `stage.Main`** (not a setting): `""` in the
+  command, so the token can only go to `https://<the image's host>`, and an upload address on
+  another host is refused.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -291,3 +310,11 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   settings, so the App's settings page is the only place to confirm them after creating it.
   The Secret Manager check and version go through the REST API (gcloud has no permission test
   for a secret); `SECRETMANAGER_API_URL` is unset in the workflow, so Google's address is used.
+- From change `signin-deploy`: that Artifact Registry accepts a manifest put by digest with no
+  tag (fallback: a tag derived from the digest, a spec change), the blob upload in one `PUT`
+  after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that it
+  accepts the image with fewer `history` entries than layers; that `run.admin` suffices to set
+  `invoker_iam_disabled`; that the service's address is
+  `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
+  that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
+  difference, which is safe).
