@@ -685,10 +685,8 @@ func TestGitHubsTokenAddressAnswersAnError(t *testing.T) {
 
 // Scenario: GitHub doesn't answer (upstream-errors)
 func TestGitHubDoesntAnswer(t *testing.T) {
-	s := start(t, func(f fakes, c *signin.Config) {
-		f.github.HangPath("POST", "/login/oauth/access_token")
-		c.CallTimeout = 200 * time.Millisecond
-	})
+	s := start(t, func(_ fakes, c *signin.Config) { c.CallTimeout = 200 * time.Millisecond })
+	s.github.HangPath("POST", "/login/oauth/access_token") // after start: released before the service closes
 	done := make(chan page, 1)
 	go func() { done <- s.signIn(t).callback }()
 	select {

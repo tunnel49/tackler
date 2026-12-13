@@ -72,7 +72,8 @@ type Server struct {
 	// pathFails answer one method and path: "<method> <path>" -> the answer (FailPath).
 	pathFails map[string]failure
 	// hangs are the "<method> <path>"s never answered (HangPath); released closes when the
-	// test ends, so the fake can close.
+	// test ends, before the servers that call the fake close.
+	t        testing.TB
 	hangs    map[string]bool
 	released chan struct{}
 
@@ -117,10 +118,9 @@ var permissions = map[string]string{
 // New starts a fake with no runs; it is closed when the test ends.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{runs: map[string]Run{}, roles: map[string]string{}, released: make(chan struct{})}
+	s := &Server{t: t, runs: map[string]Run{}, roles: map[string]string{}, released: make(chan struct{})}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
-	t.Cleanup(func() { close(s.released) }) // runs first: a hanging request ends before Close
 	return s
 }
 
@@ -183,6 +183,8 @@ func (s *Server) HangPath(method, path string) {
 	defer s.mu.Unlock()
 	if s.hangs == nil {
 		s.hangs = map[string]bool{}
+		// Registered now, so it runs before the cleanups of what was started before.
+		s.t.Cleanup(func() { close(s.released) })
 	}
 	s.hangs[method+" "+path] = true
 }
