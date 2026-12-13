@@ -6,6 +6,7 @@ package githubapi
 //	GET  /login/oauth/authorize       (a browser's: sent back to redirect_uri with the code and state)
 //	POST /login/oauth/access_token    (the code's exchange, answered as GitHub does: 200 with JSON)
 //	GET  /user                        (with a user token)
+//	DELETE /applications/{client_id}/token  (a user token's revocation: 204)
 //
 // for the sign-in given to SetSignIn; without one they are unknown paths (404). Every request is
 // recorded as any other.
@@ -13,7 +14,10 @@ package githubapi
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 )
+
+var revocationPath = regexp.MustCompile(`^/applications/[^/]+/token$`)
 
 // User is a GitHub user.
 type User struct {
@@ -46,6 +50,14 @@ func (s *Server) serveWebFlow(w http.ResponseWriter, r *http.Request, token stri
 	s.mu.Unlock()
 	if si == (SignIn{}) {
 		return false
+	}
+	switch {
+	case revocationPath.MatchString(r.URL.Path):
+		if !allow(w, r, http.MethodDelete) {
+			return true
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return true
 	}
 	switch r.URL.Path {
 	case "/login/oauth/authorize":

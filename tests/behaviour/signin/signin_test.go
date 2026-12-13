@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -638,5 +639,42 @@ func TestAReusedStateIsRefused(t *testing.T) {
 	}
 	if n := len(s.tokenRequests()); n != 1 {
 		t.Errorf("GitHub's token address got %d requests, want exactly one", n)
+	}
+}
+
+// Scenario: Someone else is refused and their token revoked
+func TestSomeoneElseIsRefusedAndTheirTokenRevoked(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+	})
+	p := s.signIn(t).callback
+	if p.status != http.StatusForbidden || !strings.Contains(p.body, "Only the approver may sign in") {
+		t.Errorf("the callback = %d with\n%s\nwant 403 saying only the approver may sign in", p.status, p.body)
+	}
+	for _, c := range (&http.Response{Header: p.header}).Cookies() {
+		if c.Name != preSignIn {
+			t.Errorf("the callback sets the cookie %q", c.Raw)
+		}
+	}
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("Iv1.example:cs_example"))
+	reqs := s.github.Requests()
+	afterUser, revoked := -1, false
+	for i, r := range reqs {
+		switch {
+		case r.Method == "GET" && r.Path == "/user" && r.Token == userToken:
+			afterUser = i
+		case r.Method == "DELETE" && r.Path == "/applications/Iv1.example/token":
+			var body struct {
+				AccessToken string `json:"access_token"`
+			}
+			if json.Unmarshal([]byte(r.Body), &body) == nil && body.AccessToken == userToken && r.Authorization == basic {
+				revoked = true
+			}
+		case afterUser >= 0 && (r.Token == userToken || strings.Contains(r.Body, userToken)):
+			t.Errorf("after GET /user, %s %s was made with %s", r.Method, r.Path, userToken)
+		}
+	}
+	if !revoked {
+		t.Errorf("GitHub got no DELETE /applications/Iv1.example/token holding %s as Iv1.example with cs_example: %+v", userToken, reqs)
 	}
 }
