@@ -560,3 +560,50 @@ func TestCutoverMainOnlyObjectsStayInTheStateToBeDeleted(t *testing.T) {
 		t.Errorf("google_bigquery_dataset.billing is written with delete_contents_on_destroy %v, not true", d)
 	}
 }
+
+// Requirement: Objects that must stay live leave the state.
+
+// Scenario: Objects that must stay live leave the state
+func TestCutoverObjectsThatMustStayLiveLeaveTheState(t *testing.T) {
+	stayLive := []string{
+		`google_folder.foundation`,
+		`google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`,
+		`google_organization_iam_member.groups["gcp-organization-admins roles/resourcemanager.organizationAdmin"]`,
+	}
+	res := runAfterPreview(t, cutoverOrg{})
+	exitZero(t, res.Result)
+	write := stateWrite(res, "0-bootstrap")
+	if write < 0 {
+		t.Fatalf("the state of 0-bootstrap was not written to %s\nstderr:\n%s", stateObject("0-bootstrap"), res.Stderr)
+	}
+	for _, c := range bucketWrites(res) {
+		if c.Is("tofu", "state", "rm") {
+			t.Errorf("removed an entry from main's state in the bucket, not from a copy: %s", c.Line())
+		}
+	}
+	for _, a := range stayLive {
+		// The written state is the copy the entry was removed from: a state rm of it before
+		// the write, and no call that changes the object.
+		removed := false
+		for i, c := range res.Calls {
+			if c.Program != "tofu" || !slices.Contains(c.Args, a) {
+				continue
+			}
+			switch {
+			case c.Is("tofu", "state", "rm") && i < write:
+				removed = true
+			case c.Is("tofu", "state", "show"), c.Is("tofu", "state", "list"):
+			default:
+				t.Errorf("a call names %s, which stays live untouched: %s", a, c.Line())
+			}
+		}
+		if !removed {
+			t.Errorf("the state of 0-bootstrap written still holds %s: no state rm of it before the write", a)
+		}
+	}
+	for _, c := range res.Calls {
+		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
+			t.Errorf("a gcloud call that changes something: %s", c.Line())
+		}
+	}
+}
