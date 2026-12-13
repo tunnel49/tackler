@@ -75,7 +75,8 @@ instance; anything the program does (change 1); the App and its secret (change 2
 6. **`stage apply` pushes, after the plans agree and before OpenTofu applies, the image the
    agreed plan names.** It reads each Cloud Run service the new plan creates or updates, checks
    that its image is in an Artifact Registry repository (`<location>-docker.pkg.dev`) of
-   `SEED_PROJECT`, named by the digest `SIGNIN_IMAGE` gives, and then pushes from
+   `SEED_PROJECT` (no empty, `.` or `..` segment in its path, which could lead the push into
+   another project's repository), named by the digest `SIGNIN_IMAGE` gives, and then pushes from
    `SIGNIN_IMAGE_LAYOUT` over the registry HTTP API (blob exists? → skip; else upload; then the
    manifest by digest, no tag), with the stage's read-write access token as the credential
    (`oauth2accesstoken`). The registry's endpoint is passed to the entry point like the GitHub

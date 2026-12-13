@@ -48,8 +48,9 @@ func plannedImages(plan []byte) ([]string, error) {
 }
 
 // imageForm is an image in an Artifact Registry repository, by digest: host, repository
-// (<project>/<repository>/<image>), project, digest.
-var imageForm = regexp.MustCompile(`^([a-z0-9-]+-docker\.pkg\.dev)/(([a-z][a-z0-9-]+)/tackler/[a-z0-9._/-]+)@(sha256:[0-9a-f]{64})$`)
+// (<project>/<repository>/<image>), project, digest. Each segment of the image's path is a
+// name: not empty, and neither "." nor "..".
+var imageForm = regexp.MustCompile(`^([a-z0-9-]+-docker\.pkg\.dev)/(([a-z][a-z0-9-]+)/tackler(?:/[a-z0-9._-]*[a-z0-9_-][a-z0-9._-]*)+)@(sha256:[0-9a-f]{64})$`)
 
 // pushImages pushes the built image to each image the plan deploys, with token, to registry
 // when not "" (else to https://<the image's host>). It pushes nothing unless every image the
