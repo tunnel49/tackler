@@ -292,6 +292,13 @@ func githubPuts(repo string) []string {
 		if f.kind == goKind {
 			re = goPutRE
 		}
+		if f.kind == goKind && f.path == imagePushFile {
+			// The image push's PUTs write content-addressed objects to a registry, never to
+			// the GitHub API (spec object-writes, "Only the image push writes whole objects to
+			// a registry"); any other PUT there is still a problem.
+			problems = append(problems, matching(f, githubAPIRE, "names the GitHub API in the image push")...)
+			f.text = imagePutRE.ReplaceAllString(f.text, "")
+		}
 		problems = append(problems, matching(f, re, "sends a PUT request: replaces a whole object over the GitHub API")...)
 	}
 	return problems
@@ -521,5 +528,21 @@ func TestTheImagePushIsTheOnlyPUT(t *testing.T) {
 // putRequests reads the code under repo as githubPuts does and returns the image push's PUT
 // requests, and a problem for every other PUT.
 func putRequests(repo string) (push, problems []string) {
-	return nil, githubPuts(repo)
+	files, problems := readSources(repo, goKind, workflowKind, actionKind)
+	for _, f := range files {
+		if f.kind == goKind && f.path == imagePushFile {
+			push = append(push, matching(f, imagePutRE, "")...)
+		}
+	}
+	return push, githubPuts(repo)
 }
+
+// imagePushFile is the sign-in image's push, and imagePutRE its two PUT requests: the upload
+// of a blob to the address the registry gave, with ?digest= added, and the manifest by its
+// digest.
+const imagePushFile = "internal/signinimage/push.go"
+
+var imagePutRE = regexp.MustCompile(`p\.do\(http\.MethodPut, (loc\.String\(\)|p\.base\+"/manifests/"\+d),`)
+
+// githubAPIRE names the GitHub API.
+var githubAPIRE = regexp.MustCompile(`(?i)api\.github\.com|GITHUB_API_URL`)
