@@ -241,6 +241,10 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return planned{}, msg
 	}
+	image, msg := consoleImage(stage, declared, get)
+	if msg != "" {
+		return planned{}, msg
+	}
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
@@ -287,16 +291,21 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
-	if len(imports) > 0 {
+	var inState map[string]bool
+	if len(imports) > 0 || declared[consoleInput] {
 		// The state holds values: it is read, never printed.
 		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
 		if f := shown.Failed(err); f != nil {
 			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
 		}
-		inState, err := StateAddresses([]byte(shown.Stdout))
-		if err != nil {
+		if inState, err = StateAddresses([]byte(shown.Stdout)); err != nil {
 			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
 		}
+	}
+	if declared[consoleInput] {
+		tofuEnv = append(tofuEnv, consoleVar(image, inState))
+	}
+	if len(imports) > 0 {
 		var adopt []string
 		for _, b := range imports {
 			if !inState[b.To] {
