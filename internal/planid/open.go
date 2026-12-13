@@ -28,14 +28,16 @@ var errMalformed = errors.New("the record of the sealed plan is malformed")
 
 // Open checks that dir holds exactly what planID names, of that run and of commit sha, with
 // nothing outside the seal, and only then lays the stage's sealed files over tofu/<stage>/ of
-// the current directory and returns the record. It refuses at the first failing step, and
+// root (the working directory; "" is the current directory) and returns the record. A relative
+// dir is inside root; messages name it as given. It refuses at the first failing step, and
 // places nothing before the last; its messages never hold the record's generation or modules.
-func Open(dir, planID, sha string) (Record, error) {
+func Open(root, dir, planID, sha string) (Record, error) {
 	id, err := ParseID(planID) // 1
 	if err != nil {
 		return Record{}, err
 	}
 	noPlan := fmt.Errorf("%s holds no sealed plan", dir) // 2
+	dir = In(root, dir)
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return Record{}, noPlan
 	}
@@ -63,7 +65,7 @@ func Open(dir, planID, sha string) (Record, error) {
 	if r.HeadSHA != sha {
 		return Record{}, fmt.Errorf("the sealed plan was planned at %s, main is now at %s: run Setup · Plan again", short(r.HeadSHA), short(sha))
 	}
-	target := filepath.Join("tofu", r.Stage) // 7
+	target := filepath.Join(root, "tofu", r.Stage) // 7
 	if st, err := os.Stat(target); err != nil || !st.IsDir() {
 		return Record{}, fmt.Errorf("unknown stage %s", r.Stage)
 	}
@@ -71,7 +73,7 @@ func Open(dir, planID, sha string) (Record, error) {
 		if f.Path == RecordName {
 			continue
 		}
-		if err := place(filepath.Join("tofu", filepath.FromSlash(f.Path)), f); err != nil {
+		if err := place(filepath.Join(root, "tofu", filepath.FromSlash(f.Path)), f); err != nil {
 			return Record{}, fmt.Errorf("can't place %s: %s", f.Path, oneLine(err))
 		}
 	}
@@ -185,4 +187,13 @@ func place(path string, f File) error {
 		return err
 	}
 	return os.Chmod(path, mode)
+}
+
+// In is path p as a program started in the working directory root sees it: a relative p is
+// inside root ("" is the current directory).
+func In(root, p string) string {
+	if root == "" || filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(root, p)
 }

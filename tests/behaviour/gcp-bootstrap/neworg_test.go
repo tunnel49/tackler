@@ -78,9 +78,12 @@ func TestPinnedReleaseIsDownloadedCheckedAndRun(t *testing.T) {
 	if !got {
 		t.Errorf("the pinned release %s was not downloaded; downloads: %v", want, res.downloads)
 	}
-	// The fake tofu is nowhere but in the served release, so every recorded tofu call ran it.
+	// Every tofu the run ran is the served release's.
 	if len(callsOf(res, "tofu")) == 0 {
 		t.Errorf("no tofu call ran the program from the release\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	if len(res.tofuNotFromRelease) > 0 {
+		t.Errorf("ran a tofu that isn't the release's: %v", res.tofuNotFromRelease)
 	}
 }
 

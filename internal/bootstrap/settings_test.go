@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/bootstrap"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // Scenario: A missing setting stops it before any call (design.md Decision 2: the message).
@@ -34,9 +35,9 @@ func TestSettingsReadAndDefaultRepo(t *testing.T) {
 
 // Scenario: A missing setting stops it before any call (exit 2, nothing on stdout).
 func TestMainMissingSettingExitsTwo(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // never the real gcloud
+	fake := fakecli.InProcess(t) // never the real gcloud
 	var out, errb bytes.Buffer
-	code := bootstrap.Main([]string{"access"}, []string{"PATH=/nonexistent"}, &out, &errb)
+	code := bootstrap.Main(fake.Runner(), t.TempDir(), []string{"access"}, []string{"PATH=/nonexistent"}, &out, &errb)
 	if code != 2 || out.Len() != 0 || !strings.Contains(errb.String(), "set first: PROJECT (") {
 		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}

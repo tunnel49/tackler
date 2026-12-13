@@ -9,59 +9,28 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
-// run runs program from the fake's bin directory in dir with env, and returns stdout, stderr
+// run calls program through the fake's runner in dir with env, and returns stdout, stderr
 // and the exit code.
 func run(t *testing.T, f *fakecli.Fake, dir string, env []string, program string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(filepath.Join(f.BinDir(), program), args...)
-	cmd.Dir = dir
-	cmd.Env = env
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	code := 0
+	res, err := f.Runner().Run(cmdrun.Command{Name: program, Args: args, Dir: dir, Env: env})
 	if err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
-			t.Fatalf("running %s: %v", program, err)
-		}
-		code = exit.ExitCode()
+		t.Fatalf("running %s: %v", program, err)
 	}
-	return stdout.String(), stderr.String(), code
-}
-
-func TestInstallsGcloudAndTofu(t *testing.T) {
-	f := fakecli.New(t)
-	for _, name := range []string{"gcloud", "tofu"} {
-		info, err := os.Stat(filepath.Join(f.BinDir(), name))
-		if err != nil {
-			t.Fatalf("%s not installed: %v", name, err)
-		}
-		if info.Mode()&0o111 == 0 {
-			t.Errorf("%s is not executable", name)
-		}
-	}
-	entries, err := os.ReadDir(f.BinDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 2 {
-		t.Errorf("bin directory holds %d entries, want only gcloud and tofu", len(entries))
-	}
+	return res.Stdout, res.Stderr, res.Code
 }
 
 func TestUnscriptedCallExits99AndIsRecorded(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	dir := t.TempDir()
 	stdout, stderr, code := run(t, f, dir, nil, "gcloud", "storage", "rm", "gs://x")
 	if code != fakecli.UnscriptedExit {
@@ -80,7 +49,7 @@ func TestUnscriptedCallExits99AndIsRecorded(t *testing.T) {
 }
 
 func TestExactRuleAnswers(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "out\n", Stderr: "err\n", Exit: 2}, "tofu", "plan", "-x"))
 	stdout, stderr, code := run(t, f, t.TempDir(), nil, "tofu", "plan", "-x")
 	if stdout != "out\n" || stderr != "err\n" || code != 2 {
@@ -89,7 +58,7 @@ func TestExactRuleAnswers(t *testing.T) {
 }
 
 func TestExactRuleDoesNotMatchOtherArgv(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Exact(fakecli.Answer{}, "tofu", "plan"))
 	if _, _, code := run(t, f, t.TempDir(), nil, "tofu", "plan", "-extra"); code != fakecli.UnscriptedExit {
 		t.Errorf("longer argv: exit code = %d, want %d", code, fakecli.UnscriptedExit)
@@ -103,7 +72,7 @@ func TestExactRuleDoesNotMatchOtherArgv(t *testing.T) {
 }
 
 func TestPrefixRuleMatchesLongerArgv(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "yes"}, "gcloud", "auth"))
 	stdout, _, code := run(t, f, t.TempDir(), nil, "gcloud", "auth", "list", "--x")
 	if stdout != "yes" || code != 0 {
@@ -115,7 +84,7 @@ func TestPrefixRuleMatchesLongerArgv(t *testing.T) {
 }
 
 func TestFirstMatchingRuleWins(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "first"}, "tofu", "init"))
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "second"}, "tofu"))
 	if stdout, _, _ := run(t, f, t.TempDir(), nil, "tofu", "init"); stdout != "first" {
@@ -127,7 +96,7 @@ func TestFirstMatchingRuleWins(t *testing.T) {
 }
 
 func TestAnswerCreatesFilesInTheCallsDirectory(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Files: map[string]string{"plan.tfplan": "saved", "sub/x": "y"}}, "tofu", "plan"))
 	dir := t.TempDir()
 	if _, _, code := run(t, f, dir, nil, "tofu", "plan"); code != 0 {
@@ -142,7 +111,7 @@ func TestAnswerCreatesFilesInTheCallsDirectory(t *testing.T) {
 }
 
 func TestRecordsArgvDirectoryAndEnvironmentInOrder(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{}, "gcloud"), fakecli.Prefix(fakecli.Answer{}, "tofu"))
 	dir1, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -183,7 +152,7 @@ func TestRecordsArgvDirectoryAndEnvironmentInOrder(t *testing.T) {
 }
 
 func TestNoArgumentsRecordedAsEmpty(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Exact(fakecli.Answer{}, "tofu"))
 	if _, _, code := run(t, f, t.TempDir(), nil, "tofu"); code != 0 {
 		t.Fatalf("exit code = %d", code)
@@ -205,15 +174,15 @@ func TestLookupReturnsRepeatedValues(t *testing.T) {
 }
 
 func TestNoCallsGivesNothing(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	if calls := f.Calls(t); len(calls) != 0 {
 		t.Errorf("calls = %+v, want none", calls)
 	}
 }
 
 func TestFakesAreIndependent(t *testing.T) {
-	a := fakecli.New(t)
-	b := fakecli.New(t)
+	a := fakecli.InProcess(t)
+	b := fakecli.InProcess(t)
 	a.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "a"}, "tofu"))
 	if _, _, code := run(t, b, t.TempDir(), nil, "tofu"); code != fakecli.UnscriptedExit {
 		t.Errorf("b answered with a's script: exit code %d", code)
@@ -235,7 +204,7 @@ func TestRuleMatches(t *testing.T) {
 }
 
 func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t,
 		fakecli.Prefix(fakecli.Answer{Stdout: "resman"}, "tofu", "plan").In("tofu/1-resman"),
 		fakecli.Prefix(fakecli.Answer{Stdout: "workloads"}, "tofu", "plan").In("tofu/2-workloads"),
@@ -263,7 +232,7 @@ func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
 }
 
 func TestDirRuleStillMatchesOnProgramAndArgv(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-bootstrap"))
 	dir := filepath.Join(t.TempDir(), "tofu", "0-bootstrap")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -313,7 +282,7 @@ func TestRuleMatchesDir(t *testing.T) {
 }
 
 func TestArgFilesWritesThePathAnArgumentNames(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms", "asymmetric-sign"))
 	dir := t.TempDir()
 	abs := filepath.Join(t.TempDir(), "out", "signature")
@@ -338,7 +307,7 @@ func TestArgFilesWritesThePathAnArgumentNames(t *testing.T) {
 }
 
 func TestArgFilesWritesNothingWithoutTheArgument(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "ok", ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms"))
 	dir := t.TempDir()
 	stdout, _, code := run(t, f, dir, nil, "gcloud", "kms", "keys", "list")
@@ -365,7 +334,7 @@ func TestAWholePolicyCallFailsUnderTest(t *testing.T) {
 		{"kms", "keys", "set-iam-policy", "key-1", "policy.json", "--keyring=ring", "--location=europe-west1"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			f := fakecli.New(t)
+			f := fakecli.InProcess(t)
 			scripted := fakecli.Answer{Stdout: "scripted answer\n"}
 			f.Answer(t,
 				fakecli.Exact(scripted, "gcloud", args...),
@@ -397,7 +366,7 @@ func TestAWholePolicyCallFailsUnderTest(t *testing.T) {
 // Scenario: A whole-policy call fails under test
 // (a per-item call is not refused: the scripted answer is given.)
 func TestAWholePolicyCallFailsUnderTestNotAPerItemCall(t *testing.T) {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "added\n"}, "gcloud", "projects"))
 	stdout, _, code := run(t, f, t.TempDir(), nil, "gcloud", "projects", "add-iam-policy-binding", "example-seed", "--member=user:a@example.com", "--role=roles/viewer")
 	if code != 0 || stdout != "added\n" {
@@ -440,8 +409,7 @@ func extract(t *testing.T, archive []byte) (string, []string) {
 }
 
 func TestTofuArchiveHoldsTofuAtItsRootWithItsSHA256(t *testing.T) {
-	f := fakecli.New(t)
-	archive, sum := f.TofuArchive(t)
+	archive, sum := fakecli.TofuArchive(t)
 	want := sha256.Sum256(archive)
 	if sum != hex.EncodeToString(want[:]) {
 		t.Errorf("sha256 = %s, want %x", sum, want)
@@ -454,24 +422,20 @@ func TestTofuArchiveHoldsTofuAtItsRootWithItsSHA256(t *testing.T) {
 	if err != nil || info.Mode()&0o111 == 0 {
 		t.Errorf("tofu is not an executable file: %v %v", info, err)
 	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "tofu")); string(data) != fakecli.StandInTofu {
+		t.Errorf("tofu = %q, want StandInTofu", data)
+	}
 }
 
-func TestTofuFromTheArchiveRecordsAndAnswersExtractedElsewhere(t *testing.T) {
-	f := fakecli.New(t)
+func TestTofuFromTheArchiveIsAnsweredByTheRunnerByItsBaseName(t *testing.T) {
+	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "planned\n", Exit: 3}, "tofu", "plan"))
-	archive, _ := f.TofuArchive(t)
-	if err := os.Remove(filepath.Join(f.BinDir(), "tofu")); err != nil {
-		t.Fatal(err)
-	}
+	archive, _ := fakecli.TofuArchive(t)
 	dir, _ := extract(t, archive)
 	work := t.TempDir()
-	cmd := exec.Command(filepath.Join(dir, "tofu"), "plan", "-out=x")
-	cmd.Dir = work
-	cmd.Env = []string{"A=1"}
-	out, err := cmd.Output()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 || string(out) != "planned\n" {
-		t.Fatalf("stdout %q, err %v; want the scripted answer (exit 3)", out, err)
+	res, err := f.Runner().Run(cmdrun.Command{Name: filepath.Join(dir, "tofu"), Args: []string{"plan", "-out=x"}, Dir: work, Env: []string{"A=1"}})
+	if err != nil || res.Code != 3 || res.Stdout != "planned\n" {
+		t.Fatalf("%+v %v; want the scripted answer (exit 3)", res, err)
 	}
 	calls := f.Calls(t)
 	if len(calls) != 1 || calls[0].Line() != "tofu plan -out=x" || calls[0].Dir != work {
@@ -483,10 +447,95 @@ func TestTofuFromTheArchiveRecordsAndAnswersExtractedElsewhere(t *testing.T) {
 }
 
 func TestTofuArchiveIsTheSameEachTime(t *testing.T) {
-	f := fakecli.New(t)
-	a, sa := f.TofuArchive(t)
-	b, sb := f.TofuArchive(t)
+	a, sa := fakecli.TofuArchive(t)
+	b, sb := fakecli.TofuArchive(t)
 	if !bytes.Equal(a, b) || sa != sb {
-		t.Errorf("two archives of one fake differ")
+		t.Errorf("two archives differ")
+	}
+}
+
+// --- The Runner with a command and its output streams ---
+
+func TestRunnerAnswersFromTheRulesAndRecordsTheCall(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "out\n", Stderr: "err\n", Exit: 3, Files: map[string]string{"made/file": "x"}}, "tofu", "plan"))
+	dir := t.TempDir()
+	var shownOut, shownErr bytes.Buffer
+	res, err := f.Runner().Run(cmdrun.Command{Name: "/somewhere/bin/tofu", Args: []string{"plan"}, Dir: dir, Env: []string{"A=1"}, Stdout: &shownOut, Stderr: &shownErr})
+	if err != nil || res.Code != 3 || res.Stdout != "out\n" || res.Stderr != "err\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if shownOut.String() != "out\n" || shownErr.String() != "err\n" {
+		t.Errorf("passed on %q %q", shownOut.String(), shownErr.String())
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "made", "file")); err != nil || string(got) != "x" {
+		t.Errorf("file in the call's directory: %q %v", got, err)
+	}
+	want := []fakecli.Call{{Program: "tofu", Args: []string{"plan"}, Dir: dir, Env: []string{"A=1"}}}
+	if got := f.Calls(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls = %+v, want %+v", got, want)
+	}
+}
+
+func TestRunnerUnscriptedCallExits99AndIsRecorded(t *testing.T) {
+	f := fakecli.InProcess(t)
+	res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"projects", "list"}, Dir: t.TempDir()})
+	if err != nil || res.Code != fakecli.UnscriptedExit || !strings.Contains(res.Stderr, "gcloud projects list") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 1 || !calls[0].Unscripted || calls[0].Env == nil || calls[0].Args == nil {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+// Scenario: A whole-policy call fails under test (with the output streams the runner is given)
+func TestRunnerRefusesAWholePolicyCall(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{Stdout: "scripted answer\n"}, "gcloud"))
+	res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"projects", "set-iam-policy", "p", "policy.json"}, Dir: t.TempDir()})
+	if err != nil || res.Code != fakecli.RefusedExit || strings.Contains(res.Stdout, "scripted") || !strings.Contains(res.Stderr, "object-writes") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if calls := f.Calls(t); len(calls) != 1 || !calls[0].Refused {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestRunnerWritesArgFiles(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms"))
+	dir := t.TempDir()
+	if res, err := f.Runner().Run(cmdrun.Command{Name: "gcloud", Args: []string{"kms", "asymmetric-sign", "--signature-file=sig"}, Dir: dir}); err != nil || res.Code != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "sig")); err != nil || string(got) != "sig-key" {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestRunnerMatchesDirRulesAndUsesTheCurrentDirectoryWhenNoneIsGiven(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "here"}, "tofu", "init").In("tofu/1-resman"))
+	dir := filepath.Join(t.TempDir(), "tofu", "1-resman")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"init"}, Dir: dir}); res.Stdout != "here" {
+		t.Errorf("in the directory: %+v", res)
+	}
+	if res, _ := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"init"}}); res.Code != fakecli.UnscriptedExit {
+		t.Errorf("elsewhere: %+v", res)
+	}
+	wd, _ := os.Getwd()
+	if calls := f.Calls(t); len(calls) != 2 || calls[1].Dir != wd {
+		t.Errorf("calls = %+v", calls)
+	}
+}
+
+func TestRunnerAMissingDirectoryIsAnError(t *testing.T) {
+	f := fakecli.InProcess(t)
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Dir: filepath.Join(t.TempDir(), "none")}); err == nil {
+		t.Fatal("no error")
 	}
 }

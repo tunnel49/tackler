@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // stage0Settings are "the stage 0 settings": a valid run's plus the five the bootstrap program
@@ -74,7 +74,7 @@ func TestStage0GetsItsSettings(t *testing.T) {
 
 // Scenario: Stage 2 gets the owner's login
 func TestStage2GetsTheOwnersLogin(t *testing.T) {
-	workloads := func(t *testing.T, env map[string]string, unset []string) clitest.Result {
+	workloads := func(t *testing.T, env map[string]string, unset []string) inproc.Result {
 		t.Helper()
 		return startRO(t, run{
 			args:  []string{"plan", "2-workloads"},
@@ -275,7 +275,7 @@ func TestEachStageGetsItsOwnSettings(t *testing.T) {
 
 // Scenario: A later stage's missing setting stops the run only when it is reached
 func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) {
-	run := func(t *testing.T, changes string) clitest.Result {
+	run := func(t *testing.T, changes string) inproc.Result {
 		t.Helper()
 		return startRun(t, planRun{
 			changes: changes,

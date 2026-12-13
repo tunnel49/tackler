@@ -1,7 +1,8 @@
 // Behaviour tests for `build-provider`, the Plan workflow's step that builds Tackler's GitHub
 // provider into a packed filesystem mirror (openspec/changes/archive/2026-12-12-stage-2-labels/design.md,
-// Decision 1; spec plan-run). They run only the built command, with the real Go toolchain (the
-// build fetches Go modules, as the workflow's step does before the Google sign-in), then real
+// Decision 1; spec plan-run). They call providerbuild.Main in-process with a runner that starts
+// only the real Go toolchain (the build fetches Go modules, as the workflow's step does before
+// the Google sign-in), then real
 // OpenTofu on a copy of tofu/2-workloads/ with the settings the command handed on through
 // GITHUB_ENV, a mirror standing in for the registry for every other provider, and every proxy
 // pointing at a closed port. No Google, GitHub or Gandi credential is given to either.
@@ -24,8 +25,10 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/providerbuild"
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // source is the provider's source address.
@@ -56,6 +59,7 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	buildInputs(t, root)
 
 	// Build the provider as the Plan workflow's step does.
 	runnerTemp, settings := build(t, goBin, root)
@@ -269,7 +273,7 @@ func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string
 		// also fetch Tackler's provider from its origin, which has none.)
 		scratch := filepath.Join(t.TempDir(), "stage")
 		copyTree(t, stage, scratch)
-		env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
+		env := append(cachekey.Environ(), "TF_CLI_CONFIG_FILE="+settings["TF_CLI_CONFIG_FILE"])
 		if out, code := runTofu(t, tofuBin, scratch, env, "init", "-backend=false", "-input=false", "-no-color"); code != 0 {
 			t.Fatalf("tofu init for the registry's stand-in (exit %d):\n%s", code, out)
 		}
@@ -301,6 +305,29 @@ func withRegistryMirror(t *testing.T, tofuBin, stage string, settings map[string
 	return out
 }
 
+// goOnly starts the real Go toolchain and refuses any other program: the build runs nothing
+// else.
+type goOnly struct{ t *testing.T }
+
+func (g goOnly) Run(c run.Command) (run.Result, error) {
+	if c.Name != "go" {
+		g.t.Errorf("build-provider ran %s %v; it runs only go", c.Name, c.Args)
+		return run.Result{Code: 127}, nil
+	}
+	return run.Exec{}.Run(c)
+}
+
+// buildInputs reads, in the test process, the repository's files the build and tofu init use
+// (go build and tofu read them in their own processes), so a change to any of them is part of
+// Go's test cache key (internal/testsupport/cachekey).
+func buildInputs(t *testing.T, root string) {
+	t.Helper()
+	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"),
+		filepath.Join(root, "cmd"), filepath.Join(root, "internal"),
+		filepath.Join(root, "tofu", "2-workloads"), filepath.Join(root, "config"))
+	cachekey.Getenv("TF_CLI_CONFIG_FILE", "CI")
+}
+
 // build runs build-provider as the workflows' step does: from the checked-out code at
 // workspace (GITHUB_WORKSPACE), into a new runner temporary directory, handing the settings on
 // to the later steps through GITHUB_ENV. It returns that directory and the settings.
@@ -311,8 +338,7 @@ func build(t *testing.T, goBin, workspace string) (string, map[string]string) {
 	if err := os.WriteFile(githubEnv, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fake := fakecli.New(t)
-	path := []string{fake.BinDir(), filepath.Dir(goBin)}
+	path := []string{filepath.Dir(goBin)}
 	if gitBin, err := exec.LookPath("git"); err == nil {
 		path = append(path, filepath.Dir(gitBin))
 	}
@@ -330,7 +356,9 @@ func build(t *testing.T, goBin, workspace string) (string, map[string]string) {
 			env[name] = v
 		}
 	}
-	res := clitest.Run(t, fake, clitest.Options{Command: "build-provider", Env: env})
+	res := inproc.Invoke(t, inproc.Invocation{Env: env}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return providerbuild.Main(goOnly{t}, dir, nil, env, stdout, stderr)
+	})
 	if res.Code != 0 {
 		t.Fatalf("build-provider exited %d\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
 	}
@@ -353,6 +381,7 @@ func TestTwoBuildsOfTheSameCommitAreIdentical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	buildInputs(t, root)
 	// A copy of the checkout, with its history, so the test can leave a file in it.
 	workspace := filepath.Join(t.TempDir(), "workspace")
 	if out, err := exec.Command("cp", "-a", root, workspace).CombinedOutput(); err != nil {

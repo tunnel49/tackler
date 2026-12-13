@@ -1,21 +1,24 @@
 // Behaviour tests for the scenarios that change seal-the-plan adds to or modifies in the
 // plan-run spec (openspec/changes/seal-the-plan/specs/plan-run/spec.md): the run's number and
 // commit, what a run with a stage to apply seals in sealed-plan/, the plan ID on the run page,
-// and that nothing is kept when there is nothing to apply. They run only the built binaries
-// (`stage`, and `plan-id` for "The record tells Apply what was planned") with the fakes, and
+// and that nothing is kept when there is nothing to apply. They call the commands' API
+// in-process (stage.Main, and planid.Main for "The record tells Apply what was planned") with
+// the in-process fakes, and
 // never compute a hash: a plan ID is read from the run page.
 package behaviour_test
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 const (
@@ -56,7 +59,7 @@ func (f *initFiles) files(s roStage) (saved, left map[string]string) {
 }
 
 // sealRun is a valid run in which `tofu init` leaves a lock and a provider binary.
-func sealRun(t *testing.T, r planRun) clitest.Result {
+func sealRun(t *testing.T, r planRun) inproc.Result {
 	t.Helper()
 	if r.init == nil {
 		r.init = &initFiles{}
@@ -78,7 +81,7 @@ func planIDs(summary string) []string {
 }
 
 // planIDOf is the one plan ID on the run page, failing the test when there isn't exactly one.
-func planIDOf(t *testing.T, res clitest.Result) string {
+func planIDOf(t *testing.T, res inproc.Result) string {
 	t.Helper()
 	ids := planIDs(res.Summary)
 	if len(ids) != 1 {
@@ -203,15 +206,14 @@ func TestTheRecordTellsApplyWhatWasPlanned(t *testing.T) {
 	succeeded(t, run)
 	id := planIDOf(t, run)
 
-	fake := fakecli.New(t)
-	res := clitest.Run(t, fake, clitest.Options{
-		Command: "plan-id",
-		Args:    []string{"open", "fetched"},
-		Env:     map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
-		Files:   map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
 	})
 	if res.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)

@@ -1,28 +1,46 @@
 // Behaviour tests for `plan-id`, one per scenario of the plan-id spec
-// (openspec/changes/seal-the-plan/specs/plan-id/spec.md). They run only built binaries: `plan-id`
-// with a fake GitHub API (internal/testsupport/githubapi), and, to make "a sealed plan", `stage
-// plan-run` with fake gcloud and tofu, whose sealed-plan/ is copied into the next run's fetched/
-// and whose plan ID is read from its run page. They never compute a hash.
+// (openspec/changes/seal-the-plan/specs/plan-id/spec.md). They call the commands' API
+// in-process, each in a fresh working directory: planid.Main with a fake GitHub API
+// (internal/testsupport/githubapi), and, to make "a sealed plan", stage.Main's `plan-run` with
+// the in-process fake gcloud and tofu (fakecli.InProcess), whose sealed-plan/ is copied into the
+// next run's fetched/ and whose plan ID is read from its run page. They never compute a hash.
+// planid.Main is given no runner; noProgram checks that its package can't start a program.
 //
 // This file holds the conventions of the spec (a valid check, a sealed plan, a valid open,
 // refused) as helpers.
 package planid_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"go/parser"
+	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
+
+// --- Running a command in-process (internal/testsupport/inproc) ---
+
+// planIDCommand is `plan-id` with args.
+func planIDCommand(args []string) inproc.Entry {
+	return func(dir string, env []string, stdout, stderr io.Writer) int {
+		return planid.Main(dir, args, env, stdout, stderr)
+	}
+}
 
 const (
 	commit      = "aaaabbbbccccddddeeeeffff0000111122223333"
@@ -65,7 +83,7 @@ type check struct {
 func ptr(s string) *string { return &s }
 
 // runCheck makes the check and returns its result and the fake API.
-func runCheck(t *testing.T, c check) (clitest.Result, *githubapi.Server) {
+func runCheck(t *testing.T, c check) (inproc.Result, *githubapi.Server) {
 	t.Helper()
 	api := githubapi.New(t)
 	if !c.noRun {
@@ -95,13 +113,7 @@ func runCheck(t *testing.T, c check) (clitest.Result, *githubapi.Server) {
 	for k, v := range c.env {
 		env[k] = v
 	}
-	res := clitest.Run(t, fakecli.New(t), clitest.Options{
-		Command: "plan-id",
-		Args:    c.args,
-		Env:     env,
-		Unset:   c.unset,
-		Output:  c.output,
-	})
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Unset: c.unset, Output: c.output}, planIDCommand(c.args))
 	return res, api
 }
 
@@ -229,14 +241,12 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		"GITHUB_RUN_ID": "555",
 		"GITHUB_SHA":    commit,
 	}
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, planRunRules(s)...)
-	res := clitest.Run(t, fake, clitest.Options{
-		Command: "stage",
-		Args:    []string{"plan-run"},
-		Env:     env,
-		Dirs:    []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"},
-	})
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Fake: fake},
+		func(dir string, env []string, stdout, stderr io.Writer) int {
+			return stage.Main(fake.Runner(), dir, []string{"plan-run"}, env, stdout, stderr)
+		})
 	if res.Code != 0 {
 		t.Fatalf("making a sealed plan: stage plan-run exited %d\nstderr:\n%s", res.Code, res.Stderr)
 	}
@@ -302,7 +312,7 @@ type open struct {
 
 // opened is a valid open's result, with what it was made from.
 type opened struct {
-	clitest.Result
+	inproc.Result
 	sealed string // the sealed-plan/ that was copied
 	id     string // its plan ID
 	before map[string]string
@@ -339,13 +349,11 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 	for k, v := range o.env {
 		env[k] = v
 	}
-	res := clitest.Run(t, fakecli.New(t), clitest.Options{
-		Command: "plan-id",
-		Args:    o.args,
-		Env:     env,
-		Unset:   o.unset,
-		Files:   o.files,
-		Output:  o.output,
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env:    env,
+		Unset:  o.unset,
+		Files:  o.files,
+		Output: o.output,
 		Prepare: func(t testing.TB, dir string) {
 			fetched := filepath.Join(dir, "fetched")
 			switch {
@@ -362,7 +370,7 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 				o.change(t, dir)
 			}
 		},
-	})
+	}, planIDCommand(o.args))
 	return opened{Result: res, sealed: sealed, id: id, before: o.files, api: api}
 }
 
@@ -403,7 +411,7 @@ func errorLines(stderr string) []string {
 // refused checks "Refused" as the spec's conventions define it and returns the ::error:: line:
 // exit code 1, one ::error:: line on stderr, GITHUB_OUTPUT as it was (initial), and tofu/ as
 // it was (checkout: path -> content; nil for no tofu/ at all).
-func refused(t *testing.T, res clitest.Result, initial string, checkout map[string]string) string {
+func refused(t *testing.T, res inproc.Result, initial string, checkout map[string]string) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1 (refused)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
@@ -423,7 +431,7 @@ func refused(t *testing.T, res clitest.Result, initial string, checkout map[stri
 }
 
 // tofuAsItWas checks that tofu/ holds exactly the checkout's files, unchanged.
-func tofuAsItWas(t *testing.T, res clitest.Result, checkout map[string]string) {
+func tofuAsItWas(t *testing.T, res inproc.Result, checkout map[string]string) {
 	t.Helper()
 	var want []string
 	for p := range checkout {
@@ -459,10 +467,39 @@ func noRequest(t *testing.T, api *githubapi.Server) {
 	}
 }
 
-func noProgram(t *testing.T, res clitest.Result) {
+// noProgram checks that plan-id ran no program: planid.Main takes no runner, and its package
+// can't start a program any other way (no os/exec, syscall or Tackler package among its
+// imports, no os.StartProcess).
+func noProgram(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range res.Calls {
 		t.Errorf("program run: %s", c.Line())
+	}
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "internal", "planid", "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("internal/planid's source: %v %v", files, err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			if path == "os/exec" || path == "syscall" || strings.HasPrefix(path, "github.com/tunnel49/tackler/") {
+				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
+			}
+		}
+		if bytes.Contains(src, []byte("os.StartProcess")) {
+			t.Errorf("a program could be run: %s calls os.StartProcess", filepath.Base(name))
+		}
 	}
 }
 
@@ -488,7 +525,7 @@ func sameLines(t *testing.T, name, text string, want ...string) {
 	}
 }
 
-func succeeded(t *testing.T, res clitest.Result) {
+func succeeded(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)

@@ -70,7 +70,7 @@ func TestMainUsage(t *testing.T) {
 		{"-h"}, {"--help"}, {"open", "-x"}, {"check-run", "-v"}, {"-check-run"}} {
 		out := outputFile(t, "")
 		var stdout, stderr bytes.Buffer
-		if code := planid.Main(args, checkEnv(url, out), &stdout, &stderr); code != 2 || stderr.String() != usage || stdout.Len() != 0 {
+		if code := planid.Main("", args, checkEnv(url, out), &stdout, &stderr); code != 2 || stderr.String() != usage || stdout.Len() != 0 {
 			t.Errorf("%q: exit %d, stderr %q", args, code, stderr.String())
 		}
 		if read(t, out) != "" {
@@ -87,7 +87,7 @@ func TestMainCheckRunAccepts(t *testing.T) {
 	url, requests := api(t, commit)
 	out := outputFile(t, "earlier=kept\n")
 	var stdout, stderr bytes.Buffer
-	code := planid.Main([]string{"check-run"}, checkEnv(url, out), &stdout, &stderr)
+	code := planid.Main("", []string{"check-run"}, checkEnv(url, out), &stdout, &stderr)
 	if code != 0 || stderr.Len() != 0 || stdout.String() != "Plan run 555 is a finished plan of main at aaaabbbbcccc.\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
@@ -104,7 +104,7 @@ func TestMainCheckRunRefuses(t *testing.T) {
 	url, _ := api(t, otherCommit)
 	out := outputFile(t, "earlier=kept\n")
 	var stdout, stderr bytes.Buffer
-	code := planid.Main([]string{"check-run"}, checkEnv(url, out), &stdout, &stderr)
+	code := planid.Main("", []string{"check-run"}, checkEnv(url, out), &stdout, &stderr)
 	want := "::error::main has moved since plan run 555 (planned at 111122223333, main is now at aaaabbbbcccc): run Setup · Plan again and apply its new plan ID\n"
 	if code != 1 || stderr.String() != want || stdout.Len() != 0 {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
@@ -137,7 +137,7 @@ func TestMainNamesEverySettingProblemTogether(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := planid.Main(tc.args, tc.env, &stdout, &stderr)
+			code := planid.Main("", tc.args, tc.env, &stdout, &stderr)
 			lines := strings.Split(strings.TrimSuffix(stderr.String(), "\n"), "\n")
 			if code != 1 || len(lines) != 1 || !strings.HasPrefix(lines[0], "::error::") {
 				t.Fatalf("exit %d, stderr %q", code, stderr.String())
@@ -159,7 +159,7 @@ func TestMainOpenReports(t *testing.T) {
 	id := openDir(t, fetched(), nil)
 	out := outputFile(t, "earlier=kept\n")
 	var stdout, stderr bytes.Buffer
-	code := planid.Main([]string{"open", "fetched"}, []string{"PLAN_ID=" + strings.ToUpper(id) + " ", "GITHUB_SHA=" + commit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
+	code := planid.Main("", []string{"open", "fetched"}, []string{"PLAN_ID=" + strings.ToUpper(id) + " ", "GITHUB_SHA=" + commit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
 	if code != 0 || stderr.Len() != 0 || stdout.String() != "Plan "+id+" matches its files.\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
@@ -173,7 +173,7 @@ func TestMainOpenRefuses(t *testing.T) {
 	id := openDir(t, with(fetched(), "1-resman/plan.tfplan", "changed"), nil)
 	out := outputFile(t, "")
 	var stdout, stderr bytes.Buffer
-	code := planid.Main([]string{"open", "fetched"}, []string{"PLAN_ID=" + id, "GITHUB_SHA=" + otherCommit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
+	code := planid.Main("", []string{"open", "fetched"}, []string{"PLAN_ID=" + id, "GITHUB_SHA=" + otherCommit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
 	if code != 1 || !strings.HasPrefix(stderr.String(), "::error::the sealed plan was planned at") || read(t, out) != "" {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}

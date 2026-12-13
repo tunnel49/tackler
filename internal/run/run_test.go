@@ -38,3 +38,15 @@ func TestPassThroughCopiesOutput(t *testing.T) {
 		t.Fatalf("%q %q %+v %v", out.String(), errb.String(), res, err)
 	}
 }
+
+// Exec is the Runner that starts real programs, as Command.Run does.
+func TestExecIsARunner(t *testing.T) {
+	var r run.Runner = run.Exec{}
+	res, err := r.Run(run.Command{Name: "/bin/sh", Args: []string{"-c", "echo out; exit 4"}})
+	if err != nil || res.Code != 4 || res.Stdout != "out\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := r.Run(run.Command{Name: "/nonexistent"}); err == nil {
+		t.Fatal("no error")
+	}
+}

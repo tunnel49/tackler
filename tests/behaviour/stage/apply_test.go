@@ -1,8 +1,8 @@
 // Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
 // (openspec/specs/stage-apply/spec.md, as changed by
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
-// scenarios are in tests/behaviour/workflows/apply_test.go). They run only the built binary,
-// with fake gcloud and tofu on PATH, and check outcomes: whether the stage was applied, with
+// scenarios are in tests/behaviour/workflows/apply_test.go). They call stage.Main in-process,
+// with the in-process fake gcloud and tofu, and check outcomes: whether the stage was applied, with
 // whose access, what is refused and why, and what the run page and the log show.
 //
 // How the fakes are used (design.md, Decision 12): the stage directory is made as `plan-id
@@ -18,8 +18,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -137,7 +137,7 @@ func applyRules(a apply) []fakecli.Rule {
 	return append(rules, accessRules()...)
 }
 
-func startApply(t *testing.T, a apply) clitest.Result {
+func startApply(t *testing.T, a apply) inproc.Result {
 	t.Helper()
 	if a.args == nil {
 		a.args = []string{"apply", stage}
@@ -153,12 +153,10 @@ func startApply(t *testing.T, a apply) clitest.Result {
 	for _, f := range a.remove {
 		delete(files, f)
 	}
-	fake := fakecli.New(t)
+	fake := fakecli.InProcess(t)
 	fake.Answer(t, a.answers...)
 	fake.Answer(t, applyRules(a)...)
-	return clitest.Run(t, fake, clitest.Options{
-		Command: "stage",
-		Args:    a.args,
+	return runStage(t, fake, a.args, inproc.Invocation{
 		Env:     env,
 		Unset:   a.unset,
 		Files:   files,
@@ -167,7 +165,7 @@ func startApply(t *testing.T, a apply) clitest.Result {
 }
 
 // applies are the calls that ask OpenTofu to apply, wherever they run.
-func applies(res clitest.Result) []fakecli.Call {
+func applies(res inproc.Result) []fakecli.Call {
 	return calls(res, "tofu", "apply")
 }
 
@@ -182,7 +180,7 @@ func savedPlanArg(c fakecli.Call) string {
 }
 
 // wantApplied checks that the command exited 0 and the stage was applied exactly once.
-func wantApplied(t *testing.T, res clitest.Result) {
+func wantApplied(t *testing.T, res inproc.Result) {
 	t.Helper()
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
@@ -202,7 +200,7 @@ func wantApplied(t *testing.T, res clitest.Result) {
 }
 
 // nothingApplied checks that OpenTofu was never asked to apply.
-func nothingApplied(t *testing.T, res clitest.Result) {
+func nothingApplied(t *testing.T, res inproc.Result) {
 	t.Helper()
 	for _, c := range applies(res) {
 		t.Errorf("OpenTofu was asked to apply: %s", c.Line())
@@ -211,7 +209,7 @@ func nothingApplied(t *testing.T, res clitest.Result) {
 
 // applyStopped checks "Stops" as the stage-apply spec defines it and returns the ::error::
 // line.
-func applyStopped(t *testing.T, res clitest.Result) string {
+func applyStopped(t *testing.T, res inproc.Result) string {
 	t.Helper()
 	msg := stopped(t, res, freshPlan)
 	nothingApplied(t, res)
@@ -222,7 +220,7 @@ const notApplied = "## Stage 1-resman: not applied"
 
 // refusedForDifference checks "Refused for a difference" as the spec defines it and returns
 // the ::error:: line.
-func refusedForDifference(t *testing.T, res clitest.Result) string {
+func refusedForDifference(t *testing.T, res inproc.Result) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1 (refused)\nstderr:\n%s", res.Code, res.Stderr)
@@ -331,7 +329,7 @@ func TestAnApplySettingIsMalformed(t *testing.T) {
 
 // Scenario: Main's state key settings have no effect on Apply
 func TestMainsStateKeySettingsHaveNoEffectOnApply(t *testing.T) {
-	shape := func(res clitest.Result) []string {
+	shape := func(res inproc.Result) []string {
 		var out []string
 		for _, c := range res.Calls {
 			out = append(out, res.Rel(c.Dir)+" "+c.Line())
@@ -1040,7 +1038,7 @@ func TestNoRootInApplysText(t *testing.T) {
 // (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
 
 // rwObtainedAt is the index of the first call that acts as account, or -1.
-func rwObtainedAt(res clitest.Result, account string) int {
+func rwObtainedAt(res inproc.Result, account string) int {
 	for i, c := range res.Calls {
 		if names(c, account) {
 			return i
@@ -1120,7 +1118,7 @@ const (
 // startStage0Apply runs Apply of stage 0 with env (PLANNED_GENERATION added) and files (the
 // sealed stage added), where the new plan agrees with the approved one, and checks that it
 // applies once.
-func startStage0Apply(t *testing.T, env, files map[string]string) clitest.Result {
+func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result {
 	t.Helper()
 	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
 	if env == nil {

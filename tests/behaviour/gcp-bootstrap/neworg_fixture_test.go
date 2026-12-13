@@ -8,10 +8,11 @@ package gcpbootstrap_test
 //     TOFU_SHA256 replaced by the SHA-256 of the stand-in release (Decision 3, 11);
 //   - HOME, a temporary directory that a test may share between runs (a stopped run picked up
 //     by running it again);
-//   - the fake gcloud on PATH, answering the reads of Decisions 2, 4, 8 and 9;
-//   - the fake tofu only inside the stand-in release archive (fakecli's TofuArchive), served by
-//     an httptest server named by TACKLER_TOFU_RELEASES; the fake tofu on PATH is removed, so
-//     every recorded tofu call ran the program from the downloaded release.
+//   - bootstrap.Main called in this process with fakecli's in-process runner (fixtureRunner),
+//     whose gcloud answers the reads of Decisions 2, 4, 8 and 9;
+//   - a stand-in release archive (fakecli's TofuArchive), served by an httptest server named by
+//     TACKLER_TOFU_RELEASES; the runner answers the tofu the program extracts from it as the
+//     fake tofu, and notes any other tofu it is asked to run.
 //
 // gcloud answers are what `--format=value(...)` prints (one name per line, nothing when there
 // is none), except the pool, which is JSON; tofu answers write the local state on apply where
@@ -20,11 +21,11 @@ package gcpbootstrap_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -33,8 +34,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
+	"github.com/tunnel49/tackler/internal/bootstrap"
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // Values of the new organization (the spec's own example where it gives one).
@@ -50,14 +53,13 @@ const (
 	applyMarker = "Apply complete! Resources: 23 added, 0 changed, 0 destroyed."
 )
 
-// tofuArchive is the stand-in OpenTofu release: the fake tofu packed by fakecli, with its
-// SHA-256 in hex (task 1.2 of the change; the only use of that support API). The API it
-// expects: `func (f *Fake) TofuArchive(t testing.TB) (archive []byte, sha256 string)`, a
-// .tar.gz holding `tofu` at its root, as tofu_<version>_linux_amd64.tar.gz does, whose tofu,
-// once extracted anywhere, records its calls in f (Calls) and answers from f's rules.
-func tofuArchive(t *testing.T, fake *fakecli.Fake) ([]byte, string) {
+// tofuArchive is the stand-in OpenTofu release packed by fakecli, with its SHA-256 in hex: a
+// .tar.gz holding `tofu` (fakecli.StandInTofu) at its root, as tofu_<version>_linux_amd64.tar.gz
+// does. The program runs the tofu it extracts through the runner it is given, which answers
+// it as fake's tofu.
+func tofuArchive(t *testing.T) ([]byte, string) {
 	t.Helper()
-	return fake.TofuArchive(t)
+	return fakecli.TofuArchive(t)
 }
 
 // pinnedVersion is TOFU_VERSION in the repository's install-toolchain action.
@@ -205,10 +207,12 @@ type newOrg struct {
 
 // newRun is what a new-organization run gave.
 type newRun struct {
-	clitest.Result
+	inproc.Result
 	home string
 	// downloads are the paths the release server was asked for.
 	downloads []string
+	// tofuNotFromRelease are the tofu programs the run ran that aren't the served release's.
+	tofuNotFromRelease []string
 }
 
 // gcloudReads are the fake gcloud's answers for the new-organization run's reads.
@@ -325,60 +329,93 @@ func tofuRules(r newOrg) []fakecli.Rule {
 	return rules
 }
 
-// afterMoveDir is the working directory in which the gcloud wrapper of afterMove runs
-// the fake gcloud once a move was made, so that a rule .In(afterMoveDir) answers.
+// afterMoveDir is the working directory in which the fixture's runner runs the fake gcloud
+// once a move was made, so that a rule .In(afterMoveDir) answers.
 const afterMoveDir = "after-move"
 
-// stageObjectsDir is the working directory in which the gcloud wrapper runs the fake gcloud to
+// stageObjectsDir is the working directory in which the fixture's runner runs the fake gcloud to
 // look up the state of a stage other than 0-bootstrap, so that a rule .In(stageObjectsDir)
 // answers for the objects of a bucket whose name the run draws.
 const stageObjectsDir = "stage-objects"
 
-// wrapGcloud installs, ahead of the fake gcloud, a gcloud that runs the fake from
-// stageObjectsDir for `storage objects describe` of another stage's state, and from afterMoveDir
-// for that of stage 0's once the fake has recorded a `-migrate-state` call.
-func wrapGcloud(t *testing.T, fake *fakecli.Fake) string {
-	t.Helper()
-	grep, err := exec.LookPath("grep")
-	if err != nil {
-		t.Fatalf("grep: %v", err)
-	}
-	wrap := filepath.Join(t.TempDir(), "wrap")
-	moved := filepath.Join(t.TempDir(), afterMoveDir)
-	stages := filepath.Join(t.TempDir(), stageObjectsDir)
-	for _, d := range []string{wrap, moved, stages} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// The fake's call log (fakecli's calls.jsonl next to its bin directory).
-	log := filepath.Join(filepath.Dir(fake.BinDir()), "calls.jsonl")
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = storage ] && [ \"$2\" = objects ] && [ \"$3\" = describe ]; then\n" +
-		"  case \"$4\" in\n" +
-		"  */0-bootstrap/default.tfstate)\n" +
-		"    if '" + grep + "' -q -e '-migrate-state' '" + log + "' 2>/dev/null; then cd '" + moved + "' || exit 97; fi ;;\n" +
-		"  *) cd '" + stages + "' || exit 97 ;;\n" +
-		"  esac\n" +
-		"fi\n" +
-		"exec '" + filepath.Join(fake.BinDir(), "gcloud") + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(wrap, "gcloud"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return wrap
+// fixtureRunner is the runner the fixture gives bootstrap.Main: fake's Runner, which also
+// notes every tofu it is asked to run that isn't the served release's (StandInTofu), and,
+// when objectDirs is set, runs gcloud's `storage objects describe` of another stage's state
+// from stageObjectsDir and that of stage 0's from afterMoveDir once fake has recorded a
+// `-migrate-state` call.
+type fixtureRunner struct {
+	t           testing.TB
+	fake        *fakecli.Fake
+	objectDirs  bool
+	moved, rest string
+
+	mu sync.Mutex
+	// notFromRelease are the tofu programs run that aren't the served release's tofu.
+	notFromRelease []string
 }
 
-// runNew runs the built program as the new-organization run (no argument unless r.args).
+func newFixtureRunner(t *testing.T, fake *fakecli.Fake, objectDirs bool) *fixtureRunner {
+	t.Helper()
+	f := &fixtureRunner{t: t, fake: fake, objectDirs: objectDirs}
+	if objectDirs {
+		f.moved = filepath.Join(t.TempDir(), afterMoveDir)
+		f.rest = filepath.Join(t.TempDir(), stageObjectsDir)
+		for _, d := range []string{f.moved, f.rest} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return f
+}
+
+func (f *fixtureRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
+	if filepath.Base(c.Name) == "tofu" {
+		if data, err := os.ReadFile(c.Name); err != nil || string(data) != fakecli.StandInTofu {
+			f.mu.Lock()
+			f.notFromRelease = append(f.notFromRelease, c.Name)
+			f.mu.Unlock()
+		}
+	}
+	if f.objectDirs && c.Name == "gcloud" && len(c.Args) > 3 && c.Args[0] == "storage" && c.Args[1] == "objects" && c.Args[2] == "describe" {
+		if strings.HasSuffix(c.Args[3], "/0-bootstrap/default.tfstate") {
+			if f.migrated() {
+				c.Dir = f.moved
+			}
+		} else {
+			c.Dir = f.rest
+		}
+	}
+	return f.fake.Runner().Run(c)
+}
+
+// migrated reports whether fake has recorded a call with a -migrate-state argument.
+func (f *fixtureRunner) migrated() bool {
+	for _, call := range f.fake.Calls(f.t) {
+		for _, a := range call.Args {
+			if strings.Contains(a, "-migrate-state") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tofuNotFromRelease are the tofu programs run that aren't the served release's tofu.
+func (f *fixtureRunner) tofuNotFromRelease() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.notFromRelease...)
+}
+
+// runNew runs bootstrap.Main in this process as the new-organization run (no argument unless
+// r.args).
 func runNew(t *testing.T, r newOrg) newRun {
 	t.Helper()
 	root := repoRoot(t)
 	version := pinnedVersion(t)
-	fake := fakecli.New(t)
-	// The fake tofu is only in the release (Decision 11).
-	if err := os.Remove(filepath.Join(fake.BinDir(), "tofu")); err != nil {
-		t.Fatal(err)
-	}
-	archive, sum := tofuArchive(t, fake)
+	fake := fakecli.InProcess(t)
+	archive, sum := tofuArchive(t)
 	if r.pin != "" {
 		sum = r.pin
 	}
@@ -424,23 +461,24 @@ func runNew(t *testing.T, r newOrg) newRun {
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}
-	env["PATH"] = wrapGcloud(t, fake) + string(os.PathListSeparator) + fake.BinDir()
 	if r.preview {
 		env["PLAN"] = "1"
 	}
 	for k, v := range r.env {
 		env[k] = v
 	}
-	res := clitest.Run(t, fake, clitest.Options{
-		Command: "gcp-bootstrap",
-		Args:    r.args,
+	runner := newFixtureRunner(t, fake, true)
+	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
 		Prepare: prepareClone(root, sum),
+		Fake:    fake,
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return bootstrap.Main(runner, dir, r.args, env, stdout, stderr)
 	})
 	mu.Lock()
 	defer mu.Unlock()
-	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...)}
+	return newRun{Result: res, home: home, downloads: append([]string(nil), downloads...), tofuNotFromRelease: runner.tofuNotFromRelease()}
 }
 
 // Calls of one program.
@@ -539,7 +577,7 @@ func noUnscriptedGcloud(t *testing.T, res newRun) {
 }
 
 // mentionsFold checks that the output names each part, ignoring case.
-func mentionsFold(t *testing.T, res clitest.Result, parts ...string) {
+func mentionsFold(t *testing.T, res inproc.Result, parts ...string) {
 	t.Helper()
 	out := strings.ToLower(output(res))
 	for _, p := range parts {
@@ -789,7 +827,7 @@ func readsLocalState(c fakecli.Call) bool {
 }
 
 // wantVariables checks that the output gives each repository variable its value, on a line.
-func wantVariables(t *testing.T, res clitest.Result, project string, n names) {
+func wantVariables(t *testing.T, res inproc.Result, project string, n names) {
 	t.Helper()
 	want := [][2]string{
 		{"GCP_WIF_PROVIDER", "projects/" + newNumber + "/locations/global/workloadIdentityPools/github/providers/tackler"},

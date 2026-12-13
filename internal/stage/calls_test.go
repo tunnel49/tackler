@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 const (
@@ -50,7 +50,7 @@ var (
 
 // resmanFake answers the calls of stage 1-resman; planExit is tofu plan's exit code.
 func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
@@ -64,12 +64,12 @@ func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake
 	return f
 }
 
-func planResman(t *testing.T, f *fakecli.Fake) clitest.Result {
-	return clitest.Run(t, f, clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
-		Env: planSettings(), Dirs: []string{"tofu/1-resman"}})
+func planResman(t *testing.T, f *fakecli.Fake) inproc.Result {
+	return runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
+		Env: planSettings(), Dirs: []string{"tofu/1-resman"}}})
 }
 
-func callLines(res clitest.Result) []string {
+func callLines(res inproc.Result) []string {
 	var out []string
 	for _, c := range res.Calls {
 		out = append(out, c.Program+" "+strings.Join(c.Args, " "))
@@ -77,7 +77,7 @@ func callLines(res clitest.Result) []string {
 	return out
 }
 
-func wantCalls(t *testing.T, res clitest.Result, want ...[]string) {
+func wantCalls(t *testing.T, res inproc.Result, want ...[]string) {
 	t.Helper()
 	got := callLines(res)
 	var w []string
@@ -211,8 +211,8 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 	env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = "/creds.json"
 	env["STATE_KEY_2_WORKLOADS"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
 	env["STATE_KEY"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
-	res := clitest.Run(t, resmanFake(t, 2), clitest.Options{Command: "stage", Args: []string{"plan", "1-resman"},
-		Env: env, Dirs: []string{"tofu/1-resman"}})
+	res := runStage(t, resmanFake(t, 2), options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
+		Env: env, Dirs: []string{"tofu/1-resman"}}})
 	for _, c := range res.Calls {
 		if c.Program != "gcloud" {
 			continue
@@ -230,7 +230,7 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 
 // runFake answers every stage's calls; changed is the stage whose plan has changes ("" for none).
 func runFake(t *testing.T, changed string) *fakecli.Fake {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, runRules(changed)...)
 	return f
 }
@@ -273,8 +273,8 @@ func runRules(changed string) []fakecli.Rule {
 }
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
-	res := clitest.Run(t, runFake(t, "1-resman"), clitest.Options{Command: "stage", Args: []string{"plan-run"},
-		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}})
+	res := runStage(t, runFake(t, "1-resman"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
+		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

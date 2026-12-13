@@ -1,8 +1,10 @@
 // The github-provider tests' harness (openspec/changes/archive/2026-12-12-github-provider-labels/design.md,
-// Decision 2): it builds the provider once per test run into an unpacked filesystem mirror and
-// runs real OpenTofu on a label configuration in a temporary directory, with a CLI
-// configuration that installs tunnel49.local/tackler/github from that mirror only, and every
-// proxy variable pointing at a closed port, so no registry can be reached. Nothing here calls
+// Decision 2): it serves the provider in the test process (internal/testsupport/reattach) and
+// runs real OpenTofu on a label configuration in a temporary directory, attached to that
+// provider through TF_REATTACH_PROVIDERS, with a CLI configuration that installs nothing for
+// tunnel49.local/tackler/github, and every proxy variable pointing at a closed port, so no
+// registry can be reached. Only the installation scenario (install_test.go) installs a build of
+// the provider, from a local directory, since installing it is what that scenario is about. Nothing here calls
 // GitHub: tofu runs without any GitHub, Google or Gandi credential.
 package githubprovider_test
 
@@ -17,17 +19,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/githubprovider"
 	"github.com/tunnel49/tackler/internal/providerbuild"
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
-	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/reattach"
 )
 
 // source is the provider's source address.
@@ -66,20 +67,6 @@ resource "github_label" "smoke" {
 }
 `
 
-var (
-	mirrorOnce sync.Once
-	mirrorDir  string
-	mirrorErr  error
-)
-
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if mirrorDir != "" {
-		os.RemoveAll(mirrorDir)
-	}
-	os.Exit(code)
-}
-
 // needTofu skips the test without tofu on PATH, outside CI only.
 func needTofu(t *testing.T) string {
 	t.Helper()
@@ -93,50 +80,9 @@ func needTofu(t *testing.T) string {
 	return bin
 }
 
-// mirror builds the provider once per test run and puts it in an unpacked filesystem mirror:
-// <mirror>/<hostname>/<namespace>/<type>/<version>/<os>_<arch>/terraform-provider-github.
-func mirror(t *testing.T) string {
-	t.Helper()
-	mirrorOnce.Do(func() {
-		bin, err := clitest.Build("./cmd/terraform-provider-github")
-		if err != nil {
-			mirrorErr = err
-			return
-		}
-		mirrorDir, mirrorErr = os.MkdirTemp("", "tackler-provider-mirror-")
-		if mirrorErr != nil {
-			return
-		}
-		// The version stage 2 requires, from its one source.
-		root, err := fakecli.ModuleRoot()
-		if err != nil {
-			mirrorErr = err
-			return
-		}
-		version, err := providerbuild.Version(root)
-		if err != nil {
-			mirrorErr = err
-			return
-		}
-		dir := filepath.Join(mirrorDir, filepath.FromSlash(source), version, runtime.GOOS+"_"+runtime.GOARCH)
-		if mirrorErr = os.MkdirAll(dir, 0o755); mirrorErr != nil {
-			return
-		}
-		data, err := os.ReadFile(bin)
-		if err != nil {
-			mirrorErr = err
-			return
-		}
-		mirrorErr = os.WriteFile(filepath.Join(dir, "terraform-provider-github"), data, 0o755)
-	})
-	if mirrorErr != nil {
-		t.Fatalf("building the provider into a mirror: %v", mirrorErr)
-	}
-	return mirrorDir
-}
-
-// workDir is a temporary directory holding the configuration as main.tf and a CLI
-// configuration that installs Tackler's provider from the mirror and nothing else from it.
+// workDir is a temporary directory holding the configuration as main.tf, with Tackler's
+// provider served in the test process for its tofu commands (TF_REATTACH_PROVIDERS) and a CLI
+// configuration that installs nothing for that provider.
 type workDir struct {
 	t   *testing.T
 	dir string
@@ -146,33 +92,46 @@ type workDir struct {
 func newWorkDir(t *testing.T, configuration string) *workDir {
 	t.Helper()
 	needTofu(t)
-	m := mirror(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(configuration), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rc := filepath.Join(t.TempDir(), "tofu.tfrc")
 	cli := fmt.Sprintf(`provider_installation {
-  filesystem_mirror {
-    path    = %q
-    include = [%q]
-  }
   direct {
     exclude = [%q]
   }
 }
-`, m, source, source)
+`, source)
 	if err := os.WriteFile(rc, []byte(cli), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return &workDir{t: t, dir: dir, env: tofuEnv(rc)}
+	w := &workDir{t: t, dir: dir}
+	// The provider reads its settings from the environment tofu is given, as the provider
+	// process tofu starts would.
+	served := reattach.Serve(t, source, githubprovider.Reading(w.getenv))
+	w.env = append(tofuEnv(rc), reattach.Env+"="+served)
+	return w
+}
+
+// getenv is a variable of the directory's tofu environment (the last one wins, as in a
+// process's).
+func (w *workDir) getenv(name string) string {
+	v := ""
+	for _, kv := range w.env {
+		if k, val, ok := strings.Cut(kv, "="); ok && k == name {
+			v = val
+		}
+	}
+	return v
 }
 
 // tofuEnv is tofu's environment: this process's, without credentials, proxies or settings that
 // would change what tofu does, plus the CLI configuration and closed proxies.
 func tofuEnv(rc string) []string {
 	var env []string
-	for _, kv := range os.Environ() {
+	// Every variable handed on is part of Go's test cache key (internal/testsupport/cachekey).
+	for _, kv := range cachekey.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if droppedVar(name) {
 			continue

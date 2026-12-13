@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tunnel49/tackler/internal/testsupport/clitest"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -41,7 +41,7 @@ func unitsPlan(to string) string {
 // applyFake answers a valid apply of stage 1-resman: the plans agree unless an extra rule
 // answers otherwise.
 func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
-	f := fakecli.New(t)
+	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
@@ -56,16 +56,16 @@ func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	return f
 }
 
-func applyResman(t *testing.T, f *fakecli.Fake, opts ...func(*clitest.Options)) clitest.Result {
-	o := clitest.Options{Command: "stage", Args: []string{"apply", "1-resman"}, Env: applySettings(),
-		Files: map[string]string{"tofu/1-resman/main.tf": "", "tofu/1-resman/plan.tfplan": "approved plan"}}
+func applyResman(t *testing.T, f *fakecli.Fake, opts ...func(*options)) inproc.Result {
+	o := options{Args: []string{"apply", "1-resman"}, Invocation: inproc.Invocation{Env: applySettings(),
+		Files: map[string]string{"tofu/1-resman/main.tf": "", "tofu/1-resman/plan.tfplan": "approved plan"}}}
 	for _, opt := range opts {
 		opt(&o)
 	}
-	return clitest.Run(t, f, o)
+	return runStage(t, f, o)
 }
 
-func wantProgramCalls(t *testing.T, res clitest.Result, want ...string) {
+func wantProgramCalls(t *testing.T, res inproc.Result, want ...string) {
 	t.Helper()
 	if got := strings.Join(callLines(res), "\n"); got != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s\nwant:\n%s\nstderr: %s", got, strings.Join(want, "\n"), res.Stderr)
@@ -140,7 +140,7 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 	}
 }
 
-func withStaleFreshPlan(o *clitest.Options) { o.Files["tofu/1-resman/fresh.tfplan"] = "stale new plan" }
+func withStaleFreshPlan(o *options) { o.Files["tofu/1-resman/fresh.tfplan"] = "stale new plan" }
 
 func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
 	for name, rule := range map[string]fakecli.Rule{
@@ -168,7 +168,7 @@ func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
 func TestAStaleNewPlanIsRemovedBeforeAnythingIsCalled(t *testing.T) {
 	// A stop on a malformed setting, before any call.
 	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...)),
-		withStaleFreshPlan, func(o *clitest.Options) { o.Env["PLANNED_GENERATION"] = "x" })
+		withStaleFreshPlan, func(o *options) { o.Env["PLANNED_GENERATION"] = "x" })
 	if res.Exists("tofu/1-resman/fresh.tfplan") {
 		t.Errorf("a stale fresh.tfplan survives a stop on the settings")
 	}
