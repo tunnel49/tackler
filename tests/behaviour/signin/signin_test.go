@@ -1277,3 +1277,22 @@ func TestNothingIsWrittenToDisk(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: The sign-in service shows the upstream reason (upstream-errors): the metadata
+// server answers an error status instead of a token.
+func TestTheMetadataServerAnswersAnError(t *testing.T) {
+	const message = "Service account default is not available"
+	s := start(t, func(f fakes, _ *signin.Config) { f.metadata.Fail(503, message) })
+	p := s.get(t, "/signin")
+	for _, want := range []string{"The service's Google token couldn't be got", "503", message} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	if n := len(s.secrets.Requests()) + len(s.github.Requests()); n != 0 {
+		t.Errorf("%d requests reached Secret Manager or GitHub, want none", n)
+	}
+}

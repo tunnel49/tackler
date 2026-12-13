@@ -25,6 +25,8 @@ type Server struct {
 	srv      *httptest.Server
 	mu       sync.Mutex
 	token    string
+	failCode int
+	failBody string
 	requests []Request
 }
 
@@ -47,6 +49,14 @@ func (s *Server) SetToken(token string) {
 	s.token = token
 }
 
+// Fail makes every later request get status and body (plain text, as the metadata server
+// writes its errors) instead of a token.
+func (s *Server) Fail(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failCode, s.failBody = status, body
+}
+
 // Requests are the requests received so far, in order.
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -58,8 +68,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{r.Method, r.URL.Path, r.Header.Clone()})
 	token := s.token
+	failCode, failBody := s.failCode, s.failBody
 	s.mu.Unlock()
 	switch {
+	case failCode != 0:
+		http.Error(w, failBody, failCode)
 	case r.Header.Get("Metadata-Flavor") != "Google":
 		http.Error(w, "Missing Metadata-Flavor:Google header.", http.StatusForbidden)
 	case r.Method != "GET" || r.URL.Path != TokenPath || token == "":
