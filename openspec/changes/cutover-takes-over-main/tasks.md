@@ -37,7 +37,7 @@
 - [x] 1.28b Data sources leave the state of stages 1 and 2 too in a run (stage 2's `data.google_storage_bucket_object_content.resman`)
 - [x] 1.29 Scenario "A dropped read-only grant stays for the first Apply" (run)
 - [x] 1.30 Scenario "A kept entry holds the live value"
-- [ ] 1.31 Scenario "A run prints what the preview showed"
+- [x] 1.31 Scenario "A run prints what the preview showed"
 - [ ] 1.32 Scenario "A run changes only the states"
 - [ ] 1.33 Scenario "Main's state stays readable after the run"
 - [ ] 1.34 Scenario "An empty state of main's is rewritten"
