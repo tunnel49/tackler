@@ -243,3 +243,16 @@ func TestARuleTakenOutIsLifted(t *testing.T) {
 		wantRE:  []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
 	})
 }
+
+// Requirement: The admin groups get their configured roles, as groups only
+
+// Scenario: Configured group roles are granted to the group
+func TestConfiguredGroupRolesAreGrantedToTheGroup(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "Configured group roles are granted to the group",
+		stage:  "0-bootstrap",
+		file:   "group-roles.tftest.hcl",
+		config: "group-roles.org.yaml",
+	})
+}
