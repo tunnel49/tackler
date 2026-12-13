@@ -118,10 +118,21 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 // command calls it each minute.
 func (s *Service) Sweep() {
 	now := s.cfg.Now()
+	s.endWhere(func(se *session) bool { return se.over(now) })
+}
+
+// Stop ends every session and revokes its token before it returns. The command calls it when
+// it is told to stop, once it takes no more requests.
+func (s *Service) Stop() {
+	s.endWhere(func(*session) bool { return true })
+}
+
+// endWhere ends every session for which ends is true and revokes its token.
+func (s *Service) endWhere(ends func(*session) bool) {
 	var ended []*session
 	s.mu.Lock()
 	for key, se := range s.sessions {
-		if se.over(now) {
+		if ends(se) {
 			delete(s.sessions, key)
 			ended = append(ended, se)
 		}

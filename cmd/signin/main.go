@@ -1,12 +1,17 @@
 // signin is the sign-in web service: the approver signs in with GitHub and sees the
 // organization's installed Apps (openspec web-sign-in, logic in internal/signin).
 //
-//	signin   (settings from the environment; listens on PORT)
+//	signin   (settings from the environment; listens on PORT; on SIGTERM stops taking requests
+//	          and revokes every session's token before it exits)
 package main
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/tunnel49/tackler/internal/signin"
@@ -33,8 +38,21 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	if err := http.ListenAndServe(":"+port, svc); err != nil {
+	srv := &http.Server{Addr: ":" + port, Handler: svc}
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer cancel()
+	closed := make(chan struct{})
+	go func() {
+		<-stop.Done()
+		ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		srv.Shutdown(ctx) // Cloud Run leaves 10 seconds after SIGTERM
+		close(closed)
+	}()
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(1)
 	}
+	<-closed
+	svc.Stop()
 }
