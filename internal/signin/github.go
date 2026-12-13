@@ -2,6 +2,7 @@ package signin
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,10 +30,15 @@ func (s *Service) exchange(a app, code, verifier string) (string, error) {
 	}
 	defer resp.Body.Close()
 	var answer struct {
-		AccessToken string `json:"access_token"`
+		AccessToken      string `json:"access_token"`
+		Error            string `json:"error"`
+		ErrorDescription string `json:"error_description"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
 		return "", err
+	}
+	if answer.Error != "" {
+		return "", fmt.Errorf("GitHub refused the code: %s: %s", answer.Error, answer.ErrorDescription)
 	}
 	return answer.AccessToken, nil
 }
