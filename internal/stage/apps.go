@@ -1,6 +1,8 @@
 package stage
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -104,6 +106,23 @@ func leftOut(why map[string]string) []LeftOut {
 		}
 	}
 	return out
+}
+
+// readLeftOut reads a sealed plan's record of the modules it left out, at path: none when there
+// is no record (a seal made before records were).
+func readLeftOut(path string) ([]LeftOut, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var left []LeftOut
+	if err := json.Unmarshal(data, &left); err != nil {
+		return nil, fmt.Errorf("its record of the modules left out is malformed: %w", err)
+	}
+	return left, nil
 }
 
 // excludeArgs are OpenTofu's arguments that leave the modules out of a plan.

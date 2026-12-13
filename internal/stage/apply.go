@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -90,17 +91,22 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	var creds *credentials
 	var write []string
 	var readCreds map[string]string
+	var left []LeftOut // the modules the approved plan left out, left out again
 	if stage == workloads {
+		if left, err = readLeftOut(j.path(filepath.Join(dir, planid.LeftOutName))); err != nil {
+			return stop(stderr, cantRead+": "+err.Error())
+		}
 		if write, err = WriteSet(approved); err != nil {
 			return stop(stderr, cantRead+": "+err.Error())
 		}
 		creds = newCredentials(j, cfg, gcloudEnv, stdout, stderr)
 		defer creds.revoke()
-		if readCreds, err = creds.read(); err != nil {
+		if readCreds, err = creds.read(left); err != nil {
 			return stop(stderr, err.Error())
 		}
 	}
-	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	plan, err := tofuWith(readCreds, nil, stderr, append([]string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"},
+		excludeArgs(left)...)...)
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
 	}

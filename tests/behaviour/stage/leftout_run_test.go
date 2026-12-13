@@ -4,9 +4,11 @@
 package behaviour_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
+	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
@@ -111,4 +113,76 @@ func TestDifferentModulesLeftOutGiveADifferentPlanID(t *testing.T) {
 	if a, b := planIDOf(t, first), planIDOf(t, second); a == b {
 		t.Errorf("both runs show the plan ID %s, want different ones", a)
 	}
+}
+
+// --- Apply (spec stage-apply) ---
+
+// planningReason is the reason a sealed plan gives for leaving out module planning.
+const planningReason = "App `t49-tackler-tracking` isn't ready: config/github/apps/planning.client-id can't be read. " +
+	"Make the App from its manifest on the App bootstrap page, " + bootstrapPage + ", and commit its client ID."
+
+// sealedLeftOut are the files a sealed plan of stage 2 that left out modules places beside its
+// saved plan: its record of the modules left out, made as the Plan run makes it.
+func sealedLeftOut(t *testing.T, modules ...tackler.LeftOut) map[string]string {
+	t.Helper()
+	data, err := json.MarshalIndent(modules, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{wlDir + "/left-out.json": string(data) + "\n"}
+}
+
+// planningLeftOut is a sealed plan's record that left out module planning.
+func planningLeftOut(t *testing.T) map[string]string {
+	return sealedLeftOut(t, tackler.LeftOut{Module: "planning", Reason: planningReason})
+}
+
+// noCredentialFor checks that no token was made for module: no read token narrowed to its App
+// and no token of its own App, and that OpenTofu got none as its token.
+func noCredentialFor(t *testing.T, res s2result, module string) {
+	t.Helper()
+	for _, tok := range res.api.Tokens() {
+		if tok.App == appName(module) {
+			t.Errorf("a token of %s is made: %s", appName(module), tok.Value)
+		}
+		if isReadToken(t, res, tok.Value, module) {
+			t.Errorf("a read token for %s is made: %s", module, tok.Value)
+		}
+	}
+	for _, c := range calls(res.Result, "tofu") {
+		if got := c.Lookup(tokenInput[module]); len(got) != 1 || got[0] != "none" {
+			t.Errorf("%s: %s = %q, want only none", c.Line(), tokenInput[module], got)
+		}
+	}
+}
+
+// Requirement: Apply leaves out exactly the modules the approved plan left out
+
+// Scenario: A module left out at Plan is left out at Apply
+func TestAModuleLeftOutAtPlanIsLeftOutAtApply(t *testing.T) {
+	res := startStage2(t, stage2{files: planningLeftOut(t)})
+	wantStage2Applied(t, res)
+	plan := onlyCall(t, res, "tofu", "plan")
+	if got := excluded(plan); strings.Join(got, ",") != "planning" {
+		t.Errorf("%s leaves out %q, want planning only", plan.Line(), got)
+	}
+	if apply := onlyCall(t, res, "tofu", "apply"); !hasArg(apply, "fresh.tfplan") {
+		t.Errorf("%s does not apply the new plan, which leaves planning out", apply.Line())
+	}
+	noCredentialFor(t, res, "planning")
+	for _, m := range []string{"labels", "repos"} {
+		if got := plan.Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
+			t.Errorf("the new plan got %s = %q, want a read token for %s", tokenInput[m], got, m)
+		}
+	}
+}
+
+// hasArg reports whether c has the argument arg.
+func hasArg(c fakecli.Call, arg string) bool {
+	for _, a := range c.Args {
+		if a == arg {
+			return true
+		}
+	}
+	return false
 }

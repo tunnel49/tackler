@@ -159,12 +159,15 @@ func newCredentials(j job, cfg applyConfig, gcloudEnv []string, stdout, stderr i
 // mask asks the runner to hide value wherever it would show.
 func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"+value) }
 
-// read gets every module's read credential: a readonly App token narrowed to the read half of
-// the module's App. It gives token input -> credential, or why not.
-func (c *credentials) read() (map[string]string, error) {
+// read gets the read credential of every module but those left out: a readonly App token
+// narrowed to the read half of the module's App. It gives token input -> credential, or why not.
+func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
 	for _, m := range Credentialed {
+		if slices.ContainsFunc(left, func(l LeftOut) bool { return l.Module == m.Module }) {
+			continue
+		}
 		var value string
 		var err error
 		if login == nil {

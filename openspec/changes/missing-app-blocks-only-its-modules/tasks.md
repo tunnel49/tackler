@@ -32,7 +32,7 @@
 
 ## 4. Apply (stage-apply)
 
-- [ ] 4.1 Scenario "A module left out at Plan is left out at Apply"
+- [x] 4.1 Scenario "A module left out at Plan is left out at Apply"
 - [ ] 4.2 Scenario "A module whose App became ready since Plan stays left out"
 - [ ] 4.3 Scenario "A module that was planned still needs its credential"
 - [ ] 4.4 Scenario "A sealed plan that left nothing out" (also a seal with no record)
