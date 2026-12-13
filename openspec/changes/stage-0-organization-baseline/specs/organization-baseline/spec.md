@@ -20,7 +20,9 @@ holds what every unit shares; the logs project is in it.
 ### Requirement: The admin groups get their configured roles, as groups only
 Stage 0 SHALL grant each group the configuration lists the roles listed for it on the
 organization and on the billing account, each to the group as a group. An entry that names
-anything but a group's address SHALL be refused, naming it, and nothing SHALL be planned.
+a member type (such as `user:` or `serviceAccount:`) SHALL be refused, naming it, and nothing SHALL be
+planned; an entry is a group's address alone (Google can't tell a bare person's address from a
+group's at plan time).
 
 #### Scenario: Configured group roles are granted to the group
 - **WHEN** stage 0 is planned with the test inputs and a configuration giving `admins@example.com` two roles on the organization and one on the billing account
