@@ -1,5 +1,5 @@
 // Behaviour tests for the modules stage 2 leaves out, in the Plan run and in Apply, one per
-// scenario of openspec/changes/missing-app-blocks-only-its-modules/specs/plan-run/spec.md and
+// scenario of openspec/changes/archive/2026-12-13-missing-app-blocks-only-its-modules/specs/plan-run/spec.md and
 // specs/stage-apply/spec.md. The App fixtures of a valid run are apps_test.go's.
 package behaviour_test
 

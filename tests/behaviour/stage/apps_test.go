@@ -1,5 +1,5 @@
 // Behaviour tests for stage 2's App readiness at Plan, one per scenario of
-// openspec/changes/missing-app-blocks-only-its-modules/specs/stage-plan/spec.md. They call
+// openspec/changes/archive/2026-12-13-missing-app-blocks-only-its-modules/specs/stage-plan/spec.md. They call
 // stage.Main in-process, with the in-process fake gcloud and tofu.
 //
 // In a valid run (plan and plan-run alike) config/github/apps/ holds main's manifests and a
