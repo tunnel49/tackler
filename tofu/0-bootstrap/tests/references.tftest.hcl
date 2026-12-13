@@ -121,6 +121,13 @@ override_resource {
   target = google_logging_organization_sink.audit
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
+override_resource {
+  target = google_service_account.web
+  values = {
+    email = "stand-in-web@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-web@example.invalid"
+  }
+}
 
 run "service_accounts_are_impersonated_by_name" {
   command = plan

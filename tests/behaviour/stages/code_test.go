@@ -380,6 +380,7 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 // (design.md, Decision 3), and the organization baseline's grants
 // (openspec/changes/archive/2026-12-13-stage-0-organization-baseline), each with the spec whose grants it holds.
 var grantAddresses = map[string]string{
+	"google_service_account_iam_member.act_as_web":        "stage-access",
 	"google_service_account_iam_member.impersonate":       "stage-access",
 	"google_kms_crypto_key_iam_member.state":              "stage-access",
 	"google_kms_crypto_key_iam_member.app_sign":           "stage-access",

@@ -186,8 +186,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   a resource added later gets one only in the files that check it (as `key_lister`),
   since tofu 1.13 refuses an override of a resource the stage doesn't have yet. Exceptions in
   stage 0: every file that plans the audit sink gives its `writer_identity` a stand-in (the
-  provider checks a grant member's form at plan), and every file that plans the whole stage
-  gives `alert_email`.
+  provider checks a grant member's form at plan), and `tackler-web`'s (`google_service_account.web`)
+  `email` and `name` (the provider checks a service account grant's `service_account_id` form),
+  and every file that plans the whole stage gives `alert_email`.
   `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
