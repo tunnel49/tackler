@@ -221,13 +221,11 @@ func keysList(role string) []string {
 		"--filter=labels.tackler-role=app-" + role, "--format=value(name)"}
 }
 
-// keyRule answers a call about key (named by its full path or its name) that starts with
-// args, then --key=<key>.
+// keyRules answers a call about key that starts with args, then --key=<key>: the key's own ID,
+// as the real gcloud needs beside --keyring, --location and --project (asymmetric-sign answers a
+// full name there with 404).
 func keyRules(answer fakecli.Answer, key string, args ...string) []fakecli.Rule {
-	return []fakecli.Rule{
-		fakecli.Prefix(answer, "gcloud", append(append([]string{}, args...), "--key="+keyPath(key))...),
-		fakecli.Prefix(answer, "gcloud", append(append([]string{}, args...), "--key="+key)...),
-	}
+	return []fakecli.Rule{fakecli.Prefix(answer, "gcloud", append(append([]string{}, args...), "--key="+key)...)}
 }
 
 func signRules(answer fakecli.Answer, key string) []fakecli.Rule {

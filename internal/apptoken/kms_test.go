@@ -25,7 +25,10 @@ func keysList(role string) []string {
 		"--filter=labels.tackler-role=app-" + role, "--format=value(name)"}
 }
 
-var versionsList = []string{"kms", "keys", "versions", "list", "--key=" + labKey, "--keyring=example-ring",
+// gcloud lists a key by its full name, but asymmetric-sign takes --key as the key's own ID
+// (it builds the request's address from --key, --keyring, --location and --project), so every
+// call after the listing names the key by its last segment.
+var versionsList = []string{"kms", "keys", "versions", "list", "--key=key-app-labels", "--keyring=example-ring",
 	"--location=europe-north1", "--project=example-seed", "--filter=state=ENABLED", "--format=value(name)"}
 
 // kms is the test key ring, used through f's gcloud (its runner, so the real gcloud is never run).
@@ -54,7 +57,7 @@ func TestAKeyIsFoundByItsLabelAndSignsWithItsHighestEnabledVersion(t *testing.T)
 		t.Fatalf("%d calls", len(calls))
 	}
 	sign := calls[2].Args
-	want := []string{"kms", "asymmetric-sign", "--key=" + labKey, "--version=10", "--keyring=example-ring",
+	want := []string{"kms", "asymmetric-sign", "--key=key-app-labels", "--version=10", "--keyring=example-ring",
 		"--location=europe-north1", "--project=example-seed", "--digest-algorithm=sha256"}
 	if len(sign) != len(want)+2 || strings.Join(sign[:len(want)], " ") != strings.Join(want, " ") ||
 		!strings.HasPrefix(sign[len(want)], "--input-file=") || !strings.HasPrefix(sign[len(want)+1], "--signature-file=") {
