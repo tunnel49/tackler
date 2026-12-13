@@ -9,6 +9,7 @@ package signin_test
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"html"
@@ -49,7 +50,11 @@ const (
 	googleToken = "ya29.example"
 	secretName  = "projects/seed/secrets/signin"
 	appSecret   = `{"client_id":"Iv1.example","client_secret":"cs_example"}`
+	userToken   = "ghu_example"
 )
+
+// approver is how GitHub knows the approver.
+var approver = githubapi.User{ID: 1001, Login: "owner"}
 
 // settings are the spec's conventions, as the environment names them.
 func settings() map[string]string {
@@ -117,6 +122,7 @@ func start(t *testing.T, setups ...func(fakes, *signin.Config)) *service {
 	f := newFakes(t)
 	f.metadata.SetToken(googleToken)
 	f.secrets.SetLatest(secretName, appSecret)
+	f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver})
 	var log bytes.Buffer
 	cfg := config(f, settings(), &log)
 	for _, setup := range setups {
@@ -525,4 +531,74 @@ func TestAnExpiredStateIsRefused(t *testing.T) {
 	now.move(10*time.Minute + time.Second)
 	s.checkRefused(t, "the callback 10 minutes and one second after GET /signin",
 		s.get(t, "/callback?code=c0de&state="+url.QueryEscape(state), cookie))
+}
+
+// signingIn is one pass through "Signing in": the redirect's query to GitHub's authorize
+// address and the callback's answer.
+type signingIn struct {
+	authorize url.Values
+	callback  page
+}
+
+// signIn goes through "Signing in": GET /signin, GitHub's authorize address on the fake, and
+// the callback it sends the browser to, with the pre-sign-in cookie.
+func (s *service) signIn(t *testing.T) signingIn {
+	t.Helper()
+	p := s.get(t, "/signin")
+	q := s.authorizeQuery(t, p)
+	cookie := cookieNamed(p, preSignIn)
+	if cookie == nil {
+		t.Fatalf("GET /signin sets no %s cookie", preSignIn)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(p.header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	back, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Scheme+"://"+back.Host+back.Path != "https://tackler.example/callback" {
+		t.Fatalf("GitHub sends the browser to %s, want https://tackler.example/callback", back)
+	}
+	return signingIn{q, s.get(t, back.Path+"?"+back.RawQuery, cookie)}
+}
+
+// Scenario: What is sent to GitHub to exchange the code
+func TestWhatIsSentToGitHubToExchangeTheCode(t *testing.T) {
+	s := start(t)
+	in := s.signIn(t)
+	sent := s.tokenRequests()
+	if len(sent) != 1 || sent[0].Method != "POST" {
+		t.Fatalf("GitHub's token address got %+v, want one POST", sent)
+	}
+	form, err := url.ParseQuery(sent[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"client_id":     "Iv1.example",
+		"client_secret": "cs_example",
+		"code":          "c0de",
+		"redirect_uri":  "https://tackler.example/callback",
+	} {
+		if got := form.Get(name); got != want {
+			t.Errorf("the exchange's %s = %q, want %q", name, got, want)
+		}
+	}
+	hash := sha256.Sum256([]byte(form.Get("code_verifier")))
+	if got, want := base64.RawURLEncoding.EncodeToString(hash[:]), in.authorize.Get("code_challenge"); form.Get("code_verifier") == "" || got != want {
+		t.Errorf("the code_verifier's base64url SHA-256 is %q, want the redirect's code_challenge %q", got, want)
+	}
+	read := false
+	for _, r := range s.github.Requests() {
+		if r.Method == "GET" && r.Path == "/user" && r.Token == userToken {
+			read = true
+		}
+	}
+	if !read {
+		t.Errorf("GitHub's API got no GET /user with %s: %+v", userToken, s.github.Requests())
+	}
 }
