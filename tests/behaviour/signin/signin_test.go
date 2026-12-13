@@ -664,6 +664,25 @@ func TestGitHubRefusesTheCode(t *testing.T) {
 	}
 }
 
+// Scenario: GitHub's token address answers an error (upstream-errors)
+func TestGitHubsTokenAddressAnswersAnError(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.FailPath("POST", "/login/oauth/access_token", 502, "<html>Bad Gateway</html>")
+	})
+	p := s.signIn(t).callback
+	for _, want := range []string{"502", "Bad Gateway"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the callback = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	if c := cookieNamed(p, sessionCookie); c != nil {
+		t.Errorf("the callback sets the session cookie %q", c.Raw)
+	}
+}
+
 // Scenario: A reused state is refused
 func TestAReusedStateIsRefused(t *testing.T) {
 	s := start(t)
