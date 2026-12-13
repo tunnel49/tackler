@@ -21,7 +21,10 @@ type Config struct {
 }
 
 // Service is the sign-in web service, an http.Handler.
-type Service struct{}
+type Service struct {
+	cfg    Config
+	secret string // the sign-in secret's full name
+}
 
 // settings the service needs to start.
 var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET"}
@@ -40,12 +43,16 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
-	return &Service{}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET")}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for name, value := range securityHeaders {
 		w.Header().Set(name, value)
+	}
+	if r.URL.Path == "/signin" {
+		s.readApp()
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, signInPage)
