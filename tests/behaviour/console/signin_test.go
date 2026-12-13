@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // signIn posts to /signin and returns the query of the GitHub authorize address it was sent to.
@@ -293,4 +294,40 @@ func TestGoogleRefusesTheSecret(t *testing.T) {
 	if !strings.Contains(b.log.String(), "Permission 'secretmanager.versions.access' denied") {
 		t.Errorf("the log doesn't hold Google's message:\n%s", b.log.String())
 	}
+}
+
+// endedAndRevoked checks that / is the signed-out page and the approver's token is revoked.
+func endedAndRevoked(t *testing.T, b *browser) {
+	t.Helper()
+	if p := b.get("/"); !strings.Contains(p.body, "Sign in with GitHub") || strings.Contains(p.body, "Signed in as") {
+		t.Errorf("/ is not the signed-out page:\n%s", p.body)
+	}
+	tokens := b.github.UserTokens()
+	if len(tokens) != 1 || !tokens[0].Revoked {
+		t.Errorf("the session's token was not revoked: %+v", tokens)
+	}
+}
+
+// Scenario: An idle session ends
+func TestAnIdleSessionEnds(t *testing.T) {
+	b := signedIn(t, setup{})
+	b.clock.add(59 * time.Minute)
+	if p := b.get("/"); !strings.Contains(p.body, "Signed in as") {
+		t.Fatalf("the session ended before an hour idle:\n%s", p.body)
+	}
+	b.clock.add(61 * time.Minute)
+	endedAndRevoked(t, b)
+}
+
+// Scenario: A session ends after eight hours
+func TestASessionEndsAfterEightHours(t *testing.T) {
+	b := signedIn(t, setup{})
+	for i := 0; i < 16; i++ {
+		b.clock.add(30 * time.Minute)
+		if p := b.get("/"); !strings.Contains(p.body, "Signed in as") {
+			t.Fatalf("the session ended after %d minutes:\n%s", (i+1)*30, p.body)
+		}
+	}
+	b.clock.add(time.Minute)
+	endedAndRevoked(t, b)
 }

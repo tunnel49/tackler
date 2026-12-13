@@ -44,6 +44,25 @@ type browser struct {
 	google *googleapi.Server
 	client *http.Client
 	log    *syncBuffer
+	clock  *clock
+}
+
+// clock is the console's time, which a test moves on.
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *clock) add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
 }
 
 // syncBuffer is a log the console writes to from its handlers.
@@ -89,7 +108,8 @@ func configDir(t *testing.T, clientID string) string {
 // open starts the console with s and returns a browser on it.
 func open(t *testing.T, s setup) *browser {
 	t.Helper()
-	b := &browser{t: t, log: &syncBuffer{}, github: githubapi.New(t), google: googleapi.New(t)}
+	b := &browser{t: t, log: &syncBuffer{}, github: githubapi.New(t), google: googleapi.New(t),
+		clock: &clock{t: time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)}}
 	b.github.SetOAuthApp(clientID, clientSecret)
 	if !s.noSecret {
 		b.google.SetSecret(secretName, clientSecret)
@@ -117,7 +137,7 @@ func open(t *testing.T, s setup) *browser {
 		list = append(list, k+"="+v)
 	}
 	var err error
-	h, err = console.Handler(list, b.log, time.Now)
+	h, err = console.Handler(list, b.log, b.clock.now)
 	if err != nil {
 		t.Fatalf("console.Handler: %v", err)
 	}

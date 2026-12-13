@@ -79,20 +79,38 @@ func (c *console) callback(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, "continue", nil)
 }
 
-// current is the browser's live session, or nil.
+// current is the browser's live session, or nil. Every session past its time ends here, its
+// token revoked.
 func (c *console) current(r *http.Request) *session {
-	cookie, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return nil
-	}
+	now := c.now()
+	var ended []*session
 	c.sessions.mu.Lock()
-	defer c.sessions.mu.Unlock()
-	s := c.sessions.m[cookie.Value]
-	if s == nil {
-		return nil
+	for id, s := range c.sessions.m {
+		if now.Sub(s.created) > sessionMax || now.Sub(s.seen) > sessionIdle {
+			ended = append(ended, s)
+			delete(c.sessions.m, id)
+		}
 	}
-	s.seen = c.now()
-	return s
+	var live *session
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		if live = c.sessions.m[cookie.Value]; live != nil {
+			live.seen = now
+		}
+	}
+	c.sessions.mu.Unlock()
+	for _, s := range ended {
+		c.end(s, "its time is up")
+	}
+	return live
+}
+
+// end revokes an ended session's token, and logs it.
+func (c *console) end(s *session, why string) {
+	msg := fmt.Sprintf("session of GitHub user %d (%s) ended: %s; token revoked", s.user.ID, s.user.Login, why)
+	if err := c.revoke(s.token); err != nil {
+		msg = fmt.Sprintf("session of GitHub user %d (%s) ended: %s; the token could not be revoked: %v", s.user.ID, s.user.Login, why, err)
+	}
+	fmt.Fprintln(c.log, msg)
 }
 
 // problem shows a page that says what went wrong and what to do.
