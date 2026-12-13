@@ -4,6 +4,7 @@
 package appimport_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -59,4 +60,23 @@ func TestAnAppWithAWebhookURLIsRefused(t *testing.T) {
 			t.Errorf("%d secret versions added, want none", n)
 		}
 	})
+}
+
+// Scenario: An App whose callback address differs from its manifest is refused
+func TestAnAppWhoseCallbackAddressDiffersFromItsManifestIsRefused(t *testing.T) {
+	const elsewhere = "https://elsewhere.example.test/callback"
+	var m struct {
+		CallbackURLs []string `json:"callback_urls"`
+	}
+	if err := json.Unmarshal([]byte(manifest(t, "signin")), &m); err != nil || len(m.CallbackURLs) != 1 {
+		t.Fatalf("config/github/apps/signin.json has not one callback URL: %v", err)
+	}
+	r := signinRun(t)
+	r.conversion.CallbackURLs = []string{elsewhere}
+	res, _, sm := runImportWith(t, r)
+	stopsWithoutImport(t, res, elsewhere)
+	stopsWithoutImport(t, res, m.CallbackURLs[0])
+	if n := len(sm.Versions(seedProject, "github-app-signin")); n != 0 {
+		t.Errorf("%d secret versions added, want none", n)
+	}
 }
