@@ -25,6 +25,10 @@ import (
 // appsDir holds each App's manifest, <role>.json.
 const appsDir = "config/github/apps"
 
+// signinRole is the sign-in App's role: it has no Cloud KMS key, its client ID and secret go
+// into a Secret Manager secret.
+const signinRole = "signin"
+
 var (
 	codeForm    = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 	keyringForm = regexp.MustCompile(`^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$`)
@@ -249,7 +253,7 @@ func (k kms) gcloud(args ...string) (run.Result, error) {
 const keepCode = ". The code was not used: once this is fixed, run the import again with the same code (it expires an hour after the App was created)"
 
 // appKeys is the name of the one key labelled tackler-role=app-<role> for each App manifest
-// config/github/apps/<role>.json (role -> key name).
+// config/github/apps/<role>.json but the sign-in App's (role -> key name).
 func (k kms) appKeys(dir string) (map[string]string, error) {
 	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
 	if len(paths) == 0 {
@@ -258,6 +262,9 @@ func (k kms) appKeys(dir string) (map[string]string, error) {
 	keys := map[string]string{}
 	for _, p := range paths {
 		role := strings.TrimSuffix(filepath.Base(p), ".json")
+		if role == signinRole {
+			continue
+		}
 		label := "tackler-role=app-" + role
 		res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
 		if f := res.Failed(err); f != nil {

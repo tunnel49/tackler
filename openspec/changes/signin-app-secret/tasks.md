@@ -18,7 +18,7 @@ loop adds and removes items as it learns.
 
 ## 3. App import: Google's side before the code
 
-- [ ] 3.1 Scenario "No key is looked for the sign-in App"
+- [x] 3.1 Scenario "No key is looked for the sign-in App"
 - [ ] 3.2 Scenario "A sign-in secret the run can't add to keeps the code": Google answers the run may not add a version
 - [ ] 3.3 Scenario "A sign-in secret the run can't add to keeps the code": the secret doesn't exist
 - [ ] 3.4 Scenario "A sign-in secret the run can't add to keeps the code": Google refuses the check, its reason in the log
