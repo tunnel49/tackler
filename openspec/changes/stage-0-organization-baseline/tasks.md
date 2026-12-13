@@ -14,7 +14,7 @@
 - [x] 1.12 organization-baseline, Scenario "The sink's identity may only write logs to the logs project"
 - [x] 1.13 organization-baseline, Scenario "Data-access logging is not turned on"
 - [x] 1.14 organization-baseline, Scenario "The billing export dataset is in the logs project"
-- [ ] 1.15 organization-baseline, Scenario "Main's rules are in force"
+- [x] 1.15 organization-baseline, Scenario "Main's rules are in force"
 - [ ] 1.16 organization-baseline, Scenario "A rule taken out is lifted"
 - [ ] 1.17 object-writes, Scenario "Organization policies are written one rule per object"
 - [ ] 1.18 organization-baseline, Scenario "Configured group roles are granted to the group"
