@@ -1841,3 +1841,53 @@ func TestAtMostFivePagesAreRead(t *testing.T) {
 		t.Errorf("GET / = %d, the page doesn't say the list couldn't be read completely:\n%s", p.status, p.body)
 	}
 }
+
+// lockedLog is a log that the service may write while the test reads it.
+type lockedLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// Scenario: A browser that leaves stops the reading
+func TestABrowserThatLeavesStopsTheReading(t *testing.T) {
+	log := &lockedLog{}
+	s := start(t, func(_ fakes, c *signin.Config) {
+		c.CallTimeout = 5 * time.Second
+		c.Log = log
+	})
+	cookie := s.signedIn(t)
+	s.github.HangPath("GET", "/orgs/tunnel49/installations") // after start: released before the service closes
+	req, err := http.NewRequest("GET", s.url+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	browser := &http.Client{Timeout: 200 * time.Millisecond}
+	if resp, err := browser.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatalf("GET / answered %d while GitHub doesn't answer", resp.StatusCode)
+	}
+	deadline := time.Now().Add(2 * time.Second) // well before the 5 seconds for a call
+	for !strings.Contains(log.String(), "canceled") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	found := false
+	for _, line := range strings.Split(log.String(), "\n") {
+		found = found || strings.Contains(line, "installed Apps") && strings.Contains(line, "canceled")
+	}
+	if !found {
+		t.Errorf("2 seconds after the browser left, the log doesn't say the installed Apps couldn't be read because the request was canceled:\n%s", log.String())
+	}
+}
