@@ -32,8 +32,13 @@ type Image struct {
 }
 
 // Build builds the sign-in image of the repository at repo into an OCI image layout at out
-// (emptied first). r runs the Go toolchain with env.
-func Build(r run.Runner, repo, out string, env []string) (Image, error) {
+// (emptied first), on the base image the repository names, read from registry if not "" (else
+// from the base's own registry). r runs the Go toolchain with env.
+func Build(r run.Runner, registry, repo, out string, env []string) (Image, error) {
+	base, err := readBase(repo, registry)
+	if err != nil {
+		return Image{}, err
+	}
 	if err := os.RemoveAll(out); err != nil {
 		return Image{}, err
 	}
@@ -59,17 +64,20 @@ func Build(r run.Runner, repo, out string, env []string) (Image, error) {
 	if err != nil {
 		return Image{}, err
 	}
-	config, _ := json.Marshal(map[string]any{
-		"architecture": "amd64", "os": "linux",
-		"config": map[string]any{"Entrypoint": []string{"/signin"}},
-		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{digest(tarball)}},
-	})
+	config, err := imageConfig(base.config, digest(tarball))
+	if err != nil {
+		return Image{}, err
+	}
+	layers := []any{}
+	for _, l := range base.parsed.Layers {
+		layers = append(layers, l)
+	}
 	manifest, _ := json.Marshal(map[string]any{
 		"schemaVersion": 2, "mediaType": manifestType,
 		"config": descriptor(configType, config),
-		"layers": []any{descriptor(layerType, layer)},
+		"layers": append(layers, descriptor(layerType, layer)),
 	})
-	for _, b := range [][]byte{config, layer, manifest} {
+	for _, b := range append(base.layers, config, layer, manifest) {
 		if err := writeBlob(out, b); err != nil {
 			return Image{}, err
 		}
@@ -83,6 +91,32 @@ func Build(r run.Runner, repo, out string, env []string) (Image, error) {
 		return Image{}, err
 	}
 	return Image{Digest: digest(manifest), Dir: out}, nil
+}
+
+// imageConfig is the base's configuration with the program's layer (diffID) on top, the program
+// as entry point, and no creation time.
+func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(baseConfig))
+	dec.UseNumber()
+	var c map[string]any
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("the base image's configuration can't be read: %v", err)
+	}
+	delete(c, "created")
+	inner, _ := c["config"].(map[string]any)
+	if inner == nil {
+		inner = map[string]any{}
+	}
+	inner["Entrypoint"] = []string{"/signin"}
+	c["config"] = inner
+	rootfs, _ := c["rootfs"].(map[string]any)
+	if rootfs == nil {
+		rootfs = map[string]any{"type": "layers"}
+	}
+	ids, _ := rootfs["diff_ids"].([]any)
+	rootfs["diff_ids"] = append(ids, diffID)
+	c["rootfs"] = rootfs
+	return json.Marshal(c)
 }
 
 // programLayer is the layer holding only the program: its tar and that tar gzip-compressed.

@@ -38,7 +38,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 ## 4. Building the image
 
 - [x] 4.1 signin-image, Scenario "The image is handed on"
-- [ ] 4.2 signin-image, Scenario "What the image holds"
+- [x] 4.2 signin-image, Scenario "What the image holds"
 - [ ] 4.3 signin-image, Scenario "The base is fetched by its digest only"
 - [ ] 4.4 signin-image, Scenario "A base named by tag is refused"
 - [ ] 4.5 signin-image, Scenario "A part that doesn't match its digest" (manifest, then configuration, then layer)

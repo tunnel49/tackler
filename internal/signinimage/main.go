@@ -45,7 +45,7 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 		annotate.Error(stderr, "missing settings: "+strings.Join(missing, ", "))
 		return 1
 	}
-	img, err := Build(r, repo, filepath.Join(temp, "signin-image"), env)
+	img, err := Build(r, registry, repo, filepath.Join(temp, "signin-image"), env)
 	if err != nil {
 		annotate.Error(stderr, err.Error())
 		return 1
