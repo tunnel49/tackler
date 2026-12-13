@@ -19,6 +19,17 @@ type Conversion struct {
 	PEM           string            `json:"pem"`
 	ClientSecret  string            `json:"client_secret"`
 	WebhookSecret string            `json:"webhook_secret"`
+	// Public, HookAttributes, CallbackURLs and RedirectURL are sent only when set: GitHub's
+	// documented answer holds none of them (manifest-conversion checks, review finding M3).
+	Public         *bool           `json:"public,omitempty"`
+	HookAttributes *HookAttributes `json:"hook_attributes,omitempty"`
+	CallbackURLs   []string        `json:"callback_urls,omitempty"`
+	RedirectURL    string          `json:"redirect_url,omitempty"`
+}
+
+// HookAttributes is an App's webhook, as a manifest names it.
+type HookAttributes struct {
+	URL string `json:"url"`
 }
 
 var conversionPath = regexp.MustCompile(`^/app-manifests/([^/]+)/conversions$`)
