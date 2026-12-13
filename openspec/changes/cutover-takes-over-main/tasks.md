@@ -41,7 +41,7 @@
 - [x] 1.32 Scenario "A run changes only the states"
 - [x] 1.33 Scenario "Main's state stays readable after the run"
 - [x] 1.34 Scenario "An empty state of main's is rewritten"
-- [ ] 1.35 Scenario "A missing state is started"
+- [x] 1.35 Scenario "A missing state is started"
 - [ ] 1.36 Scenario "A state that can't be read back stops it"
 - [ ] 1.37 Scenario "A state changed since the preview stops it"
 - [ ] 1.38 Scenario "Changes that differ from the preview stop it"
