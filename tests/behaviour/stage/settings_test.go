@@ -377,3 +377,41 @@ func TestApplyPassesOnlyTheDeclaredSettings(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Stage 2 gets the sign-in image's digest as a setting
+// (openspec/changes/signin-deploy/specs/stage-plan/spec.md) ---
+
+// digestA and digestB are `sha256:` followed by 64 `a`, and by 64 `b`.
+var (
+	digestA = "sha256:" + strings.Repeat("a", 64)
+	digestB = "sha256:" + strings.Repeat("b", 64)
+)
+
+// planSignin plans stage 2-workloads declaring signin_image (and owner) with env.
+func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Result {
+	t.Helper()
+	all := map[string]string{"GITHUB_REPOSITORY_OWNER": "tunnel49"}
+	for k, v := range env {
+		all[k] = v
+	}
+	return startRO(t, run{
+		args:  []string{"plan", "2-workloads"},
+		dirs:  []string{"tofu/2-workloads"},
+		env:   all,
+		unset: unset,
+		files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner", "signin_image")},
+	})
+}
+
+// Scenario: Stage 2 gets the sign-in image's digest
+func TestStage2GetsTheSignInImagesDigest(t *testing.T) {
+	res := planSignin(t, map[string]string{"SIGNIN_IMAGE": digestA}, nil)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 1 || v[0] != digestA {
+			t.Errorf("%s gets signin_image = %q, want only %q", c.Line(), v, digestA)
+		}
+	}
+}
