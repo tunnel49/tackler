@@ -422,6 +422,10 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 				fakecli.Prefix(ok(`{"bindings": [{"role": "roles/logging.bucketWriter", "members": ["`+sinkWriter+`"]}]}`+"\n"),
 					"gcloud", "projects", "get-iam-policy", logs),
 			}},
+		{`google_bigquery_dataset.billing`,
+			map[string]any{"dataset_id": "billing_export", "location": "EU", "friendly_name": "Billing export"},
+			"projects/" + logs + "/datasets/billing_export",
+			[]fakecli.Rule{fakecli.Prefix(ok("billing_export\n"), "gcloud", "alpha", "bq", "datasets", "describe", "billing_export", "--project="+logs)}},
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
