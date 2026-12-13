@@ -139,6 +139,18 @@ func TestOneInstanceAtMost(t *testing.T) {
 	})
 }
 
+// Requirement: The service keeps its CPU while it runs (change signin-deploy-review-fixes)
+
+// Scenario: CPU is kept between requests
+func TestCPUIsKeptBetweenRequests(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "CPU is kept between requests",
+		stage: "2-workloads",
+		file:  "cpu-kept.tftest.hcl",
+	})
+}
+
 // Requirement: Anyone can reach the service without an access grant
 
 // Scenario: The invoker check is off and ingress is open
