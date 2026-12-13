@@ -7,12 +7,14 @@ locals {
   # What the sign-in program reads (internal/signin): the approver from the repository's
   # config/gcp/org.yaml, as stage 0 reads it; the service's own address, Cloud Run's
   # deterministic URL, so the App's callback is known before anything is deployed; the secret's
-  # resource name, never its value.
+  # resource name, never its value; the sign-in App's manifest (no secret in it), which the
+  # service's /setup page offers to GitHub.
   signin_settings = {
     APPROVER_GITHUB_ID = yamldecode(file("${path.module}/../../config/gcp/org.yaml")).approver_github_id
     GITHUB_ORG         = var.owner
     SERVICE_URL        = "https://tackler-${var.seed_project_number}.${var.location}.run.app"
     SIGNIN_SECRET      = "projects/${var.seed_project}/secrets/github-app-signin"
+    SIGNIN_MANIFEST    = jsonencode(jsondecode(file("${path.module}/../../config/github/apps/signin.json")))
   }
 }
 
