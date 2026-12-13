@@ -1147,3 +1147,46 @@ func TestSignInsAreLoggedWithTheUserAndTheResult(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: No secret in any page or log line
+func TestNoSecretInAnyPageOrLogLine(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, RefreshToken: "ghr_example", User: approver})
+	})
+	var pages []page
+	secrets := []string{"c0de", userToken, "ghr_example", "cs_example", googleToken}
+	signIn := func() page {
+		in := s.signIn(t)
+		secrets = append(secrets, in.authorize.Get("state"), in.cookie.Value)
+		pages = append(pages, in.callback)
+		return in.callback
+	}
+	// The approver signs in, browses and signs out.
+	cookie := cookieNamed(signIn(), sessionCookie)
+	if cookie == nil {
+		t.Fatalf("signing in set no %s cookie", sessionCookie)
+	}
+	secrets = append(secrets, cookie.Value)
+	pages = append(pages, s.get(t, "/", cookie), s.get(t, "/signout", cookie), s.post(t, "/signout", cookie), s.get(t, "/", cookie))
+	// Someone else is refused.
+	s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, RefreshToken: "ghr_example", User: githubapi.User{ID: 2002, Login: "mallory"}})
+	signIn()
+	// GitHub fails an exchange.
+	s.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver, Refused: true})
+	signIn()
+	for _, r := range s.tokenRequests() {
+		if form, err := url.ParseQuery(r.Body); err == nil && form.Get("code_verifier") != "" {
+			secrets = append(secrets, form.Get("code_verifier"))
+		}
+	}
+	for _, secret := range secrets {
+		for i, p := range pages {
+			if strings.Contains(p.body, secret) {
+				t.Errorf("page %d holds %q:\n%s", i, secret, p.body)
+			}
+		}
+		if strings.Contains(s.log.String(), secret) {
+			t.Errorf("the log holds %q:\n%s", secret, s.log.String())
+		}
+	}
+}
