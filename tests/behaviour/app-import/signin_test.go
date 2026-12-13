@@ -134,3 +134,18 @@ func TestAMissingClientSecretKeepsTheCode(t *testing.T) {
 		t.Errorf("%d secret versions added", n)
 	}
 }
+
+// Scenario: Google refuses the new version
+func TestGoogleRefusesTheNewVersion(t *testing.T) {
+	r := signinRun(t)
+	r.addFails = true
+	res, _ := runImport(t, r)
+	if res.Code == 0 {
+		t.Fatalf("exit 0, want a stop")
+	}
+	for _, w := range []string{addDenied, "create it again"} {
+		if !strings.Contains(res.Stderr, w) {
+			t.Errorf("the error doesn't say %q:\n%s", w, res.Stderr)
+		}
+	}
+}
