@@ -22,7 +22,7 @@
 - [x] 1.20 organization-baseline, Scenario "A role for a person is refused"
 - [x] 1.21 organization-baseline, Scenario "The alert address gets main's kinds of mail"
 - [x] 1.22 organization-baseline, Scenario "An address in the configuration is refused"
-- [ ] 1.23 organization-baseline, Scenario "A plan without the alert address fails"
+- [x] 1.23 organization-baseline, Scenario "A plan without the alert address fails"
 - [ ] 1.24 organization-baseline, Scenario "The plan doesn't show the address"
 - [ ] 1.25 organization-baseline, Scenario "Only groups and the sink get the baseline's grants"
 - [ ] 1.26 stage-access, Scenario "The bootstrap read-write identity holds the baseline's roles"
