@@ -14,7 +14,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 - [x] 1.7 Scenario "A restart cancels sign-ins under way" (H1)
 - [x] 1.8 Scenario "A sign-in finishing while the service stops gets no session" (M3)
 - [x] 1.9 Scenario "A failed revocation is tried again at the next sweep" (M4)
-- [ ] 1.9a Requirement "A failed revocation is tried again", case: the token is revoked only with the client ID it was got under (the secret now names another App: not revoked, tried again) (M4)
+- [x] 1.9a Requirement "A failed revocation is tried again", case: the token is revoked only with the client ID it was got under (the secret now names another App: not revoked, tried again) (M4)
 - [ ] 1.10 Scenario "A failed revocation is tried again at stop" (M4)
 - [ ] 1.11 Scenario "Retries end with the token's life" (M4)
 - [ ] 1.12 Scenario "A sign-out whose revocation failed says so" (M4)

@@ -74,7 +74,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	stopping := s.stopping
 	if !stopping {
-		s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, created: now, lastUsed: now}
+		s.sessions[sha256.Sum256([]byte(id))] = &session{token: token, login: u.Login, clientID: a.ClientID, created: now, lastUsed: now}
 	}
 	s.mu.Unlock()
 	if stopping {

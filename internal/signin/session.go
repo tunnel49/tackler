@@ -14,6 +14,7 @@ import (
 // session is a signed-in approver's.
 type session struct {
 	token, login      string
+	clientID          string // the sign-in App the token was got under
 	created, lastUsed time.Time
 }
 
@@ -82,6 +83,9 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 // session to try again at the next sweep.
 func (s *Service) end(ctx context.Context, se *session) {
 	a, err := s.readApp(ctx)
+	if err == nil && a.ClientID != se.clientID {
+		err = fmt.Errorf("the sign-in secret now names the App %s, not %s, which the token was got under", a.ClientID, se.clientID)
+	}
 	if err == nil {
 		err = s.revokeAt(ctx, a, se.token)
 	}
