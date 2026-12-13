@@ -34,7 +34,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [x] 1.27 Scenario "A sign-out button on the signed-in page"
 - [x] 1.28 Scenario "Signing out"
 - [x] 1.29 Scenario "Sign-out only by POST"
-- [ ] 1.30 Scenario "A revocation that fails is logged"
+- [x] 1.30 Scenario "A revocation that fails is logged"
 - [ ] 1.31 Scenario "An idle hour ends the session"
 - [ ] 1.32 Scenario "A request keeps the session alive"
 - [ ] 1.33 Scenario "Eight hours end the session"
@@ -50,7 +50,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 - [ ] 1.43 Requirement "The sign-in service shows the upstream reason" (upstream-errors): the metadata server answers an error status instead of a token
 - [ ] 1.44 Requirement "The sign-in service shows the upstream reason" (upstream-errors): Secret Manager can't be reached
 - [ ] 1.45 Requirement "The sign-in service shows the upstream reason" (upstream-errors): GitHub answers `GET /user` with an error status (found at 1.17)
-- [ ] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
+- [x] 1.46 Scenario "Someone else is refused and their token revoked" with a revocation GitHub fails: the log holds GitHub's status and message, the answer is still 403 (found at 1.20; may fold into 1.30)
 
 ## 2. Docs
 

@@ -73,8 +73,16 @@ func (s *Service) user(token string) (githubUser, error) {
 	return u, err
 }
 
-// revoke revokes the user token token at GitHub, as the sign-in App a.
-func (s *Service) revoke(a app, token string) error {
+// revoke revokes the user token token at GitHub, as the sign-in App a, and logs a failure
+// with GitHub's own words: the caller goes on either way.
+func (s *Service) revoke(a app, token string) {
+	if err := s.revokeAt(a, token); err != nil {
+		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
+	}
+}
+
+// revokeAt is DELETE /applications/{client_id}/token for token.
+func (s *Service) revokeAt(a app, token string) error {
 	body, err := json.Marshal(map[string]string{"access_token": token})
 	if err != nil {
 		return err
@@ -89,7 +97,11 @@ func (s *Service) revoke(a app, token string) error {
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		answer, _ := io.ReadAll(resp.Body)
+		return errors.New(ghanswer.Message(resp.StatusCode, answer))
+	}
 	return nil
 }
 
