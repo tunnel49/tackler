@@ -1737,3 +1737,20 @@ func TestASessionIDThatCantBeMadeRevokesTheToken(t *testing.T) {
 	}
 	s.checkRevoked(t)
 }
+
+// Requirement: A failed revocation is tried again: the revocation of someone else's token, at
+// the callback (Scenario: Someone else is refused and their token revoked).
+func TestSomeoneElsesFailedRevocationIsTriedAgain(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+		f.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, `{"message":"Server Error"}`)
+	})
+	if p := s.signIn(t).callback; p.status != http.StatusForbidden {
+		t.Fatalf("the callback = %d, want 403", p.status)
+	}
+	s.github.StopFailingPath("DELETE", "/applications/Iv1.example/token")
+	s.svc.Sweep()
+	if n := len(s.revocations()); n != 2 {
+		t.Errorf("GitHub got %d revocations after the sweep, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
+	}
+}
