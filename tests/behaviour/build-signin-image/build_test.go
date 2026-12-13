@@ -459,3 +459,31 @@ func TestABaseNamedByTagIsRefused(t *testing.T) {
 		t.Errorf("request to the stand-in registry: %s %s", r.Method, r.Path)
 	}
 }
+
+// noImage checks that the build left no image under RUNNER_TEMP.
+func noImage(t *testing.T, b built) {
+	t.Helper()
+	_ = filepath.Walk(b.runnerTemp, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			t.Errorf("the build left %s under RUNNER_TEMP", path)
+		}
+		return nil
+	})
+}
+
+// Scenario: A part that doesn't match its digest
+func TestAPartThatDoesntMatchItsDigest(t *testing.T) {
+	for _, part := range []string{"manifest", "configuration", "layer"} {
+		t.Run(part, func(t *testing.T) {
+			reg := registry.New(t)
+			base := serveBase(t, reg)
+			asked := map[string]string{"manifest": base.digest, "configuration": base.config, "layer": base.layers[1]}[part]
+			reg.Serve(asked, []byte(`{"not":"the part asked for"}`))
+			ws := workspace(t)
+			nameBase(t, ws, "gcr.io/"+baseRepo+"@"+base.digest)
+			b := build(t, ws, reg, nil)
+			mentions(t, stopped(t, b), asked)
+			noImage(t, b)
+		})
+	}
+}
