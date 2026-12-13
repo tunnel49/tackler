@@ -39,4 +39,8 @@ variable "location" {
 variable "signin_image" {
   description = "The sign-in image's digest (sha256:<64 hex>), as the image build hands it on."
   type        = string
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.signin_image))
+    error_message = "signin_image: the sign-in image is named by its digest only, sha256:<64 lowercase hex digits>."
+  }
 }
