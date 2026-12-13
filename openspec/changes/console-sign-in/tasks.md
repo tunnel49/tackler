@@ -59,7 +59,7 @@
 - [x] 5.4 Scenario "The planned image is pushed before the apply"
 - [x] 5.5 Scenarios "A plan that doesn't touch the service pushes nothing" and "Plans that differ push nothing"
 - [x] 5.6 Scenarios "Another image than the planned one stops Apply" and "A push the registry refuses stops Apply"
-- [ ] 5.7 Workflows: "The workflow builds the console image before signing in", "Apply builds the console image", "Apply's steps run in order"
+- [x] 5.7 Workflows: "The workflow builds the console image before signing in", "Apply builds the console image", "Apply's steps run in order"
 
 ## 6. Docs
 

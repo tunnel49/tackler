@@ -53,6 +53,11 @@ jobs:
       - name: Build Tackler's GitHub provider
         run: go run ./cmd/build-provider
 
+      # As Plan does: the same code builds the same image, which stage apply checks against the
+      # approved plan and pushes before applying it.
+      - name: Build the console image
+        run: go run ./cmd/build-console
+
       # The person who started this attempt (a re-run checks the re-runner), before anything
       # else reads a plan or takes a credential.
       - name: Require an operator (Admin or Maintain)
