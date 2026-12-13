@@ -391,6 +391,9 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 	// The logs project, found by its label: what is in it is created too, so its ID is unknown
 	// in the plan.
 	project := fakecli.Prefix(ok(logs+"\n"), "gcloud", "projects", "list", "--filter=labels.tackler-role=audit-logs")
+	// The policies set on the organization (none of a constraint means Google's default).
+	orgPolicies := fakecli.Prefix(ok("organizations/"+orgID+"/policies/gcp.resourceLocations\norganizations/"+orgID+"/policies/iam.disableServiceAccountKeyUpload\n"),
+		"gcloud", "org-policies", "list", "--organization="+orgID)
 
 	// Each create of the rehearsal's plan (the baseline's objects, all missing from main's
 	// state), as OpenTofu shows it; then the import line the preview prints, and the reads that
@@ -426,6 +429,14 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 			map[string]any{"dataset_id": "billing_export", "location": "EU", "friendly_name": "Billing export"},
 			"projects/" + logs + "/datasets/billing_export",
 			[]fakecli.Rule{fakecli.Prefix(ok("billing_export\n"), "gcloud", "alpha", "bq", "datasets", "describe", "billing_export", "--project="+logs)}},
+		{`google_org_policy_policy.boolean["iam.disableServiceAccountKeyUpload"]`,
+			map[string]any{"name": "organizations/" + orgID + "/policies/iam.disableServiceAccountKeyUpload", "parent": "organizations/" + orgID},
+			"organizations/" + orgID + "/policies/iam.disableServiceAccountKeyUpload",
+			[]fakecli.Rule{orgPolicies}},
+		{`google_org_policy_policy.list["gcp.resourceLocations"]`,
+			map[string]any{"name": "organizations/" + orgID + "/policies/gcp.resourceLocations", "parent": "organizations/" + orgID},
+			"organizations/" + orgID + "/policies/gcp.resourceLocations",
+			[]fakecli.Rule{orgPolicies}},
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
