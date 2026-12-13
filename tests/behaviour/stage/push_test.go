@@ -313,6 +313,8 @@ func TestThePlanDeploysAnotherImage(t *testing.T) {
 	for name, image := range map[string]string{
 		"another digest":                        signinRegistry + "/" + signinRepository + "@" + digestB,
 		"a repository outside the seed project": signinRegistry + "/other-project/tackler/signin@" + img.digest,
+		"a path holding ..":                     signinRegistry + "/example-seed/tackler/../../other-project/tackler/signin@" + img.digest,
+		"a path with an empty segment":          signinRegistry + "/example-seed/tackler//signin@" + img.digest,
 	} {
 		t.Run(name, func(t *testing.T) {
 			want := []string{"nothing was applied to stage 2-workloads", image}
