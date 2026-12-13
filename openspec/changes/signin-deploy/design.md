@@ -46,8 +46,8 @@ instance; anything the program does (change 1); the App and its secret (change 2
    how modules are fetched and checked, then `GOENV=off`, `GOTOOLCHAIN=local` (install-toolchain
    pins it), `GOFLAGS`, `GOEXPERIMENT` empty, `GOFIPS140=off`, `CGO_ENABLED=0`, `GOAMD64=v1`;
    puts it in one gzip-compressed tar layer with fixed times, owners and modes, on top of the
-   base image's layers, writes the configuration (the base's, plus the layer's diff ID and
-   the entry point, no creation time) and the manifest, and leaves an OCI image layout under
+   base image's layers, writes the configuration (the base's, plus the layer's diff ID, a
+   `history` entry for it naming the build, with no time, and the entry point; no creation time) and the manifest, and leaves an OCI image layout under
    `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to
    `GITHUB_ENV`. Behaviour tests call it in-process with a stand-in registry (an `httptest`
    server) and real Go, as the provider build's tests do. Alternatives: `docker build` on the

@@ -238,8 +238,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **Base image `gcr.io/distroless/static-debian12`**, its linux/amd64 manifest pinned by digest
   in `internal/signinimage/base-image` (Decision 4): CA certificates, time zones, no shell.
   Plan and Apply read it anonymously from gcr.io; a bump changes the digest, so the next Plan
-  proposes a new revision. The build keeps the base's `history` entries and adds none for the
-  program's layer, so `history` lists one layer fewer than `rootfs.diff_ids`.
+  proposes a new revision. The build keeps the base's `history` entries and adds one, with no time,
+  for the program's layer.
 - **Untagged pushes** (Decision 6, spec `object-writes`): Apply puts the manifest by its digest
   only, so the repository's images carry no tag; old images stay (no cleanup policy). The push
   is the one `PUT` the object-writes check allows.
@@ -318,9 +318,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   for a secret); `SECRETMANAGER_API_URL` is unset in the workflow, so Google's address is used.
 - From change `signin-deploy`: that Artifact Registry accepts a manifest put by digest with no
   tag (fallback: a tag derived from the digest, a spec change), the blob upload in one `PUT`
-  after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that it
-  accepts the image with fewer `history` entries than layers; that `tacklerRunDeployer` suffices to make the service and set
-  `invoker_iam_disabled`; that the service's address is
+  after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that
+  `tacklerRunDeployer` suffices to make the service and set `invoker_iam_disabled`; that the service's address is
   `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
   that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
   difference, which is safe).

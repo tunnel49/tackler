@@ -125,8 +125,8 @@ func buildEnv(env []string) []string {
 	return append(out, fixed...)
 }
 
-// imageConfig is the base's configuration with the program's layer (diffID) on top, the program
-// as entry point, and no creation time.
+// imageConfig is the base's configuration with the program's layer (diffID) on top, with a
+// history entry of its own (no time), the program as entry point, and no creation time.
 func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(baseConfig))
 	dec.UseNumber()
@@ -148,6 +148,8 @@ func imageConfig(baseConfig []byte, diffID string) ([]byte, error) {
 	ids, _ := rootfs["diff_ids"].([]any)
 	rootfs["diff_ids"] = append(ids, diffID)
 	c["rootfs"] = rootfs
+	history, _ := c["history"].([]any)
+	c["history"] = append(history, map[string]any{"created_by": "build-signin-image: go build ./cmd/signin"})
 	return json.Marshal(c)
 }
 
