@@ -223,6 +223,19 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		what, policy = "billing account "+on, []string{"billing", "accounts", "get-iam-policy", on}
 	case "google_project_iam_member":
 		on = str("project")
+		if resource == "google_project_iam_member.audit_sink" {
+			// On the logs project, to the sink's writer identity, both created too: live only if
+			// both are.
+			logs, found, err := c.logsProject()
+			if err != nil || !found {
+				return "", false, err
+			}
+			writer, found, err := c.sinkWriter("audit-logs")
+			if err != nil || !found {
+				return "", false, err
+			}
+			on, b.Member = logs, writer
+		}
 		what, policy = "project "+on, []string{"projects", "get-iam-policy", on}
 	case "google_organization_iam_member":
 		on = str("org_id")
