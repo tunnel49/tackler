@@ -227,3 +227,34 @@ func TestTheSignInAppsKeyAndSecretsAreNeitherKeptNorGivenToAProgram(t *testing.T
 		}
 	}
 }
+
+// Requirement: A version the sign-in secret refuses says the code is used
+
+// Scenario: Google refuses the new version
+func TestGoogleRefusesTheNewVersion(t *testing.T) {
+	r := signinRun(t)
+	r.addRefused = "Permission 'secretmanager.versions.add' denied for resource 'projects/t49-seedaa/secrets/github-app-signin'."
+	res, _, sm := runImportWith(t, r)
+	if res.Code == 0 {
+		t.Errorf("exit 0, want a stop")
+	}
+	var errLine string
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			errLine = l
+		}
+	}
+	for _, w := range []string{r.addRefused, "PERMISSION_DENIED", "create it again from the bootstrap page"} {
+		if !strings.Contains(errLine, w) {
+			t.Errorf("the ::error:: line doesn't hold %q:\n%s", w, res.Stderr)
+		}
+	}
+	if n := len(sm.Versions(seedProject, "github-app-signin")); n != 0 {
+		t.Errorf("%d versions added, want none", n)
+	}
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "run summary": res.Summary} {
+		if strings.Contains(text, signinApp(t).ClientSecret) {
+			t.Errorf("the %s holds the client secret", name)
+		}
+	}
+}

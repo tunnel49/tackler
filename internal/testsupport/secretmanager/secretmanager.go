@@ -8,7 +8,7 @@
 // name, numbered from 1 (with the project's ID where Google puts its number). A
 // request whose bearer token is not Token is answered 401, an unknown secret 404, and any other
 // path 404, each with Google's error body. Fail makes it answer every request with one status
-// and message.
+// and message, RefuseAdd only every addVersion.
 package secretmanager
 
 import (
@@ -42,6 +42,8 @@ type Server struct {
 	requests []Request
 	failCode int
 	failMsg  string
+	addCode  int
+	addMsg   string
 }
 
 // New starts a fake with no secrets; it is closed when the test ends.
@@ -68,6 +70,14 @@ func (s *Server) Fail(status int, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failCode, s.failMsg = status, message
+}
+
+// RefuseAdd makes every later addVersion get status and Google's error body with message, and
+// add nothing.
+func (s *Server) RefuseAdd(status int, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addCode, s.addMsg = status, message
 }
 
 // Versions are the payloads of the versions added to secret id in project, in order.
@@ -135,6 +145,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) addVersion(w http.ResponseWriter, name string, held []string, body []byte) {
+	s.mu.Lock()
+	addCode, addMsg := s.addCode, s.addMsg
+	s.mu.Unlock()
+	if addCode != 0 {
+		googleError(w, addCode, addMsg)
+		return
+	}
 	if !slices.Contains(held, "secretmanager.versions.add") {
 		googleError(w, http.StatusForbidden, fmt.Sprintf("Permission 'secretmanager.versions.add' denied for resource '%s' (or it may not exist).", name))
 		return
