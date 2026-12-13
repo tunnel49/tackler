@@ -1,0 +1,53 @@
+# Tasks
+
+Canon TDD test list, from the scenarios of `web-sign-in` and the added `upstream-errors`
+requirement, simplest first. One item at a time; the list changes as the design emerges.
+
+## 1. Test list
+
+- [ ] 1.1 Scenario "A setting is missing"
+- [ ] 1.2 Scenario "A new visitor is offered the sign-in"
+- [ ] 1.3 Scenario "The home page carries the headers"
+- [ ] 1.4 Scenario "An unknown session cookie is ignored"
+- [ ] 1.5 Scenario "The secret is read as the service's own identity"
+- [ ] 1.6 Scenario "No version of the secret yet"
+- [ ] 1.7 Scenario "A secret that isn't the App's"
+- [ ] 1.8 Scenario "Google refuses the secret"
+- [ ] 1.9 Scenario "The metadata server can't be reached"
+- [ ] 1.10 Scenario "The redirect to GitHub"
+- [ ] 1.11 Scenario "Every sign-in has its own state and challenge"
+- [ ] 1.12 Scenario "A missing or wrong state is refused": no `state`
+- [ ] 1.13 Scenario "A missing or wrong state is refused": another `state`
+- [ ] 1.14 Scenario "A missing or wrong state is refused": no pre-sign-in cookie
+- [ ] 1.15 Scenario "A state from another browser is refused"
+- [ ] 1.16 Scenario "An expired state is refused"
+- [ ] 1.17 Scenario "What is sent to GitHub to exchange the code"
+- [ ] 1.18 Scenario "GitHub refuses the code"
+- [ ] 1.19 Scenario "A reused state is refused"
+- [ ] 1.20 Scenario "Someone else is refused and their token revoked"
+- [ ] 1.21 Scenario "The approver gets a session"
+- [ ] 1.22 Scenario "The session cookie"
+- [ ] 1.23 Scenario "The installed Apps are shown"
+- [ ] 1.24 Scenario "GitHub's text is escaped"
+- [ ] 1.25 Scenario "Every page of installations is shown"
+- [ ] 1.26 Scenario "GitHub fails to list the installations"
+- [ ] 1.27 Scenario "A sign-out button on the signed-in page"
+- [ ] 1.28 Scenario "Signing out"
+- [ ] 1.29 Scenario "Sign-out only by POST"
+- [ ] 1.30 Scenario "A revocation that fails is logged"
+- [ ] 1.31 Scenario "An idle hour ends the session"
+- [ ] 1.32 Scenario "A request keeps the session alive"
+- [ ] 1.33 Scenario "Eight hours end the session"
+- [ ] 1.34 Scenario "An ended session is revoked without a request"
+- [ ] 1.35 Scenario "Stopping revokes every session"
+- [ ] 1.36 Scenario "A new secret version is used at the next sign-in"
+- [ ] 1.37 Scenario "A refresh token is never kept"
+- [ ] 1.38 Scenario "Sign-ins are logged with the user and the result"
+- [ ] 1.39 Scenario "No secret in any page or log line"
+- [ ] 1.40 Scenario "Every other answer carries the headers"
+- [ ] 1.41 Scenario "No page holds a script"
+- [ ] 1.42 Scenario "Nothing is written to disk"
+
+## 2. Docs
+
+- [ ] 2.1 docs/design.md gains the sign-in service (sessions in memory, one instance, the same-site end of the callback, the secret read per use) and CLAUDE.md names the command, its package and the new fakes; `go test ./...` and `openspec validate --all --strict` pass
