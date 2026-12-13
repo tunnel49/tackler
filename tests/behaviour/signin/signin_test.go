@@ -973,6 +973,26 @@ func TestARevocationThatFailsIsLogged(t *testing.T) {
 	})
 }
 
+// Scenario: A session whose token can't be revoked for want of the secret is logged
+// (upstream-errors)
+func TestASessionWhoseTokenCantBeRevokedForWantOfTheSecretIsLogged(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	const message = "Permission 'secretmanager.versions.access' denied"
+	s.secrets.Fail(403, "PERMISSION_DENIED", message)
+	s.post(t, "/signout", cookie)
+	lines := s.linesWith("couldn't be revoked", "PERMISSION_DENIED", message)
+	if len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token couldn't be revoked with PERMISSION_DENIED and %q, want 1:\n%s", len(lines), message, s.log.String())
+	}
+	if strings.Contains(s.log.String(), userToken) {
+		t.Errorf("the log holds %s:\n%s", userToken, s.log.String())
+	}
+	if p := s.get(t, "/", cookie); !strings.Contains(p.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", p.status, p.body)
+	}
+}
+
 // Requirement: The sign-in service shows the upstream reason (upstream-errors): GitHub answers
 // GET /user with an error status.
 func TestGitHubFailsToSayWhoSignedIn(t *testing.T) {
