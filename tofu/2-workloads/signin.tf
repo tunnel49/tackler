@@ -21,6 +21,11 @@ resource "google_cloud_run_v2_service" "tackler" {
   location = var.location
   name     = "tackler"
 
+  labels = {
+    "managed-by"    = "tackler"
+    "tackler-stage" = "2-workloads"
+  }
+
   # Anyone on the internet may call it, with no IAM check and no grant to allUsers (the
   # sign-in page is public; it checks who signs in itself).
   invoker_iam_disabled = true
