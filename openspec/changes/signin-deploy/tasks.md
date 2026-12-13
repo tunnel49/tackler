@@ -19,7 +19,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 
 - [x] 2.1 signin-service, Scenario "The service is planned"
 - [x] 2.2 signin-service, Scenario "An image not named by digest is refused" (case `latest`, then case `sha256:abc`)
-- [ ] 2.3 signin-service, Scenario "One instance at most"
+- [x] 2.3 signin-service, Scenario "One instance at most"
 - [ ] 2.4 signin-service, Scenario "The invoker check is off and ingress is open"
 - [ ] 2.5 signin-service, Scenario "No public grant" (with a planted `allUsers` member and a planted Cloud Run IAM resource, each failing the check)
 - [ ] 2.6 signin-service, Scenario "The service's settings"

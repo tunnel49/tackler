@@ -11,8 +11,17 @@ resource "google_cloud_run_v2_service" "tackler" {
   location = var.location
   name     = "tackler"
 
+  # One instance at most: sessions live in one instance's memory. The service's limit caps all
+  # revisions together (while a new one rolls out); the template's caps each revision.
+  scaling {
+    max_instance_count = 1
+  }
+
   template {
     service_account = local.signin_account
+    scaling {
+      max_instance_count = 1
+    }
     containers {
       image = "${local.signin_repository}/signin@${var.signin_image}"
     }
