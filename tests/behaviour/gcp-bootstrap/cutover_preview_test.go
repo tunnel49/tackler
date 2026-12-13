@@ -404,6 +404,11 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 			map[string]any{"service": "logging.googleapis.com", "disable_on_destroy": false},
 			logs + "/logging.googleapis.com",
 			[]fakecli.Rule{fakecli.Prefix(ok("bigquery.googleapis.com\nlogging.googleapis.com\n"), "gcloud", "services", "list", "--enabled", "--project="+logs)}},
+		{`google_logging_project_bucket_config.audit`,
+			map[string]any{"location": location, "bucket_id": "audit-logs", "retention_days": 365},
+			"projects/" + logs + "/locations/" + location + "/buckets/audit-logs",
+			[]fakecli.Rule{fakecli.Prefix(ok("projects/"+logs+"/locations/"+location+"/buckets/audit-logs\n"),
+				"gcloud", "logging", "buckets", "describe", "audit-logs", "--location="+location, "--project="+logs)}},
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
