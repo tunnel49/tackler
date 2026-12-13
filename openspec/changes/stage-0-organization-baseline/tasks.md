@@ -4,7 +4,7 @@
 - [x] 1.2 organization-baseline, Scenario "The foundation folder is made under the organization"
 - [x] 1.3 stage-code, Scenario "Replacing foundation or the logs project fails" (foundation)
 - [x] 1.4 organization-baseline, Scenario "The logs project is planned in foundation"
-- [ ] 1.5 organization-baseline, Scenario "The logs project gets a random ID"
+- [x] 1.5 organization-baseline, Scenario "The logs project gets a random ID"
 - [ ] 1.6 organization-baseline, Scenario "The logs project's ID is kept"
 - [ ] 1.7 stage-code, Scenario "Replacing foundation or the logs project fails" (logs project)
 - [ ] 1.8 stage-code, Scenario "The logs project's ID is the only random name"
