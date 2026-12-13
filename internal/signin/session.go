@@ -4,6 +4,7 @@ package signin
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"html/template"
 	"net/http"
 	"time"
@@ -29,12 +30,17 @@ func (s *Service) session(r *http.Request) *session {
 
 // home is the signed-in page: who is signed in and the organization's installed Apps.
 func (s *Service) home(w http.ResponseWriter, se *session) {
-	list, _ := s.installations(se.token)
+	list, err := s.installations(se.token)
+	failed := ""
+	if err != nil {
+		failed = err.Error()
+		fmt.Fprintln(s.cfg.Log, failed)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {
-		Login string
-		Apps  []installation
-	}{se.login, list})
+		Login, Failed string
+		Apps          []installation
+	}{se.login, failed, list})
 }
 
 var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
@@ -42,7 +48,8 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>Signed in as {{.Login}}</p>
-<table>
+{{if .Failed}}<p>{{.Failed}}</p>
+{{end}}<table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>
 {{range .Apps}}<tr><td>{{.AppSlug}}</td><td>{{.RepositorySelection}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td></tr>
 {{end}}</table>

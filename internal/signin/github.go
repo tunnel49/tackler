@@ -3,11 +3,15 @@ package signin
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/ghanswer"
 )
 
 // exchange trades a sign-in's code and PKCE verifier for a user token at GitHub's token
@@ -111,6 +115,11 @@ func (s *Service) installations(token string) ([]installation, error) {
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return nil, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			return nil, errors.New("GitHub didn't list the installed Apps: " + ghanswer.Message(resp.StatusCode, body))
 		}
 		var answer struct {
 			Installations []installation `json:"installations"`
