@@ -1163,7 +1163,7 @@ func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result 
 
 // Scenario: Other stages need no GitHub settings
 func TestOtherStagesNeedNoGitHubSettings(t *testing.T) {
-	res := startApply(t, apply{unset: []string{"GITHUB_API_URL", "GITHUB_REPOSITORY_OWNER"}})
+	res := startApply(t, apply{unset: []string{"GITHUB_API_URL", "GITHUB_REPOSITORY_OWNER", "SIGNIN_IMAGE_LAYOUT"}})
 	if res.Exists("config/github/apps") {
 		t.Fatalf("the valid apply has config/github/apps/")
 	}
