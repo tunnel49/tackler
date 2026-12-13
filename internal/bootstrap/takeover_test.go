@@ -24,18 +24,23 @@ func TestPlaceMovesMainsGrantsToTheRebuildsAddresses(t *testing.T) {
 	}
 }
 
-// Scenario: Main-only objects are removed from the state and left live
-func TestPlaceRemovesMainOnlyEntriesAndKeepsTheRebuildsAPIs(t *testing.T) {
+// Scenario: Main-only objects stay in the state to be deleted
+// Scenario: Objects that must stay live leave the state
+func TestPlaceLeavesMainOnlyEntriesToBeDeletedAndKeepsTheRebuildsAPIs(t *testing.T) {
 	for _, c := range []struct {
 		stage, address string
 		want           bootstrap.Placing
 	}{
-		{"0-bootstrap", `google_project_service.seed["essentialcontacts.googleapis.com"]`, bootstrap.Removed},
-		{"0-bootstrap", `google_project_service.seed["orgpolicy.googleapis.com"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_project_service.seed["essentialcontacts.googleapis.com"]`, bootstrap.Deleted},
+		{"0-bootstrap", `google_project_service.seed["orgpolicy.googleapis.com"]`, bootstrap.Deleted},
 		{"0-bootstrap", `google_project_service.seed["cloudkms.googleapis.com"]`, bootstrap.Kept},
-		{"0-bootstrap", `google_essential_contacts_contact.org["alerts"]`, bootstrap.Removed},
-		{"0-bootstrap", `google_logging_organization_sink.audit`, bootstrap.Removed},
-		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_essential_contacts_contact.org["alerts"]`, bootstrap.Deleted},
+		{"0-bootstrap", `google_logging_organization_sink.audit`, bootstrap.Deleted},
+		{"0-bootstrap", `google_project_service.logs["bigquery.googleapis.com"]`, bootstrap.Deleted},
+		{"0-bootstrap", `google_folder.foundation`, bootstrap.Removed},
+		{"0-bootstrap", `google_org_policy_policy.list["gcp.resourceLocations"]`, bootstrap.Removed},
+		{"0-bootstrap", `google_billing_account_iam_member.groups["gcp-billing-admins roles/billing.admin"]`, bootstrap.Removed},
+		{"0-bootstrap", `data.google_project.seed`, bootstrap.Removed},
 		{"2-workloads", `data.google_storage_bucket_object_content.resman`, bootstrap.Removed},
 	} {
 		if p, ok := bootstrap.Place(c.stage, c.address); !ok || p.Placing != c.want {

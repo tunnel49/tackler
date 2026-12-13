@@ -260,6 +260,9 @@ func (c *cutover) printChanges() {
 		c.printPlaced(stage, Removed, func(a string, _ Placement) string {
 			return "  remove  " + a + " (from the state only: the object stays live, unmanaged)"
 		})
+		c.printPlaced(stage, Deleted, func(a string, _ Placement) string {
+			return "  ⚠ destroy " + a + " (not managed by the rebuild: it stays in the state, and " + stage + "'s first Apply deletes it)"
+		})
 		c.printPlaced(stage, Dropped, func(a string, _ Placement) string {
 			return "  ⚠ destroy " + a + " (a grant the rebuild drops: it stays in the state, and " + stage + "'s first Apply removes it)"
 		})
