@@ -69,7 +69,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 
 ## 7. Whole suite and documentation
 
-- [ ] 7.1 Whole suite green: `go test ./...` with `tofu` on PATH, and `openspec validate --all --strict`
+- [x] 7.1 Whole suite green: `go test ./...` with `tofu` on PATH, and `openspec validate --all --strict`
 - [ ] 7.2 Update `docs/design.md` (the sign-in service: stage placement, the image build, the push at Apply, public invocation), `docs/bootstrap.md` (the owner's steps: Apply stage 0, create and import the sign-in App, install it, Apply stage 2, open the address), `CLAUDE.md` (layout and commands: the image build, `SIGNIN_IMAGE`/`SIGNIN_IMAGE_LAYOUT`, Apply's push, stage 2's new inputs) and `docs/owner-review.md` (run.admin's breadth, the distroless base, untagged pushes); check them by reading against the specs
 
 ## Workflow follow-up
