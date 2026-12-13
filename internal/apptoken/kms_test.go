@@ -18,7 +18,7 @@ const (
 	labKey = ring + "/cryptoKeys/key-app-labels"
 )
 
-var labels = apptoken.App{Role: "labels", Name: "tunnel49-tackler-labels", ClientID: "Iv-labels"}
+var labels = apptoken.App{Role: "labels", Name: "t49-tackler-labels", ClientID: "Iv-labels"}
 
 func keysList(role string) []string {
 	return []string{"kms", "keys", "list", "--project=example-seed", "--location=europe-north1", "--keyring=example-ring",
@@ -124,7 +124,7 @@ func TestARefusedSignatureIsAnErrorWithoutGcloudsWords(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = key.Sign([]byte("x.y"))
-			if want := "Cloud KMS did not sign for tunnel49-tackler-labels"; err == nil || err.Error() != want {
+			if want := "Cloud KMS did not sign for t49-tackler-labels"; err == nil || err.Error() != want {
 				t.Fatalf("error %v, want %s", err, want)
 			}
 		})

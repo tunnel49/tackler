@@ -9,7 +9,7 @@
 // and 7: the fake gcloud finds one key per App role in the key ring by its label, lists its
 // enabled version and signs with it, writing the signature `sig-<key>` to the file the
 // signing call names; it reads the secrets gandi-read and gandi-write of the seed project. The
-// fake GitHub API knows the four Apps tunnel49-tackler-<role>, installed on tunnel49, accepts an
+// fake GitHub API knows the four Apps (appName), installed on tunnel49, accepts an
 // App's login only when it carries the App's client ID (Iv-<role>) and the signature of the
 // App's key, makes tokens only for permissions the App has, and counts revocations.
 package behaviour_test
@@ -62,7 +62,11 @@ var (
 	}
 )
 
-func appName(role string) string { return "tunnel49-tackler-" + role }
+// appName is the GitHub App of each role: t49-tackler-<name>, with names that say what the App
+// does (spec stage-apply as modified by change t49-app-names).
+func appName(role string) string {
+	return "t49-tackler-" + map[string]string{"readonly": "plan", "planning": "tracking"}[role] + map[string]string{"repos": "repos", "labels": "labels"}[role]
+}
 
 var (
 	manifestsOnce sync.Once

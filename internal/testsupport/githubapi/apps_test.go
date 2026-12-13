@@ -16,7 +16,7 @@ import (
 var (
 	readonlyApp = githubapi.App{
 		Role:           "readonly",
-		Name:           "tunnel49-tackler-readonly",
+		Name:           "t49-tackler-plan",
 		ClientID:       "Iv-readonly",
 		Owner:          "tunnel49",
 		InstallationID: 101,
@@ -25,7 +25,7 @@ var (
 	}
 	labelsApp = githubapi.App{
 		Role:           "labels",
-		Name:           "tunnel49-tackler-labels",
+		Name:           "t49-tackler-labels",
 		ClientID:       "Iv-labels",
 		Owner:          "tunnel49",
 		InstallationID: 102,

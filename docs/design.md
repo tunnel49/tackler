@@ -516,7 +516,7 @@ Apply never run at once.
   `PLANNED_GENERATION` (digits) and `GITHUB_STEP_SUMMARY`, and for stage 2 only `GITHUB_API_URL` (http or
   https) and `GITHUB_REPOSITORY_OWNER` (a GitHub login) and, for each App `readonly`, `repos`,
   `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
-  `tunnel49-tackler-<role>`, a non-empty `default_permissions` of `read`/`write`) and its client
+  `t49-tackler-<name>` (the name in the manifest), a non-empty `default_permissions` of `read`/`write`) and its client
   ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
   `tofu/<stage>/plan.tfplan` present; the settings of the inputs the stage declares, as Plan
   (see "The settings a stage declares"), which reach OpenTofu in every `tofu` call. A
@@ -574,9 +574,9 @@ Apply never run at once.
 
   | Module | New plan (read) | Apply, when the approved plan changes it (write) | OpenTofu input |
   |---|---|---|---|
-  | `labels` | readonly App, read half of `labels.json` | App `tunnel49-tackler-labels`, `labels.json`'s permissions | `TF_VAR_token_labels` |
-  | `planning` | readonly App, read half of `planning.json` | App `tunnel49-tackler-planning`, its permissions | `TF_VAR_token_planning` |
-  | `repos` | readonly App, read half of `repos.json` | App `tunnel49-tackler-repos`, its permissions | `TF_VAR_token_repos` |
+  | `labels` | readonly App, read half of `labels.json` | App `t49-tackler-labels`, `labels.json`'s permissions | `TF_VAR_token_labels` |
+  | `planning` | readonly App, read half of `planning.json` | App `t49-tackler-tracking`, its permissions | `TF_VAR_token_planning` |
+  | `repos` | readonly App, read half of `repos.json` | App `t49-tackler-repos`, its permissions | `TF_VAR_token_repos` |
   | `dns` | secret `gandi-read` | secret `gandi-write` | `TF_VAR_token_gandi` |
 
   Any other module gets no GitHub or Gandi credential. "The read half" is every permission of

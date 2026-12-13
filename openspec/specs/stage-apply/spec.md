@@ -40,16 +40,16 @@ plans are read and compared are in design.md; the scenarios state only what resu
 read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` gives
 `ya29.token-rw`; the state object's generation is `1700000000000003`; the key ring holds, for
 each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
-`tackler-role=app-<role>`, with which Cloud KMS signs; the fake GitHub API has each App
-`tunnel49-tackler-<role>` installed on `tunnel49`, accepts an App's login only when Cloud KMS
+`tackler-role=app-<role>`, with which Cloud KMS signs; the fake GitHub API has each App its
+manifest names (`t49-tackler-plan`, `-repos`, `-labels`, `-tracking`) installed on `tunnel49`, accepts an App's login only when Cloud KMS
 signed it with that App's key, and makes a token only for permissions the App has; Secret
 Manager in `example-seed` holds `example-gandi-read` in `gandi-read` and `example-gandi-write`
 in `gandi-write`; and the approved plan and the new plan both update
 `module.labels.github_label.bug` (its `color`) and `module.dns.gandi_livedns_record.www`
 (its `values`), so the approved plan changes the modules `dns` and `labels`. "A read token for
-`<module>`" is a token the fake GitHub API made for `tunnel49-tackler-readonly` with exactly the
+`<module>`" is a token the fake GitHub API made for `t49-tackler-plan` with exactly the
 permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
-made for `tunnel49-tackler-<module>` with exactly that manifest's permissions. "The module
+made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module
 credentials" are every token the run made and the two Gandi tokens. A module's credential
 "reaches OpenTofu as its token" when OpenTofu gets it as that module's token (for `dns`, as the
 Gandi token).
@@ -300,7 +300,7 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 ### Requirement: Stage 2's settings are checked before anything is called
 For stage `2-workloads` the command SHALL also check, before any external call and in the same
 message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, and each App's
-manifest and client ID in `config/github/apps/`. Other stages SHALL need none of them.
+manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/apps/`. Other stages SHALL need none of them.
 
 #### Scenario: Stage 2's settings are missing or malformed
 - **WHEN** a valid stage 2 apply is made with `KEYRING` and `GITHUB_REPOSITORY_OWNER` unset, and again with `GITHUB_API_URL=example-api`
@@ -344,7 +344,7 @@ The Gandi write token SHALL be read only when `dns` gets write access.
 #### Scenario: Nothing set when Apply starts widens write access
 - **WHEN** a valid stage 2 apply is made in which both plans change only `module.labels.github_label.bug`, with `MODULES=repos,labels,planning,dns`, `PLANNED_MODULES=repos,dns`, `TF_VAR_token_repos=ghs_example` and `TF_VAR_token_gandi=example-gandi` in its environment
 - **THEN** the stage is applied, and the only write token made is one for `labels`
-- **AND** no token of `tunnel49-tackler-repos` or `tunnel49-tackler-planning` is made, `gandi-write` is not read, and OpenTofu applied with read tokens for `repos` and `planning` and `example-gandi-read` as the Gandi token
+- **AND** no token of `t49-tackler-repos` or `t49-tackler-tracking` is made, `gandi-write` is not read, and OpenTofu applied with read tokens for `repos` and `planning` and `example-gandi-read` as the Gandi token
 
 #### Scenario: A plan that changes no credentialed module gives no write access
 - **WHEN** a valid stage 2 apply is made in which both plans change only `module.unit["weave"].module.project["example"].google_project.this`, and again in which both change only the output `units`
@@ -381,7 +381,7 @@ App's private key or any secret but `gandi-read` and `gandi-write`.
 
 #### Scenario: Each App's login is signed by its own key
 - **WHEN** a valid stage 2 apply is made in which the key labelled `tackler-role=app-labels` is named `t49-lab3ls` and the one labelled `tackler-role=app-readonly` is named `t49-r3adon`
-- **THEN** every token the fake GitHub API made for `tunnel49-tackler-readonly` was asked for with a login signed with `t49-r3adon`, and the token for `tunnel49-tackler-labels` with a login signed with `t49-lab3ls`
+- **THEN** every token the fake GitHub API made for `t49-tackler-plan` was asked for with a login signed with `t49-r3adon`, and the token for `t49-tackler-labels` with a login signed with `t49-lab3ls`
 - **AND** no key is used to sign for another App, and no secret but `gandi-read` and `gandi-write` is read
 
 #### Scenario: No private key reaches the job

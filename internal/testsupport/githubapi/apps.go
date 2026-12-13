@@ -25,7 +25,7 @@ import (
 // App is a GitHub App installed on one organization.
 type App struct {
 	Role           string // readonly, repos, labels, planning
-	Name           string // tunnel49-tackler-<role>
+	Name           string // t49-tackler-<name>
 	ClientID       string // the login's iss
 	Owner          string // the organization it is installed on
 	InstallationID int64

@@ -1,5 +1,5 @@
 {
-  "name": "tunnel49-tackler-readonly",
+  "name": "t49-tackler-plan",
   "url": "https://github.com/tunnel49/tackler",
   "description": "tackler plan step: read-only view of everything the modules manage, so each run shows its plan before approval. Install on all repositories.",
   "public": false,

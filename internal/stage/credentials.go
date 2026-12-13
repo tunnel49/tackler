@@ -66,7 +66,7 @@ func WriteSet(approved []byte) ([]string, error) {
 // workloads is the stage whose modules get GitHub and Gandi credentials.
 const workloads = "2-workloads"
 
-// appsDir holds each App's manifest (<role>.json, main's) and client ID (<role>.client-id).
+// appsDir holds each App's manifest (<role>.json, naming the App) and client ID (<role>.client-id).
 const appsDir = "config/github/apps"
 
 // appRoles are the Apps stage 2 needs: the readonly App, then each GitHub module's own.
@@ -79,6 +79,7 @@ var (
 	keyringForm  = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+$`)
 	loginForm    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	clientIDForm = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	appNameForm  = regexp.MustCompile(`^t49-tackler-[a-z][a-z0-9-]*$`)
 )
 
 // checkStage2 checks stage 2's settings and reads each App's manifest and client ID, listing
@@ -93,14 +94,14 @@ func (c *applyConfig) checkStage2(root string) []string {
 	}
 	c.apps, c.permissions = map[string]apptoken.App{}, map[string]map[string]string{}
 	for _, role := range appRoles {
-		app := apptoken.App{Role: role, Name: "tunnel49-tackler-" + role}
+		app := apptoken.App{Role: role}
 		path := appsDir + "/" + role + ".json"
 		if data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path))); err != nil {
 			problems = append(problems, path+" can't be read")
-		} else if perms, ok := manifestPermissions(data, app.Name); !ok {
-			problems = append(problems, path+" is not the App manifest of "+app.Name)
+		} else if name, perms, ok := manifestApp(data); !ok {
+			problems = append(problems, path+" is not an App manifest (a name t49-tackler-<name> and permissions read or write)")
 		} else {
-			c.permissions[role] = perms
+			app.Name, c.permissions[role] = name, perms
 		}
 		path = appsDir + "/" + role + ".client-id"
 		if data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path))); err != nil {
@@ -115,21 +116,22 @@ func (c *applyConfig) checkStage2(root string) []string {
 	return problems
 }
 
-// manifestPermissions are the default permissions of name's App manifest, if data is one.
-func manifestPermissions(data []byte, name string) (map[string]string, bool) {
+// manifestApp is the App's name and default permissions, if data is one of Tackler's App
+// manifests: named t49-tackler-<name>, with permissions read or write only.
+func manifestApp(data []byte) (string, map[string]string, bool) {
 	var m struct {
 		Name        string            `json:"name"`
 		Permissions map[string]string `json:"default_permissions"`
 	}
-	if json.Unmarshal(data, &m) != nil || m.Name != name || len(m.Permissions) == 0 {
-		return nil, false
+	if json.Unmarshal(data, &m) != nil || !appNameForm.MatchString(m.Name) || len(m.Permissions) == 0 {
+		return "", nil, false
 	}
 	for _, level := range m.Permissions {
 		if level != "read" && level != "write" {
-			return nil, false
+			return "", nil, false
 		}
 	}
-	return m.Permissions, true
+	return m.Name, m.Permissions, true
 }
 
 // credentials gets, masks and revokes stage 2's module credentials (design.md of
