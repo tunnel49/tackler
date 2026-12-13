@@ -10,6 +10,7 @@ import (
 
 	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 const noPlanningClientID = "config/github/apps/planning.client-id"
@@ -174,6 +175,52 @@ func TestAModuleLeftOutAtPlanIsLeftOutAtApply(t *testing.T) {
 		if got := plan.Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
 			t.Errorf("the new plan got %s = %q, want a read token for %s", tokenInput[m], got, m)
 		}
+	}
+}
+
+// Scenario: A module whose App became ready since Plan stays left out
+// (in a valid stage 2 apply every App is ready and installed.)
+func TestAModuleWhoseAppBecameReadySincePlanStaysLeftOut(t *testing.T) {
+	res := startStage2(t, stage2{files: planningLeftOut(t)})
+	wantStage2Applied(t, res)
+	if got := excluded(onlyCall(t, res, "tofu", "plan")); strings.Join(got, ",") != "planning" {
+		t.Errorf("the new plan leaves out %q, want planning", got)
+	}
+	noCredentialFor(t, res, "planning")
+}
+
+// Scenario: A module that was planned still needs its credential
+func TestAModuleThatWasPlannedStillNeedsItsCredential(t *testing.T) {
+	res := startStage2(t, stage2{files: planningLeftOut(t), github: func(api *githubapi.Server) {
+		api.RefuseToken(appName("readonly"), readHalf(t, "repos"), 422, "example-refusal")
+	}})
+	msg := stopped(t, res.Result, wlFresh)
+	mentions(t, msg, "can't get read access for module repos", "example-refusal")
+	nothingApplied(t, res.Result)
+	for _, c := range calls(res.Result, "tofu", "plan") {
+		t.Errorf("the new plan is made: %s", c.Line())
+	}
+}
+
+// Scenario: A sealed plan that left nothing out
+// (a record that names no module, and a seal with no record.)
+func TestASealedPlanThatLeftNothingOut(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"empty record": sealedLeftOut(t),
+		"no record":    nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startStage2(t, stage2{files: files})
+			wantStage2Applied(t, res)
+			if got := excluded(onlyCall(t, res, "tofu", "plan")); len(got) != 0 {
+				t.Errorf("the new plan leaves out %q", got)
+			}
+			for _, m := range ghModules {
+				if got := onlyCall(t, res, "tofu", "plan").Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
+					t.Errorf("the new plan got %s = %q, want a read token for %s", tokenInput[m], got, m)
+				}
+			}
+		})
 	}
 }
 
