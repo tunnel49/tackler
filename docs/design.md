@@ -30,9 +30,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   that object's name only), and `tackler-workloads-ro` reads `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  three read-only identities and list the key ring's keys with their labels (custom role
-  `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
-  by label), and nothing else: no key versions, no use of any key, no App key (the read-only
+  three read-only identities and list the key ring's keys with their labels and their versions'
+  states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
+  stage 2 whether each App key has an enabled version), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
   bootstrap program's access sweep removes that viewer role afterwards (it grants
@@ -699,7 +700,8 @@ For an organization set up from main, at the cut-over:
   and condition. Other members are never touched, and no `-rw` account's policy is read.
 - **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
   describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
-  but `cloudkms.cryptoKeys.list`, or that one missing, stops it naming them), finds the ring
+  but `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or one of those missing,
+  stops it naming them), finds the ring
   (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
   folder `units` (by name under the organization, as main did), reads every policy, and only then
   changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account

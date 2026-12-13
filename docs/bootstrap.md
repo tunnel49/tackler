@@ -222,8 +222,8 @@ from main:
   `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
   `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
-  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
-  on the key ring.
+  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`) on the key ring.
 
 Every other grant naming one of them on the seed project, the organization, the billing
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
@@ -242,7 +242,7 @@ It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. 
 changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
 bucket, the folder `units` or a read-only account can't be found or is found twice; when
 `tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
-`cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
+`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
 ### When to run it: at the cut-over, after stage 0's first apply

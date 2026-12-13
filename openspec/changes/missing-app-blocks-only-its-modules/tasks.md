@@ -2,7 +2,7 @@
 
 - [x] 1.1 Scenario "The plan environment lists the keys and nothing more" (now their versions too)
 - [x] 1.2 Scenarios "The plan environment holds nothing else" and the approved-run scenarios still hold
-- [ ] 1.3 Scenario "A key listing role that allows more stops it" (bootstrap-program: the access sweep accepts exactly the two permissions)
+- [x] 1.3 Scenario "A key listing role that allows more stops it" (bootstrap-program: the access sweep accepts exactly the two permissions)
 
 ## 2. Stage 2 at Plan (stage-plan)
 
