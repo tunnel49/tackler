@@ -386,6 +386,7 @@ func TestCutoverPreviewListsImportsOfEachProgramMadeType(t *testing.T) {
 // Scenario: A baseline object outside main's state is imported
 func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 	const logs = "t49-ab12cd"
+	const sinkWriter = "serviceAccount:o100000000001-123456@gcp-sa-logging.iam.gserviceaccount.com"
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	// The logs project, found by its label: what is in it is created too, so its ID is unknown
 	// in the plan.
@@ -413,6 +414,14 @@ func TestCutoverPreviewListsImportsOfEachBaselineType(t *testing.T) {
 			map[string]any{"name": "audit-logs", "org_id": orgID, "include_children": true},
 			"organizations/" + orgID + "/sinks/audit-logs",
 			[]fakecli.Rule{fakecli.Prefix(ok("audit-logs\n"), "gcloud", "logging", "sinks", "describe", "audit-logs", "--organization="+orgID)}},
+		{`google_project_iam_member.audit_sink`,
+			map[string]any{"role": "roles/logging.bucketWriter"},
+			logs + " roles/logging.bucketWriter " + sinkWriter,
+			[]fakecli.Rule{
+				fakecli.Prefix(ok(sinkWriter+"\n"), "gcloud", "logging", "sinks", "describe", "audit-logs", "--organization="+orgID),
+				fakecli.Prefix(ok(`{"bindings": [{"role": "roles/logging.bucketWriter", "members": ["`+sinkWriter+`"]}]}`+"\n"),
+					"gcloud", "projects", "get-iam-policy", logs),
+			}},
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			plan := tofuplan.Plan{Changes: []tofuplan.Change{{Address: tc.address, Actions: []string{"create"}, After: tc.after}}}
