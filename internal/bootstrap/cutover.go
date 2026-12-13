@@ -174,14 +174,7 @@ func (c *cutover) writeStates() error {
 			steps[1] = []string{"state", "push", "-"}
 		}
 		if !rewritten {
-			for _, a := range c.held[stage] {
-				switch p, _ := Place(stage, a); p.Placing {
-				case Moved:
-					steps = append(steps, []string{"state", "mv", a, p.To})
-				case Removed:
-					steps = append(steps, []string{"state", "rm", a})
-				}
-			}
+			steps = append(steps, c.placingSteps(stage)...)
 		}
 		for _, args := range steps {
 			cmd := run.Command{Name: c.tofu, Args: args, Dir: sdir, Env: TofuEnvironment(c.environ, c.token, c.s.Project, enc, nil), Stderr: c.stderr}
@@ -202,6 +195,22 @@ func (c *cutover) writeStates() error {
 		}
 	}
 	return nil
+}
+
+// placingSteps are the OpenTofu state commands that place main's entries of stage in a copy of
+// its state: a move to the rebuild's address, or a removal; an entry kept or left to be
+// deleted stays as it is.
+func (c *cutover) placingSteps(stage string) [][]string {
+	var steps [][]string
+	for _, a := range c.held[stage] {
+		switch p, _ := Place(stage, a); p.Placing {
+		case Moved:
+			steps = append(steps, []string{"state", "mv", a, p.To})
+		case Removed:
+			steps = append(steps, []string{"state", "rm", a})
+		}
+	}
+	return steps
 }
 
 // PreviewRecord is the file, in the cut-over's work directory, where a preview records what it

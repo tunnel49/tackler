@@ -102,14 +102,7 @@ func (c *cutover) rehearse() error {
 		return err
 	}
 	steps := [][]string{{"init", "-input=false", "-no-color"}, {"state", "push", "-"}}
-	for _, a := range c.held[stage] {
-		switch p, _ := Place(stage, a); p.Placing {
-		case Moved:
-			steps = append(steps, []string{"state", "mv", a, p.To})
-		case Removed:
-			steps = append(steps, []string{"state", "rm", a})
-		}
-	}
+	steps = append(steps, c.placingSteps(stage)...)
 	plan := filepath.Join(dir, "rehearsal.tfplan")
 	steps = append(steps, []string{"plan", "-input=false", "-no-color", "-refresh=false", "-out=" + plan})
 	for _, args := range steps {
