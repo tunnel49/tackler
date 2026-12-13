@@ -82,6 +82,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	if err := app.exposure(api); err != nil {
+		return stop(stderr, err.Error())
+	}
 	var report string
 	if role == signinRole {
 		version, err := k.addSecretVersion(app.ClientSecret)

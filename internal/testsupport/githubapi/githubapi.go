@@ -82,6 +82,7 @@ type Server struct {
 
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion
+	created     map[string]Conversion // slug -> the App a conversion created
 
 	// The user-token web flow and what a user token reads (oauth.go).
 	oa *oauthState
@@ -181,6 +182,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveOAuth(w, r, token, sent) {
+		return
+	}
+	if s.serveCreated(w, r, token) {
 		return
 	}
 	if s.serveConversions(w, r) {
