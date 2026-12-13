@@ -8,7 +8,7 @@
 # the job and in Cloud KMS; it is never printed or stored in GitHub. No conditions, no inputs
 # in shell lines, no stored credential, no secret.
 name: "Setup · Import an App key"
-run-name: app-import
+run-name: "Import the key of ${{ inputs.app }}"
 
 on:
   workflow_dispatch:
@@ -17,6 +17,15 @@ on:
         description: Code from the App bootstrap page
         type: string
         required: true
+      app:
+        description: The App the code is for (it names the run; the import checks it)
+        type: choice
+        required: true
+        options:
+          - t49-tackler-plan
+          - t49-tackler-repos
+          - t49-tackler-labels
+          - t49-tackler-tracking
 
 permissions:
   contents: read
@@ -69,6 +78,7 @@ jobs:
       - name: Import the App's key into Cloud KMS
         env:
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
+          APP: ${{ inputs.app }}
           CLOUDSDK_PYTHON: /usr/bin/python3 # the interpreter that has pyca/cryptography
           CLOUDSDK_PYTHON_SITEPACKAGES: "1"
         run: go run ./cmd/app-import
