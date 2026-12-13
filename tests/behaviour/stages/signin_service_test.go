@@ -62,3 +62,15 @@ func TestAnImageNotNamedByDigestIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Requirement: The service runs at most one instance
+
+// Scenario: One instance at most
+func TestOneInstanceAtMost(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "One instance at most",
+		stage: "2-workloads",
+		file:  "one-instance.tftest.hcl",
+	})
+}
