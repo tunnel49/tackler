@@ -46,11 +46,15 @@ type Condition struct {
 }
 
 // ReadOnlyBucketCondition is the condition of a read-only identity's read of its stage's
-// prefix in the state bucket: stage 0's text character for character, prefix only, no
-// bucket-level clause (design.md Decision 1).
+// prefix in the state bucket: stage 0's text character for character, the bucket-level clause
+// (listing object names, which OpenTofu's init needs) then the prefix (design.md Decision 1).
 func ReadOnlyBucketCondition(bucket, prefix string) Condition {
-	return Condition{Title: prefix + " only", Expression: startsWith(bucket, prefix+"/")}
+	return Condition{Title: prefix + " only", Expression: bucketClause + " || " + startsWith(bucket, prefix+"/")}
 }
+
+// bucketClause makes a bucket grant's condition true for the bucket itself, so the role's
+// storage.objects.list applies there.
+const bucketClause = `resource.type == "storage.googleapis.com/Bucket"`
 
 // OutputsCondition is the condition of tackler-workloads-ro's read of outputs/ (design.md
 // Decision 1).

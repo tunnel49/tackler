@@ -34,13 +34,14 @@ func mayList(g grant) bool {
 	return g.expr == "" || strings.Contains(g.expr, bucketClause)
 }
 
-// noListing checks that no read-only identity may list the state bucket's object names in o.
-func noListing(t *testing.T, o org) {
+// listsOnlyThroughOwnRead checks that a read-only identity may list the state bucket's object
+// names in o only through its read of its own prefix, as stage 0 gives it.
+func listsOnlyThroughOwnRead(t *testing.T, o org) {
 	t.Helper()
 	for _, s := range stages {
 		for _, g := range o[objBucket] {
-			if g.member == sa(s.name+"-ro") && mayList(g) {
-				t.Errorf("afterwards tackler-%s-ro may still list the state bucket's object names: %s", s.name, g)
+			if g.member == sa(s.name+"-ro") && mayList(g) && g != wantROBucket(s.name) {
+				t.Errorf("afterwards tackler-%s-ro may still list the state bucket's object names through %s", s.name, g)
 			}
 		}
 	}
@@ -99,7 +100,7 @@ func TestMainLosesReadOnlyExtraAccess(t *testing.T) {
 			}
 		}
 	}
-	noListing(t, o)
+	listsOnlyThroughOwnRead(t, o)
 	for _, g := range o[objBucket] {
 		if g.member == roResman && strings.Contains(g.expr, bucketObject+"outputs/") && g != wantHandedOn {
 			t.Errorf("afterwards tackler-resman-ro may still read the objects under outputs/ other than outputs/0-bootstrap.json: %s", g)
@@ -117,7 +118,7 @@ func TestMissingStageAccessIsGiven(t *testing.T) {
 	noUnscripted(t, res)
 	o := after(t, before, res)
 	stageAccess(t, o)
-	noListing(t, o)
+	listsOnlyThroughOwnRead(t, o)
 	wantMinimal(t, o)
 }
 
@@ -304,7 +305,6 @@ func TestPreviewListsRemovals(t *testing.T) {
 		{obj: objGRead, g: grant{role: "roles/secretmanager.secretAccessor", member: plan}},
 	}
 	for _, s := range stages {
-		named = append(named, change{obj: objBucket, g: mainROBucket(s.name)})
 		for _, g := range roExtras[objBucket] {
 			if g.member == sa(s.name+"-ro") && g.title != "outputs only" {
 				named = append(named, change{obj: objBucket, g: g})

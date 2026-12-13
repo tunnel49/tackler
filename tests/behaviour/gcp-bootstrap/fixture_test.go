@@ -253,8 +253,9 @@ func (o org) policyJSON(obj string) string {
 	return string(data) + "\n"
 }
 
-// Bucket conditions as stage 0 writes them (tofu/0-bootstrap/access.tf): read-write identities
-// get the bucket-level clause (listing object names), read-only identities don't.
+// Bucket conditions as stage 0 writes them (tofu/0-bootstrap/access.tf): every identity's read
+// of its own prefix has the bucket-level clause (listing object names, which OpenTofu's init
+// needs).
 const (
 	bucketObject = "projects/_/buckets/" + bucket + "/objects/"
 	bucketClause = `resource.type == "storage.googleapis.com/Bucket"`
@@ -273,16 +274,9 @@ func rwGrant(member string, prefixes ...string) grant {
 	return grant{"roles/storage.objectUser", member, strings.TrimSuffix(prefixes[0], "/") + " only", strings.Join(parts, " || ")}
 }
 
-// wantROBucket is the read-only identity's read of its stage's prefix, as stage 0 gives it:
-// prefix only, no bucket-level clause.
+// wantROBucket is the read-only identity's read of its stage's prefix, as stage 0 gives it and
+// as main gave it: the bucket-level clause, then the prefix.
 func wantROBucket(stage string) grant {
-	p := prefixOf(stage)
-	return grant{"roles/storage.objectViewer", sa(stage + "-ro"), p + " only", startsWith(p + "/")}
-}
-
-// mainROBucket is main's read of the same prefix: same title, with the bucket-level clause
-// (it also lists the bucket).
-func mainROBucket(stage string) grant {
 	p := prefixOf(stage)
 	return grant{"roles/storage.objectViewer", sa(stage + "-ro"), p + " only", bucketClause + " || " + startsWith(p+"/")}
 }
@@ -458,25 +452,6 @@ var roExtras = func() map[string][]grant {
 	return m
 }()
 
-// mainReads are main's reads of each stage's prefix that also list the bucket; a run replaces
-// each with wantROBucket.
-var mainReads = func() map[string][]grant {
-	m := map[string][]grant{}
-	for _, s := range stages {
-		m[objBucket] = append(m[objBucket], mainROBucket(s.name))
-	}
-	return m
-}()
-
-// wantReads are the prefix-only reads a run adds in place of mainReads.
-var wantReads = func() map[string][]grant {
-	m := map[string][]grant{}
-	for _, s := range stages {
-		m[objBucket] = append(m[objBucket], wantROBucket(s.name))
-	}
-	return m
-}()
-
 // planExtras are main's grants to the plan environment: listing the key ring, signing with the
 // read-only App's key, reading gandi-read.
 var planExtras = map[string][]grant{
@@ -493,17 +468,17 @@ var planMissing = map[string][]grant{objRing: {wantPlanRing}}
 var roMissing = map[string][]grant{objBucket: {wantHandedOn}}
 
 // mainOrg is "an organization set up from main" (this change's design.md, Decision 6): the
-// read-only identities read their prefixes with the bucket-level clause and hold roExtras, the
+// read-only identities read their prefixes as stage 0 does and hold roExtras, the
 // plan environment holds planExtras and not the key listing role, and tackler-resman-ro doesn't
 // read outputs/0-bootstrap.json.
 func mainOrg() org {
-	return minimalOrg().withoutAll(wantReads, planMissing, roMissing).withAll(mainReads, roExtras, planExtras)
+	return minimalOrg().withoutAll(planMissing, roMissing).withAll(roExtras, planExtras)
 }
 
 // mainChanges are the changes a run makes on mainOrg: every removal and every addition.
 func mainChanges() []change {
-	out := removalsOf(roExtras, mainReads, planExtras)
-	for _, c := range removalsOf(wantReads, planMissing, roMissing) {
+	out := removalsOf(roExtras, planExtras)
+	for _, c := range removalsOf(planMissing, roMissing) {
 		c.add = true
 		out = append(out, c)
 	}

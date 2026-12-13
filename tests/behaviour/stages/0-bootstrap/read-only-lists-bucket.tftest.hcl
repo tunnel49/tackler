@@ -1,9 +1,11 @@
-# Scenario: A read-only identity can't list the state bucket
-# (specs/stage-access/spec.md in openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/.)
+# Scenario: A read-only identity lists the state bucket's object names
+# (specs/stage-access/spec.md in openspec/changes/ro-lists-state-bucket/.)
 #
-# Listing object names is checked against the bucket itself, not an object: a grant whose
-# condition has no clause on the bucket (resource.type == "storage.googleapis.com/Bucket", or
-# any resource.type clause) and that has a condition at all can't list.
+# OpenTofu's gcs backend lists the bucket's object names at init (its workspaces), and listing is
+# checked against the bucket itself, not an object: each read-only identity's read of its own
+# stage's prefix also carries the clause resource.type == "storage.googleapis.com/Bucket", as a
+# read-write identity's does. objectViewer on the bucket gives storage.objects.list there and no
+# bucket setting.
 
 mock_provider "google" {}
 
@@ -122,31 +124,17 @@ override_resource {
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
 
-run "read_only_identities_cant_list_the_state_bucket" {
+run "read_only_identities_list_the_state_bucket" {
   command = plan
 
   assert {
-    condition     = toset([for x in concat(
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-    ) : regex("^serviceAccount:(tackler-[a-z]+-ro)@", x.member)[0] if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))]) == toset(["tackler-bootstrap-ro", "tackler-resman-ro", "tackler-workloads-ro"])
-    error_message = "not every read-only identity has a grant of the state bucket to check (tackler-bootstrap-ro, tackler-resman-ro, tackler-workloads-ro)"
+    condition = alltrue([for k in ["bootstrap-ro", "resman-ro", "workloads-ro"] :
+      contains([for c in split("||", try(google_storage_bucket_iam_member.state[k].condition[0].expression, "")) : trimspace(c)], "resource.type == \"storage.googleapis.com/Bucket\"")
+    ])
+    error_message = "a read-only identity's read of its own stage's prefix has no clause resource.type == \"storage.googleapis.com/Bucket\", so it can't list the bucket's object names, which OpenTofu's init needs"
   }
   assert {
-    condition     = length([for x in concat(
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-    ) : x.address if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member)) && trimspace(x.cond) == ""]) == 0
-    error_message = "a grant of the state bucket to a read-only identity has no condition, so it applies to the bucket itself and lets the identity list the bucket's object names"
-  }
-  assert {
-    condition     = length([for x in concat(
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, cond = try(g.condition[0].expression, "") }],
-    ) : x.address if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member)) && can(regex("resource\\.type", x.cond))]) == 0
-    error_message = "a grant of the state bucket to a read-only identity has a resource.type clause (such as resource.type == \"storage.googleapis.com/Bucket\"), so it applies to the bucket itself and lets the identity list the bucket's object names"
+    condition     = alltrue([for k in ["bootstrap-ro", "resman-ro", "workloads-ro"] : google_storage_bucket_iam_member.state[k].role == "roles/storage.objectViewer"])
+    error_message = "a read-only identity's read of its own stage's prefix is not roles/storage.objectViewer"
   }
 }

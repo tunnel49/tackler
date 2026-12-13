@@ -12,13 +12,14 @@ import (
 )
 
 // Scenario: Missing stage access is given (this change's design.md Decision 1: each
-// read-only identity's read of its prefix is stage 0's text character for character, with no
-// bucket-level clause; tofu/0-bootstrap/access.tf, google_storage_bucket_iam_member.state).
+// read-only identity's read of its prefix is stage 0's text character for character, with the
+// bucket-level listing clause first, as change ro-lists-state-bucket gives it;
+// tofu/0-bootstrap/access.tf, google_storage_bucket_iam_member.state).
 func TestReadOnlyBucketConditionIsStageZeros(t *testing.T) {
 	for _, c := range []struct{ prefix, expr string }{
-		{"0-bootstrap", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/")`},
-		{"1-resman", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/")`},
-		{"2-workloads", `resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/")`},
+		{"0-bootstrap", `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/")`},
+		{"1-resman", `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/")`},
+		{"2-workloads", `resource.type == "storage.googleapis.com/Bucket" || resource.name.startsWith("projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/")`},
 	} {
 		got := bootstrap.ReadOnlyBucketCondition("t49-tackler-state-aaaaaa", c.prefix)
 		want := bootstrap.Condition{Title: c.prefix + " only", Expression: c.expr}
