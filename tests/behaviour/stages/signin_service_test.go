@@ -402,3 +402,37 @@ func TestTheRepositorysManifestNamesTheSeedProjectsService(t *testing.T) {
 		t.Errorf("config/github/apps/signin.json names the callbacks %q, want one of the form https://tackler-<12 digits>.europe-north1.run.app/callback", manifest.CallbackURLs)
 	}
 }
+
+// Requirement: No other Cloud Run resource (change signin-deploy-review-fixes)
+
+// Scenario: Stage code declares no other Cloud Run resource
+// (read from the code of every tofu/<n>-<name>/, modules included, comments blanked out.)
+func TestStageCodeDeclaresNoOtherCloudRunResource(t *testing.T) {
+	t.Parallel()
+	for _, problem := range otherCloudRun(root) {
+		t.Errorf("Scenario %q: %s", "Stage code declares no other Cloud Run resource", problem)
+	}
+}
+
+// Scenario: Stage code declares no other Cloud Run resource
+// (seen failing on a copy with each planted type, so it can't rot into reading nothing.)
+func TestStageCodeDeclaresNoOtherCloudRunResourceRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ typ, file string }{
+		{"google_cloud_run_service", "2-workloads/planted.tf"},
+		{"google_cloud_run_v2_job", "2-workloads/modules/planted/main.tf"},
+		{"google_cloud_run_v2_worker_pool", "0-bootstrap/planted.tf"},
+		{"google_cloud_run_domain_mapping", "1-resman/planted.tf"},
+		{"google-beta_cloud_run_v2_job", "2-workloads/planted.tf"},
+	} {
+		t.Run(c.typ, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			plant(t, filepath.Join(copied, "tofu", filepath.FromSlash(c.file)), "\nresource \""+c.typ+"\" \"planted\" {}\n")
+			if problems := otherCloudRun(copied); !mentions(problems, c.typ) || !mentions(problems, c.file) {
+				t.Errorf("planted %s in tofu/%s; the check found %q, want a problem naming it in that file", c.typ, c.file, problems)
+			}
+		})
+	}
+}
