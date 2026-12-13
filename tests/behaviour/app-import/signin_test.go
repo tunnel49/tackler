@@ -77,4 +77,18 @@ func TestASignInSecretTheRunCantAddToKeepsTheCode(t *testing.T) {
 		}
 		keepsTheCode(t, api)
 	})
+	for name, r := range map[string]importRun{
+		"the check refused": {checkRefused: "Permission denied on resource project t49-seedaa (VPC Service Controls)."},
+		"no access token":   {tokenRefused: "ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, api := runImport(t, r)
+			stopsWithoutImport(t, res, "github-app-signin")
+			reason := r.checkRefused + r.tokenRefused
+			if !strings.Contains(res.Stderr, "::error::") || !strings.Contains(res.Stderr, reason) || !strings.Contains(res.Stderr, "same code") {
+				t.Errorf("the error doesn't hold Google's reason %q and say the code can be used again:\n%s", reason, res.Stderr)
+			}
+			keepsTheCode(t, api)
+		})
+	}
 }

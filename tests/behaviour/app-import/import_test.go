@@ -113,7 +113,9 @@ type importRun struct {
 	// secretPermissions are what the run holds on github-app-signin; nil is
 	// secretmanager.versions.add.
 	secretPermissions []string
-	noSecret          bool // github-app-signin doesn't exist
+	noSecret          bool   // github-app-signin doesn't exist
+	checkRefused      string // Google refuses the secret check with this message (403)
+	tokenRefused      string // gcloud prints no access token, this on standard error
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -139,6 +141,9 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	if perms == nil {
 		perms = []string{"secretmanager.versions.add"}
 	}
+	if r.checkRefused != "" {
+		sm.Fail(403, r.checkRefused)
+	}
 	if !r.noSecret {
 		sm.SetSecret(seedProject, "github-app-signin", perms...)
 	}
@@ -160,8 +165,12 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 		job = fakecli.Answer{Stderr: denied + "\n", Exit: 1}
 	}
 	fake := fakecli.InProcess(t)
+	token := ok(secretmanager.Token + "\n")
+	if r.tokenRefused != "" {
+		token = fakecli.Answer{Stderr: r.tokenRefused + "\n", Exit: 1}
+	}
 	fake.Answer(t,
-		fakecli.Exact(ok(secretmanager.Token+"\n"), "gcloud", "auth", "print-access-token"),
+		fakecli.Exact(token, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "list", "--filter=labels.tackler-role=app-signin"),
 		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
