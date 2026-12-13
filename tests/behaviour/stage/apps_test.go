@@ -115,3 +115,10 @@ func TestAModulesAppIsntReadyNoEnabledVersion(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A module's App isn't ready
+// (no key carries the label tackler-role=app-planning.)
+func TestAModulesAppIsntReadyNoKey(t *testing.T) {
+	res := startWorkloads(t, run{answers: []fakecli.Rule{listing(ringWithout("app-planning"))}})
+	wantLeftOut(t, res, "planning")
+}
