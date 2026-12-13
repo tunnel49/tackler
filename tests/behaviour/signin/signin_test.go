@@ -1667,3 +1667,22 @@ func TestAFailedRevocationIsTriedAgainAtStop(t *testing.T) {
 		t.Errorf("GitHub got %d revocations when Stop returned, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
 	}
 }
+
+// Scenario: Retries end with the token's life
+func TestRetriesEndWithTheTokensLife(t *testing.T) {
+	now := newClock()
+	s := start(t, func(_ fakes, c *signin.Config) { c.Now = now.Now })
+	signedInAt := now.Now()
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	s.post(t, "/signout", cookie)
+	now.move(signedInAt.Add(8*time.Hour + time.Second).Sub(now.Now()))
+	s.secrets.StopFailing()
+	s.svc.Sweep()
+	if r := s.revocations(); len(r) != 0 {
+		t.Errorf("GitHub got a revocation after the token's 8 hours: %+v", r)
+	}
+	if lines := s.linesWith("wasn't revoked", "expired"); len(lines) != 1 {
+		t.Errorf("the log has %d lines saying the token wasn't revoked and has expired, want one:\n%s", len(lines), s.log.String())
+	}
+}
