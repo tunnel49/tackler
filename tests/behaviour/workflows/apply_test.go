@@ -326,6 +326,9 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 		if v, ok := s.with("workload_identity_provider"); !ok || expr(v) != "${{ vars.GCP_WIF_PROVIDER }}" {
 			t.Errorf("line %d: workload_identity_provider is %q (set %v), want ${{ vars.GCP_WIF_PROVIDER }}", s.start, v, ok)
 		}
+		if v, ok := s.with("project_id"); !ok || v != "${{ vars.GCP_SEED_PROJECT }}" {
+			t.Errorf("line %d: project_id is %q (set %v), want ${{ vars.GCP_SEED_PROJECT }} (the sign-in names a project, so it doesn't warn)", s.start, v, ok)
+		}
 		for _, l := range s.lines {
 			if l.key == "service_account" {
 				t.Errorf("line %d: the sign-in names a service account", l.n)
