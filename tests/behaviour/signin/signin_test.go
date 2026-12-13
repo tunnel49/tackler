@@ -849,3 +849,19 @@ func TestGitHubFailsToListTheInstallations(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A sign-out button on the signed-in page
+func TestASignOutButtonOnTheSignedInPage(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/", s.signedIn(t))
+	form := false
+	for _, f := range strings.Split(p.body, "<form")[1:] {
+		tag, _, _ := strings.Cut(f, ">")
+		if strings.Contains(tag, `action="/signout"`) && strings.Contains(strings.ToLower(tag), `method="post"`) {
+			form = true
+		}
+	}
+	if !form {
+		t.Errorf("the signed-in page has no form that posts to /signout:\n%s", p.body)
+	}
+}
