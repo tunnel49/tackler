@@ -172,6 +172,16 @@ func TestApprovedAppImportRunsImportAppKeysAndNeverTouchAStateKey(t *testing.T) 
 	})
 }
 
+// Scenario: Approved app-import runs add versions to the sign-in secret and read none
+func TestApprovedAppImportRunsAddVersionsToTheSignInSecretAndReadNone(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Approved app-import runs add versions to the sign-in secret and read none",
+		stage: "0-bootstrap",
+		file:  "app-import-adds-signin-versions.tftest.hcl",
+	})
+}
+
 // Scenario: A run counts as approved only when the approver started its first attempt
 func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testing.T) {
 	t.Parallel()
