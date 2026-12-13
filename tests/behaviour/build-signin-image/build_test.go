@@ -1,0 +1,299 @@
+// Behaviour tests for `build-signin-image`, the Plan and Apply workflows' step that builds the
+// sign-in service's image from the checked-out code (spec signin-image,
+// openspec/changes/signin-deploy/specs/signin-image/spec.md). They call signinimage.Main
+// in-process on a copy of the code the image is built from, with a runner that starts only the
+// real Go toolchain and a stand-in registry serving the base image the copy names by digest.
+package buildsigninimage_test
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/signinimage"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/registry"
+)
+
+// baseFile is where the repository names the base image, and baseRepo the repository it names.
+const (
+	baseFile = "internal/signinimage/base-image"
+	baseRepo = "distroless/static-debian12"
+)
+
+// goEnv are the variables the Go toolchain needs from the test's own environment to build
+// (caches, module proxy, the network proxy and its CA); nothing else is passed on.
+var goEnv = []string{
+	"HOME", "GOPATH", "GOCACHE", "GOMODCACHE", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GOPRIVATE",
+	"GOFLAGS", "GOTOOLCHAIN", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+	"NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
+}
+
+// goOnly runs the Go toolchain and nothing else.
+type goOnly struct{ t *testing.T }
+
+func (g goOnly) Run(c run.Command) (run.Result, error) {
+	if c.Name != "go" {
+		g.t.Errorf("build-signin-image ran %s; only go is expected", c.Name)
+	}
+	return run.Exec{}.Run(c)
+}
+
+// workspace is a copy of what the image is built from: the module and its code.
+func workspace(t *testing.T) string {
+	t.Helper()
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{"go.mod", "go.sum", "cmd/signin", "internal"}
+	var abs []string
+	for _, p := range paths {
+		abs = append(abs, filepath.Join(root, filepath.FromSlash(p)))
+	}
+	cachekey.Files(t, abs...)
+	dst := t.TempDir()
+	for _, p := range paths {
+		copyTree(t, filepath.Join(root, filepath.FromSlash(p)), filepath.Join(dst, filepath.FromSlash(p)))
+	}
+	return dst
+}
+
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		to := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(to, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, data, info.Mode().Perm())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// layer is a gzip-compressed tar of files (name -> content).
+func layer(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var tb bytes.Buffer
+	tw := tar.NewWriter(&tb)
+	for name, content := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(tw, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write(tb.Bytes())
+	_ = zw.Close()
+	return gz.Bytes()
+}
+
+// base is the stand-in base image: its manifest's digest and its parts.
+type base struct {
+	digest, config string
+	layers         []string
+}
+
+// serveBase puts a linux/amd64 base image of two layers, running as a non-root user, on reg.
+func serveBase(t *testing.T, reg *registry.Server) base {
+	t.Helper()
+	var b base
+	var descs []any
+	for _, files := range []map[string]string{
+		{"etc/ssl/certs/ca-certificates.crt": "stand-in CA bundle\n"},
+		{"etc/passwd": "root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532:nonroot:/home/nonroot:/sbin/nologin\n"},
+	} {
+		l := layer(t, files)
+		d := reg.AddBlob(baseRepo, l)
+		b.layers = append(b.layers, d)
+		descs = append(descs, map[string]any{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": d, "size": len(l)})
+	}
+	config, _ := json.Marshal(map[string]any{
+		"architecture": "amd64", "os": "linux", "created": "1970-01-01T00:00:00Z",
+		"config": map[string]any{"User": "65532", "Env": []string{"PATH=/usr/local/bin:/usr/bin:/bin"}, "WorkingDir": "/home/nonroot"},
+		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{"sha256:" + strings.Repeat("1", 64), "sha256:" + strings.Repeat("2", 64)}},
+	})
+	b.config = reg.AddBlob(baseRepo, config)
+	manifest, _ := json.Marshal(map[string]any{
+		"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+		"config": map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": b.config, "size": len(config)},
+		"layers": descs,
+	})
+	b.digest = reg.AddManifest(baseRepo, manifest)
+	return b
+}
+
+// nameBase makes the workspace name the base image as ref.
+func nameBase(t *testing.T, ws, ref string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(ws, filepath.FromSlash(baseFile)), []byte(ref+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// built is one run of build-signin-image.
+type built struct {
+	res        inproc.Result
+	runnerTemp string
+	githubEnv  string // what it wrote to GITHUB_ENV
+	settings   map[string]string
+}
+
+// build runs build-signin-image as the workflows' step does, from ws into a new runner
+// temporary directory, with reg standing in for the base's registry.
+func build(t *testing.T, ws string, reg *registry.Server, extra map[string]string) built {
+	t.Helper()
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal("go is not on PATH: the build needs the Go toolchain")
+	}
+	githubEnv := filepath.Join(t.TempDir(), "github-env")
+	if err := os.WriteFile(githubEnv, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runnerTemp := t.TempDir()
+	env := map[string]string{"PATH": filepath.Dir(goBin), "GITHUB_WORKSPACE": ws, "RUNNER_TEMP": runnerTemp, "GITHUB_ENV": githubEnv}
+	for _, name := range goEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			env[name] = v
+		}
+	}
+	for k, v := range extra {
+		env[k] = v
+	}
+	res := inproc.Invoke(t, inproc.Invocation{Env: env}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return signinimage.Main(goOnly{t}, reg.URL(), dir, nil, env, stdout, stderr)
+	})
+	data, err := os.ReadFile(githubEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok {
+			settings[k] = v
+		}
+	}
+	return built{res, runnerTemp, string(data), settings}
+}
+
+// validBuild is "a valid build": a fresh workspace naming a base the stand-in registry serves.
+func validBuild(t *testing.T, extra map[string]string) (built, *registry.Server, base) {
+	t.Helper()
+	reg := registry.New(t)
+	b := serveBase(t, reg)
+	ws := workspace(t)
+	nameBase(t, ws, "gcr.io/"+baseRepo+"@"+b.digest)
+	return build(t, ws, reg, extra), reg, b
+}
+
+func succeeded(t *testing.T, b built) {
+	t.Helper()
+	if b.res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", b.res.Code, b.res.Stdout, b.res.Stderr)
+	}
+}
+
+var digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// readJSON reads the JSON file at path into v.
+func readJSON(t *testing.T, path string, v any) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, v); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+}
+
+type descriptor struct {
+	MediaType string `json:"mediaType"`
+	Digest    string `json:"digest"`
+	Size      int64  `json:"size"`
+}
+
+type manifest struct {
+	Config descriptor   `json:"config"`
+	Layers []descriptor `json:"layers"`
+}
+
+// blob is the layout's blob of digest d, failing the test without one that matches it.
+func blob(t *testing.T, layout, d string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(layout, "blobs", "sha256", strings.TrimPrefix(d, "sha256:")))
+	if err != nil {
+		t.Fatalf("the layout holds no blob %s: %v", d, err)
+	}
+	if registry.Digest(data) != d {
+		t.Fatalf("the layout's blob %s has digest %s", d, registry.Digest(data))
+	}
+	return data
+}
+
+// Scenario: The image is handed on
+func TestTheImageIsHandedOn(t *testing.T) {
+	b, _, _ := validBuild(t, nil)
+	succeeded(t, b)
+	digest, layout := b.settings["SIGNIN_IMAGE"], b.settings["SIGNIN_IMAGE_LAYOUT"]
+	if !digestForm.MatchString(digest) {
+		t.Errorf("GITHUB_ENV's SIGNIN_IMAGE = %q, want sha256:<64 hexadecimal digits>\nGITHUB_ENV:\n%s", digest, b.githubEnv)
+	}
+	if rel, err := filepath.Rel(b.runnerTemp, layout); err != nil || !filepath.IsAbs(layout) || rel == "." || strings.HasPrefix(rel, "..") {
+		t.Fatalf("GITHUB_ENV's SIGNIN_IMAGE_LAYOUT = %q, want a directory under RUNNER_TEMP %s", layout, b.runnerTemp)
+	}
+	var ociLayout struct {
+		Version string `json:"imageLayoutVersion"`
+	}
+	readJSON(t, filepath.Join(layout, "oci-layout"), &ociLayout)
+	if ociLayout.Version != "1.0.0" {
+		t.Errorf("oci-layout's imageLayoutVersion = %q, want 1.0.0", ociLayout.Version)
+	}
+	var index struct {
+		Manifests []descriptor `json:"manifests"`
+	}
+	readJSON(t, filepath.Join(layout, "index.json"), &index)
+	if len(index.Manifests) != 1 || index.Manifests[0].Digest != digest {
+		t.Fatalf("index.json names %v, want exactly one image, %s", index.Manifests, digest)
+	}
+	var m manifest
+	if err := json.Unmarshal(blob(t, layout, digest), &m); err != nil {
+		t.Fatalf("the image's manifest: %v", err)
+	}
+	for _, d := range append([]descriptor{m.Config}, m.Layers...) {
+		if data := blob(t, layout, d.Digest); int64(len(data)) != d.Size {
+			t.Errorf("blob %s holds %d bytes, the manifest says %d", d.Digest, len(data), d.Size)
+		}
+	}
+	if len(m.Layers) == 0 {
+		t.Errorf("the image's manifest names no layer")
+	}
+}
