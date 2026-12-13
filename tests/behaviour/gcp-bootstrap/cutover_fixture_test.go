@@ -15,10 +15,13 @@ package gcpbootstrap_test
 // (but a refresh-only one) that succeeds writes a stand-in encrypted state, naming the
 // TF_ENCRYPTION it was made with and holding the plain state a push was given, to
 // terraform.tfstate in its directory (the local backend's default path), and a `gcloud storage cp <file> gs://…` that succeeds keeps the file's content
-// as the object's.
+// as the object's. A refresh-only `tofu apply` that succeeds stands for the live objects: after
+// it, a `tofu state pull` in the same directory prints its state with the live attributes of
+// cutoverOrg.live over its entries'.
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,6 +68,9 @@ type cutoverOrg struct {
 	pin string
 	// states are the addresses main's state of each stage holds; nil is mainStates.
 	states map[string][]string
+	// live are attributes of live objects that differ from main's state, by address: what a
+	// refresh-only apply finds.
+	live map[string]map[string]any
 }
 
 // mainStates are the addresses main's states hold in an organization set up from main: some of
@@ -267,7 +273,8 @@ func runCutover(t *testing.T, r cutoverOrg) newRun {
 	if args == nil {
 		args = []string{"cutover"}
 	}
-	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{}}
+	runner := &bucketRunner{fixtureRunner: newFixtureRunner(t, fake, false), objects: map[string]string{},
+		live: r.live, refreshed: map[string]bool{}}
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:     env,
 		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
@@ -289,6 +296,9 @@ type bucketRunner struct {
 	*fixtureRunner
 	mu      sync.Mutex
 	objects map[string]string
+	// live are the live attributes a refresh-only apply finds; refreshed the directories it ran in.
+	live      map[string]map[string]any
+	refreshed map[string]bool
 }
 
 // standInState is the stand-in encrypted state the fake tofu writes.
@@ -308,6 +318,21 @@ func (b *bucketRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 	args := c.Args
 	switch filepath.Base(c.Name) {
 	case "tofu":
+		if len(args) > 0 && args[0] == "apply" && slices.Contains(args, "-refresh-only") {
+			b.mu.Lock()
+			b.refreshed[filepath.Clean(c.Dir)] = true
+			b.mu.Unlock()
+		}
+		b.mu.Lock()
+		refreshed := b.refreshed[filepath.Clean(c.Dir)]
+		b.mu.Unlock()
+		if refreshed && len(args) > 1 && args[0] == "state" && args[1] == "pull" {
+			out, err := withLive(res.Stdout, b.live)
+			if err != nil {
+				return res, err
+			}
+			res.Stdout = out
+		}
 		push := len(args) > 1 && args[0] == "state" && args[1] == "push"
 		apply := len(args) > 0 && args[0] == "apply" && !slices.Contains(args, "-refresh-only")
 		if push || apply {
@@ -361,4 +386,48 @@ func (b *bucketRunner) written() map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// withLive is the plain state with the live attributes over those of its entries, by address.
+func withLive(plain string, live map[string]map[string]any) (string, error) {
+	if len(live) == 0 {
+		return plain, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(plain), &doc); err != nil {
+		return plain, nil
+	}
+	resources, _ := doc["resources"].([]any)
+	for _, r := range resources {
+		r, _ := r.(map[string]any)
+		a := fmt.Sprintf("%v.%v", r["type"], r["name"])
+		if r["mode"] == "data" {
+			a = "data." + a
+		}
+		instances, _ := r["instances"].([]any)
+		for _, i := range instances {
+			i, _ := i.(map[string]any)
+			addr := a
+			switch k := i["index_key"].(type) {
+			case nil:
+			case string:
+				addr += `["` + k + `"]`
+			default:
+				addr += fmt.Sprintf("[%v]", k)
+			}
+			attrs, _ := i["attributes"].(map[string]any)
+			if attrs == nil {
+				attrs = map[string]any{}
+				i["attributes"] = attrs
+			}
+			for k, v := range live[addr] {
+				attrs[k] = v
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return "", err
+	}
+	return string(out) + "\n", nil
 }

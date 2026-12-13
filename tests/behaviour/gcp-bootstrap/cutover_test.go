@@ -728,3 +728,73 @@ func TestCutoverDroppedReadOnlyGrantsStayInTheState(t *testing.T) {
 		}
 	}
 }
+
+// Requirement: Stage 0's rewritten state matches the live objects.
+
+// poolPlainState is main's stage 0 state as `tofu state pull` prints it, with the identity pool
+// `github` and main's last known description of it.
+const poolPlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
+  {"mode": "managed", "type": "google_iam_workload_identity_pool", "name": "github", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"attributes": {"project": "` + seed + `", "workload_identity_pool_id": "github", "description": "main's description"}}]}
+]}
+`
+
+// Scenario: A kept entry holds the live value
+func TestCutoverKeptEntryHoldsTheLiveValue(t *testing.T) {
+	const pool = "google_iam_workload_identity_pool.github"
+	const liveDescription = "the live description"
+	states := map[string][]string{
+		"0-bootstrap": append(slices.Clone(mainStates["0-bootstrap"]), pool),
+		"1-resman":    mainStates["1-resman"],
+	}
+	// A refresh-only apply finds the pool's live description (cutover_fixture_test.go).
+	res := runAfterPreview(t, cutoverOrg{states: states,
+		live: map[string]map[string]any{pool: {"description": liveDescription}},
+		first: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: poolPlainState}, "tofu", "state", "pull").In("0-bootstrap"),
+		}})
+	exitZero(t, res.Result)
+
+	written, ok := pushedState(t, res, "0-bootstrap")
+	if !ok {
+		t.Fatalf("the state of 0-bootstrap was not written\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	if got := written[pool]["description"]; got != liveDescription {
+		t.Errorf("the state of 0-bootstrap written holds %s's description %q, want the live %q", pool, got, liveDescription)
+	}
+
+	// The refresh is of the rehearsal's copy with the rebuild's stage 0 code and Plan's inputs
+	// (as its plan), before the state is written.
+	write := stateWrite(res, "0-bootstrap")
+	if write < 0 {
+		t.Fatalf("the state of 0-bootstrap was not written to %s\nstderr:\n%s", stateObject("0-bootstrap"), res.Stderr)
+	}
+	var plan fakecli.Call
+	for _, c := range res.Calls[:write] {
+		if c.Is("tofu", "plan") && strings.HasSuffix(filepath.ToSlash(c.Dir), "tofu/0-bootstrap") {
+			plan = c
+		}
+	}
+	tfVars := func(c fakecli.Call) []string {
+		var out []string
+		for _, e := range c.Env {
+			if strings.HasPrefix(e, "TF_VAR_") {
+				out = append(out, e)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	refreshed := false
+	for _, c := range res.Calls[:write] {
+		if c.Is("tofu", "apply") && hasArg(c, "-refresh-only") && strings.HasSuffix(filepath.ToSlash(c.Dir), "tofu/0-bootstrap") {
+			refreshed = true
+			if !slices.Equal(tfVars(c), tfVars(plan)) {
+				t.Errorf("the refresh is given %v, not stage 0's inputs as its plan: %v", tfVars(c), tfVars(plan))
+			}
+		}
+	}
+	if !refreshed {
+		t.Errorf("no refresh-only apply of stage 0's code before the state of 0-bootstrap was written")
+	}
+}
