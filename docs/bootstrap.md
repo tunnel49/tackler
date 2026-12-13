@@ -21,6 +21,11 @@ organization stops before changing anything: the new-organization run refuses an
 that already has Tackler's objects, the sweep and the cut-over stop on the missing key ring or
 keys.
 
+**Cutting over from main?** Follow [The cut-over, step by step](#the-cut-over-step-by-step)
+at the end of this page, and only its commands. Don't run the commands under "Setting up a new
+organization": they clone the default branch, which is main's code until the cut-over's step 5,
+and without `PLAN=1` they run main's bootstrap for real.
+
 ## Setting up a new organization
 
 ### What it does
@@ -349,8 +354,10 @@ gh auth login --hostname github.com --git-protocol https --web --expiring
 gh repo clone tunnel49/tackler -- --depth 1 --branch cutover-takes-over-main
 export REPO=tunnel49/tackler
 read -r REPO_ID OWNER_ID < <(gh api "repos/$REPO" --jq '"\(.id) \(.owner.id)"'); export REPO_ID OWNER_ID
+export ALERT_EMAIL=$(gh variable get GCP_ALERT_EMAIL --repo "$REPO")
 gh auth logout --hostname github.com
 cd tackler
+git branch --show-current
 export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
@@ -358,14 +365,21 @@ echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID
 PLAN=1 go run ./cmd/gcp-bootstrap cutover
 ```
 
+If you already have a clone (in `~/tackler`, say of `main`), move it aside first
+(`mv ~/tackler ~/tackler-main`): the clone above needs the directory, and `git branch
+--show-current` must print `cutover-takes-over-main`. Stop if it prints anything else.
+
 `ALERT_EMAIL` is main's `GCP_ALERT_EMAIL` (the `echo` leaves it out: it is a personal address).
-If main has none, set it by hand (`read -r ALERT_EMAIL; export ALERT_EMAIL`) to the address the
+If main has none (`gh variable get` fails), set it by hand (`read -r ALERT_EMAIL; export ALERT_EMAIL`) to the address the
 organization's essential contact has now (Google Cloud console → IAM & Admin → Essential
 contacts); another address would replace the contact, and the cut-over stops on that.
 
 `PLAN=1` previews: it prints the lines above and changes nothing (it records what it read and
 showed in its work directory, `~/.tackler-bootstrap/<PROJECT>/cutover/`, and leaves no copy of a
-state behind). Read every line, the flagged ones above all. Then run it:
+state behind). Read every line, the flagged ones above all. Then run it, in the same Cloud
+Shell session and directory (it needs the same settings; if the session was restarted, run the
+block above again from `export GH_CONFIG_DIR`, after `mv ~/tackler ~/tackler-old`, and preview
+again):
 
 ```
 go run ./cmd/gcp-bootstrap cutover
@@ -422,10 +436,12 @@ main.
    `Setup · Apply`, `Setup · Check for drift` and `Setup · Import an App key` → `…` → Disable
    workflow). Check that no run is in progress. From here on nothing but the cut-over writes the
    states.
-3. **Preview** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap cutover` from the cut-over's
-   branch (above). Read it.
-4. **Run** (Cloud Shell): `go run ./cmd/gcp-bootstrap cutover`. Note the kept versions it
-   prints.
+3. **Preview** (Cloud Shell): the whole block under
+   [How to run the cut-over](#how-to-run-the-cut-over), which signs in, clones the branch
+   `cutover-takes-over-main`, reads the settings and ends with `PLAN=1 go run
+   ./cmd/gcp-bootstrap cutover`. It changes nothing. Read it.
+4. **Run** (Cloud Shell, same session and directory): `go run ./cmd/gcp-bootstrap cutover`.
+   Note the kept versions it prints.
 5. **Make the rebuild `main`** (GitHub: Settings → Branches, or the branch list's rename;
    decided 2026-12-13): rename `main` to `main-before-rebuild`, then `spec-first` to `main`,
    and make `main` the default branch again (Settings → General → Default branch: the default
@@ -444,8 +460,10 @@ main.
    The Plan shows the in-place changes, the replaced grants, the destroys and the creates the
    cut-over listed, and nothing else. Read it, then run `Setup · Apply` with its plan ID, from
    `main`.
-8. **The access sweep** (Cloud Shell): `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
-   `go run ./cmd/gcp-bootstrap access` ("The access sweep", above).
+8. **The access sweep** (Cloud Shell): in the cut-over's clone (or the block under
+   [How to run the sweep](#how-to-run-the-sweep), which after step 5 clones the rebuild),
+   `PLAN=1 go run ./cmd/gcp-bootstrap access`, read it, then
+   `go run ./cmd/gcp-bootstrap access`.
 9. **Plan and Apply stage 1**, as in step 7. Its first Apply writes over main's placeholder
    `outputs/1-resman.json`.
 10. **Plan and Apply stage 2**, as in step 7.
