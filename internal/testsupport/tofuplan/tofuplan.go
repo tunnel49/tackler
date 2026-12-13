@@ -184,8 +184,6 @@ func provider(typ string) string {
 	switch prefix {
 	case "github":
 		return "registry.opentofu.org/integrations/github"
-	case "gandi":
-		return "registry.opentofu.org/go-gandi/gandi"
 	default:
 		return "registry.opentofu.org/hashicorp/" + prefix
 	}

@@ -42,17 +42,14 @@ read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com`
 each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
 `tackler-role=app-<role>`, with which Cloud KMS signs; the fake GitHub API has each App its
 manifest names (`t49-tackler-plan`, `-repos`, `-labels`, `-tracking`) installed on `tunnel49`, accepts an App's login only when Cloud KMS
-signed it with that App's key, and makes a token only for permissions the App has; Secret
-Manager in `example-seed` holds `example-gandi-read` in `gandi-read` and `example-gandi-write`
-in `gandi-write`; and the approved plan and the new plan both update
-`module.labels.github_label.bug` (its `color`) and `module.dns.gandi_livedns_record.www`
-(its `values`), so the approved plan changes the modules `dns` and `labels`. "A read token for
+signed it with that App's key, and makes a token only for permissions the App has; and the
+approved plan and the new plan both update `module.labels.github_label.bug` (its `color`), so
+the approved plan changes the module `labels`. "A read token for
 `<module>`" is a token the fake GitHub API made for `t49-tackler-plan` with exactly the
 permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
 made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module
-credentials" are every token the run made and the two Gandi tokens. A module's credential
-"reaches OpenTofu as its token" when OpenTofu gets it as that module's token (for `dns`, as the
-Gandi token).
+credentials" are every token the run made. A module's credential "reaches OpenTofu as its
+token" when OpenTofu gets it as that module's token.
 
 ## Requirements
 
@@ -75,7 +72,7 @@ exactly the two arguments `apply` and a stage, and no flags.
 The command SHALL read the stage's state and make, read and apply plans with only the read-write
 access of `tackler-<name>-rw@<SEED_PROJECT>.iam.gserviceaccount.com`, obtained by the command
 from the job's Google Cloud sign-in, and SHALL pass OpenTofu no other Google credential, and no
-GitHub or Gandi credential but the module credentials stage `2-workloads` gets. When that access
+GitHub credential but the module credentials stage `2-workloads` gets. When that access
 can't be obtained it SHALL stop before reading the state.
 
 #### Scenario: The stage is applied with its read-write access
@@ -86,7 +83,7 @@ can't be obtained it SHALL stop before reading the state.
 #### Scenario: The job's own credentials don't reach OpenTofu during Apply
 - **WHEN** a valid apply is made with `GOOGLE_APPLICATION_CREDENTIALS=/tmp/job-creds.json`, `GOOGLE_OAUTH_ACCESS_TOKEN=ya29.ambient`, `ACTIONS_ID_TOKEN_REQUEST_URL=https://token.example/request`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN=example-request-token`, `GITHUB_TOKEN=ghs_ambient`, `TF_VAR_token_repos=ghs_example` and `GANDI_PERSONAL_ACCESS_TOKEN=example-pat` in its environment
 - **THEN** the stage is applied
-- **AND** none of `job-creds.json`, `ya29.ambient`, `token.example`, `example-request-token`, `ghs_ambient`, `ghs_example` and `example-pat` reaches OpenTofu, which gets `none` as the token of each of the modules `repos`, `labels` and `planning` and as the Gandi token
+- **AND** none of `job-creds.json`, `ya29.ambient`, `token.example`, `example-request-token`, `ghs_ambient`, `ghs_example` and `example-pat` reaches OpenTofu, which gets `none` as the token of each of the modules `repos`, `labels` and `planning`
 
 #### Scenario: The read-write token is masked and not shown
 - **WHEN** a valid apply is made
@@ -318,8 +315,8 @@ manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/a
 
 ### Requirement: Stage 2 is applied with a credential for each module
 `stage apply 2-workloads` SHALL verify and apply the stage as for any stage, making the new plan
-with read access for every module that has a GitHub or Gandi credential (`repos`, `labels`,
-`planning`, `dns`) and applying with write access for the modules the approved plan changes and
+with read access for every module that has a GitHub credential (`repos`, `labels`,
+`planning`) and applying with write access for the modules the approved plan changes and
 read access for the others.
 
 #### Scenario: Stage 2 is applied
@@ -329,36 +326,34 @@ read access for the others.
 
 #### Scenario: The new plan reads every module with read access
 - **WHEN** a valid stage 2 apply is made
-- **THEN** OpenTofu made the new plan with a read token for `repos`, one for `labels` and one for `planning`, each reaching OpenTofu as that module's token, and with `example-gandi-read` as the Gandi token
+- **THEN** OpenTofu made the new plan with a read token for `repos`, one for `labels` and one for `planning`, each reaching OpenTofu as that module's token
 
 #### Scenario: Changed modules are applied with write access
 - **WHEN** a valid stage 2 apply is made
-- **THEN** OpenTofu applied with a write token for `labels` as the `labels` module's token and `example-gandi-write` as the Gandi token
+- **THEN** OpenTofu applied with a write token for `labels` as the `labels` module's token
 - **AND** with the same read tokens for `repos` and `planning` as the new plan was made with
 
 ### Requirement: Write access only for the modules the approved plan changes, after the plans agree
 Write access SHALL be given only to modules the approved plan (the sealed plan the approver read)
 changes, and only after the plans agree. No argument, setting or inherited value SHALL widen it.
-The Gandi write token SHALL be read only when `dns` gets write access.
 
 #### Scenario: Nothing set when Apply starts widens write access
-- **WHEN** a valid stage 2 apply is made in which both plans change only `module.labels.github_label.bug`, with `MODULES=repos,labels,planning,dns`, `PLANNED_MODULES=repos,dns`, `TF_VAR_token_repos=ghs_example` and `TF_VAR_token_gandi=example-gandi` in its environment
+- **WHEN** a valid stage 2 apply is made in which both plans change only `module.labels.github_label.bug`, with `MODULES=repos,labels,planning`, `PLANNED_MODULES=repos` and `TF_VAR_token_repos=ghs_example` in its environment
 - **THEN** the stage is applied, and the only write token made is one for `labels`
-- **AND** no token of `t49-tackler-repos` or `t49-tackler-tracking` is made, `gandi-write` is not read, and OpenTofu applied with read tokens for `repos` and `planning` and `example-gandi-read` as the Gandi token
+- **AND** no token of `t49-tackler-repos` or `t49-tackler-tracking` is made, and OpenTofu applied with read tokens for `repos` and `planning`
 
 #### Scenario: A plan that changes no credentialed module gives no write access
 - **WHEN** a valid stage 2 apply is made in which both plans change only `module.unit["weave"].module.project["example"].google_project.this`, and again in which both change only the output `units`
-- **THEN** each time the stage is applied, no write token is made and `gandi-write` is not read
+- **THEN** each time the stage is applied and no write token is made
 
 #### Scenario: A plan that changes projects and labels gives write access to labels only
 - **WHEN** a valid stage 2 apply is made in which both plans create `module.unit["weave"].module.project["example"].google_project.this` and update `module.labels.github_label.this["tackler/tackler:smoke"]`
 - **THEN** the stage is applied, and the only write token made is one for `labels`
-- **AND** `gandi-write` is not read
 
 #### Scenario: Plans that differ give no write access
 - **WHEN** a valid stage 2 apply is made but the new plan also updates `module.repos.github_repository.loom`
 - **THEN** it is refused for a difference
-- **AND** no write token is made and `gandi-write` is not read
+- **AND** no write token is made
 
 ### Requirement: A module's credential reaches only that module
 Each module credential SHALL reach OpenTofu only as its own module's token. No other GitHub or
@@ -372,17 +367,17 @@ Gandi credential SHALL reach OpenTofu, whatever the environment holds.
 #### Scenario: Stages 0 and 1 get no module credential
 - **WHEN** a valid apply is made with `KEYRING` set as in a valid stage 2 apply, `GITHUB_REPOSITORY_OWNER=tunnel49` and `GITHUB_API_URL` naming the fake GitHub API
 - **THEN** the stage is applied, the fake GitHub API gets no request, no key is used to sign and no secret is read
-- **AND** OpenTofu gets `none` as the token of each of the modules `repos`, `labels` and `planning` and as the Gandi token
+- **AND** OpenTofu gets `none` as the token of each of the modules `repos`, `labels` and `planning`
 
 ### Requirement: App keys stay in Cloud KMS
 The command SHALL get every App token with a login that Cloud KMS signs with the App's own key,
 found in `KEYRING` by its label `tackler-role=app-<role>`, and SHALL NOT fetch, read or hold an
-App's private key or any secret but `gandi-read` and `gandi-write`.
+App's private key or any secret.
 
 #### Scenario: Each App's login is signed by its own key
 - **WHEN** a valid stage 2 apply is made in which the key labelled `tackler-role=app-labels` is named `t49-lab3ls` and the one labelled `tackler-role=app-readonly` is named `t49-r3adon`
 - **THEN** every token the fake GitHub API made for `t49-tackler-plan` was asked for with a login signed with `t49-r3adon`, and the token for `t49-tackler-labels` with a login signed with `t49-lab3ls`
-- **AND** no key is used to sign for another App, and no secret but `gandi-read` and `gandi-write` is read
+- **AND** no key is used to sign for another App, and no secret is read
 
 #### Scenario: No private key reaches the job
 - **WHEN** a valid stage 2 apply is made
@@ -428,13 +423,13 @@ change the outcome.
 When a credential a module needs can't be obtained, the command SHALL stop before applying, with a message that names the module and holds GitHub's or Google's reason, and shows no credential or secret.
 
 #### Scenario: A read credential can't be obtained
-- **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the read token for `planning` with status 422 and the body `example-refusal`, and again but `gandi-read` can't be read
-- **THEN** it stops with a message that contains `can't get read access for module planning` and `example-refusal` (the first time) or `can't get read access for module dns` and gcloud's error (the second)
+- **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the read token for `planning` with status 422 and the body `example-refusal`
+- **THEN** it stops with a message that contains `can't get read access for module planning` and `example-refusal`
 - **AND** the new plan is not made and nothing is applied
 
 #### Scenario: A write credential can't be obtained
-- **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the write token for `labels`, and again but `gandi-write` can't be read
-- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `can't get write access for module labels` (or `dns`) and `nothing was applied to stage 2-workloads`
+- **WHEN** a valid stage 2 apply is made but the fake GitHub API refuses the write token for `labels`
+- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `can't get write access for module labels` and `nothing was applied to stage 2-workloads`
 - **AND** nothing is applied, `GITHUB_STEP_SUMMARY` gains no section, and each token the fake GitHub API made was revoked
 
 #### Scenario: An App's login can't be signed
@@ -448,15 +443,15 @@ write access and those given read access only.
 
 #### Scenario: The run page lists write access
 - **WHEN** a valid stage 2 apply is made
-- **THEN** `GITHUB_STEP_SUMMARY` gains, before the section `## Stage 2-workloads: applied`, a section that starts with the line `## Stage 2-workloads: write access` and holds the lines `Write access: dns, labels` and `Read access only: planning, repos`
+- **THEN** `GITHUB_STEP_SUMMARY` gains, before the section `## Stage 2-workloads: applied`, a section that starts with the line `## Stage 2-workloads: write access` and holds the lines `Write access: labels` and `Read access only: planning, repos`
 
 #### Scenario: The write access section stays when the apply fails
 - **WHEN** a valid stage 2 apply is made but OpenTofu's apply exits 1
-- **THEN** `GITHUB_STEP_SUMMARY` holds the section `## Stage 2-workloads: write access` with the line `Write access: dns, labels`
+- **THEN** `GITHUB_STEP_SUMMARY` holds the section `## Stage 2-workloads: write access` with the line `Write access: labels`
 
 #### Scenario: No write access is said too
 - **WHEN** a valid stage 2 apply is made in which both plans change only the output `units`
-- **THEN** that section holds the lines `Write access: none` and `Read access only: dns, labels, planning, repos`
+- **THEN** that section holds the lines `Write access: none` and `Read access only: labels, planning, repos`
 
 ### Requirement: Apply adopts nothing
 Apply SHALL NOT be how an existing object gets into a stage's state. When the approved plan or
@@ -477,7 +472,7 @@ either plan imports and saying that adopting needs an approved run that reads th
 #### Scenario: Stage 2 gets no write access for a plan that adopts
 - **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`
 - **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and `would adopt module.repos.github_repository.repo["loom"]`
-- **AND** no write token is made, `gandi-write` is not read, nothing is applied, and each token the fake GitHub API made was revoked
+- **AND** no write token is made, nothing is applied, and each token the fake GitHub API made was revoked
 
 ### Requirement: Settings, the key ring among them, and the approved plan are checked before anything is called
 Before calling any external command the command SHALL check `SEED_PROJECT`, `STATE_BUCKET`,

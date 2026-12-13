@@ -430,7 +430,7 @@ func TestStage2GetsNoWriteAccessForAPlanThatAdopts(t *testing.T) {
 		After:     map[string]any{"name": "loom", "description": "Loom"},
 		Importing: &tofuplan.Importing{ID: "loom"},
 	}
-	res := startStage2(t, stage2{fresh: planOf(labelsBug(), dnsWww(), repo)})
+	res := startStage2(t, stage2{fresh: planOf(labelsBug(), repo)})
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
 	}
@@ -442,7 +442,6 @@ func TestStage2GetsNoWriteAccessForAPlanThatAdopts(t *testing.T) {
 		mentions(t, l, "nothing was applied to stage 2-workloads", "would adopt "+reposLoomA)
 	}
 	noWriteToken(t, res)
-	gandiWriteNotRead(t, res)
 	nothingApplied(t, res.Result)
 	allRevoked(t, res)
 }

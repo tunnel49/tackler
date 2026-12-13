@@ -14,13 +14,12 @@ import (
 func TestTheModuleTable(t *testing.T) {
 	var got []string
 	for _, m := range stage.Credentialed {
-		got = append(got, m.Module+" "+m.Input+" "+m.App+" "+m.ReadSecret+" "+m.WriteSecret)
+		got = append(got, m.Module+" "+m.Input+" "+m.App)
 	}
 	want := []string{
-		"labels TF_VAR_token_labels labels  ",
-		"planning TF_VAR_token_planning planning  ",
-		"repos TF_VAR_token_repos repos  ",
-		"dns TF_VAR_token_gandi  gandi-read gandi-write",
+		"labels TF_VAR_token_labels labels",
+		"planning TF_VAR_token_planning planning",
+		"repos TF_VAR_token_repos repos",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("table:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -47,11 +46,11 @@ func TestTheWriteSetIsTheApprovedPlansCredentialedModules(t *testing.T) {
 	for _, tc := range []struct{ plan, want string }{
 		{`{"resource_changes":[
 			{"module_address":"module.labels","change":{"actions":["update"]}},
-			{"module_address":"module.dns","change":{"actions":["create"]}},
+			{"module_address":"module.labels","change":{"actions":["create"]}},
 			{"module_address":"module.unit[\"weave\"]","change":{"actions":["update"]}},
 			{"module_address":"module.org","change":{"actions":["update"]}},
 			{"module_address":"module.repos","change":{"actions":["no-op"]}},
-			{"module_address":"module.planning","change":{"actions":["read"]}}]}`, "dns,labels"},
+			{"module_address":"module.planning","change":{"actions":["read"]}}]}`, "labels"},
 		{`{"resource_changes":[{"module_address":"module.unit","change":{"actions":["update"]}}]}`, ""},
 		{`{"output_changes":{"units":{"actions":["update"]}}}`, ""},
 	} {

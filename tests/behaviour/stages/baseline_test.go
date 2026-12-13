@@ -13,6 +13,9 @@ import (
 
 // Requirement: The logs project's ID is random and kept for its life
 
+// providerRequirement is one entry of a required_providers block: its body.
+var providerRequirement = regexp.MustCompile(`(?m)^\s*[a-z][a-z0-9_-]*\s*=\s*\{([^{}]*)\}`)
+
 // Scenario: The logs project gets a random ID
 func TestTheLogsProjectGetsARandomID(t *testing.T) {
 	t.Parallel()

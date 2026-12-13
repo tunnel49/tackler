@@ -138,7 +138,7 @@ project's APIs those objects use, the folder `units` under the organization, and
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
   (created from their manifests on the App bootstrap page; their keys go into Cloud KMS through
-  Setup · Import an App key, `cmd/app-import`, change `app-key-import`), the Gandi tokens' values, and on a new organization the three policies Google
+  Setup · Import an App key, `cmd/app-import`, change `app-key-import`), and on a new organization the three policies Google
   sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
@@ -208,12 +208,13 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
-## Stage 2 (specs: `github-labels`, `unit-projects`, `dns-records`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `unit-projects`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
 module per kind of object (so far `modules/labels`), each unit's Google projects
-(`modules/unit`, one per unit, calling `modules/project` once per project) and DNS record sets
-at Gandi (`modules/dns`).
+(`modules/unit`, one per unit, calling `modules/project` once per project). DNS at Gandi was
+dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
+hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
 
 - **Projects:** for each project a unit lists in `config/gcp/units.yaml` (`projects:` name →
   `apis`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
@@ -254,31 +255,14 @@ at Gandi (`modules/dns`).
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
-- **DNS:** `config/gandi/dns.yaml` (zone → list of `name`, `type`, `ttl`, `values`), one
-  `gandi_livedns_record` per zone, name and type, keyed `<zone>/<name>/<type>`, holding every
-  value of that name and type (Gandi stores them as one set, written whole; `ttl` 3600 when
-  left out). A changed value or lifetime updates in place; a set taken out is deleted; a set not
-  listed is left alone. Each listed zone (also one with no record set, or written `zone:` with
-  nothing after it) gets the public marker `_tackler` TXT `"managed-by=tackler
-  repo=tunnel49/tackler"`, since Gandi records take no labels; `{}` manages no zone. The same
-  name and type twice in a zone fails the plan (OpenTofu's duplicate key), and so does an entry
-  for the marker (a precondition), naming zone, name and type. A name that already has records
-  at Gandi must not be listed (they would be replaced; `dns.yaml` says so) until the adopt mode
-  (tackler#48).
-- **One credential per module:** no default `github` or `gandi` provider configuration; the
-  labels module gets `github.labels`, whose token is `var.token_labels`, and the dns module
-  `gandi.dns`, whose token is `var.token_gandi`, both ephemeral inputs (`none` at Plan; at
-  Apply the labels App's token, and `gandi-read`, or `gandi-write` when `dns` changes). A text
+- **One credential per module:** no default `github` provider configuration; the
+  labels module gets `github.labels`, whose token is `var.token_labels`, an ephemeral input
+  (`none` at Plan; at Apply the labels App's token). A text
   check fails code where a module would borrow another's provider or token.
-- **Planned without Gandi:** the Gandi provider is configured with `none` and stage 2 has no
-  Gandi data source, so planning (refresh off) calls Gandi not at all; a scenario plans the test
-  zones with the real provider and every proxy closed. Plan holds no Gandi token, so nothing in
-  Plan can write DNS.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
-  `billing_account` and the module tokens (`token_labels`, `token_gandi`).
+  `billing_account` and the module tokens (`token_labels`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source), `hashicorp/google` 8.12.0, `hashicorp/random` 3.9.1 and the
-  community `go-gandi/gandi` 2.3.0 (main's; exact), `backend "gcs"` with prefix `2-workloads`,
+  `versions.tf` (its one source), `hashicorp/google` 8.12.0, and `hashicorp/random` 3.9.1, `backend "gcs"` with prefix `2-workloads`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
   with no hashes (a hash is of one build, and `tofu init` records the build at hand's, which the
   sealed plan carries), and the other three with the OpenTofu registry's hashes (from its
@@ -354,7 +338,7 @@ impersonation; the job's sign-in itself is left as it is.
   `TF_ENCRYPTION`, `TF_VAR_state_keys` and `TF_VAR_app_keys` are removed (stage 0 then gets the
   last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
-  `TF_VAR_token_labels`, `TF_VAR_token_planning` and `TF_VAR_token_gandi` are set to `none`.
+  `TF_VAR_token_labels` and `TF_VAR_token_planning` are set to `none`.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page. The saved
   plan is `tofu/<stage>/plan.tfplan`, kept only when there are changes.
@@ -533,7 +517,7 @@ Apply never run at once.
   "can't act as <rw>: only the approver's own first attempt of Setup · Apply may act as it".
   The token is masked at once and reaches OpenTofu as its only Google credential
   (`TofuEnvironment`, as Plan: the stage's encryption, no `TF_CLI_ARGS*`, no inherited GitHub or
-  Gandi credential, and `none` for the module and DNS tokens except stage 2's credentials
+  Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
 - **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
   missing object ("has no state"), an unreadable one, or another generation ("has changed since
@@ -577,15 +561,13 @@ Apply never run at once.
   | `labels` | readonly App, read half of `labels.json` | App `t49-tackler-labels`, `labels.json`'s permissions | `TF_VAR_token_labels` |
   | `planning` | readonly App, read half of `planning.json` | App `t49-tackler-tracking`, its permissions | `TF_VAR_token_planning` |
   | `repos` | readonly App, read half of `repos.json` | App `t49-tackler-repos`, its permissions | `TF_VAR_token_repos` |
-  | `dns` | secret `gandi-read` | secret `gandi-write` | `TF_VAR_token_gandi` |
 
-  Any other module gets no GitHub or Gandi credential. "The read half" is every permission of
+  Any other module gets no GitHub credential. "The read half" is every permission of
   the module's manifest as `read`. Order: after the approved plan is read, the write set is
   `stage.WriteSet` of it (the modules of the table it changes; nothing set, typed or inherited
   can widen it), then the read credentials (one readonly login, tokens for `labels`,
-  `planning`, `repos`, then `gandi-read`); the new plan is made with them; only once the plans
-  agree are the write credentials got (each changed module's own App login and token, then
-  `gandi-write` only when `dns` changes), and `tofu apply` gets them, the other modules keeping
+  `planning`, `repos`); the new plan is made with them; only once the plans
+  agree are the write credentials got (each changed module's own App login and token), and `tofu apply` gets them, the other modules keeping
   their read credential. `tofu show` gets `none` for every module. A refused comparison makes
   no write credential.
 - **App logins signed by Cloud KMS:** the key labelled `tackler-role=app-<role>` in `KEYRING`
@@ -595,9 +577,8 @@ Apply never run at once.
   afterwards; no private key is ever fetched. Then `GET /orgs/<owner>/installation` and `POST
   /app/installations/<id>/access_tokens` with exactly the permissions asked (an answer with
   other permissions is refused and that token revoked); 30-second timeout, no redirect
-  followed. The Gandi tokens are `gcloud secrets versions access latest` in the seed project.
-  The KMS and Secret Manager calls use the job's own sign-in, not the `-rw` account.
-- **Masking and revocation:** every login, token and Gandi token is masked (`::add-mask::`) as
+  followed. The KMS calls use the job's own sign-in, not the `-rw` account.
+- **Masking and revocation:** every login and token is masked (`::add-mask::`) as
   soon as it exists, and reaches OpenTofu only as its own module's input: never an argument, a
   file or a line of output. Every GitHub token the run made is revoked (`DELETE
   /installation/token`) when the command ends, applied, refused or failed; one that can't be is
@@ -769,9 +750,8 @@ Apply is in "Stage 2".
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
 policy or a whole object, since that drops whatever someone or something else added since it
-was read. A real need for a whole-object write is a change of its own that amends the spec. Two are
-allowed: a Gandi record set (below) and an organization policy, one rule per object, which has
-no call for a part of it.
+was read. A real need for a whole-object write is a change of its own that amends the spec. One is
+allowed: an organization policy, one rule per object, which has no call for a part of it.
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
@@ -789,9 +769,8 @@ Four checks hold the rule:
   `tofu/<n>-<name>/`, modules included, against the refused types of "Stage 0" (`google` and
   `google-beta` prefixes); it also requires an `_iam_member` in `0-bootstrap`. A text check sees
   blocks a `count = 0` hides, which a plan wouldn't.
-- **Text check of Gandi writes** (`tests/behaviour/object-writes/`): the only Gandi resource in
-  `tofu/**/*.tf` is `gandi_livedns_record`, one name and type of one zone; written whole, since
-  Gandi has no call for a single value (the spec allows it). No zone, domain or other resource.
+- **Text check of Gandi writes** (`tests/behaviour/object-writes/`): no Gandi resource in
+  `tofu/**/*.tf` (stage 2's DNS module is dropped; DNS comes back in Cloud DNS, tackler#101).
 - **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every

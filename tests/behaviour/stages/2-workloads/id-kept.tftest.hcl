@@ -14,17 +14,11 @@ mock_provider "github" {
   alias = "labels"
 }
 
-# The stand-in Gandi provider, under the configuration the dns module gets.
-mock_provider "gandi" {
-  alias = "dns"
-}
-
-# The test inputs: owner tunnel49, the placeholder token none for every module and for Gandi,
-# state bucket example-state and billing account 0A0A0A-1B1B1B-2C2C2C.
+# The test inputs: owner tunnel49, the placeholder token none for every module, state bucket
+# example-state and billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
   owner           = "tunnel49"
   token_labels    = "none"
-  token_gandi     = "none"
   state_bucket    = "example-state"
   billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }

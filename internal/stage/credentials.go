@@ -15,17 +15,15 @@ import (
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/planid"
-	"github.com/tunnel49/tackler/internal/run"
 )
 
-// Module is a stage 2 module with a GitHub or Gandi credential (design.md of
+// Module is a stage 2 module with a GitHub credential (design.md of
 // apply-credentials-for-stage-2, Decision 4): the OpenTofu input it gets the credential
-// through, and either its GitHub App's role (read through the readonly App, narrowed to the
-// read half of the App's permissions; written through its own App) or its Gandi secrets.
+// through, and its GitHub App's role (read through the readonly App, narrowed to the read half
+// of the App's permissions; written through its own App).
 type Module struct {
-	Module, Input           string
-	App                     string // the App's role, for a GitHub module
-	ReadSecret, WriteSecret string // the Secret Manager secrets, for dns
+	Module, Input string
+	App           string // the App's role
 }
 
 // Credentialed are the modules with a credential, in the order their credentials are got.
@@ -34,7 +32,6 @@ var Credentialed = []Module{
 	{Module: "labels", Input: "TF_VAR_token_labels", App: "labels"},
 	{Module: "planning", Input: "TF_VAR_token_planning", App: "planning"},
 	{Module: "repos", Input: "TF_VAR_token_repos", App: "repos"},
-	{Module: "dns", Input: "TF_VAR_token_gandi", ReadSecret: "gandi-read", WriteSecret: "gandi-write"},
 }
 
 // ReadHalf is permissions with every level read.
@@ -63,7 +60,7 @@ func WriteSet(approved []byte) ([]string, error) {
 	return out, nil
 }
 
-// workloads is the stage whose modules get GitHub and Gandi credentials.
+// workloads is the stage whose modules get GitHub credentials.
 const workloads = "2-workloads"
 
 // appsDir holds each App's manifest (<role>.json, naming the App) and client ID (<role>.client-id).
@@ -163,22 +160,18 @@ func newCredentials(j job, cfg applyConfig, gcloudEnv []string, stdout, stderr i
 func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"+value) }
 
 // read gets every module's read credential: a readonly App token narrowed to the read half of
-// the module's App, and gandi-read for dns. It gives token input -> credential, or why not.
+// the module's App. It gives token input -> credential, or why not.
 func (c *credentials) read() (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
 	for _, m := range Credentialed {
 		var value string
 		var err error
-		if m.App != "" {
-			if login == nil {
-				login, err = c.login("readonly")
-			}
-			if err == nil {
-				value, err = c.token(login, m.Module, "read", ReadHalf(c.cfg.permissions[m.App]))
-			}
-		} else {
-			value, err = c.secret(m.ReadSecret)
+		if login == nil {
+			login, err = c.login("readonly")
+		}
+		if err == nil {
+			value, err = c.token(login, m.Module, "read", ReadHalf(c.cfg.permissions[m.App]))
 		}
 		if err != nil {
 			return nil, fmt.Errorf("can't get read access for module %s: %s", m.Module, err.Error())
@@ -189,7 +182,7 @@ func (c *credentials) read() (map[string]string, error) {
 }
 
 // write gets the write credential of each module in w, in place of its read credential: a
-// token of the module's own App with its manifest's permissions, and gandi-write for dns.
+// token of the module's own App with its manifest's permissions.
 func (c *credentials) write(w []string, read map[string]string) (map[string]string, error) {
 	out := maps.Clone(read)
 	for _, m := range Credentialed {
@@ -197,15 +190,9 @@ func (c *credentials) write(w []string, read map[string]string) (map[string]stri
 			continue
 		}
 		var value string
-		var err error
-		if m.App != "" {
-			var login *appLogin
-			login, err = c.login(m.App)
-			if err == nil {
-				value, err = c.token(login, m.Module, "write", c.cfg.permissions[m.App])
-			}
-		} else {
-			value, err = c.secret(m.WriteSecret)
+		login, err := c.login(m.App)
+		if err == nil {
+			value, err = c.token(login, m.Module, "write", c.cfg.permissions[m.App])
 		}
 		if err != nil {
 			return nil, fmt.Errorf("can't get write access for module %s: %s; nothing was applied to stage %s", m.Module, err.Error(), workloads)
@@ -251,18 +238,6 @@ func (c *credentials) token(l *appLogin, module, kind string, permissions map[st
 		return "", err
 	}
 	c.made = append(c.made, madeToken{module, kind, value})
-	return value, nil
-}
-
-// secret reads a Gandi token from Secret Manager in the seed project.
-func (c *credentials) secret(name string) (string, error) {
-	res, err := c.job.run(run.Command{Name: "gcloud", Args: []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=" + c.cfg.seed},
-		Env: c.gcloudEnv})
-	value := strings.TrimSuffix(res.Stdout, "\n")
-	if f := res.Failed(err); f != nil || strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("the secret %s can't be read: %w", name, orEmpty(f, "it is empty"))
-	}
-	c.mask(value)
 	return value, nil
 }
 

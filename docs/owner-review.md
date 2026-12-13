@@ -179,6 +179,9 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 
 ## Change stage-2-dns-records
 
+Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in Cloud DNS
+(tackler#101). Kept as a record of what was decided.
+
 - **A zone written with nothing after it (`example.net:`) is a zone with no record set**: like
   `example.net: []`, it still gets the marker. Alternative: refuse it, naming the zone.
 - **An entry for the marker (`_tackler` TXT) is refused** (design.md, Decision 2), naming zone,

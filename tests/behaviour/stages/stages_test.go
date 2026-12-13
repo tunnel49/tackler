@@ -4,12 +4,11 @@
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
-// own, config/gcp/units.yaml when it names its own units, config/github/labels.yaml when it
-// names its own labels and config/gandi/dns.yaml when it names its own zones, add the
-// scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
+// own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
+// names its own labels, add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
 // directory there, a helper module a run names as `./tests/<dir>`), run `tofu init
 // -backend=false` and `tofu test` on that one file, and read the exit status and output. Nothing here calls
-// Google Cloud, GitHub or Gandi: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
+// Google Cloud or GitHub: tofu runs without any GOOGLE_*, CLOUDSDK_*, TF_VAR_* or token
 // variable, and `tofu test` with every proxy variable pointing at a closed port, so a request
 // that tried to leave would fail.
 //
@@ -92,9 +91,6 @@ type scenario struct {
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/labels.yaml; "" keeps the repository's.
 	labels string
-	// dns is the DNS configuration under tests/behaviour/stages/<stage>/ that replaces
-	// config/gandi/dns.yaml; "" keeps the repository's.
-	dns string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
 	// planRun, when set (with failingRun ""), is a run whose plan want and wantRE check:
@@ -448,18 +444,6 @@ func prepare(t *testing.T, sc scenario) string {
 			t.Fatalf("test labels: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(tree, "config", "github", "labels.yaml"), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if sc.dns != "" {
-		data, err := os.ReadFile(filepath.Join(sc.stage, sc.dns))
-		if err != nil {
-			t.Fatalf("test zones: %v", err)
-		}
-		if err := os.MkdirAll(filepath.Join(tree, "config", "gandi"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(tree, "config", "gandi", "dns.yaml"), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

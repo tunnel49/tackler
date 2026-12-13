@@ -1,3 +1,0 @@
-# Only zone example.net, with no record set (openspec/specs/dns-records/spec.md, in the change
-# stage-2-dns-records, "A zone listed with no record set still gets the marker").
-example.net: []

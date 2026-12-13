@@ -5,7 +5,6 @@
 package stages_test
 
 import (
-	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -20,7 +19,7 @@ import (
 // Requirement: A stage reads only its inputs and handed-on values while it is planned
 
 // liveData matches a data source of a provider that reads a live object.
-var liveData = regexp.MustCompile(`^(google|google-beta|github|gandi|tackler)_`)
+var liveData = regexp.MustCompile(`^(google|google-beta|github|tackler)_`)
 
 // Scenario: Stage 0 has no data source
 func TestStage0HasNoDataSource(t *testing.T) {
@@ -751,96 +750,6 @@ func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
 	}
 }
 
-// Requirement: The dns module holds only the Gandi credential
-
-// Scenario: The dns module holds only the Gandi credential
-// (read from the code: the module "dns" block's `providers` map, the provider "gandi"
-// configuration it names, the code of the module and of every module it calls, and every other
-// module block of the stage.)
-func TestTheDNSModuleHoldsOnlyTheGandiCredential(t *testing.T) {
-	t.Parallel()
-	const stage = "2-workloads"
-	files := readStage(t, stage)
-	own, inModules := stageOwnFiles(files, stage)
-	var dns *hclBlock
-	for _, m := range hclBlocks(own, "module") {
-		if m.name == "dns" {
-			dns = &m
-			if given := allProvidersGiven(m.body); len(given) != 1 || given[0] != "gandi.dns" {
-				t.Errorf("%s:%d: module \"dns\" is given the provider configurations %q, want exactly [gandi.dns]", m.file, m.line, given)
-			}
-			continue
-		}
-		if given := providersGiven(m.body, "gandi"); len(given) != 0 {
-			t.Errorf("%s:%d: module %q is given the Gandi provider configurations %q, want none", m.file, m.line, m.name, given)
-		}
-	}
-	if dns == nil {
-		t.Fatalf("tofu/%s/ calls no module \"dns\"", stage)
-	}
-	var config *hclBlock
-	for _, p := range hclBlocks(own, "provider") {
-		if p.name == "gandi" && attr(p.body, "alias") == `"dns"` {
-			config = &p
-		}
-	}
-	if config == nil {
-		t.Fatalf(`tofu/%s/ has no provider "gandi" configuration with alias "dns"`, stage)
-	}
-	if got := attr(config.body, "personal_access_token"); got != "var.token_gandi" {
-		t.Errorf("%s:%d: gandi.dns's personal access token is %q, want var.token_gandi", config.file, config.line, got)
-	}
-	calls, code := moduleTree(*dns, "tofu/"+stage, inModules)
-	if len(code) == 0 {
-		t.Fatalf("no .tf file read for module \"dns\" (source %s)", attr(dns.body, "source"))
-	}
-	for _, c := range calls[1:] {
-		if given := allProvidersGiven(c.body); len(given) != 0 {
-			t.Errorf("%s:%d: module %q, under the dns module, is given the provider configurations %q", c.file, c.line, c.name, given)
-		}
-	}
-	for _, p := range hclBlocks(code, "provider") {
-		t.Errorf("%s:%d: the dns module declares a provider %q configuration of its own", p.file, p.line, p.name)
-	}
-	for _, b := range blocks(code) {
-		if strings.HasPrefix(b.typ, "github_") || strings.HasPrefix(b.typ, "google_") {
-			t.Errorf("%s:%d: the dns module declares %s %q %q", b.file, b.line, b.kind, b.typ, b.name)
-		}
-	}
-}
-
-// Scenario: Stage 2 has no default Gandi provider configuration
-// (every provider "gandi" block under tofu/2-workloads/, modules included: exactly one, aliased
-// dns.)
-func TestStage2HasNoDefaultGandiProviderConfiguration(t *testing.T) {
-	t.Parallel()
-	var configs []hclBlock
-	for _, p := range hclBlocks(readStage(t, "2-workloads"), "provider") {
-		if p.name == "gandi" {
-			configs = append(configs, p)
-		}
-	}
-	if len(configs) != 1 {
-		t.Errorf("tofu/2-workloads/ declares %d provider \"gandi\" configurations, want exactly 1", len(configs))
-	}
-	for _, p := range configs {
-		if alias := attr(p.body, "alias"); alias != `"dns"` {
-			t.Errorf("%s:%d: provider \"gandi\" has the alias %s, want \"dns\"", p.file, p.line, cmp.Or(alias, "(none)"))
-		}
-	}
-}
-
-// allProvidersGiven returns every provider configuration (name or name.<alias>) a module
-// block's `providers` map gives it.
-func allProvidersGiven(body string) []string {
-	providers := braced(body, regexp.MustCompile(`(?m)^\s*providers\s*=\s*\{`))
-	var out []string
-	for _, m := range regexp.MustCompile(`=\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)?)\b`).FindAllStringSubmatch(providers, -1) {
-		out = append(out, m[1])
-	}
-	return out
-}
-
 // hclBlock is a top-level block of one kind (module, provider, variable), with its first label
 // and its text from header to closing brace.
 type hclBlock struct {
@@ -967,42 +876,6 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 	}
 }
 
-// Scenario: Code that would borrow the Gandi credential fails the check
-// (as "Code that would borrow a credential fails the check", whose case "the stage as it is"
-// also covers the Gandi part: one case per planted violation, each on a copy of tofu/2-workloads/.)
-func TestCodeThatWouldBorrowTheGandiCredentialFailsTheCheck(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		name string
-		edit func(t *testing.T, stage string)
-		want string
-	}{
-		{"a gandi_livedns_record resource in the stage's own code", func(t *testing.T, stage string) {
-			plant(t, filepath.Join(stage, "planted.tf"), "resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n")
-		}, `resource "gandi_livedns_record" "planted"`},
-		{"the labels module also given the Gandi configuration", func(t *testing.T, stage string) {
-			replaceIn(t, filepath.Join(stage, "main.tf"), "providers = { github = github.labels }", "providers = { github = github.labels, gandi = gandi.dns }")
-		}, `module "labels"`},
-		{"a Gandi provider configuration without an alias", func(t *testing.T, stage string) {
-			plant(t, filepath.Join(stage, "planted.tf"), "provider \"gandi\" {\n  personal_access_token = var.token_gandi\n}\n")
-		}, `planted.tf:1: provider "gandi"`},
-		{"the Gandi configuration's token set to the input token_labels", func(t *testing.T, stage string) {
-			replaceIn(t, filepath.Join(stage, "providers.tf"), "var.token_gandi", "var.token_labels")
-		}, "gandi.dns"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			copied := t.TempDir()
-			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
-			problems := borrowedCredentials(copied)
-			if !mentions(problems, c.want) {
-				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
-			}
-		})
-	}
-}
-
 // replaceIn replaces every old with new in the file at path, failing when there is none.
 func replaceIn(t *testing.T, path, old, new string) {
 	t.Helper()
@@ -1022,9 +895,7 @@ func replaceIn(t *testing.T, path, old, new string) {
 // piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
 // stage's own code, a module holding GitHub resources that is not given exactly its own
 // configuration github.<module>, and a GitHub provider configuration without an alias or whose
-// token is not its module's input token_<alias>; likewise for Gandi: a Gandi resource in the
-// stage's own code, a module other than dns given a Gandi configuration, and a Gandi
-// configuration not aliased dns or whose token is not the input token_gandi.
+// token is not its module's input token_<alias>.
 func borrowedCredentials(repo string) []string {
 	const stage = "2-workloads"
 	files, err := readStageAt(repo, stage)
@@ -1034,14 +905,11 @@ func borrowedCredentials(repo string) []string {
 	own, inModules := stageOwnFiles(files, stage)
 	var problems []string
 	for _, b := range blocks(own) {
-		if b.kind == "resource" && (strings.HasPrefix(b.typ, "github_") || strings.HasPrefix(b.typ, "gandi_")) {
+		if b.kind == "resource" && strings.HasPrefix(b.typ, "github_") {
 			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is in the stage's own code, outside any module", b.file, b.line, b.typ, b.name))
 		}
 	}
 	for _, m := range hclBlocks(own, "module") {
-		if given := providersGiven(m.body, "gandi"); m.name != "dns" && len(given) != 0 {
-			problems = append(problems, fmt.Sprintf("%s:%d: module %q is given the Gandi provider configurations %q, want none", m.file, m.line, m.name, given))
-		}
 		dir := path.Join("tofu", stage, strings.Trim(attr(m.body, "source"), `"`)) + "/"
 		github := false
 		for _, b := range blocks(inModules) {
@@ -1054,14 +922,6 @@ func borrowedCredentials(repo string) []string {
 		}
 	}
 	for _, p := range hclBlocks(files, "provider") {
-		if p.name == "gandi" {
-			if alias := attr(p.body, "alias"); alias != `"dns"` {
-				problems = append(problems, fmt.Sprintf("%s:%d: provider \"gandi\" has the alias %s, want \"dns\"", p.file, p.line, cmp.Or(alias, "(none)")))
-			} else if token := attr(p.body, "personal_access_token"); token != "var.token_gandi" {
-				problems = append(problems, fmt.Sprintf("%s:%d: provider gandi.dns's personal access token is %q, want var.token_gandi", p.file, p.line, token))
-			}
-			continue
-		}
 		if p.name != "github" {
 			continue
 		}
@@ -1158,11 +1018,11 @@ func providersGiven(body, name string) []string {
 // Requirement: Module tokens are ephemeral inputs
 
 // Scenario: The labels token is ephemeral
-// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels and the
-// dns module's token_gandi among them.)
+// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels among
+// them.)
 func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 	t.Parallel()
-	missing := map[string]bool{"token_labels": true, "token_gandi": true}
+	missing := map[string]bool{"token_labels": true}
 	for _, v := range hclBlocks(readStage(t, "2-workloads"), "variable") {
 		if !strings.HasPrefix(v.name, "token_") {
 			continue

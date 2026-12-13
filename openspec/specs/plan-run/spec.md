@@ -94,9 +94,9 @@ changes.
 - **THEN** afterwards `tofu/1-resman/plan.tfplan` exists and neither `tofu/0-bootstrap/plan.tfplan` nor `tofu/2-workloads/plan.tfplan` does
 
 #### Scenario: Stage 2 is planned from its state alone
-- **WHEN** a valid run is made, stage `2-workloads` has changes, and a GitHub App token (`ghs_example`), a Gandi token (`example-gandi`) and a GitHub token (`ghs_ambient`) are in the run's environment
-- **THEN** stage `2-workloads` is planned with the placeholder `none` as every module's GitHub token and as the Gandi token
-- **AND** none of `ghs_example`, `example-gandi` and `ghs_ambient` reaches OpenTofu
+- **WHEN** a valid run is made, stage `2-workloads` has changes, and a GitHub App token (`ghs_example`) and a GitHub token (`ghs_ambient`) are in the run's environment
+- **THEN** stage `2-workloads` is planned with the placeholder `none` as every module's GitHub token
+- **AND** none of `ghs_example` and `ghs_ambient` reaches OpenTofu
 
 ### Requirement: Each stage is planned with only its own read-only access
 On reaching stage `<n>-<name>`, and not before, the run SHALL obtain that stage's read-only access

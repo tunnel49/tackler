@@ -45,18 +45,9 @@ func signCall(role string) []string {
 		"--location=europe-north1", "--project=example-seed", "--digest-algorithm=sha256"}
 }
 
-func secretCall(name string) []string {
-	return []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=example-seed"}
-}
-
 func bugLabel() tofuplan.Change {
 	return tofuplan.Change{Address: "module.labels.github_label.bug", Actions: []string{"update"},
 		Before: map[string]any{"color": "d73a4a"}, After: map[string]any{"color": "ee0701"}}
-}
-
-func wwwRecord() tofuplan.Change {
-	return tofuplan.Change{Address: "module.dns.gandi_livedns_record.www", Actions: []string{"update"},
-		Before: map[string]any{"values": []any{"a."}}, After: map[string]any{"values": []any{"b."}}}
 }
 
 func loomRepo() tofuplan.Change {
@@ -90,12 +81,12 @@ func githubFake(t *testing.T) *githubapi.Server {
 	return api
 }
 
-// stage2Fake answers a valid stage 2 apply whose plans both change labels and dns, unless an
-// extra rule answers otherwise.
+// stage2Fake answers a valid stage 2 apply whose plans both change labels, unless an extra rule
+// answers otherwise.
 func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
-	plan := planJSON(bugLabel(), wwwRecord())
+	plan := planJSON(bugLabel())
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", wlTokenCall...),
@@ -104,8 +95,6 @@ func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 		fakecli.Exact(fakecli.Answer{Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan"}}, "tofu", freshPlanCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plan}, "tofu", showFreshCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "apply output\n"}, "tofu", applyCall...),
-		fakecli.Exact(fakecli.Answer{Stdout: "example-gandi-read\n"}, "gcloud", secretCall("gandi-read")...),
-		fakecli.Exact(fakecli.Answer{Stdout: "example-gandi-write\n"}, "gcloud", secretCall("gandi-write")...),
 	)
 	for _, role := range appRoles {
 		f.Answer(t,
@@ -138,8 +127,7 @@ func shortCalls(res inproc.Result) []string {
 }
 
 func readCalls() []string {
-	return []string{line("gcloud", keysListCall("readonly")), line("gcloud", versionsCall("readonly")), line("gcloud", signCall("readonly")),
-		line("gcloud", secretCall("gandi-read"))}
+	return []string{line("gcloud", keysListCall("readonly")), line("gcloud", versionsCall("readonly")), line("gcloud", signCall("readonly"))}
 }
 
 func writeCalls(role string) []string {
@@ -183,7 +171,7 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	want = append(want, writeCalls("labels")...)
-	want = append(want, line("gcloud", secretCall("gandi-write")), line("tofu", applyCall))
+	want = append(want, line("tofu", applyCall))
 	wantLines(t, "calls", shortCalls(res), want...)
 	wantLines(t, "requests", requestLines(api),
 		"GET /orgs/tunnel49/installation",
@@ -200,7 +188,7 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 // tokenInputs are a tofu call's module token inputs.
 func tokenInputs(c fakecli.Call) map[string]string {
 	out := map[string]string{}
-	for _, in := range []string{"TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_repos", "TF_VAR_token_gandi"} {
+	for _, in := range []string{"TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_token_repos"} {
 		v, _ := c.Getenv(in)
 		out[in] = v
 	}
@@ -210,11 +198,9 @@ func tokenInputs(c fakecli.Call) map[string]string {
 func TestOnlyPlanAndApplyGetModuleCredentials(t *testing.T) {
 	api := githubFake(t)
 	res := applyWorkloads(t, stage2Fake(t), api)
-	none := map[string]string{"TF_VAR_token_labels": "none", "TF_VAR_token_planning": "none", "TF_VAR_token_repos": "none", "TF_VAR_token_gandi": "none"}
-	read := map[string]string{"TF_VAR_token_labels": "ghs_readonly_1", "TF_VAR_token_planning": "ghs_readonly_2", "TF_VAR_token_repos": "ghs_readonly_3",
-		"TF_VAR_token_gandi": "example-gandi-read"}
-	write := map[string]string{"TF_VAR_token_labels": "ghs_labels_4", "TF_VAR_token_planning": "ghs_readonly_2", "TF_VAR_token_repos": "ghs_readonly_3",
-		"TF_VAR_token_gandi": "example-gandi-write"}
+	none := map[string]string{"TF_VAR_token_labels": "none", "TF_VAR_token_planning": "none", "TF_VAR_token_repos": "none"}
+	read := map[string]string{"TF_VAR_token_labels": "ghs_readonly_1", "TF_VAR_token_planning": "ghs_readonly_2", "TF_VAR_token_repos": "ghs_readonly_3"}
+	write := map[string]string{"TF_VAR_token_labels": "ghs_labels_4", "TF_VAR_token_planning": "ghs_readonly_2", "TF_VAR_token_repos": "ghs_readonly_3"}
 	for _, c := range res.Calls {
 		if c.Program != "tofu" {
 			continue
@@ -234,7 +220,7 @@ func TestOnlyPlanAndApplyGetModuleCredentials(t *testing.T) {
 
 func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 	api := githubFake(t)
-	res := applyWorkloads(t, stage2Fake(t, fakecli.Exact(fakecli.Answer{Stdout: planJSON(bugLabel(), wwwRecord(), loomRepo())}, "tofu", showFreshCall...)), api)
+	res := applyWorkloads(t, stage2Fake(t, fakecli.Exact(fakecli.Answer{Stdout: planJSON(bugLabel(), loomRepo())}, "tofu", showFreshCall...)), api)
 	if res.Code != 1 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -247,39 +233,4 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,
 		`ghs_readonly_2 t49-tackler-plan {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
 		`ghs_readonly_3 t49-tackler-plan {"administration":"read","metadata":"read"} revoked 1`)
-}
-
-func TestGandiWriteIsReadOnlyWhenDNSGetsWriteAccess(t *testing.T) {
-	api := githubFake(t)
-	only := planJSON(bugLabel())
-	res := applyWorkloads(t, stage2Fake(t,
-		fakecli.Exact(fakecli.Answer{Stdout: only}, "tofu", showApprovedCall...),
-		fakecli.Exact(fakecli.Answer{Stdout: only}, "tofu", showFreshCall...)), api)
-	if res.Code != 0 {
-		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
-	}
-	for _, c := range res.Calls {
-		if c.Is("gcloud", secretCall("gandi-write")...) {
-			t.Errorf("gandi-write is read")
-		}
-		if c.Is("tofu", "apply") {
-			if v, _ := c.Getenv("TF_VAR_token_gandi"); v != "example-gandi-read" {
-				t.Errorf("applied with the Gandi token %q", v)
-			}
-		}
-	}
-}
-
-func TestOnlyDNSChangedMakesNoWriteToken(t *testing.T) {
-	api := githubFake(t)
-	only := planJSON(wwwRecord())
-	res := applyWorkloads(t, stage2Fake(t,
-		fakecli.Exact(fakecli.Answer{Stdout: only}, "tofu", showApprovedCall...),
-		fakecli.Exact(fakecli.Answer{Stdout: only}, "tofu", showFreshCall...)), api)
-	if res.Code != 0 {
-		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
-	}
-	if got := len(api.Tokens()); got != 3 {
-		t.Errorf("%d tokens made, want the 3 read tokens", got)
-	}
 }

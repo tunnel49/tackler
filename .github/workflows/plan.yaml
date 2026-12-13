@@ -2,8 +2,8 @@
 # first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`,
 # including whether to seal a stage for Apply; this file only signs in once, as environment
 # plan, runs it, and keeps what it sealed for one day. It names the key ring: the command finds
-# each stage's key on it by label. No inputs, no conditions, no App token
-# or DNS token, no secret.
+# each stage's key on it by label. No inputs, no conditions, no App token,
+# no secret.
 name: "Setup · Plan"
 
 on:
