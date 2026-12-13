@@ -215,3 +215,15 @@ func TestNoSecretReachesTheServicesConfiguration(t *testing.T) {
 		file:  "no-secret-in-service.tftest.hcl",
 	})
 }
+
+// Requirement: The service is marked as stage 2's
+
+// Scenario: The service's labels
+func TestTheServicesLabels(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service's labels",
+		stage: "2-workloads",
+		file:  "service-labels.tftest.hcl",
+	})
+}
