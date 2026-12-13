@@ -157,9 +157,10 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	a, err := s.readApp(context.Background())
 	switch {
 	case errors.Is(err, errNotSetUp):
-		s.unavailable(w, http.StatusServiceUnavailable,
-			"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
-			err.Error())
+		s.unavailableWith(w, http.StatusServiceUnavailable, problem{
+			Message: "The sign-in App isn't set up: its secret has no version yet. Create the App, then run the workflow \"Setup · Import an App key\" to import it.",
+			Setup:   true,
+		}, err.Error())
 	case errors.Is(err, errUnreadable):
 		s.unavailable(w, http.StatusInternalServerError,
 			"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", err.Error())
@@ -220,15 +221,20 @@ var securityHeaders = map[string]string{
 	"Cache-Control":              "no-store",
 }
 
-// problem is a page that says what went wrong, with a reference to the log line that says why.
-type problem struct{ Message, Reference string }
+// problem is a page that says what went wrong, with a reference to the log line that says why,
+// and with Setup a link to the setup page.
+type problem struct {
+	Message, Reference string
+	Setup              bool
+}
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>{{.Message}}</p>
-{{if .Reference}}<p>Reference: {{.Reference}}</p>
+{{if .Setup}}<p><a href="/setup">Create the sign-in App</a></p>
+{{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
 {{end}}</body>
 </html>
 `))
@@ -239,9 +245,14 @@ const notAvailable = "Sign-in isn't available right now. Give the reference belo
 // unavailable answers a visitor without a session with message and a new reference, and logs
 // upstream, the reason, with that reference: the reason stays out of the page.
 func (s *Service) unavailable(w http.ResponseWriter, status int, message, upstream string) {
-	ref := s.reference()
-	fmt.Fprintf(s.cfg.Log, "sign-in: failed (reference %s): %q\n", ref, upstream)
-	writeProblem(w, status, problem{Message: message, Reference: ref})
+	s.unavailableWith(w, status, problem{Message: message}, upstream)
+}
+
+// unavailableWith is unavailable with the page p, given its reference.
+func (s *Service) unavailableWith(w http.ResponseWriter, status int, p problem, upstream string) {
+	p.Reference = s.reference()
+	fmt.Fprintf(s.cfg.Log, "sign-in: failed (reference %s): %q\n", p.Reference, upstream)
+	writeProblem(w, status, p)
 }
 
 // reference names one failure in the log: the time to the second and a count, no random value.
