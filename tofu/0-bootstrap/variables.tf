@@ -115,3 +115,14 @@ variable "location" {
   type        = string
   default     = "europe-north1"
 }
+
+# The address that gets Google's security, billing and outage mail (essential contacts), from
+# the setting ALERT_EMAIL. Sensitive: a personal address stays out of plans and logs. No value
+# by default: a first run limited to bootstrap.targets needs none (design.md of
+# stage-0-organization-baseline, Decision 2).
+variable "alert_email" {
+  description = "The essential contacts' address."
+  type        = string
+  sensitive   = true
+  default     = null
+}

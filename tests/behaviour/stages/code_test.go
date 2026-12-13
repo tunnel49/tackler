@@ -112,26 +112,77 @@ func TestAMissingInputStopsThePlan(t *testing.T) {
 // Requirement: Kept objects are named from inputs, never anew
 
 // Scenario: Keys, ring, bucket and project come from the inputs
+// (The run checks names and labels; every planned object with a project, outside the
+// organization baseline (baselineAddresses, baseline_test.go) and folder units, is in the seed
+// project t49-seedaa.)
 func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 	t.Parallel()
+	name := "Keys, ring, bucket and project come from the inputs"
 	runScenario(t, scenario{
-		name:  "Keys, ring, bucket and project come from the inputs",
-		stage: "0-bootstrap",
-		file:  "named-from-inputs.tftest.hcl",
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "named-from-inputs.tftest.hcl",
+		planRun: "kept_objects_are_named_from_the_inputs",
+		check: func(t *testing.T, plan string) {
+			seen := 0
+			for _, o := range plannedObjects(plan) {
+				if baselineAddresses[strings.SplitN(o.addr, "[", 2)[0]] || o.addr == "google_folder.units" {
+					continue
+				}
+				project, ok := o.attrs["project"]
+				if !ok {
+					continue
+				}
+				seen++
+				if strings.TrimPrefix(project, "projects/") != "t49-seedaa" {
+					t.Errorf("Scenario %q: %s is planned in project %s, not the seed project t49-seedaa", name, o.addr, project)
+				}
+			}
+			if seen == 0 {
+				t.Errorf("Scenario %q: the plan holds no object with a project:\n%s", name, plan)
+			}
+		},
 	})
 }
 
 // Scenario: Keys, ring, bucket and project come from the inputs
-// (the requirement's "the stage SHALL generate no random name": design.md, Decision 7, no
-// random_ resource in stage 0).
+// (the requirement's "the stage SHALL generate no random name but the logs project's ID":
+// design.md, Decision 7, no random_ resource in stage 0 but random_string.logs, main's address,
+// stage-0-organization-baseline's design.md, Decision 1).
 func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	t.Parallel()
 	for _, b := range blocks(readStage(t, "0-bootstrap")) {
-		if strings.HasPrefix(b.typ, "random_") {
+		if strings.HasPrefix(b.typ, "random_") && b.kind+" "+b.typ+"."+b.name != "resource random_string.logs" {
 			t.Errorf("%s:%d: %s %q %q generates a name: kept objects are named from inputs", b.file, b.line, b.kind, b.typ, b.name)
 		}
 	}
 }
+
+// Scenario: The logs project's ID is the only random name
+// (The run checks the ID; the state the run leaves, as `tofu test -verbose` prints it, holds no
+// object of hashicorp/random but random_string.logs.)
+func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The logs project's ID is the only random name",
+		stage:   "0-bootstrap",
+		file:    "logs-id-only-random.tftest.hcl",
+		planRun: "apply_with_the_test_inputs",
+		check: func(t *testing.T, state string) {
+			var generated []string
+			for _, m := range randomObject.FindAllStringSubmatch(state, -1) {
+				generated = append(generated, m[1])
+			}
+			if len(generated) != 1 || generated[0] != "random_string.logs" {
+				t.Errorf("stage 0 generated %v, want only random_string.logs:\n%s", generated, state)
+			}
+		},
+	})
+}
+
+// randomObject finds an object of hashicorp/random in the state `tofu test -verbose` prints:
+// its address on a line `# <address>:`, in a module or not.
+var randomObject = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?random_[a-z_]+\.[^:\s]+):`)
 
 // Scenario: Accounts, pool, provider and secrets have main's names
 func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
@@ -140,6 +191,16 @@ func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 		name:  "Accounts, pool, provider and secrets have main's names",
 		stage: "0-bootstrap",
 		file:  "main-names.tftest.hcl",
+	})
+}
+
+// Scenario: The baseline's objects have main's names
+func TestTheBaselinesObjectsHaveMainsNames(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The baseline's objects have main's names",
+		stage: "0-bootstrap",
+		file:  "baseline-names.tftest.hcl",
 	})
 }
 
@@ -170,6 +231,13 @@ func TestObjectsAreMarkedAsStage0s(t *testing.T) {
 // which mock_provider doesn't apply to planned objects: read from the code).
 func TestObjectsAreMarkedAsStage0sByTheProvider(t *testing.T) {
 	t.Parallel()
+	markedByTheProvider(t)
+}
+
+// markedByTheProvider checks that stage 0's provider "google" labels every object
+// managed-by=tackler and tackler-stage=0-bootstrap, and that no code names tackler-root.
+func markedByTheProvider(t *testing.T) {
+	t.Helper()
 	files := readStage(t, "0-bootstrap")
 	var text strings.Builder
 	for _, f := range files {
@@ -244,6 +312,31 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 	})
 }
 
+// Scenario: Replacing foundation or the logs project fails
+func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
+	t.Parallel()
+	t.Run("the folder foundation", func(t *testing.T) {
+		t.Parallel()
+		runScenario(t, scenario{
+			name:       "Replacing foundation or the logs project fails",
+			stage:      "0-bootstrap",
+			file:       "replace-foundation.tftest.hcl",
+			failingRun: "plan_replacing_foundation",
+			wantRE:     []string{`Resource instance google_folder\.foundation has prevent_destroy set, but the plan calls for it to be destroyed`},
+		})
+	})
+	t.Run("the logs project", func(t *testing.T) {
+		t.Parallel()
+		runScenario(t, scenario{
+			name:       "Replacing foundation or the logs project fails",
+			stage:      "0-bootstrap",
+			file:       "replace-logs-project.tftest.hcl",
+			failingRun: "plan_replacing_the_logs_project",
+			wantRE:     []string{`Resource instance google_project\.logs has prevent_destroy set, but the plan calls for it to be destroyed`},
+		})
+	})
+}
+
 // Requirement: A stage's access is tested without Google Cloud
 
 // Scenario: The stage tests run without credentials
@@ -285,23 +378,27 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 
 // grantAddresses are design.md Decision 6's grant resources: the stage's test interface, with
 // google_kms_key_ring_iam_member.list_keys from openspec/changes/archive/2026-12-12-plan-finds-keys-by-label
-// (design.md, Decision 3).
-var grantAddresses = map[string]bool{
-	"google_service_account_iam_member.impersonate": true,
-	"google_kms_crypto_key_iam_member.state":        true,
-	"google_kms_crypto_key_iam_member.app_sign":     true,
-	"google_kms_crypto_key_iam_member.app_import":   true,
-	"google_storage_bucket_iam_member.state":        true,
-	"google_storage_bucket_iam_member.outputs":      true,
-	"google_storage_bucket_iam_member.handed_on":    true,
-	"google_kms_key_ring_iam_member.find_keys":      true,
-	"google_kms_key_ring_iam_member.app_import":     true,
-	"google_kms_key_ring_iam_member.list_keys":      true,
-	"google_secret_manager_secret_iam_member.gandi": true,
-	"google_project_iam_member.stage":               true,
-	"google_organization_iam_member.stage":          true,
-	"google_folder_iam_member.stage":                true,
-	"google_billing_account_iam_member.stage":       true,
+// (design.md, Decision 3), and the organization baseline's grants
+// (openspec/changes/archive/2026-12-13-stage-0-organization-baseline), each with the spec whose grants it holds.
+var grantAddresses = map[string]string{
+	"google_service_account_iam_member.impersonate": "stage-access",
+	"google_kms_crypto_key_iam_member.state":        "stage-access",
+	"google_kms_crypto_key_iam_member.app_sign":     "stage-access",
+	"google_kms_crypto_key_iam_member.app_import":   "stage-access",
+	"google_storage_bucket_iam_member.state":        "stage-access",
+	"google_storage_bucket_iam_member.outputs":      "stage-access",
+	"google_storage_bucket_iam_member.handed_on":    "stage-access",
+	"google_kms_key_ring_iam_member.find_keys":      "stage-access",
+	"google_kms_key_ring_iam_member.app_import":     "stage-access",
+	"google_kms_key_ring_iam_member.list_keys":      "stage-access",
+	"google_secret_manager_secret_iam_member.gandi": "stage-access",
+	"google_project_iam_member.stage":               "stage-access",
+	"google_organization_iam_member.stage":          "stage-access",
+	"google_folder_iam_member.stage":                "stage-access",
+	"google_billing_account_iam_member.stage":       "stage-access",
+	"google_project_iam_member.audit_sink":          "organization-baseline",
+	"google_organization_iam_member.groups":         "organization-baseline",
+	"google_billing_account_iam_member.groups":      "organization-baseline",
 }
 
 // Scenario: The stage tests run without credentials
@@ -314,7 +411,7 @@ func TestTheStageTestsRunWithoutCredentialsCoverEveryGrant(t *testing.T) {
 		if b.kind != "resource" || !grant.MatchString(b.typ) {
 			continue
 		}
-		if addr := b.typ + "." + b.name; !grantAddresses[addr] {
+		if addr := b.typ + "." + b.name; grantAddresses[addr] == "" {
 			t.Errorf("%s:%d: grant %s is not one of design.md Decision 6's addresses, so no stage test reads it", b.file, b.line, addr)
 		}
 	}

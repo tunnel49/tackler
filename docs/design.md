@@ -82,17 +82,17 @@ the four App keys (import-only RSA 2048 signing keys), the state bucket, the sec
 `gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization, and the object
-`outputs/0-bootstrap.json` it hands on to stage 1. Other
-organization objects (org policies, logs project, billing export, contacts, groups) are not in
-it yet.
+`outputs/0-bootstrap.json` it hands on to stage 1; and the organization baseline (spec
+`organization-baseline`, below).
 
 - **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
   `disable_dependent_services` false: no plan turns an API off. Every resource in the seed
   project has `depends_on` on them, so a run limited to a few resources turns them on first
-  (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). Main's `orgpolicy`, `logging` and
-  `essentialcontacts` come with the organization baseline.
+  (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
+  `logging` and `essentialcontacts` to the same set, so the first run turns them on too
+  (turning an API on creates nothing).
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
   `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
 - **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
@@ -110,14 +110,42 @@ it yet.
   billing account). OpenTofu adds each target's dependencies, so `terraform_data.config` (the
   configuration check) comes too. The first normal Apply creates the rest (Gandi secrets, folder
   `units` and the object stage 0 hands on, the `outputs/` grants, App key grants, the app-import
-  roles). The bootstrap program's
+  roles, the whole organization baseline). The bootstrap program's
   new-organization run applies it (below; `docs/bootstrap.md`).
+- **Organization baseline** (`organization.tf`, from `config/gcp/org.yaml`; main's names and
+  resource addresses, so the cut-over carries main's state entries over): folder `foundation`
+  under the organization (`prevent_destroy`); the admin groups' roles on the organization and
+  the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
+  organization policies (`policies:`, one `google_org_policy_policy` per rule: `enforce` on/off
+  rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
+  `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
+  project's audit logs there (data-access logs stay off), whose identity holds
+  `roles/logging.bucketWriter` on the logs project (main's grant); the dataset `billing_export`
+  (EU, no access entries, so its ACL is Google's default and never written whole); and the
+  essential contacts (`contacts:` takes only `alerts`, the address from the input
+  `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
+- **The logs project's random ID:** a project ID can't change and stays taken after deletion,
+  so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
+  3.9.1), made at the first apply and kept in the state, the one `random_` resource in stage 0;
+  the display name (`logs.project`, `t49-logs`) and labels (`tackler-role=audit-logs`,
+  `integrity-tier=control`, `data-class=confidential`) say what it is. `prevent_destroy` and
+  `deletion_policy = "PREVENT"`.
+- **The alert address:** `alert_email` is sensitive and has a null default; the contact's
+  precondition refuses a plan without it. So a full plan without it fails naming it, while the
+  first run (the bootstrap set holds no contact) needs none; `stage plan` and `stage apply`
+  still stop without `ALERT_EMAIL`, as for every declared input. Sensitive, not ephemeral: the
+  contact keeps the address in the state, but no plan text shows it.
+- **Still by hand:** the seed project as a project, the Cloud Identity groups and their
+  members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
+  and their keys, the Gandi tokens' values, and on a new organization the three policies Google
+  sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
   comes from its inputs (`variables.tf`): `seed_project`, `seed_project_number` (the pool is
   named by it), `state_bucket`, `kms_key_ring`, `state_keys` and `app_keys` (maps of opaque key
   names, `t49-<6>`, by stage and by App), `repo`, `repo_id`, `owner_id`, `org_id`,
-  `billing_account`, `location`. Each input's form is checked before anything is
+  `billing_account`, `alert_email`, `location`. Each input's form is checked before anything is
   planned, the message naming the input. A grant names the service accounts, keys, key ring,
   bucket, secrets and custom roles of stage 0 by reference to those resources (`.email`, `.name`,
   `.id`, as main did), so until request 6 adopts them a real plan shows those members and
@@ -128,12 +156,13 @@ it yet.
   object); no stage uses `_iam_policy`, `_iam_binding`, `_iam_audit_config`, the
   `google_iam_policy` data source or a whole-ACL resource, because those replace whatever someone
   or something else granted on the object (see "Object writes").
-- **Kept names:** every object's name comes from an input or is main's fixed name; there is no
-  `random_string`. Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
+- **Kept names:** every object's name comes from an input or is main's fixed name, but the logs
+  project's random ID (above). Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
   destroy or replace one fails.
 - **Marked as stage 0's:** the provider's `default_labels` are `managed-by=tackler`,
   `tackler-stage=0-bootstrap`; keys and the bucket also carry `tackler-role`.
-- **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` pinned exactly (8.12.0), with the lock
+- **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` (8.12.0) and `hashicorp/random` (3.9.1)
+  pinned exactly, with the lock
   file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
   plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
 - **Built and tested only:** nothing is imported. Every input but `repo` and `location` (which
@@ -284,7 +313,7 @@ impersonation; the job's sign-in itself is left as it is.
   (`variable` blocks in its code files, read as the `import` blocks are, before any call),
   OpenTofu gets `TF_VAR_<input>` from the setting beside it: `seed_project` ← `SEED_PROJECT`,
   `seed_project_number` ← `SEED_PROJECT_NUMBER`, `state_bucket` ← `STATE_BUCKET`, `kms_key_ring`
-  ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `repo_id` ←
+  ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `alert_email` ← `ALERT_EMAIL`, `repo_id` ←
   `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID`, `owner` ←
   `GITHUB_REPOSITORY_OWNER` (the last three are the runner's own, which a workflow can't
   override; `owner` is stage 2's, the owner Apply makes App tokens on). An input the stage doesn't declare gets
@@ -372,8 +401,9 @@ inputs and no conditions.
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
   when nothing will be applied), all checked first. No state key setting. The workflow also
-  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` (repository variables
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`; `SEED_PROJECT`, `STATE_BUCKET`
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
+  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
+  by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
   from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
   reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
@@ -472,7 +502,7 @@ credentials); it runs the commands in this order, and a step that fails stops th
 4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
    outputs through `env:` (not its output `modules`), with the same repository variables as
    Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
-   `BILLING_ACCOUNT` among them); `GITHUB_API_URL` and
+   `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 `apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
@@ -667,7 +697,7 @@ read.
   `tackler-role=state-0-bootstrap`), then the repository variables one per line, `  <NAME>
   <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
-  No secret is printed.
+  No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
 
 ### Access sweep (`access`)
 
@@ -702,7 +732,7 @@ For an organization set up from main, at the cut-over:
   plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
   same lines; endings and wording are main's.
 - **Not its job:** what main's program created now comes from stage 0's code through the
-  new-organization run; org policies wait for the organization baseline.
+  new-organization run; org policies come with stage 0's organization baseline.
 - **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
   before that it stops on the missing role.
 
@@ -739,7 +769,9 @@ Apply is in "Stage 2".
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
 policy or a whole object, since that drops whatever someone or something else added since it
-was read. A real need for a whole-object write is a change of its own that amends the spec.
+was read. A real need for a whole-object write is a change of its own that amends the spec. Two are
+allowed: a Gandi record set (below) and an organization policy, one rule per object, which has
+no call for a part of it.
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
@@ -817,10 +849,12 @@ with its etag: they change one binding and fail on a concurrent change rather th
   `CLOUDSDK_*`, `TF_VAR_*` or token variable, a test `TF_ENCRYPTION` and every proxy pointed at a
   closed port; nothing calls Google Cloud. Each file gives the attributes grants refer to
   stand-in values in the provider's form for the test inputs (`override_resource`), since the
-  mock provider would make them random. A refusal scenario expects `tofu test` to fail with
+  mock provider would make them random. In stage 0, every file that plans the audit sink gives
+  its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
+  mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
   the read of `outputs/0-bootstrap.json` in stage 1 (of `outputs/1-resman.json` in stage 2), no
-  `random_` resource in stage 0, every grant resource
+  `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
   name its own `units.yaml` (stage 1), which replaces the copy's `config/gcp/units.yaml`; a

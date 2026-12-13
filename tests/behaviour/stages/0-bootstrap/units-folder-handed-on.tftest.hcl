@@ -26,6 +26,7 @@ variables {
   owner_id            = "2002"
   org_id              = "100000000001"
   billing_account     = "AAAAAA-BBBBBB-CCCCCC"
+  alert_email         = "alerts@example.com"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
@@ -125,6 +126,10 @@ override_resource {
     folder_id = "111111111111"
     name      = "folders/111111111111"
   }
+}
+override_resource {
+  target = google_logging_organization_sink.audit
+  values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
 
 run "units_folders_id_is_handed_on" {

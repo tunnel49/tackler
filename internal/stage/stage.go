@@ -177,7 +177,8 @@ func savedPlan(stage string) string { return filepath.Join("tofu", stage, "plan.
 var inputs = []struct{ input, setting string }{
 	{"seed_project", "SEED_PROJECT"}, {"seed_project_number", "SEED_PROJECT_NUMBER"},
 	{"state_bucket", "STATE_BUCKET"}, {"kms_key_ring", "KEYRING"}, {"org_id", "ORG_ID"},
-	{"billing_account", "BILLING_ACCOUNT"}, {"repo_id", "GITHUB_REPOSITORY_ID"},
+	{"billing_account", "BILLING_ACCOUNT"}, {"alert_email", "ALERT_EMAIL"},
+	{"repo_id", "GITHUB_REPOSITORY_ID"},
 	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"}, {"owner", "GITHUB_REPOSITORY_OWNER"},
 }
 

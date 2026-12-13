@@ -105,6 +105,9 @@ type scenario struct {
 	// must match (on the output with whitespace runs made one space).
 	want   []string
 	wantRE []string
+	// check, when set, also checks planRun's plan (for an apply run, the state it left), as
+	// `tofu test -verbose` printed it.
+	check func(t *testing.T, plan string)
 }
 
 // cacheDir is the plugin cache shared by every test of one `go test` run, and inits are the
@@ -686,6 +689,9 @@ func checkPlan(t *testing.T, sc scenario, out string) {
 		if !regexp.MustCompile(re).MatchString(flat) {
 			t.Errorf("Scenario %q: run %q's plan says nothing matching %s:\n%s", sc.name, sc.planRun, re, section)
 		}
+	}
+	if sc.check != nil {
+		sc.check(t, section)
 	}
 }
 

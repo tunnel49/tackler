@@ -25,6 +25,9 @@ resource "google_project_service" "seed" {
     "cloudresourcemanager.googleapis.com",
     "cloudbilling.googleapis.com",
     "serviceusage.googleapis.com",
+    "orgpolicy.googleapis.com",
+    "logging.googleapis.com",
+    "essentialcontacts.googleapis.com",
   ])
   project                    = var.seed_project
   service                    = each.key

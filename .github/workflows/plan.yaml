@@ -51,6 +51,7 @@ jobs:
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           ORG_ID: ${{ vars.GCP_ORG_ID }}
           BILLING_ACCOUNT: ${{ vars.GCP_BILLING_ACCOUNT }}
+          ALERT_EMAIL: ${{ vars.GCP_ALERT_EMAIL }}
         run: go run ./cmd/stage plan-run
 
       # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command

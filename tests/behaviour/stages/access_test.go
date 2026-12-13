@@ -4,7 +4,10 @@
 // stages_test.go describes; the grants are read by the addresses of design.md, Decision 6.
 package stages_test
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Requirement: A read-only identity reaches only its own stage's state
 
@@ -276,5 +279,64 @@ func TestTheRepositorysConfigurationGivesNoReadOnlyIdentityARole(t *testing.T) {
 		name:  "The repository's configuration gives no read-only identity a role",
 		stage: "0-bootstrap",
 		file:  "repository-config.tftest.hcl",
+	})
+}
+
+// Scenario: The bootstrap read-write identity holds the baseline's roles
+// (openspec/specs/stage-access/spec.md.)
+func TestTheBootstrapReadWriteIdentityHoldsTheBaselinesRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The bootstrap read-write identity holds the baseline's roles",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-baseline-roles.tftest.hcl",
+	})
+}
+
+// Scenario: No read-only identity gains access through the baseline
+// (openspec/specs/stage-access/spec.md. Every planned grant
+// on the organization, the billing account, the folder foundation (its stand-in name) or the
+// logs project (t49-logsaa, from the stand-in random ID) is read, whatever its address.)
+func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
+	t.Parallel()
+	name := "No read-only identity gains access through the baseline"
+	refused := map[string]bool{
+		"serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
+		"serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com":                                                                           true,
+		"serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
+		"principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan": true,
+	}
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "read-only-no-baseline-access.tftest.hcl",
+		planRun: "no_read_only_identity_gains_access_through_the_baseline",
+		check: func(t *testing.T, plan string) {
+			seen := map[string]int{}
+			for _, g := range plannedGrants(plan) {
+				on := ""
+				switch {
+				case g.attrs["org_id"] != "":
+					on = "the organization"
+				case g.attrs["billing_account_id"] != "":
+					on = "the billing account"
+				case g.attrs["folder"] == "folders/222222222222":
+					on = "the folder foundation"
+				case g.attrs["project"] == "t49-logsaa":
+					on = "the logs project"
+				default:
+					continue
+				}
+				seen[on]++
+				if m := g.attrs["member"]; refused[m] || strings.Contains(m, "(known after apply)") {
+					t.Errorf("Scenario %q: %s on %s is planned for %s", name, g.addr, on, m)
+				}
+			}
+			for _, on := range []string{"the organization", "the billing account", "the logs project"} {
+				if seen[on] == 0 {
+					t.Errorf("Scenario %q: the plan holds no grant on %s, so the check read nothing there:\n%s", name, on, plan)
+				}
+			}
+		},
 	})
 }
