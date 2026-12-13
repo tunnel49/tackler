@@ -730,6 +730,45 @@ func TestCutoverLogsProjectIDStage0CantHoldStops(t *testing.T) {
 	}
 }
 
+// billingDatasetRun is a cut-over whose stage 0 rehearsed plan creates the billing dataset, in a logs project
+// found live by its label (bq answers the dataset's lookup).
+func billingDatasetRun(preview bool, bq fakecli.Answer) cutoverOrg {
+	const logs = "t49-ab12cd"
+	plan := tofuplan.Plan{Changes: []tofuplan.Change{
+		{Address: `google_bigquery_dataset.billing`, Actions: []string{"create"}, After: map[string]any{"dataset_id": "billing_export", "location": "EU"}},
+	}}
+	return cutoverOrg{preview: preview, first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json").In("0-bootstrap"),
+		fakecli.Prefix(fakecli.Answer{Stdout: logs + "\n"}, "gcloud", "projects", "list", "--filter=labels.tackler-role=audit-logs"),
+		fakecli.Prefix(bq, "bq", "show", "--format=prettyjson", logs+":billing_export"),
+	}}
+}
+
+// Scenario: An object that isn't live is left for the first Apply
+func TestCutoverBillingDatasetNotLiveIsLeftForFirstApply(t *testing.T) {
+	// bq says so on its standard output, with a non-zero exit.
+	res := runCutover(t, billingDatasetRun(true, fakecli.Answer{
+		Stdout: "BigQuery error in show operation: Not found: Dataset t49-ab12cd:billing_export\n", Exit: 2}))
+	exitZero(t, res.Result)
+	changesNothing(t, res.Result)
+	section := stageSection(res.Stdout, "0-bootstrap")
+	if !hasLineWith(section, `google_bigquery_dataset.billing`, "creates") {
+		t.Errorf("under the heading of 0-bootstrap, no line saying the first Apply creates the billing dataset\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
+// Scenario: A live lookup that fails stops it
+func TestCutoverBillingDatasetLookupThatFailsStops(t *testing.T) {
+	for _, preview := range []bool{true, false} {
+		t.Run(fmt.Sprintf("PLAN=1 %v", preview), func(t *testing.T) {
+			res := runCutover(t, billingDatasetRun(preview, fakecli.Answer{
+				Stdout: "BigQuery error in show operation: Access Denied: Dataset t49-ab12cd:billing_export: Permission bigquery.datasets.get denied\n", Exit: 2}))
+			stoppedAfterRehearsal(t, res)
+			mentions(t, res.Result, "billing_export", "Access Denied")
+		})
+	}
+}
+
 // Requirement: Objects the rebuild doesn't manage stay in the state to be deleted.
 
 // mainOnlyPlainState is main's stage 0 state as `tofu state pull` prints it, with the main-only

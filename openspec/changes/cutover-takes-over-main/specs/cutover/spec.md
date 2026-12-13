@@ -56,6 +56,11 @@ exist live for the first Apply to create. It SHALL not import `outputs/1-resman.
 - **WHEN** the cut-over previews an organization set up from main that has no custom role `tacklerKeyLister`
 - **THEN** it lists `google_project_iam_custom_role.key_lister` among the objects stage 0's first Apply will create, and a run adds no entry for it
 
+#### Scenario: A live lookup that fails stops it
+- **WHEN** the cut-over, with or without `PLAN=1`, looks up whether an object stage 0's first Plan would create is live, and the read fails for a reason other than the object not existing
+- **THEN** it stops, naming the object
+- **AND** no state was written
+
 #### Scenario: The placeholder handed-on object is not imported
 - **WHEN** the cut-over runs against an organization where `outputs/1-resman.json` holds main's placeholder and no state holds it
 - **THEN** afterwards no state holds `outputs/1-resman.json`
