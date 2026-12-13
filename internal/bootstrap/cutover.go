@@ -146,7 +146,11 @@ func (c *cutover) run() error {
 	if _, err := os.Stat(record); err != nil {
 		return fmt.Errorf("no preview of %s was made: run it with PLAN=1 first, read what it shows, then run it again without", c.s.Project)
 	}
-	return c.writeStates()
+	if err := c.writeStates(); err != nil {
+		return err
+	}
+	fmt.Fprintln(c.stdout, "\nMain's states are taken over: each is written in the rebuild's layout, with the rebuild's encryption.")
+	return nil
 }
 
 // writeStates writes each stage's rewritten state to <stage>/default.tfstate, encrypted with the
