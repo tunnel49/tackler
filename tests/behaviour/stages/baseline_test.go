@@ -256,3 +256,13 @@ func TestConfiguredGroupRolesAreGrantedToTheGroup(t *testing.T) {
 		config: "group-roles.org.yaml",
 	})
 }
+
+// Scenario: Main's groups keep their roles
+func TestMainsGroupsKeepTheirRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Main's groups keep their roles",
+		stage: "0-bootstrap",
+		file:  "mains-groups.tftest.hcl",
+	})
+}
