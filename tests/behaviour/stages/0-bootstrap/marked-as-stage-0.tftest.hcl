@@ -1,5 +1,6 @@
 # Scenario: Objects are marked as stage 0's
-# (openspec/specs/stage-code/spec.md.)
+# (openspec/specs/stage-code/spec.md; the logs project and the dataset from
+# openspec/changes/stage-0-organization-baseline/specs/stage-code/spec.md.)
 # Under mock_provider the provider's default_labels don't reach the planned objects, so the Go
 # test also reads the stage's provider block; this file checks the labels each object sets.
 
@@ -124,11 +125,11 @@ run "objects_are_marked_as_stage_0s" {
   command = plan
 
   assert {
-    condition     = try(alltrue([for x in concat(values(google_kms_crypto_key.state), values(google_kms_crypto_key.app), [google_storage_bucket.state], values(google_secret_manager_secret.gandi)) : !contains(try(keys(x.labels), []), "tackler-root")]), false)
+    condition     = try(alltrue([for x in concat(values(google_kms_crypto_key.state), values(google_kms_crypto_key.app), [google_storage_bucket.state], values(google_secret_manager_secret.gandi), [google_project.logs, google_bigquery_dataset.billing]) : !contains(try(keys(x.labels), []), "tackler-root")]), false)
     error_message = "a planned object carries the label tackler-root"
   }
   assert {
-    condition     = try(alltrue([for x in concat(values(google_kms_crypto_key.state), values(google_kms_crypto_key.app), [google_storage_bucket.state], values(google_secret_manager_secret.gandi)) : try(x.labels["managed-by"], "tackler") == "tackler" && try(x.labels["tackler-stage"], "0-bootstrap") == "0-bootstrap"]), false)
+    condition     = try(alltrue([for x in concat(values(google_kms_crypto_key.state), values(google_kms_crypto_key.app), [google_storage_bucket.state], values(google_secret_manager_secret.gandi), [google_project.logs, google_bigquery_dataset.billing]) : try(x.labels["managed-by"], "tackler") == "tackler" && try(x.labels["tackler-stage"], "0-bootstrap") == "0-bootstrap"]), false)
     error_message = "a planned object sets managed-by or tackler-stage to something other than tackler and 0-bootstrap"
   }
 }

@@ -410,3 +410,45 @@ func plannedGrants(plan string) []plannedGrant {
 	}
 	return grants
 }
+
+// plannedObjects reads, from a plan as `tofu test -verbose` prints it, each resource planned
+// to be created: its address and the attributes the plan shows for it (quotes taken off).
+func plannedObjects(plan string) []plannedGrant {
+	head := regexp.MustCompile(`^\s*# (\S+) will be created`)
+	attr := regexp.MustCompile(`^\s*\+ (\w+)\s+= (.*)$`)
+	var objects []plannedGrant
+	var cur *plannedGrant
+	for _, line := range strings.Split(plan, "\n") {
+		if m := head.FindStringSubmatch(line); m != nil {
+			objects = append(objects, plannedGrant{addr: m[1], attrs: map[string]string{}})
+			cur = &objects[len(objects)-1]
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(line), "# ") {
+			cur = nil
+			continue
+		}
+		if m := attr.FindStringSubmatch(line); m != nil && cur != nil {
+			cur.attrs[m[1]] = strings.Trim(m[2], `"`)
+		}
+	}
+	return objects
+}
+
+// baselineAddresses are the resources of the organization baseline (spec organization-baseline;
+// main's addresses, tofu/0-bootstrap/organization.tf), which are outside the seed project.
+var baselineAddresses = map[string]bool{
+	"google_folder.foundation":                   true,
+	"random_string.logs":                         true,
+	"google_project.logs":                        true,
+	"google_project_service.logs":                true,
+	"google_logging_project_bucket_config.audit": true,
+	"google_logging_organization_sink.audit":     true,
+	"google_project_iam_member.audit_sink":       true,
+	"google_bigquery_dataset.billing":            true,
+	"google_org_policy_policy.boolean":           true,
+	"google_org_policy_policy.list":              true,
+	"google_organization_iam_member.groups":      true,
+	"google_billing_account_iam_member.groups":   true,
+	"google_essential_contacts_contact.org":      true,
+}

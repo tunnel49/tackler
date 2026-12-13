@@ -112,12 +112,36 @@ func TestAMissingInputStopsThePlan(t *testing.T) {
 // Requirement: Kept objects are named from inputs, never anew
 
 // Scenario: Keys, ring, bucket and project come from the inputs
+// (The run checks names and labels; every planned object with a project, outside the
+// organization baseline (baselineAddresses, baseline_test.go) and folder units, is in the seed
+// project t49-seedaa.)
 func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 	t.Parallel()
+	name := "Keys, ring, bucket and project come from the inputs"
 	runScenario(t, scenario{
-		name:  "Keys, ring, bucket and project come from the inputs",
-		stage: "0-bootstrap",
-		file:  "named-from-inputs.tftest.hcl",
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "named-from-inputs.tftest.hcl",
+		planRun: "kept_objects_are_named_from_the_inputs",
+		check: func(t *testing.T, plan string) {
+			seen := 0
+			for _, o := range plannedObjects(plan) {
+				if baselineAddresses[strings.SplitN(o.addr, "[", 2)[0]] || o.addr == "google_folder.units" {
+					continue
+				}
+				project, ok := o.attrs["project"]
+				if !ok {
+					continue
+				}
+				seen++
+				if strings.TrimPrefix(project, "projects/") != "t49-seedaa" {
+					t.Errorf("Scenario %q: %s is planned in project %s, not the seed project t49-seedaa", name, o.addr, project)
+				}
+			}
+			if seen == 0 {
+				t.Errorf("Scenario %q: the plan holds no object with a project:\n%s", name, plan)
+			}
+		},
 	})
 }
 
