@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tunnel49/tackler/internal/ghanswer"
 	"io"
 	"net/http"
 	"strings"
@@ -54,7 +55,8 @@ func (c Client) Role(repo, login string) (string, error) {
 		return "none", nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return cantRead(fmt.Sprintf("status %d", resp.StatusCode))
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return cantRead("GitHub answered " + ghanswer.Message(resp.StatusCode, body))
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {

@@ -101,7 +101,13 @@ type importRun struct {
 	noConvert  bool                  // GitHub refuses the code
 	keys       string                // the keys labelled tackler-role=app-labels, one per line; "" is one
 	noKeys     bool
+	listFails  bool   // Google refuses to list the key ring
+	listStderr string // what gcloud prints then; "" is denied
+	jobFails   bool   // Google refuses to make an import job
 }
+
+// denied is Google's own refusal, as gcloud prints it.
+const denied = "ERROR: (gcloud.kms) PERMISSION_DENIED: Permission 'cloudkms.cryptoKeys.list' denied"
 
 func ok(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 
@@ -121,10 +127,21 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	} else if r.keys != "" {
 		keys = r.keys
 	}
+	list, job := ok(keys), ok("")
+	if r.listFails {
+		msg := r.listStderr
+		if msg == "" {
+			msg = denied + "\n"
+		}
+		list = fakecli.Answer{Stderr: msg, Exit: 1}
+	}
+	if r.jobFails {
+		job = fakecli.Answer{Stderr: denied + "\n", Exit: 1}
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t,
-		fakecli.Prefix(ok(keys), "gcloud", "kms", "keys", "list"),
-		fakecli.Prefix(ok(""), "gcloud", "kms", "import-jobs", "create"),
+		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
+		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
 		fakecli.Prefix(ok("ACTIVE\n"), "gcloud", "kms", "import-jobs", "describe"),
 		fakecli.Rule{Program: "gcloud", Args: []string{"kms", "keys", "versions", "import"}, Prefix: true,
 			Answer: fakecli.Answer{Stdout: keyPath + "/cryptoKeyVersions/1\n", ReadArgFiles: []string{"--target-key-file="}}},
@@ -258,9 +275,8 @@ func TestThePrivateKeyIsNeverShownOrKept(t *testing.T) {
 	}
 }
 
-// stopsWithoutKMS checks that the run stopped with an error naming want and made no Cloud KMS
-// call.
-func stopsWithoutKMS(t *testing.T, res inproc.Result, want string) {
+// stopsWithoutImport checks that the run stopped with an error naming want and imported no key.
+func stopsWithoutImport(t *testing.T, res inproc.Result, want string) {
 	t.Helper()
 	if res.Code == 0 {
 		t.Errorf("exit 0, want a stop")
@@ -268,8 +284,16 @@ func stopsWithoutKMS(t *testing.T, res inproc.Result, want string) {
 	if !strings.Contains(res.Stderr, want) {
 		t.Errorf("the error doesn't say %q:\n%s", want, res.Stderr)
 	}
-	for _, c := range kmsCalls(res) {
-		t.Errorf("Cloud KMS call before the App was checked: %s", c.Line())
+	for _, c := range imports(res) {
+		t.Errorf("key imported though the run stopped: %s", c.Line())
+	}
+}
+
+// keepsTheCode checks that GitHub was never asked to redeem the code.
+func keepsTheCode(t *testing.T, api *githubapi.Server) {
+	t.Helper()
+	for _, r := range api.Requests() {
+		t.Errorf("GitHub called, so the one-time code is used up: %v", r)
 	}
 }
 
@@ -278,12 +302,12 @@ func TestAnAppThatIsntTacklersIsRefused(t *testing.T) {
 	other := labelsApp(t)
 	other.Slug, other.Name = "someone-else", "someone-else"
 	res, _ := runImport(t, importRun{conversion: &other})
-	stopsWithoutKMS(t, res, "someone-else")
+	stopsWithoutImport(t, res, "someone-else")
 
 	foreign := labelsApp(t)
 	foreign.Owner = "mallory"
 	res, _ = runImport(t, importRun{conversion: &foreign})
-	stopsWithoutKMS(t, res, labelsName(t))
+	stopsWithoutImport(t, res, labelsName(t))
 }
 
 // Scenario: An App with other permissions is refused
@@ -291,13 +315,16 @@ func TestAnAppWithOtherPermissionsIsRefused(t *testing.T) {
 	more := labelsApp(t)
 	more.Permissions = map[string]string{"issues": "write", "metadata": "read", "contents": "write"}
 	res, _ := runImport(t, importRun{conversion: &more})
-	stopsWithoutKMS(t, res, "create it again from the bootstrap page")
+	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
 
 // Scenario: A malformed code stops before any call
 func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
 	res, api := runImport(t, importRun{code: "abc/../x"})
-	stopsWithoutKMS(t, res, "code")
+	stopsWithoutImport(t, res, "code")
+	for _, c := range kmsCalls(res) {
+		t.Errorf("Cloud KMS call for a malformed code: %s", c.Line())
+	}
 	if n := len(api.Requests()); n != 0 {
 		t.Errorf("%d requests to GitHub, want none", n)
 	}
@@ -306,7 +333,7 @@ func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
 // Scenario: A code GitHub refuses stops
 func TestACodeGitHubRefusesStops(t *testing.T) {
 	res, _ := runImport(t, importRun{noConvert: true})
-	stopsWithoutKMS(t, res, "create it again from the bootstrap page")
+	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
 
 // Scenario: No key, or more than one, labelled for the App stops
@@ -316,7 +343,8 @@ func TestNoKeyOrMoreThanOneLabelledForTheAppStops(t *testing.T) {
 		"two":  {keys: keyPath + "\n" + keyring + "/cryptoKeys/t49-other\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res, _ := runImport(t, r)
+			res, api := runImport(t, r)
+			keepsTheCode(t, api)
 			if res.Code == 0 {
 				t.Errorf("exit 0, want a stop")
 			}
@@ -327,5 +355,44 @@ func TestNoKeyOrMoreThanOneLabelledForTheAppStops(t *testing.T) {
 				t.Errorf("%d key imports, want none", n)
 			}
 		})
+	}
+}
+
+// Scenario: A key ring Google won't open keeps the code
+func TestAKeyRingGoogleWontOpenKeepsTheCode(t *testing.T) {
+	for name, r := range map[string]importRun{
+		"listing refused":    {listFails: true},
+		"import job refused": {jobFails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, api := runImport(t, r)
+			stopsWithoutImport(t, res, denied)
+			if !strings.Contains(res.Stderr, "same code") {
+				t.Errorf("the error doesn't say the code can be used again:\n%s", res.Stderr)
+			}
+			keepsTheCode(t, api)
+		})
+	}
+}
+
+// Scenario: Google's refusal reaches the log (upstream-errors)
+func TestGooglesRefusalReachesTheLog(t *testing.T) {
+	res, _ := runImport(t, importRun{listFails: true})
+	if res.Code == 0 || !strings.Contains(res.Stderr, "::error::") || !strings.Contains(res.Stderr, denied) {
+		t.Errorf("exit %d; stderr doesn't hold gcloud's message %q:\n%s", res.Code, denied, res.Stderr)
+	}
+}
+
+// Scenario: A message of several lines stays whole (upstream-errors)
+func TestAMessageOfSeveralLinesStaysWhole(t *testing.T) {
+	res, _ := runImport(t, importRun{listFails: true, listStderr: "ERROR: first line\nsecond line\n"})
+	var lines []string
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], "ERROR: first line%0Asecond line") {
+		t.Errorf("want one ::error:: line with both lines, the break escaped as %%0A:\n%s", res.Stderr)
 	}
 }

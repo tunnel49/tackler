@@ -97,8 +97,8 @@ func TestFetchRunAnswers(t *testing.T) {
 		want   string
 	}{
 		"not found":     {404, `{"message":"Not Found"}`, "plan run 555 not found in tunnel49/tackler"},
-		"server error":  {500, `{"message":"secret detail"}`, "can't read plan run 555 (status 500)"},
-		"forbidden":     {403, ``, "can't read plan run 555 (status 403)"},
+		"server error":  {500, `{"message":"Server Error"}`, "can't read plan run 555 (GitHub answered 500: Server Error)"},
+		"forbidden":     {403, ``, "can't read plan run 555 (GitHub answered 403 with an empty body)"},
 		"not JSON":      {200, `<html>`, "can't read plan run 555 (not JSON)"},
 		"not a run":     {200, `{"message":"hello"}`, "can't read plan run 555 (the answer is not run 555)"},
 		"another run":   {200, `{"id":556}`, "can't read plan run 555 (the answer is not run 555)"},
@@ -128,7 +128,7 @@ func TestFetchRunFollowsNoRedirect(t *testing.T) {
 	}))
 	defer srv.Close()
 	_, err := planid.Client{APIURL: srv.URL, Token: "t"}.Run("tunnel49/tackler", "555")
-	if followed || err == nil || err.Error() != "can't read plan run 555 (status 302)" {
+	if followed || err == nil || !strings.HasPrefix(err.Error(), "can't read plan run 555 (GitHub answered 302") {
 		t.Errorf("followed %v, err %v", followed, err)
 	}
 }

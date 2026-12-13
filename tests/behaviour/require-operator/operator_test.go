@@ -115,7 +115,7 @@ func noProgram(t *testing.T, _ result) {
 		}
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			if path == "os/exec" || path == "os" || path == "syscall" || strings.HasPrefix(path, "github.com/tunnel49/tackler/") {
+			if path == "os/exec" || path == "os" || path == "syscall" || (strings.HasPrefix(path, "github.com/tunnel49/tackler/") && !textOnly[path]) {
 				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
 			}
 		}
@@ -286,4 +286,18 @@ func TestGitHubCantBeReadForTheRole(t *testing.T) {
 			mentions(t, msg, "can't read the role of octo on tunnel49/tackler")
 		})
 	}
+}
+
+// Scenario: GitHub's refusal reaches the log (upstream-errors)
+func TestGitHubsRefusalReachesTheLog(t *testing.T) {
+	res, _ := runCheck(t, check{failStatus: http.StatusInternalServerError, failBody: `{"message":"Server Error"}`})
+	msg := stopped(t, res)
+	mentions(t, msg, "500", "Server Error")
+}
+
+// textOnly are Tackler's packages that only build text (they import fmt, io, strings and
+// encoding/json), so they can't start a program.
+var textOnly = map[string]bool{
+	"github.com/tunnel49/tackler/internal/annotate": true,
+	"github.com/tunnel49/tackler/internal/ghanswer": true,
 }

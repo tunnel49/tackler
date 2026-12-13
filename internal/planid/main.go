@@ -2,6 +2,7 @@ package planid
 
 import (
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"net/url"
 	"os"
@@ -119,6 +120,6 @@ func appendTo(path, text string) error {
 
 // refuse reports why the command refused and returns exit code 1.
 func refuse(stderr io.Writer, msg string) int {
-	fmt.Fprintln(stderr, "::error::"+msg)
+	annotate.Error(stderr, msg)
 	return 1
 }

@@ -40,8 +40,8 @@ func (k KMS) Key(app App) (Key, error) {
 	label := "tackler-role=app-" + app.Role
 	res, err := k.gcloud("kms", "keys", "list", "--project="+k.part(1), "--location="+k.part(3), "--keyring="+k.part(5),
 		"--filter=labels."+label, "--format=value(name)")
-	if err != nil || res.Code != 0 {
-		return Key{}, fmt.Errorf("the keys of %s can't be listed", k.Keyring)
+	if f := res.Failed(err); f != nil {
+		return Key{}, fmt.Errorf("the keys of %s can't be listed: %w", k.Keyring, f)
 	}
 	names := strings.Fields(res.Stdout)
 	switch len(names) {
@@ -54,8 +54,11 @@ func (k KMS) Key(app App) (Key, error) {
 	key := Key{kms: k, app: app, name: names[0]}
 	res, err = k.gcloud("kms", "keys", "versions", "list", "--key="+key.name, "--keyring="+k.part(5),
 		"--location="+k.part(3), "--project="+k.part(1), "--filter=state=ENABLED", "--format=value(name)")
+	if f := res.Failed(err); f != nil {
+		return Key{}, fmt.Errorf("the versions of the key labelled %s can't be listed: %w", label, f)
+	}
 	highest := 0
-	if err == nil && res.Code == 0 {
+	{
 		for _, v := range strings.Fields(res.Stdout) {
 			n, err := strconv.Atoi(v[strings.LastIndex(v, "/")+1:])
 			if err == nil && n > highest {
@@ -76,22 +79,22 @@ func (k Key) Sign(input []byte) ([]byte, error) {
 	refused := fmt.Errorf("Cloud KMS did not sign for %s", k.app.Name)
 	dir, err := os.MkdirTemp("", "apptoken-")
 	if err != nil {
-		return nil, refused
+		return nil, fmt.Errorf("%w: %w", refused, err)
 	}
 	defer os.RemoveAll(dir) // MkdirTemp makes it 0700
 	in, out := filepath.Join(dir, "input"), filepath.Join(dir, "signature")
 	if err := os.WriteFile(in, input, 0o600); err != nil {
-		return nil, refused
+		return nil, fmt.Errorf("%w: %w", refused, err)
 	}
 	r := k.kms
 	res, err := r.gcloud("kms", "asymmetric-sign", "--key="+k.name, "--version="+k.version, "--keyring="+r.part(5),
 		"--location="+r.part(3), "--project="+r.part(1), "--digest-algorithm=sha256", "--input-file="+in, "--signature-file="+out)
-	if err != nil || res.Code != 0 {
-		return nil, refused
+	if f := res.Failed(err); f != nil {
+		return nil, fmt.Errorf("%w: %w", refused, f)
 	}
 	sig, err := os.ReadFile(out)
 	if err != nil || len(sig) == 0 {
-		return nil, refused
+		return nil, fmt.Errorf("%w: no signature in %s (%v)", refused, out, err)
 	}
 	return sig, nil
 }

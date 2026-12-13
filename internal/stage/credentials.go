@@ -259,8 +259,8 @@ func (c *credentials) secret(name string) (string, error) {
 	res, err := c.job.run(run.Command{Name: "gcloud", Args: []string{"secrets", "versions", "access", "latest", "--secret=" + name, "--project=" + c.cfg.seed},
 		Env: c.gcloudEnv})
 	value := strings.TrimSuffix(res.Stdout, "\n")
-	if err != nil || res.Code != 0 || strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("the secret %s can't be read", name)
+	if f := res.Failed(err); f != nil || strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("the secret %s can't be read: %w", name, orEmpty(f, "it is empty"))
 	}
 	c.mask(value)
 	return value, nil

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tunnel49/tackler/internal/ghanswer"
 	"io"
 	"net/http"
 	"strings"
@@ -98,7 +99,8 @@ func (c Client) Run(repo, n string) (Run, error) {
 		return Run{}, fmt.Errorf("plan run %s not found in %s", n, repo)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return cantRead(fmt.Sprintf("status %d", resp.StatusCode))
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return cantRead("GitHub answered " + ghanswer.Message(resp.StatusCode, body))
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {

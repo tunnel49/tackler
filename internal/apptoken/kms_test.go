@@ -76,7 +76,7 @@ func TestKeyLookupFailures(t *testing.T) {
 	}{
 		"none":    {fakecli.Answer{Stdout: "\n"}, "no key labelled tackler-role=app-labels in " + ring},
 		"two":     {fakecli.Answer{Stdout: labKey + "\n" + labKey + "-2\n"}, "2 keys labelled tackler-role=app-labels"},
-		"refused": {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED example-detail\n", Exit: 1}, "the keys of " + ring + " can't be listed"},
+		"refused": {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED example-detail\n", Exit: 1}, "the keys of " + ring + " can't be listed: exit status 1: ERROR: PERMISSION_DENIED example-detail"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fakecli.InProcess(t)
@@ -90,29 +90,36 @@ func TestKeyLookupFailures(t *testing.T) {
 }
 
 func TestAKeyWithoutAnEnabledVersionIsAnError(t *testing.T) {
-	for name, answer := range map[string]fakecli.Answer{
-		"none":    {Stdout: ""},
-		"refused": {Stderr: "ERROR: example-detail\n", Exit: 1},
-		"garbled": {Stdout: "not a version\n"},
+	for name, tc := range map[string]struct {
+		answer fakecli.Answer
+		want   string
+	}{
+		"none":    {fakecli.Answer{Stdout: ""}, "no enabled version of the key labelled tackler-role=app-labels"},
+		"refused": {fakecli.Answer{Stderr: "ERROR: example-detail\n", Exit: 1}, "the versions of the key labelled tackler-role=app-labels can't be listed: exit status 1: ERROR: example-detail"},
+		"garbled": {fakecli.Answer{Stdout: "not a version\n"}, "no enabled version of the key labelled tackler-role=app-labels"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fakecli.InProcess(t)
 			f.Answer(t,
 				fakecli.Exact(fakecli.Answer{Stdout: labKey + "\n"}, "gcloud", keysList("labels")...),
-				fakecli.Exact(answer, "gcloud", versionsList...))
+				fakecli.Exact(tc.answer, "gcloud", versionsList...))
 			_, err := kms(t, f).Key(labels)
-			if want := "no enabled version of the key labelled tackler-role=app-labels"; err == nil || err.Error() != want {
+			if want := tc.want; err == nil || err.Error() != want {
 				t.Fatalf("error %v, want %s", err, want)
 			}
 		})
 	}
 }
 
-func TestARefusedSignatureIsAnErrorWithoutGcloudsWords(t *testing.T) {
-	for name, answer := range map[string]fakecli.Answer{
-		"refused":      {Stderr: "ERROR: PERMISSION_DENIED example-detail\n", Exit: 1},
-		"no signature": {},
+func TestARefusedSignatureIsAnErrorWithGcloudsWords(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer fakecli.Answer
+		want   string
+	}{
+		"refused":      {fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED example-detail\n", Exit: 1}, "ERROR: PERMISSION_DENIED example-detail"},
+		"no signature": {fakecli.Answer{}, "no signature"},
 	} {
+		answer := tc.answer
 		t.Run(name, func(t *testing.T) {
 			f := fakecli.InProcess(t)
 			f.Answer(t,
@@ -124,7 +131,7 @@ func TestARefusedSignatureIsAnErrorWithoutGcloudsWords(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = key.Sign([]byte("x.y"))
-			if want := "Cloud KMS did not sign for t49-tackler-labels"; err == nil || err.Error() != want {
+			if want := "Cloud KMS did not sign for t49-tackler-labels: "; err == nil || !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %v, want %s", err, want)
 			}
 		})

@@ -493,7 +493,7 @@ func noProgram(t *testing.T, res inproc.Result) {
 		}
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			if path == "os/exec" || path == "syscall" || strings.HasPrefix(path, "github.com/tunnel49/tackler/") {
+			if path == "os/exec" || path == "syscall" || (strings.HasPrefix(path, "github.com/tunnel49/tackler/") && !textOnly[path]) {
 				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
 			}
 		}
@@ -530,4 +530,11 @@ func succeeded(t *testing.T, res inproc.Result) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
 	}
+}
+
+// textOnly are Tackler's packages that only build text (they import fmt, io, strings and
+// encoding/json), so they can't start a program.
+var textOnly = map[string]bool{
+	"github.com/tunnel49/tackler/internal/annotate": true,
+	"github.com/tunnel49/tackler/internal/ghanswer": true,
 }

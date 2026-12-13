@@ -2,6 +2,7 @@ package operator
 
 import (
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"net/url"
 	"regexp"
@@ -79,6 +80,6 @@ func lookup(env []string) func(string) string {
 
 // stop reports why the run stops and returns exit code 1.
 func stop(stderr io.Writer, msg string) int {
-	fmt.Fprintln(stderr, "::error::"+msg)
+	annotate.Error(stderr, msg)
 	return 1
 }
