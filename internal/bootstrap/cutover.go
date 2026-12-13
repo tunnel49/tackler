@@ -130,10 +130,15 @@ func (c *cutover) run() error {
 	if err := c.findHandedOn(); err != nil {
 		return err
 	}
+	var changes strings.Builder
+	out := c.stdout
+	c.stdout = &changes
 	c.printChanges()
+	c.stdout = out
+	fmt.Fprint(c.stdout, changes.String())
 	record := filepath.Join(c.work, PreviewRecord)
 	if c.s.Plan {
-		data, err := json.Marshal(previewRecord{Generations: c.generations})
+		data, err := json.Marshal(previewRecord{Generations: c.generations, Changes: changes.String()})
 		if err != nil {
 			return err
 		}
@@ -156,6 +161,9 @@ func (c *cutover) run() error {
 			return fmt.Errorf("the state of %s has changed since the preview (generation %q, the preview read %q): run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed",
 				stage, g, p)
 		}
+	}
+	if changes.String() != previewed.Changes {
+		return errors.New("the changes differ from the preview: run it with PLAN=1 again, read what it shows, then run it again without; nothing was changed")
 	}
 	if err := c.writeStates(); err != nil {
 		return err
@@ -306,6 +314,8 @@ const PreviewRecord = "preview.json"
 type previewRecord struct {
 	// Generations are the generations of main's states the preview read, by stage.
 	Generations map[string]string `json:"generations"`
+	// Changes are the change lines it printed.
+	Changes string `json:"changes"`
 }
 
 // placeAll stops the cut-over when an entry of main's states is at an address no table knows
