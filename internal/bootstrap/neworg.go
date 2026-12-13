@@ -31,6 +31,12 @@ type NewOrgSettings struct {
 // NewOrgSettingsFrom reads the new run's settings from environ. A missing or malformed setting
 // is an error naming each one.
 func NewOrgSettingsFrom(environ []string) (NewOrgSettings, error) {
+	return newOrgSettingsFrom(environ, nil)
+}
+
+// newOrgSettingsFrom reads the new run's settings from environ, naming as missing too each
+// setting in also that is missing.
+func newOrgSettingsFrom(environ []string, also []string) (NewOrgSettings, error) {
 	get := func(name string) string { return getenv(environ, name) }
 	s := NewOrgSettings{
 		Settings: Settings{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"},
@@ -54,6 +60,7 @@ func NewOrgSettingsFrom(environ []string) (NewOrgSettings, error) {
 			bad = append(bad, c.name)
 		}
 	}
+	bad = append(bad, also...)
 	if len(bad) > 0 {
 		return s, fmt.Errorf("set first: %s; docs/bootstrap.md reads them with gcloud and gh", strings.Join(bad, ", "))
 	}

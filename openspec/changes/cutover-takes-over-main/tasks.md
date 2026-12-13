@@ -52,6 +52,7 @@
 - [x] 1.40 Scenario "A finished run changes nothing"
 - [x] 1.41 Scenario "The cut-over runs only when asked for"
 - [x] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test ./...` (Go's test cache on)
+- [x] 1.43 Scenario "Missing settings stop it before any call" and "The alert address reaches stage 0 and is never printed": `ALERT_EMAIL` is a cut-over setting, given to stage 0's rehearsed refresh and plan as `alert_email` (verify C-1: real OpenTofu's plan fails on the contact's precondition without it)
 
 ## 2. Documentation
 

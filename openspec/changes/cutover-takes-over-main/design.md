@@ -46,7 +46,10 @@ For each stage the program pulls main's state through the gcs backend (rebuild's
 main's as fallback) into a local state in the work directory, encrypted with a one-time
 passphrase (as the new-organization run's local state). It makes every change there with
 OpenTofu's own state commands (`state mv`, `state rm`, `import`), refreshes stage 0 (`apply
--refresh-only` with the rebuild's stage 0 code and inputs, as Plan gives them), then plans
+-refresh-only` with the rebuild's stage 0 code and inputs, as Plan gives them: the
+new-organization run's inputs plus `alert_email` from the cut-over's setting `ALERT_EMAIL`, main's
+`GCP_ALERT_EMAIL`, handed to OpenTofu as `TF_VAR_alert_email` only and never printed; stage 0's
+contact needs it, and its plan fails without it), then plans
 stage 0 as Plan does (`-refresh=false`) to get the first Plan's differences. The preview prints
 that and deletes the copy. A run does the same, then writes the copy to `<stage>/default.tfstate`
 with the rebuild's encryption alone and reads it back.

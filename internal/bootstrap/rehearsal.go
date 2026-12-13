@@ -94,7 +94,7 @@ func (c *cutover) rehearse() error {
 		return err
 	}
 	local := LocalEncryption(hex.EncodeToString(b))
-	inputs := Stage0Inputs(c.s, c.number, c.names)
+	inputs := append(Stage0Inputs(c.s.NewOrgSettings, c.number, c.names), "TF_VAR_alert_email="+c.s.AlertEmail)
 
 	pulled, err := c.tofu0(filepath.Join(c.work, "read", stage), TakeOverEncryption(StateKeyPath(c.s.Project, c.names, stage)), nil, "",
 		"pulling main's state", "state", "pull")

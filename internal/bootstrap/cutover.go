@@ -18,7 +18,7 @@ import (
 // cutoverMain is the cut-over (gcp-bootstrap cutover; change cutover-takes-over-main). It needs
 // the new-organization run's settings (spec cutover: "The cut-over needs its settings").
 func cutoverMain(r run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
-	s, err := NewOrgSettingsFrom(environ)
+	s, err := CutoverSettingsFrom(environ)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -30,9 +30,28 @@ func cutoverMain(r run.Runner, dir string, environ []string, stdout, stderr io.W
 	return 0
 }
 
+// CutoverSettings are the cut-over's settings: the new-organization run's, plus the address
+// stage 0's essential contact gets (sensitive: never printed).
+type CutoverSettings struct {
+	NewOrgSettings
+	AlertEmail string
+}
+
+// CutoverSettingsFrom reads the cut-over's settings from environ. A missing or malformed
+// setting is an error naming each one.
+func CutoverSettingsFrom(environ []string) (CutoverSettings, error) {
+	alert := getenv(environ, "ALERT_EMAIL")
+	var also []string
+	if alert == "" {
+		also = append(also, "ALERT_EMAIL (the address Google's mail for the organization goes to: main's GCP_ALERT_EMAIL)")
+	}
+	s, err := newOrgSettingsFrom(environ, also)
+	return CutoverSettings{NewOrgSettings: s, AlertEmail: alert}, err
+}
+
 // cutover is one run of the cut-over.
 type cutover struct {
-	s      NewOrgSettings
+	s      CutoverSettings
 	runner run.Runner
 	// clone is the clone the cut-over is started in.
 	clone          string
