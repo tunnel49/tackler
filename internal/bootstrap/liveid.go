@@ -144,8 +144,17 @@ func (c *cutover) liveID(pc PlannedChange) (string, bool, error) {
 		return describe("secret "+secret, "projects/"+p+"/secrets/"+secret,
 			"secrets", "describe", secret, "--project="+p, "--format=value(name)")
 	case "google_project_service":
-		r, err := c.readLive("the seed project's services", "services", "list", "--enabled", "--project="+p, "--format=value(config.name)")
-		return p + "/" + str("service"), slices.Contains(strings.Fields(r.out), str("service")), err
+		project, what := p, "the seed project's services"
+		if resource == "google_project_service.logs" {
+			// In the logs project, created too: live only if the project is.
+			id, found, err := c.logsProject()
+			if err != nil || !found {
+				return "", false, err
+			}
+			project, what = id, "the logs project's services"
+		}
+		r, err := c.readLive(what, "services", "list", "--enabled", "--project="+project, "--format=value(config.name)")
+		return project + "/" + str("service"), slices.Contains(strings.Fields(r.out), str("service")), err
 	case "google_iam_workload_identity_pool":
 		pool := str("workload_identity_pool_id")
 		return describe("workload identity pool "+pool, "projects/"+p+"/locations/global/workloadIdentityPools/"+pool,
