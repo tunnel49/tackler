@@ -266,3 +266,18 @@ func TestMainsGroupsKeepTheirRoles(t *testing.T) {
 		file:  "mains-groups.tftest.hcl",
 	})
 }
+
+// Scenario: A role for a person is refused
+// (design.md, Decision 4: a group entry with a member type is refused; the message names the
+// entry and where it is.)
+func TestARoleForAPersonIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A role for a person is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-person-role.tftest.hcl",
+		config:     "refuse-person-role.org.yaml",
+		failingRun: "role_for_a_person_is_refused",
+		want:       []string{"config/gcp/org.yaml names user:alice@example.com under groups.organization"},
+	})
+}
