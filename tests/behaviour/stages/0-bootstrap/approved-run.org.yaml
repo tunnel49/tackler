@@ -2,6 +2,11 @@
 # its first attempt": an approver ID that is not main's, so the test sees it comes from here.
 approver_github_id: "424242"
 
+# The logs project's display name, as the repository's configuration has it.
+logs:
+  project: t49-logs
+  retention_days: 365
+
 stages:
   seed_project:
     bootstrap-rw:

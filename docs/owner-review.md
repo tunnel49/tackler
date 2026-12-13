@@ -189,6 +189,36 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 - **The Gandi tokens go into Secret Manager by hand** (`gandi-read`, `gandi-write` in the seed
   project); no change of the rebuild writes them.
 
+## Change stage-0-organization-baseline
+
+- **The alert address is optional for a limited plan and sensitive in plans** (design.md,
+  Decision 2): `alert_email` has a null default and the contact refuses a plan without it, so the
+  bootstrap's first run needs no address; `stage plan`/`stage apply` still stop without
+  `ALERT_EMAIL`. Alternative: a required input, which the bootstrap would then have to be given.
+- **The first run turns on the three new seed APIs** (`orgpolicy`, `logging`,
+  `essentialcontacts`) with the other seed APIs (Decision 3): "no baseline object in the
+  bootstrap set" read as no object, not no API. Alternative: a separate resource outside the set,
+  departing from main's addresses.
+- **Stricter configuration than main** (Decision 4): a group entry with a member type
+  (`user:` …) is refused; `alerts` is the only contact (no literal address in the repository);
+  main's `policies.bootstrap` and `policies.google_defaults` import lists are dropped.
+- **The sink's writer grant is on the whole logs project**, as on main, not on the bucket
+  `audit-logs` (Decision 5).
+- **`tackler-bootstrap-rw`'s organization roles are pinned by the specs**
+  (`organization-baseline`, "The baseline's grants name no Tackler identity", and
+  `stage-access`'s new requirement): narrowing them later needs a spec change.
+- **The logs project's APIs gain `disable_dependent_services = false`** (Decision 1; main left it
+  unset): an update in place at the cut-over.
+- **Known gaps on a new organization** (proposal): the three policies Google sets itself
+  (`iam.disableServiceAccountKeyUpload`, `iam.automaticIamGrantsForDefaultServiceAccounts`,
+  `storage.uniformBucketLevelAccess`) make stage 0's first full Apply fail until adoption
+  (tackler#48) or a bootstrap step; and `foundation` doesn't hold the seed project (main moved it
+  in by hand). Both fine at the cut-over, where main's state carries them.
+- **Still by hand after this change** (against the rule "nothing live unmanaged"): the seed
+  project as a project, the Cloud Identity groups and members, the billing export switch, the
+  GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
+  DNS records, Loom's labels).
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -242,3 +272,7 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   at Apply; that Gandi gives back what was written (quotes around TXT, a trailing dot, letter
   case): if not, Apply's new plan differs from the sealed one and Apply refuses, which is safe,
   and the value is then written as Gandi returns it.
+- From change `stage-0-organization-baseline`: that a Plan of stage 0 after the cut-over shows
+  only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
+  that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
+  steps in `docs/bootstrap.md`.

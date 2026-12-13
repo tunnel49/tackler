@@ -34,12 +34,16 @@ old implementation, which still owns the live state until the cut-over.
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels.yaml (exists),
                      apps/<module>.json),
-                     gandi/dns.yaml (exists, `{}`), gcp/ (org.yaml: approver_github_id and stages:, the
-                     read-write identities' roles; units.yaml: the units, stage 1's folders)
+                     gandi/dns.yaml (exists, `{}`), gcp/ (org.yaml: approver_github_id, stages: (the
+                     read-write identities' roles) and stage 0's baseline: logs, policies,
+                     groups, contacts; units.yaml: the units, stage 1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
-                     tofu/0-bootstrap/ exists (access only: versions, variables, locals, seed
+                     tofu/0-bootstrap/ exists (versions, variables, locals, seed
                      (with the seed project's APIs), organization (folder units and
-                     outputs/0-bootstrap.json, its ID handed on to stage 1), access,
+                     outputs/0-bootstrap.json, its ID handed on to stage 1; the organization
+                     baseline: folder foundation, the groups' roles, org policies, the logs
+                     project with random kept ID, audit bucket and sink, billing_export
+                     dataset, essential contacts), access,
                      checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
@@ -95,7 +99,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   and `2-workloads` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
-  `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, the runner's `GITHUB_REPOSITORY_ID`,
+  `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL`, the runner's `GITHUB_REPOSITORY_ID`,
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
@@ -143,8 +147,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   process for tofu through `TF_REATTACH_PROVIDERS`) and `internal/testsupport/cachekey` (reads
   the files and variables a test hands to tofu or go, so they key Go's test cache). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
-- Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud; no data source, every name
-  from an input or main's fixed name, grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
+- Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
+  baseline; no data source, every name from an input or main's fixed name but the logs
+  project's `random_string.logs`, `alert_email` sensitive with a null default (the contact
+  refuses a plan without it, the bootstrap set needs none), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
   tested only until request 6 adopts it); `tofu/1-resman/` (unit folders; its only data source
   reads `outputs/0-bootstrap.json`, unit folders have `prevent_destroy`). Their tests run under
   `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
@@ -157,7 +163,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `stage-0-access`); a new grant resource needs the tests' address list to grow. Test files give
   the resources grants refer to stand-in values (`override_resource`), mostly the same set;
   a resource added later gets one only in the files that check it (as `key_lister`),
-  since tofu 1.13 refuses an override of a resource the stage doesn't have yet.
+  since tofu 1.13 refuses an override of a resource the stage doesn't have yet. Exceptions in
+  stage 0: every file that plans the audit sink gives its `writer_identity` a stand-in (the
+  provider checks a grant member's form at plan), and every file that plans the whole stage
+  gives `alert_email`.
   `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit

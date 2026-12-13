@@ -302,6 +302,7 @@ func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
 			"KEYRING":             "${{ vars.GCP_KMS_KEYRING }}",
 			"ORG_ID":              "${{ vars.GCP_ORG_ID }}",
 			"BILLING_ACCOUNT":     "${{ vars.GCP_BILLING_ACCOUNT }}",
+			"ALERT_EMAIL":         "${{ vars.GCP_ALERT_EMAIL }}",
 		} {
 			if v, ok := ss[at].block("env", setting); !ok || expr(v) != want {
 				t.Errorf("the step that runs stage plan-run sets %s to %q (set %v), want %s", setting, v, ok, want)

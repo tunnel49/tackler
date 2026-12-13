@@ -68,6 +68,38 @@ func TestTheOnlyWholeWriteToGandiIsARecordSetRefusesAPlantedOne(t *testing.T) {
 	}
 }
 
+// Scenario: Organization policies are written one rule per object
+func TestOrganizationPoliciesAreWrittenOneRulePerObject(t *testing.T) {
+	t.Parallel()
+	for _, problem := range orgPolicyWrites(root) {
+		t.Error(problem)
+	}
+}
+
+// Scenario: Organization policies are written one rule per object
+// (The check fails on a copy with one planted organization policy resource of another kind.)
+func TestOrganizationPoliciesAreWrittenOneRulePerObjectRefusesAPlantedOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []planted{
+		{"an organization's policy through the older API in stage code", "tofu/0-bootstrap/planted.tf",
+			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-bootstrap/planted.tf"},
+		{"a folder's policy through the older API in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
+			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
+		{"a project's policy through the older API in stage code", "tofu/1-resman/planted.tf",
+			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/1-resman/planted.tf"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := copyRepo(t)
+			plant(t, copied, c.file, c.text)
+			problems := orgPolicyWrites(copied)
+			if !mentions(problems, c.want) {
+				t.Errorf("planted an organization policy resource in %s; the check found %q, want a problem naming the file", c.file, problems)
+			}
+		})
+	}
+}
+
 // planted is one violation planted in a copy of the repository.
 type planted struct {
 	name string
@@ -274,6 +306,29 @@ func gandiWrites(repo string) []string {
 		for i, l := range strings.Split(f.text, "\n") {
 			if m := gandiResourceRE.FindStringSubmatch(l); m != nil && m[1] != recordSetType {
 				problems = append(problems, fmt.Sprintf("%s:%d: %q writes to Gandi other than one record set (%s)", f.path, i+1, m[1], recordSetType))
+			}
+		}
+	}
+	return problems
+}
+
+// orgPolicyResourceRE is an organization policy resource declared in stage code: the
+// google_org_policy_* resources and the older API's google_*_organization_policy;
+// orgPolicyType the one allowed, which holds one rule (constraint) of one organization, folder
+// or project.
+var orgPolicyResourceRE = regexp.MustCompile(`resource\s+"(google_org_policy_[a-z0-9_]+|google_[a-z0-9_]*organization_policy)"`)
+
+const orgPolicyType = "google_org_policy_policy"
+
+// orgPolicyWrites reads the stage code under repo and returns a problem for each line declaring
+// an organization policy resource other than one rule's policy, plus one if it read no stage
+// code.
+func orgPolicyWrites(repo string) []string {
+	files, problems := readSources(repo, stageKind)
+	for _, f := range files {
+		for i, l := range strings.Split(f.text, "\n") {
+			if m := orgPolicyResourceRE.FindStringSubmatch(l); m != nil && m[1] != orgPolicyType {
+				problems = append(problems, fmt.Sprintf("%s:%d: %q writes organization policies other than one rule per object (%s)", f.path, i+1, m[1], orgPolicyType))
 			}
 		}
 	}

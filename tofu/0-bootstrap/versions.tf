@@ -9,6 +9,10 @@ terraform {
       source  = "hashicorp/google"
       version = "8.12.0" # exact: the provider runs with organization-wide power, so a new version comes in by PR
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1" # main's and stage 2's
+    }
   }
 
   # Bucket from `stage` (-backend-config). Credentials: the stage's access token in

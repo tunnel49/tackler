@@ -8,6 +8,59 @@
 # name: names can be renamed and reused.
 approver_github_id: "97741965"
 
+# The logs project (tofu/0-bootstrap/organization.tf), in folder foundation: the organization's
+# audit logs and the billing export.
+logs:
+  # Display name (can change). The ID is opaque: t49-<random>, made once and kept.
+  project: t49-logs
+  # How long the log bucket audit-logs keeps the organization's audit logs, in days.
+  retention_days: 365
+
+# Organization policies (tofu/0-bootstrap/organization.tf), each on the organization.
+policies:
+  # On/off rules, enforced organization-wide (FAST's baseline, minus what needs a decision
+  # first, such as domain-restricted sharing).
+  enforce:
+    - iam.disableServiceAccountKeyCreation
+    - iam.disableServiceAccountKeyUpload
+    - iam.automaticIamGrantsForDefaultServiceAccounts
+    - compute.skipDefaultNetworkCreation
+    - compute.requireOsLogin
+    - compute.disableSerialPortAccess
+    - storage.uniformBucketLevelAccess
+    - storage.publicAccessPrevention
+    - sql.restrictPublicIp
+  # List rules: constraint -> the only values allowed.
+  allow:
+    gcp.resourceLocations:
+      - in:eu-locations
+
+# Cloud Identity groups, made by hand (docs/bootstrap.md). Roles go to groups only, and only
+# admin accounts are members: any member gets the group's roles. Group addresses only: stage 0
+# grants each as group:<address> (tofu/0-bootstrap/organization.tf).
+groups:
+  organization:
+    gcp-organization-admins@tunnel49.net:
+      - roles/resourcemanager.organizationAdmin
+      - roles/orgpolicy.policyAdmin
+      - roles/resourcemanager.folderAdmin
+      - roles/resourcemanager.projectCreator
+      - roles/billing.user
+      - roles/iam.securityAdmin
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.viewer
+  billing_account:
+    gcp-billing-admins@tunnel49.net:
+      - roles/billing.admin
+
+# Essential contacts: who gets Google's security, billing and outage mail
+# (tofu/0-bootstrap/organization.tf). `alerts`, the only key allowed, stands for the address in
+# the repository variable GCP_ALERT_EMAIL (setting ALERT_EMAIL), which keeps a personal address
+# out of the repository. An outside address, not a group: Cloud Identity Free has no mailboxes,
+# and a group member would get the group's roles.
+contacts:
+  alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
+
 # What each stage's read-write service account may do, beyond its state
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named here: a read-only identity holds nothing beyond its own state, and
