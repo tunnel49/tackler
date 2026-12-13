@@ -455,3 +455,27 @@ func TestOnlyAStageThatDeclaresItGetsTheDigest(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Apply gives stage 2 the sign-in image's digest as Plan does
+// (openspec/changes/signin-deploy/specs/stage-apply/spec.md) ---
+
+// Scenario: Stage 2's Apply gets the image's digest
+func TestStage2sApplyGetsTheImagesDigest(t *testing.T) {
+	res := startStage2(t, stage2{
+		env:   map[string]string{"SIGNIN_IMAGE": digestA, "TF_VAR_signin_image": digestB},
+		files: map[string]string{wlDir + "/variables.tf": declaring("signin_image")},
+	})
+	wantStage2Applied(t, res)
+	for _, c := range calls(res.Result, "tofu", "plan") {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 1 || v[0] != digestA {
+			t.Errorf("%s gets signin_image = %q, want only %q", c.Line(), v, digestA)
+		}
+	}
+	for _, c := range tofuCalls(t, res.Result) {
+		for _, kv := range append(c.Env, c.Args...) {
+			if strings.Contains(kv, strings.Repeat("b", 64)) {
+				t.Errorf("%s gets the caller's value (%s)", c.Line(), kv)
+			}
+		}
+	}
+}

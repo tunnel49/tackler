@@ -32,7 +32,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 3.1 stage-plan, Scenario "Stage 2 gets the sign-in image's digest"
 - [x] 3.2 stage-plan, Scenario "Stage 2 stops without the image's digest" (unset, then empty)
 - [x] 3.3 stage-plan, Scenario "Only a stage that declares it gets the digest"
-- [ ] 3.4 stage-apply, Scenario "Stage 2's Apply gets the image's digest"
+- [x] 3.4 stage-apply, Scenario "Stage 2's Apply gets the image's digest"
 - [ ] 3.5 stage-apply, Scenario "Stage 2's Apply stops without the image's digest"
 
 ## 4. Building the image
