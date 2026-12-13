@@ -51,7 +51,7 @@
 - [x] 1.39a Scenario "A preview after a stopped run shows what is left" (design.md Open Questions, owner to review)
 - [x] 1.40 Scenario "A finished run changes nothing"
 - [x] 1.41 Scenario "The cut-over runs only when asked for"
-- [ ] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test ./...` (Go's test cache on)
+- [x] 1.42 Scenario "The bootstrap tests run without credentials": every job, whole suite `go test ./...` (Go's test cache on)
 
 ## 2. Documentation
 
