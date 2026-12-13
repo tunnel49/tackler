@@ -137,7 +137,8 @@ project's APIs those objects use, the folder `units` under the organization, and
   contact keeps the address in the state, but no plan text shows it.
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
-  and their keys, the Gandi tokens' values, and on a new organization the three policies Google
+  (created from their manifests on the App bootstrap page; their keys go into Cloud KMS through
+  Setup · Import an App key, `cmd/app-import`, change `app-key-import`), the Gandi tokens' values, and on a new organization the three policies Google
   sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects

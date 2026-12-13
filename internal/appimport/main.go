@@ -1,0 +1,292 @@
+// Package appimport imports a GitHub App's private key into Cloud KMS from the one-time code
+// the App bootstrap page shows (openspec/specs/app-key-import).
+package appimport
+
+import (
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tunnel49/tackler/internal/run"
+)
+
+// appsDir holds each App's manifest, <role>.json.
+const appsDir = "config/github/apps"
+
+var (
+	codeForm    = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+	keyringForm = regexp.MustCompile(`^projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)$`)
+	roleForm    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+)
+
+// wait is how long to wait between looks at a new import job, and how many looks to take.
+var wait, looks = 5 * time.Second, 60
+
+// Main imports the key of the App whose code is the manual run's input `code`
+// (GITHUB_EVENT_PATH), in working directory dir with environment env, and returns the exit
+// code.
+func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
+	get := lookup(env)
+	code, err := readCode(get("GITHUB_EVENT_PATH"))
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	if !codeForm.MatchString(code) {
+		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
+	}
+	ring := keyringForm.FindStringSubmatch(get("KEYRING"))
+	if ring == nil {
+		return stop(stderr, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring> (repository variable GCP_KMS_KEYRING)")
+	}
+	owner, api := get("GITHUB_REPOSITORY_OWNER"), strings.TrimSuffix(get("GITHUB_API_URL"), "/")
+	if owner == "" || api == "" {
+		return stop(stderr, "GITHUB_REPOSITORY_OWNER and GITHUB_API_URL must be set")
+	}
+
+	app, err := convert(api, code)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	role, err := app.check(dir, owner)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	der, err := app.pkcs8()
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+
+	k := kms{r: r, dir: dir, project: ring[1], location: ring[2], ring: ring[3]}
+	label := "tackler-role=app-" + role
+	key, err := k.key(label)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	version, err := k.importKey(key, der, get("GITHUB_RUN_ID"))
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+
+	report := fmt.Sprintf(`## %s: key imported
+
+The private key is now version %s of Cloud KMS key %s (label %s). It was never stored in GitHub.
+
+1. Install the App on all repositories: https://github.com/apps/%s/installations/new
+2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
+`, app.Slug, version, key, label, app.Slug, role, app.ClientID)
+	fmt.Fprint(stdout, report)
+	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+		if err == nil {
+			_, err = io.WriteString(f, report)
+			err = errors.Join(err, f.Close())
+		}
+		if err != nil {
+			return stop(stderr, "the key is imported, but the run summary can't be written; the log above has the same lines")
+		}
+	}
+	return 0
+}
+
+// readCode is the manual run's input `code`, from the event file.
+func readCode(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", errors.New("the run's event (GITHUB_EVENT_PATH) can't be read")
+	}
+	var event struct {
+		Inputs struct {
+			Code string `json:"code"`
+		} `json:"inputs"`
+	}
+	if json.Unmarshal(data, &event) != nil {
+		return "", errors.New("the run's event (GITHUB_EVENT_PATH) is not JSON")
+	}
+	return strings.Join(strings.Fields(event.Inputs.Code), ""), nil
+}
+
+// app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory
+// and, for the key, in one private file the import removes.
+type app struct {
+	Slug     string `json:"slug"`
+	ClientID string `json:"client_id"`
+	Owner    struct {
+		Login string `json:"login"`
+	} `json:"owner"`
+	Permissions map[string]string `json:"permissions"`
+	Events      []string          `json:"events"`
+	PEM         string            `json:"pem"`
+}
+
+// convert turns the code into the App's details and private key.
+func convert(api, code string) (app, error) {
+	refused := errors.New("GitHub refused the code: it works once, and only for an hour after the App was created. Delete the App and create it again from the bootstrap page")
+	req, err := http.NewRequest(http.MethodPost, api+"/app-manifests/"+code+"/conversions", nil)
+	if err != nil {
+		return app{}, refused
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return app{}, errors.New("GitHub can't be reached to convert the code")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		return app{}, refused
+	}
+	var a app
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&a); err != nil || a.Slug == "" || a.PEM == "" {
+		return app{}, errors.New("GitHub's answer for the code is not an App with a key")
+	}
+	return a, nil
+}
+
+// check is the App's role when it is one of Tackler's Apps (the name of a manifest
+// config/github/apps/<role>.json), owned by owner, with exactly that manifest's permissions and
+// events.
+func (a app) check(dir, owner string) (string, error) {
+	notOurs := fmt.Errorf("App %s (owner %s) is not one of Tackler's Apps (named in %s/<role>.json, owned by %s)", a.Slug, a.Owner.Login, appsDir, owner)
+	if !strings.EqualFold(a.Owner.Login, owner) {
+		return "", notOurs
+	}
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	for _, path := range paths {
+		role := strings.TrimSuffix(filepath.Base(path), ".json")
+		data, err := os.ReadFile(path)
+		if err != nil || !roleForm.MatchString(role) {
+			continue
+		}
+		var m struct {
+			Name        string            `json:"name"`
+			Permissions map[string]string `json:"default_permissions"`
+			Events      []string          `json:"default_events"`
+		}
+		if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
+			continue
+		}
+		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
+			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+		}
+		return role, nil
+	}
+	return "", notOurs
+}
+
+// withMetadata is p with metadata read, which every App has.
+func withMetadata(p map[string]string) map[string]string {
+	out := map[string]string{"metadata": "read"}
+	maps.Copy(out, p)
+	return out
+}
+
+func sorted(s []string) []string {
+	out := slices.Clone(s)
+	slices.Sort(out)
+	return out
+}
+
+// pkcs8 is the App's private key as Cloud KMS imports it: PKCS #8, DER.
+func (a app) pkcs8() ([]byte, error) {
+	bad := fmt.Errorf("GitHub's key for %s is not an RSA private key", a.Slug)
+	block, _ := pem.Decode([]byte(a.PEM))
+	if block == nil {
+		return nil, bad
+	}
+	if k, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return x509.MarshalPKCS8PrivateKey(k)
+	}
+	if _, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+		return block.Bytes, nil
+	}
+	return nil, bad
+}
+
+// kms runs gcloud on one key ring.
+type kms struct {
+	r                       run.Runner
+	dir                     string
+	project, location, ring string
+}
+
+func (k kms) gcloud(args ...string) (run.Result, error) {
+	args = append(args, "--project="+k.project, "--location="+k.location, "--keyring="+k.ring)
+	return k.r.Run(run.Command{Name: "gcloud", Args: args, Dir: k.dir})
+}
+
+// key is the name of the one key labelled label.
+func (k kms) key(label string) (string, error) {
+	res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
+	if err != nil || res.Code != 0 {
+		return "", fmt.Errorf("the keys of key ring %s can't be listed", k.ring)
+	}
+	names := strings.Fields(res.Stdout)
+	if len(names) != 1 {
+		return "", fmt.Errorf("expected one Cloud KMS key labelled %s on key ring %s, found %d; stage 0 makes it", label, k.ring, len(names))
+	}
+	return names[0][strings.LastIndex(names[0], "/")+1:], nil
+}
+
+// importKey imports der as a new version of key through a new import job, and returns the
+// version's number. The key is in a private file only while gcloud reads it.
+func (k kms) importKey(key string, der []byte, runID string) (string, error) {
+	tmp, err := os.MkdirTemp("", "app-import-")
+	if err != nil {
+		return "", errors.New("no private directory for the key")
+	}
+	defer os.RemoveAll(tmp)
+	file := filepath.Join(tmp, "key.der")
+	if err := os.WriteFile(file, der, 0o600); err != nil {
+		return "", errors.New("the key can't be written to a private file")
+	}
+	if runID == "" {
+		runID = time.Now().UTC().Format("20060102150405")
+	}
+	job := "import-" + runID
+	if res, err := k.gcloud("kms", "import-jobs", "create", job, "--import-method=rsa-oaep-3072-sha1-aes-256", "--protection-level=software"); err != nil || res.Code != 0 {
+		return "", fmt.Errorf("import job %s can't be created", job)
+	}
+	for i := 0; ; i++ {
+		res, err := k.gcloud("kms", "import-jobs", "describe", job, "--format=value(state)")
+		if err == nil && res.Code == 0 && strings.TrimSpace(res.Stdout) == "ACTIVE" {
+			break
+		}
+		if i == looks-1 {
+			return "", fmt.Errorf("import job %s did not become active", job)
+		}
+		time.Sleep(wait)
+	}
+	res, err := k.gcloud("kms", "keys", "versions", "import", "--key="+key, "--import-job="+job,
+		"--algorithm=rsa-sign-pkcs1-2048-sha256", "--target-key-file="+file, "--format=value(name)")
+	if err != nil || res.Code != 0 {
+		return "", fmt.Errorf("Cloud KMS did not import the key into %s", key)
+	}
+	name := strings.TrimSpace(res.Stdout)
+	return name[strings.LastIndex(name, "/")+1:], nil
+}
+
+func lookup(env []string) func(string) string {
+	m := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		m[k] = v
+	}
+	return func(k string) string { return m[k] }
+}
+
+// stop reports why the import stops and returns exit code 1.
+func stop(stderr io.Writer, msg string) int {
+	fmt.Fprintln(stderr, "::error::"+msg)
+	return 1
+}

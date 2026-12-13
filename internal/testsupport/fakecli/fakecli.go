@@ -56,6 +56,10 @@ type Answer struct {
 	// "--signature-file=", -> content): for each argument that starts with a prefix, the rest
 	// of the argument is the path, relative to the call's working directory unless absolute.
 	ArgFiles map[string]string `json:"arg_files,omitempty"`
+	// ReadArgFiles are argument prefixes (such as "--target-key-file=") whose files are read
+	// when the call is made and kept in Call.ArgFileContents (prefix -> content), for a test to
+	// see what a file held that the program removes afterwards.
+	ReadArgFiles []string `json:"read_arg_files,omitempty"`
 }
 
 // Rule matches calls of one program by argv (and optionally working directory) and gives the
@@ -110,6 +114,9 @@ type Call struct {
 	// Refused is true when the call was refused before any scripted rule and exited with
 	// RefusedExit (a gcloud set-iam-policy call).
 	Refused bool `json:"refused,omitempty"`
+	// ArgFileContents are the files the matching answer's ReadArgFiles named, as they were
+	// when the call was made (prefix -> content; bytes, as a key file is binary).
+	ArgFileContents map[string][]byte `json:"arg_file_contents,omitempty"`
 }
 
 // Line is the call as a command line: the program and its arguments joined by spaces.
@@ -258,6 +265,25 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 	}
 
 	call.Unscripted = match == nil
+	if match != nil {
+		for _, prefix := range match.Answer.ReadArgFiles {
+			for _, a := range call.Args {
+				name, ok := strings.CutPrefix(a, prefix)
+				if !ok || name == "" {
+					continue
+				}
+				if !filepath.IsAbs(name) {
+					name = filepath.Join(call.Dir, name)
+				}
+				if data, err := os.ReadFile(name); err == nil {
+					if call.ArgFileContents == nil {
+						call.ArgFileContents = map[string][]byte{}
+					}
+					call.ArgFileContents[prefix] = data
+				}
+			}
+		}
+	}
 	if err := appendCall(logPath, call); err != nil {
 		fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		return UnscriptedExit
