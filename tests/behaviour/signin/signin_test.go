@@ -1686,3 +1686,24 @@ func TestRetriesEndWithTheTokensLife(t *testing.T) {
 		t.Errorf("the log has %d lines saying the token wasn't revoked and has expired, want one:\n%s", len(lines), s.log.String())
 	}
 }
+
+// Scenario: A sign-out whose revocation failed says so
+func TestASignOutWhoseRevocationFailedSaysSo(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.secrets.Fail(403, "PERMISSION_DENIED", "Permission 'secretmanager.versions.access' denied")
+	p := s.post(t, "/signout", cookie)
+	text := html.UnescapeString(p.body)
+	for _, want := range []string{"couldn't be revoked", "tried again"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("POST /signout = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+	}
+	s.checkUpstreamOnlyInLog(t, "POST /signout", p, "PERMISSION_DENIED")
+	if c := cookieNamed(p, sessionCookie); c == nil || c.MaxAge >= 0 || c.Value != "" {
+		t.Errorf("POST /signout doesn't clear the session cookie: %q", p.header.Values("Set-Cookie"))
+	}
+	if again := s.get(t, "/", cookie); !strings.Contains(again.body, signInOffer) {
+		t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", again.status, again.body)
+	}
+}
