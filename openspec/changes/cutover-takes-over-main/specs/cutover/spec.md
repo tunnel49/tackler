@@ -105,13 +105,14 @@ Gandi and be given no GitHub or Gandi credential.
 
 ### Requirement: The cut-over preview shows every change and makes none
 With `PLAN=1`, the cut-over SHALL read the live objects and main's states and print per stage:
-the moves (old address → new), the imports (address = ID), the removals from state, the objects
-the first Apply will create, the expected in-place changes, and every replacement or destroy,
-flagged; then where each state will be written and with which key. It SHALL change nothing.
+the moves (old address → new), the imports (address = ID), the data sources dropped from the
+state, the objects the first Apply will create, the expected in-place changes, and every
+replacement or destroy, flagged; then where each state will be written and with which key. It
+SHALL change nothing.
 
 #### Scenario: The preview lists the changes per stage
 - **WHEN** the cut-over runs with `PLAN=1` against an organization set up from main
-- **THEN** it prints, under a heading per stage, each move as `<old address> → <new address>`, each import as `<address> = <ID>`, each removal from state (saying the object stays live), each object the first Apply will create, each in-place change the first Plan will show, and each replacement or destroy, flagged
+- **THEN** it prints, under a heading per stage, each move as `<old address> → <new address>`, each import as `<address> = <ID>`, each data source dropped from the state (saying the stage's code reads it again), each object the first Apply will create, each in-place change the first Plan will show, and each replacement or destroy, flagged
 - **AND** it prints, for each stage, `gs://<bucket>/<stage>/default.tfstate`, the key labelled `tackler-role=state-<stage>` and the version of main's state that will be kept
 
 #### Scenario: The intended replacements are flagged
