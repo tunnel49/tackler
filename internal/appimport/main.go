@@ -103,7 +103,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		}{app.ClientID, app.ClientSecret})
 		version, err := sm.addVersion(signinSecret, value)
 		if err != nil {
-			return stop(stderr, err.Error())
+			return stop(stderr, err.Error()+". The code is used up: delete the App and create it again from the bootstrap page")
 		}
 		stored = "client ID and secret are stored"
 		report = fmt.Sprintf(`## %s: client ID and secret stored
@@ -435,15 +435,19 @@ func (s secrets) call(secret, method string, request any, what string) ([]byte, 
 	return body, nil
 }
 
-// googleMessage is Google's own message in an error answer ({"error": {"message"}}), or the
-// whole answer when it holds none.
+// googleMessage is Google's own status and message in an error answer ({"error": {"status",
+// "message"}}), or the whole answer when it holds no message.
 func googleMessage(status string, body []byte) string {
 	var answer struct {
 		Error struct {
+			Status  string `json:"status"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(body, &answer) == nil && answer.Error.Message != "" {
+		if answer.Error.Status != "" {
+			status += " " + answer.Error.Status
+		}
 		return status + ": " + answer.Error.Message
 	}
 	return status + ": " + strings.TrimSpace(string(body))
