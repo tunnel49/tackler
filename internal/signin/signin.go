@@ -35,8 +35,8 @@ type Service struct {
 	secret  string // the sign-in secret's full name
 	address string // the service's own address, SERVICE_URL
 
-	mu     sync.Mutex
-	states map[string]bool // the states given to sign-ins
+	mu      sync.Mutex
+	pending map[string]string // pre-sign-in cookie value -> its sign-in's state
 }
 
 // settings the service needs to start.
@@ -59,7 +59,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Random == nil {
 		cfg.Random = rand.Reader
 	}
-	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), states: map[string]bool{}}, nil
+	return &Service{cfg: cfg, secret: get("SIGNIN_SECRET"), address: get("SERVICE_URL"), pending: map[string]string{}}, nil
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +111,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		*v = id
 	}
 	s.mu.Lock()
-	s.states[state] = true
+	s.pending[pending] = state
 	s.mu.Unlock()
 	challenge := sha256.Sum256([]byte(verifier))
 	http.SetCookie(w, &http.Cookie{
@@ -133,12 +133,15 @@ const preSignInCookie = "__Host-signin"
 
 // callback is GitHub's return: GET /callback.
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
-	state := r.URL.Query().Get("state")
+	c, err := r.Cookie(preSignInCookie)
+	if err != nil {
+		s.refuseState(w)
+		return
+	}
 	s.mu.Lock()
-	known := s.states[state]
+	state, known := s.pending[c.Value]
 	s.mu.Unlock()
-	_, err := r.Cookie(preSignInCookie)
-	if !known || err != nil {
+	if !known || r.URL.Query().Get("state") != state {
 		s.refuseState(w)
 	}
 }
