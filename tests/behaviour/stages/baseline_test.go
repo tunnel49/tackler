@@ -281,3 +281,15 @@ func TestARoleForAPersonIsRefused(t *testing.T) {
 		want:       []string{"config/gcp/org.yaml names user:alice@example.com under groups.organization"},
 	})
 }
+
+// Requirement: Google's mail goes to the configured contacts
+
+// Scenario: The alert address gets main's kinds of mail
+func TestTheAlertAddressGetsMainsKindsOfMail(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The alert address gets main's kinds of mail",
+		stage: "0-bootstrap",
+		file:  "alert-contact.tftest.hcl",
+	})
+}
