@@ -21,7 +21,7 @@
 ## 2. The image (console-image)
 
 - [x] 2.1 Scenario "The same code gives the same digest"
-- [ ] 2.2 Scenario "The image holds what the console needs"
+- [x] 2.2 Scenario "The image holds what the console needs"
 - [ ] 2.3 Scenario "Other code gives another digest"
 - [ ] 2.4 Scenario "A changed CA bundle stops the build"
 - [ ] 2.5 Scenarios "The digest is handed on" and "A failed build stops the step"

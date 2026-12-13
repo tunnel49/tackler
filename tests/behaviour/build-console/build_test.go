@@ -5,13 +5,17 @@
 package buildconsole_test
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/consoleimage"
 	"github.com/tunnel49/tackler/internal/run"
@@ -167,5 +171,77 @@ func TestTheSameCodeGivesTheSameDigest(t *testing.T) {
 	}
 	if _, ok := b1[d1]; !ok {
 		t.Errorf("the digest %s names no blob", d1)
+	}
+}
+
+// image reads the built image: its config, and its one layer's entries by name.
+func image(t *testing.T, dir, digest string) (map[string]any, map[string]*tar.Header, map[string][]byte) {
+	t.Helper()
+	all := blobs(t, dir)
+	var m struct {
+		Config struct{ Digest string }   `json:"config"`
+		Layers []struct{ Digest string } `json:"layers"`
+	}
+	if err := json.Unmarshal(all[digest], &m); err != nil || len(m.Layers) != 1 {
+		t.Fatalf("the manifest %s is not an image of one layer: %v", digest, err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(all[m.Config.Digest], &config); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(all[m.Layers[0].Digest]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers, contents := map[string]*tar.Header{}, map[string][]byte{}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(tr)
+		headers[h.Name], contents[h.Name] = h, data
+	}
+	return config, headers, contents
+}
+
+// Scenario: The image holds what the console needs
+func TestTheImageHoldsWhatTheConsoleNeeds(t *testing.T) {
+	ws := workspace(t)
+	if err := os.WriteFile(filepath.Join(ws, "config", "github", "apps", "signin.client-id"), []byte("Iv23liSignInExample\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := mustBuild(t, ws)
+	config, headers, contents := image(t, b.settings["CONSOLE_IMAGE_DIR"], b.settings["CONSOLE_IMAGE"])
+	ca, _ := os.ReadFile(filepath.Join(ws, "internal", "consoleimage", "ca-certificates.crt"))
+	manifest, _ := os.ReadFile(filepath.Join(ws, "config", "github", "apps", "signin.json"))
+	for name, want := range map[string][]byte{
+		"etc/ssl/certs/ca-certificates.crt": ca, "config/signin.json": manifest, "config/signin.client-id": []byte("Iv23liSignInExample\n"),
+	} {
+		if !bytes.Equal(contents[name], want) {
+			t.Errorf("the layer's %s is not the committed file", name)
+		}
+	}
+	if h := headers["console"]; h == nil || h.Mode&0o111 == 0 || !bytes.HasPrefix(contents["console"], []byte("\x7fELF")) {
+		t.Errorf("the layer has no executable console binary")
+	}
+	for name, h := range headers {
+		if !h.ModTime.Equal(time.Unix(0, 0)) || h.Uid != 0 || h.Gid != 0 {
+			t.Errorf("%s has time %s and owner %d:%d, want fixed ones", name, h.ModTime, h.Uid, h.Gid)
+		}
+	}
+	c, _ := config["config"].(map[string]any)
+	if ep, _ := json.Marshal(c["Entrypoint"]); string(ep) != `["/console"]` {
+		t.Errorf("entry point %s, want /console", ep)
+	}
+	if user, _ := c["User"].(string); user == "" || user == "0" || strings.HasPrefix(user, "root") || strings.HasPrefix(user, "0:") {
+		t.Errorf("the image runs as %q, want a user other than root", user)
+	}
+	if config["os"] != "linux" || config["architecture"] != "amd64" {
+		t.Errorf("the image is for %v/%v, want linux/amd64", config["os"], config["architecture"])
 	}
 }
