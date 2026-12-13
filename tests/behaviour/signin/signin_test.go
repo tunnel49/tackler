@@ -1350,7 +1350,7 @@ func TestNoPageHoldsAScript(t *testing.T) {
 	}
 	setupState, setupJar := s.startSetup(t)
 	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)
-	pages["a refused setup return"] = s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), setupCookie)
+	pages["a refused setup return"] = s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), setupJar)
 	in := s.signIn(t)
 	pages["the signed-in callback"] = in.callback
 	cookie := cookieNamed(in.callback, sessionCookie)
