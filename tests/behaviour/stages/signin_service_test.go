@@ -16,3 +16,15 @@ func TestTheImageRepositoryIsPlanned(t *testing.T) {
 		file:  "signin-repository.tftest.hcl",
 	})
 }
+
+// Requirement: Stage 0 makes the service's own account
+
+// Scenario: The service's account is planned
+func TestTheServicesAccountIsPlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service's account is planned",
+		stage: "0-bootstrap",
+		file:  "signin-account.tftest.hcl",
+	})
+}
