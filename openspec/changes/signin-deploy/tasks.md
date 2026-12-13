@@ -12,7 +12,7 @@ names the scenario it covers. Add the cases the loop finds; strike those the des
 - [x] 1.5 stage-access, Scenario "The workloads read-write identity pushes to the repository"
 - [x] 1.6 stage-access, Scenario "The workloads read-write identity acts as the service's account"
 - [x] 1.7 stage-access, Scenario "The workloads read-write identity manages Cloud Run"
-- [ ] 1.8 stage-access, Scenario "The bootstrap read-write identity manages Artifact Registry"
+- [x] 1.8 stage-access, Scenario "The bootstrap read-write identity manages Artifact Registry"
 - [ ] 1.9 stage-access, Scenario "Nothing new for Plan"
 
 ## 2. Stage 2: the Cloud Run service
