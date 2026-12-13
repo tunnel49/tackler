@@ -392,3 +392,29 @@ func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
 		file:  "workloads-rw-pushes.tftest.hcl",
 	})
 }
+
+// Scenario: The workloads read-write identity acts as the service's account
+// (the run checks the grant by its address; every planned grant on tackler-web, whatever its
+// address, is read from the plan `tofu test -verbose` prints.)
+func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
+	t.Parallel()
+	name := "The workloads read-write identity acts as the service's account"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "workloads-rw-acts-as-web.tftest.hcl",
+		planRun: "the_workloads_read_write_identity_acts_as_the_services_account",
+		check: func(t *testing.T, plan string) {
+			var held []string
+			for _, g := range plannedGrants(plan) {
+				if strings.Contains(g.attrs["service_account_id"], "tackler-web@") {
+					held = append(held, g.attrs["member"]+" "+g.attrs["role"])
+				}
+			}
+			want := []string{"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser"}
+			if strings.Join(held, "\n") != strings.Join(want, "\n") {
+				t.Errorf("Scenario %q: the grants planned on tackler-web are %q, want only %q", name, held, want)
+			}
+		},
+	})
+}
