@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 )
 
 // errNotSetUp is a sign-in secret without a version: Secret Manager's 404.
@@ -51,6 +53,10 @@ func (s *Service) googleToken() (string, error) {
 		return "", fmt.Errorf("The service's Google token couldn't be got: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		answer, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("The service's Google token couldn't be got: %d %s", resp.StatusCode, strings.TrimSpace(string(answer)))
+	}
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
