@@ -174,3 +174,30 @@ func TestOtherStagesCheckNoApp(t *testing.T) {
 		})
 	}
 }
+
+// Requirement: The plan reads nothing but its own stage's state and the names of the keys
+
+// Scenario: Stage 2 reads only the App keys' versions
+func TestStage2ReadsOnlyTheAppKeysVersions(t *testing.T) {
+	res := startWorkloads(t, run{})
+	wantLeftOut(t, res)
+	onlyListedAsJob(t, res)
+	var listed []string
+	for _, c := range versionListings(res) {
+		listedAsJob(t, c)
+		for _, a := range c.Args {
+			if key, ok := strings.CutPrefix(a, "--key="); ok {
+				listed = append(listed, key)
+			}
+		}
+	}
+	if got, want := strings.Join(listed, ","), "app-readonly,app-repos,app-labels,app-planning"; got != want {
+		t.Errorf("versions listed of %s, want %s, each once; calls:\n%s", got, want, callList(res))
+	}
+	for _, c := range calls(res, "gcloud", "kms") {
+		if !isRingListing(c) && !c.Is("gcloud", "kms", "keys", "versions", "list") {
+			t.Errorf("another Cloud KMS call: %s", c.Line())
+		}
+	}
+	onlyReads(t, res)
+}
