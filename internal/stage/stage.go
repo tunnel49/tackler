@@ -183,6 +183,7 @@ var inputs = []struct{ input, setting string }{
 	{"billing_account", "BILLING_ACCOUNT"}, {"alert_email", "ALERT_EMAIL"},
 	{"repo_id", "GITHUB_REPOSITORY_ID"},
 	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"}, {"owner", "GITHUB_REPOSITORY_OWNER"},
+	{"signin_image", "SIGNIN_IMAGE"},
 }
 
 // withSettings is tofuEnv with the inputs of the table set from their settings: those declared

@@ -75,7 +75,7 @@ func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 	res := startRO(t, run{
 		args:  []string{"plan", wlStage},
 		dirs:  []string{wlDir},
-		env:   map[string]string{"GITHUB_REPOSITORY_OWNER": owner, "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C", "SEED_PROJECT_NUMBER": "123456789012"},
+		env:   map[string]string{"GITHUB_REPOSITORY_OWNER": owner, "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C", "SEED_PROJECT_NUMBER": "123456789012", "SIGNIN_IMAGE": digestA},
 		files: files,
 	})
 	if res.Code != 0 {
@@ -101,7 +101,7 @@ func TestStage2sCredentialsReachTheRealStage2(t *testing.T) {
 	p := planOf(labelsBug())
 	res := startStage2(t, stage2{
 		approved: p, fresh: p, files: files,
-		env: map[string]string{"BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C", "SEED_PROJECT_NUMBER": "123456789012"},
+		env: map[string]string{"BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C", "SEED_PROJECT_NUMBER": "123456789012", "SIGNIN_IMAGE": digestA},
 	})
 	wantStage2Applied(t, res)
 	plan := onlyCall(t, res, "tofu", "plan")
