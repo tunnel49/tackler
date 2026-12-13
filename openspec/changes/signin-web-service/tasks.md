@@ -7,7 +7,7 @@ requirement, simplest first. One item at a time; the list changes as the design 
 
 - [x] 1.1 Scenario "A setting is missing"
 - [x] 1.2 Scenario "A new visitor is offered the sign-in"
-- [ ] 1.3 Scenario "The home page carries the headers"
+- [x] 1.3 Scenario "The home page carries the headers"
 - [ ] 1.4 Scenario "An unknown session cookie is ignored"
 - [ ] 1.5 Scenario "The secret is read as the service's own identity"
 - [ ] 1.6 Scenario "No version of the secret yet"
