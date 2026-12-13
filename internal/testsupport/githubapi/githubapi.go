@@ -207,6 +207,13 @@ func (s *Server) FailPath(method, path string, status int, body string) {
 	s.pathFails[method+" "+path] = failure{status, body}
 }
 
+// StopFailingPath undoes FailPath for method on path.
+func (s *Server) StopFailingPath(method, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.pathFails, method+" "+path)
+}
+
 // HangPath makes every later request of method on path go unanswered until the client gives
 // up or the test ends, as a GitHub that hangs. It is recorded as any other.
 func (s *Server) HangPath(method, path string) {

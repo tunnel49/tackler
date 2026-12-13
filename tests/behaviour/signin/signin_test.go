@@ -1654,3 +1654,16 @@ func TestATokenIsRevokedWithTheClientIDItWasGotUnder(t *testing.T) {
 	s.svc.Sweep()
 	s.checkRevoked(t)
 }
+
+// Scenario: A failed revocation is tried again at stop
+func TestAFailedRevocationIsTriedAgainAtStop(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.github.FailPath("DELETE", "/applications/Iv1.example/token", 500, `{"message":"Server Error"}`)
+	s.post(t, "/signout", cookie)
+	s.github.StopFailingPath("DELETE", "/applications/Iv1.example/token")
+	s.svc.Stop()
+	if n := len(s.revocations()); n != 2 {
+		t.Errorf("GitHub got %d revocations when Stop returned, want 2 (the failed one and the one tried again): %+v", n, s.revocations())
+	}
+}
