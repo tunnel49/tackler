@@ -300,9 +300,19 @@ func TestCutoverPlanThatFailsStops(t *testing.T) {
 func TestCutoverRunWithoutPreviewStops(t *testing.T) {
 	// A fresh HOME: no preview of this seed project was made.
 	res := runCutover(t, cutoverOrg{})
+	stoppedBeforeWriting(t, res)
+	if !strings.Contains(res.Stderr, "PLAN=1") {
+		t.Errorf("doesn't say to run it with PLAN=1 first\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+}
+
+// stoppedBeforeWriting checks that a run without PLAN=1 stopped changing nothing, as the
+// preview (Scenario "The preview changes nothing"): the rehearsal on the run's own copies of
+// the states (design.md Decision 2) may still happen, but nothing is written to the bucket, no
+// copy of a state is left behind, and it doesn't say the states are taken over.
+func stoppedBeforeWriting(t *testing.T, res newRun) {
+	t.Helper()
 	exitNonZero(t, res.Result)
-	// Changes nothing, as the preview (Scenario "The preview changes nothing"): the rehearsal
-	// on the run's own copies of the states (design.md Decision 2) may still happen.
 	changesNothing(t, res.Result)
 	for _, c := range res.Calls {
 		if c.Program == "gcloud" && (c.Refused || isChanging(c)) {
@@ -319,9 +329,6 @@ func TestCutoverRunWithoutPreviewStops(t *testing.T) {
 		if p := stateCopies(t, dir); len(p) > 0 {
 			t.Errorf("left a copy of a state behind: %v", p)
 		}
-	}
-	if !strings.Contains(res.Stderr, "PLAN=1") {
-		t.Errorf("doesn't say to run it with PLAN=1 first\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
 	if strings.Contains(strings.ToLower(output(res.Result)), "taken over") {
 		t.Errorf("says the states are taken over after stopping\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
@@ -348,6 +355,25 @@ func TestCutoverRunWritesEachStateWithPlansEncryption(t *testing.T) {
 		}
 		key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-"+stage]
 		planEncryption(t, object, parseEncryption(s.Encryption), key)
+	}
+}
+
+// Scenario: A state changed since the preview stops it
+func TestCutoverStateChangedSincePreviewStops(t *testing.T) {
+	home := t.TempDir()
+	preview := runCutover(t, cutoverOrg{home: home, preview: true})
+	exitZero(t, preview.Result)
+	// 0-bootstrap/default.tfstate has been written since the preview: a newer generation than
+	// the fixture's 1700000000000001, which the preview read.
+	changed := fakecli.Prefix(fakecli.Answer{Stdout: `{"name": "0-bootstrap/default.tfstate", "generation": "1700000000000099"}` + "\n"},
+		"gcloud", "storage", "objects", "describe", stateObject("0-bootstrap"))
+	res := runCutover(t, cutoverOrg{home: home, first: []fakecli.Rule{changed}})
+	stoppedBeforeWriting(t, res)
+	if !strings.Contains(res.Stderr, "0-bootstrap") {
+		t.Errorf("doesn't name 0-bootstrap, whose state changed since the preview\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	if !strings.Contains(res.Stderr, "PLAN=1") {
+		t.Errorf("doesn't say to preview again with PLAN=1\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
 }
 
