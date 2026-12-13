@@ -1,0 +1,171 @@
+// Behaviour tests for `build-console`, the Plan and Apply workflows' step that builds the
+// console's OCI image from the checked-out code (openspec/specs/console-image). They call
+// consoleimage.Main in-process with a runner that starts only the real Go toolchain, on a copy
+// of the code the image is built from.
+package buildconsole_test
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/consoleimage"
+	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/testsupport/cachekey"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+// goEnv are the variables the Go toolchain needs from the test's own environment.
+var goEnv = []string{
+	"HOME", "GOPATH", "GOCACHE", "GOMODCACHE", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GOPRIVATE",
+	"GOFLAGS", "GOTOOLCHAIN", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+	"NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
+}
+
+// goOnly runs the Go toolchain and nothing else.
+type goOnly struct{ t *testing.T }
+
+func (g goOnly) Run(c run.Command) (run.Result, error) {
+	if c.Name != "go" {
+		g.t.Errorf("build-console ran %s; only go is expected", c.Name)
+	}
+	return run.Exec{}.Run(c)
+}
+
+// workspace is a copy of what the image is built from: the module, the console's code and the
+// sign-in App's files.
+func workspace(t *testing.T) string {
+	t.Helper()
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"), filepath.Join(root, "cmd"),
+		filepath.Join(root, "internal"), filepath.Join(root, "config", "github", "apps"))
+	dst := t.TempDir()
+	for _, p := range []string{"go.mod", "go.sum", "cmd/console", "internal", "config/github/apps"} {
+		copyTree(t, filepath.Join(root, filepath.FromSlash(p)), filepath.Join(dst, filepath.FromSlash(p)))
+	}
+	return dst
+}
+
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		to := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(to, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, data, info.Mode().Perm())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// built is one run of build-console.
+type built struct {
+	res      inproc.Result
+	settings map[string]string // what it handed on through GITHUB_ENV
+}
+
+// build runs build-console as the workflows' step does, from ws into a new runner temporary
+// directory.
+func build(t *testing.T, ws string, extra map[string]string) built {
+	t.Helper()
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal("go is not on PATH")
+	}
+	githubEnv := filepath.Join(t.TempDir(), "github-env")
+	if err := os.WriteFile(githubEnv, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"PATH": filepath.Dir(goBin), "GITHUB_WORKSPACE": ws, "RUNNER_TEMP": t.TempDir(), "GITHUB_ENV": githubEnv}
+	for _, name := range goEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			env[name] = v
+		}
+	}
+	for k, v := range extra {
+		env[k] = v
+	}
+	res := inproc.Invoke(t, inproc.Invocation{Env: env}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return consoleimage.Main(goOnly{t}, dir, nil, env, stdout, stderr)
+	})
+	data, _ := os.ReadFile(githubEnv)
+	settings := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok {
+			settings[k] = v
+		}
+	}
+	return built{res, settings}
+}
+
+// mustBuild is build that must succeed.
+func mustBuild(t *testing.T, ws string) built {
+	t.Helper()
+	b := build(t, ws, nil)
+	if b.res.Code != 0 {
+		t.Fatalf("build-console exited %d\nstdout:\n%s\nstderr:\n%s", b.res.Code, b.res.Stdout, b.res.Stderr)
+	}
+	return b
+}
+
+// blobs are the image's blobs, by digest.
+func blobs(t *testing.T, dir string) map[string][]byte {
+	t.Helper()
+	out := map[string][]byte{}
+	entries, err := os.ReadDir(filepath.Join(dir, "blobs", "sha256"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, "blobs", "sha256", e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out["sha256:"+e.Name()] = data
+	}
+	return out
+}
+
+// Scenario: The same code gives the same digest
+func TestTheSameCodeGivesTheSameDigest(t *testing.T) {
+	ws := workspace(t)
+	first := mustBuild(t, ws)
+	second := mustBuild(t, workspace(t))
+	d1, d2 := first.settings["CONSOLE_IMAGE"], second.settings["CONSOLE_IMAGE"]
+	if d1 == "" || d1 != d2 {
+		t.Fatalf("digests %q and %q, want the same", d1, d2)
+	}
+	if first.settings["CONSOLE_IMAGE_DIR"] == second.settings["CONSOLE_IMAGE_DIR"] {
+		t.Fatalf("both builds went to %s", first.settings["CONSOLE_IMAGE_DIR"])
+	}
+	b1, b2 := blobs(t, first.settings["CONSOLE_IMAGE_DIR"]), blobs(t, second.settings["CONSOLE_IMAGE_DIR"])
+	if len(b1) != 3 || len(b1) != len(b2) {
+		t.Fatalf("%d and %d blobs, want 3 each (config, layer, manifest)", len(b1), len(b2))
+	}
+	for d, data := range b1 {
+		if !bytes.Equal(data, b2[d]) {
+			t.Errorf("blob %s differs between the builds", d)
+		}
+	}
+	if _, ok := b1[d1]; !ok {
+		t.Errorf("the digest %s names no blob", d1)
+	}
+}

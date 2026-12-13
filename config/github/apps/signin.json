@@ -1,0 +1,11 @@
+{
+  "name": "t49-tackler-signin",
+  "url": "https://github.com/tunnel49/tackler",
+  "description": "tackler console sign-in: lets the approver sign in to Tackler's console and read the organization's installed Apps. Read only. Install on the organization; it needs no repository.",
+  "public": false,
+  "default_permissions": { "organization_administration": "read", "metadata": "read" },
+  "default_events": [],
+  "callback_urls": ["https://console-737222645890.europe-north1.run.app/callback"],
+  "request_oauth_on_install": false,
+  "setup_on_update": false
+}
