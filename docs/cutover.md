@@ -47,36 +47,31 @@ main.
 
 4. **Sign in, clone the cut-over's branch and preview** (Cloud Shell, in the seed project). If
    you already have a clone in `~/tackler`, move it aside first: `mv ~/tackler ~/tackler-old`.
-   Then run:
+   Then run the block under [How to run it](bootstrap.md#how-to-run-it) in `docs/bootstrap.md`,
+   with three lines changed. Clone the cut-over's branch, which is the only place the cut-over is
+   (not the renamed `main`):
 
    ```
-   export GH_CONFIG_DIR=$(mktemp -d)
-   export GIT_CONFIG_GLOBAL=$(mktemp)
-   gh auth setup-git --hostname github.com --force
-   gh auth login --hostname github.com --git-protocol https --web --expiring
    gh repo clone tunnel49/tackler -- --depth 1 --branch cutover-takes-over-main
-   export REPO=tunnel49/tackler
-   read -r REPO_ID OWNER_ID < <(gh api "repos/$REPO" --jq '"\(.id) \(.owner.id)"'); export REPO_ID OWNER_ID
+   ```
+
+   Before `gh auth logout`, also read the alert address, main's `GCP_ALERT_EMAIL`:
+
+   ```
    export ALERT_EMAIL=$(gh variable get GCP_ALERT_EMAIL --repo "$REPO")
-   gh auth logout --hostname github.com
-   cd tackler
-   git branch --show-current
-   export PROJECT=$(gcloud config get-value project)
-   export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
-   export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
-   echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
+   ```
+
+   And in place of its last line, preview the cut-over:
+
+   ```
    PLAN=1 go run ./cmd/gcp-bootstrap cutover
    ```
 
-   The GitHub sign-in is throwaway: its settings and git's credential helper live in temporary
-   files and the token expires without refresh. The clone names the branch
-   `cutover-takes-over-main` because the cut-over is on that branch only, not on the renamed
-   `main`: **stop if `git branch --show-current` prints anything else**. `ALERT_EMAIL` is main's
-   `GCP_ALERT_EMAIL`; the `echo` leaves it out, as it is a personal address. If `gh variable get`
-   fails (main has none), set it by hand with `read -r ALERT_EMAIL; export ALERT_EMAIL` to the
-   address the organization's essential contact has now (Google Cloud console → IAM & Admin →
-   Essential contacts); another address would replace the contact, and the cut-over stops on
-   that.
+   Check that `git branch --show-current` in `~/tackler` prints `cutover-takes-over-main`; stop
+   if it prints anything else. If `gh variable get` fails (main has no `GCP_ALERT_EMAIL`), set
+   it by hand with `read -r ALERT_EMAIL; export ALERT_EMAIL` to the address the organization's
+   essential contact has now (Google Cloud console → IAM & Admin → Essential contacts); another
+   address would replace the contact, and the cut-over stops on that.
 
    `PLAN=1` changes nothing. It prints, per stage, every change the run would make (see
    [What the cut-over does](#what-the-cut-over-does)) and records what it read in
@@ -111,7 +106,7 @@ main.
    `main`.
 
 8. **The access sweep** (Cloud Shell, the same session and directory as step 5; after a restart,
-   do step 4's lines up to `echo` again):
+   do step 4 again without its last line):
 
    ```
    PLAN=1 go run ./cmd/gcp-bootstrap access
