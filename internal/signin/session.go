@@ -137,13 +137,20 @@ func (s *Service) Sweep() {
 			delete(s.used, key)
 		}
 	}
+	s.mu.Unlock()
+	s.retryRevocations(context.Background())
+	s.endWhere(context.Background(), func(se *session) bool { return se.over(now) })
+}
+
+// retryRevocations tries again to revoke the tokens whose revocation failed.
+func (s *Service) retryRevocations(ctx context.Context) {
+	s.mu.Lock()
 	retry := s.unrevoked
 	s.unrevoked = nil
 	s.mu.Unlock()
 	for _, se := range retry {
-		s.end(context.Background(), se)
+		s.end(ctx, se)
 	}
-	s.endWhere(context.Background(), func(se *session) bool { return se.over(now) })
 }
 
 // Stop ends every session and revokes its token before it returns, within cfg.StopWithin: a
@@ -155,6 +162,7 @@ func (s *Service) Stop() {
 	s.mu.Lock()
 	s.stopping = true
 	s.mu.Unlock()
+	s.retryRevocations(ctx)
 	s.endWhere(ctx, func(*session) bool { return true })
 }
 
