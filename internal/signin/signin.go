@@ -84,16 +84,21 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(name, value)
 	}
 	switch r.URL.Path {
+	case "/":
+		s.root(w, r)
 	case "/signin":
 		s.signIn(w, r)
-		return
 	case "/callback":
 		s.callback(w, r)
-		return
 	case "/signout":
 		s.signOut(w, r)
-		return
+	default:
+		http.NotFound(w, r)
 	}
+}
+
+// root is GET /: the signed-in page, or the sign-in offer without a session.
+func (s *Service) root(w http.ResponseWriter, r *http.Request) {
 	if se := s.session(r); se != nil {
 		s.home(w, se)
 		return
