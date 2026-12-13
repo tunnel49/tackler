@@ -82,7 +82,7 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request) {
 func (s *Service) end(ctx context.Context, se *session) {
 	a, err := s.readApp(ctx)
 	if err != nil {
-		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
 		return
 	}
 	s.revoke(ctx, a, se.token)
@@ -94,7 +94,7 @@ func (s *Service) home(w http.ResponseWriter, se *session) {
 	failed := ""
 	if err != nil {
 		failed = err.Error()
-		fmt.Fprintln(s.cfg.Log, failed)
+		fmt.Fprintf(s.cfg.Log, "The installed Apps couldn't be listed: %q\n", failed)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {

@@ -217,7 +217,7 @@ var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 // showProblem answers with a page that shows p, and logs p's upstream reason.
 func (s *Service) showProblem(w http.ResponseWriter, status int, p problem) {
 	if p.Upstream != "" {
-		fmt.Fprintln(s.cfg.Log, p.Upstream)
+		fmt.Fprintf(s.cfg.Log, "%s %q\n", p.Message, p.Upstream)
 	}
 	writeProblem(w, status, p)
 }

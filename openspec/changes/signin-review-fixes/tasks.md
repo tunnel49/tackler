@@ -5,7 +5,7 @@ Canon TDD test list, from the changed and added scenarios of `web-sign-in` and
 
 ## 1. Test list
 
-- [ ] 1.1 Scenario "Upstream text can't forge a log line" (L5)
+- [x] 1.1 Scenario "Upstream text can't forge a log line" (L5)
 - [ ] 1.2 Requirement "The sign-in service shows the upstream reason", modified: no upstream text on pages without a session, a reference instead ("GitHub refuses the code", "Google refuses the secret", "The metadata server can't be reached", "The sign-in App isn't set up, seen without a session", "GitHub's token address answers an error", "GitHub doesn't answer", "A failed user lookup revokes the token") (L2)
 - [ ] 1.3 Scenario "Many sign-ins started don't block the approver's" (H1; the 429 scenarios go)
 - [ ] 1.4 Scenario "Sign-ins never finished take no memory" (H1)

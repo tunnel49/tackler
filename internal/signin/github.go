@@ -86,7 +86,7 @@ func (s *Service) user(token string) (githubUser, error) {
 // with GitHub's own words: the caller goes on either way.
 func (s *Service) revoke(ctx context.Context, a app, token string) {
 	if err := s.revokeAt(ctx, a, token); err != nil {
-		fmt.Fprintln(s.cfg.Log, "A token couldn't be revoked:", err)
+		fmt.Fprintf(s.cfg.Log, "A token couldn't be revoked: %q\n", err.Error())
 	}
 }
 

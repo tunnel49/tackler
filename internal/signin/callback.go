@@ -92,7 +92,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 
 // failSignIn answers a callback that failed upstream, logging it in one line with the reason.
 func (s *Service) failSignIn(w http.ResponseWriter, p problem) {
-	fmt.Fprintf(s.cfg.Log, "sign-in: failed: %s\n", p.Upstream)
+	fmt.Fprintf(s.cfg.Log, "sign-in: failed: %q\n", p.Upstream)
 	writeProblem(w, http.StatusBadGateway, p)
 }
 
