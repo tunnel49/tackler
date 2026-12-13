@@ -5,6 +5,7 @@ package signin
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,7 +40,8 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	start, known := s.pending[c.Value]
 	delete(s.pending, c.Value) // used once, whatever happens next
 	s.mu.Unlock()
-	if !known || r.URL.Query().Get("state") != start.state || s.cfg.Now().Sub(start.at) > stateLife {
+	sameState := subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
+	if !known || !sameState || s.cfg.Now().Sub(start.at) > stateLife {
 		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused")
 		s.refuseState(w)
 		return
