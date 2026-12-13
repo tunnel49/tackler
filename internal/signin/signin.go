@@ -200,17 +200,15 @@ var securityHeaders = map[string]string{
 	"Cache-Control":              "no-store",
 }
 
-// problem is a page that says what went wrong: with the upstream's own words for the signed-in
-// approver, with a reference to the log line that holds them for anyone else.
-type problem struct{ Message, Upstream, Reference string }
+// problem is a page that says what went wrong, with a reference to the log line that says why.
+type problem struct{ Message, Reference string }
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>{{.Message}}</p>
-{{if .Upstream}}<p>{{.Upstream}}</p>
-{{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
+{{if .Reference}}<p>Reference: {{.Reference}}</p>
 {{end}}</body>
 </html>
 `))
