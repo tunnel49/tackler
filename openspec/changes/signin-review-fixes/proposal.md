@@ -65,14 +65,13 @@ learn about the setup without signing in. This change fixes them before the serv
   - modified: "Signing in starts GitHub's web flow with state and PKCE" (the sealed cookie),
     "A callback without its valid state is refused" (an altered cookie, a restart),
     "Only the approver gets a session" (a session ID that can't be made; no upstream text on the
-    page), "A session ends after 8 hours, after an idle hour, on sign-out and at stop" (a
-    callback while stopping), "The signed-in page lists the organization's installed Apps"
-    (5 pages, the browser leaving), "Each sign-in is logged, and no secret is" (quoted upstream
-    text);
+    page), "Each sign-in is logged, and no secret is" (quoted upstream text);
   - removed: "Sign-ins under way are bounded" (no cap, no 429);
-  - added: "Sign-ins under way keep nothing on the server", "A failed revocation is tried
-    again", "Sign-out only from the service's own pages", "Outgoing calls follow no redirect and
-    read at most 1 MiB", "The server limits its connections".
+  - added: "Sign-ins under way keep nothing on the server", "A callback while stopping gives no
+    session", "The reading of installed Apps is bounded", "A failed revocation is tried again",
+    "A sign-out whose revocation failed says so", "Sign-out only from the service's own pages",
+    "Outgoing calls follow no redirect and read at most 1 MiB", "The server limits its
+    connections".
 - `upstream-errors`: modified "The sign-in service shows the upstream reason": the upstream
   message is shown on the page only to the signed-in approver; a visitor without a session gets
   a reference that the log line also holds. This narrows what the page shows.

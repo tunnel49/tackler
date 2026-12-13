@@ -2,13 +2,10 @@
 
 ### Requirement: The sign-in service shows the upstream reason
 When a call of the sign-in service to GitHub, the metadata server or Secret Manager fails, the
-log SHALL hold the upstream's own message (GitHub's status and error message, Google's status
-and message, or why it couldn't be reached). A page shown to the signed-in approver SHALL say
-what failed and hold the same message. A page shown to a visitor without a session SHALL hold
-nothing of the upstream's message: it says sign-in isn't available (or the service's own text,
-such as that the sign-in App isn't set up), with the time and a reference that the log line with
-the message also holds. Codes, tokens, the verifier and the secret SHALL never be shown. Each
-call SHALL be given up after 10 seconds without an answer, and that is its reason.
+log SHALL hold the upstream's own message, and so SHALL the signed-in approver's page. A page
+for a visitor without a session SHALL hold none of it, but say sign-in isn't available (or the
+service's own text) with the time and a reference that the log line holds too. Codes, tokens,
+the verifier and the secret SHALL never be shown. Each call SHALL be given up after 10 seconds.
 
 #### Scenario: GitHub refuses the code
 - **WHEN** a browser signs in (spec `web-sign-in`) and GitHub's token address answers 200 with `{"error":"bad_verification_code","error_description":"The code passed is incorrect or expired."}`
