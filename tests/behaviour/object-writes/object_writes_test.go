@@ -496,3 +496,30 @@ func mentions(problems []string, s string) bool {
 	}
 	return false
 }
+
+// Requirement: Only the image push writes whole objects to a registry
+// (openspec/changes/signin-deploy/specs/object-writes/spec.md)
+
+// Scenario: The image push is the only PUT
+// (with a planted PUT outside the image push failing the check.)
+func TestTheImagePushIsTheOnlyPUT(t *testing.T) {
+	t.Parallel()
+	push, problems := putRequests(root)
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+	if len(push) != 2 {
+		t.Errorf("the check found %d PUT requests of the image push (%q), want 2: a blob and a manifest by digest", len(push), push)
+	}
+	copied := copyRepo(t)
+	plant(t, copied, "internal/planted/planted.go", "package planted\n\nimport \"net/http\"\n\nvar method = http.MethodPut\n")
+	if _, problems := putRequests(copied); !mentions(problems, "internal/planted/planted.go") {
+		t.Errorf("planted a PUT in internal/planted/planted.go; the check found %q, want a problem naming the file", problems)
+	}
+}
+
+// putRequests reads the code under repo as githubPuts does and returns the image push's PUT
+// requests, and a problem for every other PUT.
+func putRequests(repo string) (push, problems []string) {
+	return nil, githubPuts(repo)
+}
