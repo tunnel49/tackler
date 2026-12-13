@@ -24,7 +24,7 @@
 - [x] 1.22 organization-baseline, Scenario "An address in the configuration is refused"
 - [x] 1.23 organization-baseline, Scenario "A plan without the alert address fails"
 - [x] 1.24 organization-baseline, Scenario "The plan doesn't show the address"
-- [ ] 1.25 organization-baseline, Scenario "Only groups and the sink get the baseline's grants"
+- [x] 1.25 organization-baseline, Scenario "Only groups and the sink get the baseline's grants"
 - [ ] 1.26 stage-access, Scenario "The bootstrap read-write identity holds the baseline's roles"
 - [ ] 1.27 stage-access, Scenario "No read-only identity gains access through the baseline"
 - [ ] 1.28 stage-code, Scenario "The APIs stage 0 uses are turned on in the seed project" (three more APIs); "An API stage 0 stops managing stays on" still passes
