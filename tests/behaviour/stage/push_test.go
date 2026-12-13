@@ -329,3 +329,20 @@ func TestThePlanDeploysAnotherImage(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The push fails
+func TestThePushFails(t *testing.T) {
+	img := builtImage(t)
+	const refusal = `{"errors":[{"code":"DENIED","message":"Permission 'artifactregistry.repositories.uploadArtifacts' denied on resource (or it may not exist)."}]}`
+	s := deploying(signinRegistry+"/"+signinRepository+"@"+img.digest, nil)
+	setUp := s.registry
+	s.registry = func(r *registry.Server) {
+		setUp(r)
+		r.RefusePushes(http.StatusForbidden, refusal)
+	}
+	res := startStage2(t, s)
+	msg := stopped(t, res.Result, "")
+	nothingApplied(t, res.Result)
+	mentions(t, msg, "nothing was applied to stage 2-workloads", "Permission 'artifactregistry.repositories.uploadArtifacts' denied")
+	notShown(t, res, []string{rwToken})
+}

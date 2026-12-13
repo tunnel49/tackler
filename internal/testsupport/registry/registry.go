@@ -57,8 +57,10 @@ type Server struct {
 	failBody  string
 	requests  []Request
 
-	pushToken string // the access token pushes need; "" refuses every push
-	uploads   int
+	pushToken  string // the access token pushes need; "" refuses every push
+	uploads    int
+	refuseCode int // when not 0, every later write (POST, PUT) gets it
+	refuseBody string
 }
 
 // New starts an empty stand-in; it is closed when the test ends.
@@ -111,6 +113,13 @@ func (s *Server) AcceptPushes(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pushToken = token
+}
+
+// RefusePushes makes every later write (POST, PUT) get status and body.
+func (s *Server) RefusePushes(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuseCode, s.refuseBody = status, body
 }
 
 // Manifest is the manifest of repository name under reference, if the stand-in holds it.
@@ -222,6 +231,11 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, body []byte) {
 	defer s.mu.Unlock()
 	if user, pass, _ := r.BasicAuth(); user != "oauth2accesstoken" || s.pushToken == "" || pass != s.pushToken {
 		answer(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication failed")
+		return
+	}
+	if s.refuseCode != 0 && (r.Method == http.MethodPost || r.Method == http.MethodPut) {
+		w.WriteHeader(s.refuseCode)
+		_, _ = io.WriteString(w, s.refuseBody)
 		return
 	}
 	switch {
