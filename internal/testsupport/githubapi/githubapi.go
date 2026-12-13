@@ -84,8 +84,9 @@ type Server struct {
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion
 
-	// The web flow's sign-in (webflow.go).
-	signIn SignIn
+	// The web flow's sign-in (webflow.go), and the answer to its revocations instead of 204.
+	signIn         SignIn
+	revocationFail *failure
 
 	// Organizations' installed Apps (installations.go): lower-cased org -> its list.
 	installations     map[string][]Installation

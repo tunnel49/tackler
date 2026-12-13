@@ -932,3 +932,38 @@ func TestSignOutOnlyByPOST(t *testing.T) {
 		t.Errorf("after GET /signout, GET / = %d with\n%s\nwant it signed in", p.status, p.body)
 	}
 }
+
+// Scenario: A revocation that fails is logged (upstream-errors), on sign-out and for someone
+// else who is refused (Scenario: Someone else is refused and their token revoked).
+func TestARevocationThatFailsIsLogged(t *testing.T) {
+	const failure = `{"message":"Server Error"}`
+	checkLog := func(t *testing.T, s *service) {
+		t.Helper()
+		for _, want := range []string{"500", "Server Error"} {
+			if !strings.Contains(s.log.String(), want) {
+				t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+			}
+		}
+	}
+	t.Run("signing out", func(t *testing.T) {
+		s := start(t, func(f fakes, _ *signin.Config) { f.github.FailRevocation(500, failure) })
+		cookie := s.signedIn(t)
+		s.post(t, "/signout", cookie)
+		s.checkRevoked(t)
+		checkLog(t, s)
+		if p := s.get(t, "/", cookie); !strings.Contains(p.body, signInOffer) {
+			t.Errorf("GET / with the old session cookie = %d with\n%s\nwant the sign-in offer", p.status, p.body)
+		}
+	})
+	t.Run("someone else refused", func(t *testing.T) {
+		s := start(t, func(f fakes, _ *signin.Config) {
+			f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: githubapi.User{ID: 2002, Login: "mallory"}})
+			f.github.FailRevocation(500, failure)
+		})
+		if p := s.signIn(t).callback; p.status != http.StatusForbidden {
+			t.Errorf("the callback = %d, want 403", p.status)
+		}
+		s.checkRevoked(t)
+		checkLog(t, s)
+	})
+}
