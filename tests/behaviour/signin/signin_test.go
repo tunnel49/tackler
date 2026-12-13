@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,17 +105,18 @@ type service struct {
 }
 
 // start starts a service against fakes set up as the spec's conventions say, then changed by
-// each of setups.
-func start(t *testing.T, setups ...func(fakes)) *service {
+// each of setups, which may also change the service's configuration.
+func start(t *testing.T, setups ...func(fakes, *signin.Config)) *service {
 	t.Helper()
 	f := newFakes(t)
 	f.metadata.SetToken(googleToken)
 	f.secrets.SetLatest(secretName, appSecret)
-	for _, setup := range setups {
-		setup(f)
-	}
 	var log bytes.Buffer
-	svc, err := signin.New(config(f, settings(), &log))
+	cfg := config(f, settings(), &log)
+	for _, setup := range setups {
+		setup(f, &cfg)
+	}
+	svc, err := signin.New(cfg)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -224,7 +226,7 @@ func TestTheSecretIsReadAsTheServicesOwnIdentity(t *testing.T) {
 
 // Scenario: No version of the secret yet
 func TestNoVersionOfTheSecretYet(t *testing.T) {
-	s := start(t, func(f fakes) { f.secrets.RemoveVersions(secretName) })
+	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
 	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", "NOT_FOUND"} {
@@ -246,7 +248,7 @@ func TestASecretThatIsntTheApps(t *testing.T) {
 		"JSON of another kind": {`["s3cr3t"]`, "s3cr3t"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := start(t, func(f fakes) { f.secrets.SetLatest(secretName, tc.value) })
+			s := start(t, func(f fakes, _ *signin.Config) { f.secrets.SetLatest(secretName, tc.value) })
 			p := s.get(t, "/signin")
 			if text := html.UnescapeString(p.body); !strings.Contains(text, "The sign-in secret can't be read") {
 				t.Errorf("GET /signin = %d, the page doesn't say the sign-in secret can't be read:\n%s", p.status, p.body)
@@ -264,7 +266,7 @@ func TestASecretThatIsntTheApps(t *testing.T) {
 // Scenario: Google refuses the secret
 func TestGoogleRefusesTheSecret(t *testing.T) {
 	const message = "Permission 'secretmanager.versions.access' denied"
-	s := start(t, func(f fakes) { f.secrets.Fail(403, "PERMISSION_DENIED", message) })
+	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.Fail(403, "PERMISSION_DENIED", message) })
 	p := s.get(t, "/signin")
 	for _, want := range []string{"PERMISSION_DENIED", message} {
 		if !strings.Contains(html.UnescapeString(p.body), want) {
@@ -276,5 +278,32 @@ func TestGoogleRefusesTheSecret(t *testing.T) {
 	}
 	if n := len(s.github.Requests()); n != 0 {
 		t.Errorf("%d requests reached GitHub, want none", n)
+	}
+}
+
+// closedURL is the address of a port that refuses connections.
+func closedURL(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	return "http://" + addr
+}
+
+// Scenario: The metadata server can't be reached
+func TestTheMetadataServerCantBeReached(t *testing.T) {
+	closed := closedURL(t)
+	s := start(t, func(_ fakes, c *signin.Config) { c.MetadataURL = closed })
+	p := s.get(t, "/signin")
+	for _, want := range []string{"The service's Google token couldn't be got", "connection refused"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
 	}
 }
