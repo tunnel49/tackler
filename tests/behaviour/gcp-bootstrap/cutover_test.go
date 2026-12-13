@@ -689,3 +689,42 @@ func TestCutoverDataSourcesLeaveTheStatesOfStages1And2(t *testing.T) {
 		t.Errorf("the state of 2-workloads written still holds %s: no state rm of it before the write", data)
 	}
 }
+
+// Requirement: Grants the rebuild drops stay in the state.
+
+// droppedGrantsPlainState is main's stage 0 state as `tofu state pull` prints it, with the
+// dropped read-only grants of the scenario.
+const droppedGrantsPlainState = `{"version": 4, "serial": 7, "lineage": "main-lineage", "resources": [
+  {"mode": "managed", "type": "google_project_iam_member", "name": "seed", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "bootstrap-ro roles/viewer", "attributes": {"role": "roles/viewer"}}]},
+  {"mode": "managed", "type": "google_kms_crypto_key_iam_member", "name": "app_sign", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+   "instances": [{"index_key": "readonly plan", "attributes": {"role": "roles/cloudkms.signer"}}]}
+]}
+`
+
+// Scenario: A dropped read-only grant stays for the first Apply
+func TestCutoverDroppedReadOnlyGrantsStayInTheState(t *testing.T) {
+	dropped := []string{
+		`google_project_iam_member.seed["bootstrap-ro roles/viewer"]`,
+		`google_kms_crypto_key_iam_member.app_sign["readonly plan"]`,
+	}
+	// mainStates' stage 0 holds both.
+	res := runAfterPreview(t, cutoverOrg{first: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: droppedGrantsPlainState}, "tofu", "state", "pull").In("0-bootstrap"),
+	}})
+	exitZero(t, res.Result)
+	written, ok := pushedState(t, res, "0-bootstrap")
+	if !ok {
+		t.Fatalf("the state of 0-bootstrap was not written\nstderr:\n%s", res.Stderr)
+	}
+	for _, a := range dropped {
+		if _, ok := written[a]; !ok {
+			t.Errorf("the state of 0-bootstrap written doesn't hold %s", a)
+		}
+		for _, c := range res.Calls {
+			if c.Program == "tofu" && slices.Contains(c.Args, a) && !c.Is("tofu", "state", "show") {
+				t.Errorf("a call names %s, which stays in the state at its address: %s", a, c.Line())
+			}
+		}
+	}
+}
