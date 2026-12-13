@@ -1023,3 +1023,44 @@ func TestCutoverRewritesAnEmptyStateOfMains(t *testing.T) {
 	key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-1-resman"]
 	planEncryption(t, object, parseEncryption(s.Encryption), key)
 }
+
+// Scenario: A missing state is started
+func TestCutoverStartsAMissingState(t *testing.T) {
+	// The fixture's organization has no 2-workloads/default.tfstate.
+	res := runAfterPreview(t, cutoverOrg{})
+	exitZero(t, res.Result)
+	object := stateObject("2-workloads")
+	data, ok := res.objects[object]
+	if !ok {
+		t.Fatalf("%s was not started\nstdout:\n%s\nstderr:\n%s", object, res.Stdout, res.Stderr)
+	}
+	var s standInState
+	if err := json.Unmarshal([]byte(data), &s); err != nil || s.EncryptedData == "" {
+		t.Fatalf("%s is not a state OpenTofu wrote: %q", object, data)
+	}
+	if len(s.Pushed) != 0 {
+		t.Errorf("%s holds a state pushed into it, not an empty one: %s", object, s.Pushed)
+	}
+	// It holds no resource: the only change made in the directory it was written from is an
+	// apply that adds nothing (no state push, move, import or target).
+	write := stateWrite(res, "2-workloads")
+	if write < 0 {
+		t.Fatalf("no call wrote %s", object)
+	}
+	from := ""
+	for _, a := range res.Calls[write].Args {
+		if strings.HasSuffix(a, "terraform.tfstate") {
+			from = filepath.Dir(a)
+		}
+	}
+	for _, c := range res.Calls[:write] {
+		if c.Program != "tofu" || c.Dir != from {
+			continue
+		}
+		if c.Is("tofu", "state") || c.Is("tofu", "import") || slices.ContainsFunc(c.Args, func(a string) bool { return strings.HasPrefix(a, "-target") }) {
+			t.Errorf("%s was started with more than an empty state: %s", object, c.Line())
+		}
+	}
+	key := "projects/" + seed + "/locations/" + location + "/keyRings/" + ring + "/cryptoKeys/" + cutoverKeys["state-2-workloads"]
+	planEncryption(t, object, parseEncryption(s.Encryption), key)
+}
