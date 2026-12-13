@@ -2,6 +2,7 @@ package console_test
 
 import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -89,5 +90,20 @@ func TestTheInstalledAppsAreListed(t *testing.T) {
 	}
 	if !asked {
 		t.Errorf("the installations were not read with the approver's token")
+	}
+}
+
+// Scenario: GitHub refuses the installations
+func TestGitHubRefusesTheInstallations(t *testing.T) {
+	b := signedIn(t, setup{})
+	b.github.FailInstallations(http.StatusForbidden, `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}`)
+	p := b.get("/")
+	for _, want := range []string{"Signed in as owner-login", "403: Resource not accessible by integration"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("the page doesn't hold %q:\n%s", want, p.body)
+		}
+	}
+	if !strings.Contains(b.log.String(), "403: Resource not accessible by integration") {
+		t.Errorf("the log doesn't hold GitHub's message:\n%s", b.log.String())
 	}
 }
