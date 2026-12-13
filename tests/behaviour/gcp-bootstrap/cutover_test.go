@@ -1259,6 +1259,22 @@ func TestCutoverReadBackWithoutThePreviewedEntriesStops(t *testing.T) {
 	}
 }
 
+// Scenario: A stop after a write names the states written
+func TestCutoverStopAfterAWriteNamesTheStatesWritten(t *testing.T) {
+	res := runAfterPreview(t, cutoverOrg{failCopy: "1-resman"})
+	exitNonZero(t, res.Result)
+	if !hasLineWith(res.Stdout, stateObject("0-bootstrap"), "read back") {
+		t.Errorf("no line saying %s was written and read back\nstdout:\n%s", stateObject("0-bootstrap"), res.Stdout)
+	}
+	if hasLineWith(res.Stdout, stateObject("1-resman"), "read back") {
+		t.Errorf("says %s was written and read back\nstdout:\n%s", stateObject("1-resman"), res.Stdout)
+	}
+	stop := res.Stderr[strings.LastIndex(res.Stderr, "Stopped"):]
+	if !strings.Contains(stop, "1-resman") || !hasLineWith(stop, "already written", "0-bootstrap") {
+		t.Errorf("the stop doesn't name 1-resman and say 0-bootstrap's state is already written\nstderr:\n%s", res.Stderr)
+	}
+}
+
 // Requirement: A stopped cut-over is picked up.
 
 // Scenario: A stopped run is picked up

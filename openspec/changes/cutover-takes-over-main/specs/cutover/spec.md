@@ -240,6 +240,11 @@ write or read-back SHALL stop it naming the stage.
 - **WHEN** reading back the state of `0-bootstrap` with the stage's encryption alone fails during the cut-over
 - **THEN** it exits non-zero naming `0-bootstrap` and the read-back, and does not say the states are taken over
 
+#### Scenario: A stop after a write names the states written
+- **WHEN** the cut-over runs without `PLAN=1` and writing the state of `1-resman` fails after the state of `0-bootstrap` was written and read back
+- **THEN** it printed a line for `gs://<bucket>/0-bootstrap/default.tfstate` once that state was written and read back
+- **AND** it exits non-zero naming `1-resman`, and saying the state of `0-bootstrap` is already written
+
 ### Requirement: A stopped cut-over is picked up
 Run again after a run that stopped, the cut-over SHALL leave alone each state it already wrote
 and read back, and continue with the rest; a preview after such a run SHALL list each of those
