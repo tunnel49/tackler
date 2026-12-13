@@ -374,21 +374,9 @@ type secrets struct {
 // mayAddVersion asks Google whether the run may add a version to secret, without adding one.
 func (s secrets) mayAddVersion(secret string) error {
 	const add = "secretmanager.versions.add"
-	name := "projects/" + s.project + "/secrets/" + secret
-	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/"+name+":testIamPermissions", strings.NewReader(`{"permissions":["`+add+`"]}`))
+	body, err := s.call(secret, "testIamPermissions", map[string]any{"permissions": []string{add}}, "check")
 	if err != nil {
-		return fmt.Errorf("the request to check secret %s can't be made: %w", secret, err)
-	}
-	req.Header.Set("Authorization", "Bearer "+s.token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
-	if err != nil {
-		return fmt.Errorf("Secret Manager can't be reached to check secret %s: %w", secret, err)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("Secret Manager refused to check secret %s in project %s: %s", secret, s.project, googleMessage(res.Status, body))
+		return err
 	}
 	var answer struct {
 		Permissions []string `json:"permissions"`
@@ -402,27 +390,40 @@ func (s secrets) mayAddVersion(secret string) error {
 
 // addVersion adds value as a new version of secret and returns the version's number.
 func (s secrets) addVersion(secret string, value []byte) (string, error) {
-	body, _ := json.Marshal(map[string]any{"payload": map[string][]byte{"data": value}})
-	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/projects/"+s.project+"/secrets/"+secret+":addVersion", bytes.NewReader(body))
+	body, err := s.call(secret, "addVersion", map[string]any{"payload": map[string][]byte{"data": value}}, "add a version to")
 	if err != nil {
-		return "", fmt.Errorf("the request to add a version to secret %s can't be made: %w", secret, err)
+		return "", err
+	}
+	var v struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(body, &v)
+	return v.Name[strings.LastIndex(v.Name, "/")+1:], nil
+}
+
+// call posts request to secret's method and returns Google's answer; what names the call in
+// its errors ("check", "add a version to"). The request is never part of an error.
+func (s secrets) call(secret, method string, request any, what string) ([]byte, error) {
+	sent, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("the request to %s secret %s can't be made: %w", what, secret, err)
+	}
+	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/projects/"+s.project+"/secrets/"+secret+":"+method, bytes.NewReader(sent))
+	if err != nil {
+		return nil, fmt.Errorf("the request to %s secret %s can't be made: %w", what, secret, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
-		return "", fmt.Errorf("Secret Manager can't be reached to add a version to secret %s: %w", secret, err)
+		return nil, fmt.Errorf("Secret Manager can't be reached to %s secret %s: %w", what, secret, err)
 	}
 	defer res.Body.Close()
-	answer, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Secret Manager did not add a version to secret %s: %s", secret, googleMessage(res.Status, answer))
+		return nil, fmt.Errorf("Secret Manager refused to %s secret %s in project %s: %s", what, secret, s.project, googleMessage(res.Status, body))
 	}
-	var v struct {
-		Name string `json:"name"`
-	}
-	_ = json.Unmarshal(answer, &v)
-	return v.Name[strings.LastIndex(v.Name, "/")+1:], nil
+	return body, nil
 }
 
 // googleMessage is Google's own message in an error answer ({"error": {"message"}}), or the
