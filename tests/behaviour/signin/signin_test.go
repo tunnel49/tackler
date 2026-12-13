@@ -1296,3 +1296,25 @@ func TestTheMetadataServerAnswersAnError(t *testing.T) {
 		t.Errorf("%d requests reached Secret Manager or GitHub, want none", n)
 	}
 }
+
+// Requirement: The sign-in service shows the upstream reason (upstream-errors): Secret Manager
+// can't be reached.
+func TestSecretManagerCantBeReached(t *testing.T) {
+	closed := closedURL(t)
+	s := start(t, func(_ fakes, c *signin.Config) { c.SecretManagerURL = closed })
+	p := s.get(t, "/signin")
+	for _, want := range []string{"Secret Manager couldn't be reached", "connection refused"} {
+		if !strings.Contains(html.UnescapeString(p.body), want) {
+			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
+		}
+		if !strings.Contains(s.log.String(), want) {
+			t.Errorf("the log doesn't hold %q:\n%s", want, s.log.String())
+		}
+	}
+	if strings.Contains(p.body+s.log.String(), googleToken) {
+		t.Errorf("the page or the log holds the Google token")
+	}
+	if n := len(s.github.Requests()); n != 0 {
+		t.Errorf("%d requests reached GitHub, want none", n)
+	}
+}
