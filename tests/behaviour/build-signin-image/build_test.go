@@ -410,3 +410,52 @@ func TestTheBaseIsFetchedByItsDigestOnly(t *testing.T) {
 		t.Errorf("no request asked for the base's manifest")
 	}
 }
+
+// stopped checks "Stops": exit code 1, one line on stderr that starts with ::error::, and
+// nothing written to GITHUB_ENV. It returns that line.
+func stopped(t *testing.T, b built) string {
+	t.Helper()
+	if b.res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", b.res.Code, b.res.Stderr)
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimRight(b.res.Stderr, "\n"), "\n") {
+		if l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "::error::") {
+		t.Errorf("want one ::error:: line on stderr, got:\n%s", b.res.Stderr)
+	}
+	if b.githubEnv != "" {
+		t.Errorf("GITHUB_ENV written on a stop:\n%s", b.githubEnv)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[0]
+}
+
+func mentions(t *testing.T, msg string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(msg, w) {
+			t.Errorf("the message does not name %q:\n%s", w, msg)
+		}
+	}
+}
+
+// Scenario: A base named by tag is refused
+func TestABaseNamedByTagIsRefused(t *testing.T) {
+	reg := registry.New(t)
+	serveBase(t, reg)
+	ws := workspace(t)
+	ref := "gcr.io/" + baseRepo + ":nonroot"
+	nameBase(t, ws, ref)
+	b := build(t, ws, reg, nil)
+	msg := stopped(t, b)
+	mentions(t, msg, ref, "must be named by digest")
+	for _, r := range reg.Requests() {
+		t.Errorf("request to the stand-in registry: %s %s", r.Method, r.Path)
+	}
+}
