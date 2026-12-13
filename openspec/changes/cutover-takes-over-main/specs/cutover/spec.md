@@ -52,20 +52,27 @@ The cut-over SHALL keep in the state, at main's address, every entry of main's t
 doesn't declare, so that the stage's first Apply deletes the object and its Plan shows it.
 
 #### Scenario: Main-only objects stay in the state to be deleted
-- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `random_string.logs`, `random_string.key["state-1-resman"]` and `google_project_service.seed["logging.googleapis.com"]`
-- **THEN** afterwards stage 0's state still holds all three at those addresses
+- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `random_string.key["state-1-resman"]` and `random_string.key["app-labels"]`
+- **THEN** afterwards stage 0's state still holds both at those addresses
 - **AND** the preview lists them among the objects stage 0's first Apply will destroy, flagged
-- **AND** no call deletes or changes any of them
+- **AND** no call deletes or changes either of them
 
-### Requirement: Objects that must stay live leave the state
-The cut-over SHALL remove from the state, and leave live as it is, the folder `foundation` (it
-holds the seed project), the organization policies, the grants to the administrator groups, the
-logs project with its audit log bucket, sink and billing dataset, and the essential contacts.
+### Requirement: Main's organization baseline is kept
+The cut-over SHALL keep at main's addresses, with the same IDs, the entries of main's
+organization baseline, which stage 0 declares at the same addresses: the folder `foundation`, the
+organization policies, the grants to the administrator groups, the logs project with its APIs,
+audit log bucket, sink, sink grant and billing dataset, its random ID suffix, the essential
+contacts, and all of the seed project's APIs. It SHALL remove data sources from the state.
 
-#### Scenario: Objects that must stay live leave the state
-- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `google_folder.foundation`, `google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`, `google_organization_iam_member.groups["…"]`, `google_project.logs` and `google_essential_contacts_contact.org["alerts"]`
-- **THEN** afterwards stage 0's state holds none of them
-- **AND** no call deletes or changes the folder, the policy, the grant, the project or the contact
+#### Scenario: The organization baseline is kept
+- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 0 state holds `google_folder.foundation`, `google_project.logs`, `google_org_policy_policy.boolean["iam.disableServiceAccountKeyCreation"]`, `google_organization_iam_member.groups["…"]`, `google_essential_contacts_contact.org["alerts"]` and `google_project_service.seed["logging.googleapis.com"]`
+- **THEN** afterwards stage 0's state holds all of them at the same addresses with the same IDs
+- **AND** no call changes any of them
+- **AND** the preview has no line for any of them
+
+#### Scenario: Data sources leave the state
+- **WHEN** the cut-over runs without `PLAN=1` against an organization whose stage 2 state holds `data.google_storage_bucket_object_content.resman`
+- **THEN** afterwards stage 2's state doesn't hold it
 
 ### Requirement: Grants the rebuild drops stay in the state
 An entry of main's for a grant to `tackler-bootstrap-ro`, `tackler-resman-ro`,

@@ -18,9 +18,9 @@ Setup · Apply settled earlier for main's objects (tackler#48); Plan still refus
   `/mnt/project-files/tackler/cutover/mapping.md`).
 - Per stage it moves main's entries to the rebuild's addresses, imports into stage 0's state the
   objects the rebuild declares that are live but in no state, keeps in the state the objects the
-  rebuild doesn't manage, so the first Apply deletes them, visible in Plan (except the folder
-  `foundation`, the organization policies and the administrator groups' grants, which leave the
-  state and stay live), keeps in the state main's grants that the
+  rebuild doesn't manage, so the first Apply deletes them, visible in Plan (only main's six
+  key-name random strings; main's organization baseline is kept, stage 0 declares it at the same
+  addresses), keeps in the state main's grants that the
   rebuild drops (the first stage 0 Apply removes them, visible in Plan), and refreshes stage 0's
   rewritten state against the live objects.
 - Each state is written back to the same object, encrypted with the rebuild's encryption and the
@@ -46,7 +46,7 @@ Setup · Apply settled earlier for main's objects (tackler#48); Plan still refus
 - `cutover`: the one-off that takes over main's objects and rewrites main's states into the
   rebuild's layout: preview, refusals, the rewrite, the backup, pick-up.
   Added requirements: "The cut-over takes main's states over", "Live objects in no state are
-  imported", "Objects the rebuild doesn't manage stay in the state to be deleted", "Objects that must stay live leave the state", "Grants the
+  imported", "Objects the rebuild doesn't manage stay in the state to be deleted", "Main's organization baseline is kept", "Grants the
   rebuild drops stay in the state", "Stage 0's rewritten state matches the live objects", "The
   cut-over changes only states", "The cut-over preview shows every change and makes none", "A run
   makes exactly the previewed changes", "A replacement or destroy other than a grant stops it",

@@ -67,23 +67,24 @@ allowed in refresh-only mode).
 
 - **Moves:** a fixed table of main's addresses → the rebuild's (mapping §1, rows MOVE), per
   stage. Addresses the rebuild declares unchanged are kept.
+- **Kept, the organization baseline:** stage 0 declares main's organization baseline at main's
+  addresses (tackler PR 72, decided 2026-12-13: after the cut-over nothing live is unmanaged), so
+  these entries are kept like any other: `google_folder.foundation` (it holds the seed project),
+  `google_org_policy_policy.boolean[*]` and `.list[*]`, the administrator groups' grants
+  (`google_organization_iam_member.groups[*]`, `google_billing_account_iam_member.groups[*]`),
+  the logs project and everything in it (`random_string.logs`, `google_project.logs`,
+  `google_project_service.logs[*]`, `google_logging_project_bucket_config.audit`,
+  `google_logging_organization_sink.audit`, `google_project_iam_member.audit_sink`,
+  `google_bigquery_dataset.billing`), the essential contacts
+  (`google_essential_contacts_contact.org[*]`) and all twelve of the seed project's APIs
+  (`google_project_service.seed`, `orgpolicy`, `logging` and `essentialcontacts` included).
 - **Left for the first Apply to delete:** every entry of main's not declared by the rebuild
   stays at main's address (O-1 as decided 2026-12-13: nothing in the projects is production, so
   what the rebuild doesn't need is deleted, through a Plan the approver sees), and so do the
-  grants it drops (O-2). What is left: `random_string.logs`, `random_string.key[*]` and the
-  seed project's APIs `orgpolicy`, `logging` and `essentialcontacts`
-  (`google_project_service.seed`). Main's `google_project_service` entries carry
-  `disable_on_destroy = false`, so their destroy only drops them from the state;
-  `random_string` destroys touch nothing live. No entry left has deletion protection to lift.
-- **Removals from state (left live):** `google_folder.foundation` (it holds the seed project),
-  `google_org_policy_policy.*`, the administrator groups' grants
-  (`google_organization_iam_member.groups`, `google_billing_account_iam_member.groups`), the logs
-  project and everything in it (`google_project.logs`, `google_project_service.logs`,
-  `google_logging_project_bucket_config.audit`, `google_logging_organization_sink.audit`,
-  `google_project_iam_member.audit_sink`, `google_bigquery_dataset.billing`) and the essential
-  contacts (`google_essential_contacts_contact.org`): settings for the baseline (tackler#49),
-  not leftovers (decided 2026-12-13). Data sources go too. An address no table knows stops the
-  run.
+  grants it drops (O-2). What is left: main's six key-name random strings
+  (`random_string.key[*]`), which have no live object, so their destroy touches nothing live.
+- **Removals from state:** data sources only (`data.google_project.seed`, stage 2's
+  `data.google_storage_bucket_object_content.resman`). An address no table knows stops the run.
 - **Imports (stage 0 only):** after moves and removals, each create in the rehearsal's plan
   whose object the live reads find (Q-2..Q-9) is imported with its ID, built per resource type
   (mapping's ID column; conditional bucket grants append the condition title, Q-11). The
