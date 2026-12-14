@@ -265,3 +265,15 @@ func TestAMaintenanceTfOutsideAStagesCodeIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An import in a stage's maintenance.tf is accepted
+func TestAnImportInAStagesMaintenanceTfIsAccepted(t *testing.T) {
+	passes(t, "An import in a stage's maintenance.tf is accepted", map[string]string{
+		"tofu/1-resman/maintenance.tf": `# 2026-12-14: adopt the weave folder made by hand
+import {
+  to = google_folder.unit["weave"]
+  id = "folders/123456789012"
+}
+`,
+	})
+}
