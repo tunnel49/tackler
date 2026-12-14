@@ -567,3 +567,30 @@ func TestTheStagesStateIsLeftAsItWas(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The stage's state is left as it was (no copy left under tofu/, the stage's
+// directory holds only its own files and plan.tfplan)
+func TestNoCopyOfTheStageIsLeft(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	entries, err := os.ReadDir(res.Path("tofu"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !slices.ContainsFunc(roStages, func(s roStage) bool { return s.name == e.Name() }) {
+			t.Errorf("tofu/ holds %s after the run", e.Name())
+		}
+	}
+	own := realStage(t, workloads.name)
+	for _, f := range files(t, res.Path(workloads.dir())) {
+		switch {
+		case own[workloads.dir()+"/"+f] != "", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
+		default:
+			t.Errorf("%s/ holds %s after the run", workloads.dir(), f)
+		}
+	}
+	if data, err := os.ReadFile(res.Path(workloads.plan())); err != nil || string(data) != copyPlanContent {
+		t.Errorf("%s = %q (%v), want the plan of the untainted copy", workloads.plan(), data, err)
+	}
+}

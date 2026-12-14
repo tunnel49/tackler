@@ -23,7 +23,7 @@
 - [x] 3.3 Scenario "The plan is made against the untainted copy": only stage 2's read-only access, only `key-2`
 - [x] 3.4 Scenario "Only the given objects are untainted in the copy"
 - [x] 3.5 Scenario "The stage's state is left as it was": only reading `gcloud` calls, no lock, no write with the stage's own backend
-- [ ] 3.6 Scenario "The stage's state is left as it was": no copy left under `tofu/`, the stage directory holds only its own files and `plan.tfplan`
+- [x] 3.6 Scenario "The stage's state is left as it was": no copy left under `tofu/`, the stage directory holds only its own files and `plan.tfplan`
 - [ ] 3.7 Scenario "The copy is removed when the run stops": the plan against the copy fails
 - [ ] 3.8 Scenario "OpenTofu's own error reaches Plan's log": preparing the copy fails, the plan against it fails; no copy left
 - [ ] 3.9 Scenario "The state is never shown by Plan": an untaint run that succeeds
