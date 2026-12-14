@@ -1004,6 +1004,29 @@ func TestTheRunPageListsTheDifferences(t *testing.T) {
 	}
 }
 
+// Scenario: The log lists the differences
+func TestTheLogListsTheDifferences(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units")}}
+	replace := unitsUpdate("Business units")
+	replace.Actions = replaceAction
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{replace, weaveLabels(map[string]any{"team": "core"})}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	refusedForDifference(t, res)
+
+	before, _, found := strings.Cut(res.Stderr, "::error::")
+	if !found {
+		t.Fatalf("stderr has no ::error:: line:\n%s", res.Stderr)
+	}
+	units := rowFor(before, "google_folder.units")
+	if u, r := strings.Index(units, "update"), strings.Index(units, "replace"); units == "" || u < 0 || r < 0 || u > r {
+		t.Errorf("stderr has no line before its ::error:: line that names google_folder.units with update before replace:\n%s", res.Stderr)
+	}
+	weave := rowFor(before, "google_folder.weave")
+	if weave == "" || !strings.Contains(weave, "update") || !strings.Contains(weave, "labels") {
+		t.Errorf("stderr has no line before its ::error:: line that names google_folder.weave with update and labels:\n%s", res.Stderr)
+	}
+}
+
 // Scenario: No value is shown
 func TestNoValueIsShown(t *testing.T) {
 	approved := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("value-approved")}}
