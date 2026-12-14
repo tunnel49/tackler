@@ -20,7 +20,8 @@ const goodRecord = `{
   "modules": [
     "labels",
     "repos"
-  ]
+  ],
+  "untaint": []
 }
 `
 
@@ -270,15 +271,21 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 // Scenario: A refused open reports and places nothing (the record is read strictly)
 func TestOpenReadsTheRecordStrictly(t *testing.T) {
 	bad := map[string]string{
-		"unknown field":      strings.Replace(goodRecord, `"stage"`, `"refresh": "full",`+"\n"+`  "stage"`, 1),
-		"missing field":      strings.Replace(goodRecord, `"run_id": "555",`, "", 1),
-		"generation":         strings.Replace(goodRecord, `"1700000000000002"`, `"17x"`, 1),
-		"empty generation":   strings.Replace(goodRecord, `"1700000000000002"`, `""`, 1),
-		"module name":        strings.Replace(goodRecord, `"repos"`, `"Repos"`, 1),
-		"null modules":       strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "null", 1),
-		"trailing data":      goodRecord + "{}",
-		"not JSON":           "secret-ish 1700000000000002 labels",
-		"run_id as a number": strings.Replace(goodRecord, `"555"`, `555`, 1),
+		"unknown field":       strings.Replace(goodRecord, `"stage"`, `"refresh": "full",`+"\n"+`  "stage"`, 1),
+		"missing field":       strings.Replace(goodRecord, `"run_id": "555",`, "", 1),
+		"generation":          strings.Replace(goodRecord, `"1700000000000002"`, `"17x"`, 1),
+		"empty generation":    strings.Replace(goodRecord, `"1700000000000002"`, `""`, 1),
+		"module name":         strings.Replace(goodRecord, `"repos"`, `"Repos"`, 1),
+		"null modules":        strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "null", 1),
+		"no untaint list":     strings.Replace(goodRecord, ",\n  \"untaint\": []", "", 1),
+		"null untaint list":   strings.Replace(goodRecord, `"untaint": []`, `"untaint": null`, 1),
+		"data address":        strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["data.google_folder.units"]`, 1),
+		"address twice":       strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["google_folder.units", "google_folder.units"]`, 1),
+		"space in a key":      strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["google_folder.units[\"a b\"]"]`, 1),
+		"line break in a key": strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["google_folder.units[\"a\nmodules=x\"]"]`, 1),
+		"trailing data":       goodRecord + "{}",
+		"not JSON":            "secret-ish 1700000000000002 labels",
+		"run_id as a number":  strings.Replace(goodRecord, `"555"`, `555`, 1),
 	}
 	for name, record := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -295,6 +302,14 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 		})
 		_, err := planid.Open("", "fetched", id, commit)
 		refusedWith(t, err, "the record of the sealed plan is malformed")
+	})
+	t.Run("objects to untaint", func(t *testing.T) {
+		list := `"untaint": ["google_cloud_run_v2_service.tackler", "module.labels.github_label.this[\"tackler/bug\"]"]`
+		id := openDir(t, with(fetched(), "plan-meta.json", strings.Replace(goodRecord, `"untaint": []`, list, 1)), nil)
+		r, err := planid.Open("", "fetched", id, commit)
+		if err != nil || strings.Join(r.Untaint, " ") != `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]` {
+			t.Errorf("%+v %v", r, err)
+		}
 	})
 	t.Run("no modules", func(t *testing.T) {
 		id := openDir(t, with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "[]", 1)), nil)

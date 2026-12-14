@@ -291,6 +291,19 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
+## Change sealed-untaint
+
+- **Apply untaints the real state before its new plan** (design.md, Decision 2), once every
+  check has passed and stage 2's read credentials are got, instead of planning first against an
+  untainted copy and untainting only once the plans agree. The untaint changes only the state, is
+  exactly what was approved and can be undone (`tofu taint`), and the alternative would refresh
+  every live object twice. Consequence: plans that disagree leave the objects untainted; Apply's
+  message and run page say so and ask for a new Plan, which plans against the untainted state
+  with no untaint inputs.
+- **An earlier stage with changes stops the untaint run** (Decision 4) instead of being sealed
+  with a note that the untaint waits: an approver could apply it believing the untaint was in
+  it. Apply the earlier stage first (Plan without the untaint inputs), then Plan again with them.
+
 ## Change apply-cancels-plan
 
 - **The operator is checked before the Plans are cancelled**: Apply's first job runs

@@ -386,8 +386,8 @@ that is already applied. Every decision (which stage is next, where to stop, wha
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
-service"; the image is pushed nowhere), signs in once and runs it, with no
-inputs and no conditions.
+service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
+inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
@@ -433,6 +433,7 @@ binaries that made it, the commit and the state generation.
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
   `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
   `.terraform.lock.hcl` and every file under `.terraform/` (links followed). Nothing of an
   earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
@@ -461,7 +462,9 @@ binaries that made it, the commit and the state generation.
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
   malformed record; a record of another run or commit. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
-  `modules` to `GITHUB_OUTPUT`. A refusal writes nothing, places nothing and never shows the
+  `modules` and `untaint` (the addresses separated by single spaces, empty when none) to
+  `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a list of
+  strings, or holds anything but distinct literal resource addresses without white space. A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
@@ -511,8 +514,8 @@ The job `apply` `needs: cancel-plans` and then runs:
 2. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
    **`plan-id open`** on it (see "Seal and plan ID").
 3. **The Google sign-in**, once, with the workload identity provider only.
-4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
-   outputs through `env:` (not its output `modules`), with the same repository variables as
+4. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION` and `UNTAINT` by `plan-id
+   open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
    Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
@@ -575,14 +578,19 @@ window is short.
   only after apply), and the same output changes. Before values and attributes neither plan
   changes don't count; `null`, `{}`, `[]` and absent are the same, so issue 35's empty `labels`
   map where the state had none doesn't stop Apply. An outside change to something the code sets
-  adds a changed path to the new plan and stops it, in either direction.
+  adds a changed path to the new plan and stops it, in either direction. An update whose every
+  changed path is known only after apply is no change (change `fill-in-update-agrees`): an
+  object never read back after its create (stage 2's sign-in service, Apply run 49326594359)
+  makes the state-only Plan seal such an update, while Apply's refreshed plan sees the values
+  already there; Apply then applies its own plan, which writes them into the state.
 - **What is shown on a difference:** nothing is applied; the run page gets
   "## Stage <S>: not applied" with a table of each differing object (or output), its action in
   each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`, joined with
   `+`, or `none`) and the top-level names of the differing attributes (never a map key, never a
   value), and the message says what next: plan again if a data source or the code changed, or
-  set the objects back and start Apply again with the same plan ID. Every other stop writes
-  nothing to the run page.
+  set the objects back and start Apply again with the same plan ID (after an untaint: run Plan
+  again, see "Untaint"). Every other stop writes nothing to the run page but, once objects were
+  untainted, the section that lists them.
 - **The image push (stage 2):** once the plans agree and before the write credentials and
   `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
   updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
@@ -648,6 +656,52 @@ giving unchanged modules no credential, minting read tokens in Plan, main's comp
 `mint-app-token`, `mint-read-only-tokens`, `fetch-gandi-token` and `revoke-app-tokens` (and
 minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
 The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
+
+## Untaint (spec: `stage-untaint`)
+
+A create that fails after the object exists leaves it tainted in the state, and every later plan
+replaces it (tackler#132: `google_cloud_run_v2_service.tackler` in stage 2). Clearing the taint
+goes through the same gate as any change: given to Plan, checked and sealed with the plan,
+carried out by Apply only in the approver's own run, from the plan ID. No unsealed untaint run,
+no access change.
+
+- **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
+  `untaint-stage` (a choice of `none`, `0-bootstrap`, `1-resman`, `2-workloads`, default `none`)
+  and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
+  as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
+  addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
+  each address one literal resource address (as an `import` block's `to`; no `data.`, no
+  module alone, no `[*]`, no flag) given once, and both or neither. A resource whose index key
+  holds white space can't be given (none of Tackler's do), and `plan-id` refuses such an address
+  in a record.
+- **Earlier stages** (Decision 4): planned as always; one with changes stops the run ("can't
+  untaint in stage … before stage … is applied"), sealing nothing, so an approver can't apply
+  the earlier stage believing the untaint is in it.
+- **The named stage** (Decision 1): with its read-only access, `tofu state pull` (the state
+  decrypted, in memory only, never printed or written in plain text) checks that each address is
+  a managed object of the state and tainted, every refused address named in one message. Then a
+  scratch copy of the stage beside it under `tofu/` (so `../../config/…` still resolves) gets an
+  override with `backend "local"`, `tofu init -reconfigure`, `tofu state push` of the pulled
+  state with those instances' `status` removed (on standard input, encrypted under the stage's
+  `TF_ENCRYPTION`), and `tofu plan -refresh=false -lock=false`; the saved plan becomes the
+  stage's `plan.tfplan`, sealed from the real stage directory as any plan. The copy is removed
+  on every exit. The real state is neither written nor locked. The stage is sealed even when
+  the plan has no other change; the run stops there.
+- **Run page and record:** the stage's section says `Changes: untaint only` (or `yes …`) and
+  lists "Objects Apply will untaint:" before the plan's text; the record's `untaint` holds the
+  addresses in the order given, so the plan ID covers them and their order.
+- **Apply** (Decision 2): `UNTAINT`, from `plan-id open` only, is checked with the settings
+  (same form as Plan's). After every existing check (key, read-write access, state generation)
+  and, for stage 2, the module read credentials, `tofu state pull` checks again that each address
+  is in the state and tainted ("… run Setup · Plan again", nothing changed); then `tofu untaint`
+  once per address, in order, with the read-write access and the stage's key, holding the lock;
+  the run page gets "## Stage <S>: untainted" listing them; then the new plan and comparison as
+  always. Plans that disagree leave the objects untainted: the message and the "not applied"
+  section say what was untainted and that the state changed, so a new Plan is needed (it plans
+  against the untainted state with no untaint inputs). A later `tofu untaint` that fails names
+  its address, OpenTofu's error and the objects already untainted, and no plan is made.
+
+The choices made without the owner are listed in `docs/owner-review.md` (`sealed-untaint`).
 
 ## App import (spec: `app-key-import`)
 
