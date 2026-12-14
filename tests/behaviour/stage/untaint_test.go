@@ -338,3 +338,28 @@ func TestOpenTofusErrorReachesPlansLogWhenTheStateCantBeRead(t *testing.T) {
 	mentions(t, msg, "stage 2-workloads", "Error: example failure")
 	noCopyLeft(t, res)
 }
+
+// stateNotShown checks that the state's value stateSecret is in none of the run's outputs and
+// in no file left in its working directory.
+func stateNotShown(t *testing.T, res inproc.Result) {
+	t.Helper()
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr,
+		"GITHUB_OUTPUT": res.Output, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if strings.Contains(text, stateSecret) {
+			t.Errorf("%s shows the state (%s)", name, stateSecret)
+		}
+	}
+	for f, content := range readFiles(t, res.Dir) {
+		if strings.Contains(content, stateSecret) {
+			t.Errorf("%s holds the state (%s)", f, stateSecret)
+		}
+	}
+}
+
+// Scenario: The state is never shown by Plan (a run that stops because an address is not
+// tainted)
+func TestTheStateIsNeverShownByPlanWhenItStops(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, projectAddr)
+	runStopped(t, res)
+	stateNotShown(t, res)
+}
