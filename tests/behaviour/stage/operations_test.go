@@ -5,11 +5,14 @@
 package behaviour_test
 
 import (
+	"io"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
@@ -194,5 +197,38 @@ func TestThePlanOfTheOperationsIsTheOneSealed(t *testing.T) {
 	got := readFiles(t, res.Path(sealed))[resman.name+"/plan.tfplan"]
 	if got != "plan with operations" {
 		t.Errorf("%s/%s/plan.tfplan holds %q, want %q", sealed, resman.name, got, "plan with operations")
+	}
+}
+
+// --- Requirement: The operations are sealed with the plan ---
+
+// opened is what `plan-id open` reports of run's sealed plan, at the run's commit.
+func opened(t *testing.T, run inproc.Result, s roStage) inproc.Result {
+	t.Helper()
+	id := planIDOf(t, run)
+	res := inproc.Invoke(t, inproc.Invocation{
+		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Files: map[string]string{s.dir() + "/main.tf": "# the stage\n"},
+		Prepare: func(t testing.TB, dir string) {
+			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
+		},
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+	})
+	if res.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	return res
+}
+
+// Scenario: The record holds the operations
+func TestTheRecordHoldsTheOperations(t *testing.T) {
+	run := operationsRun(t, resman, "untaint   google_folder.units", stateOf("google_folder.units!"), validPlan(), 2)
+	succeeded(t, run)
+	res := opened(t, run, resman)
+	for _, l := range []string{"stage=1-resman", "operations=untaint google_folder.units"} {
+		if !hasLine(res.Output, l) {
+			t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
+		}
 	}
 }
