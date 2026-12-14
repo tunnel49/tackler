@@ -9,15 +9,16 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
 // Main decides ci's track for one run, in dir (ci's checkout), with settings from env, and
 // hands it on as track=<maintenance|normal> in GITHUB_OUTPUT: maintenance for a pull request
 // (GITHUB_EVENT_NAME) whose changes from where it left its base branch (BASE_SHA) to its head
-// (HEAD_SHA) are all to maintenance.tf files under tofu/ and descriptions (tofu/<n>-<name>/
-// imports/*.json), once they pass the maintenance
-// track's checks; normal for anything else. It returns the exit code.
+// (HEAD_SHA) are all to maintenance.tf files under tofu/ and descriptions
+// (tofu/<n>-<name>/imports/*.json), once they pass the maintenance track's checks; normal for
+// anything else. It returns the exit code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
 	track := "normal"
@@ -54,7 +55,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 			if len(problems) > 0 {
 				return 1
 			}
-			summary := "### ci: maintenance pull request\n\nThe build and the acceptance tests are skipped. The blocks it adds:\n\n" + strings.Join(listed, "\n") + "\n"
+			summary := "### ci: maintenance pull request\n\nThe build and the acceptance tests are skipped. The blocks and descriptions it adds:\n\n" + strings.Join(listed, "\n") + "\n"
 			if err := appendTo(get("GITHUB_STEP_SUMMARY"), "GITHUB_STEP_SUMMARY", summary); err != nil {
 				annotate.Error(stderr, err.Error())
 				return 1
@@ -95,8 +96,10 @@ func trackOf(entries []entry) string {
 }
 
 // maintenanceChecks checks a maintenance pull request: its changes only add whole maintenance
-// blocks, every maintenance.tf under dir's tofu/ meets the rules and OpenTofu can read it. It
-// returns the problems found and the run page's line for each block added.
+// blocks and new descriptions, every maintenance.tf and description under dir's tofu/ meets
+// the rules and OpenTofu can read each maintenance.tf. It returns the problems found and the
+// run page's line for each block and description added (a description's to and id, never its
+// attributes).
 func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, changes []change) (problems, listed []string, err error) {
 	deleted := map[string]bool{}
 	for _, e := range entries {
@@ -142,6 +145,19 @@ func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, 
 				}
 				listed = append(listed, listing(c.to, a, b))
 			}
+		}
+	}
+	for _, e := range entries {
+		if e.status != "A" || !isDescription(e.to) {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(e.to)))
+		if err != nil {
+			return nil, nil, fmt.Errorf("can't read %s: %v", e.to, err)
+		}
+		// A description not in the form is not listed: the rules below name it.
+		if d, err := importdesc.Parse(e.to, data); err == nil {
+			listed = append(listed, fmt.Sprintf("- `%s`: description of `%s`, id `%s`", d.Path, d.To, d.ID))
 		}
 	}
 	rules, files, err := check(dir)
