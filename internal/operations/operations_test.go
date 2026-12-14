@@ -64,6 +64,9 @@ func TestAMalformedOperation(t *testing.T) {
 		"import google_folder.units folders/${var.x}",
 		"import google_folder.units folders/%{if}",
 		"move google_folder.a data.google_folder.b",
+		// OpenTofu's removed block takes no instance key.
+		`forget google_folder.f["a"]`,
+		"forget module.m[0].google_folder.f",
 	} {
 		t.Run(op, func(t *testing.T) {
 			ops, err := operations.Parse("untaint google_folder.ok\n" + op + "\n")
