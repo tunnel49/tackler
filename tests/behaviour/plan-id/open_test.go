@@ -554,3 +554,16 @@ func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A refused open names no object to import
+func TestARefusedOpenNamesNoObjectToImport(t *testing.T) {
+	checkout := importCheckout()
+	dir, id := importSeal(t, checkout)
+	o := runOpenOf(t, open{files: checkout, change: changeByte("2-workloads/plan.tfplan")}, dir, id)
+	refused(t, o.Result, "", o.before)
+	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
+		if strings.Contains(text, serviceAddr) {
+			t.Errorf("%s names an object to import:\n%s", name, text)
+		}
+	}
+}
