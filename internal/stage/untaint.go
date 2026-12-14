@@ -20,11 +20,22 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	_ = cfg
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
 	dir := filepath.Join("tofu", stage)
+	gcloudEnv := GcloudEnvironment(env)
+	gcloud := func(args ...string) (run.Result, error) {
+		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
+	}
+	// A missing state stops before tofu init, whose gcs backend would write an empty one.
+	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)")
+	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+		return stop(stderr, "stage "+stage+" has no state; nothing was untainted")
+	}
+	if f := state.Failed(err); f != nil {
+		return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
+	}
 	// The state holds values: it is read, never printed.
 	shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir})
 	if f := shown.Failed(err); f != nil {
