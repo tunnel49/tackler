@@ -45,9 +45,10 @@ func withoutOperations(s roStage, prior *tofuplan.State, changes ...tofuplan.Cha
 // Scenario: Operations without a stage
 func TestOperationsWithoutAStage(t *testing.T) {
 	cases := map[string]planRun{
-		"no stage":      {env: map[string]string{"OPERATIONS": "untaint google_folder.units"}},
-		"no operations": {env: withOperations("1-resman", "")},
-		"unknown stage": {env: withOperations("3-other", "untaint google_folder.units")},
+		"no stage":         {env: map[string]string{"OPERATIONS": "untaint google_folder.units"}},
+		"no operations":    {env: withOperations("1-resman", "")},
+		"unknown stage":    {env: withOperations("3-other", "untaint google_folder.units")},
+		"blank operations": {env: withOperations("1-resman", " ;\n ; ")},
 	}
 	for name, r := range cases {
 		t.Run(name, func(t *testing.T) {
