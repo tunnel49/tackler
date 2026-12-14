@@ -11,7 +11,7 @@
 - [x] 1.9 Scenario "A pull request that adds an import block with its description" takes the maintenance track
 - [x] 1.10 Scenario "A JSON file elsewhere is another file" takes the normal track
 - [x] 1.11 Scenario "Added blocks pass" with the import's description
-- [ ] 1.12 Scenario "An added import block without its description is refused"
+- [x] 1.12 Scenario "An added import block without its description is refused"
 - [ ] 1.13 Scenario "A changed description is refused"
 - [ ] 1.14 Scenario "An added description that breaks a rule is refused"
 - [ ] 1.15 Scenario "The added descriptions are listed": file, `to`, `id`; no attribute value

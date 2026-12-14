@@ -696,3 +696,14 @@ func TestAJSONFileElsewhereIsAnotherFile(t *testing.T) {
 	})
 	wantTrack(t, "A JSON file elsewhere is another file", res, "normal")
 }
+
+// Scenario: An added import block without its description is refused
+func TestAnAddedImportBlockWithoutItsDescriptionIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf"),
+		diff:    addsAuditBlock,
+		files:   map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock},
+	})
+	wantRefused(t, "An added import block without its description is refused", res,
+		"tofu/1-resman/maintenance.tf:4", "google_folder.audit", "no description")
+}
