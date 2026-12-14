@@ -12,17 +12,11 @@ import (
 	"strings"
 )
 
-// Append writes the Markdown section's plain text to log, then appends the section to the
+// Append writes the Markdown section's log copy to log (Log), then appends the section to the
 // file at path. The log copy comes first: when the run page can't be written, the log still
-// holds it. The copy is fenced by ::stop-commands:: with a token of its own, so the runner
-// reads no line of it as a workflow command.
+// holds it.
 func Append(path string, log io.Writer, markdown string) error {
-	token := make([]byte, 16)
-	if _, err := rand.Read(token); err != nil {
-		return err
-	}
-	resume := "tackler-" + hex.EncodeToString(token)
-	if _, err := io.WriteString(log, "::stop-commands::"+resume+"\n"+Text(markdown)+"::"+resume+"::\n"); err != nil {
+	if err := Log(log, markdown); err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -33,6 +27,18 @@ func Append(path string, log io.Writer, markdown string) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	return err
+}
+
+// Log writes the Markdown section's plain text (Text) to log, fenced by ::stop-commands:: with
+// a token of its own, so the runner reads no line of it as a workflow command.
+func Log(log io.Writer, markdown string) error {
+	token := make([]byte, 16)
+	if _, err := rand.Read(token); err != nil {
+		return err
+	}
+	resume := "tackler-" + hex.EncodeToString(token)
+	_, err := io.WriteString(log, "::stop-commands::"+resume+"\n"+Text(markdown)+"::"+resume+"::\n")
 	return err
 }
 
