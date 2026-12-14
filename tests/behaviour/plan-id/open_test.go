@@ -239,11 +239,11 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 // --- Requirement: An opened plan tells Apply its stage, state generation and modules and is
 // laid over the checkout ---
 
-// Scenario: Outputs of an opened plan
+// Scenario: Outputs of an opened plan (with operations= from change sealed-maintenance-operations)
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "operations=")
 }
 
 // Scenario: The sealed files are laid over the checkout
@@ -316,14 +316,14 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 	}
 }
 
-// Scenario: A stage 2 plan's modules
+// Scenario: A stage 2 plan's modules (with operations= from change sealed-maintenance-operations)
 func TestAStage2PlansModules(t *testing.T) {
 	o := runOpen(t, open{
 		seal:  seal{stage: "2-workloads", changes: []moduleChange{{"", "update"}}},
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "operations=")
 }
 
 // --- Requirement: A refused plan tells Apply nothing ---
