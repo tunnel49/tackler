@@ -450,15 +450,26 @@ func concurrencyOf(t *testing.T, workflow string, lines []line) {
 func TestPlanAndApplyNeverRunAtTheSameTime(t *testing.T) {
 	_, apply := read(t, applyWorkflow)
 	_, plan := read(t, planWorkflow)
-	concurrencyOf(t, applyWorkflow, apply)
 	concurrencyOf(t, planWorkflow, plan)
+	if at := topLevel(plan, "concurrency"); at < 0 {
+		t.Errorf("%s has no concurrency group at the workflow's level", planWorkflow)
+	}
+	// Apply's one group is the job apply's own, so the job cancel-plans runs while a Plan does.
+	concurrencyOf(t, applyWorkflow, apply)
+	if at := topLevel(apply, "concurrency"); at >= 0 {
+		t.Errorf("%s line %d: a concurrency group at the workflow's level, want it in the job apply", applyWorkflow, apply[at].n)
+	}
+	applyJob := job(t, apply, "apply")
+	if _, ok := jobKeys(t, apply, "apply")["concurrency"]; !ok {
+		t.Errorf("the job apply has no concurrency group")
+	}
 	env := false
-	for i, l := range apply {
+	for i, l := range applyJob {
 		if l.key != "environment" {
 			continue
 		}
 		env = env || l.value == "apply"
-		for _, c := range direct(children(apply, i)) {
+		for _, c := range direct(children(applyJob, i)) {
 			env = env || (c.key == "name" && c.value == "apply")
 		}
 	}
