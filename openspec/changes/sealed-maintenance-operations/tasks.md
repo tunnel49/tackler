@@ -15,7 +15,7 @@
 - [x] 2.6 Scenario "The plan of the operations is the one sealed"
 - [x] 2.7 Scenario "The record holds the operations" (with plan-id open's `operations=`)
 - [x] 2.8 Scenario "Operations are sealed without other changes"
-- [ ] 2.9 Scenario "Other operations give another plan ID"
+- [x] 2.9 Scenario "Other operations give another plan ID"
 - [ ] 2.10 Scenario "The operations on the run page"
 - [ ] 2.11 Scenario "Import of an object in the state or not in the code"
 - [ ] 2.12 Scenario "An import operation's import is kept" (stage-plan)

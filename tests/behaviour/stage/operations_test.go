@@ -246,3 +246,13 @@ func TestOperationsAreSealedWithoutOtherChanges(t *testing.T) {
 		t.Errorf("the run page shows %d plan IDs, want 1\nsummary:\n%s", len(ids), res.Summary)
 	}
 }
+
+// Scenario: Other operations give another plan ID
+func TestOtherOperationsGiveAnotherPlanID(t *testing.T) {
+	prior := stateOf("google_folder.units!", "google_folder.audit!")
+	a := operationsRun(t, resman, "untaint google_folder.units", prior, validPlan(), 2)
+	b := operationsRun(t, resman, "untaint google_folder.audit", prior, validPlan(), 2)
+	if idA, idB := planIDOf(t, a), planIDOf(t, b); idA[strings.Index(idA, "-"):] == idB[strings.Index(idB, "-"):] {
+		t.Errorf("both runs seal with hash %s, want different ones", idA)
+	}
+}
