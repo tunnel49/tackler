@@ -34,9 +34,10 @@ var (
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
 
 const (
-	usage      = "usage: stage plan <stage>"
-	runUsage   = "usage: stage plan-run"
-	applyUsage = "usage: stage apply <stage>"
+	usage        = "usage: stage plan <stage>"
+	runUsage     = "usage: stage plan-run"
+	applyUsage   = "usage: stage apply <stage>"
+	untaintUsage = "usage: stage untaint <stage> <address>"
 )
 
 // noObject is how gcloud says the state object doesn't exist. Plan creates nothing, so a stage
@@ -61,6 +62,10 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 		return j.planRun(env, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "untaint" {
+		if len(args) != 3 || strings.HasPrefix(args[1], "-") || strings.HasPrefix(args[2], "-") {
+			fmt.Fprintln(stderr, untaintUsage)
+			return 2
+		}
 		return j.untaint(args[1], args[2], env, stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "apply" {
