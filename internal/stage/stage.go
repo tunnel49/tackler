@@ -155,7 +155,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		var err error
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint})
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}

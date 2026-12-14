@@ -30,7 +30,7 @@
 - [x] 3.10 Scenario "The plan's other changes are sealed with the untaint": `modules=labels`
 - [x] 3.11 Scenario "The run stops at the named stage": untaint in `1-resman`, stage 2 not used
 - [x] 3.12 Scenario "Untaint in the first stage": untaint in `0-bootstrap`, later stages not used
-- [ ] 3.13 Scenario "The record tells Apply what to untaint": `plan-id open` reports the addresses in the order given
+- [x] 3.13 Scenario "The record tells Apply what to untaint": `plan-id open` reports the addresses in the order given
 - [ ] 3.14 Scenario "A run without untaint inputs is as before": `plan-id open` reports `untaint=`
 - [ ] 3.15 Scenario "The plan ID covers the objects to untaint": one address, two, two in the other order
 - [ ] 3.16 Scenario "The objects to untaint above the plan": `Changes: untaint only`, the list before the plan's text, the "Stage to apply" section as for any seal
@@ -39,8 +39,8 @@
 
 ## 4. plan-id (specs plan-id, stage-untaint)
 
-- [ ] 4.1 Scenario "Outputs of an opened plan": `untaint=` added to the exact lines
-- [ ] 4.2 Scenario "A stage 2 plan's modules": `untaint=` added to the exact lines
+- [x] 4.1 Scenario "Outputs of an opened plan": `untaint=` added to the exact lines
+- [x] 4.2 Scenario "A stage 2 plan's modules": `untaint=` added to the exact lines
 - [ ] 4.3 Scenario "An opened plan's objects to untaint"
 - [ ] 4.4 Scenario "A record with a malformed untaint list is refused": no untaint list
 - [ ] 4.5 Scenario "A record with a malformed untaint list is refused": not a list of strings

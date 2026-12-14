@@ -147,6 +147,7 @@ func readRecord(dir string) (Record, error) {
 		Stage           *string   `json:"stage"`
 		StateGeneration *string   `json:"state_generation"`
 		Modules         *[]string `json:"modules"`
+		Untaint         *[]string `json:"untaint"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -162,6 +163,9 @@ func readRecord(dir string) (Record, error) {
 	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
 	if r.Modules == nil {
 		r.Modules = []string{}
+	}
+	if raw.Untaint != nil {
+		r.Untaint = *raw.Untaint
 	}
 	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
