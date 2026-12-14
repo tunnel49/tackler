@@ -2,11 +2,15 @@ package plancancel
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/ghanswer"
 )
 
 // Timeout bounds each request to GitHub.
@@ -44,6 +48,9 @@ func (c client) planRuns(status string) ([]run, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, refused("can't list the Setup · Plan runs that are "+status, resp)
+	}
 	var answer struct {
 		WorkflowRuns []run `json:"workflow_runs"`
 	}
@@ -62,6 +69,12 @@ func (c client) cancel(id int64) (finished bool, err error) {
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode == http.StatusConflict, nil
+}
+
+// refused is GitHub's error answer resp, with what couldn't be done.
+func refused(what string, resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	return fmt.Errorf("%s: GitHub answered %s", what, ghanswer.Message(resp.StatusCode, body))
 }
 
 func (c client) do(method, path string) (*http.Response, error) {
