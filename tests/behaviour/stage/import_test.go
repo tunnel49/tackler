@@ -423,12 +423,12 @@ func TestUntaintAndImportInOneStage(t *testing.T) {
 	}
 	sameState(t, plannedAgainst(t, res), withSeeded(t, importState,
 		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
-	opened := openSeal(t, res)
+	opened := openSeal(t, res, map[string]string{descPath: importFiles(t)[descPath]})
 	if opened.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
 	}
-	if !hasLine(opened.Output, "untaint="+bugAddr) {
-		t.Errorf("the seal's untaint is not %s:\n%s", bugAddr, opened.Output)
+	if !hasLine(opened.Output, "untaint="+bugAddr) || !hasLine(opened.Output, "imports="+serviceAddr) {
+		t.Errorf("the seal's untaint is not %s or its imports not %s:\n%s", bugAddr, serviceAddr, opened.Output)
 	}
 }
 

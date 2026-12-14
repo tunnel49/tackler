@@ -2,6 +2,8 @@ package planid
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,6 +70,11 @@ func Open(root, dir, planID, sha string) (Record, error) {
 	if r.HeadSHA != sha {
 		return Record{}, fmt.Errorf("the sealed plan was planned at %s, main is now at %s: run Setup · Plan again", short(r.HeadSHA), short(sha))
 	}
+	for _, im := range r.Imports { // the descriptions, as sealed (Decision 4 of import-declared-state)
+		if err := sameDescription(root, im); err != nil {
+			return Record{}, err
+		}
+	}
 	target := filepath.Join(root, "tofu", r.Stage) // 7
 	if st, err := os.Stat(target); err != nil || !st.IsDir() {
 		return Record{}, fmt.Errorf("unknown stage %s", r.Stage)
@@ -81,6 +88,22 @@ func Open(root, dir, planID, sha string) (Record, error) {
 		}
 	}
 	return r, nil
+}
+
+// sameDescription checks that the checkout in root holds im's description with the bytes it
+// was sealed with. Its messages name the file, never the object.
+func sameDescription(root string, im Import) error {
+	data, err := os.ReadFile(In(root, filepath.FromSlash(im.Description)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the description %s is not in the checkout: run Setup · Plan again", im.Description)
+	}
+	if err != nil {
+		return fmt.Errorf("can't read the description %s: %s", im.Description, oneLine(err))
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != im.SHA256 {
+		return fmt.Errorf("the description %s changed since the plan: run Setup · Plan again", im.Description)
+	}
+	return nil
 }
 
 // recordStage reads only the record's stage, to tell the stage's directory from others.

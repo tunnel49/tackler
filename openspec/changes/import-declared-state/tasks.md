@@ -61,7 +61,7 @@
 - [x] 4.4 Scenarios "Outputs of an opened plan", "A stage 2 plan's modules", "An opened plan's objects to untaint": `imports=` added to the exact lines
 - [x] 4.5 Scenario "An opened plan's objects to import"
 - [x] 4.6 Scenario "A record with a malformed import list is refused": no list; not a list of objects; a `data.` address; an address twice
-- [ ] 4.7 Scenario "A description that changed since the plan is refused": a byte changed; the file missing; nothing output or placed
+- [x] 4.7 Scenario "A description that changed since the plan is refused": a byte changed; the file missing; nothing output or placed
 - [ ] 4.8 Scenario "A refused open names no object to import"
 
 ## 5. Apply (specs stage-import, stage-apply)
