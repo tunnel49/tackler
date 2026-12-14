@@ -57,3 +57,33 @@ moved {
 `,
 	})
 }
+
+// fails fails the test unless the check found a problem that holds every text of want.
+func fails(t *testing.T, scenario string, files map[string]string, want ...string) {
+	t.Helper()
+	problems := check(t, files)
+	for _, p := range problems {
+		all := true
+		for _, w := range want {
+			all = all && strings.Contains(p, w)
+		}
+		if all {
+			return
+		}
+	}
+	t.Errorf("Scenario %q: no problem holds %q; the check found:\n%s", scenario, want, strings.Join(problems, "\n"))
+}
+
+// Scenario: A resource in a maintenance.tf is refused
+func TestAResourceInAMaintenanceTfIsRefused(t *testing.T) {
+	fails(t, "A resource in a maintenance.tf is refused", map[string]string{
+		"tofu/1-resman/maintenance.tf": `# Maintenance of stage 1.
+
+# 2026-12-14: a resource has no place here
+resource "google_folder" "extra" {
+  display_name = "extra"
+  parent       = "organizations/1"
+}
+`,
+	}, "tofu/1-resman/maintenance.tf:4", "resource")
+}

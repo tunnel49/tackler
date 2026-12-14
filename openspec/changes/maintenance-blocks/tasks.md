@@ -2,7 +2,7 @@
 
 ## 1. Test list: the rules (spec state-maintenance)
 
-- [ ] 1.1 Scenario "Maintenance blocks, comments and blank lines are accepted"
+- [x] 1.1 Scenario "Maintenance blocks, comments and blank lines are accepted"
 - [ ] 1.2 Scenario "A resource in a maintenance.tf is refused"
 - [ ] 1.3 Scenario "Any other block in a maintenance.tf is refused": `locals`, `variable`, `output`, `data`, `module`
 - [ ] 1.4 Scenario "A dated block is accepted"
