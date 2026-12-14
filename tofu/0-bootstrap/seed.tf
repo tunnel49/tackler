@@ -204,19 +204,21 @@ resource "google_project_iam_custom_role" "key_lister" {
 }
 
 # Deploying the sign-in service (stage 2, as workloads-rw), in two roles (design.md Decision 1
-# of signin-deploy-review-fixes): run_deployer acts on the service (made, read, changed and
-# deleted, with its invoker check off: run.services.setIamPolicy) and is granted limited to the
-# service tackler (access.tf); run_lister holds what Cloud Run checks on the project or location
-# (listing, operations), so it is granted without a condition. Nothing else of Cloud Run (no
+# of signin-deploy-review-fixes): run_deployer acts on the existing service (read, changed and
+# deleted) and is granted limited to the service tackler (access.tf); run_lister holds what
+# Cloud Run checks on the project or location (listing, operations) or before the service
+# exists (its create, with its invoker check off: run.services.setIamPolicy; change
+# cloud-run-create-unconditioned: a create isn't allowed through the name condition), so it is
+# granted without a condition. Nothing else of Cloud Run (no
 # jobs, worker pools or domain mappings).
 resource "google_project_iam_custom_role" "run_deployer" {
   project     = var.seed_project
   role_id     = "tacklerRunDeployer"
   title       = "tackler run deployer"
-  description = "Create, read, update and delete a Cloud Run service and its invoker setting; nothing else of Cloud Run"
+  description = "Read, update and delete the Cloud Run service; nothing else of Cloud Run"
   permissions = [
-    "run.services.create", "run.services.get", "run.services.update", "run.services.delete",
-    "run.services.getIamPolicy", "run.services.setIamPolicy",
+    "run.services.get", "run.services.update", "run.services.delete",
+    "run.services.getIamPolicy",
     "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
     "run.routes.get", "run.routes.list",
   ]
@@ -227,9 +229,12 @@ resource "google_project_iam_custom_role" "run_lister" {
   project     = var.seed_project
   role_id     = "tacklerRunLister"
   title       = "tackler run lister"
-  description = "List Cloud Run services and locations and read their operations; no change"
-  permissions = ["run.services.list", "run.operations.get", "run.operations.list", "run.locations.list"]
-  depends_on  = [google_project_service.seed]
+  description = "List Cloud Run services and locations, read their operations, create a service with its invoker setting"
+  permissions = [
+    "run.services.list", "run.services.create", "run.services.setIamPolicy",
+    "run.operations.get", "run.operations.list", "run.locations.list",
+  ]
+  depends_on = [google_project_service.seed]
 }
 
 # The sign-in service (openspec/specs/signin-service): its image repository and its own account,
