@@ -10,6 +10,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
@@ -199,14 +200,14 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := appendTo(j.path(cfg.summary), writeAccess(write)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, writeAccess(write)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
 		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
-	if err := appendTo(j.path(cfg.summary), applied(stage)); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0
