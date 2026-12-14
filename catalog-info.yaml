@@ -1,0 +1,322 @@
+# Tackler in tunnel49's Backstage software catalogue (tunnel49/loom#175, #116), in Backstage's
+# own descriptor format: https://backstage.io/docs/features/software-catalog/descriptor-format
+# The Domain, the labels and the tunnel49.net/ annotations are described in
+# tunnel49/loom's catalog-info.yaml. Tackler has many entries: the services it deploys are
+# Components, and what it manages in Google Cloud and GitHub are Resources, linked by dependsOn.
+# Names of Google Cloud objects that come from settings (seed project, state bucket, key ring)
+# are not written here; the entity names are stable labels for them.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: tackler
+  title: Tackler
+  description: tunnel49's setup as code, the Google Cloud organization and GitHub, managed with OpenTofu.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+spec:
+  owner: user:noclearreaction
+  domain: platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler
+  title: Tackler stages
+  description: The OpenTofu stages and the Plan and Apply workflows that run them.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+    backstage.io/source-location: url:https://github.com/tunnel49/tackler/tree/main/
+  links:
+    - url: https://github.com/tunnel49/tackler/blob/main/docs/design.md
+      title: Design
+spec:
+  type: pipeline
+  lifecycle: production
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - component:tackler-github-provider
+    - resource:tackler-seed-project
+    - resource:tackler-state-bucket
+    - resource:tackler-key-ring
+    - resource:t49-tackler-plan
+    - resource:t49-tackler-labels
+    - resource:t49-tackler-repos
+    - resource:t49-tackler-tracking
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler-github-provider
+  title: Tackler's GitHub provider
+  description: Tackler's own OpenTofu provider for GitHub, built from the checkout by Plan and Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+    backstage.io/source-location: url:https://github.com/tunnel49/tackler/tree/main/internal/githubprovider/
+spec:
+  type: library
+  lifecycle: production
+  owner: user:noclearreaction
+  system: tackler
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler-web
+  title: Tackler sign-in page
+  description: The page where only the approver signs in with GitHub (tackler#106), on Cloud Run.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+spec:
+  type: website
+  lifecycle: experimental
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project
+    - resource:t49-tackler-signin
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-net
+  title: Organization tunnel49.net
+  description: The Google Cloud organization.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-organization
+  owner: user:noclearreaction
+  system: tackler
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: foundation
+  title: Folder foundation
+  description: Holds the seed project and the logs project (stage 0).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tunnel49-net
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-seed-project
+  title: Seed project
+  description: Tackler's own project, with the workload identity pool, state bucket and key ring (stage 0).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-project
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:foundation
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-state-bucket
+  title: State bucket
+  description: The three stages' OpenTofu states, each encrypted with its stage's own key.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: confidential
+spec:
+  type: gcs-bucket
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project
+    - resource:tackler-key-ring
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-key-ring
+  title: Key ring
+  description: The stages' state keys and the GitHub Apps' signing keys, in Cloud KMS.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: restricted
+spec:
+  type: kms-key-ring
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-logs-project
+  title: Logs project
+  description: The organization's audit logs (bucket audit-logs) and the billing export.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: confidential
+spec:
+  type: gcp-project
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:foundation
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: units
+  title: Folder units
+  description: Holds one folder per unit (stage 0 makes it, stage 1 the unit folders inside).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tunnel49-net
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: weave
+  title: Unit weave
+  description: The unit folder for weave's projects (stage 1; projects made by stage 2, none yet).
+  labels:
+    tunnel49.net/integrity-tier: product
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:units
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-plan
+  title: App t49-tackler-plan
+  description: Read-only App for stage 2's Plan.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/readonly.json
+    tunnel49.net/client-id: Iv23li57O2MUcd2DNRUc
+    tunnel49.net/permission-ceiling: administration=read,issues=read,metadata=read,issue_types=read,organization_projects=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-labels
+  title: App t49-tackler-labels
+  description: Manages the repositories' labels in stage 2's Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/labels.json
+    tunnel49.net/client-id: Iv23lizzvgWit4FyYZfA
+    tunnel49.net/permission-ceiling: issues=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-repos
+  title: App t49-tackler-repos
+  description: Manages repository settings in stage 2's Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/repos.json
+    tunnel49.net/client-id: Iv23liJkKrYCfDE1AUro
+    tunnel49.net/permission-ceiling: administration=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-tracking
+  title: App t49-tackler-tracking
+  description: Manages issue types and the org's Projects in stage 2's Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/planning.json
+    tunnel49.net/client-id: Iv23li5gZAPSQPNtPUpD
+    tunnel49.net/permission-ceiling: issue_types=write,organization_projects=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-signin
+  title: The sign-in App
+  description: Signs the approver in to the sign-in page. Read-only, and never able to sign in as itself (tackler#110).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    tunnel49.net/permission-ceiling: organization_administration=read,metadata=read
+    tunnel49.net/repository-ceiling: tackler
+    tunnel49.net/key: none
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
