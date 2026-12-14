@@ -298,6 +298,21 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
+	if stage == cfg.untaintStage {
+		// The state holds values: it is read, never printed (design.md Decision 1 of
+		// sealed-untaint).
+		pulled, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: dir, Env: tofuEnv})
+		if f := pulled.Failed(err); f != nil {
+			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
+		}
+		objects, err := TaintedObjects([]byte(pulled.Stdout))
+		if err != nil {
+			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
+		}
+		if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+			return planned{}, msg
+		}
+	}
 	if len(imports) > 0 {
 		// The state holds values: it is read, never printed.
 		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})

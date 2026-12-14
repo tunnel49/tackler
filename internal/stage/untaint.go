@@ -1,6 +1,9 @@
 package stage
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -29,4 +32,63 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 		problems = append(problems, "an untaint needs both a stage and the addresses to untaint (UNTAINT_STAGE and UNTAINT)")
 	}
 	return stage, addresses, problems
+}
+
+// pulledResource is a resource of a state as `tofu state pull` prints it.
+type pulledResource struct {
+	Module    string `json:"module"`
+	Mode      string `json:"mode"`
+	Type      string `json:"type"`
+	Name      string `json:"name"`
+	Instances []struct {
+		IndexKey json.RawMessage `json:"index_key"`
+		Status   string          `json:"status"`
+	} `json:"instances"`
+}
+
+// TaintedObjects maps the address of each managed object in a state, as `tofu state pull`
+// prints it, to whether it is tainted.
+func TaintedObjects(pulled []byte) (map[string]bool, error) {
+	var doc *struct {
+		Resources []pulledResource `json:"resources"`
+	}
+	if err := json.Unmarshal(pulled, &doc); err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return nil, errors.New("not a state")
+	}
+	objects := map[string]bool{}
+	for _, r := range doc.Resources {
+		if r.Mode != "managed" {
+			continue
+		}
+		base := r.Type + "." + r.Name
+		if r.Module != "" {
+			base = r.Module + "." + base
+		}
+		for _, in := range r.Instances {
+			address := base
+			if key := strings.TrimSpace(string(in.IndexKey)); key != "" && key != "null" {
+				address += "[" + key + "]"
+			}
+			objects[address] = in.Status == "tainted"
+		}
+	}
+	return objects, nil
+}
+
+// refusedUntaint is why Plan won't untaint addresses in stage, given the stage's objects, or ""
+// when every address is a tainted object of the state.
+func refusedUntaint(stage string, addresses []string, objects map[string]bool) string {
+	var refused []string
+	for _, a := range addresses {
+		if _, ok := objects[a]; !ok {
+			refused = append(refused, fmt.Sprintf("%s is not in the state of stage %s", a, stage))
+		}
+	}
+	if len(refused) == 0 {
+		return ""
+	}
+	return "can't untaint in stage " + stage + ": " + strings.Join(refused, "; ")
 }
