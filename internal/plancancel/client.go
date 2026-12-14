@@ -68,7 +68,13 @@ func (c client) cancel(id int64) (finished bool, err error) {
 		return false, err
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusConflict, nil
+	switch resp.StatusCode {
+	case http.StatusAccepted:
+		return false, nil
+	case http.StatusConflict:
+		return true, nil
+	}
+	return false, refused("can't cancel Setup · Plan run "+strconv.FormatInt(id, 10), resp)
 }
 
 // refused is GitHub's error answer resp, with what couldn't be done.
