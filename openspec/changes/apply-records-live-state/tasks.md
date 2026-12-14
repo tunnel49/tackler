@@ -1,6 +1,6 @@
 ## 1. Test list (spec stage-apply)
 
-- [ ] 1.1 Scenario "The state records the live objects": stage 2, the approved plan has no change to the service, the new plan updates its `template`; the live objects are recorded with the read tokens, no `fresh.tfplan` applied, exit 1, the message
+- [x] 1.1 Scenario "The state records the live objects": stage 2, the approved plan has no change to the service, the new plan updates its `template`; the live objects are recorded with the read tokens, no `fresh.tfplan` applied, exit 1, the message
 - [ ] 1.2 Scenario "Recording the live objects fails": OpenTofu's error and "may not have been updated" in the stop
 - [ ] 1.3 Scenario "Other stops record nothing": the state changed since the plan, the new plan fails, the new plan adopts an object
 - [ ] 1.4 Scenario "The live objects are recorded after an untaint"

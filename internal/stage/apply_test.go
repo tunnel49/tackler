@@ -133,9 +133,9 @@ func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {
 }
 
 func TestApplysStopMessages(t *testing.T) {
-	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed on the run page). " +
-		"If a data source or the code it reads changed, run Setup · Plan again. " +
-		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
+	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed on the run page); " +
+		"nothing live was changed, and the state of stage 1-resman now records the live objects, so this plan ID can't be applied: " +
+		"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 	for name, tc := range map[string]struct {
 		rule fakecli.Rule
 		want string
