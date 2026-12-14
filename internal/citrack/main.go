@@ -36,8 +36,12 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 			if !ok {
 				return 1
 			}
-			changes := parseDiff(diff)
-			problems, listed, err := maintenanceChecks(r, dir, env, changes)
+			changes, err := parseDiff(diff, entries)
+			if err != nil {
+				annotate.Error(stderr, err.Error())
+				return 1
+			}
+			problems, listed, err := maintenanceChecks(r, dir, env, entries, changes)
 			if err != nil {
 				annotate.Error(stderr, err.Error())
 				return 1
@@ -90,14 +94,20 @@ func trackOf(entries []entry) string {
 // maintenanceChecks checks a maintenance pull request: its changes only add whole maintenance
 // blocks, every maintenance.tf under dir's tofu/ meets the rules and OpenTofu can read it. It
 // returns the problems found and the run page's line for each block added.
-func maintenanceChecks(r run.Runner, dir string, env []string, changes []change) (problems, listed []string, err error) {
-	for _, c := range changes {
-		if c.deleted {
-			problems = append(problems, fmt.Sprintf("%s: a maintenance pull request deletes no file", c.from))
-			continue
+func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, changes []change) (problems, listed []string, err error) {
+	deleted := map[string]bool{}
+	for _, e := range entries {
+		if e.status == "D" {
+			problems = append(problems, fmt.Sprintf("%s: a maintenance pull request deletes no file", e.from))
+			deleted[e.from] = true
 		}
-		if c.from != c.to {
-			problems = append(problems, fmt.Sprintf("%s → %s: a maintenance pull request renames no file", c.from, c.to))
+		if e.from != e.to {
+			problems = append(problems, fmt.Sprintf("%s → %s: a maintenance pull request renames no file", e.from, e.to))
+		}
+	}
+	for _, c := range changes {
+		if deleted[c.from] {
+			continue
 		}
 		for _, n := range c.removed {
 			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))

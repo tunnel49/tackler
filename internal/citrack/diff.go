@@ -1,6 +1,7 @@
 package citrack
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strconv"
@@ -11,7 +12,6 @@ import (
 // (1-based, in the file before) and the runs of lines it adds.
 type change struct {
 	from, to string
-	deleted  bool
 	removed  []int
 	added    []addedRun
 }
@@ -25,34 +25,31 @@ type addedRun struct {
 // hunkHeader matches a hunk's header: where its lines start in the file before and after.
 var hunkHeader = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
-// parseDiff reads git's diff of two commits, made with no context lines.
-func parseDiff(diff string) []change {
+// parseDiff reads git's diff of two commits, made with no context lines, for the files git's
+// listing names (entries). It fails on a file header that isn't "diff --git a/<from> b/<to>"
+// for one of them, as when git quotes a name: ci never guesses what changed.
+func parseDiff(diff string, entries []entry) ([]change, error) {
+	headers := map[string]entry{}
+	for _, e := range entries {
+		headers["diff --git a/"+e.from+" b/"+e.to] = e
+	}
 	var changes []change
 	var c *change
 	old, next := 0, 0
 	inHunk := false
 	var run *addedRun
 	for _, l := range strings.Split(diff, "\n") {
-		if rest, ok := strings.CutPrefix(l, "diff --git a/"); ok {
-			from, to, _ := strings.Cut(rest, " b/")
-			changes = append(changes, change{from: from, to: to})
+		if strings.HasPrefix(l, "diff --git ") {
+			e, ok := headers[l]
+			if !ok {
+				return nil, fmt.Errorf("can't read git's comparison: a file's header names no changed file in a form ci reads (git quotes a name with characters other than ASCII, \" or \\)")
+			}
+			changes = append(changes, change{from: e.from, to: e.to})
 			c = &changes[len(changes)-1]
 			inHunk = false
 			continue
 		}
 		if c == nil {
-			continue
-		}
-		if from, ok := strings.CutPrefix(l, "rename from "); ok && !inHunk {
-			c.from = from
-			continue
-		}
-		if to, ok := strings.CutPrefix(l, "rename to "); ok && !inHunk {
-			c.to = to
-			continue
-		}
-		if strings.HasPrefix(l, "deleted file mode ") && !inHunk {
-			c.deleted = true
 			continue
 		}
 		if m := hunkHeader.FindStringSubmatch(l); m != nil {
@@ -76,7 +73,7 @@ func parseDiff(diff string) []change {
 			old++
 		}
 	}
-	return changes
+	return changes, nil
 }
 
 // isMaintenance reports whether p is a maintenance.tf under tofu/.
