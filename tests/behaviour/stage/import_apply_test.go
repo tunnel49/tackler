@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/registry"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -365,4 +366,51 @@ func TestAnotherProvider(t *testing.T) {
 	beta.Provider = "registry.opentofu.org/hashicorp/google-beta"
 	res := importApply(t, stage2{fresh: planOf(labelsBug(), beta)})
 	mentions(t, differsRefused(t, res), "provider")
+}
+
+// --- Requirement: A sealed import agrees with the new plan's import ---
+
+// serviceUpdate updates the sign-in service, described as described, by change; importing,
+// the new plan's import of it with the block's ID.
+func serviceUpdate(importing bool, described map[string]any, change func(attributes map[string]any)) tofuplan.Change {
+	after := map[string]any{}
+	for k, v := range described {
+		after[k] = v
+	}
+	change(after)
+	c := tofuplan.Change{Address: serviceAddr, Actions: updateAction, Before: described, After: after}
+	if importing {
+		c.Importing = &tofuplan.Importing{ID: serviceID}
+	}
+	return c
+}
+
+// Scenario: Import with a change the approver saw
+func TestImportWithAChangeTheApproverSaw(t *testing.T) {
+	// The service's image is the built sign-in image, which Apply pushes for a plan that
+	// updates the service.
+	described := serviceAttributes()
+	described["template"] = []any{map[string]any{"containers": []any{map[string]any{
+		"image": signinRegistry + "/" + signinRepository + "@" + builtImage(t).digest}}}}
+	otherLabels := func(a map[string]any) { a["labels"] = map[string]any{"managed-by": "tackler", "role": "signin"} }
+	res := importApply(t, stage2{
+		files:    map[string]string{descPath: asJSON(descriptionOf(serviceAddr, serviceID, described))},
+		approved: planOf(labelsBug(), serviceUpdate(false, described, otherLabels)),
+		fresh:    planOf(labelsBug(), serviceUpdate(true, described, otherLabels)),
+		registry: func(reg *registry.Server) { reg.AcceptPushes(rwToken) },
+	})
+	wantStage2Applied(t, res)
+}
+
+// Scenario: Import with a change the approver didn't see
+func TestImportWithAChangeTheApproverDidntSee(t *testing.T) {
+	res := importApply(t, stage2{fresh: planOf(labelsBug(), serviceUpdate(true, serviceAttributes(), func(a map[string]any) {
+		a["template"] = []any{map[string]any{"containers": []any{map[string]any{"image": "other"}}}}
+	}))})
+	stage2Refused(t, res)
+	row := rowFor(sectionFrom(res.Summary, wlNotApplied), serviceAddr)
+	if row == "" {
+		t.Fatalf("the section %q has no row for %s:\n%s", wlNotApplied, serviceAddr, res.Summary)
+	}
+	mentions(t, row, "template")
 }
