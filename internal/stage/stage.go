@@ -385,6 +385,11 @@ func (c *config) readOperations(get func(string) string) string {
 	if !slices.Contains(stages, c.opsStage) {
 		return fmt.Sprintf("OPERATIONS_STAGE is not a stage (%s): %q", strings.Join(stages, ", "), c.opsStage)
 	}
+	ops, err := operations.Parse(text)
+	if err != nil {
+		return "OPERATIONS: " + err.Error()
+	}
+	c.ops = ops
 	return ""
 }
 
