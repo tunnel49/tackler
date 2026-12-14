@@ -550,3 +550,57 @@ func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Apply cancels the Plan runs that haven't finished before it waits
+// (openspec/changes/apply-cancels-plan/specs/stage-apply/spec.md) ---
+
+// jobKeys are the direct keys of the job name, as key -> value.
+func jobKeys(t *testing.T, lines []line, name string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, l := range direct(job(t, lines, name)) {
+		out[l.key] = l.value
+	}
+	return out
+}
+
+// Scenario: Apply's first job cancels the Plan runs
+func TestApplysFirstJobCancelsThePlanRuns(t *testing.T) {
+	_, lines := read(t, applyWorkflow)
+	jobs := topLevel(lines, "jobs")
+	if jobs < 0 {
+		t.Fatalf("no top-level jobs:")
+	}
+	if got := keys(direct(children(lines, jobs))); strings.Join(got, ",") != "apply,cancel-plans" {
+		t.Errorf("the jobs are %q, want exactly cancel-plans and apply", got)
+	}
+	if needs := strings.Trim(jobKeys(t, lines, "apply")["needs"], "[] "); needs != "cancel-plans" {
+		t.Errorf("the job apply needs %q, want cancel-plans", needs)
+	}
+	first := jobKeys(t, lines, "cancel-plans")
+	for _, k := range []string{"environment", "concurrency"} {
+		if _, ok := first[k]; ok {
+			t.Errorf("the job cancel-plans has %s:", k)
+		}
+	}
+
+	ss := steps(job(t, lines, "cancel-plans"))
+	if len(ss) != 4 {
+		t.Fatalf("the job cancel-plans has %d steps, want 4: checkout, toolchain, require-operator, cancel-plans", len(ss))
+	}
+	if uses, _ := ss[0].field("uses"); !pinnedCheckout.MatchString(uses) {
+		t.Errorf("line %d: the first step uses %q, want actions/checkout pinned by commit hash", ss[0].start, uses)
+	}
+	if uses, _ := ss[1].field("uses"); uses != "./.github/actions/install-toolchain" {
+		t.Errorf("line %d: the second step uses %q, want ./.github/actions/install-toolchain", ss[1].start, uses)
+	}
+	if run, _ := ss[2].field("run"); !strings.Contains(run, "require-operator") {
+		t.Errorf("line %d: the third step runs %q, want require-operator", ss[2].start, run)
+	}
+	if run, _ := ss[3].field("run"); !strings.Contains(run, "cancel-plans") {
+		t.Errorf("line %d: the fourth step runs %q, want cancel-plans", ss[3].start, run)
+	}
+	if v, ok := ss[3].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
+		t.Errorf("line %d: the step that runs cancel-plans gets GITHUB_TOKEN %q (set %v), want ${{ github.token }} through env:", ss[3].start, v, ok)
+	}
+}
