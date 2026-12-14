@@ -93,3 +93,24 @@ func TestPlansUntaintInputs(t *testing.T) {
 		t.Errorf("input %s is %v, want a string with an empty default", untaintInput, addresses)
 	}
 }
+
+// Scenario: The untaint inputs never reach a shell line
+func TestTheUntaintInputsNeverReachAShellLine(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	for _, s := range ss {
+		if run, ok := s.field("run"); ok && strings.Contains(run, "${{") {
+			t.Errorf("line %d: a run: holds an expression: %q", s.start, run)
+		}
+	}
+	at := planRunStep(t, ss)
+	if at < 0 {
+		t.FailNow()
+	}
+	env := ss[at].entries("env")
+	for setting, input := range map[string]string{"UNTAINT_STAGE": untaintStageInput, "UNTAINT": untaintInput} {
+		if v := env[setting]; expr(v) != "${{ inputs."+input+" }}" {
+			t.Errorf("line %d: the step that runs stage plan-run gets %s %q, want ${{ inputs.%s }} through env:", ss[at].start, setting, v, input)
+		}
+	}
+}
