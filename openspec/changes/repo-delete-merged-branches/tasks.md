@@ -14,8 +14,8 @@
 - [x] 1.11 github-provider, Scenario "A refused token for repository settings"
 - [x] 1.12 github-provider, Scenario "A missing permission for repository settings"
 - [x] 1.13 github-provider, Scenario "An import of repository settings fails"
-- [ ] 1.14 github-provider, Scenario "No write replaces a whole object" still holds with the settings scenarios
-- [ ] 1.15 github-provider, Scenario "OpenTofu installs the provider from a local directory" still passes
+- [x] 1.14 github-provider, Scenario "No write replaces a whole object" still holds with the settings scenarios
+- [x] 1.15 github-provider, Scenario "OpenTofu installs the provider from a local directory" still passes
 
 ## 2. Stage 2: repository settings (tests in `tests/behaviour/stages/`)
 
