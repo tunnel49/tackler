@@ -91,7 +91,7 @@
 
 ## 6. Workflow (spec stage-import)
 
-- [ ] 6.1 Scenario "The imports never reach a shell line"
+- [x] 6.1 Scenario "The imports never reach a shell line"
 - [ ] 6.2 Scenario "Apply is told the objects to import by the opened plan"
 
 ## 7. Real OpenTofu (spec stage-import)
