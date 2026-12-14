@@ -87,7 +87,7 @@
 - [x] 5.19 Scenario "The object to import doesn't exist"
 - [x] 5.20 Scenario "The apply that imports fails"
 - [x] 5.21 Scenario "Values are not shown by Apply": success; a live object that differs
-- [ ] 5.22 Every other scenario of `stage-apply` and `stage-untaint` still passes unchanged (no import given)
+- [x] 5.22 Every other scenario of `stage-apply` and `stage-untaint` still passes unchanged (no import given)
 
 ## 6. Workflow (spec stage-import)
 
