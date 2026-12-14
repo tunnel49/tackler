@@ -382,6 +382,28 @@ func TestASavedPlanMadeAgainstTheCopyThatStillImportsIsNotKept(t *testing.T) {
 	}
 }
 
+// serviceLabelsUpdate is the show output of a plan of the seeded copy that updates the
+// service's labels.
+var serviceLabelsUpdate = tofuplan.Plan{Changes: []tofuplan.Change{{
+	Address: serviceAddr,
+	Actions: []string{"update"},
+	Before:  map[string]any{"name": "tackler", "labels": map[string]any{"managed-by": "tackler"}},
+	After:   map[string]any{"name": "tackler", "labels": map[string]any{"managed-by": "tackler", "unit": "core"}},
+}}}.JSON()
+
+// Scenario: The code's change to an imported object is planned and sealed
+func TestTheCodesChangeToAnImportedObjectIsPlannedAndSealed(t *testing.T) {
+	res := importRun(t, planRun{changes: workloads.name, show: serviceLabelsUpdate})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	if !res.Exists(sealed + "/" + workloads.name + "/plan.tfplan") {
+		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+	}
+	if sec := sectionFrom(res.Summary, "## Stage 2-workloads"); !strings.Contains(sec, planStdout) {
+		t.Errorf("the section does not show the plan's text:\n%s", sec)
+	}
+}
+
 // --- Requirement: Plan changes no state when it plans an import ---
 
 // Scenario: The stage's state is left as it was by an import (only reads, no lock, no write
