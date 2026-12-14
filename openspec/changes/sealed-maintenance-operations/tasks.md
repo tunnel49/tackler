@@ -32,7 +32,7 @@
 ## 3. plan-id (spec plan-id)
 
 - [x] 3.1 Scenario "Outputs of an opened plan" and "A stage 2 plan's modules": `operations=` empty
-- [ ] 3.2 Scenario "The operations of an opened plan"
+- [x] 3.2 Scenario "The operations of an opened plan"
 - [ ] 3.3 Scenario "A malformed operation in the record"
 
 ## 4. Apply (spec stage-apply)

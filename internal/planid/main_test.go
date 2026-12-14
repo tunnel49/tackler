@@ -179,3 +179,18 @@ func TestMainOpenRefuses(t *testing.T) {
 	}
 	untouched(t)
 }
+
+// Scenario: The operations of an opened plan
+func TestMainOpenReportsTheOperations(t *testing.T) {
+	record := strings.Replace(goodRecord, "  ]\n}", "  ],\n  \"operations\": [\n    \"untaint google_folder.units\",\n    \"forget google_folder.old\"\n  ]\n}", 1)
+	id := openDir(t, with(fetched(), "plan-meta.json", record), nil)
+	out := outputFile(t, "")
+	var stdout, stderr bytes.Buffer
+	code := planid.Main("", []string{"open", "fetched"}, []string{"PLAN_ID=" + id, "GITHUB_SHA=" + commit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	if got := read(t, out); !strings.Contains(got, "\noperations=untaint google_folder.units; forget google_folder.old\n") {
+		t.Errorf("output %q", got)
+	}
+}
