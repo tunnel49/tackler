@@ -122,6 +122,13 @@ override_resource {
   target = google_logging_organization_sink.audit
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
+override_resource {
+  target = google_service_account.web
+  values = {
+    email = "tackler-web@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
 
 run "apis_stay_on" {
   command = plan

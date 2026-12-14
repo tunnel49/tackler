@@ -23,3 +23,29 @@ variable "billing_account" {
   description = "The billing account each unit's projects are linked to."
   type        = string
 }
+
+# The sign-in service (signin.tf), in the seed project that stage 0 sets up.
+variable "seed_project" {
+  description = "The seed project's ID, where stage 0 made the image repository and tackler-web."
+  type        = string
+}
+
+variable "seed_project_number" {
+  description = "The seed project's number: the sign-in service's address is built from it."
+  type        = string
+}
+
+variable "location" {
+  description = "Region of the sign-in service and its image repository: stage 0's location."
+  type        = string
+  default     = "europe-north1"
+}
+
+variable "signin_image" {
+  description = "The sign-in image's digest (sha256:<64 hex>), as the image build hands it on."
+  type        = string
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.signin_image))
+    error_message = "signin_image: the sign-in image is named by its digest only, sha256:<64 lowercase hex digits>."
+  }
+}

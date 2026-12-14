@@ -172,6 +172,16 @@ func TestApprovedAppImportRunsImportAppKeysAndNeverTouchAStateKey(t *testing.T) 
 	})
 }
 
+// Scenario: Approved app-import runs add versions to the sign-in secret and read none
+func TestApprovedAppImportRunsAddVersionsToTheSignInSecretAndReadNone(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Approved app-import runs add versions to the sign-in secret and read none",
+		stage: "0-bootstrap",
+		file:  "app-import-adds-signin-versions.tftest.hcl",
+	})
+}
+
 // Scenario: A run counts as approved only when the approver started its first attempt
 func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testing.T) {
 	t.Parallel()
@@ -335,6 +345,182 @@ func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
 			for _, on := range []string{"the organization", "the billing account", "the logs project"} {
 				if seen[on] == 0 {
 					t.Errorf("Scenario %q: the plan holds no grant on %s, so the check read nothing there:\n%s", name, on, plan)
+				}
+			}
+		},
+	})
+}
+
+// Requirement: The sign-in service's account reads only the sign-in secret
+// (openspec/changes/signin-deploy/specs/stage-access/spec.md)
+
+// Scenario: The service's account reads the sign-in secret
+// (the run checks the grant by its address; every planned grant, whatever its address, is read
+// from the plan `tofu test -verbose` prints, so no other grant to tackler-web escapes.)
+func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
+	t.Parallel()
+	name := "The service's account reads the sign-in secret"
+	web := "serviceAccount:tackler-web@t49-seedaa.iam.gserviceaccount.com"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "web-reads-signin-secret.tftest.hcl",
+		planRun: "the_services_account_reads_the_sign_in_secret",
+		check: func(t *testing.T, plan string) {
+			var held []string
+			for _, g := range plannedGrants(plan) {
+				if m := g.attrs["member"]; m == web || strings.Contains(m, "tackler-web@") {
+					held = append(held, g.addr+" "+g.attrs["role"])
+				}
+			}
+			want := []string{"google_secret_manager_secret_iam_member.web roles/secretmanager.secretAccessor"}
+			if strings.Join(held, "\n") != strings.Join(want, "\n") {
+				t.Errorf("Scenario %q: the grants planned to tackler-web are %q, want only %q", name, held, want)
+			}
+		},
+	})
+}
+
+// Requirement: Stage 2's read-write identity can deploy the sign-in service
+
+// Scenario: The workloads read-write identity pushes to the repository
+func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The workloads read-write identity pushes to the repository",
+		stage: "0-bootstrap",
+		file:  "workloads-rw-pushes.tftest.hcl",
+	})
+}
+
+// Scenario: The workloads read-write identity acts as the service's account
+// (the run checks the grant by its address; every planned grant on tackler-web, whatever its
+// address, is read from the plan `tofu test -verbose` prints.)
+func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
+	t.Parallel()
+	name := "The workloads read-write identity acts as the service's account"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "workloads-rw-acts-as-web.tftest.hcl",
+		planRun: "the_workloads_read_write_identity_acts_as_the_services_account",
+		check: func(t *testing.T, plan string) {
+			var held []string
+			for _, g := range plannedGrants(plan) {
+				if strings.Contains(g.attrs["service_account_id"], "tackler-web@") {
+					held = append(held, g.attrs["member"]+" "+g.attrs["role"])
+				}
+			}
+			want := []string{"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser"}
+			if strings.Join(held, "\n") != strings.Join(want, "\n") {
+				t.Errorf("Scenario %q: the grants planned on tackler-web are %q, want only %q", name, held, want)
+			}
+		},
+	})
+}
+
+// Scenario: The deployer role reaches only the service tackler (change signin-deploy-review-fixes)
+func TestTheDeployerRoleReachesOnlyTheServiceTackler(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The deployer role reaches only the service tackler",
+		stage: "0-bootstrap",
+		file:  "deployer-only-tackler.tftest.hcl",
+	})
+}
+
+// Scenario: The workloads read-write identity manages Cloud Run
+// (with the repository's config/gcp/org.yaml; the run checks the custom role and its grant by
+// address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
+// prints, for a predefined Cloud Run role.)
+func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
+	t.Parallel()
+	name := "The workloads read-write identity manages Cloud Run"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "workloads-rw-manages-run.tftest.hcl",
+		planRun: "the_workloads_read_write_identity_manages_cloud_run",
+		check: func(t *testing.T, plan string) {
+			grants := plannedGrants(plan)
+			if len(grants) == 0 {
+				t.Fatalf("Scenario %q: the plan holds no grant, so the check read nothing", name)
+			}
+			for _, g := range grants {
+				if strings.HasPrefix(g.attrs["role"], "roles/run.") && strings.Contains(g.attrs["member"], "tackler-workloads-rw@") {
+					t.Errorf("Scenario %q: %s gives tackler-workloads-rw the predefined role %s", name, g.addr, g.attrs["role"])
+				}
+			}
+		},
+	})
+}
+
+// Requirement: Stage 0's read-write identity can make the image repository
+
+// Scenario: The bootstrap read-write identity manages Artifact Registry
+// (with the repository's config/gcp/org.yaml)
+func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The bootstrap read-write identity manages Artifact Registry",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-manages-registry.tftest.hcl",
+	})
+}
+
+// Requirement: No read-only identity reaches the sign-in service's objects
+
+// Scenario: Nothing new for Plan
+// (with the repository's config/gcp/org.yaml; every planned grant, whatever its address, is
+// read from the plan `tofu test -verbose` prints. The check fails when it read no grant on one
+// of the objects or of the roles, so it can't rot into reading nothing.)
+func TestNothingNewForPlan(t *testing.T) {
+	t.Parallel()
+	name := "Nothing new for Plan"
+	readOnly := []string{
+		"serviceAccount:tackler-bootstrap-ro@",
+		"serviceAccount:tackler-resman-ro@",
+		"serviceAccount:tackler-workloads-ro@",
+		"/attribute.repo_env/example/tackler:plan",
+	}
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "nothing-new-for-plan.tftest.hcl",
+		planRun: "nothing_new_for_plan",
+		check: func(t *testing.T, plan string) {
+			seen := map[string]int{}
+			for _, g := range plannedGrants(plan) {
+				role := g.attrs["role"]
+				var on []string
+				if strings.HasPrefix(g.addr, "google_artifact_registry_repository_iam_member.") && g.attrs["repository"] == "tackler" {
+					on = append(on, "the repository tackler")
+				}
+				if strings.Contains(g.attrs["service_account_id"], "/serviceAccounts/tackler-web@") {
+					on = append(on, "the account tackler-web")
+				}
+				if g.attrs["secret_id"] == "github-app-signin" {
+					on = append(on, "the secret github-app-signin")
+				}
+				if strings.HasPrefix(role, "roles/run.") || strings.HasSuffix(role, "/roles/tacklerRunDeployer") || strings.HasSuffix(role, "/roles/tacklerRunLister") {
+					on = append(on, "a Cloud Run role")
+				}
+				if strings.HasPrefix(role, "roles/artifactregistry.") {
+					on = append(on, "an Artifact Registry role")
+				}
+				for _, o := range on {
+					seen[o]++
+					m := g.attrs["member"]
+					for _, ro := range readOnly {
+						if strings.Contains(m, ro) || strings.Contains(m, "(known after apply)") {
+							t.Errorf("Scenario %q: %s (%s, %s) is planned for %s", name, g.addr, o, role, m)
+						}
+					}
+				}
+			}
+			for _, o := range []string{"the repository tackler", "the account tackler-web", "the secret github-app-signin", "a Cloud Run role", "an Artifact Registry role"} {
+				if seen[o] == 0 {
+					t.Errorf("Scenario %q: the plan holds no grant on %s, so the check read nothing there", name, o)
 				}
 			}
 		},

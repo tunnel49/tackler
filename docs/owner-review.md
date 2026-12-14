@@ -238,6 +238,65 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **Not decided here** (proposal, Open question): tracking the Apps needed outside the run page,
   as an issue or a published page.
 
+## Change signin-deploy
+
+- **Custom role `tacklerRunDeployer` for `tackler-workloads-rw` on the seed project**
+  (design.md, Decision 7), instead of `roles/run.admin`: turning the invoker check off
+  (`invoker_iam_disabled`) needs `run.services.setIamPolicy`, which `run.developer` lacks, and
+  `run.admin` also covers jobs, worker pools and domain mappings. The role holds
+  `run.services.{create,get,list,update,delete,getIamPolicy,setIamPolicy}`,
+  `run.operations.{get,list}`, `run.revisions.{get,list}`, `run.configurations.{get,list}`,
+  `run.routes.{get,list}` and `run.locations.list`. Google's role reference couldn't be reached
+  when it was written; the list is kept to permissions known to be in `run.admin`. It still
+  covers every Cloud Run service in the seed project and their IAM (the seed project holds only
+  this one; an IAM condition on the service's name can narrow it later). It sits on the project
+  because the service doesn't exist before stage 2 makes it.
+- **Base image `gcr.io/distroless/static-debian12`**, its linux/amd64 manifest pinned by digest
+  in `internal/signinimage/base-image` (Decision 4): CA certificates, time zones, no shell.
+  Plan and Apply read it anonymously from gcr.io; a bump changes the digest, so the next Plan
+  proposes a new revision. The build keeps the base's `history` entries and adds one, with no time,
+  for the program's layer.
+- **Untagged pushes** (Decision 6, spec `object-writes`): Apply puts the manifest by its digest
+  only, so the repository's images carry no tag; old images stay (no cleanup policy). The push
+  is the one `PUT` the object-writes check allows.
+- **The registry's address is an argument of `stage.Main`** (not a setting): `""` in the
+  command, so the token can only go to `https://<the image's host>`, and an upload address on
+  another host is refused.
+
+## Change signin-review-fixes
+
+- **Upstream text only for the signed-in approver** (narrows `upstream-errors`): a visitor
+  without a session sees "sign-in isn't available" and a reference (time and a count) to look up
+  in the log, not Google's or GitHub's message. The service's own texts (the App isn't set up,
+  naming the import workflow) still show.
+- **A state stays single-use** (design.md Decision 2): the hashes of used states are kept up to
+  10 minutes, rather than relying on GitHub's single-use code alone.
+- **At most 5 pages (500) of installed Apps** are read, so the page fits the 60-second write
+  limit; the review suggested 20.
+- **Failed revocations are tried again until the token's 8 hours are over**, then given up with
+  a log line; a secret that now names another App counts as a failure, not as a reason to revoke
+  under the new App.
+
+## Change signin-deploy-review-fixes
+
+- **Cloud Run access in two roles** (design.md, Decision 1): `tacklerRunDeployer` (the
+  service's own permissions) is granted with an IAM condition limiting it to
+  `projects/<seed>/locations/<location>/services/tackler` and the objects under it;
+  `tacklerRunLister` (`run.services.list`, `run.locations.list`, `run.operations.get`,
+  `run.operations.list`) without one, because Cloud Run checks those on the project, location or
+  operation. `run.services.create` stays conditioned, on the understanding that Cloud Run checks
+  a create against the new service's name; unconfirmed (see "To check on the first real run").
+- **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
+  callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
+  give their copy of the manifest the test inputs' callback (Decision 2).
+- **Other Cloud Run types are refused** both by a stage text check and at Apply (Decision 3);
+  only a create or update stops Apply, a delete of another type doesn't.
+- **`iam.disableCrossProjectServiceAccountUsage` left to Google's default**, which enforces it
+  (change `2026-12-14-cross-project-sa-by-google-default`): the first Apply's policy create on the
+  organization answered 404. Nothing in stages 0-2 attaches a service account across projects.
+- **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
+  page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -300,3 +359,29 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `--format=value(state)`; that `tofu plan -exclude=module.<name>` of a module the stage doesn't
   have yet (`repos`, `planning`) is accepted (checked with tofu 1.13.11 locally); that applying a
   saved plan made with `-exclude` leaves the module's objects as they are.
+
+- From change `signin-app-secret`: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
+  the App's id, slug, node_id, client_id, owner, name, description, external_url, html_url,
+  created_at, updated_at, permissions, events, installations_count, plus client_secret,
+  webhook_secret and pem) holds no `public`, webhook URL, `callback_urls` or `redirect_url`, so
+  the import's M3 checks compare those only if GitHub ever sends them and protect nothing today.
+  By the owner's decision the sign-in App's key is never used, not even to read the App's
+  settings, so the App's settings page is the only place to confirm them after creating it.
+  The Secret Manager check and version go through the REST API (gcloud has no permission test
+  for a secret); `SECRETMANAGER_API_URL` is unset in the workflow, so Google's address is used.
+- From change `signin-deploy`: that Artifact Registry accepts a manifest put by digest with no
+  tag (fallback: a tag derived from the digest, a spec change), the blob upload in one `PUT`
+  after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that
+  `tacklerRunDeployer` suffices to make the service and set `invoker_iam_disabled`; that the service's address is
+  `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
+  that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
+  difference, which is safe).
+- From the follow-up to `signin-deploy`: the image repository waits for stage 0's own grant of
+  `roles/artifactregistry.admin`, but IAM can take up to a few minutes to apply; if stage 0's
+  first Apply still stops with a permission error on the repository, Plan and Apply stage 0 again.
+- From change `signin-deploy-review-fixes`: that stage 2's first Apply creates the service with
+  `tacklerRunDeployer` limited to the service's name. If Cloud Run refuses
+  `run.services.create` on the location, move `run.services.create` to `tacklerRunLister` (a
+  create could then make another service, but not change its IAM, update or delete it); also
+  that revisions are named under the service, as the condition assumes, and that
+  `cpu_idle = false` with no CPU limit set is accepted.

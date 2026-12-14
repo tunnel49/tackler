@@ -1,4 +1,8 @@
 locals {
+  # The sign-in service stage 2 makes, by its Cloud Run resource name: what workloads-rw's
+  # tacklerRunDeployer grant is limited to (access.tf).
+  signin_service = "projects/${var.seed_project}/locations/${var.location}/services/tackler"
+
   # What to grant beyond each stage's state (config/gcp/org.yaml): read from the repository,
   # not from Google Cloud.
   org = yamldecode(file("${path.module}/../../config/gcp/org.yaml"))

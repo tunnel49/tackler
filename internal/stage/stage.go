@@ -46,9 +46,10 @@ var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-workloads": "1-re
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
-// exit code.
-func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer) int {
-	j := job{r: r, root: dir}
+// exit code. registry, when not "", is the address every image registry request goes to
+// instead of https://<the image's registry> (tests).
+func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr io.Writer) int {
+	j := job{r: r, root: dir, registry: registry}
 	if len(args) > 0 && args[0] == "plan-run" {
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, runUsage)
@@ -196,6 +197,7 @@ var inputs = []struct{ input, setting string }{
 	{"billing_account", "BILLING_ACCOUNT"}, {"alert_email", "ALERT_EMAIL"},
 	{"repo_id", "GITHUB_REPOSITORY_ID"},
 	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"}, {"owner", "GITHUB_REPOSITORY_OWNER"},
+	{"signin_image", "SIGNIN_IMAGE"},
 }
 
 // withSettings is tofuEnv with the inputs of the table set from their settings: those declared
@@ -472,6 +474,8 @@ func appendTo(path, text string) error {
 type job struct {
 	r    run.Runner
 	root string
+	// registry, when not "", is the address every image registry request goes to.
+	registry string
 }
 
 // path is p as seen from the working directory.

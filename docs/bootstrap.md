@@ -217,6 +217,27 @@ changes, and Setup · Apply leaves out the same modules, until a new Plan run fi
 Plan can't see whether an App is installed: a missing installation still stops Apply, after
 approval, with GitHub's reason.
 
+## Bringing up the sign-in page
+
+On GitHub and in the browser only; no local checkout. The service comes first: the sign-in App
+is created from the service's own `/setup` page, which offers GitHub the App's manifest
+(`config/github/apps/signin.json`, given to the service by stage 2).
+
+1. Approve and merge the PR that brings the sign-in service.
+2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
+   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+   account `tackler-web`, the secret `github-app-signin` (no version yet) and the grants.
+3. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
+   with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.
+   The service starts without a version of the secret (it reads the secret at each use) and
+   says sign-in isn't set up yet.
+4. Open https://tackler-737222645890.europe-north1.run.app/setup, press **Create**, and confirm
+   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the code the
+   page shows and App `t49-tackler-signin`. Its client ID and secret go into the secret;
+   nothing else is kept.
+5. Install the App on the organization (the link is in the run's summary).
+6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

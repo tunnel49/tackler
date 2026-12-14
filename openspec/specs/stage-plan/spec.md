@@ -21,6 +21,10 @@ only stage `2-workloads` looks at them.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
+Where a scenario plans the repository's own `tofu/2-workloads/`, the run also has the settings
+that stage declares beyond a valid run's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`,
+`SEED_PROJECT_NUMBER=123456789012`, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:`
+followed by 64 `a`.
 
 ## Requirements
 
@@ -550,3 +554,22 @@ key and holding Google's reason, rather than leave a module out or plan it.
 - **WHEN** a run as in "Every App is ready" is made, but listing the versions of the key labelled `tackler-role=app-labels` fails, `gcloud` printing `PERMISSION_DENIED: example-denial` on stderr
 - **THEN** it stops with a message that contains `tackler-role=app-labels` and `PERMISSION_DENIED: example-denial`
 - **AND** it calls no `tofu plan`
+
+### Requirement: Stage 2 gets the sign-in image's digest as a setting
+The input `signin_image` SHALL get the setting `SIGNIN_IMAGE` as the inputs of the table in "A
+stage gets the settings it declares" get theirs: only when the stage declares it, a missing or
+empty value stops the plan before anything is called, and a caller's own value never reaches
+OpenTofu.
+
+#### Scenario: Stage 2 gets the sign-in image's digest
+- **WHEN** `stage plan 2-workloads` is run with valid settings, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:` followed by 64 `a`, with `tofu/2-workloads/` declaring `signin_image`
+- **THEN** the command exits 0 and OpenTofu gets `signin_image` = `sha256:` followed by 64 `a`
+
+#### Scenario: Stage 2 stops without the image's digest
+- **WHEN** `stage plan 2-workloads` is run as in "Stage 2 gets the sign-in image's digest" but with `SIGNIN_IMAGE` unset, and again empty
+- **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
+
+#### Scenario: Only a stage that declares it gets the digest
+- **WHEN** a valid run is made with `SIGNIN_IMAGE` unset and `TF_VAR_signin_image=sha256:` followed by 64 `b` in its environment, `tofu/1-resman/` not declaring `signin_image`
+- **THEN** the command exits 0, and OpenTofu gets no `signin_image`
+- **AND** the caller's value reaches no `tofu` call

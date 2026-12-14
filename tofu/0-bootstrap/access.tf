@@ -64,6 +64,58 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
   member    = local.environment.apply
 }
 
+# The sign-in App's secret: approved app-import runs add versions and read none.
+resource "google_secret_manager_secret_iam_member" "signin" {
+  project   = google_secret_manager_secret.signin.project
+  secret_id = google_secret_manager_secret.signin.secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = local.environment["app-import"]
+}
+
+# The sign-in service's account reads the sign-in App's secret, and holds nothing else.
+resource "google_secret_manager_secret_iam_member" "web" {
+  project   = google_secret_manager_secret.signin.project
+  secret_id = google_secret_manager_secret.signin.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+# Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
+# repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
+resource "google_artifact_registry_repository_iam_member" "push" {
+  project    = google_artifact_registry_repository.tackler.project
+  location   = google_artifact_registry_repository.tackler.location
+  repository = google_artifact_registry_repository.tackler.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+# Limited to the sign-in service and the objects under it (its revisions); Cloud Run checks a
+# create against the new service's name too (design.md Decision 1 of signin-deploy-review-fixes,
+# to check on the first real Apply).
+resource "google_project_iam_member" "run_deployer" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_deployer.name
+  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+  condition {
+    title       = "the sign-in service only"
+    description = "The Cloud Run service tackler and the objects under it"
+    expression  = "resource.name == \"${local.signin_service}\" || resource.name.startsWith(\"${local.signin_service}/\")"
+  }
+}
+
+resource "google_project_iam_member" "run_lister" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_lister.name
+  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_service_account_iam_member" "act_as_web" {
+  service_account_id = google_service_account.web.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
 # Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
 # saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {

@@ -10,6 +10,7 @@ import (
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
 // apply applies one stage from the sealed plan `plan-id open` placed in it
@@ -141,6 +142,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		return stop(stderr, msg)
 	}
+	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
+	// read-write access (design.md Decision 6 of signin-deploy).
+	if stage == workloads {
+		if err := pushImages(fresh, cfg.image, seed, j.registry, token); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+		}
+	}
 	applyCreds := readCreds
 	if creds != nil {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
@@ -164,6 +172,7 @@ type applyConfig struct {
 	seed, bucket, keyring, generation, summary string
 	// Stage 2's only.
 	api, owner  string
+	image       signinimage.Layout      // the built sign-in image
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
 }
@@ -181,8 +190,9 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	}
 	if stage == workloads {
 		c.api, c.owner = get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
+		c.image.Dir, c.image.Digest = get("SIGNIN_IMAGE_LAYOUT"), get("SIGNIN_IMAGE")
 		required = append(required, []struct{ name, value string }{
-			{"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
+			{"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}, {"SIGNIN_IMAGE_LAYOUT", c.image.Dir}}...)
 	}
 	for _, s := range required {
 		if s.value == "" {

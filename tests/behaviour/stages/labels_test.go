@@ -18,9 +18,11 @@ import (
 )
 
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
-// token none for every module, state bucket example-state and billing account
-// 0A0A0A-1B1B1B-2C2C2C.
-var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
+// token none for every module, state bucket example-state, billing account
+// 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number 123456789012) and the image digest
+// sha256: followed by 64 a.
+var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C",
+	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
 
 // handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
 const handedOnWeave = `{"units":{"weave":"222222222222"}}`
@@ -124,7 +126,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 
 	// Applied with the test inputs and the test labels.
 	s.plant("2-workloads", "tackler-and-loom.labels.yaml", "config/github/labels.yaml")
-	s.must(append([]string{"apply", "-auto-approve"}, testInputs...)...)
+	s.must(append([]string{"apply", "-auto-approve", "-target=module.labels"}, testInputs...)...)
 
 	// Planned again with tackler:smoke renamed to tackler:proof and the rename note.
 	s.plant("2-workloads", "tackler-proof-and-loom.labels.yaml", "config/github/labels.yaml")
@@ -141,6 +143,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
+		case c.Address == signinService: // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
 		}
@@ -223,6 +226,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		switch {
 		case c.Address == smoke && slices.Equal(c.Change.Actions, []string{"create"}):
 			created = &changes[i]
+		case c.Address == signinService: // Google's, outside this scenario
 		default:
 			t.Errorf("the plan proposes %v for %s, want only tackler:smoke created", c.Change.Actions, c.Address)
 		}

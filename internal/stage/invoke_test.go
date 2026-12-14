@@ -21,6 +21,6 @@ func runStage(t *testing.T, f *fakecli.Fake, o options) inproc.Result {
 	inv := o.Invocation
 	inv.Fake = f
 	return inproc.Invoke(t, inv, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return stage.Main(f.Runner(), dir, o.Args, env, stdout, stderr)
+		return stage.Main(f.Runner(), "", dir, o.Args, env, stdout, stderr)
 	})
 }
