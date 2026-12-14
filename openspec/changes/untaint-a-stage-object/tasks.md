@@ -10,7 +10,7 @@
 - [x] 1.8 Scenario "The stage has no state"
 - [x] 1.9 Scenario "The object is untainted with the stage's read-write access"
 - [x] 1.10 Scenario "Only an approved run can act as the stage"
-- [ ] 1.11 Scenario "Untaint's key is missing or the ring can't be listed"
+- [x] 1.11 Scenario "Untaint's key is missing or the ring can't be listed"
 - [ ] 1.12 Scenario "OpenTofu's error reaches the log"
 - [ ] 1.13 Scenario "The state is never shown"
 - [ ] 1.14 Scenario "Stage 2's object is untainted without GitHub settings or an image" (tackler#132's production case)
