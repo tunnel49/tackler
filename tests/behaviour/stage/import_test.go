@@ -431,6 +431,20 @@ func TestADescriptionOfAnObjectAlreadyInTheStateIsLeftAlone(t *testing.T) {
 	}
 }
 
+// --- Requirement: Objects to import are something to apply ---
+
+// Scenario: An import with no other change is sealed; and An import with its description is
+// planned
+func TestAnImportWithNoOtherChangeIsSealed(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	if !res.Exists(sealed+"/"+workloads.name+"/plan.tfplan") || !res.Exists(sealed+"/"+record) {
+		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+	}
+	planIDOf(t, res)
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
