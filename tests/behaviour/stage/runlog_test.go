@@ -103,3 +103,11 @@ func TestApplysPageIsInTheLogWhenApplied(t *testing.T) {
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.")
 	plainText(t, res.Stderr)
 }
+
+// Scenario: Apply's page is in the log (the untainted objects)
+func TestApplysUntaintedSectionIsInTheLog(t *testing.T) {
+	res := untaintApply(t, stage2{}, serviceAddr)
+	wantStage2Applied(t, res)
+	logHolds(t, res.Stderr, "Stage 2-workloads: untainted", "- "+serviceAddr)
+	plainText(t, res.Stderr)
+}
