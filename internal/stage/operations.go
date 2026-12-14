@@ -13,7 +13,7 @@ import (
 	"github.com/tunnel49/tackler/internal/run"
 )
 
-// Run-only files (design.md Decisions 3 and 6): the operations' blocks, and in Plan's copy the
+// Run-only files (design.md Decisions 3 and 6 of sealed-maintenance-operations): the operations' blocks, and in Plan's copy the
 // local backend that holds the copy of the state.
 const (
 	operationsFile = "sealed-operations.tf"

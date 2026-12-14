@@ -489,7 +489,8 @@ operations (tackler#132, folding in the adopt mode of tackler#48; change
 
 - **Input:** Setup · Plan started by hand with `stage` and `operations`. One operation per line
   or separated by `;`: `untaint <address>`, `import <address> <id>`, `forget <address>`,
-  `move <from> <to>`. Addresses are literal resource addresses (as an `import` block's `to`); an
+  `move <from> <to>`. Addresses are literal resource addresses (as an `import` block's `to`; a
+  `forget` address has no instance key, as OpenTofu's `removed` block takes none); an
   id is one word, not starting with `-`, without `"`, `\`, `${`, `%{`. An address may be in one
   operation only (OpenTofu refuses `removed` and `import` on one address in one plan). Both
   inputs empty: Plan as before. Parsing is `internal/operations`, shared by `stage` and

@@ -1,5 +1,5 @@
-// Behaviour tests for the Plan run's maintenance operations (openspec/changes/
-// sealed-maintenance-operations, specs plan-run and stage-plan), one per scenario, each named
+// Behaviour tests for the Plan run's maintenance operations (openspec/changes/archive/
+// 2026-12-14-sealed-maintenance-operations, specs plan-run and stage-plan), one per scenario, each named
 // after it. They call stage.Main in-process with the fakes, as planrun_test.go does; the
 // operations come from OPERATIONS_STAGE and OPERATIONS, as the Plan workflow passes them.
 package behaviour_test

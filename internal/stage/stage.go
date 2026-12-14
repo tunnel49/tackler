@@ -338,7 +338,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
 	var show []byte // the saved plan, as `tofu show -json` shows it
 	if len(ops) > 0 {
-		// The stage's plan without the operations tells whether each can be done (Decision 2).
+		// The stage's plan without the operations tells whether each can be done (sealed-maintenance-operations, Decision 2).
 		res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
 		if f := res.Failed(err); f != nil {
 			return planned{}, "can't read the plan of stage " + stage + ": " + f.Error()
@@ -350,7 +350,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		if msg != "" {
 			return planned{}, msg
 		}
-		// Operations change the state even when the plan has no other change (Decision 5).
+		// Operations change the state even when the plan has no other change (sealed-maintenance-operations, Decision 5).
 		p.changes, p.text, p.ops, show = true, withOps.Stdout, ops, shown
 	}
 	if !p.changes {
@@ -367,7 +367,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 	if p.modules, err = Modules(show); err != nil {
 		return planned{}, "can't read the plan of stage " + stage + ": " + err.Error()
 	}
-	// A plan that imports is never kept, even if the code check missed it (Decision 5), but for
+	// A plan that imports is never kept, even if the code check missed it (plan-refuses-adoption, Decision 5), but for
 	// the run's import operations; the caller's stop removes the saved plan.
 	adopt, err := Importing(show)
 	if err != nil {

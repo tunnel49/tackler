@@ -1,5 +1,5 @@
 // Behaviour tests for Apply carrying out the sealed maintenance operations
-// (openspec/changes/sealed-maintenance-operations, spec stage-apply), one per scenario, each
+// (openspec/changes/archive/2026-12-14-sealed-maintenance-operations, spec stage-apply), one per scenario, each
 // named after it. They call stage.Main in-process with the fakes, as apply_test.go does; the
 // operations come from OPERATIONS, as the Apply workflow passes plan-id open's output.
 package behaviour_test

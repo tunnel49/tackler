@@ -264,7 +264,7 @@ options for changes made outside Tackler or at a drift check.
 and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. In
 environment `apply` and concurrency group `tackler-state` it SHALL check the operator, check the
 plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
-`stage apply` once.
+`stage apply` once, passing it the opened plan's stage, state generation and operations.
 
 #### Scenario: Apply starts by hand with a plan ID
 - **WHEN** `.github/workflows/apply.yaml` is read as text
@@ -287,7 +287,7 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 #### Scenario: Apply is told the stage by the opened plan
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the step that runs `stage apply` takes the stage and `PLANNED_GENERATION` through `env:` from the outputs `stage` and `state-generation` of the step that runs `plan-id open`
+- **THEN** the step that runs `stage apply` takes the stage, `PLANNED_GENERATION` and `OPERATIONS` through `env:` from the outputs `stage`, `state-generation` and `operations` of the step that runs `plan-id open`
 - **AND** it takes nothing from the output `modules`
 
 #### Scenario: Plan and Apply never run at the same time
@@ -466,10 +466,10 @@ write access and those given read access only.
 - **THEN** that section holds the lines `Write access: none` and `Read access only: labels, planning, repos`
 
 ### Requirement: Apply adopts nothing
-Apply SHALL NOT be how an existing object gets into a stage's state. When the approved plan or
-the new plan imports any object, the command SHALL stop before comparing the plans, before any
-write access is obtained and before anything is applied, naming the stage and every object
-either plan imports and saying that adopting needs an approved run that reads the live objects.
+Apply SHALL adopt only the sealed import operations (spec `plan-run`). When either plan imports
+an object no import operation in `OPERATIONS` names, it SHALL stop before comparing the plans,
+obtaining write access or applying, naming the stage and those objects and saying that adopting
+needs an approved run that reads the live objects: an import operation of Setup · Plan.
 
 #### Scenario: The new plan adopts an object
 - **WHEN** a valid apply is made but the new plan also imports `google_folder.audit` (`importing` with id `folders/456`), with no other change to it
@@ -485,6 +485,10 @@ either plan imports and saying that adopting needs an approved run that reads th
 - **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`
 - **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and `would adopt module.repos.github_repository.repo["loom"]`
 - **AND** no write token is made, nothing is applied, and each token the fake GitHub API made was revoked
+
+#### Scenario: A sealed import operation is applied
+- **WHEN** a valid apply is made with `OPERATIONS=import google_folder.audit folders/456`, the live state holds no `google_folder.audit`, and both the approved plan and the new plan also import `google_folder.audit` with id `folders/456`
+- **THEN** the stage is applied
 
 ### Requirement: Settings, the key ring among them, and the approved plan are checked before anything is called
 Before calling any external command the command SHALL check `SEED_PROJECT`, `STATE_BUCKET`,
@@ -642,3 +646,38 @@ SHALL stop it before anything is called.
 #### Scenario: Stage 2's Apply stops without the image's digest
 - **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image` and `SIGNIN_IMAGE` unset
 - **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
+
+### Requirement: Apply carries out the sealed operations
+`stage apply` SHALL read the operations from `OPERATIONS` (none when empty), stop before any
+call when they are malformed, and check each again against the live state as Plan did. Only then,
+with every credential obtained, SHALL it untaint with the read-write access, plan again with the
+run-only blocks Plan used, compare and apply as without operations, leaving no run-only file.
+When the plans differ after an untaint, it SHALL say that the untaint was done and stays.
+
+#### Scenario: Malformed operations stop Apply
+- **WHEN** a valid apply is made with `OPERATIONS=untaint google_folder.f[local.name]`
+- **THEN** it stops with a message that contains `operation`
+- **AND** it calls neither `gcloud` nor `tofu`
+
+#### Scenario: Operations are checked again against the live state
+- **WHEN** a valid apply is made with `OPERATIONS=untaint google_folder.units` and the live state holds `google_folder.units` untainted, and again with `OPERATIONS=import google_folder.audit folders/456` and the live state holds `google_folder.audit`
+- **THEN** it stops with a message that contains `untaint google_folder.units` and `is not tainted`, and again `import google_folder.audit` and `is already in the state of stage 1-resman`
+- **AND** nothing is untainted or applied
+
+#### Scenario: Untaint is done with the read-write access before the new plan
+- **WHEN** a valid apply is made with `OPERATIONS=untaint google_folder.units` and the live state holds `google_folder.units` tainted
+- **THEN** OpenTofu untaints `google_folder.units` in `tofu/1-resman/` once, with the read-write access, before the new plan, and the stage is applied
+- **AND** without operations OpenTofu untaints nothing and the live state is not shown
+
+#### Scenario: A failed untaint stops Apply with OpenTofu's message
+- **WHEN** a valid apply is made with `OPERATIONS=untaint google_folder.units`, the live state holds it tainted, and `tofu untaint` fails with `Error: Failed to lock state`
+- **THEN** it stops with a message that contains `tofu untaint failed for stage 1-resman` and `Failed to lock state`
+- **AND** nothing is applied
+
+#### Scenario: Plans that differ after an untaint
+- **WHEN** a valid apply is made with `OPERATIONS=untaint google_folder.units`, the live state holds it tainted, and the new plan proposes another `display_name` than the approved plan
+- **THEN** it is refused for a difference, with a message that also contains `the untaint of google_folder.units was done and stays` and `run Setup · Plan again`
+
+#### Scenario: Stage 2's tainted sign-in service is untainted and applied
+- **WHEN** a valid stage 2 apply is made with the repository's `tofu/2-workloads/`, `OPERATIONS=untaint google_cloud_run_v2_service.tackler`, the live state holds that service tainted, and both plans update it in place
+- **THEN** OpenTofu untaints `google_cloud_run_v2_service.tackler` with the read-write access before the new plan, and the stage is applied

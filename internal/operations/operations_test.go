@@ -1,4 +1,4 @@
-// Unit tests of the maintenance operations' reading (openspec/changes/sealed-maintenance-operations,
+// Unit tests of the maintenance operations' reading (openspec/changes/archive/2026-12-14-sealed-maintenance-operations,
 // spec plan-run, requirement "Maintenance operations are read and checked before anything is
 // called"; design.md Decision 1).
 package operations_test
