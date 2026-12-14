@@ -18,7 +18,7 @@
 ## 2. Test list: the workflow (tests/behaviour/workflows/untaint_test.go)
 
 - [x] 2.1 Scenario "Untaint starts by hand with a stage and an address"
-- [ ] 2.2 Scenario "Untaint's workflow holds no GitHub or Gandi credential"
+- [x] 2.2 Scenario "Untaint's workflow holds no GitHub or Gandi credential"
 - [ ] 2.3 Scenario "Untaint's steps run in order"
 - [ ] 2.4 Scenario "The inputs never reach a shell line"
 - [ ] 2.5 Scenario "Untaint never runs beside Plan or Apply"
