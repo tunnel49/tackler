@@ -204,3 +204,21 @@ func TestTheObjectsAreUntaintedThenPlannedAndApplied(t *testing.T) {
 		t.Errorf("the section %q is not before %q:\n%s", heading, wlApplied, res.Summary)
 	}
 }
+
+// Scenario: Several objects are untainted
+func TestSeveralObjectsAreUntainted(t *testing.T) {
+	res := untaintApply(t, stage2{}, serviceAddr+" "+bugAddr)
+	wantStage2Applied(t, res)
+	if got, want := untaintedAddresses(res.Result, wlDir), []string{serviceAddr, bugAddr}; !slices.Equal(got, want) {
+		t.Errorf("untainted %q in %s, want %q, each once, in that order", got, wlDir, want)
+	}
+	last := -1
+	for i, c := range res.Calls {
+		if c.Is("tofu", "untaint") {
+			last = i
+		}
+	}
+	if planned := callIndex(res.Result, func(x fakecli.Call) bool { return x.Is("tofu", "plan") }); planned < 0 || last > planned {
+		t.Errorf("untainted after the new plan was made; calls:\n%s", callList(res.Result))
+	}
+}
