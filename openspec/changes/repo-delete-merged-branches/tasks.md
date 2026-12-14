@@ -20,9 +20,9 @@
 ## 2. Stage 2: repository settings (tests in `tests/behaviour/stages/`)
 
 - [x] 2.1 github-repo-settings, Scenario "Every repository deletes merged branches"
-- [ ] 2.2 github-repo-settings, Scenario "Each configured repository's settings are planned"
-- [ ] 2.3 stage-code, Scenario "The repos module holds only the repos credential"
-- [ ] 2.4 stage-code, Scenarios "Stage 2 has no default GitHub provider configuration", "Code that would borrow a credential fails the check" and "The labels token is ephemeral" still pass with the repos module
+- [x] 2.2 github-repo-settings, Scenario "Each configured repository's settings are planned"
+- [x] 2.3 stage-code, Scenario "The repos module holds only the repos credential"
+- [x] 2.4 stage-code, Scenarios "Stage 2 has no default GitHub provider configuration", "Code that would borrow a credential fails the check" and "The labels token is ephemeral" still pass with the repos module
 - [ ] 2.5 github-repo-settings, Scenario "A turned-off setting updates in place"
 - [ ] 2.6 github-repo-settings, Scenario "A repository taken out is destroyed in the plan, the others kept"
 - [ ] 2.7 github-repo-settings, Scenario "A repository taken out is left untouched on GitHub"

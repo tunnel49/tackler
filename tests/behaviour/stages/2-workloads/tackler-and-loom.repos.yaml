@@ -1,0 +1,6 @@
+# The test repositories (openspec/specs/github-repo-settings/spec.md): tackler deletes merged
+# branches, loom doesn't.
+tackler:
+  delete_branch_on_merge: true
+loom:
+  delete_branch_on_merge: false

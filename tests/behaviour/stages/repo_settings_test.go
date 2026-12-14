@@ -23,3 +23,14 @@ func TestEveryRepositoryDeletesMergedBranches(t *testing.T) {
 		file:  "every-repo-deletes-merged-branches.tftest.hcl",
 	})
 }
+
+// Scenario: Each configured repository's settings are planned
+func TestEachConfiguredRepositorysSettingsArePlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Each configured repository's settings are planned",
+		stage: "2-workloads",
+		file:  "configured-repos.tftest.hcl",
+		repos: "tackler-and-loom.repos.yaml",
+	})
+}
