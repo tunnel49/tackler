@@ -242,6 +242,8 @@ type Kind int
 const (
 	// NoDescription is an import block without a description.
 	NoDescription Kind = iota + 1
+	// NoBlock is a description without an import block.
+	NoBlock
 )
 
 // Problem is an import block and description that don't pair: its kind, the address, and the
@@ -282,6 +284,16 @@ func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error
 			continue
 		}
 		pairs = append(pairs, Paired{Block: b, Description: found[0]})
+	}
+	blocked := map[string]bool{}
+	for _, b := range blocks {
+		blocked[b.To] = true
+	}
+	for _, d := range descs {
+		if !blocked[d.To] {
+			problems = append(problems, &Problem{Kind: NoBlock, To: d.To, Descriptions: []Description{d},
+				msg: fmt.Sprintf("%s: the description of %s has no import block in %s/", d.Path, d.To, stageOf(d.Path))})
+		}
 	}
 	sort.Slice(pairs, func(i, j int) bool { return pairs[i].Block.To < pairs[j].Block.To })
 	return pairs, problems

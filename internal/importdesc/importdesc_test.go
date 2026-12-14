@@ -219,4 +219,3 @@ func TestPairNamesADescriptionWithoutAnImportBlock(t *testing.T) {
 	_, problems := importdesc.Pair(nil, []importdesc.Description{d})
 	wantProblem(t, problems, importdesc.NoBlock, d.Path, "google_folder.audit", "no import block")
 }
-}
