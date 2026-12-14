@@ -1,0 +1,55 @@
+// Behaviour tests for the Apply side of change sealed-untaint
+// (openspec/changes/sealed-untaint/specs/stage-untaint/spec.md): `stage apply` given the objects
+// to untaint (UNTAINT, as design.md Decision 3 names it), the value `plan-id open` hands on. They
+// call stage.Main in-process with the in-process fakes, as credentials_test.go does for "a valid
+// stage 2 apply".
+//
+// "An untaint apply" is a valid stage 2 apply given google_cloud_run_v2_service.tackler; the
+// stage's state holds it and the label tainted (stateObjects in untaint_test.go). An object "was
+// untainted" when OpenTofu was asked, in the stage's directory, to clear the taint of exactly
+// that address.
+package behaviour_test
+
+import (
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+// untaintCalls are the calls that ask OpenTofu to clear a taint in dir.
+func untaintCalls(res inproc.Result, dir string) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu", "untaint") {
+		if res.Rel(c.Dir) == dir {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// untaintedAddresses are the addresses OpenTofu was asked to untaint in dir, in order.
+func untaintedAddresses(res inproc.Result, dir string) []string {
+	var out []string
+	for _, c := range untaintCalls(res, dir) {
+		out = append(out, c.Args[len(c.Args)-1])
+	}
+	return out
+}
+
+// nothingUntainted checks that OpenTofu was never asked to clear a taint, wherever.
+func nothingUntainted(t *testing.T, res inproc.Result) {
+	t.Helper()
+	for _, c := range calls(res, "tofu", "untaint") {
+		t.Errorf("OpenTofu was asked to untaint: [%s] %s", res.Rel(c.Dir), c.Line())
+	}
+}
+
+// --- Requirement: Apply untaints only tainted objects it was given ---
+
+// Scenario: Apply without objects to untaint untaints nothing
+func TestApplyWithoutObjectsToUntaintUntaintsNothing(t *testing.T) {
+	res := startStage2(t, stage2{answers: []fakecli.Rule{pull(stateObjects)}})
+	wantStage2Applied(t, res)
+	nothingUntainted(t, res.Result)
+}
