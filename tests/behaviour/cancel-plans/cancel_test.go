@@ -227,3 +227,28 @@ func TestAPlanRunFinishesBeforeItIsCancelled(t *testing.T) {
 	sameRuns(t, cancelled(t, api), "12", "15")
 	mentions(t, res.Stdout, "run 15 had already finished")
 }
+
+// --- Requirement: GitHub's refusal stops the command with GitHub's own message ---
+
+const refusal = `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}`
+
+// tokenNotShown checks that the token is on neither stdout nor stderr.
+func tokenNotShown(t *testing.T, res result) {
+	t.Helper()
+	for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr} {
+		if strings.Contains(text, ghToken) {
+			t.Errorf("the token appears in %s:\n%s", where, text)
+		}
+	}
+}
+
+// Scenario: GitHub refuses to list the Plan runs
+func TestGitHubRefusesToListThePlanRuns(t *testing.T) {
+	api := withRuns(t, map[int64]string{12: "queued"})
+	api.FailPath(http.MethodGet, "/repos/tunnel49/tackler/actions/workflows/plan.yaml/runs", http.StatusForbidden, refusal)
+	res := runCancel(t, api, cancel{})
+	msg := stopped(t, res)
+	mentions(t, msg, "Resource not accessible by integration")
+	sameRuns(t, cancelled(t, api))
+	tokenNotShown(t, res)
+}
