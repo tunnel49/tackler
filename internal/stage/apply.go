@@ -166,7 +166,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		// Its standard output can hold the live values: it is not shown.
 		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
 		failed := refresh.Failed(err)
-		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page); "
+		// The log carries the differences too, not only the run page.
+		fmt.Fprint(stderr, differencesLog(stage, diffs))
+		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed above and on the run page); "
 		if len(cfg.untaint) > 0 {
 			// The untaint stays (design.md Decision 2 of sealed-untaint).
 			msg += wereUntainted(cfg.untaint) + " before the plans were compared, "

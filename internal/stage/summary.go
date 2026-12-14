@@ -95,6 +95,22 @@ func notApplied(stage string, diffs []Difference, untainted []string) string {
 	return b.String()
 }
 
+// differencesLog is the log's list of the differences, one line each, as on the run page: the
+// object (or output), its action in each plan and the names of the attributes that differ;
+// never a value.
+func differencesLog(stage string, diffs []Difference) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Stage %s: the new plan differs from the approved plan in:\n", stage)
+	for _, d := range diffs {
+		fmt.Fprintf(&b, "  %s: approved plan %s, new plan %s", d.Object, d.Approved, d.New)
+		if len(d.Attributes) > 0 {
+			b.WriteString("; attributes that differ: " + strings.Join(d.Attributes, ", "))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 // code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
 // in s answered with a longer fence.
 func code(s string) string {

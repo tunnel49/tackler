@@ -133,7 +133,7 @@ func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {
 }
 
 func TestApplysStopMessages(t *testing.T) {
-	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed on the run page); " +
+	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed above and on the run page); " +
 		"nothing live was changed, and the state of stage 1-resman now records the live objects, so this plan ID can't be applied: " +
 		"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 	for name, tc := range map[string]struct {
@@ -203,6 +203,25 @@ func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
 		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n"
 	if res.Summary != want {
 		t.Errorf("run page:\n%s\nwant:\n%s", res.Summary, want)
+	}
+}
+
+func TestTheLogListsTheDifferencesByName(t *testing.T) {
+	fresh := tofuplan.Plan{
+		Changes: []tofuplan.Change{
+			{Address: "google_folder.units", Actions: []string{"delete", "create"}, Before: map[string]any{"display_name": "Units"}, After: map[string]any{"display_name": "Business units"}},
+			{Address: "google_folder.weave", Actions: []string{"update"}, Before: map[string]any{}, After: map[string]any{"labels": map[string]any{"k": "value-live"}}},
+		},
+		Outputs: map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "x", After: "output-live"}},
+	}
+	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)))
+	want := "Stage 1-resman: the new plan differs from the approved plan in:\n" +
+		"  google_folder.units: approved plan update, new plan replace\n" +
+		"  google_folder.weave: approved plan none, new plan update; attributes that differ: labels\n" +
+		"  output folders: approved plan none, new plan update\n" +
+		"::error::"
+	if !strings.Contains(res.Stderr, want) {
+		t.Errorf("stderr:\n%s\nwant it to hold:\n%s", res.Stderr, want)
 	}
 }
 

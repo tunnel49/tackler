@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario "Recording the live objects fails": OpenTofu's error and "may not have been updated" in the stop
 - [x] 1.3 Scenario "Other stops record nothing": the state changed since the plan, the new plan fails, the new plan adopts an object
 - [x] 1.4 Scenario "The live objects are recorded after an untaint"
-- [ ] 1.5 Scenario "The log lists the differences"
+- [x] 1.5 Scenario "The log lists the differences"
 - [ ] 1.6 Scenario "The message says what to do next" (the run page no longer says to apply the same plan ID again)
 
 ## 2. Documentation
