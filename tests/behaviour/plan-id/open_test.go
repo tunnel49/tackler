@@ -507,3 +507,50 @@ func TestARefusedOpenReportsAndPlacesNothing(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: The sealed imports reach Apply only through the opened plan (change
+// import-declared-state) ---
+
+// Scenario: A record with a malformed import list is refused
+func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
+	checkout := importCheckout()
+	good := func() map[string]any { return importRecord(checkout)[0].(map[string]any) }
+	without := func(key string) []any { e := good(); delete(e, key); return []any{e} }
+	changed := func(key string, v any) []any { e := good(); e[key] = v; return []any{e} }
+	for name, list := range map[string]any{
+		"no import list":               nil,
+		"a string":                     serviceAddr,
+		"a list of strings":            []any{serviceAddr},
+		"an object":                    good(),
+		"no address":                   without("to"),
+		"no ID":                        without("id"),
+		"an empty ID":                  changed("id", ""),
+		"an ID that is not a string":   changed("id", 7),
+		"no path":                      without("description"),
+		"a path in another stage":      changed("description", "tofu/1-resman/imports/2026-12-14-signin-service.json"),
+		"a path outside imports/":      changed("description", "tofu/2-workloads/2026-12-14-signin-service.json"),
+		"a path out of imports/ by ..": changed("description", "tofu/2-workloads/imports/../main.tf"),
+		"an absolute path":             changed("description", "/tofu/2-workloads/imports/2026-12-14-signin-service.json"),
+		"no SHA-256":                   without("sha256"),
+		"a SHA-256 that is not one":    changed("sha256", "abc"),
+		"a SHA-256 in upper case":      changed("sha256", strings.ToUpper(good()["sha256"].(string))),
+		"another field":                changed("note", "x"),
+		"a data address":               changed("to", "data.google_folder.units"),
+		"not an address":               changed("to", "-lock=false"),
+		"two addresses in one":         changed("to", serviceAddr+" "+projectAddr),
+		"the same address twice":       []any{good(), good()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}}, func(r map[string]any) {
+				if list == nil {
+					delete(r, "imports")
+					return
+				}
+				r["imports"] = list
+			})
+			o := runOpenOf(t, open{files: checkout}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
