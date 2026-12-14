@@ -166,9 +166,37 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	})
 }
 
-// applies are the calls that ask OpenTofu to apply, wherever they run.
+// applies are the calls that ask OpenTofu to apply a plan, wherever they run; the refresh-only
+// apply that records the live objects in the state applies no plan (refreshes).
 func applies(res inproc.Result) []fakecli.Call {
-	return calls(res, "tofu", "apply")
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu", "apply") {
+		if !isRefresh(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// refreshes are the calls that record the live objects in the state: a refresh-only apply
+// (design.md, Decision 1 of apply-records-live-state).
+func refreshes(res inproc.Result) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu", "apply") {
+		if isRefresh(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func isRefresh(c fakecli.Call) bool {
+	for _, a := range c.Args {
+		if a == "-refresh-only" {
+			return true
+		}
+	}
+	return false
 }
 
 // savedPlanArg is the argument of an apply call that names a saved plan, or "".
@@ -830,6 +858,64 @@ func TestAnotherOutputChange(t *testing.T) {
 	}
 	res := startApply(t, apply{fresh: &fresh})
 	refusedForDifference(t, res)
+}
+
+// cloudRunNoOp is the sign-in service as the approved plan holds it: no change.
+func cloudRunNoOp() tofuplan.Change {
+	svc := map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "300s"}}}
+	return tofuplan.Change{Address: "google_cloud_run_v2_service.tackler", Actions: noOpAction, Before: svc, After: svc}
+}
+
+// cloudRunTemplate is the sign-in service in the new plan: the live template differs from the
+// state's, so the plan updates it back.
+func cloudRunTemplate() tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_cloud_run_v2_service.tackler", Actions: updateAction,
+		Before: map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "60s"}}},
+		After:  map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "300s"}}},
+	}
+}
+
+// Scenario: The state records the live objects
+// (the production failure: the service's live template differed from its create-time state)
+func TestTheStateRecordsTheLiveObjects(t *testing.T) {
+	res := startStage2(t, stage2{approved: planOf(labelsBug(), cloudRunNoOp()), fresh: planOf(labelsBug(), cloudRunTemplate())})
+	stage2Refused(t, res)
+	noWriteToken(t, res)
+	rs := refreshes(res.Result)
+	if len(rs) != 1 {
+		t.Fatalf("the live objects were recorded %d times, want once; calls:\n%s", len(rs), callList(res.Result))
+	}
+	r := rs[0]
+	if res.Rel(r.Dir) != wlDir {
+		t.Errorf("%s runs in %s, want %s", r.Line(), res.Rel(r.Dir), wlDir)
+	}
+	if savedPlanArg(r) != "" {
+		t.Errorf("%s applies a saved plan", r.Line())
+	}
+	if got := r.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s got access token(s) %q, want only %s's", r.Line(), got, wlRWAccount)
+	}
+	for _, m := range ghModules {
+		if got := r.Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
+			t.Errorf("%s got %s = %q, want one read token for %s", r.Line(), tokenInput[m], got, m)
+		}
+	}
+	plan, refresh := -1, -1
+	for i, c := range res.Calls {
+		switch {
+		case c.Is("tofu", "plan"):
+			plan = i
+		case c.Is("tofu", "apply") && isRefresh(c):
+			refresh = i
+		}
+	}
+	if plan < 0 || refresh < plan {
+		t.Errorf("the live objects were not recorded after the new plan; calls:\n%s", callList(res.Result))
+	}
+	for _, l := range errorLines(res.Stderr) {
+		mentions(t, l, "nothing live was changed", "the state of stage 2-workloads now records the live objects", "Setup · Plan")
+	}
 }
 
 // --- Requirement: A difference is shown by name, never by value ---
