@@ -5,7 +5,7 @@
 - [x] 1.3 Scenario "A malformed address is refused"
 - [x] 1.4 Scenario "Unknown stage to untaint"
 - [x] 1.5 Scenario "Untaint settings are missing or malformed"
-- [ ] 1.6 Scenario "An address not in the state is refused"
+- [x] 1.6 Scenario "An address not in the state is refused"
 - [ ] 1.7 Scenario "An object that isn't tainted is refused"
 - [ ] 1.8 Scenario "The stage has no state"
 - [ ] 1.9 Scenario "The object is untainted with the stage's read-write access"

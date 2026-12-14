@@ -11,6 +11,7 @@ type stateModule struct {
 	Resources []struct {
 		Address string `json:"address"`
 		Mode    string `json:"mode"`
+		Tainted bool   `json:"tainted"`
 	} `json:"resources"`
 	ChildModules []stateModule `json:"child_modules"`
 }
@@ -18,6 +19,20 @@ type stateModule struct {
 // StateAddresses is the set of managed resource addresses in `tofu show -json` of a state
 // (design.md Decision 4 of plan-refuses-adoption). A state without values has none.
 func StateAddresses(show []byte) (map[string]bool, error) {
+	objects, err := StateObjects(show)
+	if err != nil {
+		return nil, err
+	}
+	addresses := map[string]bool{}
+	for a := range objects {
+		addresses[a] = true
+	}
+	return addresses, nil
+}
+
+// StateObjects maps each managed resource address in `tofu show -json` of a state to whether
+// the object is tainted. A state without values has none.
+func StateObjects(show []byte) (map[string]bool, error) {
 	var doc *struct {
 		Values *struct {
 			RootModule stateModule `json:"root_module"`
@@ -29,21 +44,21 @@ func StateAddresses(show []byte) (map[string]bool, error) {
 	if doc == nil {
 		return nil, errors.New("not a state")
 	}
-	addresses := map[string]bool{}
+	objects := map[string]bool{}
 	if doc.Values != nil {
-		collect(doc.Values.RootModule, addresses)
+		collect(doc.Values.RootModule, objects)
 	}
-	return addresses, nil
+	return objects, nil
 }
 
-func collect(m stateModule, addresses map[string]bool) {
+func collect(m stateModule, objects map[string]bool) {
 	for _, r := range m.Resources {
 		if r.Mode == "managed" {
-			addresses[r.Address] = true
+			objects[r.Address] = r.Tainted
 		}
 	}
 	for _, c := range m.ChildModules {
-		collect(c, addresses)
+		collect(c, objects)
 	}
 }
 

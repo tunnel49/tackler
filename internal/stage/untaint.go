@@ -25,6 +25,18 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 		return stop(stderr, "unknown stage "+stage)
 	}
 	dir := filepath.Join("tofu", stage)
+	// The state holds values: it is read, never printed.
+	shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir})
+	if f := shown.Failed(err); f != nil {
+		return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
+	}
+	objects, err := StateObjects([]byte(shown.Stdout))
+	if err != nil {
+		return stop(stderr, "can't read the state of stage "+stage+": "+err.Error())
+	}
+	if _, ok := objects[address]; !ok {
+		return stop(stderr, address+" is not in the state of stage "+stage+"; nothing was untainted")
+	}
 	res, err := j.run(run.Command{Name: "tofu", Args: []string{"untaint", "-no-color", address}, Dir: dir, Stderr: stderr})
 	if f := res.Failed(err); f != nil {
 		return stop(stderr, "tofu untaint failed for stage "+stage+": "+f.Error())
