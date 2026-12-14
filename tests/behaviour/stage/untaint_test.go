@@ -230,3 +230,11 @@ func TestAnAddressNotInTheStateIsRefused(t *testing.T) {
 	mentions(t, msg, "google_folder.missing", "is not in the state of stage 1-resman")
 	nothingUntainted(t, res)
 }
+
+// Scenario: An object that isn't tainted is refused
+func TestAnObjectThatIsntTaintedIsRefused(t *testing.T) {
+	res := startUntaint(t, untaint{args: []string{"untaint", stage, "google_folder.other"}})
+	msg := stopped(t, res, "")
+	mentions(t, msg, "google_folder.other", "is not tainted")
+	nothingUntainted(t, res)
+}
