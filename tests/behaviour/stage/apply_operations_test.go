@@ -92,3 +92,11 @@ func TestOperationsAreCheckedAgainstTheLiveState(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A failed untaint stops Apply with OpenTofu's message
+func TestAFailedUntaintStopsApplyWithOpenTofusMessage(t *testing.T) {
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "untaint google_folder.units"},
+		answers: []fakecli.Rule{liveState("google_folder.units!"), untaintAnswer(fakecli.Answer{Stderr: "Error: Failed to lock state\n", Exit: 1})}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "tofu untaint failed for stage 1-resman", "Failed to lock state")
+}

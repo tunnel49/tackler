@@ -40,7 +40,7 @@
 - [x] 4.1 Scenario "Malformed operations stop Apply"
 - [x] 4.2 Scenario "Untaint is done with the read-write access before the new plan"
 - [x] 4.3 Scenario "Operations are checked again against the live state"
-- [ ] 4.4 Scenario "A failed untaint stops Apply with OpenTofu's message"
+- [x] 4.4 Scenario "A failed untaint stops Apply with OpenTofu's message"
 - [ ] 4.5 Scenario "Plans that differ after an untaint"
 - [ ] 4.6 Scenario "A sealed import operation is applied"
 - [ ] 4.7 Scenario "The new plan adopts an object": the message names the import operation
