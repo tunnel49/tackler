@@ -266,15 +266,43 @@ func TestAMaintenanceTfOutsideAStagesCodeIsRefused(t *testing.T) {
 	}
 }
 
+// auditImport is tofu/1-resman/maintenance.tf holding a dated import block for
+// google_folder.audit on line 3.
+const auditImport = `# State maintenance of stage 1.
+# 2026-12-14: adopt the audit folder made by hand
+import {
+  to = google_folder.audit
+  id = "folders/456"
+}
+`
+
+// auditDescription is a description of google_folder.audit with id folders/456, in the form;
+// its attributes hold described-value-x.
+const auditDescription = `{
+  "to": "google_folder.audit",
+  "id": "folders/456",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 0,
+  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+}
+`
+
+// auditDescribed is the place of auditDescription.
+const auditDescribed = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+
 // Scenario: An import in a stage's maintenance.tf is accepted
 func TestAnImportInAStagesMaintenanceTfIsAccepted(t *testing.T) {
 	passes(t, "An import in a stage's maintenance.tf is accepted", map[string]string{
-		"tofu/1-resman/maintenance.tf": `# 2026-12-14: adopt the weave folder made by hand
-import {
-  to = google_folder.unit["weave"]
-  id = "folders/123456789012"
+		"tofu/1-resman/maintenance.tf": auditImport,
+		auditDescribed:                 auditDescription,
+	})
 }
-`,
+
+// Scenario: A description in its place is accepted
+func TestADescriptionInItsPlaceIsAccepted(t *testing.T) {
+	passes(t, "A description in its place is accepted", map[string]string{
+		"tofu/1-resman/maintenance.tf": auditImport,
+		auditDescribed:                 auditDescription,
 	})
 }
 
