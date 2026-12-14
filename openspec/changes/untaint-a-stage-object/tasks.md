@@ -1,6 +1,6 @@
 ## 1. Test list: `stage untaint` (tests/behaviour/stage/untaint_test.go)
 
-- [ ] 1.1 Scenario "A tainted object is untainted"
+- [x] 1.1 Scenario "A tainted object is untainted"
 - [ ] 1.2 Scenario "Wrong arguments to untaint"
 - [ ] 1.3 Scenario "A malformed address is refused"
 - [ ] 1.4 Scenario "Unknown stage to untaint"

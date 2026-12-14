@@ -60,6 +60,9 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 		}
 		return j.planRun(env, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "untaint" {
+		return j.untaint(args[1], args[2], env, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "apply" {
 		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
 			fmt.Fprintln(stderr, applyUsage)
