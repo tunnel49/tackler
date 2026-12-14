@@ -104,3 +104,11 @@ func TestAnyOtherBlockInAMaintenanceTfIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Requirement: A maintenance.tf holds only maintenance blocks (a case found while building the
+// check: a line that is neither a block, a comment nor blank)
+func TestALineOutsideAnyBlockInAMaintenanceTfIsRefused(t *testing.T) {
+	fails(t, "A maintenance.tf holds only maintenance blocks", map[string]string{
+		"tofu/1-resman/maintenance.tf": "# Maintenance of stage 1.\n\nx = 1\n",
+	}, "tofu/1-resman/maintenance.tf:3", "maintenance.tf")
+}

@@ -5,6 +5,7 @@
 - [x] 1.1 Scenario "Maintenance blocks, comments and blank lines are accepted"
 - [x] 1.2 Scenario "A resource in a maintenance.tf is refused"
 - [x] 1.3 Scenario "Any other block in a maintenance.tf is refused": `locals`, `variable`, `output`, `data`, `module`
+- [ ] 1.3a Requirement "A maintenance.tf holds only maintenance blocks", a case found in the loop: a line outside any block (an attribute `x = 1`) is refused
 - [ ] 1.4 Scenario "A dated block is accepted"
 - [ ] 1.5 Scenario "A block without a comment is refused": blank line above; block on the first line
 - [ ] 1.6 Scenario "A comment without a date is refused"
