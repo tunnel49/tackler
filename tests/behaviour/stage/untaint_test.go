@@ -471,3 +471,44 @@ func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
 	}
 	sameState(t, plannedAgainst(t, res), pulledState(untainted(serviceAddr, bugAddr)))
 }
+
+// Scenario: The plan is made against the untainted copy (only stage 2's read-only access, only
+// key-2)
+func TestTheUntaintedCopyIsPlannedWithOnlyTheStagesAccessAndKey(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
+	succeeded(t, res)
+	plannedWithOnly(t, res, workloads)
+	copyDir := stagePlan(t, res).Dir
+	if res.Rel(copyDir) == workloads.dir() {
+		t.Fatalf("stage 2-workloads was planned in its own directory, not against a copy")
+	}
+	var forCopy int
+	for _, c := range calls(res, "tofu") {
+		if c.Dir != copyDir {
+			continue
+		}
+		forCopy++
+		if got := c.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != workloads.token {
+			t.Errorf("%s got access token(s) %q, want only %s's", c.Line(), got, workloads.account)
+		}
+		for _, tok := range allTokens() {
+			for _, kv := range c.Env {
+				if tok != workloads.token && strings.Contains(kv, tok) {
+					t.Errorf("%s sees another access (%s)", c.Line(), tok)
+				}
+			}
+		}
+		enc, _ := c.Getenv("TF_ENCRYPTION")
+		for _, s := range roStages {
+			if has := strings.Contains(enc, `"`+s.key+`"`); has != (s.name == workloads.name) {
+				t.Errorf("%s: TF_ENCRYPTION names %s's key: %t", c.Line(), s.name, has)
+			}
+		}
+		if !strings.Contains(enc, "enforced = true") {
+			t.Errorf("%s: encryption is not enforced:\n%s", c.Line(), enc)
+		}
+	}
+	if forCopy < 3 {
+		t.Errorf("%d tofu calls for the copy, want its init, its state and its plan; calls:\n%s", forCopy, callList(res))
+	}
+}
