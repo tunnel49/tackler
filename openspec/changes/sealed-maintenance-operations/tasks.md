@@ -2,7 +2,7 @@
 
 - [x] 1.1 Scenario "Operations one per line or separated by semicolons": the four kinds read, blank ones ignored, canonical form
 - [x] 1.2 Scenario "A malformed operation": each malformed case refused, quoted
-- [ ] 1.3 Scenario "One address, one operation"
+- [x] 1.3 Scenario "One address, one operation"
 - [ ] 1.4 The run-only code: `import`, `removed` (destroy = false) and `moved` blocks; untaint gives none
 
 ## 2. Plan run (spec plan-run, stage-plan)

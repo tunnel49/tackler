@@ -50,6 +50,7 @@ func (op Op) String() string {
 // blank ones are ignored.
 func Parse(text string) ([]Op, error) {
 	var ops []Op
+	seen := map[string]bool{}
 	for _, line := range split(text) {
 		words := strings.Fields(line)
 		if len(words) == 0 {
@@ -64,6 +65,15 @@ func Parse(text string) ([]Op, error) {
 			op.To = words[2]
 		case "import":
 			op.ID = words[2]
+		}
+		for _, a := range []string{op.Address, op.To} {
+			if a == "" {
+				continue
+			}
+			if seen[a] {
+				return nil, fmt.Errorf("%s is in more than one operation; OpenTofu can't do two of them on one address in one plan: seal them in separate Plan runs", a)
+			}
+			seen[a] = true
 		}
 		ops = append(ops, op)
 	}
