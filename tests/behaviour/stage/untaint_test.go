@@ -555,12 +555,23 @@ func localBackend(dir string) bool {
 // Scenario: The stage's state is left as it was (only reads, no lock, no write with the stage's
 // own backend)
 func TestTheStagesStateIsLeftAsItWas(t *testing.T) {
+	stateLeftAsItWas(t, func(observe func(cmdrun.Command)) inproc.Result {
+		return untaintRun(t, planRun{observe: observe}, workloads.name, serviceAddr)
+	})
+}
+
+// stateLeftAsItWas checks that the run made by start, told of each call, succeeds, that every
+// gcloud call only reads, that no tofu call holds a state lock and that no tofu call made with a
+// stage's own backend writes a state: a state is pushed only into a copy whose code sets a local
+// backend.
+func stateLeftAsItWas(t *testing.T, start func(observe func(cmdrun.Command)) inproc.Result) {
+	t.Helper()
 	local := map[string]bool{} // directory of each tofu state push -> its code set a local backend
-	res := untaintRun(t, planRun{observe: func(c cmdrun.Command) {
+	res := start(func(c cmdrun.Command) {
 		if filepath.Base(c.Name) == "tofu" && len(c.Args) > 1 && c.Args[0] == "state" && c.Args[1] == "push" {
 			local[c.Dir] = localBackend(c.Dir)
 		}
-	}}, workloads.name, serviceAddr)
+	})
 	succeeded(t, res)
 	for _, c := range res.Calls {
 		switch {
@@ -572,7 +583,7 @@ func TestTheStagesStateIsLeftAsItWas(t *testing.T) {
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
 			}
-		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"):
+		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"), c.Is("tofu", "providers", "schema"):
 		case c.Is("tofu", "state", "push"):
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
@@ -591,6 +602,13 @@ func TestTheStagesStateIsLeftAsItWas(t *testing.T) {
 func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
 	succeeded(t, res)
+	onlyStage2sOwnFilesLeft(t, res, realStage(t, workloads.name))
+}
+
+// onlyStage2sOwnFilesLeft checks that tofu/ holds only the stages' directories, and stage 2's
+// only its own files (own), its .terraform/, its dependency lock and the copy's saved plan.
+func onlyStage2sOwnFilesLeft(t *testing.T, res inproc.Result, own map[string]string) {
+	t.Helper()
 	entries, err := os.ReadDir(res.Path("tofu"))
 	if err != nil {
 		t.Fatal(err)
@@ -600,7 +618,6 @@ func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 			t.Errorf("tofu/ holds %s after the run", e.Name())
 		}
 	}
-	own := realStage(t, workloads.name)
 	for _, f := range files(t, res.Path(workloads.dir())) {
 		switch {
 		case own[workloads.dir()+"/"+f] != "", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
@@ -609,7 +626,7 @@ func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 		}
 	}
 	if data, err := os.ReadFile(res.Path(workloads.plan())); err != nil || string(data) != copyPlanContent {
-		t.Errorf("%s = %q (%v), want the plan of the untainted copy", workloads.plan(), data, err)
+		t.Errorf("%s = %q (%v), want the plan of the copy", workloads.plan(), data, err)
 	}
 }
 

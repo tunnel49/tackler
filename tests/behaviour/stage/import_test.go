@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
@@ -359,6 +360,32 @@ func TestAnObjectInsideAModuleWithAnIndex(t *testing.T) {
 			t.Errorf("module.labels.github_label.this has instances with keys %v, want tackler/bug and tackler/question", keys)
 		}
 	})
+}
+
+// --- Requirement: Plan changes no state when it plans an import ---
+
+// Scenario: The stage's state is left as it was by an import (only reads, no lock, no write
+// with the stage's own backend)
+func TestTheStagesStateIsLeftAsItWasByAnImport(t *testing.T) {
+	stateLeftAsItWas(t, func(observe func(cmdrun.Command)) inproc.Result {
+		return importRun(t, planRun{observe: observe})
+	})
+}
+
+// Scenario: The stage's state is left as it was by an import (no copy left under tofu/, the
+// stage's directory holds only its own files and plan.tfplan)
+func TestNoCopyOfTheStageIsLeftByAnImport(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	onlyStage2sOwnFilesLeft(t, res, importFiles(t))
+}
+
+// Scenario: No writing command is called (stage-plan, modified: an import run reads the
+// providers' schema and the state, and writes the seeded copy only to the scratch copy)
+func TestNoWritingCommandIsCalledByAnImport(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	onlyReads(t, res)
 }
 
 // --- Requirement: A description is complete for its resource type ---
