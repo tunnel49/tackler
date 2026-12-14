@@ -17,7 +17,7 @@
 - [x] 1.12 Scenario "A commented-out block is not a block"
 - [x] 1.13 Scenario "A maintenance.tf outside a stage's code is refused": `tofu/maintenance.tf`, `tofu/0-bootstrap/tests/maintenance.tf`
 - [x] 1.14 Scenario "An import in a stage's maintenance.tf is accepted"
-- [ ] 1.15 Scenario "An import in a module's maintenance.tf is refused"
+- [x] 1.15 Scenario "An import in a module's maintenance.tf is refused"
 - [ ] 1.16 Scenario "A moved block in a module's maintenance.tf is accepted"
 - [ ] 1.17 Scenario "A removed block that forgets is accepted"
 - [ ] 1.18 Scenario "A removed block without its lifecycle is refused"

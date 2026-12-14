@@ -21,6 +21,9 @@ var maintenanceKinds = map[string]bool{"import": true, "moved": true, "removed":
 // directory under it.
 var inStageCode = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/(modules/[^/]+/)*maintenance\.tf$`)
 
+// inStageDir matches a stage's own maintenance.tf, the only place for an import block.
+var inStageDir = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/maintenance\.tf$`)
+
 // Check runs the maintenance rules on root's tofu/ and returns each problem as
 // "<file>:<line>: <why>", the file relative to root.
 func Check(root string) ([]string, error) {
@@ -49,6 +52,9 @@ func Check(root string) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance.tf holds only import, moved and removed blocks, comments and blank lines", f.path, n))
 		}
 		for _, b := range f.blocks {
+			if b.kind == "import" && !inStageDir.MatchString(f.path) {
+				problems = append(problems, fmt.Sprintf("%s:%d: import blocks belong in the stage's own directory (tofu/<n>-<name>/maintenance.tf): OpenTofu refuses them in a module", f.path, b.line))
+			}
 			if !maintenanceKinds[b.kind] {
 				problems = append(problems, fmt.Sprintf("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind))
 			}
