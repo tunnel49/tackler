@@ -268,7 +268,7 @@ func TestAMaintenanceTfOutsideAStagesCodeIsRefused(t *testing.T) {
 
 // auditImport is tofu/1-resman/maintenance.tf holding a dated import block for
 // google_folder.audit on line 3.
-const auditImport = `# State maintenance of stage 1.
+const auditImport = `
 # 2026-12-14: adopt the audit folder made by hand
 import {
   to = google_folder.audit
