@@ -55,6 +55,10 @@ func comparableCalls(res inproc.Result) []string {
 func TestARunWithoutUntaintInputsIsAsBefore(t *testing.T) {
 	base := sealRun(t, planRun{changes: resman.name})
 	succeeded(t, base)
+	// plan-id open of that seal reports untaint= (empty).
+	if opened := openSeal(t, base); opened.Code != 0 || !hasLine(opened.Output, "untaint=") {
+		t.Errorf("plan-id open: exit %d, GITHUB_OUTPUT %q, want the line untaint=\nstderr:\n%s", opened.Code, opened.Output, opened.Stderr)
+	}
 	variants := map[string]planRun{
 		"both empty":             {env: map[string]string{untaintStage: "", untaintList: ""}},
 		"stage none, no address": {env: map[string]string{untaintStage: "none", untaintList: ""}},
@@ -714,4 +718,18 @@ func TestTheRecordTellsApplyWhatToUntaint(t *testing.T) {
 	}
 	sameLines(t, "plan-id open's GITHUB_OUTPUT", res.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
 		"untaint="+serviceAddr+" "+bugAddr)
+}
+
+// Scenario: The plan ID covers the objects to untaint
+func TestThePlanIDCoversTheObjectsToUntaint(t *testing.T) {
+	ids := map[string]string{}
+	for _, addresses := range []string{serviceAddr, serviceAddr + " " + bugAddr, bugAddr + " " + serviceAddr} {
+		res := untaintRun(t, planRun{}, workloads.name, addresses)
+		succeeded(t, res)
+		id := planIDOf(t, res)
+		if other, ok := ids[id]; ok {
+			t.Errorf("the runs with %q and %q show the same plan ID %s", other, addresses, id)
+		}
+		ids[id] = addresses
+	}
 }

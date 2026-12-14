@@ -31,8 +31,8 @@
 - [x] 3.11 Scenario "The run stops at the named stage": untaint in `1-resman`, stage 2 not used
 - [x] 3.12 Scenario "Untaint in the first stage": untaint in `0-bootstrap`, later stages not used
 - [x] 3.13 Scenario "The record tells Apply what to untaint": `plan-id open` reports the addresses in the order given
-- [ ] 3.14 Scenario "A run without untaint inputs is as before": `plan-id open` reports `untaint=`
-- [ ] 3.15 Scenario "The plan ID covers the objects to untaint": one address, two, two in the other order
+- [x] 3.14 Scenario "A run without untaint inputs is as before": `plan-id open` reports `untaint=`
+- [x] 3.15 Scenario "The plan ID covers the objects to untaint": one address, two, two in the other order
 - [ ] 3.16 Scenario "The objects to untaint above the plan": `Changes: untaint only`, the list before the plan's text, the "Stage to apply" section as for any seal
 - [ ] 3.17 Scenario "The untaint beside other changes"
 - [ ] 3.18 Scenario "No untaint list without untaint inputs"
