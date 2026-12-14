@@ -28,7 +28,7 @@
 - [x] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
 - [x] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
 - [x] 2.10 Scenario "A missing or unknown attribute"
-- [ ] 2.11 Scenario "Another schema version"
+- [x] 2.11 Scenario "Another schema version"
 - [ ] 2.12 Scenario "A type the stage's providers don't have"
 - [ ] 2.13 Scenario "A type with a sensitive attribute is refused": no value shown
 - [ ] 2.14 Scenario "OpenTofu's error reaches Plan's log during an import": reading the schema fails; reading the state fails

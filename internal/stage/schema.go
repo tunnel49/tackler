@@ -83,9 +83,9 @@ func resourceType(address string) string {
 	return parts[len(parts)-2]
 }
 
-// Check checks a description against the schema of its provider: the type is the provider's
-// and its attributes are exactly the type's attributes and nested block types. The
-// error names the file, the object and attribute names, never a value.
+// Check checks a description against the schema of its provider: the type is the provider's,
+// its schema_version is the type's, and its attributes are exactly the type's attributes and
+// nested block types. The error names the file, the object and attribute names, never a value.
 func (s Schemas) Check(d importdesc.Description) error {
 	source := providerSource(d.Provider)
 	typ := resourceType(d.To)
@@ -99,6 +99,9 @@ func (s Schemas) Check(d importdesc.Description) error {
 		return fmt.Errorf("%s is of the type %s, which the provider %s doesn't have", prefix, typ, source)
 	}
 	var problems []string
+	if d.SchemaVersion != *rs.Version {
+		problems = append(problems, fmt.Sprintf("its schema_version is %d, and the provider's schema of %s is version %d", d.SchemaVersion, typ, *rs.Version))
+	}
 	var missing, unknown []string
 	for name := range rs.Block.Attributes {
 		if _, ok := d.Attributes[name]; !ok {
