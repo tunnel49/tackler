@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
@@ -221,4 +222,15 @@ func TestSeveralObjectsAreUntainted(t *testing.T) {
 	if planned := callIndex(res.Result, func(x fakecli.Call) bool { return x.Is("tofu", "plan") }); planned < 0 || last > planned {
 		t.Errorf("untainted after the new plan was made; calls:\n%s", callList(res.Result))
 	}
+}
+
+// Scenario: The untaint waits for the read credentials
+func TestTheUntaintWaitsForTheReadCredentials(t *testing.T) {
+	res := untaintApply(t, stage2{github: func(api *githubapi.Server) {
+		api.RefuseToken(appName("readonly"), readHalf(t, "planning"), 422, "example-refusal")
+	}}, serviceAddr)
+	msg := stopped(t, res.Result, wlFresh)
+	mentions(t, msg, "can't get read access for module planning", "example-refusal")
+	nothingApplied(t, res.Result)
+	nothingUntainted(t, res.Result)
 }

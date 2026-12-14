@@ -57,7 +57,7 @@
 - [x] 5.6 Scenario "The objects are untainted, then planned and applied": untainted once, with the read-write access and `key-2`, after the generation check and before the new plan
 - [x] 5.7 Scenario "The objects are untainted, then planned and applied": applied from the new plan, the untainted section before `applied`, the other tainted object untouched
 - [x] 5.8 Scenario "Several objects are untainted": in the order given
-- [ ] 5.9 Scenario "The untaint waits for the read credentials"
+- [x] 5.9 Scenario "The untaint waits for the read credentials"
 - [ ] 5.10 Scenario "Untaint in a stage without module credentials": stage `1-resman`
 - [ ] 5.11 Scenario "The new plan differs after the untaint": message and `not applied` section say what was untainted; no write token; tokens revoked
 - [ ] 5.12 Scenario "OpenTofu's error reaches Apply's log": reading the state fails; clearing the taint fails
