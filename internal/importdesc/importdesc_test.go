@@ -123,6 +123,11 @@ func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
 		"schema_version a string":   strings.Replace(auditFolder, `"schema_version": 0`, `"schema_version": "0"`, 1),
 		"attributes not an object":  strings.Replace(auditFolder, `{"display_name": "described-value-x", "parent": "organizations/1", "deletion_protection": true}`, `["described-value-x"]`, 1),
 		"attributes null":           strings.Replace(auditFolder, `{"display_name": "described-value-x", "parent": "organizations/1", "deletion_protection": true}`, `null`, 1),
+		// A line break or other control character would let an ID or address break out of the
+		// run pages' Markdown, which list them.
+		"id with a line break": strings.Replace(auditFolder, `"id": "folders/456"`, `"id": "folders/456\n\n## described-value-x"`, 1),
+		"id with a tab":        strings.Replace(auditFolder, `"id": "folders/456"`, `"id": "folders/\t456"`, 1),
+		"to with a line break": strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "google_folder.audit[\"a\nb\"]"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if content == auditFolder {
@@ -139,6 +144,53 @@ func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
 			}
 			if strings.Contains(msg, "described-value-x") {
 				t.Errorf("the problem shows a value: %q", msg)
+			}
+		})
+	}
+}
+
+// Scenario: A description in the wrong place or with the wrong name is refused: a link is
+// not a description (it could name a file outside the checkout, or a device that never ends),
+// nor is an imports/ directory that is a link; Read and ReadAll refuse both, naming the file.
+func TestReadRefusesALink(t *testing.T) {
+	outside := tree(t, map[string]string{"elsewhere/2026-12-14-audit-folder.json": auditFolder})
+	link := func(t *testing.T, root, name, target string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, setUp := range map[string]func(t *testing.T, root string) string{
+		"a description that is a link": func(t *testing.T, root string) string {
+			const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+			link(t, root, p, filepath.Join(outside, "elsewhere", "2026-12-14-audit-folder.json"))
+			return p
+		},
+		"a description that is a link to a device": func(t *testing.T, root string) string {
+			const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+			link(t, root, p, os.DevNull)
+			return p
+		},
+		"an imports directory that is a link": func(t *testing.T, root string) string {
+			const p = "tofu/1-resman/imports"
+			link(t, root, p, filepath.Join(outside, "elsewhere"))
+			return p
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := tree(t, map[string]string{"tofu/1-resman/main.tf": ""})
+			p := setUp(t, root)
+			descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+			if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), p) {
+				t.Errorf("Read gives %v %v %v, want one problem naming %s", descs, problems, err, p)
+			}
+			descs, problems, err = importdesc.ReadAll(root)
+			if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), p) {
+				t.Errorf("ReadAll gives %v %v %v, want one problem naming %s", descs, problems, err, p)
 			}
 		})
 	}
