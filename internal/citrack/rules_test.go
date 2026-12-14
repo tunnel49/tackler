@@ -219,3 +219,17 @@ moved {
 `,
 	}, "tofu/2-workloads/main.tf:12", "maintenance.tf")
 }
+
+// Scenario: An import or removed block in another file is refused
+func TestAnImportOrRemovedBlockInAnotherFileIsRefused(t *testing.T) {
+	for kind, body := range map[string]string{
+		"import":  "  to = google_folder.unit[\"weave\"]\n  id = \"folders/123\"\n",
+		"removed": "  from = google_folder.unit\n  lifecycle {\n    destroy = false\n  }\n",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			fails(t, "An import or removed block in another file is refused", map[string]string{
+				"tofu/1-resman/units.tf": lines(3) + "# 2026-12-14: adopt the folder\n" + kind + " {\n" + body + "}\n",
+			}, "tofu/1-resman/units.tf:5", kind, "maintenance.tf")
+		})
+	}
+}
