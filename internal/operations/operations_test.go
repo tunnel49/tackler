@@ -5,6 +5,8 @@ package operations_test
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/operations"
@@ -43,5 +45,34 @@ func TestOperationsOnePerLineOrSeparatedBySemicolons(t *testing.T) {
 	}
 	if none, err := operations.Parse(" \n;\n"); err != nil || len(none) != 0 {
 		t.Errorf("Parse of blanks = %v, %v; want none", none, err)
+	}
+}
+
+// Scenario: A malformed operation
+func TestAMalformedOperation(t *testing.T) {
+	for _, op := range []string{
+		"taint google_folder.units",
+		"untaint",
+		"untaint google_folder.units extra",
+		"import google_folder.units",
+		"forget google_folder.f[local.name]",
+		"move google_folder.a",
+		"untaint -lock=false",
+		"import google_folder.units -folders/1",
+		`import google_folder.units folders/"1"`,
+		`import google_folder.units folders/\1`,
+		"import google_folder.units folders/${var.x}",
+		"import google_folder.units folders/%{if}",
+		"move google_folder.a data.google_folder.b",
+	} {
+		t.Run(op, func(t *testing.T) {
+			ops, err := operations.Parse("untaint google_folder.ok\n" + op + "\n")
+			if err == nil {
+				t.Fatalf("Parse(%q) = %q, want an error", op, lines(ops))
+			}
+			if msg := err.Error(); !strings.Contains(msg, "operation") || !strings.Contains(msg, strconv.Quote(op)) {
+				t.Errorf("error = %q, want it to contain \"operation\" and %s", msg, strconv.Quote(op))
+			}
+		})
 	}
 }
