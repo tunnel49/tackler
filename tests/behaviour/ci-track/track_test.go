@@ -111,3 +111,22 @@ func TestAPullRequestThatAddsABlockToAMaintenanceTf(t *testing.T) {
 	})
 	wantTrack(t, "A pull request that adds a block to a maintenance.tf", res, "maintenance")
 }
+
+// changesGoMod is git's diff of a change to go.mod.
+const changesGoMod = `diff --git a/go.mod b/go.mod
+index 5e1c2a0..7a9d3b1 100644
+--- a/go.mod
++++ b/go.mod
+@@ -3 +3 @@
+-go 1.27
++go 1.27.5
+`
+
+// Scenario: The normal track is handed on
+func TestTheNormalTrackIsHandedOn(t *testing.T) {
+	res := decide(t, decision{
+		diff:  addsRename + changesGoMod,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock, "go.mod": "module x\n\ngo 1.27.5\n"},
+	})
+	wantTrack(t, "The normal track is handed on", res, "normal")
+}

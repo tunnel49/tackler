@@ -29,7 +29,7 @@
 
 - [x] 2.1 Scenario "A push takes the normal track" (git never called)
 - [x] 2.2 Scenario "A pull request that adds a block to a maintenance.tf"
-- [ ] 2.3 Scenario "The normal track is handed on"
+- [x] 2.3 Scenario "The normal track is handed on"
 - [ ] 2.4 Scenario "A pull request that also changes another file"
 - [ ] 2.5 Scenario "A maintenance.tf outside tofu/ is another file"
 - [ ] 2.6 Scenario "A pull request that adds a new maintenance.tf"
