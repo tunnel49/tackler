@@ -135,3 +135,62 @@ func TestUntaintsWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Untaint's steps run in order
+func TestUntaintsStepsRunInOrder(t *testing.T) {
+	_, lines := read(t, untaintWorkflow)
+	ss := steps(lines)
+	if len(ss) < 2 {
+		t.Fatalf("the workflow has %d steps", len(ss))
+	}
+	if uses, _ := ss[0].field("uses"); !pinnedCheckout.MatchString(uses) {
+		t.Errorf("the first step uses %q, want actions/checkout pinned by commit hash", uses)
+	}
+	if uses, _ := ss[1].field("uses"); uses != "./.github/actions/install-toolchain" {
+		t.Errorf("the second step uses %q, want ./.github/actions/install-toolchain", uses)
+	}
+	build := stepRunning(t, ss, buildProvider)
+	operator := stepRunning(t, ss, "require-operator")
+	auth := stepUsing(t, ss, "google-github-actions/auth")
+	untaint := stepRunning(t, ss, "stage untaint")
+	order := []int{0, 1, build, operator, auth, untaint}
+	for i := 1; i < len(order); i++ {
+		if order[i] < 0 || order[i-1] < 0 || order[i] <= order[i-1] {
+			t.Errorf("the steps are not in order: checkout, toolchain, build-provider, require-operator, auth, stage untaint (step indexes %v)", order)
+			break
+		}
+	}
+	if len(ss) != len(order) {
+		t.Errorf("the workflow has %d steps, want exactly the %d named", len(ss), len(order))
+	}
+	// As the Plan workflow's step builds the provider: the same run: line.
+	_, planLines := read(t, planWorkflow)
+	plan := steps(planLines)
+	if p := stepRunning(t, plan, buildProvider); p >= 0 && build >= 0 {
+		pr, _ := plan[p].field("run")
+		ur, _ := ss[build].field("run")
+		if pr != ur {
+			t.Errorf("Untaint builds the provider with %q, Plan with %q", ur, pr)
+		}
+	}
+	if auth >= 0 {
+		s := ss[auth]
+		if uses, _ := s.field("uses"); !pinnedAuth.MatchString(uses) {
+			t.Errorf("line %d: %s is not pinned by commit hash", s.start, uses)
+		}
+		if v, ok := s.with("workload_identity_provider"); !ok || expr(v) != "${{ vars.GCP_WIF_PROVIDER }}" {
+			t.Errorf("line %d: workload_identity_provider is %q (set %v), want ${{ vars.GCP_WIF_PROVIDER }}", s.start, v, ok)
+		}
+		for _, l := range s.lines {
+			if l.key == "service_account" {
+				t.Errorf("line %d: the sign-in names a service account", l.n)
+			}
+		}
+	}
+	for _, s := range ss {
+		run, _ := s.field("run")
+		if strings.Contains(run, "tofu ") || strings.Contains(run, buildSigninImage) {
+			t.Errorf("line %d: a run: calls tofu or builds the sign-in image: %q", s.start, run)
+		}
+	}
+}
