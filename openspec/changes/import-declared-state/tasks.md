@@ -19,7 +19,7 @@
 ## 2. Plan: finding and checking descriptions (specs stage-import, stage-plan)
 
 - [x] 2.1 Scenario "The code adopts an object not yet in the state" (stage-plan, modified): `no description` and `tofu/1-resman/imports/`
-- [ ] 2.2 Scenarios "Every object to adopt is named", "Import blocks in every kind of code file count" (modified wording) still pass
+- [x] 2.2 Scenarios "Every object to adopt is named", "Import blocks in every kind of code file count" (modified wording) still pass
 - [ ] 2.3 Scenario "An import block with a computed ID": `"folders/${var.units_id}"`, `local.units_id`
 - [ ] 2.4 Scenario "A description not in the form": each case, before any call
 - [ ] 2.5 Scenario "A description without an import block": no block; a second description

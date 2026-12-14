@@ -269,7 +269,9 @@ func onlyReads(t *testing.T, res inproc.Result) {
 	t.Helper()
 	allowed := map[string][][]string{
 		"gcloud": readOnlyGcloud,
-		"tofu":   {{"init"}, {"plan"}, {"show"}},
+		// The stage's state is read with `tofu state pull` for an import block (design.md
+		// Decision 2 of import-declared-state, spec stage-plan "No writing command is called").
+		"tofu": {{"init"}, {"plan"}, {"show"}, {"state", "pull"}},
 	}
 	for _, c := range res.Calls {
 		ok := false

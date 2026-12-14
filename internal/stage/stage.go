@@ -302,26 +302,23 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
+	// The state is read once, never printed (design.md Decision 2 of import-declared-state):
+	// for the objects to untaint and for those the code would adopt.
 	var pulled []byte
-	if stage == cfg.untaintStage {
+	if stage == cfg.untaintStage || len(imports) > 0 {
+		var objects map[string]bool
 		var msg string
-		if pulled, msg = j.pullTainted(stage, cfg.untaint, tofuEnv); msg != "" {
+		if pulled, objects, msg = j.pullState(stage, tofuEnv); msg != "" {
 			return planned{}, msg
 		}
-	}
-	if len(imports) > 0 {
-		// The state holds values: it is read, never printed.
-		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
-		if f := shown.Failed(err); f != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
-		}
-		inState, err := StateAddresses([]byte(shown.Stdout))
-		if err != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
+		if stage == cfg.untaintStage {
+			if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+				return planned{}, msg
+			}
 		}
 		var adopt []string
 		for _, b := range imports {
-			if !inState[b.To] {
+			if _, ok := objects[b.To]; !ok {
 				adopt = append(adopt, b.To)
 			}
 		}
