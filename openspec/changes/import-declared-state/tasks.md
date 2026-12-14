@@ -25,7 +25,7 @@
 - [x] 2.5 Scenario "A description without an import block": no block; a second description
 - [x] 2.6 Scenario "A description that doesn't match its block"
 - [x] 2.7 Scenario "Two descriptions of one object"
-- [ ] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
+- [x] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
 - [x] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
 - [ ] 2.10 Scenario "A missing or unknown attribute"
 - [ ] 2.11 Scenario "Another schema version"

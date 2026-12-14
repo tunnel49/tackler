@@ -176,3 +176,17 @@ func TestTwoDescriptionsOfOneObject(t *testing.T) {
 	mentions(t, msg, serviceAddr, descPath, second)
 	notPlanned(t, res, workloads)
 }
+
+// Scenario: An import without a description
+func TestAnImportWithoutADescription(t *testing.T) {
+	files := importFiles(t)
+	delete(files, descPath)
+	files[sealed+"/"+record] = "{}\n"
+	res := importRun(t, planRun{files: files})
+	msg := runStopped(t, res)
+	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr, noDescription, "tofu/2-workloads/imports/")
+	notPlanned(t, res, workloads)
+	if res.Exists(sealed) {
+		t.Errorf("%s/ exists after the run", sealed)
+	}
+}
