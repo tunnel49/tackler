@@ -267,6 +267,12 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555-") {
 		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / 555-[0-9a-f]{16} / ```:\n%s", ids, sec)
 	}
+	// Right after the block, an empty line and the line on how to apply it, linking to Setup ·
+	// Apply's workflow page.
+	link := "To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval."
+	if len(ids) == 1 && !strings.Contains(sec, "\n```\n"+ids[0]+"\n```\n\n"+link+"\n") {
+		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", link, sec)
+	}
 	for _, l := range []string{
 		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.",
 	} {

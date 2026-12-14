@@ -159,7 +159,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply, id.String(), cfg.commit))
+	page.WriteString(toApply(apply, id.String(), cfg.commit, cfg.server, cfg.repository))
 	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
