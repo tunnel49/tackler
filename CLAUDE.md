@@ -143,7 +143,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
   rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);
   `cmd/require-operator` (Admin or
-  Maintain only), logic in `internal/operator`; `cmd/gcp-bootstrap` (the one-time bootstrap
+  Maintain only), logic in `internal/operator`; `cmd/cancel-plans` (run by Apply's first job,
+  `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
+  `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
+  passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/gcp-bootstrap` (the one-time bootstrap
   program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
@@ -185,8 +188,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `Rule.Ending`
   matches a call's last argument; `Call.Stdin` holds what it got on standard input; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
-  its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
-  (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
+  its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs (`SetRun`; listed by
+  workflow file and status, cancelled: 202, or 409 for a completed run) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every

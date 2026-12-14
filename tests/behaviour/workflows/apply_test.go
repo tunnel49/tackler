@@ -196,29 +196,51 @@ func TestApplysWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 			t.Errorf("the workflow contains %q", s)
 		}
 	}
-	workflow, job := 0, 0
+	// The permissions: blocks, by where they are: the workflow's, or a job's direct key.
+	want := map[string]string{
+		"":             "contents: read",
+		"apply":        "actions: read; contents: read; id-token: write",
+		"cancel-plans": "actions: write; contents: read",
+	}
+	jobs := map[int]string{} // line number of a job's direct key -> the job
+	if at := topLevel(lines, "jobs"); at >= 0 {
+		for _, j := range direct(children(lines, at)) {
+			for i, l := range lines {
+				if l.n == j.n {
+					for _, c := range direct(children(lines, i)) {
+						jobs[c.n] = j.key
+					}
+				}
+			}
+		}
+	}
+	found := map[string]int{}
 	for i, l := range lines {
 		if l.key != "permissions" {
 			continue
 		}
-		got := strings.Join(permissionsOf(t, lines, i), "; ")
-		if l.indent == 0 {
-			workflow++
-			if got != "contents: read" {
-				t.Errorf("line %d: the workflow's permissions are %q, want only contents: read", l.n, got)
-			}
+		where, ok := "", l.indent == 0
+		if !ok {
+			where, ok = jobs[l.n]
+		}
+		if !ok {
+			t.Errorf("line %d: a permissions: block that is neither the workflow's nor a job's", l.n)
 			continue
 		}
-		job++
-		if got != "actions: read; contents: read; id-token: write" {
-			t.Errorf("line %d: the job's permissions are %q, want only contents: read, actions: read and id-token: write", l.n, got)
+		found[where]++
+		if got := strings.Join(permissionsOf(t, lines, i), "; "); got != want[where] {
+			t.Errorf("line %d: the permissions of %q (\"\" is the workflow) are %q, want %q", l.n, where, got, want[where])
 		}
 	}
-	if workflow != 1 {
-		t.Errorf("%d top-level permissions: blocks, want 1", workflow)
+	for where := range want {
+		if found[where] != 1 {
+			t.Errorf("%d permissions: blocks for %q (\"\" is the workflow), want 1", found[where], where)
+		}
 	}
-	if job != 1 {
-		t.Errorf("%d job permissions: blocks, want 1", job)
+	for where, n := range found {
+		if _, ok := want[where]; !ok {
+			t.Errorf("%d permissions: blocks for job %q, which should have none", n, where)
+		}
 	}
 	allowed := map[string]bool{
 		"actions/checkout":                    true,
@@ -254,9 +276,9 @@ func runnerTemp(s string) string {
 // Scenario: Apply's steps run in order
 func TestApplysStepsRunInOrder(t *testing.T) {
 	_, lines := read(t, applyWorkflow)
-	ss := steps(lines)
+	ss := steps(job(t, lines, "apply"))
 	if len(ss) < 2 {
-		t.Fatalf("the workflow has %d steps", len(ss))
+		t.Fatalf("the job apply has %d steps", len(ss))
 	}
 	if uses, _ := ss[0].field("uses"); !strings.HasPrefix(uses, "actions/checkout@") {
 		t.Errorf("the first step uses %q, want actions/checkout", uses)
@@ -289,7 +311,7 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 		}
 	}
 	if len(all) != len(order) {
-		t.Errorf("the workflow has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
+		t.Errorf("the job apply has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
 	}
 
 	if download >= 0 {
@@ -336,7 +358,7 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 			}
 		}
 	}
-	for _, s := range ss {
+	for _, s := range steps(lines) {
 		if run, ok := s.field("run"); ok && strings.Contains(run, "tofu ") {
 			t.Errorf("line %d: a run: calls tofu: %q", s.start, run)
 		}
@@ -428,15 +450,26 @@ func concurrencyOf(t *testing.T, workflow string, lines []line) {
 func TestPlanAndApplyNeverRunAtTheSameTime(t *testing.T) {
 	_, apply := read(t, applyWorkflow)
 	_, plan := read(t, planWorkflow)
-	concurrencyOf(t, applyWorkflow, apply)
 	concurrencyOf(t, planWorkflow, plan)
+	if at := topLevel(plan, "concurrency"); at < 0 {
+		t.Errorf("%s has no concurrency group at the workflow's level", planWorkflow)
+	}
+	// Apply's one group is the job apply's own, so the job cancel-plans runs while a Plan does.
+	concurrencyOf(t, applyWorkflow, apply)
+	if at := topLevel(apply, "concurrency"); at >= 0 {
+		t.Errorf("%s line %d: a concurrency group at the workflow's level, want it in the job apply", applyWorkflow, apply[at].n)
+	}
+	applyJob := job(t, apply, "apply")
+	if _, ok := jobKeys(t, apply, "apply")["concurrency"]; !ok {
+		t.Errorf("the job apply has no concurrency group")
+	}
 	env := false
-	for i, l := range apply {
+	for i, l := range applyJob {
 		if l.key != "environment" {
 			continue
 		}
 		env = env || l.value == "apply"
-		for _, c := range direct(children(apply, i)) {
+		for _, c := range direct(children(applyJob, i)) {
 			env = env || (c.key == "name" && c.value == "apply")
 		}
 	}
@@ -506,7 +539,7 @@ func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 
 // Scenario: Apply installs Tackler's provider from the checked-out code
 func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
-	buildsTheProviderBeforeSigningIn(t, applyWorkflow)
+	buildsTheProviderBeforeSigningIn(t, applyWorkflow, "apply")
 }
 
 // --- Requirement: Apply builds the sign-in image from the checked-out code
@@ -514,7 +547,7 @@ func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
 
 // Scenario: Apply builds the image before signing in
 func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
-	buildsTheImageBeforeSigningIn(t, applyWorkflow, "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
+	buildsTheImageBeforeSigningIn(t, applyWorkflow, "apply", "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
 	// As the Plan workflow's step does: the same run: line.
 	_, planLines := read(t, planWorkflow)
 	_, applyLines := read(t, applyWorkflow)
@@ -526,5 +559,59 @@ func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
 		if pr != ar {
 			t.Errorf("Apply builds the image with %q, Plan with %q", ar, pr)
 		}
+	}
+}
+
+// --- Requirement: Apply cancels the Plan runs that haven't finished before it waits
+// (openspec/specs/stage-apply/spec.md) ---
+
+// jobKeys are the direct keys of the job name, as key -> value.
+func jobKeys(t *testing.T, lines []line, name string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, l := range direct(job(t, lines, name)) {
+		out[l.key] = l.value
+	}
+	return out
+}
+
+// Scenario: Apply's first job cancels the Plan runs
+func TestApplysFirstJobCancelsThePlanRuns(t *testing.T) {
+	_, lines := read(t, applyWorkflow)
+	jobs := topLevel(lines, "jobs")
+	if jobs < 0 {
+		t.Fatalf("no top-level jobs:")
+	}
+	if got := keys(direct(children(lines, jobs))); strings.Join(got, ",") != "apply,cancel-plans" {
+		t.Errorf("the jobs are %q, want exactly cancel-plans and apply", got)
+	}
+	if needs := strings.Trim(jobKeys(t, lines, "apply")["needs"], "[] "); needs != "cancel-plans" {
+		t.Errorf("the job apply needs %q, want cancel-plans", needs)
+	}
+	first := jobKeys(t, lines, "cancel-plans")
+	for _, k := range []string{"environment", "concurrency"} {
+		if _, ok := first[k]; ok {
+			t.Errorf("the job cancel-plans has %s:", k)
+		}
+	}
+
+	ss := steps(job(t, lines, "cancel-plans"))
+	if len(ss) != 4 {
+		t.Fatalf("the job cancel-plans has %d steps, want 4: checkout, toolchain, require-operator, cancel-plans", len(ss))
+	}
+	if uses, _ := ss[0].field("uses"); !pinnedCheckout.MatchString(uses) {
+		t.Errorf("line %d: the first step uses %q, want actions/checkout pinned by commit hash", ss[0].start, uses)
+	}
+	if uses, _ := ss[1].field("uses"); uses != "./.github/actions/install-toolchain" {
+		t.Errorf("line %d: the second step uses %q, want ./.github/actions/install-toolchain", ss[1].start, uses)
+	}
+	if run, _ := ss[2].field("run"); !strings.Contains(run, "require-operator") {
+		t.Errorf("line %d: the third step runs %q, want require-operator", ss[2].start, run)
+	}
+	if run, _ := ss[3].field("run"); !strings.Contains(run, "cancel-plans") {
+		t.Errorf("line %d: the fourth step runs %q, want cancel-plans", ss[3].start, run)
+	}
+	if v, ok := ss[3].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
+		t.Errorf("line %d: the step that runs cancel-plans gets GITHUB_TOKEN %q (set %v), want ${{ github.token }} through env:", ss[3].start, v, ok)
 	}
 }
