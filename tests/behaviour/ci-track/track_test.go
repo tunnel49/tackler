@@ -14,12 +14,23 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
+// The pull request's commits, as the workflow hands them on.
+const (
+	base = "1111111111111111111111111111111111111111"
+	head = "2222222222222222222222222222222222222222"
+)
+
+// compare is git's comparison of the pull request's head with where it left its base branch.
+var compare = []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", base + "..." + head}
+
 // decision describes one run of the track decision.
 type decision struct {
 	event string // GITHUB_EVENT_NAME; "" is pull_request
+	// diff is git's answer to compare.
+	diff string
 	// files are the checkout's files (slash path -> content).
 	files map[string]string
-	// rules are the fake programs' answers.
+	// rules are more answers of the fake programs, tried before the default ones.
 	rules []fakecli.Rule
 }
 
@@ -27,12 +38,12 @@ type decision struct {
 func decide(t *testing.T, d decision) inproc.Result {
 	t.Helper()
 	fake := fakecli.InProcess(t)
-	fake.Answer(t, d.rules...)
+	fake.Answer(t, append(d.rules, fakecli.Exact(fakecli.Answer{Stdout: d.diff}, "git", compare...))...)
 	event := d.event
 	if event == "" {
 		event = "pull_request"
 	}
-	env := map[string]string{"GITHUB_EVENT_NAME": event}
+	env := map[string]string{"GITHUB_EVENT_NAME": event, "BASE_SHA": base, "HEAD_SHA": head}
 	return inproc.Invoke(t, inproc.Invocation{Env: env, Files: d.files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return citrack.Main(fake.Runner(), dir, env, stdout, stderr)
@@ -51,4 +62,52 @@ func TestAPushTakesTheNormalTrack(t *testing.T) {
 	if len(res.Calls) != 0 {
 		t.Errorf("the decision called %d programs, want none: %v", len(res.Calls), res.Calls)
 	}
+}
+
+// wantTrack fails the test unless the decision succeeded and handed on track.
+func wantTrack(t *testing.T, scenario string, res inproc.Result, track string) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Fatalf("Scenario %q: exit %d, want 0; stderr:\n%s", scenario, res.Code, res.Stderr)
+	}
+	if res.Output != "track="+track+"\n" {
+		t.Errorf("Scenario %q: GITHUB_OUTPUT holds %q, want track=%s", scenario, res.Output, track)
+	}
+}
+
+// stage2Maintenance is tofu/2-workloads/maintenance.tf before the pull request: comments only.
+const stage2Maintenance = `# State maintenance of stage 2.
+# Blocks are dated.
+
+`
+
+// renameBlock is a dated moved block a pull request adds.
+const renameBlock = `# 2026-12-14: rename tackler:smoke
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`
+
+// addsRename is git's diff of a pull request that adds renameBlock to stage 2's maintenance.tf
+// (lines 4 to 8).
+const addsRename = `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+index 3b18e51..8d1f2a4 100644
+--- a/tofu/2-workloads/maintenance.tf
++++ b/tofu/2-workloads/maintenance.tf
+@@ -3,0 +4,5 @@
++# 2026-12-14: rename tackler:smoke
++moved {
++  from = module.labels.github_label.this["tackler/tackler:smoke"]
++  to   = module.labels.github_label.this["tackler/tackler:proof"]
++}
+`
+
+// Scenario: A pull request that adds a block to a maintenance.tf
+func TestAPullRequestThatAddsABlockToAMaintenanceTf(t *testing.T) {
+	res := decide(t, decision{
+		diff:  addsRename,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantTrack(t, "A pull request that adds a block to a maintenance.tf", res, "maintenance")
 }
