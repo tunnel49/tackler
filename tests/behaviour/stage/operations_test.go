@@ -5,11 +5,13 @@
 package behaviour_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -111,5 +113,74 @@ func TestUntaintOfAnObjectNotInTheStateOrNotTainted(t *testing.T) {
 				t.Errorf("%s/ left behind", sealed)
 			}
 		})
+	}
+}
+
+// --- Requirement: The operations are planned on the runner only ---
+
+// copyDir is where the run plans stage s with its operations: a copy of the stage beside it
+// (design.md Decision 3).
+func copyDir(s roStage) string { return "tofu/.operations-" + s.name }
+
+// withOperationsPlan answers OpenTofu in stage s's copy: the copy's initialisation, an untaint,
+// and its plan with the operations, which exits with code and saves "plan with operations".
+func withOperationsPlan(s roStage, plan tofuplan.Plan, code int) []fakecli.Rule {
+	dir := copyDir(s)
+	return []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(dir),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "untaint").In(dir),
+		fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: code, Files: map[string]string{"plan.tfplan": "plan with operations"}}, "tofu", "plan").In(dir),
+		fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(dir),
+	}
+}
+
+// operationsRun is a valid run with operations ops for stage s, whose state is prior, whose
+// plan without them is a no-change plan, and whose plan with them is plan, exiting code.
+func operationsRun(t *testing.T, s roStage, ops string, prior *tofuplan.State, plan tofuplan.Plan, code int, more ...fakecli.Rule) inproc.Result {
+	t.Helper()
+	answers := append(more, withoutOperations(s, prior))
+	answers = append(answers, withOperationsPlan(s, plan, code)...)
+	return startRun(t, planRun{init: &initFiles{}, env: withOperations(s.name, ops), answers: answers})
+}
+
+// Scenario: Untaint is planned on a copy of the state
+func TestUntaintIsPlannedOnACopyOfTheState(t *testing.T) {
+	res := operationsRun(t, resman, "untaint google_folder.units", stateOf("google_folder.units!"), validPlan(), 2)
+	untaints := calls(res, "tofu", "untaint")
+	if len(untaints) != 1 {
+		t.Fatalf("OpenTofu untaints %d times, want once; calls:\n%s", len(untaints), callList(res))
+	}
+	u := untaints[0]
+	if !slices.Contains(u.Args, "google_folder.units") || !slices.Contains(u.Args, "-lock=false") {
+		t.Errorf("%s: want google_folder.units untainted with -lock=false", u.Line())
+	}
+	in := res.Rel(u.Dir)
+	if in == resman.dir() || strings.HasPrefix(in, resman.dir()+"/") {
+		t.Errorf("%s runs in the stage's own directory %s", u.Line(), in)
+	}
+	// The copy holds the state: it is initialised from it before the untaint, and planned after.
+	at := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool { return c.Is("tofu", "untaint") })
+	migrated, plannedAfter := false, false
+	for i, c := range res.Calls {
+		if res.Rel(c.Dir) != in {
+			continue
+		}
+		if i < at && c.Is("tofu", "init") && slices.Contains(c.Args, "-migrate-state") {
+			migrated = true
+		}
+		if i > at && c.Is("tofu", "plan") && slices.Contains(c.Args, "-refresh=false") {
+			plannedAfter = true
+		}
+	}
+	if !migrated || !plannedAfter {
+		t.Errorf("the copy in %s is not initialised from the state before the untaint (%t) or planned with -refresh=false after it (%t); calls:\n%s", in, migrated, plannedAfter, callList(res))
+	}
+	for _, c := range res.Calls {
+		if c.Program == "tofu" && res.Rel(c.Dir) == resman.dir() && !c.Is("tofu", "init") && !c.Is("tofu", "plan") && !c.Is("tofu", "show") {
+			t.Errorf("%s runs in %s", c.Line(), resman.dir())
+		}
+	}
+	if res.Exists(in) {
+		t.Errorf("the copy %s is left behind", in)
 	}
 }
