@@ -489,6 +489,13 @@ func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
 func TestTheUntaintedCopyIsPlannedWithOnlyTheStagesAccessAndKey(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
 	succeeded(t, res)
+	copyPlannedWithOnlyStage2(t, res)
+}
+
+// copyPlannedWithOnlyStage2 checks that stage 2 was planned against a copy, and every call for
+// the copy made with only stage 2's read-only access and only its key.
+func copyPlannedWithOnlyStage2(t *testing.T, res inproc.Result) {
+	t.Helper()
 	plannedWithOnly(t, res, workloads)
 	copyDir := stagePlan(t, res).Dir
 	if res.Rel(copyDir) == workloads.dir() {

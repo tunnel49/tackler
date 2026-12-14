@@ -275,6 +275,14 @@ func TestThePlanIsMadeAgainstTheSeededCopy(t *testing.T) {
 		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
 }
 
+// Scenario: The plan is made against the seeded copy (only stage 2's read-only access, only
+// key-2)
+func TestTheSeededCopyIsPlannedWithOnlyTheStagesAccessAndKey(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	copyPlannedWithOnlyStage2(t, res)
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
