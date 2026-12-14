@@ -38,7 +38,7 @@
 - [x] 3.1 Scenario "The plan is made against the seeded copy": the object as described, under the description's provider; the other object as in the state
 - [x] 3.2 Scenario "The plan is made against the seeded copy": only stage 2's read-only access, only `key-2`
 - [x] 3.3 Scenario "An object inside a module, with an index": module path; a key joining an existing `for_each` resource
-- [ ] 3.4 Scenario "The stage's state is left as it was by an import"; and "No writing command is called" (stage-plan, modified)
+- [x] 3.4 Scenario "The stage's state is left as it was by an import"; and "No writing command is called" (stage-plan, modified)
 - [ ] 3.5 Scenario "The copy is removed when an import run stops"
 - [ ] 3.6 Scenario "OpenTofu's error reaches Plan's log during an import": writing the copy fails; the plan against it fails
 - [ ] 3.7 Scenario "A saved plan made against the copy that still imports is not kept"

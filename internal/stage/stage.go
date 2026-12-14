@@ -377,9 +377,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 		}
 	}
-	// The untaint is a change of its own: the named stage is sealed even when its plan has no
-	// other.
-	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout}
+	// The untaint and the imports are changes of their own: the stage is sealed even when its
+	// plan has no other (spec stage-import).
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0, generation: generation, text: plan.Stdout}
 	if stage == cfg.untaintStage {
 		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
 	}
