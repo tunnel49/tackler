@@ -407,11 +407,12 @@ func auditImport() tofuplan.Change {
 	}
 }
 
-// Scenario: The new plan adopts an object
+// Scenario: The new plan adopts an object (as modified by change sealed-maintenance-operations:
+// the message names the import operation)
 func TestTheNewPlanAdoptsAnObject(t *testing.T) {
 	res := startApply(t, apply{fresh: planOf(unitsUpdate("Business units"), auditImport())})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", adoptMsg)
+	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", adoptMsg, "an import operation of Setup · Plan")
 }
 
 // Scenario: The approved plan adopts an object
