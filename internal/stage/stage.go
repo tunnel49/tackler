@@ -346,8 +346,18 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		if len(adopt) > 0 {
 			return planned{}, undescribedMessage(stage, adopt)
 		}
+		// The descriptions of objects not in the state are checked against the providers'
+		// schema, read offline (design.md Decision 3 of import-declared-state).
+		var needed []importdesc.Description
+		for _, p := range pairs {
+			if _, ok := objects[p.Description.To]; !ok {
+				needed = append(needed, p.Description)
+			}
+		}
+		if msg := j.checkSchemas(stage, needed, tofuEnv); msg != "" {
+			return planned{}, msg
+		}
 	}
-	_ = pairs // the descriptions are used from section 3 of import-declared-state on
 	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
 	var plan run.Result
 	if stage == cfg.untaintStage {
@@ -439,6 +449,33 @@ func pairImports(stage string, imports []ImportBlock, descs []importdesc.Descrip
 		return nil, nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
 	}
 	return pairs, undescribed, ""
+}
+
+// checkSchemas checks descs against the schema of stage's providers, initialised in its
+// directory, and says why it stops, or "" when every description is complete. With no
+// description it reads nothing.
+func (j job) checkSchemas(stage string, descs []importdesc.Description, tofuEnv []string) string {
+	if len(descs) == 0 {
+		return ""
+	}
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"providers", "schema", "-json"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
+	if f := res.Failed(err); f != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + f.Error()
+	}
+	schemas, err := ParseSchemas([]byte(res.Stdout))
+	if err != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + err.Error()
+	}
+	var msgs []string
+	for _, d := range descs {
+		if err := schemas.Check(d); err != nil {
+			msgs = append(msgs, err.Error())
+		}
+	}
+	if len(msgs) == 0 {
+		return ""
+	}
+	return "stage " + stage + ": " + strings.Join(msgs, "; ")
 }
 
 // undescribedMessage is Plan's stop for a stage whose code would adopt the objects at

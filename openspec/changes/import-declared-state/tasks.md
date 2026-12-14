@@ -27,7 +27,7 @@
 - [x] 2.7 Scenario "Two descriptions of one object"
 - [x] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
 - [x] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
-- [ ] 2.10 Scenario "A missing or unknown attribute"
+- [x] 2.10 Scenario "A missing or unknown attribute"
 - [ ] 2.11 Scenario "Another schema version"
 - [ ] 2.12 Scenario "A type the stage's providers don't have"
 - [ ] 2.13 Scenario "A type with a sensitive attribute is refused": no value shown
