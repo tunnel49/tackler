@@ -196,29 +196,51 @@ func TestApplysWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 			t.Errorf("the workflow contains %q", s)
 		}
 	}
-	workflow, job := 0, 0
+	// The permissions: blocks, by where they are: the workflow's, or a job's direct key.
+	want := map[string]string{
+		"":             "contents: read",
+		"apply":        "actions: read; contents: read; id-token: write",
+		"cancel-plans": "actions: write; contents: read",
+	}
+	jobs := map[int]string{} // line number of a job's direct key -> the job
+	if at := topLevel(lines, "jobs"); at >= 0 {
+		for _, j := range direct(children(lines, at)) {
+			for i, l := range lines {
+				if l.n == j.n {
+					for _, c := range direct(children(lines, i)) {
+						jobs[c.n] = j.key
+					}
+				}
+			}
+		}
+	}
+	found := map[string]int{}
 	for i, l := range lines {
 		if l.key != "permissions" {
 			continue
 		}
-		got := strings.Join(permissionsOf(t, lines, i), "; ")
-		if l.indent == 0 {
-			workflow++
-			if got != "contents: read" {
-				t.Errorf("line %d: the workflow's permissions are %q, want only contents: read", l.n, got)
-			}
+		where, ok := "", l.indent == 0
+		if !ok {
+			where, ok = jobs[l.n]
+		}
+		if !ok {
+			t.Errorf("line %d: a permissions: block that is neither the workflow's nor a job's", l.n)
 			continue
 		}
-		job++
-		if got != "actions: read; contents: read; id-token: write" {
-			t.Errorf("line %d: the job's permissions are %q, want only contents: read, actions: read and id-token: write", l.n, got)
+		found[where]++
+		if got := strings.Join(permissionsOf(t, lines, i), "; "); got != want[where] {
+			t.Errorf("line %d: the permissions of %q (\"\" is the workflow) are %q, want %q", l.n, where, got, want[where])
 		}
 	}
-	if workflow != 1 {
-		t.Errorf("%d top-level permissions: blocks, want 1", workflow)
+	for where := range want {
+		if found[where] != 1 {
+			t.Errorf("%d permissions: blocks for %q (\"\" is the workflow), want 1", found[where], where)
+		}
 	}
-	if job != 1 {
-		t.Errorf("%d job permissions: blocks, want 1", job)
+	for where, n := range found {
+		if _, ok := want[where]; !ok {
+			t.Errorf("%d permissions: blocks for job %q, which should have none", n, where)
+		}
 	}
 	allowed := map[string]bool{
 		"actions/checkout":                    true,
