@@ -299,6 +299,10 @@ func TestThePlanIDIsShownOnce(t *testing.T) {
 		t.Errorf("the plan ID is not in the last section:\n%s", res.Summary)
 	}
 	id := planIDOf(t, res)
+	// Change plan-id-copy-and-apply-link: the ID itself appears exactly once on the run page.
+	if n := strings.Count(res.Summary, id); n != 1 {
+		t.Errorf("the plan ID %s appears %d times in GITHUB_STEP_SUMMARY, want 1:\n%s", id, n, res.Summary)
+	}
 	if strings.Contains(res.Output, id) {
 		t.Errorf("the plan ID %s appears in GITHUB_OUTPUT:\n%s", id, res.Output)
 	}
