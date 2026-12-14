@@ -15,6 +15,7 @@ import (
 	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // The import run's block and description (the spec's conventions).
@@ -360,6 +361,24 @@ func TestAnObjectInsideAModuleWithAnIndex(t *testing.T) {
 			t.Errorf("module.labels.github_label.this has instances with keys %v, want tackler/bug and tackler/question", keys)
 		}
 	})
+}
+
+// Scenario: A saved plan made against the copy that still imports is not kept
+func TestASavedPlanMadeAgainstTheCopyThatStillImportsIsNotKept(t *testing.T) {
+	importing := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address:   serviceAddr,
+		Actions:   noOpAction,
+		Before:    map[string]any{"name": "tackler"},
+		After:     map[string]any{"name": "tackler"},
+		Importing: &tofuplan.Importing{ID: serviceID},
+	}}}
+	res := importRun(t, planRun{show: importing.JSON()})
+	msg := runStopped(t, res)
+	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr)
+	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	if res.Exists(sealed) {
+		t.Errorf("%s/ exists after the run", sealed)
+	}
 }
 
 // --- Requirement: Plan changes no state when it plans an import ---
