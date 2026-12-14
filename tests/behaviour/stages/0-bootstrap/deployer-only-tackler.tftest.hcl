@@ -1,5 +1,5 @@
 # Scenario: The Cloud Run roles are granted without a condition
-# (openspec/changes/cloud-run-roles-unconditioned/specs/stage-access/spec.md.)
+# (openspec/changes/archive/2026-12-14-cloud-run-roles-unconditioned/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 
