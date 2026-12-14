@@ -1,10 +1,12 @@
 // stage plans OpenTofu stages against their state only, as each stage's read-only identity,
-// and applies one stage from its opened sealed plan, as its read-write identity
-// (openspec/specs/stage-plan, plan-run and stage-apply; logic in internal/stage).
+// applies one stage from its opened sealed plan, as its read-write identity, and clears one
+// object's taint in a stage's state, as its read-write identity (openspec/specs/stage-plan,
+// plan-run, stage-apply and stage-untaint; logic in internal/stage).
 //
 //	stage plan <stage>    (from the repository root)
 //	stage plan-run        the whole Plan run
 //	stage apply <stage>   after plan-id open placed the sealed plan in tofu/<stage>/
+//	stage untaint <stage> <address>
 package main
 
 import (

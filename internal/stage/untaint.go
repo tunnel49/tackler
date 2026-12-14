@@ -32,15 +32,10 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-rw@" + cfg.seed + ".iam.gserviceaccount.com"
-	as := "--impersonate-service-account=" + account
-	tok, err := gcloud("auth", "print-access-token", as)
-	token := strings.TrimSpace(tok.Stdout)
-	if f := tok.Failed(err); f != nil || token == "" {
-		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Untaint (or Setup · Apply) may act as it (a re-run, or a run someone else started, gets nothing): "+orEmpty(f, "gcloud printed no token").Error())
+	token, as, msg := actAsReadWrite(gcloud, cfg.seed, stage, "Setup · Untaint (or Setup · Apply)", stdout)
+	if msg != "" {
+		return stop(stderr, msg)
 	}
-	fmt.Fprintln(stdout, "::add-mask::"+token)
 	// Every tofu call gets the stage's access and encryption, and none of the stage's inputs.
 	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), nil, lookup(env))
 	// A missing state stops before tofu init, whose gcs backend would write an empty one.

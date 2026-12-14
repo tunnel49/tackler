@@ -47,15 +47,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
-	as := "--impersonate-service-account=" + account
-	tok, err := gcloud("auth", "print-access-token", as)
-	token := strings.TrimSpace(tok.Stdout)
-	if f := tok.Failed(err); f != nil || token == "" {
-		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): "+orEmpty(f, "gcloud printed no token").Error())
+	token, as, msg := actAsReadWrite(gcloud, seed, stage, "Setup · Apply", stdout)
+	if msg != "" {
+		return stop(stderr, msg)
 	}
-	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
 	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
 		return stop(stderr, "stage "+stage+" has no state: Apply can't tell whether it is the planned one; run Setup · Plan again")
@@ -212,6 +207,23 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 		problems = append(problems, c.checkStage2(root)...)
 	}
 	return c, problems
+}
+
+// actAsReadWrite obtains the read-write access of stage's account in seed through gcloud (the
+// job's sign-in) and masks its token. started names the workflows whose approved runs may act
+// as it. It returns the token and gcloud's argument that acts as the account, or why it can't.
+func actAsReadWrite(gcloud func(...string) (run.Result, error), seed, stage, started string, stdout io.Writer) (token, as, msg string) {
+	_, name, _ := strings.Cut(stage, "-")
+	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
+	as = "--impersonate-service-account=" + account
+	tok, err := gcloud("auth", "print-access-token", as)
+	token = strings.TrimSpace(tok.Stdout)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return "", "", "can't act as " + account + ": only the approver's own first attempt of " + started +
+			" may act as it (a re-run, or a run someone else started, gets nothing): " + orEmpty(f, "gcloud printed no token").Error()
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+token)
+	return token, as, ""
 }
 
 // oneLine is err's message on one line.
