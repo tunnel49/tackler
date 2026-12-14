@@ -65,3 +65,24 @@ func TestASchemaThatIsNotOneIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A type with a sensitive attribute is refused (nested attributes and blocks too)
+func TestASensitiveAttributeAnywhereInTheTypeIsRefused(t *testing.T) {
+	schemas := `{"provider_schemas": {"registry.opentofu.org/hashicorp/google": {"resource_schemas": {
+	  "google_cloud_run_v2_service": {"version": 0, "block": {
+	    "attributes": {"name": {"type": "string"},
+	      "env": {"nested_type": {"nesting_mode": "list", "attributes": {"value": {"type": "string", "sensitive": true}}}}},
+	    "block_types": {"template": {"block": {"attributes": {"image": {"type": "string", "sensitive": true}}}}}}}}}}}`
+	err := checkWith(t, schemas, serviceDescription(`{"name": "value-1", "env": [{"value": "value-2"}], "template": [{"image": "value-3"}]}`))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"google_cloud_run_v2_service.tackler", "env.value, template.image", "sensitive"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q does not contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "value-") {
+		t.Errorf("%q shows a value", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,7 +34,10 @@ type schemaBlock struct {
 }
 
 type schemaAttribute struct {
-	Sensitive bool `json:"sensitive"`
+	Sensitive  bool `json:"sensitive"`
+	NestedType *struct {
+		Attributes map[string]schemaAttribute `json:"attributes"`
+	} `json:"nested_type"`
 }
 
 // ParseSchemas reads `tofu providers schema -json`.
@@ -84,7 +88,7 @@ func resourceType(address string) string {
 }
 
 // Check checks a description against the schema of its provider: the type is the provider's,
-// its schema_version is the type's, and its attributes are exactly the type's attributes and
+// none of its attributes (nested ones included) is sensitive, its schema_version is the type's, and its attributes are exactly the type's attributes and
 // nested block types. The error names the file, the object and attribute names, never a value.
 func (s Schemas) Check(d importdesc.Description) error {
 	source := providerSource(d.Provider)
@@ -97,6 +101,10 @@ func (s Schemas) Check(d importdesc.Description) error {
 	rs, ok := provider.ResourceSchemas[typ]
 	if !ok || rs.Block == nil || rs.Version == nil {
 		return fmt.Errorf("%s is of the type %s, which the provider %s doesn't have", prefix, typ, source)
+	}
+	if sensitive := sensitiveIn(*rs.Block, ""); len(sensitive) > 0 {
+		return fmt.Errorf("%s: the type %s has sensitive attributes (%s), and a description is public: an object of this type can't be imported with a description",
+			prefix, typ, strings.Join(sensitive, ", "))
 	}
 	var problems []string
 	if d.SchemaVersion != *rs.Version {
@@ -132,4 +140,29 @@ func (s Schemas) Check(d importdesc.Description) error {
 		return fmt.Errorf("%s is not complete for its type: %s; a description holds every attribute and block of the type, as OpenTofu's state does", prefix, strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// sensitiveIn lists, sorted, the dotted names of the sensitive attributes in b, those of
+// nested attributes and blocks included, each under prefix.
+func sensitiveIn(b schemaBlock, prefix string) []string {
+	var out []string
+	var attrs func(map[string]schemaAttribute, string)
+	attrs = func(m map[string]schemaAttribute, prefix string) {
+		for name, a := range m {
+			if a.Sensitive {
+				out = append(out, prefix+name)
+			}
+			if a.NestedType != nil {
+				attrs(a.NestedType.Attributes, prefix+name+".")
+			}
+		}
+	}
+	attrs(b.Attributes, prefix)
+	for name, bt := range b.BlockTypes {
+		if bt.Block != nil {
+			out = append(out, sensitiveIn(*bt.Block, prefix+name+".")...)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
