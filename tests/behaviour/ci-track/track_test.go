@@ -720,3 +720,17 @@ func TestAPullRequestThatAddsAnImportBlockWithItsDescription(t *testing.T) {
 	})
 	wantTrack(t, "A pull request that adds an import block with its description", res, "maintenance")
 }
+
+// Scenario: A JSON file elsewhere is another file
+func TestAJSONFileElsewhereIsAnotherFile(t *testing.T) {
+	const elsewhere = "tofu/1-resman/audit-folder.json"
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(elsewhere),
+		diff:    addsAuditBlock + addsFile(elsewhere, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			elsewhere:                      auditDescription,
+		},
+	})
+	wantTrack(t, "A JSON file elsewhere is another file", res, "normal")
+}

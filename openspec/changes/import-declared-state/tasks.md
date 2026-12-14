@@ -9,7 +9,7 @@
 - [x] 1.7 Scenario "Two descriptions of one object"
 - [x] 1.8 Scenario "The repository's stage code meets the rules" still passes
 - [x] 1.9 Scenario "A pull request that adds an import block with its description" takes the maintenance track
-- [ ] 1.10 Scenario "A JSON file elsewhere is another file" takes the normal track
+- [x] 1.10 Scenario "A JSON file elsewhere is another file" takes the normal track
 - [ ] 1.11 Scenario "Added blocks pass" with the import's description
 - [ ] 1.12 Scenario "An added import block without its description is refused"
 - [ ] 1.13 Scenario "A changed description is refused"
