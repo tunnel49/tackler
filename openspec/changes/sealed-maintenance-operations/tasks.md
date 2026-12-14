@@ -1,0 +1,55 @@
+## 1. Operations (spec plan-run, "Maintenance operations are read and checked before anything is called")
+
+- [ ] 1.1 Scenario "Operations one per line or separated by semicolons": the four kinds read, blank ones ignored, canonical form
+- [ ] 1.2 Scenario "A malformed operation": each malformed case refused, quoted
+- [ ] 1.3 Scenario "One address, one operation"
+- [ ] 1.4 The run-only code: `import`, `removed` (destroy = false) and `moved` blocks; untaint gives none
+
+## 2. Plan run (spec plan-run, stage-plan)
+
+- [ ] 2.1 Scenario "Operations without a stage"
+- [ ] 2.2 Scenario "A malformed operation" (the run stops before any call)
+- [ ] 2.3 Scenario "An earlier stage has changes"
+- [ ] 2.4 Scenario "Untaint of an object not in the state or not tainted"
+- [ ] 2.5 Scenario "Untaint is planned on a copy of the state"
+- [ ] 2.6 Scenario "The plan of the operations is the one sealed"
+- [ ] 2.7 Scenario "The record holds the operations" (with plan-id open's `operations=`)
+- [ ] 2.8 Scenario "Operations are sealed without other changes"
+- [ ] 2.9 Scenario "Other operations give another plan ID"
+- [ ] 2.10 Scenario "The operations on the run page"
+- [ ] 2.11 Scenario "Import of an object in the state or not in the code"
+- [ ] 2.12 Scenario "An import operation's import is kept" (stage-plan)
+- [ ] 2.13 Scenario "A plan that imports more than the import operations is not kept"
+- [ ] 2.14 Scenario "Forget of an object not in the state or still in the code"
+- [ ] 2.15 Scenario "Move between the wrong addresses"
+- [ ] 2.16 Scenario "Operations one per line or separated by semicolons" (the run seals three)
+- [ ] 2.17 Scenario "Later stages are not used"
+- [ ] 2.18 Scenario "The code adopts an object not yet in the state": the message names the import operation
+- [ ] 2.19 Scenario "Plan seals the untaint and a plan without the replace" (stage 2, the production case)
+
+## 3. plan-id (spec plan-id)
+
+- [ ] 3.1 Scenario "Outputs of an opened plan" and "A stage 2 plan's modules": `operations=` empty
+- [ ] 3.2 Scenario "The operations of an opened plan"
+- [ ] 3.3 Scenario "A malformed operation in the record"
+
+## 4. Apply (spec stage-apply)
+
+- [ ] 4.1 Scenario "Malformed operations stop Apply"
+- [ ] 4.2 Scenario "Untaint is done with the read-write access before the new plan"
+- [ ] 4.3 Scenario "Operations are checked again against the live state"
+- [ ] 4.4 Scenario "A failed untaint stops Apply with OpenTofu's message"
+- [ ] 4.5 Scenario "Plans that differ after an untaint"
+- [ ] 4.6 Scenario "A sealed import operation is applied"
+- [ ] 4.7 Scenario "The new plan adopts an object": the message names the import operation
+- [ ] 4.8 Scenario "Stage 2's tainted sign-in service is untainted and applied" (the production case)
+
+## 5. Workflows
+
+- [ ] 5.1 Scenario "The workflow has no inputs and no conditions": the two optional inputs
+- [ ] 5.2 Scenario "The maintenance inputs never reach a shell line"
+- [ ] 5.3 Scenario "Apply is told the stage by the opened plan": `OPERATIONS` from the output `operations`
+
+## 6. Documentation
+
+- [ ] 6.1 Update CLAUDE.md, docs/design.md, docs/bootstrap.md ("Maintenance operations", the tainted service) and docs/owner-review.md
