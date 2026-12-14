@@ -165,7 +165,8 @@ track, which runs every check.
 
 ### Requirement: A maintenance pull request only adds blocks
 On the maintenance track ci SHALL fail, naming the file (and the line where there is one), when
-the pull request removes or changes a line, deletes or renames a file, or adds a line inside a
+the pull request removes or changes a line, deletes or renames a file, changes a file's mode, or
+adds a line inside a
 block already there, or when any `maintenance.tf` under `tofu/` breaks a rule of this spec or
 can't be read by OpenTofu. When ci can't read git's comparison of a changed file, it SHALL
 fail and take neither track.
@@ -189,6 +190,10 @@ fail and take neither track.
 #### Scenario: A renamed maintenance.tf is refused
 - **WHEN** ci runs for a maintenance pull request that moves `tofu/2-workloads/maintenance.tf` to `tofu/2-workloads/modules/labels/maintenance.tf`
 - **THEN** ci fails with a message that names both files and says a maintenance pull request renames no file
+
+#### Scenario: A changed file mode is refused
+- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-workloads/maintenance.tf` and makes it executable (mode 100644 to 100755)
+- **THEN** ci fails with a message that names `tofu/2-workloads/maintenance.tf` and says a maintenance pull request changes no file mode
 
 #### Scenario: A line added inside a block already there is refused
 - **WHEN** ci runs for a maintenance pull request that adds only a `lifecycle` line inside a `removed` block already in `tofu/1-resman/maintenance.tf`, on line 6

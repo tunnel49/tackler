@@ -416,6 +416,17 @@ rename to tofu/2-workloads/modules/labels/maintenance.tf
 		"tofu/2-workloads/maintenance.tf", "tofu/2-workloads/modules/labels/maintenance.tf", "a maintenance pull request renames no file")
 }
 
+// Scenario: A changed file mode is refused
+func TestAChangedFileModeIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: ":100644 100755 3b18e51 8d1f2a4 M\x00tofu/2-workloads/maintenance.tf\x00",
+		diff: strings.Replace(addsRename, "index 3b18e51..8d1f2a4 100644\n",
+			"old mode 100644\nnew mode 100755\nindex 3b18e51..8d1f2a4\n", 1),
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantRefused(t, "A changed file mode is refused", res, "tofu/2-workloads/maintenance.tf", "a maintenance pull request changes no file mode")
+}
+
 // Scenario: A line added inside a block already there is refused
 func TestALineAddedInsideABlockAlreadyThereIsRefused(t *testing.T) {
 	res := decide(t, decision{
