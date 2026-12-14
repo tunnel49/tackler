@@ -126,7 +126,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(cfg.untaint) > 0 {
-		if err := appendTo(j.path(cfg.summary), untainted(stage, cfg.untaint)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, untainted(stage, cfg.untaint)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
 		}
 		// From here every stop says the state changed: the same plan ID can't be applied again.
