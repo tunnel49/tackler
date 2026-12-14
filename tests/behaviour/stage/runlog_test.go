@@ -4,8 +4,11 @@ package behaviour_test
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // logHolds checks that the log holds each of want as a whole line, trimmed of indentation.
@@ -60,4 +63,33 @@ func TestOneStagesPlanSectionIsInTheLog(t *testing.T) {
 	}
 	logHolds(t, res.Stderr, "Stage 1-resman", "State generation: "+generation, strings.TrimSpace(planStdout))
 	plainText(t, res.Stderr)
+}
+
+// Scenario: A plan line that looks like a workflow command stays text
+func TestAPlanLineThatLooksLikeAWorkflowCommandStaysText(t *testing.T) {
+	command := "::error::not a command"
+	plan := fakecli.Answer{Stdout: command + "\n" + planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}
+	res := startRun(t, planRun{changes: resman.name, answers: []fakecli.Rule{fakecli.Prefix(plan, "tofu", "plan").In(resman.dir())}})
+	succeeded(t, res)
+	// The runner reads no command between `::stop-commands::<token>` and `::<token>::`.
+	lines := strings.Split(res.Stderr, "\n")
+	stop := regexp.MustCompile(`^::stop-commands::(\S+)$`)
+	for i, l := range lines {
+		if strings.TrimSpace(l) != command {
+			continue
+		}
+		token := ""
+		for j := i - 1; j >= 0 && token == ""; j-- {
+			if m := stop.FindStringSubmatch(lines[j]); m != nil {
+				token = m[1]
+			} else if strings.HasPrefix(lines[j], "::") && strings.HasSuffix(lines[j], "::") {
+				break // commands resumed before the line
+			}
+		}
+		if token == "" || !slices.Contains(lines[i+1:], "::"+token+"::") {
+			t.Errorf("the log's line %q is not between ::stop-commands::<token> and ::<token>::\nlog:\n%s", l, res.Stderr)
+		}
+		return
+	}
+	t.Errorf("the log has no line %q\nlog:\n%s", command, res.Stderr)
 }
