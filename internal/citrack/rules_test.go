@@ -112,3 +112,15 @@ func TestALineOutsideAnyBlockInAMaintenanceTfIsRefused(t *testing.T) {
 		"tofu/1-resman/maintenance.tf": "# Maintenance of stage 1.\n\nx = 1\n",
 	}, "tofu/1-resman/maintenance.tf:3", "maintenance.tf")
 }
+
+// Scenario: A dated block is accepted
+func TestADatedBlockIsAccepted(t *testing.T) {
+	passes(t, "A dated block is accepted", map[string]string{
+		"tofu/2-workloads/maintenance.tf": `# 2026-12-14: label tackler:smoke renamed to tackler:proof
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+	})
+}
