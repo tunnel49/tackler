@@ -1,5 +1,5 @@
 # Scenario: An approved untaint run counts as an approved Apply run
-# (openspec/changes/untaint-a-stage-object/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md, from openspec/changes/archive/2026-12-14-untaint-a-stage-object.)
 # Runs with approved-run.org.yaml (approver ID 424242). The mapping is a CEL expression, which
 # OpenTofu can't evaluate: the test checks that it names untaint.yaml on main for environment
 # apply, beside the other checks, and no other workflow file.

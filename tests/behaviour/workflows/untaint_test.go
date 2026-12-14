@@ -1,6 +1,6 @@
 // Behaviour tests for .github/workflows/untaint.yaml, one per scenario of the requirement "The
 // Untaint workflow only runs the commands" in
-// openspec/changes/untaint-a-stage-object/specs/stage-untaint/spec.md. The workflow is read as
+// openspec/specs/stage-untaint/spec.md, from openspec/changes/archive/2026-12-14-untaint-a-stage-object. The workflow is read as
 // text, with the line reader in lines_test.go and the helpers of apply_test.go and
 // plan_test.go.
 package workflows_test

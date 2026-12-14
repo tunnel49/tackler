@@ -244,7 +244,7 @@ the plan, which reads the state.
    stage's state or isn't tainted.
 3. Run **Setup · Plan** to see what is left, and apply it as usual.
 
-Setup · Untaint needs stage 0 as of change `untaint-a-stage-object` applied (its identity
+Setup · Untaint needs stage 0 as of change `2026-12-14-untaint-a-stage-object` applied (its identity
 provider counts an untaint run as an approved Apply run); before that, it stops with `can't act
 as tackler-<name>-rw@…`.
 

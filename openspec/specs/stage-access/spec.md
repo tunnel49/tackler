@@ -78,7 +78,7 @@ Only an approved run SHALL be able to act as a read-write identity, read the key
 list of its keys (a key's versions, import jobs), sign with an App's key (the read-only App's
 included), read `gandi-read` or `gandi-write`, or add a version to `github-app-signin`. A run is approved only when it is the
 approver's own first attempt of a manual run, on main, of the workflow named after its
-environment.
+environment, or of `untaint.yaml` in `apply`.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs
@@ -106,6 +106,11 @@ environment.
 #### Scenario: Only this repository's main branch is trusted
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** the identity provider accepts only tokens of the test repository with the test repository and owner IDs on `refs/heads/main`
+
+#### Scenario: An approved untaint run counts as an approved Apply run
+- **WHEN** stage 0 is planned with the test inputs and an approver ID in the configuration
+- **THEN** the identity provider also marks a run approved for `apply` when it runs `.github/workflows/untaint.yaml` on `refs/heads/main` in environment `apply`, under the same checks of the approver, the first attempt and the reusable workflow
+- **AND** no other workflow is named in the mapping but the one named after the environment and `untaint.yaml`
 
 ### Requirement: Read-write identities keep main's access
 Each stage's read-write identity SHALL keep the access main gives it: read and write its own

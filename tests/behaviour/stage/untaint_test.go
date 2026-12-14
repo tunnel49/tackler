@@ -1,5 +1,5 @@
 // Behaviour tests for `stage untaint <stage> <address>`, one per command scenario of the
-// stage-untaint spec (openspec/changes/untaint-a-stage-object/specs/stage-untaint/spec.md; the
+// stage-untaint spec (openspec/specs/stage-untaint/spec.md, from openspec/changes/archive/2026-12-14-untaint-a-stage-object; the
 // workflow's scenarios are in tests/behaviour/workflows/untaint_test.go). They call stage.Main
 // in-process with the in-process fake gcloud and tofu, and check outcomes: whether the object
 // was untainted, with whose access, and what is refused and why.

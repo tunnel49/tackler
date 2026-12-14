@@ -634,7 +634,7 @@ The choices made without the owner are listed in `docs/owner-review.md` (Changes
 
 `.github/workflows/untaint.yaml` ("Setup · Untaint", started by hand with a `stage` choice and an
 `address`) clears OpenTofu's taint on one object when an Apply created it and then failed (design
-of change `untaint-a-stage-object`). It runs in environment `apply` and concurrency group
+of change `2026-12-14-untaint-a-stage-object`). It runs in environment `apply` and concurrency group
 `tackler-state`: checkout, toolchain, `build-provider` (stage 2's `tofu init` installs Tackler's
 provider), `require-operator`, the Google sign-in, then `stage untaint "$STAGE" "$ADDRESS"`, the
 inputs through `env:` only. No sign-in image, no App token, no Gandi token.

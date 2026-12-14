@@ -194,7 +194,7 @@ func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testin
 }
 
 // Scenario: An approved untaint run counts as an approved Apply run
-// (openspec/changes/untaint-a-stage-object/specs/stage-access/spec.md.)
+// (openspec/specs/stage-access/spec.md, from openspec/changes/archive/2026-12-14-untaint-a-stage-object.)
 func TestAnApprovedUntaintRunCountsAsAnApprovedApplyRun(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
