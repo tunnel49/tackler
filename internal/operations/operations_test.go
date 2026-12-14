@@ -76,3 +76,23 @@ func TestAMalformedOperation(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: One address, one operation
+func TestOneAddressOneOperation(t *testing.T) {
+	for text, address := range map[string]string{
+		"forget google_folder.units; import google_folder.units folders/1":       "google_folder.units",
+		"untaint google_folder.a; move google_folder.a google_folder.b":          "google_folder.a",
+		"move google_folder.x google_folder.b\nimport google_folder.b folders/2": "google_folder.b",
+		"untaint google_folder.c\nuntaint google_folder.c":                       "google_folder.c",
+	} {
+		t.Run(text, func(t *testing.T) {
+			ops, err := operations.Parse(text)
+			if err == nil {
+				t.Fatalf("Parse(%q) = %q, want an error", text, lines(ops))
+			}
+			if msg := err.Error(); !strings.Contains(msg, address) || !strings.Contains(msg, "more than one operation") {
+				t.Errorf("error = %q, want it to contain %s and \"more than one operation\"", msg, address)
+			}
+		})
+	}
+}
