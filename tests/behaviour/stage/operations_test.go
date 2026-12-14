@@ -256,3 +256,30 @@ func TestOtherOperationsGiveAnotherPlanID(t *testing.T) {
 		t.Errorf("both runs seal with hash %s, want different ones", idA)
 	}
 }
+
+// deleteOf is a change that destroys the object at address: the stage's code no longer has it.
+func deleteOf(address string) tofuplan.Change {
+	return tofuplan.Change{Address: address, Actions: []string{"delete"}, Before: folder("Old")}
+}
+
+// createOf is a change that creates the object at address: the stage's code has it, the state not.
+func createOf(address string) tofuplan.Change {
+	return tofuplan.Change{Address: address, Actions: []string{"create"}, After: folder("New")}
+}
+
+// --- Requirement: The run page lists the operations first ---
+
+// Scenario: The operations on the run page
+func TestTheOperationsOnTheRunPage(t *testing.T) {
+	res := operationsRun(t, resman, "untaint google_folder.units; forget google_folder.old", stateOf("google_folder.units!", "google_folder.old"),
+		validPlan(), 2, withoutOperations(resman, stateOf("google_folder.units!", "google_folder.old"), deleteOf("google_folder.old")))
+	succeeded(t, res)
+	got := headings(res.Summary)
+	if len(got) == 0 || got[0] != "## Operations for stage 1-resman" {
+		t.Errorf("the run page's first section is not \"## Operations for stage 1-resman\": %q", got)
+	}
+	inOrder(t, res.Summary, "## Operations for stage 1-resman", "## Stage 0-bootstrap", "## Stage 1-resman")
+	if s := sectionFrom(res.Summary, "## Operations for stage 1-resman"); !strings.Contains(s, "```\nuntaint google_folder.units\nforget google_folder.old\n```") {
+		t.Errorf("the operations section does not list both operations in a code block:\n%s", s)
+	}
+}
