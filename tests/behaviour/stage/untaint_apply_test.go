@@ -336,3 +336,23 @@ func TestTheStateIsNeverShownByApply(t *testing.T) {
 		stateNotShown(t, res.Result)
 	})
 }
+
+// Scenario: A stop after the untaint says what was untainted
+func TestAStopAfterTheUntaintSaysWhatWasUntainted(t *testing.T) {
+	for name, answer := range map[string]fakecli.Rule{
+		"the new plan fails": fakecli.Prefix(failure, "tofu", "plan").In(wlDir),
+		"applying fails":     fakecli.Prefix(failure, "tofu", "apply").In(wlDir),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := untaintApply(t, stage2{answers: []fakecli.Rule{answer}}, serviceAddr)
+			if res.Code != 1 {
+				t.Errorf("exit code = %d, want 1 (stopped)", res.Code)
+			}
+			lines := errorLines(res.Stderr)
+			if len(lines) != 1 {
+				t.Fatalf("want exactly one ::error:: line, got %d:\n%s", len(lines), res.Stderr)
+			}
+			mentions(t, lines[0], "Error: example failure", serviceAddr+" was untainted", "run Setup · Plan again")
+		})
+	}
+}

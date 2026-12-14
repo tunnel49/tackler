@@ -278,6 +278,10 @@ which objects, if any, were untainted.
 - **THEN** each time it stops with a message that contains `stage 2-workloads` and `Error: example failure`, the second time also `tofu untaint failed for stage 2-workloads`
 - **AND** nothing is applied
 
+#### Scenario: A stop after the untaint says what was untainted
+- **WHEN** an untaint apply is made but the new plan fails, and again but applying the new plan fails, each time OpenTofu printing `Error: example failure` on standard error
+- **THEN** each time it stops with a message that contains `Error: example failure`, `google_cloud_run_v2_service.tackler was untainted` and `run Setup · Plan again`
+
 #### Scenario: A later untaint fails
 - **WHEN** an untaint apply is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`, but clearing the second taint fails with `Error: example failure`
 - **THEN** it stops with a message that contains `tofu untaint failed for stage 2-workloads`, `module.labels.github_label.this["tackler/bug"]`, `Error: example failure` and `google_cloud_run_v2_service.tackler was untainted`
