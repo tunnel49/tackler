@@ -394,3 +394,10 @@ func TestADescriptionNotInTheFormIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An import block without a description
+func TestAnImportBlockWithoutADescription(t *testing.T) {
+	fails(t, "An import block without a description", map[string]string{
+		"tofu/1-resman/maintenance.tf": auditImport,
+	}, "tofu/1-resman/maintenance.tf:3", "google_folder.audit", "description")
+}

@@ -3,6 +3,7 @@
 package importdesc_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,5 +150,48 @@ func TestReadAcceptsAnAliasedProvider(t *testing.T) {
 		`"provider[\"registry.opentofu.org/hashicorp/google\"]"`, `"provider[\"registry.opentofu.org/hashicorp/google\"].beta"`, 1)})
 	if _, problems, err := importdesc.Read(root, "tofu/1-resman"); err != nil || len(problems) != 0 {
 		t.Errorf("Read refuses an aliased provider: %v %v", problems, err)
+	}
+}
+
+// described is a description of google_folder.audit read from tofu/1-resman.
+func described(t *testing.T) importdesc.Description {
+	t.Helper()
+	root := tree(t, map[string]string{"tofu/1-resman/imports/2026-12-14-audit-folder.json": auditFolder})
+	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+	if err != nil || len(problems) != 0 || len(descs) != 1 {
+		t.Fatalf("Read: %v %v %v", descs, problems, err)
+	}
+	return descs[0]
+}
+
+// auditBlock is the import block for google_folder.audit on line 3 of stage 1's maintenance.tf.
+var auditBlock = importdesc.Block{File: "tofu/1-resman/maintenance.tf", Line: 3, To: "google_folder.audit", ID: `"folders/456"`}
+
+// A block and its description are paired.
+func TestPairPairsABlockWithItsDescription(t *testing.T) {
+	d := described(t)
+	pairs, problems := importdesc.Pair([]importdesc.Block{auditBlock}, []importdesc.Description{d})
+	if len(problems) != 0 {
+		t.Fatalf("Pair: %v", problems)
+	}
+	if len(pairs) != 1 || pairs[0].Block != auditBlock || pairs[0].Description.Path != d.Path {
+		t.Errorf("Pair gives %+v", pairs)
+	}
+}
+
+// Scenario: An import block without a description
+func TestPairNamesABlockWithoutADescription(t *testing.T) {
+	pairs, problems := importdesc.Pair([]importdesc.Block{auditBlock}, nil)
+	if len(pairs) != 0 || len(problems) != 1 {
+		t.Fatalf("Pair gives %v %v, want one problem", pairs, problems)
+	}
+	var p *importdesc.Problem
+	if !errors.As(problems[0], &p) || p.Kind != importdesc.NoDescription || p.To != "google_folder.audit" {
+		t.Errorf("the problem is %#v, want NoDescription for google_folder.audit", problems[0])
+	}
+	for _, want := range []string{"tofu/1-resman/maintenance.tf:3", "google_folder.audit", "no description", "tofu/1-resman/imports/"} {
+		if !strings.Contains(problems[0].Error(), want) {
+			t.Errorf("the problem %q doesn't hold %q", problems[0], want)
+		}
 	}
 }
