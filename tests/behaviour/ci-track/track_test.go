@@ -252,3 +252,42 @@ func hasError(log, msg string) bool {
 	}
 	return false
 }
+
+// stage1Maintenance is tofu/1-resman/maintenance.tf before the pull request: one comment line.
+const stage1Maintenance = "# State maintenance of stage 1.\n"
+
+// adoptBlock is a dated import block a pull request adds to stage 1's maintenance.tf.
+const adoptBlock = `
+# 2026-12-14: adopt the weave folder made by hand
+import {
+  to = google_folder.unit["weave"]
+  id = "folders/123456789012"
+}
+`
+
+// addsAdoption is git's diff of a pull request that adds adoptBlock to stage 1's
+// maintenance.tf (lines 2 to 7).
+const addsAdoption = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+index 6a7b8c9..0d1e2f3 100644
+--- a/tofu/1-resman/maintenance.tf
++++ b/tofu/1-resman/maintenance.tf
+@@ -1,0 +2,6 @@
++
++# 2026-12-14: adopt the weave folder made by hand
++import {
++  to = google_folder.unit["weave"]
++  id = "folders/123456789012"
++}
+`
+
+// Scenario: Added blocks pass
+func TestAddedBlocksPass(t *testing.T) {
+	res := decide(t, decision{
+		diff: addsAdoption + addsRename,
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf":    stage1Maintenance + adoptBlock,
+			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
+		},
+	})
+	wantTrack(t, "Added blocks pass", res, "maintenance")
+}

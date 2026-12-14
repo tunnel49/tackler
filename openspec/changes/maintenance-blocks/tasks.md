@@ -39,7 +39,7 @@
 
 ## 3. Test list: the maintenance track's checks (spec state-maintenance)
 
-- [ ] 3.1 Scenario "Added blocks pass"
+- [x] 3.1 Scenario "Added blocks pass"
 - [ ] 3.2 Scenario "A removed line is refused"
 - [ ] 3.3 Scenario "A changed line is refused"
 - [ ] 3.4 Scenario "A deleted maintenance.tf is refused"
