@@ -25,9 +25,18 @@ const (
 // compare is git's comparison of the pull request's head with where it left its base branch.
 var compare = []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", base + "..." + head}
 
+// list is git's listing of the files the pull request changes, NUL-separated and never quoted.
+var list = []string{"diff", "--raw", "-z", "--no-color", "--find-renames", base + "..." + head}
+
+// Entries of git's raw listing (list): each file the pull request changes, and how.
+func modified(p string) string { return ":100644 100644 3b18e51 8d1f2a4 M\x00" + p + "\x00" }
+func added(p string) string    { return ":000000 100644 0000000 8d1f2a4 A\x00" + p + "\x00" }
+
 // decision describes one run of the track decision.
 type decision struct {
 	event string // GITHUB_EVENT_NAME; "" is pull_request
+	// listing is git's answer to list.
+	listing string
 	// diff is git's answer to compare.
 	diff string
 	// files are the checkout's files (slash path -> content).
@@ -41,6 +50,7 @@ func decide(t *testing.T, d decision) inproc.Result {
 	t.Helper()
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, append(d.rules,
+		fakecli.Exact(fakecli.Answer{Stdout: d.listing}, "git", list...),
 		fakecli.Exact(fakecli.Answer{Stdout: d.diff}, "git", compare...),
 		fakecli.Prefix(fakecli.Answer{}, "tofu", "fmt"),
 	)...)
@@ -531,4 +541,21 @@ moved {
 			t.Errorf("the step summary lists the block already there (%s):\n%s", unwanted, res.Summary)
 		}
 	}
+}
+
+// Scenario: A file whose name git quotes is another file
+func TestAFileWhoseNameGitQuotesIsAnotherFile(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/2-workloads/maintenance.tf") + added("cmd/é.go"),
+		diff: addsRename + `diff --git "a/cmd/\303\251.go" "b/cmd/\303\251.go"
+new file mode 100644
+index 0000000..5e1c2a0
+--- /dev/null
++++ "b/cmd/\303\251.go"
+@@ -0,0 +1 @@
++package main
+`,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock, "cmd/é.go": "package main\n"},
+	})
+	wantTrack(t, "A file whose name git quotes is another file", res, "normal")
 }

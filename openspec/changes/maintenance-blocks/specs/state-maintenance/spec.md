@@ -155,6 +155,10 @@ track, which runs every check.
 - **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-workloads/maintenance.tf`, and the base branch has since gained a change to `go.mod`
 - **THEN** it takes the maintenance track
 
+#### Scenario: A file whose name git quotes is another file
+- **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and adds `cmd/é.go`, a name git prints quoted (`"b/cmd/\303\251.go"`) in its diff
+- **THEN** it takes the normal track
+
 #### Scenario: A push takes the normal track
 - **WHEN** ci runs for a push
 - **THEN** it takes the normal track without calling git
