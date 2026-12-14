@@ -248,9 +248,25 @@ right, clear the taint through Plan and Apply; no console, no other run.
    run page lists them under "Stage <stage>: untainted".
 
 If Apply's plans disagree after the untaint, nothing else is applied but the objects stay
-untainted (its message and run page say so): the state has changed, so the same plan ID can't be
-used again. Start **Setup · Plan** again without the untaint inputs, read the new plan, and apply
-its plan ID.
+untainted and the state records the live objects (its message and run page say so): the state
+has changed, so the same plan ID can't be used again. Start **Setup · Plan** again without the
+untaint inputs, read the new plan, and apply its plan ID.
+
+## When Apply says the plans disagree
+
+Apply plans again against the live objects. When that plan proposes other changes than the one
+you approved, Apply applies nothing and changes no live object, but records the live objects in
+the stage's state (its log and run page list the differing objects and attributes, by name).
+The plan ID can't be applied any more:
+
+1. Start **Setup · Plan** again. Its plan now starts from the live objects, so it shows the
+   change they need (such as an update that sets an object changed in the console back to the
+   code).
+2. Read it, and start **Setup · Apply** with its new plan ID, or change the code first if the
+   live value is the one to keep.
+
+If Apply says recording the live objects failed, its log holds OpenTofu's error; the state may
+not have been updated. Fix the cause and run **Setup · Plan** again.
 
 ## Maintain the state
 

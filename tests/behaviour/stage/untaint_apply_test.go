@@ -286,6 +286,35 @@ func TestTheNewPlanDiffersAfterTheUntaint(t *testing.T) {
 	allRevoked(t, res)
 }
 
+// Scenario: The live objects are recorded after an untaint
+// (stage-apply, as changed by openspec/changes/apply-records-live-state)
+func TestTheLiveObjectsAreRecordedAfterAnUntaint(t *testing.T) {
+	bug := tofuplan.Change{
+		Address: bugAddr, Actions: updateAction,
+		Before: map[string]any{"repository": "tackler", "name": "bug", "color": "d73a4a"},
+		After:  map[string]any{"repository": "tackler", "name": "bug", "color": "ee0701"},
+	}
+	res := untaintApply(t, stage2{fresh: planOf(labelsBug(), bug)}, serviceAddr)
+	stage2Refused(t, res)
+	untaint, refresh := -1, -1
+	n := 0
+	for i, c := range res.Calls {
+		switch {
+		case c.Is("tofu", "untaint"):
+			untaint = i
+		case c.Is("tofu", "apply") && isRefresh(c):
+			refresh = i
+			n++
+		}
+	}
+	if n != 1 || untaint < 0 || refresh < untaint {
+		t.Errorf("the live objects were recorded %d times, want once after the untaint; calls:\n%s", n, callList(res.Result))
+	}
+	if lines := errorLines(res.Stderr); len(lines) > 0 {
+		mentions(t, lines[0], serviceAddr+" was untainted", "the state of stage 2-workloads now records the live objects")
+	}
+}
+
 // --- Requirement: OpenTofu's own error reaches the log ---
 
 // failure is what OpenTofu prints on standard error when a step fails.

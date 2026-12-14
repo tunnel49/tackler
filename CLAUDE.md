@@ -118,7 +118,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   removed at the end) and seals it with the addresses, even with no other change;
   `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
-  `.github/workflows/apply.yaml`; given `UNTAINT` (from `plan-id open` only) it checks them
+  `.github/workflows/apply.yaml`; when they disagree it applies nothing, lists the differences
+  (names only) in the log and on the run page, records the live objects in the state
+  (`tofu apply -refresh-only`, the new plan's access, its output not shown; no other stop
+  writes the state) and exits 1, so the next Plan shows the change they need; given `UNTAINT` (from `plan-id open` only) it checks them
   again after its other checks and stage 2's read credentials, then `tofu untaint`s each before
   its new plan (plans that disagree leave them untainted, and say so); stage 2 with a credential per module, read for the new plan
   and write only after the plans agree, all revoked at the end, and `SIGNIN_IMAGE_LAYOUT`
