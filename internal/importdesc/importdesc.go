@@ -33,6 +33,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -244,6 +245,9 @@ const (
 	NoDescription Kind = iota + 1
 	// NoBlock is a description without an import block.
 	NoBlock
+	// OtherID is a description whose id is not its block's, or a block whose id is not a
+	// literal string.
+	OtherID
 )
 
 // Problem is an import block and description that don't pair: its kind, the address, and the
@@ -283,7 +287,17 @@ func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error
 				msg: fmt.Sprintf("%s:%d: the import block for %s has no description in %s/imports/", b.File, b.Line, b.To, stageOf(b.File))})
 			continue
 		}
-		pairs = append(pairs, Paired{Block: b, Description: found[0]})
+		d := found[0]
+		if id, ok := literal(b.ID); !ok || id != d.ID {
+			why := "its import block's id"
+			if !ok {
+				why = "its import block's id, which is not a literal string"
+			}
+			problems = append(problems, &Problem{Kind: OtherID, To: b.To, Blocks: []Block{b}, Descriptions: []Description{d},
+				msg: fmt.Sprintf("%s: the description of %s has another id than %s at %s:%d", d.Path, b.To, why, b.File, b.Line)})
+			continue
+		}
+		pairs = append(pairs, Paired{Block: b, Description: d})
 	}
 	blocked := map[string]bool{}
 	for _, b := range blocks {
@@ -297,4 +311,14 @@ func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error
 	}
 	sort.Slice(pairs, func(i, j int) bool { return pairs[i].Block.To < pairs[j].Block.To })
 	return pairs, problems
+}
+
+// literal is the string an id expression writes when it is one literal string, with no
+// template.
+func literal(expr string) (string, bool) {
+	if !strings.HasPrefix(expr, `"`) || strings.Contains(expr, "${") || strings.Contains(expr, "%{") {
+		return "", false
+	}
+	s, err := strconv.Unquote(expr)
+	return s, err == nil
 }
