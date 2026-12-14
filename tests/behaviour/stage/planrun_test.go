@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
@@ -38,6 +39,8 @@ type planRun struct {
 	answers []fakecli.Rule // tried before the defaults
 	// fallback are tried after the defaults (change sealed-untaint: the untainted copy).
 	fallback []fakecli.Rule
+	// observe, when set, is told of each program call before the fake answers it.
+	observe func(cmdrun.Command)
 	// init, when set, makes `tofu init` leave a dependency lock and a provider binary in each
 	// stage, and the saved plan name its stage (seal_test.go).
 	init *initFiles
@@ -113,7 +116,7 @@ func startRun(t *testing.T, r planRun) inproc.Result {
 	fake.Answer(t, r.answers...)
 	fake.Answer(t, runRules(r)...)
 	fake.Answer(t, r.fallback...)
-	return runStage(t, fake, r.args, inproc.Invocation{
+	return runStageWith(t, fake, "", r.observe, r.args, inproc.Invocation{
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    dirs,

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
@@ -518,4 +519,51 @@ func TestOnlyTheGivenObjectsAreUntaintedInTheCopy(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
 	succeeded(t, res)
 	sameState(t, plannedAgainst(t, res), pulledState(untainted(serviceAddr)))
+}
+
+// --- Requirement: Plan changes no state when it plans an untaint ---
+
+// localBackend reports whether the code in dir (its .tf files) sets a local backend.
+func localBackend(dir string) bool {
+	tfs, _ := filepath.Glob(filepath.Join(dir, "*.tf"))
+	for _, f := range tfs {
+		if data, err := os.ReadFile(f); err == nil && strings.Contains(string(data), `backend "local"`) {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: The stage's state is left as it was (only reads, no lock, no write with the stage's
+// own backend)
+func TestTheStagesStateIsLeftAsItWas(t *testing.T) {
+	local := map[string]bool{} // directory of each tofu state push -> its code set a local backend
+	res := untaintRun(t, planRun{observe: func(c cmdrun.Command) {
+		if filepath.Base(c.Name) == "tofu" && len(c.Args) > 1 && c.Args[0] == "state" && c.Args[1] == "push" {
+			local[c.Dir] = localBackend(c.Dir)
+		}
+	}}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	for _, c := range res.Calls {
+		switch {
+		case c.Program == "gcloud":
+			if !slices.ContainsFunc(readOnlyGcloud, func(p []string) bool { return c.Is("gcloud", p...) }) {
+				t.Errorf("gcloud call that may write: %s", c.Line())
+			}
+		case c.Is("tofu", "init"), c.Is("tofu", "plan"):
+			if !slices.Contains(c.Args, "-lock=false") {
+				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
+			}
+		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"):
+		case c.Is("tofu", "state", "push"):
+			if !slices.Contains(c.Args, "-lock=false") {
+				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
+			}
+			if !local[c.Dir] || slices.ContainsFunc(roStages, func(s roStage) bool { return res.Rel(c.Dir) == s.dir() }) {
+				t.Errorf("[%s] %s writes a state with the stage's own backend", res.Rel(c.Dir), c.Line())
+			}
+		default:
+			t.Errorf("[%s] %s may write a state", res.Rel(c.Dir), c.Line())
+		}
+	}
 }
