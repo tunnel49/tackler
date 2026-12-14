@@ -199,3 +199,17 @@ func TestTheUntaintInputsCantAddLinesToTheLog(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: Stages before the named stage must have no changes ---
+
+// Scenario: An earlier stage has changes
+func TestAnEarlierStageHasChanges(t *testing.T) {
+	res := untaintRun(t, planRun{changes: resman.name, files: map[string]string{sealed + "/" + record: "{}\n"}}, workloads.name, serviceAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, "can't untaint in stage 2-workloads before stage 1-resman is applied", "Setup · Plan")
+	wantPlanned(t, res, bootstrap.name, resman.name)
+	notUsed(t, res, workloads, workloads.key)
+	if res.Exists(sealed) {
+		t.Errorf("%s/ exists after the run; it holds %q", sealed, files(t, res.Path(sealed)))
+	}
+}
