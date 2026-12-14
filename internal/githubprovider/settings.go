@@ -3,6 +3,9 @@ package githubprovider
 import (
 	"context"
 
+	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -12,6 +15,12 @@ import (
 // settingsResource is github_repository_settings: settings of one of the owner's existing
 // repositories. It never creates or deletes a repository.
 type settingsResource struct{ c *client }
+
+type settingsModel struct {
+	ID                  types.String `tfsdk:"id"`
+	Repository          types.String `tfsdk:"repository"`
+	DeleteBranchOnMerge types.Bool   `tfsdk:"delete_branch_on_merge"`
+}
 
 func newSettingsResource() resource.Resource { return &settingsResource{} }
 
@@ -41,7 +50,25 @@ func (r *settingsResource) Configure(_ context.Context, req resource.ConfigureRe
 	}
 }
 
-func (*settingsResource) Create(context.Context, resource.CreateRequest, *resource.CreateResponse) {}
+// Create sets the settings on the existing repository: one PATCH holding only them, which
+// GitHub answers 404 for a repository that doesn't exist, so no repository is ever made.
+func (r *settingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m settingsModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	repo := m.Repository.ValueString()
+	_, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &github.Repository{
+		DeleteBranchOnMerge: github.Ptr(m.DeleteBranchOnMerge.ValueBool()),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
+		return
+	}
+	m.ID = m.Repository
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 func (*settingsResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse)       {}
 func (*settingsResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
 func (*settingsResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}

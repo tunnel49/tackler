@@ -19,9 +19,33 @@ type Label struct {
 // issues carry, by name; a hidden one answers not found, as GitHub does for a repository the
 // token can't see.
 type repository struct {
-	labels []Label
-	issues map[int][]string // issue number -> names of the labels it carries
-	hidden bool
+	labels   []Label
+	issues   map[int][]string // issue number -> names of the labels it carries
+	hidden   bool
+	settings RepoSettings
+}
+
+// RepoSettings are the repository settings the fake keeps.
+type RepoSettings struct {
+	DeleteBranchOnMerge bool
+}
+
+// SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a
+// request.
+func (s *Server) SetRepoSettings(repo string, settings RepoSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo).settings = settings
+}
+
+// RepoSettings are repo's settings now; the zero value for a repository that doesn't exist.
+func (s *Server) RepoSettings(repo string) RepoSettings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.repos[strings.ToLower(repo)]; ok {
+		return r.settings
+	}
+	return RepoSettings{}
 }
 
 var (
@@ -180,12 +204,15 @@ func (r *repository) find(name string) int {
 // list, POST a new label, PATCH or DELETE a label) and reports whether path was one of them.
 func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte) bool {
 	if m := repoPath.FindStringSubmatch(r.URL.Path); m != nil {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
+		switch r.Method {
+		case http.MethodGet:
+			s.getRepo(w, m[1], m[2])
+		case http.MethodPatch:
+			s.editRepo(w, m[1], m[2], body)
+		default:
+			w.Header().Set("Allow", "GET, PATCH")
 			w.WriteHeader(http.StatusMethodNotAllowed)
-			return true
 		}
-		s.getRepo(w, m[1], m[2])
 		return true
 	}
 	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
@@ -219,17 +246,52 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 
 func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	s.mu.Lock()
-	_, ok := s.visibleLocked(owner + "/" + name)
+	repo, ok := s.visibleLocked(owner + "/" + name)
+	var settings RepoSettings
+	if ok {
+		settings = repo.settings
+	}
 	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"name":      name,
-		"full_name": owner + "/" + name,
-		"owner":     map[string]any{"login": owner},
-	})
+	writeJSON(w, http.StatusOK, repoJSON(owner, name, settings))
+}
+
+// editRepo changes the settings a PATCH names; it refuses any field the fake doesn't keep, so
+// a request that would change more than asked shows up.
+func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		validationFailed(w, "invalid", "body")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, ok := s.visibleLocked(owner + "/" + name)
+	if !ok {
+		notFound(w)
+		return
+	}
+	edited := repo.settings
+	for field, raw := range fields {
+		if field != "delete_branch_on_merge" || json.Unmarshal(raw, &edited.DeleteBranchOnMerge) != nil {
+			validationFailed(w, "invalid", field)
+			return
+		}
+	}
+	repo.settings = edited
+	writeJSON(w, http.StatusOK, repoJSON(owner, name, edited))
+}
+
+func repoJSON(owner, name string, settings RepoSettings) map[string]any {
+	return map[string]any{
+		"name":                   name,
+		"full_name":              owner + "/" + name,
+		"owner":                  map[string]any{"login": owner},
+		"delete_branch_on_merge": settings.DeleteBranchOnMerge,
+	}
 }
 
 func (s *Server) listLabels(w http.ResponseWriter, repo string) {

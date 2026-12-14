@@ -1,7 +1,7 @@
 ## 1. Provider: `github_repository_settings` (tests in `tests/behaviour/github-provider/`)
 
 - [x] 1.1 github-provider, Scenario "The provider offers labels and repository settings only"
-- [ ] 1.2 github-provider, Scenario "The setting is set on the existing repository"
+- [x] 1.2 github-provider, Scenario "The setting is set on the existing repository"
 - [ ] 1.3 github-provider, Scenario "Matching repository settings are left as they are"
 - [ ] 1.4 github-provider, Scenario "A setting changed outside Tackler is set back"
 - [ ] 1.5 github-provider, Scenario "Planning repository settings from the state alone makes no request"

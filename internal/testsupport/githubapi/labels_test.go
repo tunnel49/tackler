@@ -313,3 +313,34 @@ func TestFailWritesAnswersWritesOnlyAndChangesNothing(t *testing.T) {
 		t.Errorf("%d requests recorded, want 2", n)
 	}
 }
+
+func TestServesAndEditsARepositorysSettings(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+
+	code, body := get(t, api.URL()+"/repos/tunnel49/tackler", "t")
+	if code != http.StatusOK || !strings.Contains(body, `"delete_branch_on_merge":false`) {
+		t.Fatalf("status = %d, body %s, want delete_branch_on_merge false", code, body)
+	}
+	code, out := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "write-token", `{"delete_branch_on_merge":true}`)
+	if code != http.StatusOK || !strings.Contains(out, `"delete_branch_on_merge":true`) {
+		t.Fatalf("status = %d, body %s", code, out)
+	}
+	if got := api.RepoSettings("tunnel49/tackler"); got != (githubapi.RepoSettings{DeleteBranchOnMerge: true}) {
+		t.Errorf("settings = %+v, want delete_branch_on_merge on", got)
+	}
+	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
+	if got := api.RepoSettings("tunnel49/tackler"); got.DeleteBranchOnMerge {
+		t.Errorf("SetRepoSettings didn't turn it off: %+v", got)
+	}
+
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/missing", "t", `{"delete_branch_on_merge":true}`); code != http.StatusNotFound {
+		t.Errorf("a missing repository: status %d, want 404", code)
+	}
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "t", `{"name":"other"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a field the fake doesn't keep: status %d, want 422", code)
+	}
+	if code, _ := do(t, http.MethodPut, api.URL()+"/repos/tunnel49/tackler", "t", `{}`); code != http.StatusMethodNotAllowed {
+		t.Errorf("a PUT: status %d, want 405", code)
+	}
+}
