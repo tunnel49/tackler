@@ -381,7 +381,7 @@ func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 2's read-write identity can deploy the sign-in service
+// Requirement: Stage 2's read-write identity deploys the sign-in service
 
 // Scenario: The workloads read-write identity pushes to the repository
 func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
