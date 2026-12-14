@@ -7,6 +7,7 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -85,9 +86,28 @@ func serviceSchema() resourceSchema {
 	return resourceSchema{attributes: []string{"name", "location", "labels", "template"}}
 }
 
+// githubSource is the source of Tackler's GitHub provider.
+const githubSource = "tunnel49.local/tackler/github"
+
 // schemaJSON is `tofu providers schema -json` for stage 2's providers, the Google provider
 // with the given resource types.
 func schemaJSON(types map[string]resourceSchema) string {
+	return providersSchemaJSON(map[string]map[string]resourceSchema{googleSource: types})
+}
+
+// providersSchemaJSON is `tofu providers schema -json` for stage 2's providers, each provider
+// named by its source with the given resource types (none for a provider not named).
+func providersSchemaJSON(providers map[string]map[string]resourceSchema) string {
+	schemas := map[string]any{}
+	for _, source := range []string{googleSource, "registry.opentofu.org/hashicorp/random", githubSource} {
+		schemas[source] = map[string]any{"provider": map[string]any{"version": 0, "block": map[string]any{}},
+			"resource_schemas": resourceSchemas(providers[source])}
+	}
+	return asJSON(map[string]any{"format_version": "1.0", "provider_schemas": schemas})
+}
+
+// resourceSchemas are the resource_schemas of a provider with the given types.
+func resourceSchemas(types map[string]resourceSchema) map[string]any {
 	resources := map[string]any{}
 	for typ, rs := range types {
 		attributes := map[string]any{}
@@ -100,15 +120,7 @@ func schemaJSON(types map[string]resourceSchema) string {
 		}
 		resources[typ] = map[string]any{"version": rs.version, "block": map[string]any{"attributes": attributes}}
 	}
-	empty := map[string]any{"provider": map[string]any{"version": 0, "block": map[string]any{}}}
-	return asJSON(map[string]any{
-		"format_version": "1.0",
-		"provider_schemas": map[string]any{
-			googleSource:                             map[string]any{"provider": map[string]any{"version": 0, "block": map[string]any{}}, "resource_schemas": resources},
-			"registry.opentofu.org/hashicorp/random": empty,
-			"tunnel49.local/tackler/github":          empty,
-		},
-	})
+	return resources
 }
 
 // schemaAnswer answers `tofu providers schema -json` in stage 2 with schema.
@@ -281,6 +293,72 @@ func TestTheSeededCopyIsPlannedWithOnlyTheStagesAccessAndKey(t *testing.T) {
 	res := importRun(t, planRun{})
 	succeeded(t, res)
 	copyPlannedWithOnlyStage2(t, res)
+}
+
+// stateResource is the resource of the state at module ("" for the root), type and name, or
+// fails the test.
+func stateResource(t *testing.T, state, module, typ, name string) map[string]any {
+	t.Helper()
+	var doc struct {
+		Resources []map[string]any `json:"resources"`
+	}
+	if err := json.Unmarshal([]byte(state), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range doc.Resources {
+		mod, _ := r["module"].(string)
+		if mod == module && r["mode"] == "managed" && r["type"] == typ && r["name"] == name {
+			return r
+		}
+	}
+	t.Fatalf("the state planned against has no resource %s.%s in module %q:\n%s", typ, name, module, state)
+	return nil
+}
+
+// instanceKeys are the index keys of a resource's instances, in order (nil for none).
+func instanceKeys(r map[string]any) []any {
+	var keys []any
+	instances, _ := r["instances"].([]any)
+	for _, in := range instances {
+		keys = append(keys, in.(map[string]any)["index_key"])
+	}
+	return keys
+}
+
+// Scenario: An object inside a module, with an index
+func TestAnObjectInsideAModuleWithAnIndex(t *testing.T) {
+	t.Run("in a module", func(t *testing.T) {
+		id := "projects/weave-example-1a2b"
+		attributes := map[string]any{"project_id": "weave-example-1a2b", "name": "example"}
+		files := importFiles(t)
+		files[workloads.dir()+"/maintenance.tf"] = realStage(t, workloads.name)[workloads.dir()+"/maintenance.tf"] + importBlock(projectAddr, id)
+		files[descPath] = asJSON(descriptionOf(projectAddr, id, attributes))
+		res := importRun(t, planRun{files: files, answers: []fakecli.Rule{schemaAnswer(schemaJSON(map[string]resourceSchema{
+			"google_project": {attributes: []string{"project_id", "name"}},
+		}))}})
+		succeeded(t, res)
+		r := stateResource(t, plannedAgainst(t, res), `module.unit["weave"].module.project["example"]`, "google_project", "this")
+		if keys := instanceKeys(r); len(keys) != 1 || keys[0] != nil {
+			t.Errorf("google_project.this has instances with keys %v, want one without a key", keys)
+		}
+	})
+	t.Run("beside a key of the same resource", func(t *testing.T) {
+		question := `module.labels.github_label.this["tackler/question"]`
+		attributes := map[string]any{"repository": "tackler", "name": "question"}
+		desc := descriptionOf(question, "tackler:question", attributes)
+		desc["provider"] = `provider["` + githubSource + `"]`
+		files := importFiles(t)
+		files[workloads.dir()+"/maintenance.tf"] = realStage(t, workloads.name)[workloads.dir()+"/maintenance.tf"] + importBlock(question, "tackler:question")
+		files[descPath] = asJSON(desc)
+		res := importRun(t, planRun{files: files, answers: []fakecli.Rule{schemaAnswer(providersSchemaJSON(map[string]map[string]resourceSchema{
+			githubSource: {"github_label": {attributes: []string{"repository", "name"}}},
+		}))}})
+		succeeded(t, res)
+		r := stateResource(t, plannedAgainst(t, res), "module.labels", "github_label", "this")
+		if keys := instanceKeys(r); !reflect.DeepEqual(keys, []any{"tackler/bug", "tackler/question"}) {
+			t.Errorf("module.labels.github_label.this has instances with keys %v, want tackler/bug and tackler/question", keys)
+		}
+	})
 }
 
 // --- Requirement: A description is complete for its resource type ---
