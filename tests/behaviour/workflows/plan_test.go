@@ -13,13 +13,31 @@ import (
 
 const planWorkflow = "plan.yaml"
 
-// Scenario: The workflow has no inputs and no conditions
+// Scenario: The workflow has no inputs and no conditions (modified by
+// openspec/changes/sealed-untaint/specs/plan-run/spec.md: the untaint inputs are the only inputs)
 func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 	_, lines := read(t, planWorkflow)
-	for _, l := range lines {
-		if l.key == "inputs" || l.key == "if" {
+	inputsAt := -1
+	for i, l := range lines {
+		if l.key == "if" {
 			t.Errorf("line %d: key %s:", l.n, l.key)
 		}
+		if l.key == "inputs" {
+			if inputsAt >= 0 {
+				t.Errorf("line %d: a second inputs: key", l.n)
+			}
+			inputsAt = i
+		}
+	}
+	if inputsAt < 0 {
+		t.Errorf("no inputs: key; want the untaint inputs under workflow_dispatch")
+	}
+	if got := keys(direct(dispatchBlock(t, lines))); strings.Join(got, ",") != "inputs" {
+		t.Errorf("workflow_dispatch holds %q, want only inputs", got)
+	}
+	inputs := dispatchInputs(t, lines)
+	if len(inputs) != 2 || inputs[untaintStageInput] == nil || inputs[untaintInput] == nil {
+		t.Errorf("workflow_dispatch's inputs are %v, want exactly the untaint inputs %s and %s", inputs, untaintStageInput, untaintInput)
 	}
 
 	on := topLevel(lines, "on")
@@ -42,13 +60,6 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 			continue
 		}
 		switch l.key {
-		case "workflow_dispatch":
-			if l.value != "" && l.value != "{}" && l.value != "null" {
-				t.Errorf("workflow_dispatch: %q, want nothing under it", l.value)
-			}
-			if c := children(lines, i); len(c) != 0 {
-				t.Errorf("workflow_dispatch holds %q, want nothing", keys(c))
-			}
 		case "push":
 			push := children(lines, i)
 			if got := keys(direct(push)); strings.Join(got, ",") != "branches" {

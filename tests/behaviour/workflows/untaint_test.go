@@ -15,9 +15,8 @@ const (
 	untaintInput      = "untaint"
 )
 
-// dispatchInputs maps each input of the workflow's workflow_dispatch to its fields (a list
-// field as its items joined by ","), failing the test without a workflow_dispatch.
-func dispatchInputs(t *testing.T, lines []line) map[string]map[string]string {
+// dispatchBlock is the block of the workflow's workflow_dispatch, failing the test without one.
+func dispatchBlock(t *testing.T, lines []line) []line {
 	t.Helper()
 	on := topLevel(lines, "on")
 	if on < 0 {
@@ -26,44 +25,51 @@ func dispatchInputs(t *testing.T, lines []line) map[string]map[string]string {
 	if on < 0 {
 		t.Fatalf("no top-level `on:`")
 	}
-	block := children(lines, on)
-	for i := on + 1; i < len(lines) && lines[i].indent > lines[on].indent; i++ {
-		if lines[i].key != "workflow_dispatch" || lines[i].indent != direct(block)[0].indent {
-			continue
+	for _, l := range direct(children(lines, on)) {
+		if l.key == "workflow_dispatch" {
+			return children(lines, indexOf(lines, l))
 		}
-		out := map[string]map[string]string{}
-		for j := i + 1; j < len(lines) && lines[j].indent > lines[i].indent; j++ {
-			if lines[j].key != "inputs" {
-				continue
-			}
-			inputs := direct(children(lines, j))
-			for _, in := range inputs {
-				k := indexOf(lines, in)
-				fields := map[string]string{}
-				for _, f := range direct(children(lines, k)) {
-					v := f.value
-					if v == "" {
-						var items []string
-						for _, c := range children(lines, indexOf(lines, f)) {
-							items = append(items, unquote(c.text))
-						}
-						v = strings.Join(items, ",")
-					} else if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
-						var items []string
-						for _, it := range strings.Split(strings.Trim(v, "[]"), ",") {
-							items = append(items, unquote(strings.TrimSpace(it)))
-						}
-						v = strings.Join(items, ",")
-					}
-					fields[f.key] = v
-				}
-				out[in.key] = fields
-			}
-		}
-		return out
 	}
 	t.Fatalf("`on:` has no workflow_dispatch")
 	return nil
+}
+
+// dispatchInputs maps each input of the workflow's workflow_dispatch to its fields (a list
+// field as its items joined by ","), failing the test without a workflow_dispatch.
+func dispatchInputs(t *testing.T, lines []line) map[string]map[string]string {
+	t.Helper()
+	out := map[string]map[string]string{}
+	for _, l := range direct(dispatchBlock(t, lines)) {
+		if l.key != "inputs" {
+			continue
+		}
+		for _, in := range direct(children(lines, indexOf(lines, l))) {
+			fields := map[string]string{}
+			for _, f := range direct(children(lines, indexOf(lines, in))) {
+				fields[f.key] = listOrValue(lines, f)
+			}
+			out[in.key] = fields
+		}
+	}
+	return out
+}
+
+// listOrValue is f's value, or the items of a list under it or in flow style joined by ",".
+func listOrValue(lines []line, f line) string {
+	var items []string
+	switch v := f.value; {
+	case v == "":
+		for _, c := range children(lines, indexOf(lines, f)) {
+			items = append(items, unquote(c.text))
+		}
+	case strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]"):
+		for _, it := range strings.Split(strings.Trim(v, "[]"), ",") {
+			items = append(items, unquote(strings.TrimSpace(it)))
+		}
+	default:
+		return v
+	}
+	return strings.Join(items, ",")
 }
 
 // Scenario: Plan's untaint inputs
