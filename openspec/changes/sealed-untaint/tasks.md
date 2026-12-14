@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario "Unknown stage to untaint in": `3-nothing` and `resman`, no stage used, an earlier `sealed-plan/` removed
 - [x] 1.3 Scenario "Not a resource address": `google_cloud_run_v2_service`, a `data.` address, `module.labels`, a `[*]` index, `-lock=false`
 - [x] 1.4 Scenario "An address given twice"
-- [ ] 1.5 Scenario "A stage without addresses or addresses without a stage": stage alone; address with the stage unset, empty, `none`
+- [x] 1.5 Scenario "A stage without addresses or addresses without a stage": stage alone; address with the stage unset, empty, `none`
 - [ ] 1.6 Scenario "The untaint inputs can't add lines to the log"
 
 ## 2. Plan: reaching the named stage (spec stage-untaint)

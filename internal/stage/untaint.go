@@ -25,5 +25,8 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 			problems = append(problems, a+" is given twice (UNTAINT)")
 		}
 	}
+	if (stage == "") != (len(addresses) == 0) {
+		problems = append(problems, "an untaint needs both a stage and the addresses to untaint (UNTAINT_STAGE and UNTAINT)")
+	}
 	return stage, addresses, problems
 }
