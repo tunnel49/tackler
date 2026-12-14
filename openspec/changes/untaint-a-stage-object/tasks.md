@@ -12,7 +12,7 @@
 - [x] 1.10 Scenario "Only an approved run can act as the stage"
 - [x] 1.11 Scenario "Untaint's key is missing or the ring can't be listed"
 - [x] 1.12 Scenario "OpenTofu's error reaches the log"
-- [ ] 1.13 Scenario "The state is never shown"
+- [x] 1.13 Scenario "The state is never shown"
 - [ ] 1.14 Scenario "Stage 2's object is untainted without GitHub settings or an image" (tackler#132's production case)
 
 ## 2. Test list: the workflow (tests/behaviour/workflows/untaint_test.go)
