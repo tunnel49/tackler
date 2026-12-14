@@ -278,19 +278,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
-	for _, b := range imports {
-		if _, literalID := importdesc.Literal(b.ID); b.ForEach || !LiteralAddress(b.To) || !literalID {
-			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
-				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
-		}
-	}
-	descs, msg := j.descriptions(stage)
-	if msg != "" {
-		return planned{}, msg
-	}
 	// Blocks and descriptions are paired as text; a block without a description is an
 	// adoption only when its object is not in the state, which is read later.
-	pairs, undescribed, msg := pairImports(stage, imports, descs)
+	pairs, undescribed, msg := j.pairedImports(stage, imports)
 	if msg != "" {
 		return planned{}, msg
 	}
@@ -459,6 +449,22 @@ func (j job) descriptions(stage string) ([]importdesc.Description, string) {
 		}
 	}
 	return nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// pairedImports checks stage's import blocks and its descriptions as text and pairs them
+// (pairImports), or says why it stops.
+func (j job) pairedImports(stage string, imports []ImportBlock) ([]importdesc.Paired, []string, string) {
+	for _, b := range imports {
+		if _, literalID := importdesc.Literal(b.ID); b.ForEach || !LiteralAddress(b.To) || !literalID {
+			return nil, nil, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
+				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
+		}
+	}
+	descs, msg := j.descriptions(stage)
+	if msg != "" {
+		return nil, nil, msg
+	}
+	return pairImports(stage, imports, descs)
 }
 
 // pairImports pairs stage's import blocks with its descriptions (design.md Decision 1 of

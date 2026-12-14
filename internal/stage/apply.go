@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
@@ -41,6 +43,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return stop(stderr, msg)
 	}
+	// The sealed objects to import are found in the checkout's code and descriptions, checked
+	// as Plan checks them, before any call (design.md Decision 4 of import-declared-state).
+	toImport, msg := j.importsToApply(stage, cfg.imports)
+	if msg != "" {
+		return stop(stderr, msg)
+	}
+	_ = toImport
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
@@ -275,4 +284,35 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 // oneLine is err's message on one line.
 func oneLine(err error) string {
 	return strings.Join(strings.Fields(err.Error()), " ")
+}
+
+// importsToApply are the descriptions of the sealed objects to import at addresses, read from
+// stage's code and descriptions with the text checks Plan makes, or why Apply stops.
+func (j job) importsToApply(stage string, addresses []string) ([]importdesc.Description, string) {
+	blocks, err := FindImports(j.path(filepath.Join("tofu", stage)))
+	if err != nil {
+		return nil, "can't read the code of stage " + stage + ": " + err.Error()
+	}
+	pairs, undescribed, msg := j.pairedImports(stage, blocks)
+	if msg != "" {
+		return nil, msg
+	}
+	var descs []importdesc.Description
+	var problems []string
+	for _, a := range addresses {
+		i := slices.IndexFunc(pairs, func(p importdesc.Paired) bool { return p.Description.To == a })
+		switch {
+		case i >= 0:
+			descs = append(descs, pairs[i].Description)
+		case slices.Contains(undescribed, a):
+			problems = append(problems, a+" has no description in tofu/"+stage+"/imports/")
+		default:
+			problems = append(problems, a+" has no import block in tofu/"+stage+"/ and no description in tofu/"+stage+"/imports/")
+		}
+	}
+	if len(problems) > 0 {
+		return nil, "nothing was applied to stage " + stage + ": the sealed objects to import (IMPORTS) can't be found in the checkout: " +
+			strings.Join(problems, "; ") + "; run Setup · Plan again"
+	}
+	return descs, ""
 }
