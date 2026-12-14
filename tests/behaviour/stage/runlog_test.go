@@ -51,3 +51,13 @@ func TestThePlanRunsPageIsInTheLog(t *testing.T) {
 		"To apply it, start Setup · Apply (https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.")
 	plainText(t, res.Stderr)
 }
+
+// Scenario: The Plan run's page is in the log (`stage plan <stage>`, one stage's section)
+func TestOneStagesPlanSectionIsInTheLog(t *testing.T) {
+	res := start(t, run{})
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	logHolds(t, res.Stderr, "Stage 1-resman", "State generation: "+generation, strings.TrimSpace(planStdout))
+	plainText(t, res.Stderr)
+}
