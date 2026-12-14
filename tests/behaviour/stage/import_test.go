@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
@@ -70,6 +71,51 @@ func importFiles(t *testing.T) map[string]string {
 // importState is the import run's stage 2 state: the bug label, no service.
 var importState = []stateEntry{{module: "module.labels", typ: "github_label", name: "this", key: "tackler/bug"}}
 
+// resourceSchema is a resource type's schema as `tofu providers schema -json` shows it, in
+// short: its version, its attributes and the one attribute marked sensitive, if any.
+type resourceSchema struct {
+	version    int
+	attributes []string
+	sensitive  string
+}
+
+// serviceSchema is the schema's google_cloud_run_v2_service (the spec's conventions): version
+// 0, exactly the description's attributes, none sensitive.
+func serviceSchema() resourceSchema {
+	return resourceSchema{attributes: []string{"name", "location", "labels", "template"}}
+}
+
+// schemaJSON is `tofu providers schema -json` for stage 2's providers, the Google provider
+// with the given resource types.
+func schemaJSON(types map[string]resourceSchema) string {
+	resources := map[string]any{}
+	for typ, rs := range types {
+		attributes := map[string]any{}
+		for _, a := range rs.attributes {
+			attr := map[string]any{"type": "string", "optional": true}
+			if a == rs.sensitive {
+				attr["sensitive"] = true
+			}
+			attributes[a] = attr
+		}
+		resources[typ] = map[string]any{"version": rs.version, "block": map[string]any{"attributes": attributes}}
+	}
+	empty := map[string]any{"provider": map[string]any{"version": 0, "block": map[string]any{}}}
+	return asJSON(map[string]any{
+		"format_version": "1.0",
+		"provider_schemas": map[string]any{
+			googleSource:                             map[string]any{"provider": map[string]any{"version": 0, "block": map[string]any{}}, "resource_schemas": resources},
+			"registry.opentofu.org/hashicorp/random": empty,
+			"tunnel49.local/tackler/github":          empty,
+		},
+	})
+}
+
+// schemaAnswer answers `tofu providers schema -json` in stage 2 with schema.
+func schemaAnswer(schema string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: schema}, "tofu", "providers", "schema", "-json").In(workloads.dir())
+}
+
 // importRun is an import run changed by r: r.files, when set, replace importFiles (a test
 // starts from importFiles and changes them), r's env wins over stage 2's settings.
 func importRun(t *testing.T, r planRun) inproc.Result {
@@ -82,7 +128,8 @@ func importRun(t *testing.T, r planRun) inproc.Result {
 	if r.files == nil {
 		r.files = importFiles(t)
 	}
-	r.answers = append(r.answers, pull(importState))
+	r.answers = append(r.answers, pull(importState),
+		schemaAnswer(schemaJSON(map[string]resourceSchema{"google_cloud_run_v2_service": serviceSchema()})))
 	if r.show == "" {
 		r.show = showJSON(nil, false)
 	}
@@ -188,5 +235,32 @@ func TestAnImportWithoutADescription(t *testing.T) {
 	notPlanned(t, res, workloads)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
+	}
+}
+
+// --- Requirement: A description is complete for its resource type ---
+
+// Scenario: A missing or unknown attribute
+func TestAMissingOrUnknownAttribute(t *testing.T) {
+	missing := serviceAttributes()
+	delete(missing, "labels")
+	unknown := serviceAttributes()
+	unknown["colour"] = "blue"
+	cases := map[string]struct {
+		attributes map[string]any
+		name       string
+	}{
+		"labels left out": {missing, "labels"},
+		"an extra colour": {unknown, "colour"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			files := importFiles(t)
+			files[descPath] = asJSON(descriptionOf(serviceAddr, serviceID, c.attributes))
+			res := importRun(t, planRun{files: files})
+			msg := runStopped(t, res)
+			mentions(t, msg, serviceAddr, c.name)
+			notPlanned(t, res, workloads)
+		})
 	}
 }
