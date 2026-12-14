@@ -221,6 +221,7 @@ type applyConfig struct {
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
 	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
+	imports     []string // the sealed objects to import (spec stage-import)
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -262,6 +263,8 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	}
 	var bad []string
 	c.untaint, bad = untaintAddresses(get)
+	problems = append(problems, bad...)
+	c.imports, bad = addressList(get, "IMPORTS")
 	problems = append(problems, bad...)
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)

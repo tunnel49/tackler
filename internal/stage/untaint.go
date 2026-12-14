@@ -39,13 +39,19 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 // untaintAddresses reads UNTAINT, the addresses to untaint separated by white space, in the
 // order given, and lists every one that is not a literal resource address or is given twice.
 func untaintAddresses(get func(string) string) ([]string, []string) {
+	return addressList(get, "UNTAINT")
+}
+
+// addressList reads the setting name, addresses separated by white space, in the order given,
+// and lists every one that is not a literal resource address or is given twice.
+func addressList(get func(string) string, name string) ([]string, []string) {
 	var problems []string
-	addresses := strings.Fields(get("UNTAINT"))
+	addresses := strings.Fields(get(name))
 	for i, a := range addresses {
 		if !LiteralAddress(a) {
-			problems = append(problems, a+" is not a resource address (UNTAINT), such as google_cloud_run_v2_service.tackler")
+			problems = append(problems, a+" is not a resource address ("+name+"), such as google_cloud_run_v2_service.tackler")
 		} else if slices.Index(addresses, a) < i && slices.Index(addresses[i+1:], a) < 0 {
-			problems = append(problems, a+" is given twice (UNTAINT)")
+			problems = append(problems, a+" is given twice ("+name+")")
 		}
 	}
 	return addresses, problems
