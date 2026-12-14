@@ -1062,6 +1062,12 @@ func TestTheMessageSaysWhatToDoNext(t *testing.T) {
 	res := startApply(t, apply{fresh: &fresh})
 	msg := refusedForDifference(t, res)
 	mentions(t, msg, "Setup · Plan", "Setup · Apply")
+	// The state now records the live objects: the same plan ID can't be applied again.
+	for where, text := range map[string]string{"the message": msg, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if strings.Contains(text, "same plan ID") {
+			t.Errorf("%s says to apply the same plan ID again:\n%s", where, text)
+		}
+	}
 	for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
 		for _, s := range []string{"undo them", "keep them", "Changes made outside Tackler"} {
 			if strings.Contains(text, s) {
