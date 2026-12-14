@@ -385,3 +385,44 @@ func TestTheStateIsNeverShownByUntaint(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Stage 2's object is untainted without GitHub settings or an image
+//
+// tackler#132's production case: stage 2's first Apply created the Cloud Run service, failed
+// to read it back (403) and left it tainted in the state.
+func TestStage2sObjectIsUntaintedWithoutGitHubSettingsOrAnImage(t *testing.T) {
+	const service = "google_cloud_run_v2_service.tackler"
+	workloadsRW := "tackler-workloads-rw@" + seed + ".iam.gserviceaccount.com"
+	res := startUntaint(t, untaint{
+		args: []string{"untaint", "2-workloads", service},
+		files: map[string]string{
+			"tofu/2-workloads/main.tf":      "resource \"google_cloud_run_v2_service\" \"tackler\" {}\n",
+			"tofu/2-workloads/variables.tf": "variable \"signin_image\" {\n  type = string\n}\nvariable \"owner\" {\n  type = string\n}\n",
+		},
+		state: taintState(stateResource{address: service, tainted: true, values: map[string]any{"name": "tackler", "deletion_protection": true}}),
+		unset: []string{"GITHUB_API_URL", "GITHUB_REPOSITORY_OWNER", "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT"},
+	})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	if got := untainted(res); len(got) != 1 || got[0] != "tofu/2-workloads: "+service {
+		t.Errorf("untainted %q, want exactly %s in tofu/2-workloads", got, service)
+	}
+	for _, c := range calls(res, "gcloud") {
+		for _, a := range c.Args {
+			if acct, ok := strings.CutPrefix(a, "--impersonate-service-account="); ok && acct != workloadsRW {
+				t.Errorf("%s acts as %s, want only %s", c.Line(), acct, workloadsRW)
+			}
+		}
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v, _ := c.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN"); v != rwToken {
+			t.Errorf("%s: GOOGLE_OAUTH_ACCESS_TOKEN = %q, want the read-write token", c.Line(), v)
+		}
+		for _, module := range []string{"repos", "labels", "planning"} {
+			if v := c.Lookup("TF_VAR_token_" + module); len(v) != 1 || v[0] != "none" {
+				t.Errorf("%s: the token of %s is %q, want none", c.Line(), module, v)
+			}
+		}
+	}
+}
