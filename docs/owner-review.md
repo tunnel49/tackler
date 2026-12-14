@@ -291,6 +291,30 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
+## Change maintenance-blocks
+
+- **The dated comment is the first line of the comment run directly above a block**; more
+  comment lines may follow it, and a file's header comment must be set apart by a blank line.
+- **A line added inside a block already there is refused**: each run of added lines must be
+  whole `import`/`moved`/`removed` blocks with their comments, read on its own.
+- **The maintenance track has OpenTofu read each `maintenance.tf`** (`tofu fmt` without writing:
+  a syntax error fails, formatting doesn't) and **checks every `maintenance.tf` under `tofu/`**,
+  not only the changed ones. The rules and OpenTofu read the files as checked out (on a pull
+  request, GitHub's merge of the head into the base); the diff, its line numbers and the listed
+  blocks come from git's comparison of the head with the merge base.
+- **A pull request that changes no file takes the normal track; one that only removes blocks
+  fails the maintenance track** (cleanup deferred); blocks are removed in a normal pull request.
+- **A `removed` block can't name one instance of a `for_each`** (OpenTofu 1.13.11 refuses
+  `from` with a key): forgetting one label or project alone isn't possible with a block.
+- **Spec `stage-plan` is left as it is**: Plan refuses an adoption wherever the `import` is.
+- **A forgetting `removed` block keeps OpenTofu's forget notice**: OpenTofu 1.13.11 prints
+  "Warning: Resource will be removed from the state" for every `removed` block, also with
+  `lifecycle { destroy = false }`. Forgetting an object is an unusual step, so this notice is
+  taken as expected; the scenario checks only that "Missing lifecycle from the removed block"
+  never shows.
+- **The command is `cmd/ci-track`** (logic in `internal/citrack`), and it reads
+  `GITHUB_EVENT_NAME`, `BASE_SHA` and `HEAD_SHA`.
+
 ## Change sealed-untaint
 
 - **Apply untaints the real state before its new plan** (design.md, Decision 2), once every
@@ -400,3 +424,6 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   condition; see `2026-12-14-cloud-run-create-unconditioned` above) also
   that revisions are named under the service, as the condition assumes, and that
   `cpu_idle = false` with no CPU limit set is accepted.
+- From change `maintenance-blocks`: that `actions/checkout` with `fetch-depth: 0` on a pull
+  request has both the base and the head commit, so `git diff <base>...<head>` finds their merge
+  base.

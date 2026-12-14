@@ -50,7 +50,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      variables, units .tf: a folder per unit inside units, stage 2's roles
                      there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
                      exists (versions, variables, providers (github one per module, no
-                     default), main (reads outputs/1-resman.json), moved, signin (the
+                     default), main (reads outputs/1-resman.json), maintenance, signin (the
                      Cloud Run service) .tf;
                      modules/labels, modules/unit, modules/project; lock file
                      committed: Tackler's provider version only, no hashes; google and random
@@ -63,6 +63,7 @@ tests/behaviour/<command>/  behaviour tests that call the command's API in-proce
                             the new-organization run against a fixture clone and a served
                             stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
+tests/behaviour/ci-track/   ci's track decision with fake git and tofu
 tests/behaviour/github-provider/  the provider served in-process, real tofu against the
                             fake GitHub API (install_test.go: built into a mirror)
 tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
@@ -132,7 +133,16 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID; `open` outputs `stage`, `state-generation`, `modules` and `untaint`), logic in
-  `internal/planid` (also the seal, whose record holds the `untaint` list); `cmd/require-operator` (Admin or
+  `internal/planid` (also the seal, whose record holds the `untaint` list); `cmd/ci-track` (ci's track, run by
+  `.github/workflows/ci.yaml` after the toolchain: for a pull request (`GITHUB_EVENT_NAME`) it
+  lists the files changed from the merge base of `BASE_SHA` and `HEAD_SHA` (`git diff --raw -z`,
+  never quoted; git through `run.Runner`); only `maintenance.tf` files under `tofu/` changed →
+  it checks the pull request only adds whole blocks (no deleted or renamed file, no mode
+  change, a patch header it can't read stops it), runs the maintenance rules on `tofu/`, has `tofu fmt` (not writing) read each
+  `maintenance.tf`, lists the added blocks on the run page and hands on `track=maintenance`;
+  anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
+  rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);
+  `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
   `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
@@ -227,7 +237,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `tofu/2-workloads/` (the sign-in service in signin.tf: its plan fails when
   `config/github/apps/signin.json`'s callback isn't the service's address, so the harness gives
   stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
-  `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
+  `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
+  `maintenance.tf`;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
@@ -254,6 +265,15 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   stage code grants only with `google_*_iam_member`; no Gandi resource in stage
   code. Checked by
   `tests/behaviour/object-writes/`, the stage text check and the stand-in `gcloud`.
+- State maintenance (spec `state-maintenance`): `import`, `moved` and `removed` blocks only in
+  a `maintenance.tf` of a stage directory or a module directory under it (`import` only in the
+  stage's own), which holds nothing else but comments and blank lines; each block with a
+  comment directly above whose first line is `# YYYY-MM-DD: <why>`; `removed` always with
+  `lifecycle { destroy = false }`. ci has two tracks: a pull request that changes only
+  `maintenance.tf` files under `tofu/`, and only adds whole blocks, takes the maintenance track
+  and skips the unit and behaviour tests, the OpenSpec validation and actionlint; anything else
+  runs everything. A block tied to a code change goes in that change's (normal) pull request;
+  blocks are removed in a normal pull request.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
 - PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
 - YAML files end in `.yaml`, except the OpenSpec files it names itself.

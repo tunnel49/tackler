@@ -898,7 +898,7 @@ func standInStorage(t *testing.T, content string) string {
 }
 
 // plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the
-// tree, such as config/github/labels.yaml or tofu/2-workloads/moved.tf), replacing what is
+// tree, such as config/github/labels.yaml or tofu/2-workloads/maintenance.tf), replacing what is
 // there: a scenario's own configuration, or a scenario's own `.tf` file added to the stage
 // copy, as a rename note.
 func (s *liveStage) plant(stage, name, path string) {

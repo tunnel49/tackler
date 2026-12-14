@@ -238,7 +238,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
   would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
   block) fails, naming it. A rename takes one `moved` block for the entry
-  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `moved.tf`),
+  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
   source (`google_storage_bucket_object_content`, stage 2's only one), as stage 1 reads stage
@@ -255,7 +255,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
   only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
   Taking a label out deletes it; a rename needs a `moved` block in the same change
-  (`tofu/2-workloads/moved.tf` holds the commented example, `labels.yaml` says so), or the
+  (`tofu/2-workloads/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
@@ -1018,6 +1018,47 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   Run resource of another type than `google_cloud_run_v2_service`, or a service whose image is
   known only after apply; the stage check refuses declaring another Cloud Run type. Old images stay in the repository (content-addressed, harmless); no
   cleanup policy yet.
+
+## State maintenance and ci's tracks (spec: `state-maintenance`)
+
+Bringing an object into a stage's state, moving an address and forgetting an object are
+committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenance.tf` files.
+
+- **Where:** a `maintenance.tf` in a stage directory (`tofu/<n>-<name>/`) or a module directory
+  under it (`modules/…`), never in a stage's `tests/` or elsewhere, and no such block in any
+  other file. A `maintenance.tf` holds only those blocks, comments and blank lines. `import`
+  only in the stage's own `maintenance.tf` (OpenTofu refuses it in a module); Plan still refuses
+  a stage that would adopt an object (see "Plan").
+- **What each says:** a comment directly above the block whose first line is
+  `# YYYY-MM-DD: <why>` (a real date, a reason; more comment lines may follow); a `removed`
+  block always `lifecycle { destroy = false }`: Tackler forgets, never destroys, through it.
+  OpenTofu (1.13.11) can't forget one instance of a `for_each` this way (`from` takes no key).
+- **The check:** `internal/citrack`'s `Check(root)` reads `tofu/**/*.tf` as text (standard
+  library only, so no HCL parser): top-level blocks found with comments, strings and heredocs
+  taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
+  text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
+  normal ci run checks the rules; the maintenance track runs it on the checkout.
+- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+  history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
+  with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
+  `pull_request` it lists the changed files with `git diff --raw -z --find-renames
+  <base>...<head>` (from the merge base, so the base branch's later changes don't count; NUL-
+  separated, so no name is quoted): at least one changed file and all of them `maintenance.tf`
+  under `tofu/` → the maintenance track; anything else → normal. On the maintenance track it
+  refuses a deleted or renamed file and a changed mode, reads the patch
+  (`git diff --find-renames --unified=0`) for the listed files only and stops on a file header
+  it can't read (a name git quotes); it refuses a removed or changed line, a run of added lines
+  that starts or ends inside a block of the head's file, and a run that isn't whole
+  `import`/`moved`/`removed` blocks with their comments; runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
+  `tofu/` (`tofu fmt -write=false -list=false`, which fails on a syntax error, not on
+  formatting); and writes the added blocks (file and line, kind, address(es), dated comment) to
+  the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
+  program's own standard error, and no track is handed on: the job fails. The OpenSpec
+  validation, Node's set-up, the unit tests, the behaviour tests and actionlint have
+  `if: steps.track.outputs.track != 'maintenance'`.
+- **Not yet:** a pull request that only removes applied blocks fails the maintenance track
+  (cleanup deferred); blocks are removed in a normal pull request. Planning and approving an
+  `import` is a later change.
 
 ## Tests
 

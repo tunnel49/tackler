@@ -1,5 +1,9 @@
 # ci — every PR and push to spec-first: Go tests (unit and behaviour), the OpenSpec specs and
 # changes, workflow lint. No secrets and no token beyond contents read.
+# Two tracks (spec state-maintenance): a pull request that only adds blocks to maintenance.tf
+# files under tofu/ takes the maintenance track, which checks those blocks and skips the heavy
+# steps (unit and behaviour tests, OpenSpec validation, actionlint); anything else takes the
+# normal track and runs everything. Job ci, the required check, always runs and reports.
 name: "Check · Lint and test"
 
 on:
@@ -28,6 +32,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history: the track compares a pull request's head with where it left its
+          # base branch (their merge base).
+          fetch-depth: 0
 
       - name: Install Go and OpenTofu (pinned versions, hashes checked)
         uses: ./.github/actions/install-toolchain
@@ -42,11 +49,22 @@ jobs:
           key: go-${{ runner.os }}-${{ hashFiles('go.sum', '.github/actions/install-toolchain/action.yaml') }}-${{ github.run_id }}
           restore-keys: go-${{ runner.os }}-${{ hashFiles('go.sum', '.github/actions/install-toolchain/action.yaml') }}-
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # The track (cmd/ci-track): maintenance or normal, handed on as steps.track.outputs.track.
+      # No condition: a failure here fails the job before any step it would skip.
+      - name: Decide the track (a pull request that only adds maintenance blocks skips the heavy steps)
+        id: track
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./cmd/ci-track
+
+      - if: steps.track.outputs.track != 'maintenance'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
       - name: OpenSpec specs and changes are valid
+        if: steps.track.outputs.track != 'maintenance'
         run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
 
       - name: YAML files end in .yaml
@@ -77,6 +95,7 @@ jobs:
       # variables the test read, and harnesses read all of them (internal/testsupport/cachekey),
       # which would include each run's GITHUB_* and RUNNER_*.
       - name: Unit tests (cmd/ and internal/)
+        if: steps.track.outputs.track != 'maintenance'
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
           mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
@@ -88,9 +107,11 @@ jobs:
       # under real OpenTofu against a fake GitHub API: OpenTofu is installed above. Skipped
       # until tests/ exists.
       - name: Behaviour tests (tests/behaviour)
+        if: steps.track.outputs.track != 'maintenance'
         run: |
           if [ ! -d tests ]; then echo "no behaviour tests yet"; exit 0; fi
           env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test ./tests/...
 
       - name: actionlint
+        if: steps.track.outputs.track != 'maintenance'
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color

@@ -282,7 +282,7 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 
 	// Planned again with example renamed to demo and the moved block.
 	s.plant("2-workloads", "demo-and-trial.units.yaml", "config/gcp/units.yaml")
-	s.plant("2-workloads", "rename-example-to-demo.moved.tf", "tofu/2-workloads/moved.tf")
+	s.plant("2-workloads", "rename-example-to-demo.moved.tf", "tofu/2-workloads/maintenance.tf")
 	s.must(append([]string{"plan", "-refresh=false", "-out=rename"}, testInputs...)...)
 
 	const (

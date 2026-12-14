@@ -252,6 +252,27 @@ untainted (its message and run page say so): the state has changed, so the same 
 used again. Start **Setup · Plan** again without the untaint inputs, read the new plan, and apply
 its plan ID.
 
+## Maintain the state
+
+Moving an address, forgetting an object or (later) bringing one in is done with a maintenance
+pull request (spec `state-maintenance`):
+
+1. Any preparation the blocks need (a code change, a rename in `config/`) goes in an earlier,
+   normal pull request, with its own `moved` blocks where the change needs them.
+2. The maintenance pull request changes only `maintenance.tf` files under `tofu/`, in the stage
+   directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and only adds
+   whole blocks; it removes or changes no line and deletes or renames no file.
+3. Each block has, directly above it, a comment whose first line is `# YYYY-MM-DD: <why>`.
+   The comment run directly above a block is its dated comment, so a file's header comment
+   is kept apart from the first block's dated comment by a blank line.
+   A `removed` block says `lifecycle { destroy = false }`: it forgets the object and leaves it
+   in place. An `import` goes only in the stage's own `maintenance.tf`, and Plan still refuses
+   a stage that would adopt an object until the change that plans imports.
+4. ci takes the maintenance track: it checks the blocks, lists them on its run page and skips
+   the build and the acceptance tests. Once merged, Plan and Apply the stage as usual.
+
+Blocks stay after their Apply for now; taking them out is done in a normal pull request.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does
