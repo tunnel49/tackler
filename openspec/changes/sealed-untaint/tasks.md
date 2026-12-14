@@ -55,7 +55,7 @@
 - [x] 5.4 Scenario "An object no longer in the state": nothing untainted, no write token, tokens revoked
 - [x] 5.5 Scenario "An object no longer tainted"
 - [x] 5.6 Scenario "The objects are untainted, then planned and applied": untainted once, with the read-write access and `key-2`, after the generation check and before the new plan
-- [ ] 5.7 Scenario "The objects are untainted, then planned and applied": applied from the new plan, the untainted section before `applied`, the other tainted object untouched
+- [x] 5.7 Scenario "The objects are untainted, then planned and applied": applied from the new plan, the untainted section before `applied`, the other tainted object untouched
 - [ ] 5.8 Scenario "Several objects are untainted": in the order given
 - [ ] 5.9 Scenario "The untaint waits for the read credentials"
 - [ ] 5.10 Scenario "Untaint in a stage without module credentials": stage `1-resman`

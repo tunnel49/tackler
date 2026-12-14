@@ -120,3 +120,14 @@ func applied(stage string) string {
 	return "## Stage " + stage + ": applied\n\n" +
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
 }
+
+// untainted is the run page section for the objects Apply untainted before its new plan.
+func untainted(stage string, addresses []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Stage %s: untainted\n\nApply untainted the objects the approved plan names, before planning again:\n\n", stage)
+	for _, a := range addresses {
+		b.WriteString("- " + span(a) + "\n")
+	}
+	b.WriteString("\n")
+	return b.String()
+}
