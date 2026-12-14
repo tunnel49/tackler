@@ -180,7 +180,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
 				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 		}
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
+		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint, failed == nil)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		// The message says the untaint itself; the replaced stop would say it twice.

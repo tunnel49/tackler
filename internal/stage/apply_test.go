@@ -192,17 +192,27 @@ func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)), withEarlierSummary)
 	want := earlier + "## Stage 1-resman: not applied\n\n" +
-		"Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n" +
+		"Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was applied, and no live object was changed.\n\n" +
 		"| Object | Approved plan | New plan | Attributes that differ |\n" +
 		"|---|---|---|---|\n" +
 		"| `google_folder.units` | update | replace | |\n" +
 		"| `google_folder.weave` | none | update | `display_name`, `labels` |\n" +
 		"| `` module.m[\"a\\|b`c\"].google_folder.x `` | none | create | `display_name` |\n" +
 		"| output `folders` | none | update | |\n\n" +
-		"If a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
-		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n"
+		"The state now records the live objects as Apply read them, so this plan ID can't be applied. " +
+		"Run Setup · Plan again: its plan shows the change they need, and its plan ID is the one to apply.\n\n"
 	if res.Summary != want {
 		t.Errorf("run page:\n%s\nwant:\n%s", res.Summary, want)
+	}
+}
+
+func TestTheRunPageSaysWhenRecordingTheLiveObjectsFailed(t *testing.T) {
+	res := applyResman(t, applyFake(t,
+		fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...),
+		fakecli.Exact(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", refreshCall...)))
+	want := "Recording the live objects in the state failed (the log holds OpenTofu's error), so the state may not have been updated. Run Setup · Plan again.\n\n"
+	if res.Code != 1 || !strings.HasSuffix(res.Summary, want) || strings.Contains(res.Summary, "now records") {
+		t.Errorf("exit %d, run page:\n%s\nwant it to end with:\n%s", res.Code, res.Summary, want)
 	}
 }
 
