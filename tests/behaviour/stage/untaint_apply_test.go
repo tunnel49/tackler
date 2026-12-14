@@ -322,3 +322,17 @@ func TestALaterUntaintFails(t *testing.T) {
 	}
 	nothingApplied(t, res.Result)
 }
+
+// Scenario: The state is never shown by Apply
+func TestTheStateIsNeverShownByApply(t *testing.T) {
+	t.Run("applied", func(t *testing.T) {
+		res := untaintApply(t, stage2{}, serviceAddr)
+		wantStage2Applied(t, res)
+		stateNotShown(t, res.Result)
+	})
+	t.Run("no longer tainted", func(t *testing.T) {
+		res := untaintApply(t, stage2{answers: []fakecli.Rule{pull(untainted(serviceAddr))}}, serviceAddr)
+		stopped(t, res.Result, wlFresh)
+		stateNotShown(t, res.Result)
+	})
+}
