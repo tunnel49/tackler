@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // logHolds checks that the log holds each of want as a whole line, trimmed of indentation.
@@ -109,5 +110,21 @@ func TestApplysUntaintedSectionIsInTheLog(t *testing.T) {
 	res := untaintApply(t, stage2{}, serviceAddr)
 	wantStage2Applied(t, res)
 	logHolds(t, res.Stderr, "Stage 2-workloads: untainted", "- "+serviceAddr)
+	plainText(t, res.Stderr)
+}
+
+// Scenario: Apply's page is in the log (refused: each difference as one line)
+func TestApplysNotAppliedSectionIsInTheLog(t *testing.T) {
+	bug := tofuplan.Change{
+		Address: bugAddr, Actions: updateAction,
+		Before: map[string]any{"repository": "tackler", "name": "bug", "color": "d73a4a"},
+		After:  map[string]any{"repository": "tackler", "name": "bug", "color": "ee0701"},
+	}
+	res := startStage2(t, stage2{fresh: planOf(labelsBug(), bug)})
+	stage2Refused(t, res)
+	logHolds(t, res.Stderr, "Stage 2-workloads: not applied",
+		"Object: "+bugAddr+"; Approved plan: none; New plan: update; Attributes that differ: color",
+		"The state now records the live objects as Apply read them, so this plan ID can't be applied. "+
+			"Run Setup · Plan again: its plan shows the change they need, and its plan ID is the one to apply.")
 	plainText(t, res.Stderr)
 }
