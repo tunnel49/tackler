@@ -374,3 +374,23 @@ func TestADescriptionInTheWrongPlaceOrWithTheWrongNameIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A description not in the form is refused
+func TestADescriptionNotInTheFormIsRefused(t *testing.T) {
+	for name, content := range map[string]string{
+		"not JSON":       "to = google_folder.audit\n",
+		"no provider":    strings.Replace(auditDescription, `"provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",`, "", 1),
+		"an extra key":   strings.Replace(auditDescription, `"schema_version": 0,`, `"schema_version": 0, "notes": "made by hand",`, 1),
+		"to not literal": strings.Replace(auditDescription, `"to": "google_folder.audit"`, `"to": "google_folder.audit[*]"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if content == auditDescription {
+				t.Fatal("the case doesn't change the description")
+			}
+			fails(t, "A description not in the form is refused", map[string]string{
+				"tofu/1-resman/maintenance.tf": auditImport,
+				auditDescribed:                 content,
+			}, auditDescribed)
+		})
+	}
+}

@@ -96,3 +96,58 @@ func TestReadRefusesAFileWithTheWrongName(t *testing.T) {
 		t.Errorf("Read gives %v %v %v, want one problem naming the file", descs, problems, err)
 	}
 }
+
+// Scenario: A description not in the form is refused (and spec stage-import's "A description
+// not in the form")
+func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
+	const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+	for name, content := range map[string]string{
+		"not JSON":                  "described-value-x\n",
+		"JSON cut short":            `{"to": "described-value-x`,
+		"not an object":             `["described-value-x"]`,
+		"no provider":               strings.Replace(auditFolder, `"provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",`, "", 1),
+		"no attributes":             `{"to": "google_folder.audit", "id": "folders/456", "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]", "schema_version": 0}`,
+		"an extra key":              strings.Replace(auditFolder, `"schema_version": 0,`, `"schema_version": 0, "notes": "described-value-x",`, 1),
+		"a key twice":               strings.Replace(auditFolder, `"schema_version": 0,`, `"schema_version": 0, "to": "google_folder.other",`, 1),
+		"more after the object":     auditFolder + `{"described-value-x": 1}`,
+		"to a data source":          strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "data.google_folder.audit"`, 1),
+		"to with a splat":           strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "google_folder.audit[*]"`, 1),
+		"to a module":               strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "module.audit"`, 1),
+		"to not a string":           strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": 1`, 1),
+		"id empty":                  strings.Replace(auditFolder, `"id": "folders/456"`, `"id": ""`, 1),
+		"id not a string":           strings.Replace(auditFolder, `"id": "folders/456"`, `"id": 456`, 1),
+		"provider not an address":   strings.Replace(auditFolder, `"provider[\"registry.opentofu.org/hashicorp/google\"]"`, `"hashicorp/google"`, 1),
+		"schema_version negative":   strings.Replace(auditFolder, `"schema_version": 0`, `"schema_version": -1`, 1),
+		"schema_version a fraction": strings.Replace(auditFolder, `"schema_version": 0`, `"schema_version": 0.5`, 1),
+		"schema_version a string":   strings.Replace(auditFolder, `"schema_version": 0`, `"schema_version": "0"`, 1),
+		"attributes not an object":  strings.Replace(auditFolder, `{"display_name": "described-value-x", "parent": "organizations/1", "deletion_protection": true}`, `["described-value-x"]`, 1),
+		"attributes null":           strings.Replace(auditFolder, `{"display_name": "described-value-x", "parent": "organizations/1", "deletion_protection": true}`, `null`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if content == auditFolder {
+				t.Fatal("the case doesn't change the description")
+			}
+			root := tree(t, map[string]string{p: content})
+			descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+			if err != nil || len(descs) != 0 || len(problems) != 1 {
+				t.Fatalf("Read gives %v %v %v, want one problem", descs, problems, err)
+			}
+			msg := problems[0].Error()
+			if !strings.Contains(msg, "can't read the description") || !strings.Contains(msg, p) {
+				t.Errorf("the problem %q doesn't say it can't read the description %s", msg, p)
+			}
+			if strings.Contains(msg, "described-value-x") {
+				t.Errorf("the problem shows a value: %q", msg)
+			}
+		})
+	}
+}
+
+// An aliased provider's address is in the form.
+func TestReadAcceptsAnAliasedProvider(t *testing.T) {
+	root := tree(t, map[string]string{"tofu/1-resman/imports/2026-12-14-audit-folder.json": strings.Replace(auditFolder,
+		`"provider[\"registry.opentofu.org/hashicorp/google\"]"`, `"provider[\"registry.opentofu.org/hashicorp/google\"].beta"`, 1)})
+	if _, problems, err := importdesc.Read(root, "tofu/1-resman"); err != nil || len(problems) != 0 {
+		t.Errorf("Read refuses an aliased provider: %v %v", problems, err)
+	}
+}
