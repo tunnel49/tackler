@@ -5,11 +5,13 @@
 package behaviour_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
@@ -94,6 +96,68 @@ func stage2Settings() map[string]string {
 	}
 }
 
+// stateSecret is a value the stage 2 state holds, which Plan must never show.
+const stateSecret = "example-state-secret"
+
+// stateEntry is one object of a state as `tofu state pull` prints it.
+type stateEntry struct {
+	module, typ, name string
+	key               any // the instance's index_key: nil, a string or a number
+	tainted           bool
+}
+
+// stateObjects are the objects of an untaint run's stage 2 state: the service and the label
+// tainted, the project not.
+var stateObjects = []stateEntry{
+	{typ: "google_cloud_run_v2_service", name: "tackler", tainted: true},
+	{module: "module.labels", typ: "github_label", name: "this", key: "tackler/bug", tainted: true},
+	{module: `module.unit["weave"].module.project["example"]`, typ: "google_project", name: "this"},
+}
+
+// pulledState is a state as `tofu state pull` prints it (format version 4), with objs and a
+// data source, every object holding stateSecret.
+func pulledState(objs []stateEntry) string {
+	type instance map[string]any
+	type resource map[string]any
+	resources := []resource{{
+		"mode": "data", "type": "google_storage_bucket_object_content", "name": "handed_on",
+		"provider":  `provider["registry.opentofu.org/hashicorp/google"]`,
+		"instances": []instance{{"schema_version": 0, "attributes": map[string]any{"content": stateSecret}}},
+	}}
+	for _, o := range objs {
+		in := instance{"schema_version": 0, "attributes": map[string]any{"id": o.name, "description": stateSecret}}
+		if o.key != nil {
+			in["index_key"] = o.key
+		}
+		if o.tainted {
+			in["status"] = "tainted"
+		}
+		r := resource{"mode": "managed", "type": o.typ, "name": o.name,
+			"provider": `provider["registry.opentofu.org/hashicorp/google"]`, "instances": []instance{in}}
+		if o.module != "" {
+			r["module"] = o.module
+		}
+		if o.key != nil {
+			r["each"] = "map"
+		}
+		resources = append(resources, r)
+	}
+	data, err := json.MarshalIndent(map[string]any{
+		"version": 4, "terraform_version": "1.13.11", "serial": 7,
+		"lineage": "3f6c2d1e-0000-4000-8000-000000000002", "outputs": map[string]any{}, "resources": resources,
+		"check_results": nil,
+	}, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return string(data) + "\n"
+}
+
+// pull answers `tofu state pull` in stage 2 with a state of objs.
+func pull(objs []stateEntry) fakecli.Rule {
+	return fakecli.Prefix(fakecli.Answer{Stdout: pulledState(objs)}, "tofu", "state", "pull").In(workloads.dir())
+}
+
 // untaintRun is an untaint run (the spec's conventions) changed by r: the repository's own
 // tofu/2-workloads/ with its settings, and the untaint inputs stage and addresses; r's env
 // wins, so a test can unset or change them.
@@ -111,6 +175,7 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 		files[k] = v
 	}
 	r.files = files
+	r.answers = append(r.answers, pull(stateObjects))
 	return sealRun(t, r)
 }
 
@@ -212,4 +277,14 @@ func TestAnEarlierStageHasChanges(t *testing.T) {
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run; it holds %q", sealed, files(t, res.Path(sealed)))
 	}
+}
+
+// --- Requirement: Only tainted objects in the state are untainted ---
+
+// Scenario: An address not in the state
+func TestAnUntaintAddressNotInTheState(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, "google_cloud_run_v2_service.missing")
+	msg := runStopped(t, res)
+	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-workloads")
+	wantPlanned(t, res, bootstrap.name, resman.name)
 }
