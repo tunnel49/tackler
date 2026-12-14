@@ -157,6 +157,11 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
 			"If a data source or the code it reads changed, run Setup · Plan again. " +
 			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
+		for _, op := range cfg.ops {
+			if op.Verb == "untaint" {
+				msg += " Mind that the untaint of " + op.Address + " was done and stays: run Setup · Plan again to see the stage as it is now."
+			}
+		}
 		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
