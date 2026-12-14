@@ -4,10 +4,13 @@ package planid_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // in is the path of a sealed file in the copy fetched/ of the working directory dir.
@@ -335,6 +338,48 @@ func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 	})
 	succeeded(t, o.Result)
 	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug)
+}
+
+// --- Requirement: The sealed objects reach Apply only through the opened plan (change
+// sealed-untaint) ---
+
+// resealed is a copy of a sealed plan of stage 1-resman whose record is changed by edit, and
+// the plan ID its files hash to: the scenario's "resealed so that they hash to the plan ID",
+// the only place these tests compute a hash.
+func resealed(t *testing.T, edit func(record map[string]any)) (dir, id string) {
+	t.Helper()
+	sealed, _ := sealedPlan(t, seal{})
+	dir = filepath.Join(t.TempDir(), "sealed-plan")
+	copyTree(t, sealed, dir)
+	path := filepath.Join(dir, "plan-meta.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	edit(record)
+	if data, err = json.MarshalIndent(record, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := planid.HashDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, "555-" + hash
+}
+
+// Scenario: A record with a malformed untaint list is refused (no untaint list)
+func TestARecordWithoutAnUntaintListIsRefused(t *testing.T) {
+	dir, id := resealed(t, func(r map[string]any) { delete(r, "untaint") })
+	o := runOpenOf(t, open{}, dir, id)
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "the record of the sealed plan is malformed")
 }
 
 // --- Requirement: A refused plan tells Apply nothing ---

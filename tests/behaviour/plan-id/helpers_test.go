@@ -3,7 +3,8 @@
 // in-process, each in a fresh working directory: planid.Main with a fake GitHub API
 // (internal/testsupport/githubapi), and, to make "a sealed plan", stage.Main's `plan-run` with
 // the in-process fake gcloud and tofu (fakecli.InProcess), whose sealed-plan/ is copied into the
-// next run's fetched/ and whose plan ID is read from its run page. They never compute a hash.
+// next run's fetched/ and whose plan ID is read from its run page. They never compute a hash
+// but to reseal a changed record (resealed, change sealed-untaint).
 // planid.Main is given no runner; noProgram checks that its package can't start a program.
 //
 // This file holds the conventions of the spec (a valid check, a sealed plan, a valid open,
