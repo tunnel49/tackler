@@ -285,3 +285,27 @@ func TestTheNewPlanDiffersAfterTheUntaint(t *testing.T) {
 	noWriteToken(t, res)
 	allRevoked(t, res)
 }
+
+// --- Requirement: OpenTofu's own error reaches the log ---
+
+// failure is what OpenTofu prints on standard error when a step fails.
+var failure = fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
+
+// Scenario: OpenTofu's error reaches Apply's log
+func TestOpenTofusErrorReachesApplysLog(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer fakecli.Rule
+		want   []string
+	}{
+		"reading the state": {fakecli.Prefix(failure, "tofu", "state", "pull").In(wlDir), nil},
+		"clearing the taint": {fakecli.Prefix(failure, "tofu", "untaint").In(wlDir),
+			[]string{"tofu untaint failed for stage 2-workloads"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := untaintApply(t, stage2{answers: []fakecli.Rule{tc.answer}}, serviceAddr)
+			msg := stopped(t, res.Result, wlFresh)
+			mentions(t, msg, append([]string{"stage 2-workloads", "Error: example failure"}, tc.want...)...)
+			nothingApplied(t, res.Result)
+		})
+	}
+}

@@ -60,7 +60,7 @@
 - [x] 5.9 Scenario "The untaint waits for the read credentials"
 - [x] 5.10 Scenario "Untaint in a stage without module credentials": stage `1-resman`
 - [x] 5.11 Scenario "The new plan differs after the untaint": message and `not applied` section say what was untainted; no write token; tokens revoked
-- [ ] 5.12 Scenario "OpenTofu's error reaches Apply's log": reading the state fails; clearing the taint fails
+- [x] 5.12 Scenario "OpenTofu's error reaches Apply's log": reading the state fails; clearing the taint fails
 - [ ] 5.13 Scenario "A later untaint fails": the first named as untainted, no new plan
 - [ ] 5.14 Scenario "The state is never shown by Apply": an apply that succeeds, and one that stops because the object is no longer tainted
 - [ ] 5.15 Scenarios of stage-apply's "Plans that propose different changes stop Apply" still pass unchanged (no untaint given)
