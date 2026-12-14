@@ -173,12 +173,7 @@ func appendTo(file, name, text string) error {
 // listing is the run page's line for a block a pull request adds to file: its kind, its
 // address(es) and its dated comment line.
 func listing(file string, a addedRun, b block) string {
-	attrs := map[string]string{}
-	for _, l := range b.code {
-		if m := attribute.FindStringSubmatch(l); m != nil {
-			attrs[m[1]] = m[2]
-		}
-	}
+	attrs := attributes(b)
 	var addr string
 	switch b.kind {
 	case "import":
@@ -193,7 +188,18 @@ func listing(file string, a addedRun, b block) string {
 }
 
 // attribute matches an attribute line of a block: its name and its value.
-var attribute = regexp.MustCompile(`^\s*(from|to)\s*=\s*(.*?)\s*$`)
+var attribute = regexp.MustCompile(`^\s*(from|to|id)\s*=\s*(.*?)\s*$`)
+
+// attributes are a maintenance block's from, to and id, each as the code writes it.
+func attributes(b block) map[string]string {
+	attrs := map[string]string{}
+	for _, l := range b.code {
+		if m := attribute.FindStringSubmatch(l); m != nil {
+			attrs[m[1]] = m[2]
+		}
+	}
+	return attrs
+}
 
 // lookup returns the value of a variable in env, the last one winning as in exec.
 func lookup(env []string) func(string) string {

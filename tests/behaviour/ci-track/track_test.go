@@ -293,6 +293,20 @@ import {
 }
 `
 
+// weaveDescription is the description of the object adoptBlock imports; its attributes hold
+// described-value-x.
+const weaveDescription = `{
+  "to": "google_folder.unit[\"weave\"]",
+  "id": "folders/123456789012",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 0,
+  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+}
+`
+
+// weaveDescribed is the place of weaveDescription.
+const weaveDescribed = "tofu/1-resman/imports/2026-12-14-weave-folder.json"
+
 // addsAdoption is git's diff of a pull request that adds adoptBlock to stage 1's
 // maintenance.tf (lines 2 to 7).
 const addsAdoption = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
@@ -315,6 +329,7 @@ func TestAddedBlocksPass(t *testing.T) {
 		diff:    addsAdoption + addsRename,
 		files: map[string]string{
 			"tofu/1-resman/maintenance.tf":    stage1Maintenance + adoptBlock,
+			weaveDescribed:                    weaveDescription,
 			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
 		},
 	})

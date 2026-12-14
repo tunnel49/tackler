@@ -14,6 +14,8 @@
 //   - ReadAll(root) reads every file under an imports/ directory of root's tofu/ (ci's rules).
 //   - CheckPath(p) checks a description's place and name.
 //   - Parse(p, data) reads a description's content in the form.
+//   - Pair(blocks, descs) pairs a stage's import blocks with its descriptions by address; each
+//     violation is a *Problem, with its Kind.
 //
 // Messages name files, addresses and attribute names, never an attribute's value.
 package importdesc
@@ -216,4 +218,71 @@ func Parse(p string, data []byte) (Description, error) {
 		return Description{}, errors.New(`its "attributes" is not a JSON object`)
 	}
 	return d, nil
+}
+
+// Block is an import block: its file's path from the repository's top (slashes), the line it
+// starts on, its to and its id, each as the code writes it (the expression's text, so a
+// literal id is a quoted string).
+type Block struct {
+	File string
+	Line int
+	To   string
+	ID   string
+}
+
+// Paired is an import block with its description.
+type Paired struct {
+	Block       Block
+	Description Description
+}
+
+// Kind is the kind of a pairing problem.
+type Kind int
+
+const (
+	// NoDescription is an import block without a description.
+	NoDescription Kind = iota + 1
+)
+
+// Problem is an import block and description that don't pair: its kind, the address, and the
+// blocks and descriptions involved. Its message names files, lines and the address.
+type Problem struct {
+	Kind         Kind
+	To           string
+	Blocks       []Block
+	Descriptions []Description
+	msg          string
+}
+
+func (p *Problem) Error() string { return p.msg }
+
+// stageOf is the stage directory (tofu/<n>-<name>) of a path from the repository's top.
+func stageOf(p string) string {
+	parts := strings.SplitN(p, "/", 3)
+	if len(parts) < 2 {
+		return p
+	}
+	return parts[0] + "/" + parts[1]
+}
+
+// Pair pairs the import blocks of one stage with its descriptions (design.md Decision 1):
+// each block has exactly one description with its to and, as a literal string, its id; each
+// description has exactly one block with its to. It returns the pairs, sorted by address,
+// and a *Problem for each violation.
+func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error) {
+	byTo := map[string][]Description{}
+	for _, d := range descs {
+		byTo[d.To] = append(byTo[d.To], d)
+	}
+	for _, b := range blocks {
+		found := byTo[b.To]
+		if len(found) == 0 {
+			problems = append(problems, &Problem{Kind: NoDescription, To: b.To, Blocks: []Block{b},
+				msg: fmt.Sprintf("%s:%d: the import block for %s has no description in %s/imports/", b.File, b.Line, b.To, stageOf(b.File))})
+			continue
+		}
+		pairs = append(pairs, Paired{Block: b, Description: found[0]})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].Block.To < pairs[j].Block.To })
+	return pairs, problems
 }

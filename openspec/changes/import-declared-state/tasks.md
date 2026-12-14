@@ -3,7 +3,7 @@
 - [x] 1.1 Scenario "A description in its place is accepted"; and "An import in a stage's maintenance.tf is accepted" with its description
 - [x] 1.2 Scenario "A description in the wrong place or with the wrong name is refused": a module's `imports/`, no date, an impossible date, `.yaml`
 - [x] 1.3 Scenario "A description not in the form is refused": not JSON, no `provider`, an extra key, a `to` that is not a literal resource address
-- [ ] 1.4 Scenario "An import block without a description"
+- [x] 1.4 Scenario "An import block without a description"
 - [ ] 1.5 Scenario "A description without an import block": no block; the block in another stage
 - [ ] 1.6 Scenario "A description with another ID": another literal; `var.audit_id`
 - [ ] 1.7 Scenario "Two descriptions of one object"
