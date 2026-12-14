@@ -60,6 +60,9 @@ type Answer struct {
 	// when the call is made and kept in Call.ArgFileContents (prefix -> content), for a test to
 	// see what a file held that the program removes afterwards.
 	ReadArgFiles []string `json:"read_arg_files,omitempty"`
+	// ReadFiles are files in the call's working directory that are read when the call is made
+	// and kept in Call.FileContents (name -> content); a missing one is left out.
+	ReadFiles []string `json:"read_files,omitempty"`
 }
 
 // Rule matches calls of one program by argv (and optionally working directory) and gives the
@@ -117,6 +120,9 @@ type Call struct {
 	// ArgFileContents are the files the matching answer's ReadArgFiles named, as they were
 	// when the call was made (prefix -> content; bytes, as a key file is binary).
 	ArgFileContents map[string][]byte `json:"arg_file_contents,omitempty"`
+	// FileContents are the files the matching answer's ReadFiles named, as they were when the
+	// call was made.
+	FileContents map[string][]byte `json:"file_contents,omitempty"`
 }
 
 // Line is the call as a command line: the program and its arguments joined by spaces.
@@ -248,7 +254,17 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 	}
 	if refused(call.Program, call.Args) {
 		call.Refused = true
-		if err := appendCall(logPath, call); err != nil {
+		if match != nil {
+		for _, name := range match.Answer.ReadFiles {
+			if data, err := os.ReadFile(filepath.Join(call.Dir, name)); err == nil {
+				if call.FileContents == nil {
+					call.FileContents = map[string][]byte{}
+				}
+				call.FileContents[name] = data
+			}
+		}
+	}
+	if err := appendCall(logPath, call); err != nil {
 			fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		}
 		fmt.Fprintln(stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
