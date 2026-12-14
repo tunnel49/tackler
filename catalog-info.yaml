@@ -69,26 +69,6 @@ spec:
   system: tackler
 ---
 apiVersion: backstage.io/v1alpha1
-kind: Component
-metadata:
-  name: tackler-web
-  title: Tackler sign-in page
-  description: The page where only the approver signs in with GitHub (tackler#106), on Cloud Run.
-  labels:
-    tunnel49.net/integrity-tier: control
-    tunnel49.net/data-class: internal
-  annotations:
-    github.com/project-slug: tunnel49/tackler
-spec:
-  type: website
-  lifecycle: experimental
-  owner: user:noclearreaction
-  system: tackler
-  dependsOn:
-    - resource:tackler-seed-project
-    - resource:t49-tackler-signin
----
-apiVersion: backstage.io/v1alpha1
 kind: Resource
 metadata:
   name: tunnel49-net
@@ -302,21 +282,3 @@ spec:
   system: tackler
   dependsOn:
     - resource:tackler-key-ring
----
-apiVersion: backstage.io/v1alpha1
-kind: Resource
-metadata:
-  name: t49-tackler-signin
-  title: The sign-in App
-  description: Signs the approver in to the sign-in page. Read-only, and never able to sign in as itself (tackler#110).
-  labels:
-    tunnel49.net/integrity-tier: control
-    tunnel49.net/data-class: internal
-  annotations:
-    tunnel49.net/permission-ceiling: organization_administration=read,metadata=read
-    tunnel49.net/repository-ceiling: tackler
-    tunnel49.net/key: none
-spec:
-  type: github-app
-  owner: user:noclearreaction
-  system: tackler
