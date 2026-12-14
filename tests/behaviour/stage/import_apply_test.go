@@ -259,3 +259,17 @@ func TestTheNewPlanImportsAnObjectNotSealed(t *testing.T) {
 		t.Errorf("the sealed import is named as one to adopt: %s", msg)
 	}
 }
+
+// Scenario: A sealed import the new plan doesn't make
+func TestASealedImportTheNewPlanDoesntMake(t *testing.T) {
+	for name, fresh := range map[string]*tofuplan.Plan{
+		"not imported":    planOf(labelsBug(), serviceNoOp()),
+		"not in the plan": planOf(labelsBug()),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := importApply(t, stage2{fresh: fresh})
+			msg := importRefused(t, res)
+			mentions(t, msg, serviceAddr, "run Setup · Plan again")
+		})
+	}
+}
