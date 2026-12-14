@@ -397,4 +397,4 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `cpu_idle = false` with no CPU limit set is accepted.
 - From change `maintenance-blocks`: that `actions/checkout` with `fetch-depth: 0` on a pull
   request has both the base and the head commit, so `git diff <base>...<head>` finds their merge
-  base; and that `go run ./cmd/ci-track` needs no module download.
+  base.
