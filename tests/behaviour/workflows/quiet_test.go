@@ -10,7 +10,7 @@ import (
 // Each workflow that checks out the repository sets git's initial branch name for the whole job
 // (GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0 and GIT_CONFIG_VALUE_0), so git init prints no hint.
 func TestCheckoutPrintsNoDefaultBranchHint(t *testing.T) {
-	for _, w := range []string{"ci.yaml", planWorkflow, "apply.yaml"} {
+	for _, w := range []string{"ci.yaml", planWorkflow, "apply.yaml", untaintWorkflow} {
 		text, _ := read(t, w)
 		for _, want := range []string{
 			`GIT_CONFIG_COUNT: "1"`,
