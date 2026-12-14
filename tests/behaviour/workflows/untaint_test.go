@@ -235,3 +235,34 @@ func TestUntaintNeverRunsBesidePlanOrApply(t *testing.T) {
 		t.Errorf("the Untaint job has no timeout-minutes:")
 	}
 }
+
+// Scenario: Untaint gets the seed project, bucket and key ring from repository variables
+func TestUntaintGetsTheSeedProjectBucketAndKeyRingFromRepositoryVariables(t *testing.T) {
+	_, lines := read(t, untaintWorkflow)
+	ss := steps(lines)
+	u := stepRunning(t, ss, "stage untaint")
+	if u < 0 {
+		t.FailNow()
+	}
+	got := fromVars(ss[u])
+	want := map[string]string{
+		"SEED_PROJECT": "${{ vars.GCP_SEED_PROJECT }}",
+		"STATE_BUCKET": "${{ vars.GCP_STATE_BUCKET }}",
+		"KEYRING":      "${{ vars.GCP_KMS_KEYRING }}",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("Untaint's %s is %q, want %s", k, got[k], v)
+		}
+	}
+	for k, v := range got {
+		if _, ok := want[k]; !ok {
+			t.Errorf("Untaint sets %s from %q, which it doesn't need", k, v)
+		}
+	}
+	for _, l := range ss[u].lines {
+		if strings.Contains(l.text, "github.token") {
+			t.Errorf("line %d: the step that runs stage untaint gets github.token: %q", l.n, l.text)
+		}
+	}
+}
