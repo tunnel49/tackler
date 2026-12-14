@@ -1,6 +1,6 @@
 // Behaviour tests for .github/workflows/ci.yaml, one per scenario of the requirement "A
 // maintenance pull request passes without the build and acceptance tests" in
-// openspec/changes/maintenance-blocks/specs/state-maintenance/spec.md. The workflow is read as
+// openspec/specs/state-maintenance/spec.md. The workflow is read as
 // text, with the line reader in lines_test.go.
 package workflows_test
 
