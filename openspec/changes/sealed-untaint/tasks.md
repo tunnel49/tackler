@@ -12,8 +12,8 @@
 - [x] 2.1 Scenario "An earlier stage has changes": stops naming `1-resman`, stage 2 not used, no `sealed-plan/`
 - [x] 2.2 Scenario "An address not in the state"
 - [x] 2.3 Scenario "An object that isn't tainted"
-- [ ] 2.4 Scenario "Every refused address is named"
-- [ ] 2.5 Scenario "OpenTofu's own error reaches Plan's log": reading the state fails
+- [x] 2.4 Scenario "Every refused address is named"
+- [x] 2.5 Scenario "OpenTofu's own error reaches Plan's log": reading the state fails
 - [ ] 2.6 Scenario "The state is never shown by Plan": a run that stops because an address is not tainted
 
 ## 3. Plan: the untainted copy and the seal (spec stage-untaint)

@@ -6,7 +6,9 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -295,4 +297,44 @@ func TestAnUntaintObjectThatIsntTainted(t *testing.T) {
 	msg := runStopped(t, res)
 	mentions(t, msg, projectAddr, "is not tainted")
 	wantPlanned(t, res, bootstrap.name, resman.name)
+}
+
+// Scenario: Every refused address is named
+func TestEveryRefusedUntaintAddressIsNamed(t *testing.T) {
+	missing := "google_cloud_run_v2_service.missing"
+	res := untaintRun(t, planRun{}, workloads.name, missing+" "+projectAddr+" "+serviceAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, missing+" is not in the state of stage 2-workloads", projectAddr+" is not tainted")
+	if strings.Contains(msg, serviceAddr) {
+		t.Errorf("the message names %s, which is tainted in the state: %q", serviceAddr, msg)
+	}
+	wantPlanned(t, res, bootstrap.name, resman.name)
+}
+
+// noCopyLeft checks that tofu/ holds only the stages' directories and that no sealed-plan/
+// exists.
+func noCopyLeft(t *testing.T, res inproc.Result) {
+	t.Helper()
+	entries, err := os.ReadDir(res.Path("tofu"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !slices.ContainsFunc(roStages, func(s roStage) bool { return s.name == e.Name() }) {
+			t.Errorf("tofu/ holds %s after the run", e.Name())
+		}
+	}
+	if res.Exists(sealed) {
+		t.Errorf("%s/ exists after the run", sealed)
+	}
+}
+
+// Scenario: OpenTofu's error reaches Plan's log (reading the state fails)
+func TestOpenTofusErrorReachesPlansLogWhenTheStateCantBeRead(t *testing.T) {
+	res := untaintRun(t, planRun{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "state", "pull").In(workloads.dir()),
+	}}, workloads.name, serviceAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, "stage 2-workloads", "Error: example failure")
+	noCopyLeft(t, res)
 }
