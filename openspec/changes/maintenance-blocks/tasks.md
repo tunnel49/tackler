@@ -9,7 +9,7 @@
 - [x] 1.4 Scenario "A dated block is accepted"
 - [x] 1.5 Scenario "A block without a comment is refused": blank line above; block on the first line
 - [x] 1.6 Scenario "A comment without a date is refused"
-- [ ] 1.7 Scenario "An impossible date is refused": `2026-02-30`, `2026-13-01`
+- [x] 1.7 Scenario "An impossible date is refused": `2026-02-30`, `2026-13-01`
 - [ ] 1.8 Scenario "A date without a reason is refused"
 - [ ] 1.9 Scenario "More comment lines after the dated line are accepted"
 - [ ] 1.10 Scenario "A moved block in another file is refused"
