@@ -741,3 +741,39 @@ func TestAnAddedDescriptionThatBreaksARuleIsRefused(t *testing.T) {
 	})
 	wantRefused(t, "An added description that breaks a rule is refused", res, auditDescribed)
 }
+
+// Scenario: The added descriptions are listed
+func TestTheAddedDescriptionsAreListed(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantTrack(t, "The added descriptions are listed", res, "maintenance")
+	holds := func(texts ...string) bool {
+		for _, l := range strings.Split(res.Summary, "\n") {
+			all := true
+			for _, w := range texts {
+				all = all && strings.Contains(l, w)
+			}
+			if all {
+				return true
+			}
+		}
+		return false
+	}
+	if !holds("tofu/1-resman/maintenance.tf:4", "import", "google_folder.audit") {
+		t.Errorf("the step summary doesn't list the import block:\n%s", res.Summary)
+	}
+	if !holds(auditDescribed, "google_folder.audit", "folders/456") {
+		t.Errorf("no line of the step summary lists the description with its to and id:\n%s", res.Summary)
+	}
+	for name, text := range map[string]string{"step summary": res.Summary, "stdout": res.Stdout, "stderr": res.Stderr} {
+		if strings.Contains(text, "described-value-x") {
+			t.Errorf("the %s shows an attribute's value:\n%s", name, text)
+		}
+	}
+}
