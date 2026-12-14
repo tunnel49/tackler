@@ -312,3 +312,23 @@ func TestATypeWithASensitiveAttributeIsRefused(t *testing.T) {
 	notPlanned(t, res, workloads)
 	valueNotShown(t, res, describedValue)
 }
+
+// --- Requirement: OpenTofu's own error reaches the log during an import ---
+
+// Scenario: OpenTofu's error reaches Plan's log during an import (reading the providers'
+// schema fails; reading the stage's state fails; the copy's cases come with the seeded copy)
+func TestOpenTofusErrorReachesPlansLogDuringAnImport(t *testing.T) {
+	failure := fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
+	cases := map[string]fakecli.Rule{
+		"reading the schema fails": fakecli.Exact(failure, "tofu", "providers", "schema", "-json").In(workloads.dir()),
+		"reading the state fails":  fakecli.Prefix(failure, "tofu", "state", "pull").In(workloads.dir()),
+	}
+	for name, rule := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := importRun(t, planRun{answers: []fakecli.Rule{rule}})
+			msg := runStopped(t, res)
+			mentions(t, msg, "stage 2-workloads", "Error: example failure")
+			noCopyLeft(t, res)
+		})
+	}
+}
