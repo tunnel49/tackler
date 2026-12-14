@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // --- Requirement: Apply carries out the sealed operations ---
@@ -99,4 +100,13 @@ func TestAFailedUntaintStopsApplyWithOpenTofusMessage(t *testing.T) {
 		answers: []fakecli.Rule{liveState("google_folder.units!"), untaintAnswer(fakecli.Answer{Stderr: "Error: Failed to lock state\n", Exit: 1})}})
 	msg := applyStopped(t, res)
 	mentions(t, msg, "tofu untaint failed for stage 1-resman", "Failed to lock state")
+}
+
+// Scenario: Plans that differ after an untaint
+func TestPlansThatDifferAfterAnUntaint(t *testing.T) {
+	other := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Other units")}}
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "untaint google_folder.units"}, fresh: &other,
+		answers: []fakecli.Rule{liveState("google_folder.units!"), untaintAnswer(fakecli.Answer{})}})
+	msg := refusedForDifference(t, res)
+	mentions(t, msg, "the untaint of google_folder.units was done and stays", "run Setup · Plan again")
 }
