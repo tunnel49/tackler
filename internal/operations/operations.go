@@ -118,6 +118,9 @@ func check(words []string) string {
 			return "names " + strconv.Quote(a) + ", which is not one resource address (such as google_cloud_run_v2_service.tackler)"
 		}
 	}
+	if words[0] == "forget" && strings.Contains(words[1], "[") {
+		return "names an instance key, which OpenTofu's removed block can't take: forget the whole resource, or move the instance"
+	}
 	if words[0] == "import" {
 		id := words[2]
 		if strings.HasPrefix(id, "-") || strings.ContainsAny(id, `"\`) || strings.Contains(id, "${") || strings.Contains(id, "%{") {
