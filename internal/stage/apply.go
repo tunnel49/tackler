@@ -177,7 +177,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	adopt = slices.Compact(adopt)
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
-			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+			" (not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/"+stage+
+			"/imports/ beside its import block, and a new Setup · Plan")
 	}
 	if msg := unmadeImports(toImport, imported); msg != "" {
 		return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
