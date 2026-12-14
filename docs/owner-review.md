@@ -274,6 +274,12 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `run.services.setIamPolicy` (the invoker setting, checked at the create) to `tacklerRunLister`:
   workloads-rw can create a service of any name in the seed project and set its IAM, but update or
   delete only `tackler`; Apply still refuses any other Cloud Run type.
+  Then the Apply that created the service couldn't read it back (`run.services.get` denied):
+  the condition on the service's name didn't match it, so change
+  `2026-12-14-cloud-run-roles-unconditioned` grants `tacklerRunDeployer` without a condition
+  too. workloads-rw can act on any Cloud Run service in the seed project, where `tackler` is the
+  only one. A condition could come back once Cloud Run's resource name form in conditions is
+  confirmed.
 - **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
   callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
   give their copy of the manifest the test inputs' callback (Decision 2).

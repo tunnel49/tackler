@@ -233,6 +233,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   reached), written with `annotate.Error` so every line reaches the run page. Never standard
   output (it can hold a token or a state), never a credential or secret. A test of each failure
   checks that the upstream message is in the log.
+- Every production failure (a Plan or Apply that fails against the real Google Cloud or GitHub)
+  gets a test that reproduces it, in the change that fixes it or, where the fakes can't express
+  it yet, in the test-scaffold issue that makes them able to (tackler#128).
 - Before an irreversible step (a one-time code, a delete), check everything that can fail
   first, so a failed run leaves nothing used up.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
