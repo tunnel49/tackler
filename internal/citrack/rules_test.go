@@ -202,3 +202,20 @@ moved {
 `,
 	})
 }
+
+// lines is n lines of stage code, to put a block on a given line.
+func lines(n int) string {
+	return strings.Repeat("locals {}\n", n)
+}
+
+// Scenario: A moved block in another file is refused
+func TestAMovedBlockInAnotherFileIsRefused(t *testing.T) {
+	fails(t, "A moved block in another file is refused", map[string]string{
+		"tofu/2-workloads/main.tf": lines(10) + `# 2026-12-14: rename
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+	}, "tofu/2-workloads/main.tf:12", "maintenance.tf")
+}
