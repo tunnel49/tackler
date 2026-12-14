@@ -61,7 +61,7 @@
 ## 5. Documentation
 
 - [x] 5.1 CLAUDE.md: layout (`maintenance` for `moved` in `tofu/2-workloads/`, the new command and package), Rules (maintenance blocks only in dated `maintenance.tf`, `import` only in a stage directory, `removed` forgets, ci's two tracks); `config/github/labels.yaml`'s rename note names `tofu/2-workloads/maintenance.tf`
-- [ ] 5.2 docs/design.md: state maintenance as code and ci's maintenance track
+- [x] 5.2 docs/design.md: state maintenance as code and ci's maintenance track
 - [ ] 5.3 docs/bootstrap.md: a short "Maintain the state" section: how to write a maintenance pull request (only `maintenance.tf` files, only added dated blocks, prep work in an earlier normal pull request, `removed` with `destroy = false`, `import` still refused by Plan until its change)
 - [ ] 5.4 docs/owner-review.md, a section "Change maintenance-blocks": the dated comment is the first line of the comment run above a block (more lines may follow); a line added inside a block already there is refused; the maintenance track has OpenTofu read each `maintenance.tf` (syntax, not formatting) and checks every `maintenance.tf`, not only the changed ones; a pull request that changes no file, or only removes blocks, fails or takes the normal track as the spec says (cleanup deferred); a `removed` block can't name one instance of a `for_each` (OpenTofu refuses keys); spec `stage-plan` left as it is (Plan refuses an adoption wherever the `import` is)
 - [ ] 5.5 `openspec validate --all --strict` and `go test ./...` pass
