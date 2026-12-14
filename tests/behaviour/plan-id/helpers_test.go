@@ -222,7 +222,9 @@ func ringListing() string {
 	return "[" + strings.Join(entries, ",") + "]"
 }
 
-var planIDLine = regexp.MustCompile("^Plan ID: `([0-9]+-[0-9a-f]{16})`$")
+// planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
+// ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+-[0-9a-f]{16})\n```$")
 
 // sealedPlan runs a valid `stage plan-run` with run number 555 at the commit and returns the
 // directory sealed-plan/ it left and its plan ID, as its run page shows it.
@@ -240,6 +242,9 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		"KEYRING":       keyring,
 		"GITHUB_RUN_ID": "555",
 		"GITHUB_SHA":    commit,
+		// The repository's address (change plan-id-copy-and-apply-link).
+		"GITHUB_SERVER_URL": "https://github.com",
+		"GITHUB_REPOSITORY": "tunnel49/tackler",
 	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, planRunRules(s)...)
@@ -251,10 +256,8 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		t.Fatalf("making a sealed plan: stage plan-run exited %d\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	var ids []string
-	for _, l := range strings.Split(res.Summary, "\n") {
-		if m := planIDLine.FindStringSubmatch(l); m != nil {
-			ids = append(ids, m[1])
-		}
+	for _, m := range planIDBlock.FindAllStringSubmatch(res.Summary, -1) {
+		ids = append(ids, m[1])
 	}
 	if len(ids) != 1 {
 		t.Fatalf("making a sealed plan: the run page of stage plan-run shows %d plan IDs, want 1\nsummary:\n%s", len(ids), res.Summary)
