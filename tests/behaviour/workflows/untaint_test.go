@@ -91,3 +91,47 @@ func TestUntaintStartsByHandWithAStageAndAnAddress(t *testing.T) {
 		t.Errorf("name: %q, want \"Setup · Untaint\"", got)
 	}
 }
+
+// Scenario: Untaint's workflow holds no GitHub or Gandi credential
+func TestUntaintsWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
+	text, lines := read(t, untaintWorkflow)
+	lower := strings.ToLower(text)
+	for _, s := range []string{"secrets.", "create-github-app-token", "gandi"} {
+		if strings.Contains(lower, s) {
+			t.Errorf("the workflow contains %q", s)
+		}
+	}
+	workflow, job := 0, 0
+	for i, l := range lines {
+		if l.key != "permissions" {
+			continue
+		}
+		got := strings.Join(permissionsOf(t, lines, i), "; ")
+		if l.indent == 0 {
+			workflow++
+			if got != "contents: read" {
+				t.Errorf("line %d: the workflow's permissions are %q, want only contents: read", l.n, got)
+			}
+			continue
+		}
+		job++
+		if got != "contents: read; id-token: write" {
+			t.Errorf("line %d: the job's permissions are %q, want only contents: read and id-token: write", l.n, got)
+		}
+	}
+	if workflow != 1 || job != 1 {
+		t.Errorf("%d top-level and %d job permissions: blocks, want 1 of each", workflow, job)
+	}
+	allowed := map[string]bool{
+		"actions/checkout":                    true,
+		"./.github/actions/install-toolchain": true,
+		"google-github-actions/auth":          true,
+	}
+	for _, st := range steps(lines) {
+		if uses, ok := st.field("uses"); ok {
+			if action, _, _ := strings.Cut(uses, "@"); !allowed[action] {
+				t.Errorf("line %d: a step uses %s, which is not actions/checkout, ./.github/actions/install-toolchain or google-github-actions/auth", st.start, uses)
+			}
+		}
+	}
+}
