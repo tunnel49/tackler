@@ -93,9 +93,10 @@ var datedLine = regexp.MustCompile(`^#\s*(\d{4}-\d{2}-\d{2}):(.*)$`)
 
 // dated checks the comment directly above a maintenance block.
 func dated(f codeFile, b block) []string {
+	// The first line of the run of comment lines directly above the block.
 	above := ""
-	if b.line > 1 {
-		above = strings.TrimSpace(f.lines[b.line-2])
+	for i := b.line - 2; i >= 0 && strings.HasPrefix(strings.TrimSpace(f.lines[i]), "#"); i-- {
+		above = strings.TrimSpace(f.lines[i])
 	}
 	m := datedLine.FindStringSubmatch(above)
 	if m == nil {
