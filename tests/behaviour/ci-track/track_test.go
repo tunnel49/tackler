@@ -291,3 +291,46 @@ func TestAddedBlocksPass(t *testing.T) {
 	})
 	wantTrack(t, "Added blocks pass", res, "maintenance")
 }
+
+// wantRefused fails the test unless the decision failed, handed on no track, and an ::error::
+// line holds every text of want.
+func wantRefused(t *testing.T, scenario string, res inproc.Result, want ...string) {
+	t.Helper()
+	if res.Code == 0 {
+		t.Errorf("Scenario %q: exit 0, want a failure", scenario)
+	}
+	if res.Output != "" {
+		t.Errorf("Scenario %q: GITHUB_OUTPUT holds %q, want no track handed on", scenario, res.Output)
+	}
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		all := strings.HasPrefix(l, "::error::")
+		for _, w := range want {
+			all = all && strings.Contains(l, w)
+		}
+		if all {
+			return
+		}
+	}
+	t.Errorf("Scenario %q: no ::error:: line holds %q; stderr:\n%s", scenario, want, res.Stderr)
+}
+
+// Scenario: A removed line is refused
+func TestARemovedLineIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		// Before: stage2Maintenance, then "# Renames go here." and "# An old note." (line 5).
+		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+index 3b18e51..8d1f2a4 100644
+--- a/tofu/2-workloads/maintenance.tf
++++ b/tofu/2-workloads/maintenance.tf
+@@ -5 +5,5 @@
+-# An old note.
++# 2026-12-14: rename tackler:smoke
++moved {
++  from = module.labels.github_label.this["tackler/tackler:smoke"]
++  to   = module.labels.github_label.this["tackler/tackler:proof"]
++}
+`,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + "# Renames go here.\n" + renameBlock},
+	})
+	wantRefused(t, "A removed line is refused", res, "tofu/2-workloads/maintenance.tf:5", "a maintenance pull request only adds")
+}
