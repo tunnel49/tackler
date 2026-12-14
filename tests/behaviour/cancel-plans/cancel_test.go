@@ -212,3 +212,18 @@ func TestNoPlanRunToCancel(t *testing.T) {
 	sameRuns(t, cancelled(t, api))
 	mentions(t, res.Stdout, "No Setup · Plan run to cancel")
 }
+
+// --- Requirement: A Plan run that finishes first is not an error ---
+
+// Scenario: A Plan run finishes before it is cancelled
+func TestAPlanRunFinishesBeforeItIsCancelled(t *testing.T) {
+	api := withRuns(t, map[int64]string{12: "queued", 15: "in_progress"})
+	api.FailPath(http.MethodPost, "/repos/tunnel49/tackler/actions/runs/15/cancel", http.StatusConflict,
+		`{"message":"Cannot cancel a workflow run that is completed."}`)
+	res := runCancel(t, api, cancel{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, cancelled(t, api), "12", "15")
+	mentions(t, res.Stdout, "run 15 had already finished")
+}
