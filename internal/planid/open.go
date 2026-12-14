@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Stages are the stages a sealed plan can be of.
@@ -171,6 +172,11 @@ func readRecord(dir string) (Record, error) {
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
 	for _, m := range r.Modules {
 		ok = ok && moduleName.MatchString(m)
+	}
+	// The objects to untaint are handed on separated by spaces (design.md Decision 3 of
+	// sealed-untaint): each a distinct literal address, with no white space.
+	for i, a := range r.Untaint {
+		ok = ok && LiteralAddress(a) && !strings.ContainsFunc(a, unicode.IsSpace) && !slices.Contains(r.Untaint[:i], a)
 	}
 	if !ok {
 		return Record{}, errMalformed
