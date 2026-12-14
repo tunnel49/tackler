@@ -63,6 +63,9 @@ jobs:
 
       - name: Clear the taint, if the object is in the state and tainted
         env:
+          SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
+          STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
+          KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           STAGE: ${{ inputs.stage }}
           ADDRESS: ${{ inputs.address }}
         run: go run ./cmd/stage untaint "$STAGE" "$ADDRESS"
