@@ -53,13 +53,15 @@ func (c client) planRuns(status string) ([]run, error) {
 	return answer.WorkflowRuns, nil
 }
 
-// cancel asks GitHub to cancel run id.
-func (c client) cancel(id int64) error {
+// cancel asks GitHub to cancel run id, and reports whether the run had already finished
+// (GitHub's 409).
+func (c client) cancel(id int64) (finished bool, err error) {
 	resp, err := c.do(http.MethodPost, "/repos/"+c.repo+"/actions/runs/"+strconv.FormatInt(id, 10)+"/cancel")
 	if err != nil {
-		return err
+		return false, err
 	}
-	return resp.Body.Close()
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusConflict, nil
 }
 
 func (c client) do(method, path string) (*http.Response, error) {

@@ -6,7 +6,7 @@
 - [x] 1.4 The fake GitHub API lists a workflow's runs by status and cancels a run (for Scenario "Unfinished Plan runs are cancelled")
 - [x] 1.5 Scenario "Unfinished Plan runs are cancelled"
 - [x] 1.6 Scenario "No Plan run to cancel"
-- [ ] 1.7 Scenario "A Plan run finishes before it is cancelled" (409)
+- [x] 1.7 Scenario "A Plan run finishes before it is cancelled" (409)
 - [ ] 1.8 Scenario "GitHub refuses to list the Plan runs"
 - [ ] 1.9 Scenario "GitHub refuses to cancel a Plan run"
 - [ ] 1.10 Scenario "GitHub can't be reached"
