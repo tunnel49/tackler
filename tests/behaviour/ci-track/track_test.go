@@ -423,3 +423,20 @@ index 3b18e51..8d1f2a4 100644
 	})
 	wantRefused(t, "An added block that breaks a rule is refused", res, "tofu/2-workloads/maintenance.tf:3", "# YYYY-MM-DD:")
 }
+
+// Scenario: A maintenance.tf the pull request didn't touch is checked too
+func TestAMaintenanceTfThePullRequestDidntTouchIsCheckedToo(t *testing.T) {
+	res := decide(t, decision{
+		diff: addsRename,
+		files: map[string]string{
+			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+import {
+  to = google_folder.unit["weave"]
+  id = "folders/123456789012"
+}
+`,
+		},
+	})
+	wantRefused(t, "A maintenance.tf the pull request didn't touch is checked too", res, "tofu/1-resman/maintenance.tf:3")
+}

@@ -46,7 +46,7 @@
 - [x] 3.5 Scenario "A renamed maintenance.tf is refused"
 - [x] 3.6 Scenario "A line added inside a block already there is refused"
 - [x] 3.7 Scenario "An added block that breaks a rule is refused"
-- [ ] 3.8 Scenario "A maintenance.tf the pull request didn't touch is checked too"
+- [x] 3.8 Scenario "A maintenance.tf the pull request didn't touch is checked too"
 - [ ] 3.9 Scenario "OpenTofu can't read a maintenance.tf"
 - [ ] 3.10 Scenario "A valid maintenance pull request passes without the heavy steps"
 - [ ] 3.11 Scenario "The added blocks are listed"
