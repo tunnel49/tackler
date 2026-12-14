@@ -163,7 +163,7 @@ func TestMainOpenReports(t *testing.T) {
 	if code != 0 || stderr.Len() != 0 || stdout.String() != "Plan "+id+" matches its files.\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
-	if got := read(t, out); got != "earlier=kept\nstage=1-resman\nstate-generation=1700000000000002\nmodules=labels,repos\n" {
+	if got := read(t, out); got != "earlier=kept\nstage=1-resman\nstate-generation=1700000000000002\nmodules=labels,repos\noperations=\n" {
 		t.Errorf("output %q", got)
 	}
 }
