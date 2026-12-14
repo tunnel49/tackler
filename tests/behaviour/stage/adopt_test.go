@@ -167,14 +167,15 @@ func adoptRun(t *testing.T, code map[string]string, state []string, answers ...f
 
 // --- stage-plan, Requirement: A stage that would adopt an object is not planned ---
 
-// Scenario: The code adopts an object not yet in the state
+// Scenario: The code adopts an object not yet in the state (as modified by change
+// sealed-maintenance-operations: the message names the import operation)
 func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 	res := adoptRun(t, map[string]string{
 		"main.tf":  unitsTF,
 		"adopt.tf": importTF(unitsAddr, "folders/123"),
 	}, []string{"google_folder.weave"})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, adoptUnits, adoptMsg)
+	mentions(t, msg, adoptUnits, adoptMsg, "an import operation of Setup · Plan")
 	noPlanCall(t, res)
 	// Nothing is read in Google Cloud but the stage's own state.
 	onlyStateRead(t, res, stageNamed(stage))
