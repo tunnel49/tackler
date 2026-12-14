@@ -186,3 +186,19 @@ moved {
 `,
 	}, "tofu/2-workloads/maintenance.tf:2", "reason is missing")
 }
+
+// Scenario: More comment lines after the dated line are accepted
+func TestMoreCommentLinesAfterTheDatedLineAreAccepted(t *testing.T) {
+	passes(t, "More comment lines after the dated line are accepted", map[string]string{
+		"tofu/2-workloads/maintenance.tf": `# Renames.
+
+# 2026-12-14: rename
+# tackler:smoke is now tackler:proof, as the label of a proof run;
+# issues keep it.
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+	})
+}
