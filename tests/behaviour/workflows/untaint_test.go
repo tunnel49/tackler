@@ -218,3 +218,20 @@ func TestTheInputsNeverReachAShellLine(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Untaint never runs beside Plan or Apply
+func TestUntaintNeverRunsBesidePlanOrApply(t *testing.T) {
+	_, lines := read(t, untaintWorkflow)
+	concurrencyOf(t, untaintWorkflow, lines)
+	env, timeout := false, false
+	for _, l := range lines {
+		env = env || (l.key == "environment" && l.value == "apply")
+		timeout = timeout || (l.key == "timeout-minutes" && l.value != "")
+	}
+	if !env {
+		t.Errorf("the Untaint job has no `environment: apply`")
+	}
+	if !timeout {
+		t.Errorf("the Untaint job has no timeout-minutes:")
+	}
+}
