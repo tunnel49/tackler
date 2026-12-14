@@ -450,7 +450,7 @@ func TestOpenTofuCantReadAMaintenanceTf(t *testing.T) {
 	const message = "Error: Unclosed configuration block"
 	unclosed := strings.TrimSuffix(renameBlock, "}\n")
 	res := decide(t, decision{
-		diff: strings.TrimSuffix(strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -3,0 +4,4 @@", 1), "+}\n"),
+		diff:  strings.TrimSuffix(strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -3,0 +4,4 @@", 1), "+}\n"),
 		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + unclosed},
 		rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{
 			Stdout: "standard output, never shown\n",
