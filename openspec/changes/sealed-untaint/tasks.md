@@ -18,7 +18,7 @@
 
 ## 3. Plan: the untainted copy and the seal (spec stage-untaint)
 
-- [ ] 3.1 Scenario "An untaint with no other changes is sealed": outputs `stage=2-workloads`, `changes=true`, `modules=`, the state generation; stage 2 sealed
+- [x] 3.1 Scenario "An untaint with no other changes is sealed": outputs `stage=2-workloads`, `changes=true`, `modules=`, the state generation; stage 2 sealed
 - [ ] 3.2 Scenario "The plan is made against the untainted copy": two addresses, refresh off, the untainted project as in the state
 - [ ] 3.3 Scenario "The plan is made against the untainted copy": only stage 2's read-only access, only `key-2`
 - [ ] 3.4 Scenario "Only the given objects are untainted in the copy"

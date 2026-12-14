@@ -339,7 +339,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
-	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	// The untaint is a change of its own: the named stage is sealed even when its plan has no
+	// other.
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
