@@ -135,3 +135,12 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 	}
 	return ""
 }
+
+// lines are ops in their canonical form, or nil when there are none.
+func lines(ops []operations.Op) []string {
+	var out []string
+	for _, op := range ops {
+		out = append(out, op.String())
+	}
+	return out
+}

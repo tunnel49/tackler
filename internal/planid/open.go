@@ -147,6 +147,7 @@ func readRecord(dir string) (Record, error) {
 		Stage           *string   `json:"stage"`
 		StateGeneration *string   `json:"state_generation"`
 		Modules         *[]string `json:"modules"`
+		Operations      []string  `json:"operations"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -159,7 +160,8 @@ func readRecord(dir string) (Record, error) {
 	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil {
 		return Record{}, errMalformed
 	}
-	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
+	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules,
+		Operations: raw.Operations}
 	if r.Modules == nil {
 		r.Modules = []string{}
 	}

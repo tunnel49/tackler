@@ -12,14 +12,15 @@ import (
 // RecordName is the record's name in the sealed directory.
 const RecordName = "plan-meta.json"
 
-// Record is what the run sealed: its number and commit, the stage, its state generation and
-// the modules its plan changes.
+// Record is what the run sealed: its number and commit, the stage, its state generation, the
+// modules its plan changes, and its maintenance operations (left out when there are none).
 type Record struct {
 	RunID           string   `json:"run_id"`
 	HeadSHA         string   `json:"head_sha"`
 	Stage           string   `json:"stage"`
 	StateGeneration string   `json:"state_generation"`
 	Modules         []string `json:"modules"`
+	Operations      []string `json:"operations,omitempty"`
 }
 
 // Sealed reports whether path, relative to the sealed directory and slash-separated, is a

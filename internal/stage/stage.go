@@ -162,7 +162,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		var err error
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Operations: lines(apply.ops)})
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -182,6 +182,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
+	ops                              []operations.Op // the stage's maintenance operations, planned
 }
 
 func (p planned) section() string {
@@ -345,7 +346,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		if msg != "" {
 			return planned{}, msg
 		}
-		p.changes, p.text = withOps.Code == 2, withOps.Stdout
+		p.changes, p.text, p.ops = withOps.Code == 2, withOps.Stdout, ops
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
