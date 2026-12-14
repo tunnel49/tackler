@@ -18,9 +18,11 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 		problems = append(problems, "unknown stage "+stage+" to untaint in (UNTAINT_STAGE)")
 	}
 	addresses := strings.Fields(get("UNTAINT"))
-	for _, a := range addresses {
+	for i, a := range addresses {
 		if !LiteralAddress(a) {
 			problems = append(problems, a+" is not a resource address (UNTAINT), such as google_cloud_run_v2_service.tackler")
+		} else if slices.Index(addresses, a) < i && slices.Index(addresses[i+1:], a) < 0 {
+			problems = append(problems, a+" is given twice (UNTAINT)")
 		}
 	}
 	return stage, addresses, problems
