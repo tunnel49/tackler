@@ -6,10 +6,14 @@ package cancelplans_test
 
 import (
 	"bytes"
+	"go/parser"
+	"go/token"
 	"net"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,7 +61,42 @@ func runCancel(t *testing.T, api *githubapi.Server, c cancel) result {
 	}
 	var stdout, stderr bytes.Buffer
 	code := plancancel.Main(c.args, environ, &stdout, &stderr)
-	return result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	res := result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	// Every run, as the spec's conventions say: no program, and the token shown nowhere.
+	noProgram(t)
+	tokenNotShown(t, res)
+	return res
+}
+
+// textOnly are Tackler's packages that only build text, so they can't start a program.
+var textOnly = map[string]bool{
+	"github.com/tunnel49/tackler/internal/annotate": true,
+	"github.com/tunnel49/tackler/internal/ghanswer": true,
+}
+
+// noProgram checks that the command can run no program: plancancel.Main takes no runner, and
+// its package imports nothing that could start one.
+func noProgram(t *testing.T) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "internal", "plancancel", "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("internal/plancancel's source: %v %v", files, err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			if path == "os/exec" || path == "os" || path == "syscall" || (strings.HasPrefix(path, "github.com/tunnel49/tackler/") && !textOnly[path]) {
+				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
+			}
+		}
+	}
 }
 
 func noRequest(t *testing.T, api *githubapi.Server) {
@@ -233,7 +272,8 @@ func TestAPlanRunFinishesBeforeItIsCancelled(t *testing.T) {
 
 const refusal = `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}`
 
-// tokenNotShown checks that the token is on neither stdout nor stderr.
+// tokenNotShown checks that the token is on neither stdout nor stderr (the scenarios of GitHub's
+// refusals say it again; runCancel checks it for every run).
 func tokenNotShown(t *testing.T, res result) {
 	t.Helper()
 	for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr} {
