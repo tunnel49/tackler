@@ -571,6 +571,26 @@ func TestTheObjectsToImportAboveThePlan(t *testing.T) {
 	}
 }
 
+// Scenario: The import beside other changes
+func TestTheImportBesideOtherChanges(t *testing.T) {
+	res := importRun(t, planRun{changes: workloads.name, show: labelsUpdate})
+	succeeded(t, res)
+	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	if !hasLine(sec, "Changes: yes (modules: labels)") {
+		t.Errorf("the section has no line `Changes: yes (modules: labels)`:\n%s", sec)
+	}
+	listsImport(t, sec, serviceImportLine)
+}
+
+// Scenario: No import list without objects to import
+func TestNoImportListWithoutObjectsToImport(t *testing.T) {
+	res := sealRun(t, planRun{changes: resman.name})
+	succeeded(t, res)
+	if hasLineStarting(res.Summary, "Objects Apply will import") {
+		t.Errorf("the run page lists objects to import:\n%s", res.Summary)
+	}
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
