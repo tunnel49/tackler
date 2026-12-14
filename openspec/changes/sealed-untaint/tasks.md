@@ -74,5 +74,5 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 Update CLAUDE.md (plan-run's untaint inputs, plan-id open's `untaint` output, Apply's untaint), docs/design.md (the sealed untaint, Decisions 1 to 4) and docs/bootstrap.md (how to untaint: Setup · Plan with the stage and addresses, read the run page, Setup · Apply with the plan ID; what to do when Apply's plans disagree after the untaint), and README.md if it names Plan's inputs; check each with `openspec validate --all --strict` and a read-through
-- [ ] 7.2 Add an entry to docs/owner-review.md for change `sealed-untaint`: Apply untaints the real state before its new plan, so plans that disagree leave the objects untainted (design.md, Decision 2); and that an earlier stage with changes stops the untaint run instead of being sealed (Decision 4)
+- [x] 7.1 Update CLAUDE.md (plan-run's untaint inputs, plan-id open's `untaint` output, Apply's untaint), docs/design.md (the sealed untaint, Decisions 1 to 4) and docs/bootstrap.md (how to untaint: Setup · Plan with the stage and addresses, read the run page, Setup · Apply with the plan ID; what to do when Apply's plans disagree after the untaint), and README.md if it names Plan's inputs; check each with `openspec validate --all --strict` and a read-through
+- [x] 7.2 Add an entry to docs/owner-review.md for change `sealed-untaint`: Apply untaints the real state before its new plan, so plans that disagree leave the objects untainted (design.md, Decision 2); and that an earlier stage with changes stops the untaint run instead of being sealed (Decision 4)

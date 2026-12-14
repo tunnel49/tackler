@@ -3,7 +3,8 @@
 # approval. Every decision is in a command: require-operator (who started the run), plan-id
 # check-run and plan-id open (the plan ID and the files it names), then stage apply (the stage's
 # key, found on the key ring KEYRING by label, its read-write access, the state version, the new
-# plan and the comparison, and for stage 2 each module's credential). Only stage apply obtains
+# plan and the comparison, and for stage 2 each module's credential; the objects to untaint, if
+# the opened plan names any, untainted before the new plan). Only stage apply obtains
 # module credentials, after the Google sign-in: App tokens through logins that Cloud KMS signs
 # with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a step that fails stops the job. No conditions, no
 # inputs in shell lines, no stored credential, no secret.
