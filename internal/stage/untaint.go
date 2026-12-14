@@ -28,8 +28,23 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
+	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	_, name, _ := strings.Cut(stage, "-")
+	account := "tackler-" + name + "-rw@" + cfg.seed + ".iam.gserviceaccount.com"
+	as := "--impersonate-service-account=" + account
+	tok, err := gcloud("auth", "print-access-token", as)
+	token := strings.TrimSpace(tok.Stdout)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return stop(stderr, "can't act as "+account+": "+orEmpty(f, "gcloud printed no token").Error())
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+token)
+	// Every tofu call gets the stage's access and encryption, and none of the stage's inputs.
+	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), nil, lookup(env))
 	// A missing state stops before tofu init, whose gcs backend would write an empty one.
-	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)")
+	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
 	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
 		return stop(stderr, "stage "+stage+" has no state; nothing was untainted")
 	}
@@ -37,7 +52,7 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 		return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
 	}
 	// The state holds values: it is read, never printed.
-	shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir})
+	shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
 	if f := shown.Failed(err); f != nil {
 		return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
 	}
@@ -52,7 +67,7 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if !tainted {
 		return stop(stderr, address+" in stage "+stage+" is not tainted; nothing was untainted")
 	}
-	res, err := j.run(run.Command{Name: "tofu", Args: []string{"untaint", "-no-color", address}, Dir: dir, Stderr: stderr})
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"untaint", "-no-color", address}, Dir: dir, Env: tofuEnv, Stderr: stderr})
 	if f := res.Failed(err); f != nil {
 		return stop(stderr, "tofu untaint failed for stage "+stage+": "+f.Error())
 	}

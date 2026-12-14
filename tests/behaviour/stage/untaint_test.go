@@ -283,8 +283,8 @@ func TestTheObjectIsUntaintedWithTheStagesReadWriteAccess(t *testing.T) {
 		if v, _ := c.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN"); v != rwToken {
 			t.Errorf("%s: GOOGLE_OAUTH_ACCESS_TOKEN = %q, want the read-write token", c.Line(), v)
 		}
-		if v, _ := c.Getenv("TF_ENCRYPTION"); v != encryptionWith("key-1") {
-			t.Errorf("%s: TF_ENCRYPTION = %q, want the stage's encryption with key-1", c.Line(), v)
+		if v := c.Lookup("TF_ENCRYPTION"); len(v) != 1 || strings.TrimSpace(v[0]) != encryptionWith("key-1") {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want only the stage's encryption with key-1", c.Line(), v)
 		}
 		for _, kv := range c.Env {
 			for _, bad := range []string{"ya29.ambient", "ghs_ambient", "ghs_example", "unencrypted"} {
