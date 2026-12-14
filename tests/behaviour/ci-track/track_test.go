@@ -368,3 +368,17 @@ index 6a7b8c9..0000000
 	})
 	wantRefused(t, "A deleted maintenance.tf is refused", res, "tofu/1-resman/maintenance.tf", "a maintenance pull request deletes no file")
 }
+
+// Scenario: A renamed maintenance.tf is refused
+func TestARenamedMaintenanceTfIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/modules/labels/maintenance.tf
+similarity index 100%
+rename from tofu/2-workloads/maintenance.tf
+rename to tofu/2-workloads/modules/labels/maintenance.tf
+`,
+		files: map[string]string{"tofu/2-workloads/modules/labels/maintenance.tf": stage2Maintenance},
+	})
+	wantRefused(t, "A renamed maintenance.tf is refused", res,
+		"tofu/2-workloads/maintenance.tf", "tofu/2-workloads/modules/labels/maintenance.tf", "a maintenance pull request renames no file")
+}
