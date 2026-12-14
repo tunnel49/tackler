@@ -20,4 +20,4 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 Update CLAUDE.md and docs/design.md so they reflect the change
+- [x] 3.1 Update CLAUDE.md and docs/design.md so they reflect the change

@@ -1,12 +1,16 @@
 # Apply: applies the stage whose sealed plan the approver names, if the live objects still need
 # exactly the changes that plan proposes (openspec/specs/stage-apply). Starting this run is the
-# approval. Every decision is in a command: require-operator (who started the run), plan-id
-# check-run and plan-id open (the plan ID and the files it names), then stage apply (the stage's
+# approval. Every decision is in a command. The job cancel-plans runs require-operator (who
+# started the run) and cancel-plans (the Plan runs that haven't finished, which this Apply would
+# leave out of date: it doesn't wait for them). The job apply, in the group tackler-state, runs
+# require-operator, plan-id check-run and plan-id open (the plan ID and the files it names), then
+# stage apply (the stage's
 # key, found on the key ring KEYRING by label, its read-write access, the state version, the new
 # plan and the comparison, and for stage 2 each module's credential). Only stage apply obtains
 # module credentials, after the Google sign-in: App tokens through logins that Cloud KMS signs
-# with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a step that fails stops the job. No conditions, no
-# inputs in shell lines, no stored credential, no secret.
+# with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a
+# step that fails stops the run. No conditions, no inputs in shell lines, no stored credential,
+# no secret.
 name: "Setup · Apply"
 run-name: "Apply ${{ inputs.plan }}"
 

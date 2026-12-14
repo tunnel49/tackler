@@ -480,7 +480,24 @@ workflow step behind an `if:`. The choices made without the owner are listed in
 Starting "Setup · Apply" (`.github/workflows/apply.yaml`, by hand, input `plan`, environment
 `apply`) with a plan ID is the approval. The workflow decides nothing (no `if:`, no input in a
 shell line, no step that gets an App or DNS token, no secret; only `stage apply` obtains module
-credentials); it runs the commands in this order, and a step that fails stops the job:
+credentials); it runs the commands in this order, and a step that fails stops the run.
+
+Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google sign-in, no
+concurrency group; the job token with `contents: read` and `actions: write`, the only job that may
+write Actions), runs `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
+logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
+checked first; no argument): it lists the Plan runs
+(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
+`requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
+time; the group lets at most one Plan run and one wait, so the first page holds them all) and
+cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
+meantime) is said and passed over; any other answer, or GitHub out of reach, stops it with
+GitHub's message (`ghanswer`) or the transport's reason, and the job `apply` doesn't start. An
+Apply would leave a running Plan's seal out of date, so it doesn't wait for it (tackler#127);
+GitHub's `cancel-in-progress` can't do this, since it can't tell a Plan from an Apply in one
+group and must never cancel an Apply mid-way.
+
+The job `apply` `needs: cancel-plans` and then runs:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
    the toolchain, the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
@@ -500,8 +517,12 @@ credentials); it runs the commands in this order, and a step that fails stops th
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
-`apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
-Apply never run at once.
+`plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
+job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
+(no cancelling), so a Plan and an Apply never run at once: an Apply waits for another Apply, and
+a Plan started while an Apply runs waits for it, so it reads the state as the Apply left it. A
+Plan started between the cancel and the job `apply` taking the group is still waited for; that
+window is short.
 
 `stage apply <stage>` (`internal/stage`):
 
@@ -962,7 +983,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `inproc.Invocation.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
-  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`). Stage 2's use its
+  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
+  (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
+  status and cancelled (202, then completed and cancelled; 409 for a completed run), with
+  `FailPath` for GitHub's refusals. Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
