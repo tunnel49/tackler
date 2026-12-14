@@ -130,3 +130,21 @@ func TestUnknownStageToUntaintIn(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Not a resource address
+func TestNotAResourceAddressToUntaint(t *testing.T) {
+	for _, a := range []string{
+		"google_cloud_run_v2_service",
+		"data.google_storage_bucket_object_content.handed_on",
+		"module.labels",
+		"module.labels.github_label.this[*]",
+		"-lock=false",
+	} {
+		t.Run(a, func(t *testing.T) {
+			res := untaintRun(t, planRun{}, workloads.name, a)
+			msg := runStopped(t, res)
+			mentions(t, msg, "is not a resource address", a)
+			usesNoStage(t, res)
+		})
+	}
+}
