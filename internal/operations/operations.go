@@ -126,3 +126,20 @@ func check(words []string) string {
 	}
 	return ""
 }
+
+// Code is the run-only OpenTofu code of ops: an import block per import, a removed block that
+// keeps the object per forget, a moved block per move; an untaint has none.
+func Code(ops []Op) string {
+	var blocks []string
+	for _, op := range ops {
+		switch op.Verb {
+		case "import":
+			blocks = append(blocks, fmt.Sprintf("import {\n  to = %s\n  id = %q\n}\n", op.Address, op.ID))
+		case "forget":
+			blocks = append(blocks, fmt.Sprintf("removed {\n  from = %s\n  lifecycle {\n    destroy = false\n  }\n}\n", op.Address))
+		case "move":
+			blocks = append(blocks, fmt.Sprintf("moved {\n  from = %s\n  to   = %s\n}\n", op.Address, op.To))
+		}
+	}
+	return strings.Join(blocks, "\n")
+}
