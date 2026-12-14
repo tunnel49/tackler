@@ -89,7 +89,7 @@ func readTofu(root string) ([]codeFile, error) {
 }
 
 // datedLine matches a dated comment line: "# YYYY-MM-DD:".
-var datedLine = regexp.MustCompile(`^#\s*(\d{4}-\d{2}-\d{2}):`)
+var datedLine = regexp.MustCompile(`^#\s*(\d{4}-\d{2}-\d{2}):(.*)$`)
 
 // dated checks the comment directly above a maintenance block.
 func dated(f codeFile, b block) []string {
@@ -103,6 +103,9 @@ func dated(f codeFile, b block) []string {
 	}
 	if _, err := time.Parse(time.DateOnly, m[1]); err != nil {
 		return []string{fmt.Sprintf("%s:%d: the %s block's date %s is not a real date", f.path, b.line, b.kind, m[1])}
+	}
+	if strings.TrimSpace(m[2]) == "" {
+		return []string{fmt.Sprintf("%s:%d: the %s block's dated comment says no why: the reason is missing after %s:", f.path, b.line, b.kind, m[1])}
 	}
 	return nil
 }
