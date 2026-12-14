@@ -288,3 +288,11 @@ func TestAnUntaintAddressNotInTheState(t *testing.T) {
 	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-workloads")
 	wantPlanned(t, res, bootstrap.name, resman.name)
 }
+
+// Scenario: An object that isn't tainted
+func TestAnUntaintObjectThatIsntTainted(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, projectAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, projectAddr, "is not tainted")
+	wantPlanned(t, res, bootstrap.name, resman.name)
+}
