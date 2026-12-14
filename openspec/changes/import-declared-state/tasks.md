@@ -40,7 +40,7 @@
 - [x] 3.3 Scenario "An object inside a module, with an index": module path; a key joining an existing `for_each` resource
 - [x] 3.4 Scenario "The stage's state is left as it was by an import"; and "No writing command is called" (stage-plan, modified)
 - [x] 3.5 Scenario "The copy is removed when an import run stops"
-- [ ] 3.6 Scenario "OpenTofu's error reaches Plan's log during an import": writing the copy fails; the plan against it fails
+- [x] 3.6 Scenario "OpenTofu's error reaches Plan's log during an import": writing the copy fails; the plan against it fails
 - [ ] 3.7 Scenario "A saved plan made against the copy that still imports is not kept"
 - [ ] 3.8 Scenario "A description of an object already in the state is left alone"
 - [ ] 3.9 Scenario "An import with no other change is sealed" and "An import with its description is planned"

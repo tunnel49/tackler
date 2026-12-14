@@ -474,16 +474,20 @@ func TestATypeWithASensitiveAttributeIsRefused(t *testing.T) {
 // --- Requirement: OpenTofu's own error reaches the log during an import ---
 
 // Scenario: OpenTofu's error reaches Plan's log during an import (reading the providers'
-// schema fails; reading the stage's state fails; the copy's cases come with the seeded copy)
+// schema fails; reading the stage's state fails; writing the seeded copy fails; the plan
+// against it fails)
 func TestOpenTofusErrorReachesPlansLogDuringAnImport(t *testing.T) {
 	failure := fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
-	cases := map[string]fakecli.Rule{
-		"reading the schema fails": fakecli.Exact(failure, "tofu", "providers", "schema", "-json").In(workloads.dir()),
-		"reading the state fails":  fakecli.Prefix(failure, "tofu", "state", "pull").In(workloads.dir()),
+	cases := map[string]planRun{
+		"reading the schema fails": {answers: []fakecli.Rule{fakecli.Exact(failure, "tofu", "providers", "schema", "-json").In(workloads.dir())}},
+		"reading the state fails":  {answers: []fakecli.Rule{fakecli.Prefix(failure, "tofu", "state", "pull").In(workloads.dir())}},
+		// The copy's own calls are answered after the stages' (fallback).
+		"writing the copy fails":    {fallback: []fakecli.Rule{fakecli.Prefix(failure, "tofu", "state", "push")}},
+		"the plan against it fails": {fallback: []fakecli.Rule{fakecli.Prefix(failure, "tofu", "plan")}},
 	}
-	for name, rule := range cases {
+	for name, r := range cases {
 		t.Run(name, func(t *testing.T) {
-			res := importRun(t, planRun{answers: []fakecli.Rule{rule}})
+			res := importRun(t, r)
 			msg := runStopped(t, res)
 			mentions(t, msg, "stage 2-workloads", "Error: example failure")
 			noCopyLeft(t, res)
