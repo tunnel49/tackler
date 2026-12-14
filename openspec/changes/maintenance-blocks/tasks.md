@@ -20,7 +20,7 @@
 - [x] 1.15 Scenario "An import in a module's maintenance.tf is refused"
 - [x] 1.16 Scenario "A moved block in a module's maintenance.tf is accepted"
 - [x] 1.17 Scenario "A removed block that forgets is accepted"
-- [ ] 1.18 Scenario "A removed block without its lifecycle is refused"
+- [x] 1.18 Scenario "A removed block without its lifecycle is refused"
 - [ ] 1.19 Scenario "A removed block that destroys is refused"
 - [ ] 1.20 Scenario "The repository's stage code meets the rules": the stage text check in `tests/behaviour/stages/` runs the rules on the repository; migration: `tofu/2-workloads/moved.tf` renamed to `maintenance.tf`, its guidance updated (dated blocks, maintenance pull requests only add)
 - [ ] 1.21 Scenario "A forgetting removed block plans without a warning" (real tofu, `terraform_data`, no provider download)

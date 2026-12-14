@@ -55,6 +55,9 @@ func Check(root string) ([]string, error) {
 			if b.kind == "import" && !inStageDir.MatchString(f.path) {
 				problems = append(problems, fmt.Sprintf("%s:%d: import blocks belong in the stage's own directory (tofu/<n>-<name>/maintenance.tf): OpenTofu refuses them in a module", f.path, b.line))
 			}
+			if b.kind == "removed" && !strings.Contains(strings.Join(b.code, "\n"), "lifecycle") {
+				problems = append(problems, fmt.Sprintf("%s:%d: a removed block must say lifecycle { destroy = false }: Tackler forgets an object, never destroys it", f.path, b.line))
+			}
 			if !maintenanceKinds[b.kind] {
 				problems = append(problems, fmt.Sprintf("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind))
 			}
