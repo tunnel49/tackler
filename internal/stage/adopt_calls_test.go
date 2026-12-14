@@ -38,12 +38,12 @@ func TestImportBlocksAddOnePullOfTheStateAfterInit(t *testing.T) {
 }
 
 // Scenario: Every object to adopt is named
-func TestAdoptedAddressesAreSortedOnce(t *testing.T) {
+func TestAdoptedAddressesAreSorted(t *testing.T) {
 	res := planResmanWith(t, map[string]string{
 		"a.tf": importBlock("google_folder.z") + importBlock("google_folder.b"),
-		"b.tf": importBlock("google_folder.z"),
+		"b.tf": importBlock("google_folder.m"),
 	}, `{}`, 2)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.z (") {
+	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.m, google_folder.z (") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall)

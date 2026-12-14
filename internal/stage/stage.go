@@ -259,7 +259,14 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
 		}
 	}
-	if _, msg := j.descriptions(stage); msg != "" {
+	descs, msg := j.descriptions(stage)
+	if msg != "" {
+		return planned{}, msg
+	}
+	// Blocks and descriptions are paired as text; a block without a description is an
+	// adoption only when its object is not in the state, which is read later.
+	pairs, undescribed, msg := pairImports(stage, imports, descs)
+	if msg != "" {
 		return planned{}, msg
 	}
 	declared, err := FindVariables(j.path(dir))
@@ -331,17 +338,16 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			}
 		}
 		var adopt []string
-		for _, b := range imports {
-			if _, ok := objects[b.To]; !ok {
-				adopt = append(adopt, b.To)
+		for _, to := range undescribed {
+			if _, ok := objects[to]; !ok {
+				adopt = append(adopt, to)
 			}
 		}
-		slices.Sort(adopt)
-		adopt = slices.Compact(adopt)
 		if len(adopt) > 0 {
 			return planned{}, undescribedMessage(stage, adopt)
 		}
 	}
+	_ = pairs // the descriptions are used from section 3 of import-declared-state on
 	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
 	var plan run.Result
 	if stage == cfg.untaintStage {
@@ -409,6 +415,30 @@ func (j job) descriptions(stage string) ([]importdesc.Description, string) {
 		}
 	}
 	return nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// pairImports pairs stage's import blocks with its descriptions (design.md Decision 1 of
+// import-declared-state). It returns the pairs, the addresses, sorted, of the blocks without a
+// description, and why it stops for any other problem.
+func pairImports(stage string, imports []ImportBlock, descs []importdesc.Description) ([]importdesc.Paired, []string, string) {
+	blocks := make([]importdesc.Block, len(imports))
+	for i, b := range imports {
+		blocks[i] = importdesc.Block{File: "tofu/" + stage + "/" + b.File, Line: b.Line, To: b.To, ID: b.ID}
+	}
+	pairs, problems := importdesc.Pair(blocks, descs)
+	var undescribed, msgs []string
+	for _, err := range problems {
+		var p *importdesc.Problem
+		if errors.As(err, &p) && p.Kind == importdesc.NoDescription {
+			undescribed = append(undescribed, p.To)
+			continue
+		}
+		msgs = append(msgs, err.Error())
+	}
+	if len(msgs) > 0 {
+		return nil, nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+	}
+	return pairs, undescribed, ""
 }
 
 // undescribedMessage is Plan's stop for a stage whose code would adopt the objects at
