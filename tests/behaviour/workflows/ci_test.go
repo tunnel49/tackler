@@ -68,3 +68,40 @@ func TestCiRunsForEveryPullRequest(t *testing.T) {
 		}
 	}
 }
+
+// trackStep is the index of ci's step that decides the track (it runs cmd/ci-track).
+func trackStep(t *testing.T, ss []step) int {
+	t.Helper()
+	return stepRunning(t, ss, "./cmd/ci-track")
+}
+
+// heavySteps are what ci's heavy steps run: the OpenSpec validation, the unit tests, the
+// behaviour tests and actionlint.
+var heavySteps = []string{"validate --all --strict", "go vet ./...", "go test ./tests/...", "actionlint@"}
+
+// Scenario: The heavy steps run only on the normal track
+func TestTheHeavyStepsRunOnlyOnTheNormalTrack(t *testing.T) {
+	_, lines := read(t, ciWorkflow)
+	ss := steps(lines)
+	decide := trackStep(t, ss)
+	if decide < 0 {
+		t.FailNow()
+	}
+	if cond, ok := ss[decide].field("if"); ok {
+		t.Errorf("the track's step (line %d) has a condition (if: %s), want none", ss[decide].start, cond)
+	}
+	want := "steps." + id(t, ss[decide]) + ".outputs.track != 'maintenance'"
+	for _, heavy := range heavySteps {
+		i := stepRunning(t, ss, heavy)
+		if i < 0 {
+			continue
+		}
+		if i < decide {
+			t.Errorf("the step running %q (line %d) comes before the track's step (line %d)", heavy, ss[i].start, ss[decide].start)
+		}
+		cond, _ := ss[i].field("if")
+		if got := strings.TrimSuffix(strings.TrimPrefix(expr(cond), "${{ "), " }}"); got != want {
+			t.Errorf("the step running %q (line %d) has if: %q, want %q", heavy, ss[i].start, cond, want)
+		}
+	}
+}
