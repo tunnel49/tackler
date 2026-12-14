@@ -346,7 +346,8 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		if msg != "" {
 			return planned{}, msg
 		}
-		p.changes, p.text, p.ops = withOps.Code == 2, withOps.Stdout, ops
+		// Operations change the state even when the plan has no other change (Decision 5).
+		p.changes, p.text, p.ops = true, withOps.Stdout, ops
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
