@@ -5,8 +5,11 @@
 package behaviour_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // --- Requirement: Apply carries out the sealed operations ---
@@ -19,4 +22,47 @@ func TestMalformedOperationsStopApply(t *testing.T) {
 		t.Errorf("message %q does not contain \"operation\"", msg)
 	}
 	noExternalCalls(t, res)
+}
+
+// liveState answers `tofu show -json` with no plan file in the stage's directory: the live
+// state, holding the given resources ("!" marks a tainted one).
+func liveState(addresses ...string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: stateOf(addresses...).JSON()}, "tofu", "show", "-json").In(stageDir)
+}
+
+// untaintAnswer answers `tofu untaint` in the stage's directory.
+func untaintAnswer(a fakecli.Answer) fakecli.Rule {
+	return fakecli.Prefix(a, "tofu", "untaint").In(stageDir)
+}
+
+// Scenario: Untaint is done with the read-write access before the new plan
+func TestUntaintIsDoneWithTheReadWriteAccessBeforeTheNewPlan(t *testing.T) {
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "untaint google_folder.units"},
+		answers: []fakecli.Rule{liveState("google_folder.units!"), untaintAnswer(fakecli.Answer{})}})
+	wantApplied(t, res)
+	untaints := calls(res, "tofu", "untaint")
+	if len(untaints) != 1 {
+		t.Fatalf("OpenTofu untaints %d times, want once; calls:\n%s", len(untaints), callList(res))
+	}
+	u := untaints[0]
+	if res.Rel(u.Dir) != stageDir || !slices.Contains(u.Args, "google_folder.units") || slices.Contains(u.Args, "-lock=false") {
+		t.Errorf("%s in %s: want google_folder.units untainted in %s, with the state locked", u.Line(), res.Rel(u.Dir), stageDir)
+	}
+	if got := u.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s acts with %q, want the read-write access %s", u.Line(), got, rwToken)
+	}
+	untaintAt := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool { return c.Is("tofu", "untaint") })
+	planAt := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool { return c.Is("tofu", "plan") })
+	if planAt < untaintAt {
+		t.Errorf("the new plan (call %d) comes before the untaint (call %d)", planAt, untaintAt)
+	}
+
+	// Without operations OpenTofu untaints nothing and the live state is not shown.
+	plain := startApply(t, apply{})
+	wantApplied(t, plain)
+	for _, c := range plain.Calls {
+		if c.Is("tofu", "untaint") || (c.Program == "tofu" && slices.Equal(c.Args, []string{"show", "-json"})) {
+			t.Errorf("without operations: %s", c.Line())
+		}
+	}
 }
