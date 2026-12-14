@@ -1,5 +1,5 @@
 // Behaviour tests for the Apply side of change sealed-untaint
-// (openspec/changes/sealed-untaint/specs/stage-untaint/spec.md): `stage apply` given the objects
+// (openspec/specs/stage-untaint/spec.md): `stage apply` given the objects
 // to untaint (UNTAINT, as design.md Decision 3 names it), the value `plan-id open` hands on. They
 // call stage.Main in-process with the in-process fakes, as credentials_test.go does for "a valid
 // stage 2 apply".

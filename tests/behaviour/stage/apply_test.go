@@ -712,7 +712,7 @@ func TestValuesKnownOnlyAfterApplyAgree(t *testing.T) {
 }
 
 // --- Requirement: Plans that propose different changes stop Apply (modified by
-// openspec/changes/sealed-untaint/specs/stage-apply/spec.md: an untaint made before the new
+// openspec/specs/stage-apply/spec.md: an untaint made before the new
 // plan stays, untaint_apply_test.go; without objects to untaint these scenarios are unchanged) ---
 
 // weaveLabels updates google_folder.weave by changing its labels from {} to to.

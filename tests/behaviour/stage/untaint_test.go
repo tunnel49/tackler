@@ -1,5 +1,5 @@
 // Behaviour tests for the Plan side of change sealed-untaint
-// (openspec/changes/sealed-untaint/specs/stage-untaint/spec.md): `stage plan-run` given a stage
+// (openspec/specs/stage-untaint/spec.md): `stage plan-run` given a stage
 // to untaint in (UNTAINT_STAGE) and the objects' addresses (UNTAINT), as design.md (Decision 3)
 // names them. They call stage.Main in-process with the in-process fakes, as planrun_test.go does.
 package behaviour_test

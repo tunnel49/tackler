@@ -168,7 +168,8 @@ object never reach the comparison: requirement "Apply adopts nothing".)
 
 ### Requirement: Plans that propose different changes stop Apply
 When the approved plan and the new plan don't agree, the command SHALL apply neither, SHALL
-write nothing to the stage's state or objects, and SHALL be refused for a difference.
+write nothing to the stage's objects, and nothing to its state but the untaint made before the
+new plan (spec `stage-untaint`), and SHALL be refused for a difference.
 
 #### Scenario: The live objects need a change the approver did not see
 - **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`

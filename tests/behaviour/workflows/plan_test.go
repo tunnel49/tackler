@@ -14,7 +14,7 @@ import (
 const planWorkflow = "plan.yaml"
 
 // Scenario: The workflow has no inputs and no conditions (modified by
-// openspec/changes/sealed-untaint/specs/plan-run/spec.md: the untaint inputs are the only inputs)
+// openspec/specs/plan-run/spec.md: the untaint inputs are the only inputs)
 func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 	_, lines := read(t, planWorkflow)
 	inputsAt := -1

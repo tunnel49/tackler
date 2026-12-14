@@ -1,5 +1,5 @@
 // Behaviour tests for the workflow scenarios of change sealed-untaint
-// (openspec/changes/sealed-untaint/specs/stage-untaint/spec.md): Plan's untaint inputs and how
+// (openspec/specs/stage-untaint/spec.md): Plan's untaint inputs and how
 // they and the opened plan's objects to untaint reach the commands. The workflows are read as
 // text, with the line reader in lines_test.go.
 package workflows_test
