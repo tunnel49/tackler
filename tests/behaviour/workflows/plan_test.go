@@ -453,3 +453,23 @@ func buildsTheImageBeforeSigningIn(t *testing.T, workflow string, settings ...st
 		}
 	}
 }
+
+// Scenario: The maintenance inputs never reach a shell line
+func TestTheMaintenanceInputsNeverReachAShellLine(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	for _, s := range ss {
+		if run, ok := s.field("run"); ok && strings.Contains(run, "${{") {
+			t.Errorf("line %d: a run: holds an expression: %q", s.start, run)
+		}
+	}
+	at := planRunStep(t, ss)
+	if at < 0 {
+		return
+	}
+	for name, want := range map[string]string{"OPERATIONS_STAGE": "${{ inputs.stage }}", "OPERATIONS": "${{ inputs.operations }}"} {
+		if v, ok := ss[at].block("env", name); !ok || expr(v) != want {
+			t.Errorf("line %d: the step that runs stage plan-run gets %s %q (set %v), want %s through env:", ss[at].start, name, v, ok, want)
+		}
+	}
+}
