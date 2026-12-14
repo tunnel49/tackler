@@ -394,3 +394,27 @@ func TestLaterStagesAreNotUsed(t *testing.T) {
 	succeeded(t, res)
 	notReached(t, res, workloads)
 }
+
+// Upstream errors (spec upstream-errors): OpenTofu failing in the stage's copy stops the run
+// with its own message.
+func TestTheCopysOpenTofuErrorsReachTheLog(t *testing.T) {
+	cases := []struct{ name, stderr, want string }{
+		{"init", "Error: Failed to get existing workspaces: storage: object doesn't exist\n", "doesn't exist"},
+		{"untaint", "Error: No such resource instance\n", "No such resource instance"},
+		{"plan", "Error: Invalid import id argument\n", "Invalid import id argument"},
+		{"show", "Error: Failed to read the given file as a state or plan file\n", "Failed to read the given file"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fail := fakecli.Prefix(fakecli.Answer{Stderr: c.stderr, Exit: 1}, "tofu", c.name).In(copyDir(resman))
+			res := operationsRun(t, resman, "untaint google_folder.units", stateOf("google_folder.units!"), validPlan(), 2, fail)
+			msg := runStopped(t, res)
+			if !strings.Contains(msg, c.want) || !strings.Contains(msg, "stage 1-resman") {
+				t.Errorf("message %q does not hold OpenTofu's %q and the stage", msg, c.want)
+			}
+			if res.Exists(copyDir(resman)) || res.Exists(sealed) {
+				t.Errorf("the copy or %s/ is left behind", sealed)
+			}
+		})
+	}
+}
