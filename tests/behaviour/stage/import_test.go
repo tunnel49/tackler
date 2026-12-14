@@ -133,6 +133,7 @@ func importRun(t *testing.T, r planRun) inproc.Result {
 	if r.show == "" {
 		r.show = showJSON(nil, false)
 	}
+	r.fallback = append(r.fallback, copyRules(r)...)
 	return sealRun(t, r)
 }
 
@@ -236,6 +237,42 @@ func TestAnImportWithoutADescription(t *testing.T) {
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
 	}
+}
+
+// --- Requirement: The stage is planned against a copy of its state that holds the described objects ---
+
+// seededResource is a resource of a state that holds the described object as Plan seeds it
+// (design.md Decision 2): no module, no index key.
+func seededResource(typ, name string, attributes map[string]any) map[string]any {
+	return map[string]any{"mode": "managed", "type": typ, "name": name, "provider": googleProvider,
+		"instances": []any{map[string]any{"schema_version": 0, "attributes": attributes, "sensitive_attributes": []any{}}}}
+}
+
+// withSeeded is the state pulledState(objs) prints, its serial raised by one and the resources
+// added after its own.
+func withSeeded(t *testing.T, objs []stateEntry, resources ...map[string]any) string {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(pulledState(objs)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["serial"] = doc["serial"].(float64) + 1
+	for _, r := range resources {
+		doc["resources"] = append(doc["resources"].([]any), r)
+	}
+	return asJSON(doc)
+}
+
+// Scenario: The plan is made against the seeded copy (the object as described, under the
+// description's provider; the other object as in the state; refresh off)
+func TestThePlanIsMadeAgainstTheSeededCopy(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
+		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
+	}
+	sameState(t, plannedAgainst(t, res), withSeeded(t, importState,
+		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
 }
 
 // --- Requirement: A description is complete for its resource type ---
