@@ -6,7 +6,7 @@
 - [x] 1.4 Scenario "An import block without a description"
 - [x] 1.5 Scenario "A description without an import block": no block; the block in another stage
 - [x] 1.6 Scenario "A description with another ID": another literal; `var.audit_id`
-- [ ] 1.7 Scenario "Two descriptions of one object"
+- [x] 1.7 Scenario "Two descriptions of one object"
 - [ ] 1.8 Scenario "The repository's stage code meets the rules" still passes
 - [ ] 1.9 Scenario "A pull request that adds an import block with its description" takes the maintenance track
 - [ ] 1.10 Scenario "A JSON file elsewhere is another file" takes the normal track

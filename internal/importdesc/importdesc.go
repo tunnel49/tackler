@@ -248,6 +248,10 @@ const (
 	// OtherID is a description whose id is not its block's, or a block whose id is not a
 	// literal string.
 	OtherID
+	// TwoDescriptions is an object with more than one description.
+	TwoDescriptions
+	// TwoBlocks is an object with more than one import block.
+	TwoBlocks
 )
 
 // Problem is an import block and description that don't pair: its kind, the address, and the
@@ -276,40 +280,66 @@ func stageOf(p string) string {
 // description has exactly one block with its to. It returns the pairs, sorted by address,
 // and a *Problem for each violation.
 func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error) {
-	byTo := map[string][]Description{}
-	for _, d := range descs {
-		byTo[d.To] = append(byTo[d.To], d)
-	}
+	blocksOf := map[string][]Block{}
+	descsOf := map[string][]Description{}
+	var addresses []string
 	for _, b := range blocks {
-		found := byTo[b.To]
-		if len(found) == 0 {
-			problems = append(problems, &Problem{Kind: NoDescription, To: b.To, Blocks: []Block{b},
-				msg: fmt.Sprintf("%s:%d: the import block for %s has no description in %s/imports/", b.File, b.Line, b.To, stageOf(b.File))})
+		if blocksOf[b.To] == nil && descsOf[b.To] == nil {
+			addresses = append(addresses, b.To)
+		}
+		blocksOf[b.To] = append(blocksOf[b.To], b)
+	}
+	for _, d := range descs {
+		if blocksOf[d.To] == nil && descsOf[d.To] == nil {
+			addresses = append(addresses, d.To)
+		}
+		descsOf[d.To] = append(descsOf[d.To], d)
+	}
+	sort.Strings(addresses)
+	for _, to := range addresses {
+		bs, ds := blocksOf[to], descsOf[to]
+		problem := func(kind Kind, format string, args ...any) {
+			problems = append(problems, &Problem{Kind: kind, To: to, Blocks: bs, Descriptions: ds, msg: fmt.Sprintf(format, args...)})
+		}
+		switch {
+		case len(ds) > 1:
+			paths := make([]string, len(ds))
+			for i, d := range ds {
+				paths[i] = d.Path
+			}
+			problem(TwoDescriptions, "%s is described more than once, in %s: an object has one description", to, strings.Join(paths, " and "))
+			continue
+		case len(bs) > 1:
+			places := make([]string, len(bs))
+			for i, b := range bs {
+				places[i] = fmt.Sprintf("%s:%d", b.File, b.Line)
+			}
+			named := ""
+			if len(ds) == 1 {
+				named = ds[0].Path + ": "
+			}
+			problem(TwoBlocks, "%s%s has more than one import block, at %s: an object has one", named, to, strings.Join(places, " and "))
+			continue
+		case len(ds) == 0:
+			b := bs[0]
+			problem(NoDescription, "%s:%d: the import block for %s has no description in %s/imports/", b.File, b.Line, to, stageOf(b.File))
+			continue
+		case len(bs) == 0:
+			d := ds[0]
+			problem(NoBlock, "%s: the description of %s has no import block in %s/", d.Path, to, stageOf(d.Path))
 			continue
 		}
-		d := found[0]
+		b, d := bs[0], ds[0]
 		if id, ok := literal(b.ID); !ok || id != d.ID {
 			why := "its import block's id"
 			if !ok {
 				why = "its import block's id, which is not a literal string"
 			}
-			problems = append(problems, &Problem{Kind: OtherID, To: b.To, Blocks: []Block{b}, Descriptions: []Description{d},
-				msg: fmt.Sprintf("%s: the description of %s has another id than %s at %s:%d", d.Path, b.To, why, b.File, b.Line)})
+			problem(OtherID, "%s: the description of %s has another id than %s at %s:%d", d.Path, to, why, b.File, b.Line)
 			continue
 		}
 		pairs = append(pairs, Paired{Block: b, Description: d})
 	}
-	blocked := map[string]bool{}
-	for _, b := range blocks {
-		blocked[b.To] = true
-	}
-	for _, d := range descs {
-		if !blocked[d.To] {
-			problems = append(problems, &Problem{Kind: NoBlock, To: d.To, Descriptions: []Description{d},
-				msg: fmt.Sprintf("%s: the description of %s has no import block in %s/", d.Path, d.To, stageOf(d.Path))})
-		}
-	}
-	sort.Slice(pairs, func(i, j int) bool { return pairs[i].Block.To < pairs[j].Block.To })
 	return pairs, problems
 }
 
