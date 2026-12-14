@@ -43,6 +43,14 @@ func parseDiff(diff string) []change {
 		if c == nil {
 			continue
 		}
+		if from, ok := strings.CutPrefix(l, "rename from "); ok && !inHunk {
+			c.from = from
+			continue
+		}
+		if to, ok := strings.CutPrefix(l, "rename to "); ok && !inHunk {
+			c.to = to
+			continue
+		}
 		if strings.HasPrefix(l, "deleted file mode ") && !inHunk {
 			c.deleted = true
 			continue
