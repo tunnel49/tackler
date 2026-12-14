@@ -229,7 +229,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
 		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
-	if err := appendTo(j.path(cfg.summary), applied(stage)); err != nil {
+	if err := appendTo(j.path(cfg.summary), applied(stage, toImport)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/importdesc"
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
@@ -151,10 +153,20 @@ func span(s string) string {
 	return fence + " " + s + " " + fence
 }
 
-// applied is the run page section for a stage that was applied.
-func applied(stage string) string {
-	return "## Stage " + stage + ": applied\n\n" +
-		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+// applied is the run page section for a stage that was applied, with the objects it
+// imported, if any.
+func applied(stage string, imported []importdesc.Description) string {
+	var b strings.Builder
+	b.WriteString("## Stage " + stage + ": applied\n\n" +
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n")
+	if len(imported) > 0 {
+		b.WriteString("Imported:\n")
+		for _, d := range imported {
+			b.WriteString("- " + span(d.To) + " (ID " + span(d.ID) + ")\n")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // untainted is the run page section for the objects Apply untainted before its new plan.
