@@ -27,6 +27,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  cancel-plans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # cancels the Plan runs
+    steps:
+      - name: Cancel the Plan runs that haven't finished
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/cancel-plans
+
   apply:
     runs-on: ubuntu-latest
     timeout-minutes: 30
