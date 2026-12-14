@@ -57,7 +57,7 @@
 
 - [x] 4.1 Scenario "The record lists the imports": `plan-id open` reports `imports=google_cloud_run_v2_service.tackler`
 - [x] 4.2 Scenario "A run without imports seals an empty list"
-- [ ] 4.3 Scenario "The plan ID covers the descriptions": a byte changed; the file renamed
+- [x] 4.3 Scenario "The plan ID covers the descriptions": a byte changed; the file renamed
 - [x] 4.4 Scenarios "Outputs of an opened plan", "A stage 2 plan's modules", "An opened plan's objects to untaint": `imports=` added to the exact lines
 - [ ] 4.5 Scenario "An opened plan's objects to import"
 - [ ] 4.6 Scenario "A record with a malformed import list is refused": no list; not a list of objects; a `data.` address; an address twice

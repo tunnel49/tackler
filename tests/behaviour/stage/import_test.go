@@ -753,3 +753,22 @@ func TestARunWithoutImportsSealsAnEmptyList(t *testing.T) {
 		t.Errorf("plan-id open's GITHUB_OUTPUT has no line imports=:\n%s", opened.Output)
 	}
 }
+
+// Scenario: The plan ID covers the descriptions
+func TestThePlanIDCoversTheDescriptions(t *testing.T) {
+	spaced := importFiles(t)
+	spaced[descPath] += " "
+	renamed := importFiles(t)
+	renamed["tofu/2-workloads/imports/2026-12-15-signin-service.json"] = renamed[descPath]
+	delete(renamed, descPath)
+	ids := map[string]string{}
+	for name, files := range map[string]map[string]string{"as written": importFiles(t), "a space added": spaced, "renamed": renamed} {
+		res := importRun(t, planRun{files: files})
+		succeeded(t, res)
+		id := planIDOf(t, res)
+		if other, ok := ids[id]; ok {
+			t.Errorf("the runs %q and %q show the same plan ID %s", other, name, id)
+		}
+		ids[id] = name
+	}
+}
