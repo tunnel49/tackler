@@ -22,7 +22,7 @@
 - [x] 2.13 Scenario "A plan that imports more than the import operations is not kept"
 - [x] 2.14 Scenario "Forget of an object not in the state or still in the code"
 - [x] 2.15 Scenario "Move between the wrong addresses"
-- [ ] 2.16 Scenario "Operations one per line or separated by semicolons" (the run seals three)
+- [x] 2.16 Scenario "Operations one per line or separated by semicolons" (the run seals three)
 - [ ] 2.17 Scenario "Later stages are not used"
 - [ ] 2.18 Scenario "The code adopts an object not yet in the state": the message names the import operation
 - [ ] 2.20 Upstream errors (spec upstream-errors): the copy's init, untaint or plan fails, and its message is in the log

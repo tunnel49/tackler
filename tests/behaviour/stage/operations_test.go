@@ -375,3 +375,15 @@ func TestMoveBetweenTheWrongAddresses(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Operations one per line or separated by semicolons
+func TestOperationsOnePerLineOrSeparatedBySemicolonsAreSealed(t *testing.T) {
+	prior := stateOf("google_folder.units!", "google_folder.old", "google_folder.a")
+	run := operationsRun(t, resman, "untaint google_folder.units\n\nforget google_folder.old; move google_folder.a google_folder.b\n", prior, validPlan(), 2,
+		withoutOperations(resman, prior, deleteOf("google_folder.old"), deleteOf("google_folder.a"), createOf("google_folder.b")))
+	succeeded(t, run)
+	res := opened(t, run, resman)
+	if l := "operations=untaint google_folder.units; forget google_folder.old; move google_folder.a google_folder.b"; !hasLine(res.Output, l) {
+		t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
+	}
+}
