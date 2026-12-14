@@ -7,3 +7,9 @@ provider "github" {
   owner = var.owner
   token = var.token_labels
 }
+
+provider "github" {
+  alias = "repos"
+  owner = var.owner
+  token = var.token_repos
+}

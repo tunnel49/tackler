@@ -5,6 +5,10 @@ mock_provider "github" {
   alias = "labels"
 }
 
+mock_provider "github" {
+  alias = "repos"
+}
+
 mock_provider "google" {}
 
 # The stage 2 test inputs (openspec/changes/signin-deploy/specs/signin-service/spec.md): owner
@@ -14,6 +18,7 @@ mock_provider "google" {}
 variables {
   owner               = "tunnel49"
   token_labels        = "none"
+  token_repos         = "none"
   state_bucket        = "example-state"
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"
@@ -32,7 +37,7 @@ run "the_services_settings" {
   command = plan
 
   assert {
-    condition     = try({ for e in google_cloud_run_v2_service.tackler.template[0].containers[0].env : e.name => e.value if e.name != "SIGNIN_MANIFEST" } == {
+    condition = try({ for e in google_cloud_run_v2_service.tackler.template[0].containers[0].env : e.name => e.value if e.name != "SIGNIN_MANIFEST" } == {
       APPROVER_GITHUB_ID = "97741965"
       GITHUB_ORG         = "tunnel49"
       SERVICE_URL        = "https://tackler-123456789012.europe-north1.run.app"

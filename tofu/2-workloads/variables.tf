@@ -14,6 +14,14 @@ variable "token_labels" {
   ephemeral   = true
 }
 
+# Ephemeral, as token_labels: none at Plan, the repos App's token at Apply.
+variable "token_repos" {
+  description = "Token for the repos module: none at Plan, the repos App's token at Apply."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
 variable "state_bucket" {
   description = "The state bucket's name, where stage 1 hands its values on."
   type        = string

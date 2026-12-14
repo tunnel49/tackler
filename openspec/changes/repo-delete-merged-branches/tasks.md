@@ -19,7 +19,7 @@
 
 ## 2. Stage 2: repository settings (tests in `tests/behaviour/stages/`)
 
-- [ ] 2.1 github-repo-settings, Scenario "Every repository deletes merged branches"
+- [x] 2.1 github-repo-settings, Scenario "Every repository deletes merged branches"
 - [ ] 2.2 github-repo-settings, Scenario "Each configured repository's settings are planned"
 - [ ] 2.3 stage-code, Scenario "The repos module holds only the repos credential"
 - [ ] 2.4 stage-code, Scenarios "Stage 2 has no default GitHub provider configuration", "Code that would borrow a credential fails the check" and "The labels token is ephemeral" still pass with the repos module
@@ -27,7 +27,7 @@
 - [ ] 2.6 github-repo-settings, Scenario "A repository taken out is destroyed in the plan, the others kept"
 - [ ] 2.7 github-repo-settings, Scenario "A repository taken out is left untouched on GitHub"
 - [ ] 2.8 github-repo-settings, Scenario "Repository settings are planned with no request to GitHub"
-- [ ] 2.9 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network"
+- [x] 2.9 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network"
 - [ ] 2.10 Whole suite green: `go test ./...` (with `tofu` on PATH), `openspec validate --all --strict`
 
 ## 3. Documentation
