@@ -268,8 +268,12 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `projects/<seed>/locations/<location>/services/tackler` and the objects under it;
   `tacklerRunLister` (`run.services.list`, `run.locations.list`, `run.operations.get`,
   `run.operations.list`) without one, because Cloud Run checks those on the project, location or
-  operation. `run.services.create` stays conditioned, on the understanding that Cloud Run checks
-  a create against the new service's name; unconfirmed (see "To check on the first real run").
+  operation. `run.services.create` was first kept conditioned; stage 2's first Apply showed a
+  create isn't allowed through the name condition, so change
+  `2026-12-14-cloud-run-create-unconditioned` moved `run.services.create` and
+  `run.services.setIamPolicy` (the invoker setting, checked at the create) to `tacklerRunLister`:
+  workloads-rw can create a service of any name in the seed project and set its IAM, but update or
+  delete only `tackler`; Apply still refuses any other Cloud Run type.
 - **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
   callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
   give their copy of the manifest the test inputs' callback (Decision 2).
@@ -357,9 +361,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From the follow-up to `signin-deploy`: the image repository waits for stage 0's own grant of
   `roles/artifactregistry.admin`, but IAM can take up to a few minutes to apply; if stage 0's
   first Apply still stops with a permission error on the repository, Plan and Apply stage 0 again.
-- From change `signin-deploy-review-fixes`: that stage 2's first Apply creates the service with
-  `tacklerRunDeployer` limited to the service's name. If Cloud Run refuses
-  `run.services.create` on the location, move `run.services.create` to `tacklerRunLister` (a
-  create could then make another service, but not change its IAM, update or delete it); also
+- From change `signin-deploy-review-fixes`: (done: the create was refused through the
+  condition; see `2026-12-14-cloud-run-create-unconditioned` above) also
   that revisions are named under the service, as the condition assumes, and that
   `cpu_idle = false` with no CPU limit set is accepted.
