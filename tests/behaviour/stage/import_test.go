@@ -7,6 +7,7 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -112,6 +113,38 @@ func TestADescriptionNotInTheForm(t *testing.T) {
 			msg := runStopped(t, res)
 			mentions(t, msg, cantReadDesc, c.path)
 			noExternalCalls(t, res)
+		})
+	}
+}
+
+// notPlanned checks that OpenTofu did not plan stage s.
+func notPlanned(t *testing.T, res inproc.Result, s roStage) {
+	t.Helper()
+	if slices.Contains(planned(res), s.name) {
+		t.Errorf("OpenTofu plans stage %s\ncalls:\n%s", s.name, callList(res))
+	}
+}
+
+// Scenario: A description without an import block
+func TestADescriptionWithoutAnImportBlock(t *testing.T) {
+	other := "tofu/2-workloads/imports/2026-12-14-other.json"
+	noBlock := importFiles(t)
+	noBlock[workloads.dir()+"/maintenance.tf"] = realStage(t, workloads.name)[workloads.dir()+"/maintenance.tf"]
+	second := importFiles(t)
+	second[other] = asJSON(descriptionOf("google_folder.other", "folders/789", map[string]any{"display_name": "Other"}))
+	cases := map[string]struct {
+		files map[string]string
+		desc  string
+	}{
+		"the import block left out": {noBlock, descPath},
+		"a second description":      {second, other},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := importRun(t, planRun{files: c.files})
+			msg := runStopped(t, res)
+			mentions(t, msg, c.desc, "has no import block")
+			notPlanned(t, res, workloads)
 		})
 	}
 }
