@@ -2,6 +2,7 @@ package githubprovider
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -86,7 +87,12 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	repo := m.Repository.ValueString()
-	got, _, err := r.c.gh.Repositories.Get(ctx, r.c.owner, repo)
+	got, res, err := r.c.gh.Repositories.Get(ctx, r.c.owner, repo)
+	if res != nil && res.StatusCode == http.StatusNotFound {
+		resp.Diagnostics.AddError("Reading repository settings",
+			"The repository "+r.c.owner+"/"+repo+" can't be seen: it doesn't exist, was renamed, or the token can't reach it. "+err.Error())
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Reading repository settings", describe("read the repository "+r.c.owner+"/"+repo, err))
 		return

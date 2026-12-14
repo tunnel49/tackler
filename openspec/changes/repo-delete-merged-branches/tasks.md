@@ -7,7 +7,7 @@
 - [x] 1.5 github-provider, Scenario "Planning repository settings from the state alone makes no request"
 - [x] 1.6 github-provider, Scenario "A missing repository is not created"
 - [x] 1.7 github-provider, Scenario "A hidden repository fails the apply"
-- [ ] 1.8 github-provider, Scenario "A hidden repository fails the settings' read"
+- [x] 1.8 github-provider, Scenario "A hidden repository fails the settings' read"
 - [ ] 1.9 github-provider, Scenario "Repository settings taken out are only forgotten"
 - [ ] 1.10 github-provider, Scenario "A new repository replaces the settings"
 - [ ] 1.11 github-provider, Scenario "A refused token for repository settings"
