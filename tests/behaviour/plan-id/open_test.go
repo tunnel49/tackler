@@ -399,6 +399,23 @@ func TestARecordWhoseUntaintListIsNotStringsIsRefused(t *testing.T) {
 	}
 }
 
+// Scenario: A record with a malformed untaint list is refused (a data address, an address twice)
+func TestARecordWithABadUntaintAddressIsRefused(t *testing.T) {
+	for name, list := range map[string][]any{
+		"a data address":    {"data.google_folder.units"},
+		"an address twice":  {"google_folder.units", "google_folder.units"},
+		"not an address":    {"-lock=false"},
+		"two in one string": {"google_folder.units google_folder.weave"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealed(t, func(r map[string]any) { r["untaint"] = list })
+			o := runOpenOf(t, open{}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
+
 // --- Requirement: A refused plan tells Apply nothing ---
 
 // Scenario: A refused open reports and places nothing
