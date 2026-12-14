@@ -168,8 +168,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
-	for a, id := range imported {
-		if sid, ok := sealed[a]; !ok || sid != id {
+	for a := range imported {
+		if _, ok := sealed[a]; !ok {
 			adopt = append(adopt, a)
 		}
 	}
@@ -178,6 +178,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
 			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+	}
+	if msg := unmadeImports(toImport, imported); msg != "" {
+		return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
 	}
 	diffs, err := CompareImporting(approved, fresh, sealed)
 	if err != nil {
@@ -329,4 +332,20 @@ func (j job) importsToApply(stage string, addresses []string) ([]importdesc.Desc
 			strings.Join(problems, "; ") + "; run Setup · Plan again"
 	}
 	return descs, ""
+}
+
+// unmadeImports says which sealed imports the new plan, importing the objects in imported
+// (address to ID), doesn't make, or makes with another ID; "" when it makes each.
+func unmadeImports(sealed []importdesc.Description, imported map[string]string) string {
+	var problems []string
+	for _, d := range sealed {
+		id, ok := imported[d.To]
+		switch {
+		case !ok:
+			problems = append(problems, "the new plan doesn't import "+d.To+", which was sealed to import")
+		case id != d.ID:
+			problems = append(problems, "the new plan imports "+d.To+" with another ID than the sealed "+d.ID)
+		}
+	}
+	return strings.Join(problems, "; ")
 }

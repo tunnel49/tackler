@@ -265,6 +265,12 @@ func TestASealedImportTheNewPlanDoesntMake(t *testing.T) {
 	for name, fresh := range map[string]*tofuplan.Plan{
 		"not imported":    planOf(labelsBug(), serviceNoOp()),
 		"not in the plan": planOf(labelsBug()),
+		// The requirement's "a sealed object with another ID".
+		"another ID": func() *tofuplan.Plan {
+			c := serviceImported()
+			c.Importing = &tofuplan.Importing{ID: serviceID + "-other"}
+			return planOf(labelsBug(), c)
+		}(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := importApply(t, stage2{fresh: fresh})
