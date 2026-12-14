@@ -169,3 +169,28 @@ index 0000000..8d1f2a4
 	})
 	wantTrack(t, "A maintenance.tf outside tofu/ is another file", res, "normal")
 }
+
+// Scenario: A pull request that adds a new maintenance.tf
+func TestAPullRequestThatAddsANewMaintenanceTf(t *testing.T) {
+	res := decide(t, decision{
+		diff: `diff --git a/tofu/2-workloads/modules/labels/maintenance.tf b/tofu/2-workloads/modules/labels/maintenance.tf
+new file mode 100644
+index 0000000..9a8b7c6
+--- /dev/null
++++ b/tofu/2-workloads/modules/labels/maintenance.tf
+@@ -0,0 +1,5 @@
++# 2026-12-14: rename tackler:smoke
++moved {
++  from = github_label.this["tackler/tackler:smoke"]
++  to   = github_label.this["tackler/tackler:proof"]
++}
+`,
+		files: map[string]string{"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
+moved {
+  from = github_label.this["tackler/tackler:smoke"]
+  to   = github_label.this["tackler/tackler:proof"]
+}
+`},
+	})
+	wantTrack(t, "A pull request that adds a new maintenance.tf", res, "maintenance")
+}
