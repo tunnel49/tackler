@@ -30,14 +30,23 @@ var forgets = regexp.MustCompile(`\blifecycle\s*\{[^{}]*\bdestroy\s*=\s*false\b[
 // Check runs the maintenance rules on root's tofu/ and returns each problem as
 // "<file>:<line>: <why>", the file relative to root.
 func Check(root string) ([]string, error) {
+	problems, _, err := check(root)
+	return problems, err
+}
+
+// check is Check that also returns the maintenance.tf files under root's tofu/ (paths
+// relative to root, with slashes).
+func check(root string) (problems, maintenance []string, err error) {
 	files, err := readTofu(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	for _, f := range files {
 		inMaintenance := path.Base(f.path) == "maintenance.tf"
+		if inMaintenance {
+			maintenance = append(maintenance, f.path)
+		}
 		if inMaintenance && !inStageCode.MatchString(f.path) {
 			add("%s: a maintenance.tf belongs in a stage or module directory (tofu/<n>-<name>/ or a modules/ directory under it)", f.path)
 		}
@@ -64,7 +73,7 @@ func Check(root string) ([]string, error) {
 			problems = append(problems, dated(f, b)...)
 		}
 	}
-	return problems, nil
+	return problems, maintenance, nil
 }
 
 // codeFile is one .tf file under tofu/: its path relative to the tree's root, with slashes,

@@ -56,12 +56,19 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 					}
 				}
 			}
-			rules, err := Check(dir)
+			rules, files, err := check(dir)
 			if err != nil {
 				annotate.Error(stderr, fmt.Sprintf("can't read tofu/ for the maintenance rules: %v", err))
 				return 1
 			}
 			problems = append(problems, rules...)
+			for _, f := range files {
+				args := []string{"fmt", "-no-color", "-write=false", "-list=false", f}
+				res, err := r.Run(run.Command{Name: "tofu", Dir: dir, Env: env, Args: args})
+				if err := res.Failed(err); err != nil {
+					problems = append(problems, fmt.Sprintf("%s: OpenTofu can't read it (tofu %s): %v", f, strings.Join(args, " "), err))
+				}
+			}
 			for _, p := range problems {
 				annotate.Error(stderr, p)
 			}
