@@ -9,7 +9,7 @@
 
 - [x] 2.1 Scenario "Operations without a stage"
 - [x] 2.2 Scenario "A malformed operation" (the run stops before any call)
-- [ ] 2.3 Scenario "An earlier stage has changes"
+- [x] 2.3 Scenario "An earlier stage has changes"
 - [ ] 2.4 Scenario "Untaint of an object not in the state or not tainted"
 - [ ] 2.5 Scenario "Untaint is planned on a copy of the state"
 - [ ] 2.6 Scenario "The plan of the operations is the one sealed"

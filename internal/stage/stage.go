@@ -140,6 +140,10 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if msg != "" {
 			return discard(msg)
 		}
+		if p.changes && cfg.ops != nil && stage != cfg.opsStage {
+			return discard("stage " + stage + " has changes, so the operations for stage " + cfg.opsStage +
+				" were not sealed: apply stage " + stage + " first (Setup · Plan without operations), then run Setup · Plan with the operations again")
+		}
 		page.WriteString(p.section())
 		if p.changes {
 			apply = p
