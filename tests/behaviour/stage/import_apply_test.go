@@ -158,3 +158,15 @@ func TestTheObjectsAreImportedWithTheApply(t *testing.T) {
 		t.Errorf("the section %q does not hold the line Imported: followed by %q:\n%s", wlApplied, serviceImportedLine, sec)
 	}
 }
+
+// Scenario: Stage 2 imports an existing service with read credentials only
+func TestStage2ImportsAnExistingServiceWithReadCredentialsOnly(t *testing.T) {
+	res := importApply(t, stage2{approved: planOf(serviceNoOp()), fresh: planOf(serviceImported())})
+	wantStage2Applied(t, res)
+	noWriteToken(t, res)
+	sec := sectionFrom(res.Summary, wlAccess)
+	if !slices.Contains(strings.Split(sec, "\n"), "Write access: none") {
+		t.Errorf("the section %q does not hold the line Write access: none:\n%s", wlAccess, res.Summary)
+	}
+	allRevoked(t, res)
+}
