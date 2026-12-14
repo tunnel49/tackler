@@ -1,6 +1,7 @@
 // Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
 // (openspec/specs/stage-apply/spec.md, as changed by
-// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md and
+// openspec/changes/archive/2026-12-14-apply-records-live-state/specs/stage-apply/spec.md; the workflow's
 // scenarios are in tests/behaviour/workflows/apply_test.go). They call stage.Main in-process,
 // with the in-process fake gcloud and tofu, and check outcomes: whether the stage was applied, with
 // whose access, what is refused and why, and what the run page and the log show.
