@@ -93,3 +93,13 @@ func TestAPlanLineThatLooksLikeAWorkflowCommandStaysText(t *testing.T) {
 	}
 	t.Errorf("the log has no line %q\nlog:\n%s", command, res.Stderr)
 }
+
+// Scenario: Apply's page is in the log (stage 2 applied, with write access for labels)
+func TestApplysPageIsInTheLogWhenApplied(t *testing.T) {
+	res := startStage2(t, stage2{})
+	wantStage2Applied(t, res)
+	logHolds(t, res.Stderr, "Stage 2-workloads: write access", "Write access: labels", "Read access only: planning, repos",
+		"Stage 2-workloads: applied",
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.")
+	plainText(t, res.Stderr)
+}
