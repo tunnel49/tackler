@@ -419,3 +419,22 @@ func TestADescriptionWithoutAnImportBlock(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A description with another ID
+func TestADescriptionWithAnotherID(t *testing.T) {
+	for name, maintenance := range map[string]string{
+		"another literal": auditImport,
+		"var.audit_id":    strings.Replace(auditImport, `id = "folders/456"`, "id = var.audit_id", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			description := auditDescription
+			if name == "another literal" {
+				description = strings.Replace(auditDescription, `"id": "folders/456"`, `"id": "folders/789"`, 1)
+			}
+			fails(t, "A description with another ID", map[string]string{
+				"tofu/1-resman/maintenance.tf": maintenance,
+				auditDescribed:                 description,
+			}, auditDescribed, "tofu/1-resman/maintenance.tf:3", "id")
+		})
+	}
+}

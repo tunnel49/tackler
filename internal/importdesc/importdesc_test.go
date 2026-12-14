@@ -219,3 +219,40 @@ func TestPairNamesADescriptionWithoutAnImportBlock(t *testing.T) {
 	_, problems := importdesc.Pair(nil, []importdesc.Description{d})
 	wantProblem(t, problems, importdesc.NoBlock, d.Path, "google_folder.audit", "no import block")
 }
+
+// Scenario: A description with another ID (and spec stage-import's "A description that
+// doesn't match its block": no ID's value in the message)
+func TestPairNamesADescriptionWithAnotherID(t *testing.T) {
+	d := described(t)
+	for name, id := range map[string]string{
+		"another literal":    `"folders/789"`,
+		"var.audit_id":       "var.audit_id",
+		"a template":         `"folders/${var.audit_id}"`,
+		"a literal and more": `"folders/456" # and more`,
+		"a quote not closed": `"folders/456`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := auditBlock
+			b.ID = id
+			pairs, problems := importdesc.Pair([]importdesc.Block{b}, []importdesc.Description{d})
+			if len(pairs) != 0 {
+				t.Errorf("Pair pairs them: %+v", pairs)
+			}
+			wantProblem(t, problems, importdesc.OtherID, d.Path, "tofu/1-resman/maintenance.tf:3", "google_folder.audit", "id")
+			if msg := problems[0].Error(); strings.Contains(msg, "folders/") {
+				t.Errorf("the problem shows an ID: %q", msg)
+			}
+		})
+	}
+}
+
+// A literal id with escapes is the string it writes.
+func TestPairReadsALiteralIDWithEscapes(t *testing.T) {
+	d := described(t)
+	d.ID = `folders/"456"`
+	b := auditBlock
+	b.ID = `"folders/\"456\""`
+	if pairs, problems := importdesc.Pair([]importdesc.Block{b}, []importdesc.Description{d}); len(problems) != 0 || len(pairs) != 1 {
+		t.Errorf("Pair gives %v %v, want one pair", pairs, problems)
+	}
+}
