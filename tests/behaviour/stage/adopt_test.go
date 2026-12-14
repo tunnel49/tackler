@@ -265,6 +265,29 @@ func TestAnImportBlockWithForEachOrAComputedAddress(t *testing.T) {
 	}
 }
 
+// Scenario: An import block with a computed ID (change import-declared-state)
+func TestAnImportBlockWithAComputedID(t *testing.T) {
+	ids := map[string]string{
+		"template": `"folders/${var.units_id}"`,
+		"local":    "local.units_id",
+	}
+	states := map[string][]string{
+		"empty state":          nil,
+		"state holds the unit": {unitsAddr},
+	}
+	for iname, id := range ids {
+		for sname, state := range states {
+			t.Run(iname+", "+sname, func(t *testing.T) {
+				block := "# 2026-12-14: adopt the units folder\nimport {\n  to = google_folder.units\n  id = " + id + "\n}\n"
+				res := adoptRun(t, map[string]string{"main.tf": unitsTF, "maintenance.tf": block}, state)
+				msg := stopped(t, res, savedPlan)
+				mentions(t, msg, cantCheck)
+				noPlanCall(t, res)
+			})
+		}
+	}
+}
+
 // Scenario: A code file Plan can't read
 func TestACodeFilePlanCantRead(t *testing.T) {
 	for name, content := range map[string]string{
