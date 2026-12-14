@@ -452,3 +452,32 @@ func TestTheApplyThatImportsFails(t *testing.T) {
 	mentions(t, lines[0], "tofu apply failed for stage 2-workloads", "the state records what was done", "Error: example failure")
 	allRevoked(t, res)
 }
+
+// --- Requirement: Descriptions and the state are never shown ---
+
+// Scenario: Values are not shown by Apply
+func TestValuesAreNotShownByApply(t *testing.T) {
+	for name, fresh := range map[string]*tofuplan.Plan{
+		"a run that succeeds": nil,
+		"a live object that differs": planOf(labelsBug(), serviceLive(func(a map[string]any) {
+			a["labels"] = map[string]any{"managed-by": liveValue}
+			a["name"] = liveValue
+		})),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := importApply(t, stage2{fresh: fresh})
+			if fresh == nil {
+				wantStage2Applied(t, res)
+			} else {
+				differsRefused(t, res)
+			}
+			for _, v := range []string{describedValue, liveValue, "managed-by"} {
+				for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+					if strings.Contains(text, v) {
+						t.Errorf("%s shows the value %s:\n%s", where, v, text)
+					}
+				}
+			}
+		})
+	}
+}
