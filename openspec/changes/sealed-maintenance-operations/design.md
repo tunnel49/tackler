@@ -20,6 +20,9 @@ does not split. An id is one word that doesn't start with `-` and holds no `"`, 
 `%{`, so it goes into the generated block as a plain string. Each operation is kept in a
 canonical form (one space between words).
 
+`forget` takes no instance key: OpenTofu refuses one in a `removed` block's `from`
+("Resource instance address with keys is not allowed", checked with OpenTofu 1.13).
+
 An address appears in one operation at most. OpenTofu refuses `removed` and `import` (or `moved`)
 on one address in one plan, and untainting an object that another operation moves or forgets
 says nothing useful. Refusing any repeat is the simplest rule that covers them.
@@ -35,7 +38,8 @@ reading of the code can't tell reliably. The run already plans the stage without
 refused). With operations it reads that plan's JSON: `prior_state` says what is in the state and
 tainted (it is the state, as the plan is made with `-refresh=false`), `resource_changes` says
 what the code would create (`create`: in the code, not in the state) or destroy (`delete`: in the
-state, no longer in the code). No extra call, and OpenTofu's own reading of the code decides.
+state, no longer in the code). No extra plan (only a `tofu show -json` of it, also when it has no changes), and OpenTofu's
+own reading of the code decides.
 That plan is discarded.
 
 Apply checks again from `tofu show -json` of the live state (`StateObjects`, from the untaint
@@ -83,8 +87,8 @@ approver a plan ID that does not hold the operations they asked for.
 
 Apply's order: settings and operations parsed; key, read-write access, state generation; live
 state shown and each operation checked; stage 2's read credentials; then `tofu untaint` (with
-the lock) for each untaint; run-only blocks written into `tofu/<stage>/` (removed when Apply
-ends); new plan; comparison. The untaint is the one write before the comparison: everything that
+the lock) for each untaint; run-only blocks written into `tofu/<stage>/sealed-operations.tf` (the
+name Plan's copy uses too; removed when Apply ends); new plan; comparison. The untaint is the one write before the comparison: everything that
 can fail before it has been checked. If the plans then differ, the untaint stays (the approver
 asked for it, and undoing it would be a second unapproved write); the message says so and the
 next Plan shows the stage as it is.

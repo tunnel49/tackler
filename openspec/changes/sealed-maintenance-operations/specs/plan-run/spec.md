@@ -38,8 +38,8 @@ concurrency group `tackler-state`, and keep what it sealed for one day.
 The run SHALL read operations from `OPERATIONS` and their stage from `OPERATIONS_STAGE` (both
 empty: as before). Before any call it SHALL stop when only one is set, the stage is unknown, or
 an operation (separated by line ends or `;`) is not `untaint <address>`, `import <address> <id>`,
-`forget <address>` or `move <from> <to>` with literal addresses and a plain id (design.md). An
-address SHALL appear in one operation at most.
+`forget <address>` or `move <from> <to>` with literal addresses and a plain id (design.md); a
+`forget` address has no instance key. An address SHALL appear in one operation at most.
 
 #### Scenario: Operations without a stage
 - **WHEN** a valid run is made with `OPERATIONS=untaint google_folder.units` and `OPERATIONS_STAGE` unset, and again with `OPERATIONS_STAGE=1-resman` and `OPERATIONS` empty, and again with `OPERATIONS_STAGE=3-other`
@@ -47,7 +47,7 @@ address SHALL appear in one operation at most.
 - **AND** it calls neither `gcloud` nor `tofu`
 
 #### Scenario: A malformed operation
-- **WHEN** a valid run is made with `OPERATIONS_STAGE=1-resman` and `OPERATIONS` one of `taint google_folder.units`, `untaint`, `untaint google_folder.units extra`, `import google_folder.units`, `forget google_folder.f[local.name]`, `move google_folder.a`, `untaint -lock=false`, `import google_folder.units -folders/1`, `import google_folder.units folders/"1"`
+- **WHEN** a valid run is made with `OPERATIONS_STAGE=1-resman` and `OPERATIONS` one of `taint google_folder.units`, `untaint`, `untaint google_folder.units extra`, `import google_folder.units`, `forget google_folder.f[local.name]`, `move google_folder.a`, `untaint -lock=false`, `import google_folder.units -folders/1`, `import google_folder.units folders/"1"`, `forget google_folder.f["a"]` (OpenTofu's `removed` block takes no instance key)
 - **THEN** each time it stops with a message that contains `operation` and quotes the malformed operation
 - **AND** it calls neither `gcloud` nor `tofu`
 
