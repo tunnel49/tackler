@@ -293,3 +293,49 @@ func TestApplyWithoutObjectsToImportRefusesAnImport(t *testing.T) {
 	msg := importRefused(t, res)
 	mentions(t, msg, "would adopt "+serviceAddr)
 }
+
+// --- Requirement: A live object must match its description ---
+
+// liveValue is a value the live object holds and its description doesn't.
+const liveValue = "live-value-y"
+
+// serviceLive is the new plan's import of the sign-in service reading live the description's
+// attributes changed by change, with no other change.
+func serviceLive(change func(attributes map[string]any)) tofuplan.Change {
+	live := serviceAttributes()
+	change(live)
+	c := serviceImported()
+	c.Before, c.After = live, live
+	return c
+}
+
+// differsRefused checks that an import apply was refused because the live object differs from
+// its description, and returns the ::error:: line.
+func differsRefused(t *testing.T, res s2result) string {
+	t.Helper()
+	msg := importRefused(t, res)
+	mentions(t, msg, serviceAddr, "differs from its description")
+	return msg
+}
+
+// Scenario: A live object that differs from its description
+func TestALiveObjectThatDiffersFromItsDescription(t *testing.T) {
+	res := importApply(t, stage2{fresh: planOf(labelsBug(), serviceLive(func(a map[string]any) {
+		a["labels"] = map[string]any{"managed-by": liveValue}
+		a["template"] = []any{map[string]any{"containers": []any{map[string]any{"image": liveValue}}}}
+	}))})
+	msg := differsRefused(t, res)
+	mentions(t, msg, "labels", "template")
+	sec := sectionFrom(res.Summary, wlNotApplied)
+	if sec == "" {
+		t.Fatalf("GITHUB_STEP_SUMMARY has no section %q:\n%s", wlNotApplied, res.Summary)
+	}
+	mentions(t, sec, serviceAddr, "labels", "template")
+	for _, v := range []string{liveValue, describedValue} {
+		for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
+			if strings.Contains(text, v) {
+				t.Errorf("%s shows the value %s:\n%s", where, v, text)
+			}
+		}
+	}
+}
