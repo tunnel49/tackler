@@ -8,11 +8,11 @@
 - [x] 1.6 github-provider, Scenario "A missing repository is not created"
 - [x] 1.7 github-provider, Scenario "A hidden repository fails the apply"
 - [x] 1.8 github-provider, Scenario "A hidden repository fails the settings' read"
-- [ ] 1.9 github-provider, Scenario "Repository settings taken out are only forgotten"
-- [ ] 1.10 github-provider, Scenario "A new repository replaces the settings"
-- [ ] 1.11 github-provider, Scenario "A refused token for repository settings"
-- [ ] 1.12 github-provider, Scenario "A missing permission for repository settings"
-- [ ] 1.13 github-provider, Scenario "An import of repository settings fails"
+- [x] 1.9 github-provider, Scenario "Repository settings taken out are only forgotten"
+- [x] 1.10 github-provider, Scenario "A new repository replaces the settings"
+- [x] 1.11 github-provider, Scenario "A refused token for repository settings"
+- [x] 1.12 github-provider, Scenario "A missing permission for repository settings"
+- [x] 1.13 github-provider, Scenario "An import of repository settings fails"
 - [ ] 1.14 github-provider, Scenario "No write replaces a whole object" still holds with the settings scenarios
 - [ ] 1.15 github-provider, Scenario "OpenTofu installs the provider from a local directory" still passes
 

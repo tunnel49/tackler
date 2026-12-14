@@ -28,6 +28,9 @@ func settingsFor(repository string, on bool) string {
 `
 }
 
+// settingsOn is a repository with delete_branch_on_merge on.
+var settingsOn = githubapi.RepoSettings{DeleteBranchOnMerge: true}
+
 // settingsAPI is newAPI's fake, where tunnel49/tackler has delete_branch_on_merge off.
 func settingsAPI(t *testing.T) *githubapi.Server {
 	t.Helper()

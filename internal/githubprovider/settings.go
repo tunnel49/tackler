@@ -106,4 +106,6 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 func (r *settingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	resp.Diagnostics.Append(r.set(ctx, req.Plan, &resp.State)...)
 }
+// Delete writes nothing: the repository keeps its settings, and only the state forgets them
+// (design.md of repo-delete-merged-branches, Decision 2).
 func (*settingsResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
