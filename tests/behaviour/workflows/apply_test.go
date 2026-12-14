@@ -563,7 +563,7 @@ func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
 }
 
 // --- Requirement: Apply cancels the Plan runs that haven't finished before it waits
-// (openspec/changes/apply-cancels-plan/specs/stage-apply/spec.md) ---
+// (openspec/specs/stage-apply/spec.md) ---
 
 // jobKeys are the direct keys of the job name, as key -> value.
 func jobKeys(t *testing.T, lines []line, name string) map[string]string {

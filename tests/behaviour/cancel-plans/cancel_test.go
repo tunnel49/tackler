@@ -1,5 +1,5 @@
 // Behaviour tests for `cancel-plans`, one per scenario of the cancel-plans spec
-// (openspec/changes/apply-cancels-plan/specs/cancel-plans/spec.md). They call the command's API
+// (openspec/specs/cancel-plans/spec.md). They call the command's API
 // in-process, plancancel.Main with its arguments, environment and standard streams, against the
 // fake GitHub API (internal/testsupport/githubapi) named by GITHUB_API_URL.
 package cancelplans_test

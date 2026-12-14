@@ -10,8 +10,9 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
-// For Scenario "Unfinished Plan runs are cancelled" (spec cancel-plans), design.md Decision 2:
-// the Plan runs are listed once per unfinished status, 100 a page, before each status's cancels.
+// For Scenario "Unfinished Plan runs are cancelled" (spec cancel-plans), Decision 2 of
+// openspec/changes/archive/2026-12-14-apply-cancels-plan/design.md: the Plan runs are listed
+// once per unfinished status, 100 a page, before each status's cancels.
 func TestListsPlanRunsOncePerUnfinishedStatus(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRun("tunnel49/tackler", githubapi.Run{ID: 12, Path: ".github/workflows/plan.yaml", Status: "queued"})
