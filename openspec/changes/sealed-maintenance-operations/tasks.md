@@ -27,7 +27,7 @@
 - [x] 2.18 Scenario "The code adopts an object not yet in the state": the message names the import operation
 - [x] 2.20 Upstream errors (spec upstream-errors): the copy's init, untaint or plan fails, and its message is in the log
 - [x] 2.21 Scenario "Operations without a stage": operations that are all blank count as none
-- [ ] 2.19 Scenario "Plan seals the untaint and a plan without the replace" (stage 2, the production case)
+- [x] 2.19 Scenario "Plan seals the untaint and a plan without the replace" (stage 2, the production case)
 
 ## 3. plan-id (spec plan-id)
 

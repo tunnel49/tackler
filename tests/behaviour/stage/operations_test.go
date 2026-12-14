@@ -419,3 +419,55 @@ func TestTheCopysOpenTofuErrorsReachTheLog(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: Stage 2's tainted sign-in service is cleared through Plan and Apply ---
+
+const service = "google_cloud_run_v2_service.tackler"
+
+// serviceChange is a change of the sign-in service: replaced, or updated in place.
+func serviceChange(actions ...string) tofuplan.Change {
+	return tofuplan.Change{Address: service, Actions: actions,
+		Before: map[string]any{"name": "tackler", "template": []any{map[string]any{"revision": "old"}}},
+		After:  map[string]any{"name": "tackler", "template": []any{map[string]any{"revision": "new"}}}}
+}
+
+// stage2Settings are the settings the repository's tofu/2-workloads/ declares beyond a valid run's.
+var stage2Settings = map[string]string{"GITHUB_REPOSITORY_OWNER": owner, "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C",
+	"SEED_PROJECT_NUMBER": "123456789012", "SIGNIN_IMAGE": digestA}
+
+// Scenario: Plan seals the untaint and a plan without the replace
+func TestPlanSealsTheUntaintAndAPlanWithoutTheReplace(t *testing.T) {
+	op := "untaint " + service
+	prior := stateOf(service + "!")
+	env := withOperations(workloads.name, op)
+	for k, v := range stage2Settings {
+		env[k] = v
+	}
+	withText := "OpenTofu will perform the following actions:\n  # google_cloud_run_v2_service.tackler will be updated in-place\n"
+	rules := []fakecli.Rule{
+		withoutOperations(workloads, prior, serviceChange("delete", "create")),
+		fakecli.Prefix(fakecli.Answer{Stdout: withText, Exit: 2, Files: map[string]string{"plan.tfplan": "plan with operations"}}, "tofu", "plan").In(copyDir(workloads)),
+	}
+	rules = append(rules, withOperationsPlan(workloads, tofuplan.Plan{Prior: stateOf(service), Changes: []tofuplan.Change{serviceChange("update")}}, 2)...)
+	run := startRun(t, planRun{init: &initFiles{}, env: env, files: realStage(t, workloads.name), answers: rules})
+	succeeded(t, run)
+	if got := readFiles(t, run.Path(sealed))[workloads.name+"/plan.tfplan"]; got != "plan with operations" {
+		t.Errorf("the sealed plan holds %q, want the plan with the operation", got)
+	}
+	if got := headings(run.Summary); len(got) == 0 || got[0] != "## Operations for stage 2-workloads" {
+		t.Errorf("the run page's sections are %q, want the operations first", got)
+	}
+	if !strings.Contains(sectionFrom(run.Summary, "## Stage 2-workloads"), "will be updated in-place") {
+		t.Errorf("stage 2's section does not show the plan with the operation:\n%s", run.Summary)
+	}
+	untaint := calls(run, "tofu", "untaint")
+	if len(untaint) != 1 || !slices.Contains(untaint[0].Args, service) || run.Rel(untaint[0].Dir) != copyDir(workloads) {
+		t.Errorf("want %s untainted once, in the copy; calls:\n%s", service, callList(run))
+	}
+	res := opened(t, run, workloads)
+	for _, l := range []string{"stage=2-workloads", "operations=" + op} {
+		if !hasLine(res.Output, l) {
+			t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
+		}
+	}
+}
