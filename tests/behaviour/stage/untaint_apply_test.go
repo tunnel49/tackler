@@ -111,3 +111,14 @@ func TestApplysExistingChecksComeFirst(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An object no longer in the state
+func TestAnObjectNoLongerInTheState(t *testing.T) {
+	res := untaintApply(t, stage2{answers: []fakecli.Rule{pull(stateObjects[1:])}}, serviceAddr)
+	msg := stopped(t, res.Result, wlFresh)
+	mentions(t, msg, serviceAddr, "is not in the state of stage 2-workloads", "run Setup · Plan again")
+	nothingUntainted(t, res.Result)
+	nothingApplied(t, res.Result)
+	noWriteToken(t, res)
+	allRevoked(t, res)
+}
