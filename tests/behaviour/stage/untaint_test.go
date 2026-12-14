@@ -238,3 +238,13 @@ func TestAnObjectThatIsntTaintedIsRefused(t *testing.T) {
 	mentions(t, msg, "google_folder.other", "is not tainted")
 	nothingUntainted(t, res)
 }
+
+// Scenario: The stage has no state
+func TestUntaintStopsWhenTheStageHasNoState(t *testing.T) {
+	res := startUntaint(t, untaint{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: stateGone, Exit: 1}, "gcloud", "storage", "objects", "describe", stateObject),
+	}})
+	msg := stopped(t, res, "")
+	mentions(t, msg, "stage 1-resman has no state")
+	noTofu(t, res)
+}
