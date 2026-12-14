@@ -178,6 +178,9 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 	}
 	r.files = files
 	r.answers = append(r.answers, pull(stateObjects))
+	if r.show == "" {
+		r.show = showJSON(nil, false) // stage 2's plan has no changes unless the scenario says so
+	}
 	return sealRun(t, r)
 }
 
@@ -362,4 +365,17 @@ func TestTheStateIsNeverShownByPlanWhenItStops(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, projectAddr)
 	runStopped(t, res)
 	stateNotShown(t, res)
+}
+
+// --- Requirement: Plan takes objects to untaint as optional inputs ---
+
+// Scenario: An untaint with no other changes is sealed
+func TestAnUntaintWithNoOtherChangesIsSealed(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	if !res.Exists(sealed+"/"+workloads.name+"/plan.tfplan") || !res.Exists(sealed+"/"+record) {
+		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+	}
+	planIDOf(t, res)
 }
