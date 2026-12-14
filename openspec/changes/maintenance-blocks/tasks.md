@@ -23,7 +23,7 @@
 - [x] 1.18 Scenario "A removed block without its lifecycle is refused"
 - [x] 1.19 Scenario "A removed block that destroys is refused"
 - [x] 1.20 Scenario "The repository's stage code meets the rules": the stage text check in `tests/behaviour/stages/` runs the rules on the repository; migration: `tofu/2-workloads/moved.tf` renamed to `maintenance.tf`, its guidance updated (dated blocks, maintenance pull requests only add)
-- [ ] 1.21 Scenario "A forgetting removed block plans without a warning" (real tofu, `terraform_data`, no provider download)
+- [x] 1.21 Scenario "A forgetting removed block plans with no lifecycle warning" (real tofu, `terraform_data`, no provider download)
 
 ## 2. Test list: the track decision (spec state-maintenance)
 

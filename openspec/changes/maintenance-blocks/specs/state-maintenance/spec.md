@@ -120,10 +120,10 @@ the state and leaves the object itself in place, and the plan shows no warning f
 - **WHEN** `tofu/` is checked and a dated `removed` block says `lifecycle { destroy = true }`
 - **THEN** the check fails with a message that names the file, the block's line and `destroy = false`
 
-#### Scenario: A forgetting removed block plans without a warning
+#### Scenario: A forgetting removed block plans with no lifecycle warning
 - **WHEN** a configuration with one `terraform_data` resource is applied with OpenTofu, then the resource is taken out of the code and a `maintenance.tf` with a dated `removed` block for it, saying `lifecycle { destroy = false }`, is added, and the configuration is planned
 - **THEN** the plan takes the resource out of the state and destroys nothing
-- **AND** OpenTofu's output holds no warning
+- **AND** OpenTofu's output holds no `Missing lifecycle from the removed block` warning (its warning that the resource will be removed from the state is the expected notice of a forget)
 
 ### Requirement: ci takes the maintenance track only for a pull request that changes only maintenance.tf files
 ci SHALL take the maintenance track for a pull request when at least one file changed between

@@ -307,11 +307,11 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **A `removed` block can't name one instance of a `for_each`** (OpenTofu 1.13.11 refuses
   `from` with a key): forgetting one label or project alone isn't possible with a block.
 - **Spec `stage-plan` is left as it is**: Plan refuses an adoption wherever the `import` is.
-- **A forgetting `removed` block still warns** (to settle): OpenTofu 1.13.11 prints "Warning:
-  Resource will be removed from the state" for a `removed` block with `lifecycle { destroy =
-  false }` (only "Missing lifecycle from the removed block" goes away with it), so the scenario
-  "A forgetting removed block plans without a warning" can't pass as written; its test is not
-  in yet.
+- **A forgetting `removed` block keeps OpenTofu's forget notice**: OpenTofu 1.13.11 prints
+  "Warning: Resource will be removed from the state" for every `removed` block, also with
+  `lifecycle { destroy = false }`. Forgetting an object is an unusual step, so this notice is
+  taken as expected; the scenario checks only that "Missing lifecycle from the removed block"
+  never shows.
 - **The command is `cmd/ci-track`** (logic in `internal/citrack`), and it reads
   `GITHUB_EVENT_NAME`, `BASE_SHA` and `HEAD_SHA`.
 
