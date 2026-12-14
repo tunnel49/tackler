@@ -263,3 +263,25 @@ func TestUntaintInAStageWithoutModuleCredentials(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Plans that disagree after an untaint say the state changed ---
+
+// Scenario: The new plan differs after the untaint
+func TestTheNewPlanDiffersAfterTheUntaint(t *testing.T) {
+	bug := tofuplan.Change{
+		Address: bugAddr, Actions: updateAction,
+		Before: map[string]any{"repository": "tackler", "name": "bug", "color": "d73a4a"},
+		After:  map[string]any{"repository": "tackler", "name": "bug", "color": "ee0701"},
+	}
+	res := untaintApply(t, stage2{fresh: planOf(labelsBug(), bug)}, serviceAddr)
+	stage2Refused(t, res)
+	if lines := errorLines(res.Stderr); len(lines) > 0 {
+		mentions(t, lines[0], serviceAddr+" was untainted", "run Setup · Plan again")
+	}
+	line := "Untainted before the plans were compared: " + serviceAddr + ". The state has changed: run Setup · Plan again."
+	if sec := sectionFrom(res.Summary, wlNotApplied); !hasLine(sec, line) {
+		t.Errorf("the section %q does not hold the line %q:\n%s", wlNotApplied, line, sec)
+	}
+	noWriteToken(t, res)
+	allRevoked(t, res)
+}
