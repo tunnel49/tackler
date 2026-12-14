@@ -22,7 +22,7 @@ locals {
   pool = "projects/${var.seed_project_number}/locations/global/workloadIdentityPools/github"
   # Who Google lets act for each of this repository's GitHub environments. plan: any run of it
   # on main (attribute.repo_env). apply and app-import: only the approver's own manual run of
-  # the workflow of that name (attribute.approved, seed.tf).
+  # the workflow of that name, or of untaint.yaml for apply (attribute.approved, seed.tf).
   environment = {
     plan         = "principalSet://iam.googleapis.com/${local.pool}/attribute.repo_env/${var.repo}:plan"
     apply        = "principalSet://iam.googleapis.com/${local.pool}/attribute.approved/${var.repo}:apply"
@@ -31,7 +31,8 @@ locals {
 
   # attribute.approved (seed.tf): "<owner>/<repo>:<environment>" only for a first attempt of a
   # manual run, started by the approver (config/gcp/org.yaml), of the workflow named after the
-  # environment (apply.yaml for apply, app-import.yaml for app-import) on main; "none" for
+  # environment (apply.yaml for apply, app-import.yaml for app-import), or of untaint.yaml in
+  # environment apply (Setup · Untaint acts as Apply's read-write identities), on main; "none" for
   # anything else. GitHub signs these claims, so a scheduled or pushed run, another workflow
   # naming the environment, a job of a reusable workflow it calls (job_workflow_ref), someone
   # else's run, or a re-run (which keeps the original actor) gets nothing.
@@ -39,7 +40,8 @@ locals {
     "assertion.event_name == 'workflow_dispatch'",
     "&& assertion.actor_id == '${local.org.approver_github_id}'",
     "&& assertion.run_attempt == '1'",
-    "&& assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main'",
+    "&& (assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main'",
+    "|| assertion.environment == 'apply' && assertion.workflow_ref == assertion.repository + '/.github/workflows/untaint.yaml@refs/heads/main')",
     "&& assertion.job_workflow_ref == assertion.workflow_ref",
     "? assertion.repository + ':' + assertion.environment : 'none'",
   ])

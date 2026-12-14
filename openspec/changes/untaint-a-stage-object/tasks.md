@@ -27,7 +27,7 @@
 
 ## 3. Test list: stage 0 (tests/behaviour/stages/0-bootstrap/)
 
-- [ ] 3.1 Scenario "An approved untaint run counts as an approved Apply run"
+- [x] 3.1 Scenario "An approved untaint run counts as an approved Apply run"
 
 ## 4. Documentation
 
