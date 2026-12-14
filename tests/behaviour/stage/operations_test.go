@@ -283,3 +283,30 @@ func TestTheOperationsOnTheRunPage(t *testing.T) {
 		t.Errorf("the operations section does not list both operations in a code block:\n%s", s)
 	}
 }
+
+// checkStops runs operations ops for stage 1 whose plan without them is made against prior and
+// proposes changes, and checks that the run stops with a message holding each of want.
+func checkStops(t *testing.T, ops string, prior *tofuplan.State, changes []tofuplan.Change, want ...string) {
+	t.Helper()
+	res := operationsRun(t, resman, ops, prior, validPlan(), 2, withoutOperations(resman, prior, changes...))
+	msg := runStopped(t, res)
+	for _, w := range want {
+		if !strings.Contains(msg, w) {
+			t.Errorf("message %q does not contain %q", msg, w)
+		}
+	}
+	if len(calls(res, "tofu", "untaint")) > 0 || res.Exists(sealed) {
+		t.Errorf("the operations were planned or sealed; calls:\n%s", callList(res))
+	}
+}
+
+// Scenario: Import of an object in the state or not in the code
+func TestImportOfAnObjectInTheStateOrNotInTheCode(t *testing.T) {
+	op := "import google_folder.units folders/1"
+	t.Run("in the state", func(t *testing.T) {
+		checkStops(t, op, stateOf("google_folder.units"), nil, op, "is already in the state of stage 1-resman")
+	})
+	t.Run("not in the code", func(t *testing.T) {
+		checkStops(t, op, stateOf(), []tofuplan.Change{createOf("google_folder.other")}, op, "is not in the code of stage 1-resman")
+	})
+}
