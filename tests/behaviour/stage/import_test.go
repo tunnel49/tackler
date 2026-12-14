@@ -380,6 +380,14 @@ func TestNoCopyOfTheStageIsLeftByAnImport(t *testing.T) {
 	onlyStage2sOwnFilesLeft(t, res, importFiles(t))
 }
 
+// Scenario: The copy is removed when an import run stops
+func TestTheCopyIsRemovedWhenAnImportRunStops(t *testing.T) {
+	res := importRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", "plan")}})
+	msg := runStopped(t, res)
+	mentions(t, msg, "tofu plan failed for stage 2-workloads")
+	noCopyLeft(t, res)
+}
+
 // Scenario: No writing command is called (stage-plan, modified: an import run reads the
 // providers' schema and the state, and writes the seeded copy only to the scratch copy)
 func TestNoWritingCommandIsCalledByAnImport(t *testing.T) {
