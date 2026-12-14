@@ -9,4 +9,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 CLAUDE.md (`stage apply`), docs/design.md, docs/bootstrap.md, docs/owner-review.md
+- [x] 2.1 CLAUDE.md (`stage apply`), docs/design.md, docs/bootstrap.md, docs/owner-review.md

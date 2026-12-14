@@ -583,14 +583,26 @@ window is short.
   object never read back after its create (stage 2's sign-in service, Apply run 49326594359)
   makes the state-only Plan seal such an update, while Apply's refreshed plan sees the values
   already there; Apply then applies its own plan, which writes them into the state.
-- **What is shown on a difference:** nothing is applied; the run page gets
-  "## Stage <S>: not applied" with a table of each differing object (or output), its action in
-  each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`, joined with
-  `+`, or `none`) and the top-level names of the differing attributes (never a map key, never a
-  value), and the message says what next: plan again if a data source or the code changed, or
-  set the objects back and start Apply again with the same plan ID (after an untaint: run Plan
-  again, see "Untaint"). Every other stop writes nothing to the run page but, once objects were
+- **What is shown on a difference:** nothing is applied; the log (before the `::error::` line)
+  and the run page's "## Stage <S>: not applied" list each differing object (or output), its
+  action in each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`,
+  joined with `+`, or `none`) and the top-level names of the differing attributes (never a map
+  key, never a value): the run page is the overview, the log carries everything needed to
+  troubleshoot. Every other stop writes nothing to the run page but, once objects were
   untainted, the section that lists them.
+- **The live objects are recorded on a difference** (change `apply-records-live-state`): Plan
+  never reads the live objects, so a live object that differs from its state (stage 2's sign-in
+  service, whose live `template` was not the create-time value the state held) would make every
+  Plan seal the same plan and every Apply refuse it. On a difference Apply runs `tofu apply
+  -refresh-only -auto-approve -input=false -no-color` with the new plan's environment (the
+  read-write access, the stage's key, stage 2's read credentials; no write token), which writes
+  only the state, under the lock, and changes no live object; its standard output (values of the
+  objects changed outside OpenTofu, and outputs) is discarded. The message and run page say that
+  nothing live was changed, that the state now records the live objects, so the plan ID can't be
+  applied, and that the next Setup · Plan shows the change they need (after an untaint, also
+  what was untainted). When the refresh fails the stop holds OpenTofu's standard error and says
+  the state may not have been updated. No other stop runs it: the adopt check, the generation
+  check and every earlier failure write nothing.
 - **The image push (stage 2):** once the plans agree and before the write credentials and
   `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
   updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`

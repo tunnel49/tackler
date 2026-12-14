@@ -342,6 +342,20 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   already pending. So an Apply waiting behind another Apply is cancelled by GitHub if a Plan
   (such as a push to main) starts meanwhile, as before this change.
 
+## Change apply-records-live-state
+
+- **Apply writes the refreshed state without a separate approval** (design.md, Decision 2): when
+  the plans disagree, Apply records the live objects in the state with a refresh-only apply. The
+  approver started the run, only live truth is recorded (no live object changes), and the change
+  the objects need is shown by the next Plan and applied only with its own plan ID. A separate
+  approval would bring back the loop where every Plan seals the same stale plan. Alternative: an
+  approved refresh-only mode of Setup · Apply.
+- **Only a disagreement records the state**: an `import` in a plan, a moved state generation or
+  any earlier failure still writes nothing.
+- To check on the next real disagreement: that the refresh-only apply, with stage 2's read
+  tokens for the GitHub modules, writes the state and that the next Plan then shows the sign-in
+  service's `template` update.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
