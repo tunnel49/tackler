@@ -1,0 +1,157 @@
+// Behaviour tests for `stage untaint <stage> <address>`, one per command scenario of the
+// stage-untaint spec (openspec/changes/untaint-a-stage-object/specs/stage-untaint/spec.md; the
+// workflow's scenarios are in tests/behaviour/workflows/untaint_test.go). They call stage.Main
+// in-process with the in-process fake gcloud and tofu, and check outcomes: whether the object
+// was untainted, with whose access, and what is refused and why.
+//
+// How the fakes are used: the fake gcloud gives ya29.token-rw only when the command acts as the
+// stage's read-write account and refuses any other account as access_test.go does; `tofu show
+// -json` answers with "the state" of the spec's conventions. The object was untainted when
+// OpenTofu was asked to untaint an address in the stage's directory.
+package behaviour_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+// stateResource is one managed object of a state as `tofu show -json` prints it.
+type stateResource struct {
+	address string
+	tainted bool
+	values  map[string]any
+}
+
+// taintState is `tofu show -json` of a state holding resources in the root module.
+func taintState(resources ...stateResource) string {
+	var rs []map[string]any
+	for _, r := range resources {
+		parts := strings.Split(r.address, ".")
+		m := map[string]any{"address": r.address, "mode": "managed", "type": parts[len(parts)-2],
+			"name": parts[len(parts)-1], "provider_name": "registry.opentofu.org/hashicorp/google",
+			"schema_version": 0, "values": r.values, "sensitive_values": map[string]any{}}
+		if r.tainted {
+			m["tainted"] = true
+		}
+		rs = append(rs, m)
+	}
+	doc := map[string]any{"format_version": "1.0", "terraform_version": "1.13.11",
+		"values": map[string]any{"root_module": map[string]any{"resources": rs}}}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+
+// validState is the state of a valid untaint: google_folder.units tainted, google_folder.other
+// not.
+func validState() string {
+	return taintState(
+		stateResource{address: "google_folder.units", tainted: true, values: map[string]any{"display_name": "Units"}},
+		stateResource{address: "google_folder.other", values: map[string]any{"display_name": "Other"}},
+	)
+}
+
+// untaint describes one run: a valid untaint of `stage untaint 1-resman google_folder.units`
+// unless changed.
+type untaint struct {
+	args    []string          // default: untaint 1-resman google_folder.units
+	env     map[string]string // added to (or replacing) the valid settings
+	unset   []string
+	files   map[string]string // added to the stage's code
+	state   string            // "" is validState()
+	answers []fakecli.Rule    // tried before the defaults
+}
+
+const untaintedText = "Resource instance google_folder.units has been successfully untainted.\n"
+
+func untaintEnv() map[string]string {
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": keyring}
+}
+
+func startUntaint(t *testing.T, u untaint) inproc.Result {
+	t.Helper()
+	if u.args == nil {
+		u.args = []string{"untaint", stage, "google_folder.units"}
+	}
+	if u.state == "" {
+		u.state = validState()
+	}
+	env := untaintEnv()
+	for k, v := range u.env {
+		env[k] = v
+	}
+	files := map[string]string{stageDir + "/main.tf": applyMainTF}
+	for k, v := range u.files {
+		files[k] = v
+	}
+	fake := fakecli.InProcess(t)
+	fake.Answer(t, u.answers...)
+	rules := []fakecli.Rule{listing(validRing())}
+	for _, s := range roStages {
+		rw := "tackler-" + s.short + "-rw@" + seed + ".iam.gserviceaccount.com"
+		rules = append(rules,
+			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(rw)...),
+			fakecli.Exact(fakecli.Answer{Stdout: u.state}, "tofu", "show", "-json").In(s.dir()),
+		)
+	}
+	rules = append(rules,
+		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{Stdout: untaintedText}, "tofu", "untaint"),
+	)
+	fake.Answer(t, rules...)
+	fake.Answer(t, accessRules()...)
+	return runStage(t, fake, u.args, inproc.Invocation{Env: env, Unset: u.unset, Files: files})
+}
+
+// untainted are the addresses OpenTofu was asked to untaint, with the directory of each call.
+func untainted(res inproc.Result) []string {
+	var out []string
+	for _, c := range calls(res, "tofu", "untaint") {
+		var addr []string
+		for _, a := range c.Args[1:] {
+			if !strings.HasPrefix(a, "-") {
+				addr = append(addr, a)
+			}
+		}
+		out = append(out, res.Rel(c.Dir)+": "+strings.Join(addr, " "))
+	}
+	return out
+}
+
+// nothingUntainted checks that OpenTofu was never asked to untaint.
+func nothingUntainted(t *testing.T, res inproc.Result) {
+	t.Helper()
+	if got := untainted(res); len(got) > 0 {
+		t.Errorf("untainted %q, want nothing", got)
+	}
+}
+
+// Scenario: A tainted object is untainted
+func TestATaintedObjectIsUntainted(t *testing.T) {
+	res := startUntaint(t, untaint{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	if got := untainted(res); len(got) != 1 || got[0] != stageDir+": google_folder.units" {
+		t.Errorf("untainted %q, want exactly google_folder.units in %s", got, stageDir)
+	}
+	for _, c := range calls(res, "tofu") {
+		if c.Is("tofu", "plan") || c.Is("tofu", "apply") {
+			t.Errorf("%s: untaint plans or applies", c.Line())
+		}
+	}
+	said := false
+	for _, l := range outputLines(res.Stdout) {
+		said = said || (strings.Contains(l, "google_folder.units") && strings.Contains(l, "1-resman") && strings.Contains(l, "Setup · Plan"))
+	}
+	if !said {
+		t.Errorf("stdout has no line naming google_folder.units, stage 1-resman and Setup · Plan:\n%s", res.Stdout)
+	}
+}
