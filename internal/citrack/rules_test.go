@@ -357,3 +357,20 @@ func TestARemovedBlockThatDestroysIsRefused(t *testing.T) {
 		"tofu/1-resman/maintenance.tf": "# 2026-12-14: weave's folder goes\nremoved {\n  from = google_folder.unit\n  lifecycle { destroy = true }\n}\n",
 	}, "tofu/1-resman/maintenance.tf:2", "destroy = false")
 }
+
+// Scenario: A description in the wrong place or with the wrong name is refused
+func TestADescriptionInTheWrongPlaceOrWithTheWrongNameIsRefused(t *testing.T) {
+	for _, file := range []string{
+		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
+		"tofu/1-resman/imports/audit-folder.json",
+		"tofu/1-resman/imports/2026-02-30-audit-folder.json",
+		"tofu/1-resman/imports/2026-12-14-audit-folder.yaml",
+	} {
+		t.Run(file, func(t *testing.T) {
+			fails(t, "A description in the wrong place or with the wrong name is refused", map[string]string{
+				"tofu/1-resman/maintenance.tf": auditImport,
+				file:                           auditDescription,
+			}, file)
+		})
+	}
+}

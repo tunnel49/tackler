@@ -5,6 +5,7 @@ package importdesc_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/importdesc"
@@ -62,5 +63,36 @@ func TestReadWithoutAnImportsDirectory(t *testing.T) {
 	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
 	if err != nil || len(problems) != 0 || len(descs) != 0 {
 		t.Errorf("Read gives %v %v %v, want nothing", descs, problems, err)
+	}
+}
+
+// Scenario: A description in the wrong place or with the wrong name is refused
+func TestCheckPathRefusesTheWrongPlaceOrName(t *testing.T) {
+	for _, p := range []string{
+		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
+		"tofu/1-resman/imports/audit-folder.json",
+		"tofu/1-resman/imports/2026-02-30-audit-folder.json",
+		"tofu/1-resman/imports/2026-12-14-audit-folder.yaml",
+		"tofu/1-resman/imports/2026-12-14-Audit_folder.json",
+		"tofu/1-resman/imports/2026-12-14-.json",
+		"tofu/1-resman/imports/sub/2026-12-14-audit-folder.json",
+		"tofu/imports/2026-12-14-audit-folder.json",
+	} {
+		err := importdesc.CheckPath(p)
+		if err == nil || !strings.Contains(err.Error(), p) {
+			t.Errorf("CheckPath(%s) = %v, want a refusal that names the file", p, err)
+		}
+	}
+	if err := importdesc.CheckPath("tofu/1-resman/imports/2026-12-14-audit-folder-2.json"); err != nil {
+		t.Errorf("CheckPath refuses a description in its place: %v", err)
+	}
+}
+
+// Read names a file in the stage's imports/ directory with the wrong name.
+func TestReadRefusesAFileWithTheWrongName(t *testing.T) {
+	root := tree(t, map[string]string{"tofu/1-resman/imports/audit-folder.json": auditFolder})
+	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+	if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), "tofu/1-resman/imports/audit-folder.json") {
+		t.Errorf("Read gives %v %v %v, want one problem naming the file", descs, problems, err)
 	}
 }
