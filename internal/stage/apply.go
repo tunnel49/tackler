@@ -183,6 +183,20 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := unmadeImports(toImport, imported); msg != "" {
 		return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
 	}
+	// Each object to import must be, live, exactly as described; else nothing is written, not
+	// even the live objects' record (spec stage-import).
+	live, err := LiveDifferences(fresh, toImport)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	if len(live) > 0 {
+		msg := "nothing was applied to stage " + stage + ": " + liveMessage(live) +
+			"; nothing was imported and the live objects were not recorded in the state: describe each object as it is in a new pull request, then run Setup · Plan again"
+		if err := appendTo(j.path(cfg.summary), notImported(stage, live)); err != nil {
+			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		}
+		return stop(stderr, msg)
+	}
 	diffs, err := CompareImporting(approved, fresh, sealed)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
@@ -349,4 +363,13 @@ func unmadeImports(sealed []importdesc.Description, imported map[string]string) 
 		}
 	}
 	return strings.Join(problems, "; ")
+}
+
+// liveMessage names each object that differs from its description, with the attribute names.
+func liveMessage(live []LiveDifference) string {
+	parts := make([]string, len(live))
+	for i, d := range live {
+		parts[i] = d.Object + " differs from its description (" + d.Description + ") in " + strings.Join(d.Attributes, ", ")
+	}
+	return strings.Join(parts, "; ")
 }

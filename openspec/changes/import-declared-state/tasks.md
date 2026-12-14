@@ -77,7 +77,7 @@
 - [x] 5.9 Scenario "The approved plan imports an object"
 - [x] 5.10 Scenarios of "Apply adopts only the sealed imports" (stage-apply, renamed): `needs a description`; the approved plan; stage 2 gets no write access
 - [x] 5.11 Scenario "Apply without objects to import refuses an import"
-- [ ] 5.12 Scenario "A live object that differs from its description": names, run page, no value, no write token, tokens revoked
+- [x] 5.12 Scenario "A live object that differs from its description": names, run page, no value, no write token, tokens revoked
 - [ ] 5.13 Scenario "An attribute the live object has and the description doesn't"
 - [ ] 5.14 Scenario "Null and empty are different"
 - [ ] 5.15 Scenario "Another provider"

@@ -30,6 +30,7 @@ type resourceChange struct {
 	Mode            string `json:"mode"`
 	Deposed         string `json:"deposed"`
 	PreviousAddress string `json:"previous_address"`
+	ProviderName    string `json:"provider_name"`
 	Change          struct {
 		Actions      []string `json:"actions"`
 		Before       any      `json:"before"`

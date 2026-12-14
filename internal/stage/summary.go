@@ -187,3 +187,22 @@ func wereUntainted(addresses []string) string {
 	}
 	return strings.Join(addresses, ", ") + " were untainted"
 }
+
+// notImported is the run page section for objects to import that differ from their
+// descriptions: each object, its description and the names of the attributes that differ;
+// never a value.
+func notImported(stage string, live []LiveDifference) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
+	b.WriteString("Apply's new plan read the objects to import, and they differ from their descriptions. Nothing was applied, nothing was imported, and the live objects were not recorded in the state.\n\n")
+	b.WriteString("| Object | Description | Attributes that differ |\n|---|---|---|\n")
+	for _, d := range live {
+		names := make([]string, len(d.Attributes))
+		for i, a := range d.Attributes {
+			names[i] = code(a)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", code(d.Object), code(d.Description), strings.Join(names, ", "))
+	}
+	b.WriteString("\n")
+	return b.String()
+}
