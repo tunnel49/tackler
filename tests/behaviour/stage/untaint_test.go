@@ -156,3 +156,24 @@ func TestAnUntaintAddressGivenTwice(t *testing.T) {
 	mentions(t, msg, serviceAddr, "given twice")
 	usesNoStage(t, res)
 }
+
+// Scenario: A stage without addresses or addresses without a stage
+func TestAStageWithoutAddressesOrAddressesWithoutAStage(t *testing.T) {
+	cases := map[string]struct {
+		r              planRun
+		stage, address string
+	}{
+		"a stage without addresses":       {stage: workloads.name},
+		"an address with the stage unset": {r: planRun{unset: []string{untaintStage}}, address: serviceAddr},
+		"an address with the stage empty": {address: serviceAddr},
+		"an address with the stage none":  {stage: "none", address: serviceAddr},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := untaintRun(t, c.r, c.stage, c.address)
+			msg := runStopped(t, res)
+			mentions(t, msg, "needs both a stage and the addresses to untaint")
+			usesNoStage(t, res)
+		})
+	}
+}
