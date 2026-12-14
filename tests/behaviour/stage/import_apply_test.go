@@ -12,6 +12,7 @@
 package behaviour_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,5 +110,51 @@ func TestALiveObjectThatMatchesIsImported(t *testing.T) {
 	wantStage2Applied(t, res)
 	if sectionFrom(res.Summary, wlNotApplied) != "" {
 		t.Errorf("the run page says the stage was not applied:\n%s", res.Summary)
+	}
+}
+
+// --- Requirement: Apply imports by applying its own plan ---
+
+// serviceImportedLine is the run page's line for the imported sign-in service.
+const serviceImportedLine = "- `" + serviceAddr + "` (ID `" + serviceID + "`)"
+
+// Scenario: The objects are imported with the apply
+func TestTheObjectsAreImportedWithTheApply(t *testing.T) {
+	res := importApply(t, stage2{})
+	wantStage2Applied(t, res)
+	want := strings.ReplaceAll(encryption, stateKey, workloads.key)
+	for _, c := range applies(res.Result) {
+		if savedPlanArg(c) != "fresh.tfplan" {
+			t.Errorf("%s does not apply the new plan", c.Line())
+		}
+		if got := c.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+			t.Errorf("%s got access token(s) %q, want only %s's (%q)", c.Line(), got, wlRWAccount, rwToken)
+		}
+		for _, other := range allTokens() {
+			if where := reachesTofu(c, other); where != "" {
+				t.Errorf("%s sees another Google access (%s in %s)", c.Line(), other, where)
+			}
+		}
+		if values := c.Lookup("TF_ENCRYPTION"); len(values) != 1 || strings.TrimSuffix(values[0], "\n") != want {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want only the configuration with %s", c.Line(), values, workloads.key)
+		}
+	}
+	for _, c := range calls(res.Result, "tofu") {
+		switch c.Args[0] {
+		case "import", "state", "untaint", "taint", "refresh":
+			t.Errorf("a tofu call that imports or writes a state: %s", c.Line())
+		}
+	}
+	if rs := refreshes(res.Result); len(rs) > 0 {
+		t.Errorf("the state was written before the apply: %s", rs[0].Line())
+	}
+	sec := sectionFrom(res.Summary, wlApplied)
+	if sec == "" {
+		t.Fatalf("GITHUB_STEP_SUMMARY has no section %q:\n%s", wlApplied, res.Summary)
+	}
+	lines := strings.Split(sec, "\n")
+	at := slices.Index(lines, "Imported:")
+	if at < 0 || at+1 >= len(lines) || lines[at+1] != serviceImportedLine {
+		t.Errorf("the section %q does not hold the line Imported: followed by %q:\n%s", wlApplied, serviceImportedLine, sec)
 	}
 }
