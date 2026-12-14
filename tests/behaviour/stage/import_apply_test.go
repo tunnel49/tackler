@@ -339,3 +339,30 @@ func TestALiveObjectThatDiffersFromItsDescription(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: An attribute the live object has and the description doesn't
+func TestAnAttributeTheLiveObjectHasAndTheDescriptionDoesnt(t *testing.T) {
+	res := importApply(t, stage2{fresh: planOf(labelsBug(), serviceLive(func(a map[string]any) {
+		a["scaling"] = []any{}
+	}))})
+	mentions(t, differsRefused(t, res), "scaling")
+}
+
+// Scenario: Null and empty are different
+func TestNullAndEmptyAreDifferent(t *testing.T) {
+	described := serviceAttributes()
+	described["labels"] = nil
+	res := importApply(t, stage2{
+		files: map[string]string{descPath: asJSON(descriptionOf(serviceAddr, serviceID, described))},
+		fresh: planOf(labelsBug(), serviceLive(func(a map[string]any) { a["labels"] = map[string]any{} })),
+	})
+	mentions(t, differsRefused(t, res), "labels")
+}
+
+// Scenario: Another provider
+func TestAnotherProvider(t *testing.T) {
+	beta := serviceImported()
+	beta.Provider = "registry.opentofu.org/hashicorp/google-beta"
+	res := importApply(t, stage2{fresh: planOf(labelsBug(), beta)})
+	mentions(t, differsRefused(t, res), "provider")
+}

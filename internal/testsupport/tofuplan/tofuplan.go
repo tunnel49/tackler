@@ -48,6 +48,8 @@ type Change struct {
 	Importing *Importing
 	// PreviousAddress, when set, is the address the object moved from.
 	PreviousAddress string
+	// Provider, when set, is provider_name; else it is derived from the address's type.
+	Provider string
 }
 
 // Importing is change.importing.
@@ -139,6 +141,10 @@ func (c Change) json() resourceJSON {
 	if unknown == nil {
 		unknown = map[string]any{}
 	}
+	providerName := c.Provider
+	if providerName == "" {
+		providerName = provider(typ)
+	}
 	return resourceJSON{
 		Address:         c.Address,
 		ModuleAddress:   module,
@@ -146,7 +152,7 @@ func (c Change) json() resourceJSON {
 		Type:            typ,
 		Name:            name,
 		Index:           index,
-		ProviderName:    provider(typ),
+		ProviderName:    providerName,
 		Deposed:         c.Deposed,
 		PreviousAddress: c.PreviousAddress,
 		Change: changeJSON{
