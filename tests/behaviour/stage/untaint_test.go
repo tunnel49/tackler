@@ -594,3 +594,27 @@ func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 		t.Errorf("%s = %q (%v), want the plan of the untainted copy", workloads.plan(), data, err)
 	}
 }
+
+// failing is OpenTofu failing with its own message.
+var failing = fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
+
+// Scenario: The copy is removed when the run stops
+func TestTheCopyIsRemovedWhenTheRunStops(t *testing.T) {
+	res := untaintRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", "plan")}}, workloads.name, serviceAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, "tofu plan failed for stage 2-workloads")
+	noCopyLeft(t, res)
+}
+
+// Scenario: OpenTofu's error reaches Plan's log (preparing the copy fails, the plan against it
+// fails)
+func TestOpenTofusErrorReachesPlansLogWhenTheCopyFails(t *testing.T) {
+	for _, step := range [][]string{{"init"}, {"state", "push"}, {"plan"}} {
+		t.Run(strings.Join(step, " "), func(t *testing.T) {
+			res := untaintRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", step...)}}, workloads.name, serviceAddr)
+			msg := runStopped(t, res)
+			mentions(t, msg, "stage 2-workloads", "Error: example failure")
+			noCopyLeft(t, res)
+		})
+	}
+}
