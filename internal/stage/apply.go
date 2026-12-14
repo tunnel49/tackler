@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/operations"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
@@ -169,6 +170,7 @@ type applyConfig struct {
 	image       signinimage.Layout      // the built sign-in image
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
+	ops         []operations.Op // the sealed maintenance operations
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -208,6 +210,11 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
+	ops, err := operations.Parse(get("OPERATIONS"))
+	if err != nil {
+		problems = append(problems, "OPERATIONS: "+err.Error())
+	}
+	c.ops = ops
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)
 	}

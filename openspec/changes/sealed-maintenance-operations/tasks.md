@@ -37,7 +37,7 @@
 
 ## 4. Apply (spec stage-apply)
 
-- [ ] 4.1 Scenario "Malformed operations stop Apply"
+- [x] 4.1 Scenario "Malformed operations stop Apply"
 - [ ] 4.2 Scenario "Untaint is done with the read-write access before the new plan"
 - [ ] 4.3 Scenario "Operations are checked again against the live state"
 - [ ] 4.4 Scenario "A failed untaint stops Apply with OpenTofu's message"
