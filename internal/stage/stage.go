@@ -422,6 +422,9 @@ func (c *config) readOperations(get func(string) string) string {
 	if err != nil {
 		return "OPERATIONS: " + err.Error()
 	}
+	if len(ops) == 0 {
+		return "OPERATIONS holds no operation for stage " + c.opsStage + " (OPERATIONS_STAGE): give both the stage and its operations, or neither"
+	}
 	c.ops = ops
 	return ""
 }
