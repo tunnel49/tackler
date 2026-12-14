@@ -270,24 +270,73 @@ not have been updated. Fix the cause and run **Setup · Plan** again.
 
 ## Maintain the state
 
-Moving an address, forgetting an object or (later) bringing one in is done with a maintenance
-pull request (spec `state-maintenance`):
+Moving an address, forgetting an object or bringing one in is done with a maintenance pull
+request (spec `state-maintenance`):
 
 1. Any preparation the blocks need (a code change, a rename in `config/`) goes in an earlier,
    normal pull request, with its own `moved` blocks where the change needs them.
 2. The maintenance pull request changes only `maintenance.tf` files under `tofu/`, in the stage
-   directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and only adds
-   whole blocks; it removes or changes no line and deletes or renames no file.
+   directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and new
+   descriptions in a stage's `imports/` (see "Import an object" below), and only adds: whole
+   blocks and new files; it removes or changes no line and deletes or renames no file.
 3. Each block has, directly above it, a comment whose first line is `# YYYY-MM-DD: <why>`.
    The comment run directly above a block is its dated comment, so a file's header comment
    is kept apart from the first block's dated comment by a blank line.
    A `removed` block says `lifecycle { destroy = false }`: it forgets the object and leaves it
-   in place. An `import` goes only in the stage's own `maintenance.tf`, and Plan still refuses
-   a stage that would adopt an object until the change that plans imports.
-4. ci takes the maintenance track: it checks the blocks, lists them on its run page and skips
-   the build and the acceptance tests. Once merged, Plan and Apply the stage as usual.
+   in place. An `import` goes only in the stage's own `maintenance.tf`, with its description.
+4. ci takes the maintenance track: it checks the blocks and descriptions, lists them on its run
+   page and skips the build and the acceptance tests. Once merged, Plan and Apply the stage as
+   usual.
 
-Blocks stay after their Apply for now; taking them out is done in a normal pull request.
+Blocks and descriptions stay after their Apply for now; taking them out is done in a normal
+pull request.
+
+### Import an object
+
+An object that exists but isn't in a stage's state (made by hand, or by `main`) is imported
+from a committed description of it as it is now (spec `stage-import`). Plan never reads the
+live object; Apply does, and imports it only when it is exactly as described.
+
+1. **The resource's code.** The object must have its resource in the stage's code. When it is
+   new, add the code, the `import` block and the description together in one normal pull
+   request; when the code is already there, a maintenance pull request with the block and the
+   description is enough.
+2. **The block**, in `tofu/<n>-<name>/maintenance.tf`, with its dated comment, `to` one literal
+   address and `id` one literal string (no `for_each`):
+
+   ```hcl
+   # 2026-12-20: the service made by hand during the outage
+   import {
+     to = google_cloud_run_v2_service.tackler
+     id = "projects/example-seed/locations/europe-north1/services/tackler"
+   }
+   ```
+
+3. **The description**, `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json` (a real date, a
+   name of lower-case letters, digits and dashes), a JSON object with exactly these keys:
+   `to` and `id` as in the block; `provider`, the provider configuration address as the state
+   writes it (`provider["registry.opentofu.org/hashicorp/google"]`, `.<alias>` for an aliased
+   one; a module's resource gets the root's); `schema_version`; and `attributes`, every
+   attribute and nested block of the type, nulls included, exactly as OpenTofu's state holds
+   them for the live object. It must be complete: Plan checks it against the provider's schema
+   (the type, its schema version and exactly its attribute names) and stops naming what is
+   missing or extra. A type with any sensitive attribute can't be imported this way: the
+   description is public, as the repository is. One block, one description, paired by `to`.
+4. **Plan.** Start **Setup · Plan**. The stage's section says `Changes: import only` (or `yes …`
+   when the code changes something too) and lists "Objects Apply will import:" with each
+   address and ID above the plan. The plan is planned as if the described objects were already
+   in the state: it shows any change the code makes to them, and no import. Read both.
+5. **Apply.** Start **Setup · Apply** with the plan ID. Apply reads the live objects while it
+   plans, and imports only the sealed objects, with the sealed IDs; its run page lists them
+   under `Imported:`.
+
+When Apply says a live object differs from its description, nothing was applied, nothing was
+imported and the state wasn't touched. Its log and its run page's "not imported" section name
+the object, its description file and the attributes that differ (never their values). The
+object changed since it was described, or the description was wrong: describe it as it is now
+in a new pull request (a normal one when it changes the description already there: a
+maintenance pull request only adds new files), then Plan and Apply again. If Apply says the
+new plan imports another object, or a sealed one with another ID, run Setup · Plan again.
 
 ## The access sweep (`gcp-bootstrap access`)
 

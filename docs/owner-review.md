@@ -356,6 +356,44 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   tokens for the GitHub modules, writes the state and that the next Plan then shows the sign-in
   service's `template` update.
 
+## Change import-declared-state
+
+- **A description is a JSON file per object in the stage's `imports/` directory, paired with
+  its `import` block by address** (design.md, Decision 1): `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json`
+  with exactly `to`, `id`, `provider`, `schema_version` and `attributes` (an instance's
+  attributes as OpenTofu's state holds them); the block's `id` must be one literal string equal
+  to the description's. Rejected: a comment in the block naming the file, a file named after the
+  address, one file per stage.
+- **A type with any sensitive attribute is refused**: a description is public, so such an
+  object (a service account key, a secret version) can't be imported this way. Rejected: leaving
+  sensitive attributes out and skipping them at Apply (the description would not be complete).
+- **The description gives its `provider`, checked at Apply** against the provider the new plan
+  used, rather than resolved from the code by Plan (that would reimplement OpenTofu's provider
+  inheritance in a text reader).
+- **Plan checks each description against the providers' schema** (Decision 3), offline after
+  `tofu init`: the type, its schema version, exactly its attribute names, no sensitive
+  attribute. A wrong description never reaches the approver.
+- **`plan-id open` checks the descriptions' hashes** (Decision 4) against the record, though the
+  commit check already makes the checkout the planned one (defence in depth).
+- **`null` and empty are different when a live object is compared with its description**
+  (Decision 5), unlike the plan comparison, where `null`, `{}`, `[]` and absent are the same: a
+  description must say exactly what OpenTofu will record.
+- **Two `import` blocks for one object stop Plan before any call**, as any pairing problem.
+- **`stage plan-run` reads every stage's descriptions before its first call**, so a wrong
+  description in a stage the run won't reach still stops it.
+- **Plan pulls the state (`tofu state pull`) for any stage with `import` blocks**, even when
+  every block's object is already in the state, to tell which need a description.
+- **The run page says `Changes: untaint and import only`** when a stage has both and no other
+  change.
+- **The run page and the record list the imports in pairing order**, which is by address.
+- **Apply makes no refresh-only record when a live object differs from its description**: it
+  writes nothing, so the next Plan still plans the import from the description; only a plain
+  disagreement of the plans records the live objects.
+- **A sealed import that the new plan makes with another ID stops Apply** ("run Setup · Plan
+  again"), as one it doesn't make.
+- **Apply runs the text checks of import blocks and descriptions on every Apply**, also with no
+  sealed import, so a broken pairing in the checkout stops it before any call.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -441,3 +479,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change `maintenance-blocks`: that `actions/checkout` with `fetch-depth: 0` on a pull
   request has both the base and the head commit, so `git diff <base>...<head>` finds their merge
   base.
+- From change `import-declared-state`: that a state seeded from a description plans with
+  `hashicorp/google` as the imported object does (Tackler's provider is shown by a stage test;
+  Google's can't be without credentials): a virtual field set on import, or provider data kept
+  in `private`, would make Apply refuse for a difference, which is safe. If it does, a
+  description must hold those fields as the provider writes them on import.
