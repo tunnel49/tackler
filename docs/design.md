@@ -557,7 +557,11 @@ Apply never run at once.
   only after apply), and the same output changes. Before values and attributes neither plan
   changes don't count; `null`, `{}`, `[]` and absent are the same, so issue 35's empty `labels`
   map where the state had none doesn't stop Apply. An outside change to something the code sets
-  adds a changed path to the new plan and stops it, in either direction.
+  adds a changed path to the new plan and stops it, in either direction. An update whose every
+  changed path is known only after apply is no change (change `fill-in-update-agrees`): an
+  object never read back after its create (stage 2's sign-in service, Apply run 49326594359)
+  makes the state-only Plan seal such an update, while Apply's refreshed plan sees the values
+  already there; Apply then applies its own plan, which writes them into the state.
 - **What is shown on a difference:** nothing is applied; the run page gets
   "## Stage <S>: not applied" with a table of each differing object (or output), its action in
   each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`, joined with

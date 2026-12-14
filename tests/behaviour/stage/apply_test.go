@@ -711,6 +711,49 @@ func TestValuesKnownOnlyAfterApplyAgree(t *testing.T) {
 	wantApplied(t, res)
 }
 
+// --- Requirement: An update that only fills in computed values is no change ---
+
+// noNewChanges answers the new plan with no change at all, as OpenTofu does after reading the
+// live objects.
+var noNewChanges = fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan")
+
+// Scenario: An update that only fills in values known after apply agrees with no change
+//
+// Production: stage 2's Cloud Run service, never read back after its create, sealed an update
+// filling in only computed values (Plan run 49327904827); Apply run 49326594359 refused.
+func TestAnUpdateThatOnlyFillsInValuesKnownAfterApplyAgreesWithNoChange(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: updateAction,
+		Before:       folder("Business units"),
+		After:        folder("Business units"),
+		AfterUnknown: map[string]any{"create_time": true, "state": true},
+	}}}
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: noOpAction,
+		Before: folder("Business units", "create_time", "2026-12-14T00:00:00Z", "state", "ACTIVE"),
+		After:  folder("Business units", "create_time", "2026-12-14T00:00:00Z", "state", "ACTIVE"),
+	}}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh, answers: []fakecli.Rule{noNewChanges}})
+	wantApplied(t, res)
+}
+
+// Scenario: An update that fills in values and changes one the code sets still counts
+func TestAnUpdateThatFillsInValuesAndChangesOneTheCodeSetsStillCounts(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: updateAction,
+		Before:       folder("Units"),
+		After:        folder("Business units"),
+		AfterUnknown: map[string]any{"create_time": true},
+	}}}
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{{
+		Address: "google_folder.units", Actions: noOpAction,
+		Before: folder("Business units", "create_time", "2026-12-14T00:00:00Z"),
+		After:  folder("Business units", "create_time", "2026-12-14T00:00:00Z"),
+	}}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh, answers: []fakecli.Rule{noNewChanges}})
+	refusedForDifference(t, res)
+}
+
 // --- Requirement: Plans that propose different changes stop Apply (modified by
 // openspec/specs/stage-apply/spec.md: an untaint made before the new
 // plan stays, untaint_apply_test.go; without objects to untaint these scenarios are unchanged) ---
