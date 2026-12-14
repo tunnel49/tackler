@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/importdesc"
 )
 
 // maintenanceKinds are the blocks that maintain the state.
@@ -72,6 +74,13 @@ func check(root string) (problems, maintenance []string, err error) {
 			}
 			problems = append(problems, dated(f, b)...)
 		}
+	}
+	_, descProblems, err := importdesc.ReadAll(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range descProblems {
+		problems = append(problems, e.Error())
 	}
 	return problems, maintenance, nil
 }
