@@ -34,8 +34,12 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if err != nil {
 		return stop(stderr, "can't read the state of stage "+stage+": "+err.Error())
 	}
-	if _, ok := objects[address]; !ok {
+	tainted, ok := objects[address]
+	if !ok {
 		return stop(stderr, address+" is not in the state of stage "+stage+"; nothing was untainted")
+	}
+	if !tainted {
+		return stop(stderr, address+" in stage "+stage+" is not tainted; nothing was untainted")
 	}
 	res, err := j.run(run.Command{Name: "tofu", Args: []string{"untaint", "-no-color", address}, Dir: dir, Stderr: stderr})
 	if f := res.Failed(err); f != nil {
