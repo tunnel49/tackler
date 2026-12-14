@@ -27,6 +27,9 @@ func Check(root string) ([]string, error) {
 		if path.Base(f.path) != "maintenance.tf" {
 			continue
 		}
+		for _, n := range f.stray {
+			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance.tf holds only import, moved and removed blocks, comments and blank lines", f.path, n))
+		}
 		for _, b := range f.blocks {
 			if !maintenanceKinds[b.kind] {
 				problems = append(problems, fmt.Sprintf("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind))
@@ -42,6 +45,7 @@ type codeFile struct {
 	path   string
 	lines  []string
 	blocks []block
+	stray  []int // lines outside any block that hold code
 }
 
 // readTofu reads and scans every .tf file under root's tofu/, sorted by path.
@@ -69,7 +73,8 @@ func readTofu(root string) ([]codeFile, error) {
 			return err
 		}
 		lines := strings.Split(string(data), "\n")
-		files = append(files, codeFile{path: filepath.ToSlash(rel), lines: lines, blocks: scan(lines)})
+		blocks, stray := scan(lines)
+		files = append(files, codeFile{path: filepath.ToSlash(rel), lines: lines, blocks: blocks, stray: stray})
 		return nil
 	})
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })

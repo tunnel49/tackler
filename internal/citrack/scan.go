@@ -77,10 +77,10 @@ func (s *scanner) code(l string) string {
 	return code
 }
 
-// scan finds the top-level blocks of a file's lines.
-func scan(lines []string) []block {
+// scan finds the top-level blocks of a file's lines, and the 1-based lines outside any block
+// that hold code (stray).
+func scan(lines []string) (blocks []block, stray []int) {
 	var s scanner
-	var blocks []block
 	var open *block
 	for i, l := range lines {
 		top := s.depth == 0 && s.marker == ""
@@ -89,6 +89,8 @@ func scan(lines []string) []block {
 			if m := header.FindStringSubmatch(strings.TrimSpace(code)); m != nil {
 				blocks = append(blocks, block{kind: m[1], line: i + 1})
 				open = &blocks[len(blocks)-1]
+			} else if strings.TrimSpace(code) != "" {
+				stray = append(stray, i+1)
 			}
 		}
 		if open != nil {
@@ -100,5 +102,5 @@ func scan(lines []string) []block {
 			}
 		}
 	}
-	return blocks
+	return blocks, stray
 }
