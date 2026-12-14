@@ -252,3 +252,13 @@ func TestGitHubRefusesToListThePlanRuns(t *testing.T) {
 	sameRuns(t, cancelled(t, api))
 	tokenNotShown(t, res)
 }
+
+// Scenario: GitHub refuses to cancel a Plan run
+func TestGitHubRefusesToCancelAPlanRun(t *testing.T) {
+	api := withRuns(t, map[int64]string{12: "queued"})
+	api.FailPath(http.MethodPost, "/repos/tunnel49/tackler/actions/runs/12/cancel", http.StatusForbidden, refusal)
+	res := runCancel(t, api, cancel{})
+	msg := stopped(t, res)
+	mentions(t, msg, "run 12", "Resource not accessible by integration")
+	tokenNotShown(t, res)
+}
