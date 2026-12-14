@@ -155,3 +155,25 @@ func TestATaintedObjectIsUntainted(t *testing.T) {
 		t.Errorf("stdout has no line naming google_folder.units, stage 1-resman and Setup · Plan:\n%s", res.Stdout)
 	}
 }
+
+// Scenario: Wrong arguments to untaint
+func TestWrongArgumentsToUntaint(t *testing.T) {
+	for _, args := range [][]string{
+		{"untaint"},
+		{"untaint", stage},
+		{"untaint", stage, "google_folder.units", "google_folder.other"},
+		{"untaint", "-lock=false", "google_folder.units"},
+		{"untaint", stage, "-allow-missing"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			res := startUntaint(t, untaint{args: args})
+			if res.Code != 2 {
+				t.Errorf("exit code = %d, want 2", res.Code)
+			}
+			if !strings.Contains(res.Stderr, "usage: stage untaint <stage> <address>") {
+				t.Errorf("stderr has no usage line:\n%s", res.Stderr)
+			}
+			noExternalCalls(t, res)
+		})
+	}
+}
