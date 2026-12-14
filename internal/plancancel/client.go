@@ -43,19 +43,20 @@ type run struct {
 
 // planRuns lists the Plan runs whose status is status.
 func (c client) planRuns(status string) ([]run, error) {
+	what := "can't list the Setup · Plan runs that are " + status
 	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?status="+url.QueryEscape(status)+"&per_page=100")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, refused("can't list the Setup · Plan runs that are "+status, resp)
+		return nil, refused(what, resp)
 	}
 	var answer struct {
 		WorkflowRuns []run `json:"workflow_runs"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: GitHub's answer can't be read: %w", what, err)
 	}
 	return answer.WorkflowRuns, nil
 }
@@ -63,9 +64,10 @@ func (c client) planRuns(status string) ([]run, error) {
 // cancel asks GitHub to cancel run id, and reports whether the run had already finished
 // (GitHub's 409).
 func (c client) cancel(id int64) (finished bool, err error) {
+	what := "can't cancel Setup · Plan run " + strconv.FormatInt(id, 10)
 	resp, err := c.do(http.MethodPost, "/repos/"+c.repo+"/actions/runs/"+strconv.FormatInt(id, 10)+"/cancel")
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%s: %w", what, err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
@@ -74,7 +76,7 @@ func (c client) cancel(id int64) (finished bool, err error) {
 	case http.StatusConflict:
 		return true, nil
 	}
-	return false, refused("can't cancel Setup · Plan run "+strconv.FormatInt(id, 10), resp)
+	return false, refused(what, resp)
 }
 
 // refused is GitHub's error answer resp, with what couldn't be done.
