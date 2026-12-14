@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/operations"
@@ -26,39 +27,44 @@ func copyOf(stage string) string { return filepath.Join("tofu", ".operations-"+s
 // planOperations plans stage with ops in a copy of its directory whose state is a local copy of
 // the stage's, so that nothing is written to the bucket, and returns OpenTofu's plan, or why it
 // stopped. The copy is removed when it returns.
-func (j job) planOperations(stage string, ops []operations.Op, tofuEnv []string, stdout, stderr io.Writer) (run.Result, string) {
+func (j job) planOperations(stage string, ops []operations.Op, tofuEnv []string, stdout, stderr io.Writer) (plan run.Result, shown []byte, msg string) {
 	cp := copyOf(stage)
 	_ = os.RemoveAll(j.path(cp))
 	defer os.RemoveAll(j.path(cp))
 	cant := "can't plan the operations of stage " + stage + ": "
 	if err := copyDir(j.path(filepath.Join("tofu", stage)), j.path(cp)); err != nil {
-		return run.Result{}, cant + err.Error()
+		return run.Result{}, nil, cant + err.Error()
 	}
 	if err := os.WriteFile(j.path(filepath.Join(cp, backendFile)), []byte(localBackend), 0o644); err != nil {
-		return run.Result{}, cant + err.Error()
+		return run.Result{}, nil, cant + err.Error()
 	}
 	if code := operations.Code(ops); code != "" {
 		if err := os.WriteFile(j.path(filepath.Join(cp, operationsFile)), []byte(code), 0o644); err != nil {
-			return run.Result{}, cant + err.Error()
+			return run.Result{}, nil, cant + err.Error()
 		}
 	}
 	tofu := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: cp, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
 	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false", "-migrate-state", "-force-copy"); res.Failed(err) != nil {
-		return run.Result{}, "tofu init failed for the copy of stage " + stage + ": " + res.Failed(err).Error()
+		return run.Result{}, nil, "tofu init failed for the copy of stage " + stage + ": " + res.Failed(err).Error()
 	}
 	for _, op := range ops {
 		if op.Verb != "untaint" {
 			continue
 		}
 		if res, err := tofu("untaint", "-no-color", "-lock=false", op.Address); res.Failed(err) != nil {
-			return run.Result{}, "tofu untaint failed in the copy of stage " + stage + ": " + res.Failed(err).Error()
+			return run.Result{}, nil, "tofu untaint failed in the copy of stage " + stage + ": " + res.Failed(err).Error()
 		}
 	}
 	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return run.Result{}, "tofu plan failed for stage " + stage + " with its operations: " + plan.Failed(err).Error()
+		return run.Result{}, nil, "tofu plan failed for stage " + stage + " with its operations: " + plan.Failed(err).Error()
+	}
+	// The state and plans hold values: the plan is read, never printed.
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: cp, Env: tofuEnv})
+	if f := res.Failed(err); f != nil {
+		return run.Result{}, nil, "can't read the plan of stage " + stage + " with its operations: " + f.Error()
 	}
 	// The plan with the operations takes the place of the stage's own saved plan.
 	data, err := os.ReadFile(j.path(filepath.Join(cp, "plan.tfplan")))
@@ -66,9 +72,9 @@ func (j job) planOperations(stage string, ops []operations.Op, tofuEnv []string,
 		err = os.WriteFile(j.path(savedPlan(stage)), data, 0o644)
 	}
 	if err != nil {
-		return run.Result{}, cant + err.Error()
+		return run.Result{}, nil, cant + err.Error()
 	}
-	return plan, ""
+	return plan, []byte(res.Stdout), ""
 }
 
 // copyDir copies the directory src to dst: files with their modes, links as links, and no
@@ -159,6 +165,17 @@ func lines(ops []operations.Op) []string {
 	var out []string
 	for _, op := range ops {
 		out = append(out, op.String())
+	}
+	return out
+}
+
+// notImported are the addresses that no import operation of ops names.
+func notImported(addresses []string, ops []operations.Op) []string {
+	var out []string
+	for _, a := range addresses {
+		if !slices.ContainsFunc(ops, func(op operations.Op) bool { return op.Verb == "import" && op.Address == a }) {
+			out = append(out, a)
+		}
 	}
 	return out
 }

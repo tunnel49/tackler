@@ -336,6 +336,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
 	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	var show []byte // the saved plan, as `tofu show -json` shows it
 	if len(ops) > 0 {
 		// The stage's plan without the operations tells whether each can be done (Decision 2).
 		res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
@@ -345,30 +346,34 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		if msg := checkOperations(stage, ops, []byte(res.Stdout)); msg != "" {
 			return planned{}, msg
 		}
-		withOps, msg := j.planOperations(stage, ops, tofuEnv, stdout, stderr)
+		withOps, shown, msg := j.planOperations(stage, ops, tofuEnv, stdout, stderr)
 		if msg != "" {
 			return planned{}, msg
 		}
 		// Operations change the state even when the plan has no other change (Decision 5).
-		p.changes, p.text, p.ops = true, withOps.Stdout, ops
+		p.changes, p.text, p.ops, show = true, withOps.Stdout, ops, shown
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
 	}
-	res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
-	if f := res.Failed(err); f != nil {
-		return planned{}, "can't read the plan of stage " + stage + ": " + f.Error()
+	if show == nil {
+		res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
+		if f := res.Failed(err); f != nil {
+			return planned{}, "can't read the plan of stage " + stage + ": " + f.Error()
+		}
+		show = []byte(res.Stdout)
 	}
-	if p.modules, err = Modules([]byte(res.Stdout)); err != nil {
+	if p.modules, err = Modules(show); err != nil {
 		return planned{}, "can't read the plan of stage " + stage + ": " + err.Error()
 	}
-	// A plan that imports is never kept, even if the code check missed it (Decision 5); the
-	// caller's stop removes the saved plan.
-	adopt, err := Importing([]byte(res.Stdout))
+	// A plan that imports is never kept, even if the code check missed it (Decision 5), but for
+	// the run's import operations; the caller's stop removes the saved plan.
+	adopt, err := Importing(show)
 	if err != nil {
 		return planned{}, "can't read the plan of stage " + stage + ": " + err.Error()
 	}
+	adopt = notImported(adopt, ops)
 	if len(adopt) > 0 {
 		return planned{}, adoptMessage(stage, adopt)
 	}
