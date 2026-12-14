@@ -7,12 +7,19 @@ import (
 	"strings"
 )
 
-// change is one file a diff changes: its paths before and after, and the lines it removes
-// (1-based, in the file before).
+// change is one file a diff changes: its paths before and after, the lines it removes
+// (1-based, in the file before) and the runs of lines it adds.
 type change struct {
 	from, to string
 	deleted  bool
 	removed  []int
+	added    []addedRun
+}
+
+// addedRun is a run of lines a diff adds, the first on line start (1-based) of the file after.
+type addedRun struct {
+	start int
+	lines []string
 }
 
 // hunkHeader matches a hunk's header: where its lines start in the file before and after.
@@ -22,8 +29,9 @@ var hunkHeader = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 func parseDiff(diff string) []change {
 	var changes []change
 	var c *change
-	old := 0
+	old, next := 0, 0
 	inHunk := false
+	var run *addedRun
 	for _, l := range strings.Split(diff, "\n") {
 		if rest, ok := strings.CutPrefix(l, "diff --git a/"); ok {
 			from, to, _ := strings.Cut(rest, " b/")
@@ -41,7 +49,18 @@ func parseDiff(diff string) []change {
 		}
 		if m := hunkHeader.FindStringSubmatch(l); m != nil {
 			old, _ = strconv.Atoi(m[1])
+			next, _ = strconv.Atoi(m[2])
 			inHunk = true
+			run = nil
+			continue
+		}
+		if inHunk && strings.HasPrefix(l, "+") {
+			if run == nil {
+				c.added = append(c.added, addedRun{start: next})
+				run = &c.added[len(c.added)-1]
+			}
+			run.lines = append(run.lines, l[1:])
+			next++
 			continue
 		}
 		if inHunk && strings.HasPrefix(l, "-") {

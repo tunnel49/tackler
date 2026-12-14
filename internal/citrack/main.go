@@ -44,6 +44,17 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 				for _, n := range c.removed {
 					problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))
 				}
+				for _, a := range c.added {
+					blocks, stray := scan(a.lines)
+					for _, n := range stray {
+						problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request adds whole blocks: this line is outside any import, moved or removed block it adds", c.to, a.start+n-1))
+					}
+					for _, b := range blocks {
+						if !maintenanceKinds[b.kind] {
+							problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request adds whole blocks: it adds a %s block, not an import, moved or removed block", c.to, a.start+b.line-1, b.kind))
+						}
+					}
+				}
 			}
 			for _, p := range problems {
 				annotate.Error(stderr, p)
