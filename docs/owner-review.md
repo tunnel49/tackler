@@ -304,6 +304,20 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   with a note that the untaint waits: an approver could apply it believing the untaint was in
   it. Apply the earlier stage first (Plan without the untaint inputs), then Plan again with them.
 
+## Change apply-cancels-plan
+
+- **The operator is checked before the Plans are cancelled**: Apply's first job runs
+  `require-operator` too, so someone who may start the workflow but isn't an Admin or Maintainer
+  cancels nothing. The job `apply` still checks again (a separate job, a separate token).
+- **`actions: write` in Apply's first job only**: that job's token may cancel or re-run any
+  workflow run of the repository; the job has no environment and no Google sign-in and runs only
+  the two commands from the checked-out code. The job `apply` keeps `actions: read`.
+- **A refused cancel stops the Apply** (the job `apply` `needs:` the first job): rather than wait
+  for a Plan it was meant to stop. A 409 (the Plan finished meanwhile) is not a refusal.
+- **Unchanged, GitHub's own rule**: in a concurrency group a newly pending run replaces the one
+  already pending. So an Apply waiting behind another Apply is cancelled by GitHub if a Plan
+  (such as a push to main) starts meanwhile, as before this change.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -311,6 +325,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change 1: a stage without state stops; the "matched no objects" text that marks a
   missing state.
 - Apply runs without `tofu init` (fallback: change 4's read-only `init`).
+- Apply's first job cancels a queued and a running Plan with the job token's `actions: write`
+  (the list per status and the cancel's 202).
 - Whether a GitHub App token made without naming repositories covers a repository created
   earlier in the same apply; whether GitHub accepts the client ID as the JWT's `iss` and the
   `issue_types` permission name; a saved plan applied with other values for the Gandi
