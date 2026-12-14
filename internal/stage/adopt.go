@@ -42,3 +42,18 @@ func importedBy(plans ...[]byte) ([]string, error) {
 	slices.Sort(all)
 	return slices.Compact(all), nil
 }
+
+// ImportIDs maps the address of each object a plan imports to its import ID.
+func ImportIDs(plan []byte) (map[string]string, error) {
+	p, err := readPlan(plan)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]string{}
+	for _, rc := range p.ResourceChanges {
+		if rc.Change.Importing != nil {
+			ids[rc.Address] = rc.Change.Importing.ID
+		}
+	}
+	return ids, nil
+}

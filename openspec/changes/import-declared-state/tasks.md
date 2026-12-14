@@ -68,7 +68,7 @@
 
 - [x] 5.1 Scenario "Apply's import list is malformed"
 - [x] 5.2 Scenario "An object to import without its block or description"
-- [ ] 5.3 Scenario "A live object that matches is imported" and "Import only, no other change"
+- [x] 5.3 Scenario "A live object that matches is imported" and "Import only, no other change"
 - [ ] 5.4 Scenario "The objects are imported with the apply": `fresh.tfplan` once, read-write access, `key-2`, no other write; `Imported:` on the run page
 - [ ] 5.5 Scenario "Stage 2 imports an existing service with read credentials only" (the production-like case)
 - [ ] 5.6 Scenario "Import in a stage without module credentials"

@@ -49,7 +49,6 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg != "" {
 		return stop(stderr, msg)
 	}
-	_ = toImport
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
@@ -155,17 +154,32 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		fresh = []byte(shown.Stdout)
 	}
-	// Apply adopts nothing (plan-refuses-adoption, Decision 7): a plan that imports stops here,
+	// Apply adopts only the sealed imports (spec stage-import): any other import stops here,
 	// before the comparison and before any write access.
-	adopt, err := importedBy(approved, fresh)
+	sealed := map[string]string{}
+	for _, d := range toImport {
+		sealed[d.To] = d.ID
+	}
+	adopt, err := importedBy(approved)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
+	imported, err := ImportIDs(fresh)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	for a, id := range imported {
+		if sid, ok := sealed[a]; !ok || sid != id {
+			adopt = append(adopt, a)
+		}
+	}
+	slices.Sort(adopt)
+	adopt = slices.Compact(adopt)
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
 			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
 	}
-	diffs, err := ComparePlans(approved, fresh)
+	diffs, err := CompareImporting(approved, fresh, sealed)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
