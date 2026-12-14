@@ -66,3 +66,29 @@ func TestUntaintIsDoneWithTheReadWriteAccessBeforeTheNewPlan(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Operations are checked again against the live state
+func TestOperationsAreCheckedAgainstTheLiveState(t *testing.T) {
+	cases := []struct {
+		ops   string
+		state fakecli.Rule
+		want  []string
+	}{
+		{"untaint google_folder.units", liveState("google_folder.units"), []string{"untaint google_folder.units", "is not tainted"}},
+		{"import google_folder.audit folders/456", liveState("google_folder.units", "google_folder.audit"),
+			[]string{"import google_folder.audit", "is already in the state of stage 1-resman"}},
+		{"forget google_folder.old", liveState("google_folder.units"), []string{"forget google_folder.old", "is not in the state of stage 1-resman"}},
+		{"move google_folder.a google_folder.b", liveState("google_folder.a", "google_folder.b"),
+			[]string{"move google_folder.a google_folder.b", "google_folder.b is already in the state of stage 1-resman"}},
+	}
+	for _, c := range cases {
+		t.Run(c.ops, func(t *testing.T) {
+			res := startApply(t, apply{env: map[string]string{"OPERATIONS": c.ops}, answers: []fakecli.Rule{c.state, untaintAnswer(fakecli.Answer{})}})
+			msg := applyStopped(t, res)
+			mentions(t, msg, c.want...)
+			if u := calls(res, "tofu", "untaint"); len(u) > 0 {
+				t.Errorf("OpenTofu untaints: %s", u[0].Line())
+			}
+		})
+	}
+}
