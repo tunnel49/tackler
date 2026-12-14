@@ -1,5 +1,5 @@
 // Behaviour tests for the Plan side of change import-declared-state
-// (openspec/changes/import-declared-state/specs/stage-import/spec.md): an import run plans the
+// (openspec/specs/stage-import/spec.md): an import run plans the
 // repository's own tofu/2-workloads/ with an import block in its maintenance.tf and the
 // description in its imports/ directory, as the spec's conventions name them. They call
 // stage.Main in-process with the in-process fakes, as untaint_test.go does.

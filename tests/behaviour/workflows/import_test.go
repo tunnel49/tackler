@@ -1,5 +1,5 @@
 // Behaviour tests for the workflow scenarios of change import-declared-state
-// (openspec/changes/import-declared-state/specs/stage-import/spec.md): how the opened plan's
+// (openspec/specs/stage-import/spec.md): how the opened plan's
 // objects to import reach `stage apply`. The workflows are read as text, with the line reader
 // in lines_test.go.
 package workflows_test

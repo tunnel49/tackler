@@ -90,11 +90,12 @@ comment lines MAY follow that line before the block.
 ### Requirement: Import blocks only in a stage's own directory
 An `import` block SHALL be only in the `maintenance.tf` of a stage's own directory
 (`tofu/<n>-<name>/maintenance.tf`), never in a module's, since OpenTofu refuses `import` blocks
-in a module. `moved` and `removed` blocks MAY be in either.
+in a module. `moved` and `removed` blocks MAY be in either. Each `import` block SHALL come with
+its description (requirement "Import blocks and descriptions come in pairs").
 
 #### Scenario: An import in a stage's maintenance.tf is accepted
-- **WHEN** `tofu/` is checked and `tofu/1-resman/maintenance.tf` holds a dated `import` block
-- **THEN** the check passes (Plan's refusal of an adoption, spec `stage-plan`, still applies)
+- **WHEN** `tofu/` is checked and `tofu/1-resman/maintenance.tf` holds a dated `import` block for `google_folder.audit` with `id = "folders/456"`, and `tofu/1-resman/imports/2026-12-14-audit-folder.json` describes it
+- **THEN** the check passes
 
 #### Scenario: An import in a module's maintenance.tf is refused
 - **WHEN** `tofu/` is checked and `tofu/2-workloads/modules/labels/maintenance.tf` holds a dated `import` block on line 2
@@ -128,7 +129,8 @@ the state and leaves the object itself in place, and the plan shows no warning f
 ### Requirement: ci takes the maintenance track only for a pull request that changes only maintenance.tf files
 ci SHALL take the maintenance track for a pull request when at least one file changed between
 the point where it left its base branch and its head, and every changed file is a
-`maintenance.tf` under `tofu/`. Every other pull request and every push SHALL take the normal
+`maintenance.tf` under `tofu/` or a description (`tofu/<n>-<name>/imports/*.json`, spec
+`stage-import`). Every other pull request and every push SHALL take the normal
 track, which runs every check.
 
 #### Scenario: A pull request that adds a block to a maintenance.tf
@@ -138,6 +140,14 @@ track, which runs every check.
 #### Scenario: A pull request that adds a new maintenance.tf
 - **WHEN** ci runs for a pull request whose only change adds `tofu/2-workloads/modules/labels/maintenance.tf` holding a dated `moved` block
 - **THEN** it takes the maintenance track
+
+#### Scenario: A pull request that adds an import block with its description
+- **WHEN** ci runs for a pull request whose only changes add a dated `import` block to `tofu/1-resman/maintenance.tf` and add `tofu/1-resman/imports/2026-12-14-audit-folder.json`, its description
+- **THEN** it takes the maintenance track
+
+#### Scenario: A JSON file elsewhere is another file
+- **WHEN** ci runs for a pull request that adds a dated `import` block to `tofu/1-resman/maintenance.tf` and adds `tofu/1-resman/audit-folder.json`
+- **THEN** it takes the normal track
 
 #### Scenario: A pull request that also changes another file
 - **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and changes `config/github/labels.yaml`
@@ -172,7 +182,7 @@ can't be read by OpenTofu. When ci can't read git's comparison of a changed file
 fail and take neither track.
 
 #### Scenario: Added blocks pass
-- **WHEN** ci runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and a dated `import` block to `tofu/1-resman/maintenance.tf`
+- **WHEN** ci runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and a dated `import` block to `tofu/1-resman/maintenance.tf` with its description, the new file `tofu/1-resman/imports/2026-12-14-audit-folder.json`
 - **THEN** ci passes
 
 #### Scenario: A removed line is refused
@@ -211,6 +221,10 @@ fail and take neither track.
 - **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-workloads/maintenance.tf`, and `tofu/1-resman/maintenance.tf`, unchanged, holds an `import` block with no dated comment
 - **THEN** ci fails with a message that names `tofu/1-resman/maintenance.tf` and the block's line
 
+#### Scenario: An added import block without its description is refused
+- **WHEN** ci runs for a maintenance pull request that adds only a dated `import` block for `google_folder.audit` to `tofu/1-resman/maintenance.tf`
+- **THEN** ci fails with a message that names `tofu/1-resman/maintenance.tf`, the block's line and `google_folder.audit` and says it has no description
+
 ### Requirement: A maintenance pull request passes without the build and acceptance tests
 On the maintenance track ci's job `ci` SHALL still run and report, and SHALL skip the heavy
 steps; on the normal track it SHALL run them as before. The commits the track is decided from
@@ -240,7 +254,8 @@ SHALL reach the decision only through the environment.
 ### Requirement: A maintenance pull request's run page lists the blocks it adds
 On the maintenance track ci's run page SHALL say it is a maintenance pull request and list each
 block the pull request adds: its file, its kind, its address (`to` for `import`, `from` and `to`
-for `moved`, `from` for `removed`) and its dated comment line.
+for `moved`, `from` for `removed`) and its dated comment line; and each description it adds: its
+file, its `to` and its `id`, never its attributes.
 
 #### Scenario: The added blocks are listed
 - **WHEN** the track decision runs for a maintenance pull request that adds to `tofu/2-workloads/maintenance.tf` a `moved` block from `module.labels.github_label.this["tackler/tackler:smoke"]` to `module.labels.github_label.this["tackler/tackler:proof"]` under `# 2026-12-14: rename tackler:smoke`
@@ -249,6 +264,11 @@ for `moved`, `from` for `removed`) and its dated comment line.
 #### Scenario: Blocks already there are not listed
 - **WHEN** the track decision runs for a maintenance pull request that adds one block to a `maintenance.tf` already holding another
 - **THEN** the step summary lists the added block only
+
+#### Scenario: The added descriptions are listed
+- **WHEN** the track decision runs for a maintenance pull request that adds a dated `import` block for `google_folder.audit` with `id = "folders/456"` to `tofu/1-resman/maintenance.tf` and its description `tofu/1-resman/imports/2026-12-14-audit-folder.json`, whose attributes hold `described-value-x`
+- **THEN** the step summary lists the block and the description's file with `google_folder.audit` and `folders/456`
+- **AND** `described-value-x` appears nowhere in the step summary, stdout or stderr
 
 ### Requirement: ci's track decision shows git's and OpenTofu's own errors
 When git or OpenTofu fails during the track decision, ci SHALL fail with a message that holds
@@ -262,3 +282,56 @@ neither track.
 #### Scenario: OpenTofu can't read a maintenance.tf
 - **WHEN** the track decision runs for a maintenance pull request whose `tofu/2-workloads/maintenance.tf` has a block with no closing brace, and OpenTofu prints `Unclosed configuration block` on standard error
 - **THEN** it fails with an `::error::` line that holds OpenTofu's message and names `tofu/2-workloads/maintenance.tf`
+
+### Requirement: Descriptions live only in a stage's imports directory
+Every description SHALL be a file `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json` of a stage
+directory, with a real calendar date and a name of lower-case letters, digits and dashes, in the
+form spec `stage-import` gives: a JSON object with exactly `to`, `id`, `provider`,
+`schema_version` and `attributes`. Any other file under an `imports/` directory of `tofu/`
+SHALL be refused, named by file.
+
+#### Scenario: A description in its place is accepted
+- **WHEN** `tofu/` is checked and `tofu/1-resman/imports/2026-12-14-audit-folder.json` describes `google_folder.audit` with `id` `folders/456`, and `tofu/1-resman/maintenance.tf` holds its dated `import` block
+- **THEN** the check passes
+
+#### Scenario: A description in the wrong place or with the wrong name is refused
+- **WHEN** `tofu/` is checked with that description instead at `tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json`, again at `tofu/1-resman/imports/audit-folder.json`, again at `tofu/1-resman/imports/2026-02-30-audit-folder.json`, and again at `tofu/1-resman/imports/2026-12-14-audit-folder.yaml`
+- **THEN** each check fails with a message that names the file
+
+#### Scenario: A description not in the form is refused
+- **WHEN** `tofu/` is checked and `tofu/1-resman/imports/2026-12-14-audit-folder.json` holds something that is not JSON, again an object without `provider`, again one with an extra key `notes`, and again one whose `to` is not one literal resource address
+- **THEN** each check fails with a message that names the file
+
+### Requirement: Import blocks and descriptions come in pairs
+Each `import` block SHALL have exactly one description in its stage's `imports/` directory with
+the block's `to` and, as a literal string, its `id`; each description SHALL have exactly one
+`import` block in its stage's `maintenance.tf` with its `to`. A violation SHALL be named by file
+(and line for a block) and address.
+
+#### Scenario: An import block without a description
+- **WHEN** `tofu/` is checked and the dated `import` block for `google_folder.audit` on line 3 of `tofu/1-resman/maintenance.tf` has no description
+- **THEN** the check fails with a message that contains `tofu/1-resman/maintenance.tf:3`, `google_folder.audit` and `description`
+
+#### Scenario: A description without an import block
+- **WHEN** `tofu/` is checked and `tofu/1-resman/imports/2026-12-14-audit-folder.json` describes `google_folder.audit` but no `import` block names it, and again when the only block for it is in `tofu/2-workloads/maintenance.tf`
+- **THEN** each check fails with a message that names the description's file and `google_folder.audit`
+
+#### Scenario: A description with another ID
+- **WHEN** `tofu/` is checked and the description of `google_folder.audit` has `id` `folders/789` while its block has `id = "folders/456"`, and again the block's `id` is `var.audit_id`
+- **THEN** each check fails with a message that names the description's file, the block's file and line and `id`
+
+#### Scenario: Two descriptions of one object
+- **WHEN** `tofu/` is checked and both `tofu/1-resman/imports/2026-12-14-audit-folder.json` and `tofu/1-resman/imports/2026-12-15-audit.json` describe `google_folder.audit`
+- **THEN** the check fails with a message that names both files and `google_folder.audit`
+
+### Requirement: A maintenance pull request adds descriptions only as new files
+On the maintenance track ci SHALL fail, naming the file, when the pull request changes a
+description already there, and when any description under `tofu/` breaks a rule of this spec.
+
+#### Scenario: A changed description is refused
+- **WHEN** ci runs for a maintenance pull request that adds a dated `import` block to `tofu/1-resman/maintenance.tf` and changes `tofu/1-resman/imports/2026-12-14-audit-folder.json`, a description already there
+- **THEN** ci fails with a message that names that file and says a maintenance pull request only adds new descriptions
+
+#### Scenario: An added description that breaks a rule is refused
+- **WHEN** ci runs for a maintenance pull request that adds a dated `import` block for `google_folder.audit` to `tofu/1-resman/maintenance.tf` and `tofu/1-resman/imports/2026-12-14-audit-folder.json`, which holds an extra key `notes`
+- **THEN** ci fails with a message that names `tofu/1-resman/imports/2026-12-14-audit-folder.json`

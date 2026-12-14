@@ -1,6 +1,6 @@
 // Behaviour tests for the Apply side of change import-declared-state
-// (openspec/changes/import-declared-state/specs/stage-import/spec.md and its
-// specs/stage-apply/spec.md): `stage apply` given the sealed objects to import (IMPORTS, as
+// (openspec/specs/stage-import/spec.md and
+// openspec/specs/stage-apply/spec.md; change archived as 2026-12-14-import-declared-state): `stage apply` given the sealed objects to import (IMPORTS, as
 // design.md Decision 4 names it), the value `plan-id open` hands on. They call stage.Main
 // in-process with the in-process fakes, as untaint_apply_test.go does.
 //
