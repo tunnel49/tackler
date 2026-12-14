@@ -184,3 +184,15 @@ func TestUntaintIsPlannedOnACopyOfTheState(t *testing.T) {
 		t.Errorf("the copy %s is left behind", in)
 	}
 }
+
+// Scenario: The plan of the operations is the one sealed
+func TestThePlanOfTheOperationsIsTheOneSealed(t *testing.T) {
+	answers := append([]fakecli.Rule{withoutOperations(resman, stateOf("google_folder.units!"))}, withOperationsPlan(resman, validPlan(), 2)...)
+	res := startRun(t, planRun{changes: resman.name, init: &initFiles{plan: "plan without operations of %s"},
+		env: withOperations(resman.name, "untaint google_folder.units"), answers: answers})
+	succeeded(t, res)
+	got := readFiles(t, res.Path(sealed))[resman.name+"/plan.tfplan"]
+	if got != "plan with operations" {
+		t.Errorf("%s/%s/plan.tfplan holds %q, want %q", sealed, resman.name, got, "plan with operations")
+	}
+}
