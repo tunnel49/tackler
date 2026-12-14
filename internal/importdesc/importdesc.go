@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tunnel49/tackler/internal/planid"
 )
@@ -89,6 +90,10 @@ func ReadAll(root string) (descs []Description, problems []error, err error) {
 			return err
 		}
 		p := filepath.ToSlash(rel)
+		if !d.IsDir() && d.Name() == "imports" {
+			problems = append(problems, notADirectory(p))
+			return nil
+		}
 		if d.IsDir() || !slices.Contains(strings.Split(path.Dir(p), "/"), "imports") {
 			return nil
 		}
@@ -109,10 +114,17 @@ func ReadAll(root string) (descs []Description, problems []error, err error) {
 // error per file; err is a directory Read can't list.
 func Read(root, stage string) (descs []Description, problems []error, err error) {
 	dir := path.Join(stage, "imports")
-	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+	st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(dir)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if !st.IsDir() {
+		return nil, []error{notADirectory(dir)}, nil
+	}
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -133,12 +145,25 @@ func Read(root, stage string) (descs []Description, problems []error, err error)
 	return descs, problems, nil
 }
 
+// notADirectory is the problem of an imports/ directory at p (with slashes) that is a link or
+// a file.
+func notADirectory(p string) error {
+	return fmt.Errorf("%s: an imports/ directory is a directory, not a link or a file", p)
+}
+
 // readFile reads the description at p (from root, with slashes), checking its place.
 func readFile(root, p string) (Description, error) {
 	if err := CheckPath(p); err != nil {
 		return Description{}, err
 	}
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+	// A link is no description: it could name a file outside the checkout, or a device.
+	fp := filepath.Join(root, filepath.FromSlash(p))
+	if st, err := os.Lstat(fp); err != nil {
+		return Description{}, fmt.Errorf("can't read the description %s: %v", p, err)
+	} else if !st.Mode().IsRegular() {
+		return Description{}, fmt.Errorf("%s: a description is a regular file, not a link or anything else", p)
+	}
+	data, err := os.ReadFile(fp)
 	if err != nil {
 		return Description{}, fmt.Errorf("can't read the description %s: %v", p, err)
 	}
@@ -204,11 +229,13 @@ func Parse(p string, data []byte) (Description, error) {
 		}
 	}
 	d := Description{Path: p}
-	if json.Unmarshal(fields["to"], &d.To) != nil || !planid.LiteralAddress(d.To) {
-		return Description{}, errors.New(`its "to" is not one literal resource address (no data source, no module alone, no splat, no template)`)
+	if json.Unmarshal(fields["to"], &d.To) != nil || !planid.LiteralAddress(d.To) || strings.ContainsFunc(d.To, unicode.IsControl) {
+		return Description{}, errors.New(`its "to" is not one literal resource address (no data source, no module alone, no splat, no template, no control character)`)
 	}
-	if json.Unmarshal(fields["id"], &d.ID) != nil || d.ID == "" {
-		return Description{}, errors.New(`its "id" is not a string that isn't empty`)
+	// The run pages list each to and id: a control character (a line break) would break out of
+	// their Markdown.
+	if json.Unmarshal(fields["id"], &d.ID) != nil || d.ID == "" || strings.ContainsFunc(d.ID, unicode.IsControl) {
+		return Description{}, errors.New(`its "id" is not a string that isn't empty, without control characters`)
 	}
 	if json.Unmarshal(fields["provider"], &d.Provider) != nil || !providerAddress.MatchString(d.Provider) {
 		return Description{}, errors.New(`its "provider" is not a provider configuration address as the state writes it (provider["<source>"], with .<alias> for an aliased one)`)

@@ -15,6 +15,7 @@
 - [x] 1.13 Scenario "A changed description is refused"
 - [x] 1.14 Scenario "An added description that breaks a rule is refused"
 - [x] 1.15 Scenario "The added descriptions are listed": file, `to`, `id`; no attribute value
+- [x] 1.16 Scenarios "A description in the wrong place or with the wrong name is refused" and "A description not in the form is refused", found at verify: a description or `imports/` that is a link, and a `to` or `id` with a control character (a line break would break out of the run pages' Markdown), are refused
 
 ## 2. Plan: finding and checking descriptions (specs stage-import, stage-plan)
 

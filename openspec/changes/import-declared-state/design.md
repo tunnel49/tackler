@@ -49,6 +49,9 @@ in the code); removing applied blocks and descriptions (deferred, as for blocks)
   by Plan: that would mean reimplementing OpenTofu's provider inheritance in a text reader.
   Apply checks it against the provider the new plan used (`provider_name`), so a wrong one fails
   before anything is written.
+- `to` and `id` hold no control character: the run pages list both, and a line break would
+  break out of their Markdown. A description is a regular file in a directory that is one: a
+  link (to a file outside the checkout, or a device) is refused as a file in the wrong place.
 - Placement: a directory, so OpenTofu never reads the files (it reads only `*.tf`, `*.tf.json`,
   `*.tofu`, `*.tofu.json` in the stage directory itself), and the stage directory stays
   readable. The date in the name is for cleanup, as the block's dated comment is; the name is
