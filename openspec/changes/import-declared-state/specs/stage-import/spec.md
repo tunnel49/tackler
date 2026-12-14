@@ -276,6 +276,11 @@ and its differing attribute names, never a value.
 - **AND** `GITHUB_STEP_SUMMARY` gains a section that starts with `## Stage 2-workloads: not applied` and names the object and both attributes
 - **AND** neither `live-value-y` nor `described-value-x` appears in stdout, stderr or `GITHUB_STEP_SUMMARY`, no write token is made and each token the fake GitHub API made was revoked
 
+#### Scenario: Untaint and import in one stage at Apply
+- **WHEN** an import apply is made given also the object to untaint `module.labels.github_label.this["tackler/bug"]`, which the stage's state holds tainted, but the live `google_cloud_run_v2_service.tackler`, as the new plan reads it, has other `labels` than the description
+- **THEN** OpenTofu was asked to untaint `module.labels.github_label.this["tackler/bug"]` before the new plan, and the command stops with a message that contains `nothing was applied to stage 2-workloads`, `differs from its description`, `nothing was imported` and `module.labels.github_label.this["tackler/bug"] was untainted`
+- **AND** no `tofu` call imports, no write token is made and each token the fake GitHub API made was revoked
+
 #### Scenario: An attribute the live object has and the description doesn't
 - **WHEN** an import apply is made but the object the new plan reads has an attribute `scaling` the description lacks
 - **THEN** it stops with a message that contains `differs from its description` and `scaling`

@@ -351,6 +351,31 @@ func TestALiveObjectThatDiffersFromItsDescription(t *testing.T) {
 	}
 }
 
+// Scenario: Untaint and import in one stage at Apply
+func TestUntaintAndImportInOneStageAtApply(t *testing.T) {
+	tainted := []stateEntry{{module: "module.labels", typ: "github_label", name: "this", key: "tackler/bug", tainted: true}}
+	res := importApply(t, stage2{
+		env: map[string]string{untaintList: bugAddr},
+		answers: []fakecli.Rule{pull(tainted),
+			fakecli.Prefix(fakecli.Answer{Stdout: "Resource instance has been successfully untainted.\n"}, "tofu", "untaint").In(wlDir)},
+		fresh: planOf(labelsBug(), serviceLive(func(a map[string]any) { a["labels"] = map[string]any{"managed-by": liveValue} })),
+	})
+	if got := untaintedAddresses(res.Result, wlDir); !slices.Equal(got, []string{bugAddr}) {
+		t.Fatalf("untainted %q in %s, want %s once; calls:\n%s\nstderr:\n%s", got, wlDir, bugAddr, callList(res.Result), res.Stderr)
+	}
+	at := callIndex(res.Result, func(c fakecli.Call) bool { return c.Is("tofu", "untaint") })
+	if plan := callIndex(res.Result, func(c fakecli.Call) bool { return c.Is("tofu", "plan") }); plan < at {
+		t.Errorf("untainted after the new plan was made; calls:\n%s", callList(res.Result))
+	}
+	msg := differsRefused(t, res)
+	mentions(t, msg, "nothing was imported", bugAddr+" was untainted")
+	for _, c := range calls(res.Result, "tofu", "import") {
+		t.Errorf("a tofu call that imports: %s", c.Line())
+	}
+	noWriteToken(t, res)
+	allRevoked(t, res)
+}
+
 // Scenario: An attribute the live object has and the description doesn't
 func TestAnAttributeTheLiveObjectHasAndTheDescriptionDoesnt(t *testing.T) {
 	res := importApply(t, stage2{fresh: planOf(labelsBug(), serviceLive(func(a map[string]any) {
