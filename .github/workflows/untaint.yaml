@@ -29,6 +29,11 @@ jobs:
     concurrency:
       group: tackler-state
       cancel-in-progress: false
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
     permissions:
       contents: read
       id-token: write # OIDC token for Google Cloud (environment apply)
