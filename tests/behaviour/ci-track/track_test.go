@@ -194,3 +194,12 @@ moved {
 	})
 	wantTrack(t, "A pull request that adds a new maintenance.tf", res, "maintenance")
 }
+
+// Scenario: A pull request that changes no file
+func TestAPullRequestThatChangesNoFile(t *testing.T) {
+	res := decide(t, decision{
+		diff:  "",
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance},
+	})
+	wantTrack(t, "A pull request that changes no file", res, "normal")
+}
