@@ -733,3 +733,43 @@ func TestThePlanIDCoversTheObjectsToUntaint(t *testing.T) {
 		ids[id] = addresses
 	}
 }
+
+// --- Requirement: The run page lists the objects to untaint ---
+
+// listsUntaint checks that the section lists the objects to untaint, in order, after the line
+// `Objects Apply will untaint:` and before the plan's fenced text.
+func listsUntaint(t *testing.T, sec string, addresses ...string) {
+	t.Helper()
+	lines := strings.Split(sec, "\n")
+	at := slices.Index(lines, "Objects Apply will untaint:")
+	fence := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "```") })
+	if at < 0 || fence < 0 || at > fence {
+		t.Fatalf("no line `Objects Apply will untaint:` before the plan's fenced text:\n%s", sec)
+	}
+	for i, a := range addresses {
+		if want := "- `" + a + "`"; at+1+i >= len(lines) || lines[at+1+i] != want {
+			t.Errorf("line %d after `Objects Apply will untaint:` is not %q:\n%s", i+1, want, sec)
+		}
+	}
+	if at+1+len(addresses) >= fence {
+		t.Errorf("the list does not come before the plan's fenced text:\n%s", sec)
+	}
+}
+
+// Scenario: The objects to untaint above the plan
+func TestTheObjectsToUntaintAboveThePlan(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
+	succeeded(t, res)
+	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	if !hasLine(sec, "Changes: untaint only") {
+		t.Errorf("the section has no line `Changes: untaint only`:\n%s", sec)
+	}
+	listsUntaint(t, sec, serviceAddr, bugAddr)
+	last := lastSection(res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") || !hasLine(last, "Modules that need write access at Apply: none") {
+		t.Errorf("the last section is not stage 2-workloads's to apply, with no module:\n%s", last)
+	}
+	if ids := planIDs(last); len(ids) != 1 {
+		t.Errorf("the last section shows %d plan IDs, want 1:\n%s", len(ids), last)
+	}
+}
