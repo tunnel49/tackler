@@ -111,7 +111,7 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "## Stage to apply: 2-workloads\n\nModules that need write access at Apply: none\n\n" +
-		"Plan ID: `555-" + hash + "`\n\n" +
+		"Plan ID:\n\n```\n555-" + hash + "\n```\n\n" +
 		"To apply it, start Setup · Apply with this plan ID. Starting that run is the approval.\n" +
 		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {
