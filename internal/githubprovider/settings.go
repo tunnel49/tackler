@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -50,24 +52,30 @@ func (r *settingsResource) Configure(_ context.Context, req resource.ConfigureRe
 	}
 }
 
-// Create sets the settings on the existing repository: one PATCH holding only them, which
-// GitHub answers 404 for a repository that doesn't exist, so no repository is ever made.
+// Create sets the settings on the existing repository (set).
 func (r *settingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.set(ctx, req.Plan, &resp.State)...)
+}
+
+// set writes the planned settings to the repository and records them in state: one PATCH
+// holding only them, which GitHub answers 404 for a repository that doesn't exist, so no
+// repository is ever made.
+func (r *settingsResource) set(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State) diag.Diagnostics {
 	var m settingsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags := plan.Get(ctx, &m)
+	if diags.HasError() {
+		return diags
 	}
 	repo := m.Repository.ValueString()
 	_, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &github.Repository{
 		DeleteBranchOnMerge: github.Ptr(m.DeleteBranchOnMerge.ValueBool()),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
-		return
+		diags.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
+		return diags
 	}
 	m.ID = m.Repository
-	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	return append(diags, state.Set(ctx, &m)...)
 }
 
 // Read takes the settings from the repository as GitHub has it.
@@ -86,5 +94,10 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 	m.DeleteBranchOnMerge = types.BoolValue(got.GetDeleteBranchOnMerge())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
-func (*settingsResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
+
+// Update sets the changed settings back as configured, with the same one PATCH as Create:
+// delete_branch_on_merge is the only setting, and a change of repository replaces the resource.
+func (r *settingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	resp.Diagnostics.Append(r.set(ctx, req.Plan, &resp.State)...)
+}
 func (*settingsResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
