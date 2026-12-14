@@ -5,6 +5,7 @@
 package workflows_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -111,6 +112,35 @@ func TestTheUntaintInputsNeverReachAShellLine(t *testing.T) {
 	for setting, input := range map[string]string{"UNTAINT_STAGE": untaintStageInput, "UNTAINT": untaintInput} {
 		if v := env[setting]; expr(v) != "${{ inputs."+input+" }}" {
 			t.Errorf("line %d: the step that runs stage plan-run gets %s %q, want ${{ inputs.%s }} through env:", ss[at].start, setting, v, input)
+		}
+	}
+}
+
+var inputRef = regexp.MustCompile(`inputs\.[A-Za-z0-9_-]+`)
+
+// Scenario: Apply is told the objects to untaint by the opened plan
+func TestApplyIsToldTheObjectsToUntaintByTheOpenedPlan(t *testing.T) {
+	_, lines := read(t, applyWorkflow)
+	ss := steps(lines)
+	open := stepRunning(t, ss, "plan-id open")
+	apply := stepRunning(t, ss, "stage apply")
+	if open < 0 || apply < 0 {
+		t.FailNow()
+	}
+	want := "${{ steps." + id(t, ss[open]) + ".outputs.untaint }}"
+	if v := ss[apply].entries("env")["UNTAINT"]; expr(v) != want {
+		t.Errorf("line %d: the step that runs stage apply gets UNTAINT %q, want %s through env:", ss[apply].start, v, want)
+	}
+	for _, s := range ss {
+		for _, l := range s.lines {
+			for _, ref := range inputRef.FindAllString(l.text, -1) {
+				if ref != "inputs.plan" {
+					t.Errorf("line %d: a step takes %s: %q", l.n, ref, l.text)
+				}
+			}
+		}
+		if run, ok := s.field("run"); ok && strings.Contains(run, "${{") {
+			t.Errorf("line %d: a run: holds an expression: %q", s.start, run)
 		}
 	}
 }
