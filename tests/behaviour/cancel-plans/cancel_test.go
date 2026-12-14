@@ -132,3 +132,12 @@ func TestSettingsAreMissingOrMalformed(t *testing.T) {
 	mentions(t, msg, "GITHUB_TOKEN", "GITHUB_REPOSITORY")
 	noRequest(t, api)
 }
+
+// Scenario: Settings are missing or malformed (GITHUB_API_URL=example-api)
+func TestTheAPIAddressIsMalformed(t *testing.T) {
+	api := githubapi.New(t)
+	res := runCancel(t, api, cancel{env: map[string]string{"GITHUB_API_URL": "example-api"}})
+	msg := stopped(t, res)
+	mentions(t, msg, "GITHUB_API_URL")
+	noRequest(t, api)
+}
