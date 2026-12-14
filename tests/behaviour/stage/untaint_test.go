@@ -773,3 +773,23 @@ func TestTheObjectsToUntaintAboveThePlan(t *testing.T) {
 		t.Errorf("the last section shows %d plan IDs, want 1:\n%s", len(ids), last)
 	}
 }
+
+// Scenario: The untaint beside other changes
+func TestTheUntaintBesideOtherChanges(t *testing.T) {
+	res := untaintRun(t, planRun{changes: workloads.name, show: labelsUpdate}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	if !hasLine(sec, "Changes: yes (modules: labels)") {
+		t.Errorf("the section has no line `Changes: yes (modules: labels)`:\n%s", sec)
+	}
+	listsUntaint(t, sec, serviceAddr)
+}
+
+// Scenario: No untaint list without untaint inputs
+func TestNoUntaintListWithoutUntaintInputs(t *testing.T) {
+	res := sealRun(t, planRun{changes: resman.name})
+	succeeded(t, res)
+	if hasLineStarting(res.Summary, "Objects Apply will untaint") {
+		t.Errorf("the run page lists objects to untaint:\n%s", res.Summary)
+	}
+}

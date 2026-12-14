@@ -34,8 +34,8 @@
 - [x] 3.14 Scenario "A run without untaint inputs is as before": `plan-id open` reports `untaint=`
 - [x] 3.15 Scenario "The plan ID covers the objects to untaint": one address, two, two in the other order
 - [x] 3.16 Scenario "The objects to untaint above the plan": `Changes: untaint only`, the list before the plan's text, the "Stage to apply" section as for any seal
-- [ ] 3.17 Scenario "The untaint beside other changes"
-- [ ] 3.18 Scenario "No untaint list without untaint inputs"
+- [x] 3.17 Scenario "The untaint beside other changes"
+- [x] 3.18 Scenario "No untaint list without untaint inputs"
 
 ## 4. plan-id (specs plan-id, stage-untaint)
 
