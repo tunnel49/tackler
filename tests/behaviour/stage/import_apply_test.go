@@ -210,3 +210,52 @@ func TestImportInAStageWithoutModuleCredentials(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Apply's new plan imports exactly the sealed objects ---
+
+// questionAddr is a label the import apply didn't seal.
+const questionAddr = `module.labels.github_label.this["tackler/question"]`
+
+// questionImported is the new plan's import of questionAddr, with no other change.
+func questionImported() tofuplan.Change {
+	label := map[string]any{"repository": "tackler", "name": "question", "color": "d876e3"}
+	return tofuplan.Change{Address: questionAddr, Actions: noOpAction, Before: label, After: label,
+		Importing: &tofuplan.Importing{ID: "tackler:question"}}
+}
+
+// importRefused checks that an import apply stopped with one ::error:: line, applied
+// nothing, made no write token and revoked every token, and returns the line.
+func importRefused(t *testing.T, res s2result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	nothingApplied(t, res.Result)
+	if rs := refreshes(res.Result); len(rs) > 0 {
+		t.Errorf("the state was written: %s", rs[0].Line())
+	}
+	noWriteToken(t, res)
+	allRevoked(t, res)
+	if res.Exists(wlFresh) {
+		t.Errorf("%s left behind", wlFresh)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	mentions(t, lines[0], "nothing was applied to stage 2-workloads")
+	return lines[0]
+}
+
+// Scenario: The new plan imports an object not sealed
+func TestTheNewPlanImportsAnObjectNotSealed(t *testing.T) {
+	res := importApply(t, stage2{fresh: planOf(labelsBug(), serviceImported(), questionImported())})
+	msg := importRefused(t, res)
+	mentions(t, msg, "would adopt "+questionAddr)
+	if strings.Contains(msg, "would adopt "+serviceAddr) {
+		t.Errorf("the sealed import is named as one to adopt: %s", msg)
+	}
+}

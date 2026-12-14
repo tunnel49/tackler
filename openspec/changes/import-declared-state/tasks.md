@@ -72,7 +72,7 @@
 - [x] 5.4 Scenario "The objects are imported with the apply": `fresh.tfplan` once, read-write access, `key-2`, no other write; `Imported:` on the run page
 - [x] 5.5 Scenario "Stage 2 imports an existing service with read credentials only" (the production-like case)
 - [x] 5.6 Scenario "Import in a stage without module credentials"
-- [ ] 5.7 Scenario "The new plan imports an object not sealed"
+- [x] 5.7 Scenario "The new plan imports an object not sealed"
 - [ ] 5.8 Scenario "A sealed import the new plan doesn't make"
 - [ ] 5.9 Scenario "The approved plan imports an object"
 - [ ] 5.10 Scenarios of "Apply adopts only the sealed imports" (stage-apply, renamed): `needs a description`; the approved plan; stage 2 gets no write access
