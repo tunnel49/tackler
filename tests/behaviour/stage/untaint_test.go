@@ -746,7 +746,7 @@ func TestTheRecordTellsApplyWhatToUntaint(t *testing.T) {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	sameLines(t, "plan-id open's GITHUB_OUTPUT", res.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
-		"untaint="+serviceAddr+" "+bugAddr)
+		"untaint="+serviceAddr+" "+bugAddr, "imports=")
 }
 
 // Scenario: The plan ID covers the objects to untaint

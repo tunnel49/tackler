@@ -246,7 +246,7 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "untaint=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "untaint=", "imports=")
 }
 
 // Scenario: The sealed files are laid over the checkout
@@ -326,7 +326,7 @@ func TestAStage2PlansModules(t *testing.T) {
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=", "imports=")
 }
 
 // Scenario: An opened plan's objects to untaint
@@ -337,7 +337,7 @@ func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug, "imports=")
 }
 
 // --- Requirement: The sealed objects reach Apply only through the opened plan (change
