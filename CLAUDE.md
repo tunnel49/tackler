@@ -111,9 +111,16 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
-  `GITHUB_REPOSITORY`); `stage apply <stage>`, which plans again against the live objects and applies
+  `GITHUB_REPOSITORY`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
+  `untaint-stage` and `untaint`, spec `stage-untaint`) it stops at an earlier stage with changes,
+  checks each address is tainted in the named stage's state (`tofu state pull`, never shown),
+  plans that stage against an untainted copy in a scratch copy of the stage (local backend,
+  removed at the end) and seals it with the addresses, even with no other change;
+  `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
-  `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
+  `.github/workflows/apply.yaml`; given `UNTAINT` (from `plan-id open` only) it checks them
+  again after its other checks and stage 2's read credentials, then `tofu untaint`s each before
+  its new plan (plans that disagree leave them untainted, and say so); stage 2 with a credential per module, read for the new plan
   and write only after the plans agree, all revoked at the end, and `SIGNIN_IMAGE_LAYOUT`
   holding the built image, which it pushes after the plans agree and before applying, with the
   read-write token, to each Cloud Run service's image the new plan deploys, only
@@ -125,7 +132,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
-  plan ID), logic in `internal/planid` (also the seal); `cmd/ci-track` (ci's track, run by
+  plan ID; `open` outputs `stage`, `state-generation`, `modules` and `untaint`), logic in
+  `internal/planid` (also the seal, whose record holds the `untaint` list); `cmd/ci-track` (ci's track, run by
   `.github/workflows/ci.yaml` after the toolchain: for a pull request (`GITHUB_EVENT_NAME`) it
   lists the files changed from the merge base of `BASE_SHA` and `HEAD_SHA` (`git diff --raw -z`,
   never quoted; git through `run.Runner`); only `maintenance.tf` files under `tofu/` changed →
@@ -168,14 +176,15 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
   memory, the secret read per use, failed revocations tried again; `/setup` creates the
   sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
-  `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program;
+  `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
   and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
-  signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
+  signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `Rule.Ending`
+  matches a call's last argument; `Call.Stdin` holds what it got on standard input; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
