@@ -9,7 +9,7 @@
 
 ## 2. Plan: reaching the named stage (spec stage-untaint)
 
-- [ ] 2.1 Scenario "An earlier stage has changes": stops naming `1-resman`, stage 2 not used, no `sealed-plan/`
+- [x] 2.1 Scenario "An earlier stage has changes": stops naming `1-resman`, stage 2 not used, no `sealed-plan/`
 - [ ] 2.2 Scenario "An address not in the state"
 - [ ] 2.3 Scenario "An object that isn't tainted"
 - [ ] 2.4 Scenario "Every refused address is named"

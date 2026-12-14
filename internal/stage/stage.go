@@ -137,6 +137,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		page.WriteString(p.section())
+		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
+			// An earlier stage is never sealed in place of the untaint (Decision 4).
+			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
+				" is applied: apply the plan of stage " + stage + " first (run Setup · Plan without the untaint inputs), then run Setup · Plan again with them")
+		}
 		if p.changes {
 			apply = p
 			break
