@@ -363,6 +363,8 @@ type config struct {
 	seed, bucket, keyring, output, summary string
 	runID, commit                          string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
+	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
+	untaintStage string
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
@@ -411,6 +413,11 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.repository != "" && !repositoryForm.MatchString(c.repository) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", c.repository))
+	}
+	if !single {
+		var untaint []string
+		c.untaintStage, untaint = untaintSettings(get)
+		problems = append(problems, untaint...)
 	}
 	return c, problems
 }

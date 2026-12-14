@@ -1,7 +1,7 @@
 ## 1. Plan: the untaint inputs (spec stage-untaint)
 
 - [x] 1.1 Scenario "A run without untaint inputs is as before": inputs unset, both empty, and stage `none` with no addresses give the same calls, outputs, run page and seal
-- [ ] 1.2 Scenario "Unknown stage to untaint in": `3-nothing` and `resman`, no stage used, an earlier `sealed-plan/` removed
+- [x] 1.2 Scenario "Unknown stage to untaint in": `3-nothing` and `resman`, no stage used, an earlier `sealed-plan/` removed
 - [ ] 1.3 Scenario "Not a resource address": `google_cloud_run_v2_service`, a `data.` address, `module.labels`, a `[*]` index, `-lock=false`
 - [ ] 1.4 Scenario "An address given twice"
 - [ ] 1.5 Scenario "A stage without addresses or addresses without a stage": stage alone; address with the stage unset, empty, `none`
