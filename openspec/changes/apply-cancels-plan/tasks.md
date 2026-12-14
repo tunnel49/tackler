@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario "Settings are missing or malformed": no `GITHUB_TOKEN`, `GITHUB_REPOSITORY=tackler`
 - [x] 1.3 Scenario "Settings are missing or malformed": `GITHUB_API_URL=example-api`
 - [x] 1.4 The fake GitHub API lists a workflow's runs by status and cancels a run (for Scenario "Unfinished Plan runs are cancelled")
-- [ ] 1.5 Scenario "Unfinished Plan runs are cancelled"
+- [x] 1.5 Scenario "Unfinished Plan runs are cancelled"
 - [ ] 1.6 Scenario "No Plan run to cancel"
 - [ ] 1.7 Scenario "A Plan run finishes before it is cancelled" (409)
 - [ ] 1.8 Scenario "GitHub refuses to list the Plan runs"
