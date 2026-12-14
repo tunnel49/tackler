@@ -334,16 +334,16 @@ var fetches = regexp.MustCompile(`\b(curl|wget)\b|gh\s+release\s+download|go\s+i
 
 // Scenario: The workflow builds the provider before signing in
 func TestTheWorkflowBuildsTheProviderBeforeSigningIn(t *testing.T) {
-	buildsTheProviderBeforeSigningIn(t, planWorkflow)
+	buildsTheProviderBeforeSigningIn(t, planWorkflow, "plan")
 }
 
-// buildsTheProviderBeforeSigningIn checks that exactly one step of workflow builds Tackler's
-// provider from the checked-out code, after the toolchain and before the Google sign-in, and
-// that no step downloads it.
-func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
+// buildsTheProviderBeforeSigningIn checks that exactly one step of the workflow's job builds
+// Tackler's provider from the checked-out code, after that job's toolchain and before the Google
+// sign-in, and that no step of the workflow downloads it.
+func buildsTheProviderBeforeSigningIn(t *testing.T, workflow, jobName string) {
 	t.Helper()
 	_, lines := read(t, workflow)
-	ss := steps(lines)
+	ss := steps(job(t, lines, jobName))
 	build := stepRunning(t, ss, buildProvider)
 	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
 	auth := stepUsing(t, ss, "google-github-actions/auth")
@@ -361,7 +361,11 @@ func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
 
 	// AND no step downloads Tackler's provider: nothing fetched by a run: line, no downloaded
 	// artifact but the sealed plan, and no step but the build names the provider.
-	for i, s := range ss {
+	buildAt := -1
+	if build >= 0 {
+		buildAt = ss[build].start
+	}
+	for _, s := range steps(lines) {
 		uses, _ := s.field("uses")
 		run, _ := s.field("run")
 		// Apply fetches the sealed plan (artifact plan), which its own scenarios cover.
@@ -371,7 +375,7 @@ func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
 		if fetches.MatchString(run) {
 			t.Errorf("the step at line %d downloads something: %q", s.start, run)
 		}
-		if i == build {
+		if s.start == buildAt {
 			continue
 		}
 		for _, l := range s.lines {
@@ -394,31 +398,32 @@ var containerTools = regexp.MustCompile(`\b(docker|podman|buildah|crane|skopeo|k
 
 // Scenario: The workflow builds the image before signing in
 func TestTheWorkflowBuildsTheImageBeforeSigningIn(t *testing.T) {
-	buildsTheImageBeforeSigningIn(t, planWorkflow, "SIGNIN_IMAGE")
+	buildsTheImageBeforeSigningIn(t, planWorkflow, "plan", "SIGNIN_IMAGE")
 }
 
-// buildsTheImageBeforeSigningIn checks that exactly one step of workflow builds the sign-in
-// image from the checked-out code, after the toolchain and before the Google sign-in; that no
-// line sets any of settings (the build hands them on); and that no step pushes an image or uses
+// buildsTheImageBeforeSigningIn checks that exactly one step of the workflow's job builds the
+// sign-in image from the checked-out code, after that job's toolchain and before the Google
+// sign-in; that no line of the workflow sets any of settings (the build hands them on); and that no step pushes an image or uses
 // a container tool.
-func buildsTheImageBeforeSigningIn(t *testing.T, workflow string, settings ...string) {
+func buildsTheImageBeforeSigningIn(t *testing.T, workflow, jobName string, settings ...string) {
 	t.Helper()
 	_, lines := read(t, workflow)
-	ss := steps(lines)
-	build := stepRunning(t, ss, buildSigninImage)
-	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
-	auth := stepUsing(t, ss, "google-github-actions/auth")
+	js := steps(job(t, lines, jobName))
+	build := stepRunning(t, js, buildSigninImage)
+	toolchain := stepUsing(t, js, "./.github/actions/install-toolchain")
+	auth := stepUsing(t, js, "google-github-actions/auth")
 	if build >= 0 && toolchain >= 0 && build < toolchain {
-		t.Errorf("the image is built (line %d) before the toolchain is installed (line %d)", ss[build].start, ss[toolchain].start)
+		t.Errorf("the image is built (line %d) before the toolchain is installed (line %d)", js[build].start, js[toolchain].start)
 	}
 	if build >= 0 && auth >= 0 && build > auth {
-		t.Errorf("the image is built (line %d) after the sign-in (line %d)", ss[build].start, ss[auth].start)
+		t.Errorf("the image is built (line %d) after the sign-in (line %d)", js[build].start, js[auth].start)
 	}
 	if build >= 0 {
-		if uses, ok := ss[build].field("uses"); ok {
-			t.Errorf("the build step at line %d also uses %s", ss[build].start, uses)
+		if uses, ok := js[build].field("uses"); ok {
+			t.Errorf("the build step at line %d also uses %s", js[build].start, uses)
 		}
 	}
+	ss := steps(lines)
 	// AND no step sets the settings from anything but that build, which hands them on through
 	// GITHUB_ENV itself.
 	for _, l := range lines {

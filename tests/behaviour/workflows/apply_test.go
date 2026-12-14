@@ -254,9 +254,9 @@ func runnerTemp(s string) string {
 // Scenario: Apply's steps run in order
 func TestApplysStepsRunInOrder(t *testing.T) {
 	_, lines := read(t, applyWorkflow)
-	ss := steps(lines)
+	ss := steps(job(t, lines, "apply"))
 	if len(ss) < 2 {
-		t.Fatalf("the workflow has %d steps", len(ss))
+		t.Fatalf("the job apply has %d steps", len(ss))
 	}
 	if uses, _ := ss[0].field("uses"); !strings.HasPrefix(uses, "actions/checkout@") {
 		t.Errorf("the first step uses %q, want actions/checkout", uses)
@@ -289,7 +289,7 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 		}
 	}
 	if len(all) != len(order) {
-		t.Errorf("the workflow has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
+		t.Errorf("the job apply has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
 	}
 
 	if download >= 0 {
@@ -336,7 +336,7 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 			}
 		}
 	}
-	for _, s := range ss {
+	for _, s := range steps(lines) {
 		if run, ok := s.field("run"); ok && strings.Contains(run, "tofu ") {
 			t.Errorf("line %d: a run: calls tofu: %q", s.start, run)
 		}
@@ -506,7 +506,7 @@ func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 
 // Scenario: Apply installs Tackler's provider from the checked-out code
 func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
-	buildsTheProviderBeforeSigningIn(t, applyWorkflow)
+	buildsTheProviderBeforeSigningIn(t, applyWorkflow, "apply")
 }
 
 // --- Requirement: Apply builds the sign-in image from the checked-out code
@@ -514,7 +514,7 @@ func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
 
 // Scenario: Apply builds the image before signing in
 func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
-	buildsTheImageBeforeSigningIn(t, applyWorkflow, "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
+	buildsTheImageBeforeSigningIn(t, applyWorkflow, "apply", "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
 	// As the Plan workflow's step does: the same run: line.
 	_, planLines := read(t, planWorkflow)
 	_, applyLines := read(t, applyWorkflow)

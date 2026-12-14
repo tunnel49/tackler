@@ -13,7 +13,7 @@
 
 ## 2. Test list: Apply's workflow (spec stage-apply)
 
-- [ ] 2.1 Scenarios "Apply's steps run in order", "Apply installs Tackler's provider from the checked-out code" and "Apply builds the image before signing in" read the job `apply` alone
+- [x] 2.1 Scenarios "Apply's steps run in order", "Apply installs Tackler's provider from the checked-out code" and "Apply builds the image before signing in" read the job `apply` alone
 - [ ] 2.2 Scenario "Apply's workflow holds no GitHub or Gandi credential": the job `cancel-plans`'s permissions
 - [ ] 2.3 Scenario "Apply's first job cancels the Plan runs"
 - [ ] 2.4 Scenario "Plan and Apply never run at the same time": the group at the job `apply`'s level
