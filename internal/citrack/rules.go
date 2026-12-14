@@ -2,8 +2,76 @@
 // where import, moved and removed blocks live under tofu/ and what each must say.
 package citrack
 
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// maintenanceKinds are the blocks that maintain the state.
+var maintenanceKinds = map[string]bool{"import": true, "moved": true, "removed": true}
+
 // Check runs the maintenance rules on root's tofu/ and returns each problem as
 // "<file>:<line>: <why>", the file relative to root.
 func Check(root string) ([]string, error) {
-	return nil, nil
+	files, err := readTofu(root)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, f := range files {
+		if path.Base(f.path) != "maintenance.tf" {
+			continue
+		}
+		for _, b := range f.blocks {
+			if !maintenanceKinds[b.kind] {
+				problems = append(problems, fmt.Sprintf("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind))
+			}
+		}
+	}
+	return problems, nil
+}
+
+// codeFile is one .tf file under tofu/: its path relative to the tree's root, with slashes,
+// and its top-level blocks.
+type codeFile struct {
+	path   string
+	lines  []string
+	blocks []block
+}
+
+// readTofu reads and scans every .tf file under root's tofu/, sorted by path.
+func readTofu(root string) ([]codeFile, error) {
+	var files []codeFile
+	err := filepath.WalkDir(filepath.Join(root, "tofu"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) && p == filepath.Join(root, "tofu") {
+				return fs.SkipAll
+			}
+			return err
+		}
+		if d.IsDir() && d.Name() == ".terraform" {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".tf") {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		lines := strings.Split(string(data), "\n")
+		files = append(files, codeFile{path: filepath.ToSlash(rel), lines: lines, blocks: scan(lines)})
+		return nil
+	})
+	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	return files, err
 }
