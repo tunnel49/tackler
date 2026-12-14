@@ -2,6 +2,7 @@ package stage
 
 import (
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 // apply applies one stage from the sealed plan `plan-id open` placed in it
 // (openspec/specs/stage-apply).
 func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
+	// stop is replaced once the state has changed (after an untaint).
+	stop := stop
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
@@ -101,6 +104,36 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
+	// The objects to untaint are checked again against the state, once everything else that can
+	// fail first has been (design.md Decision 2 of sealed-untaint).
+	if len(cfg.untaint) > 0 {
+		_, objects, msg := j.pullState(stage, withSettings(TofuEnvironment(env, token, keys, nil), declared, get))
+		if msg != "" {
+			return stop(stderr, msg)
+		}
+		if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+		}
+	}
+	for i, address := range cfg.untaint {
+		if res, err := tofu(stdout, stderr, "untaint", "-no-color", address); res.Failed(err) != nil {
+			msg := "tofu untaint failed for stage " + stage + " (" + address + "): " + res.Failed(err).Error()
+			if i > 0 {
+				msg += "; " + wereUntainted(cfg.untaint[:i]) + ": the state has changed, run Setup · Plan again"
+			}
+			return stop(stderr, msg)
+		}
+	}
+	if len(cfg.untaint) > 0 {
+		if err := appendTo(j.path(cfg.summary), untainted(stage, cfg.untaint)); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
+		}
+		// From here every stop says the state changed: the same plan ID can't be applied again.
+		stopped := stop
+		stop = func(stderr io.Writer, msg string) int {
+			return stopped(stderr, msg+"; "+wereUntainted(cfg.untaint)+" before this stop, so the state has changed: run Setup · Plan again")
+		}
+	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
@@ -131,10 +164,18 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
 			"If a data source or the code it reads changed, run Setup · Plan again. " +
 			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs)); err != nil {
+		if len(cfg.untaint) > 0 {
+			// The untaint stays: the same plan ID can't be applied again (design.md Decision 2 of
+			// sealed-untaint).
+			msg = "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
+				wereUntainted(cfg.untaint) + " before the plans were compared, so the state has changed: run Setup · Plan again."
+		}
+		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
-		return stop(stderr, msg)
+		// The message says the untaint itself; the replaced stop would say it twice.
+		annotate.Error(stderr, msg)
+		return 1
 	}
 	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
 	// read-write access (design.md Decision 6 of signin-deploy).
@@ -169,6 +210,7 @@ type applyConfig struct {
 	image       signinimage.Layout      // the built sign-in image
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
+	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -208,6 +250,9 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
+	var bad []string
+	c.untaint, bad = untaintAddresses(get)
+	problems = append(problems, bad...)
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)
 	}
