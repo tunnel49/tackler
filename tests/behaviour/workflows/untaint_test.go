@@ -194,3 +194,27 @@ func TestUntaintsStepsRunInOrder(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The inputs never reach a shell line
+func TestTheInputsNeverReachAShellLine(t *testing.T) {
+	_, lines := read(t, untaintWorkflow)
+	ss := steps(lines)
+	for _, s := range ss {
+		if run, ok := s.field("run"); ok && strings.Contains(run, "${{") {
+			t.Errorf("line %d: a run: holds an expression: %q", s.start, run)
+		}
+	}
+	u := stepRunning(t, ss, "stage untaint")
+	if u < 0 {
+		t.FailNow()
+	}
+	from := map[string]bool{}
+	for _, v := range ss[u].entries("env") {
+		from[expr(v)] = true
+	}
+	for _, want := range []string{"${{ inputs.stage }}", "${{ inputs.address }}"} {
+		if !from[want] {
+			t.Errorf("the step that runs stage untaint gets nothing from %s through env:", want)
+		}
+	}
+}
