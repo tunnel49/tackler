@@ -238,7 +238,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
   would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
   block) fails, naming it. A rename takes one `moved` block for the entry
-  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `moved.tf`),
+  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
   source (`google_storage_bucket_object_content`, stage 2's only one), as stage 1 reads stage
@@ -255,7 +255,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
   only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
   Taking a label out deletes it; a rename needs a `moved` block in the same change
-  (`tofu/2-workloads/moved.tf` holds the commented example, `labels.yaml` says so), or the
+  (`tofu/2-workloads/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
