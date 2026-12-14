@@ -438,3 +438,12 @@ func TestADescriptionWithAnotherID(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Two descriptions of one object
+func TestTwoDescriptionsOfOneObject(t *testing.T) {
+	fails(t, "Two descriptions of one object", map[string]string{
+		"tofu/1-resman/maintenance.tf":                auditImport,
+		auditDescribed:                                auditDescription,
+		"tofu/1-resman/imports/2026-12-15-audit.json": auditDescription,
+	}, auditDescribed, "tofu/1-resman/imports/2026-12-15-audit.json", "google_folder.audit")
+}

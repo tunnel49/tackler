@@ -256,3 +256,28 @@ func TestPairReadsALiteralIDWithEscapes(t *testing.T) {
 		t.Errorf("Pair gives %v %v, want one pair", pairs, problems)
 	}
 }
+
+// Scenario: Two descriptions of one object
+func TestPairNamesTwoDescriptionsOfOneObject(t *testing.T) {
+	d := described(t)
+	second := d
+	second.Path = "tofu/1-resman/imports/2026-12-15-audit.json"
+	pairs, problems := importdesc.Pair([]importdesc.Block{auditBlock}, []importdesc.Description{d, second})
+	if len(pairs) != 0 {
+		t.Errorf("Pair pairs them: %+v", pairs)
+	}
+	wantProblem(t, problems, importdesc.TwoDescriptions, d.Path, second.Path, "google_folder.audit")
+}
+
+// Requirement: Import blocks and descriptions come in pairs (each description has exactly one
+// import block)
+func TestPairNamesTwoBlocksForOneDescription(t *testing.T) {
+	d := described(t)
+	second := auditBlock
+	second.Line = 9
+	pairs, problems := importdesc.Pair([]importdesc.Block{auditBlock, second}, []importdesc.Description{d})
+	if len(pairs) != 0 {
+		t.Errorf("Pair pairs them: %+v", pairs)
+	}
+	wantProblem(t, problems, importdesc.TwoBlocks, d.Path, "tofu/1-resman/maintenance.tf:3", "tofu/1-resman/maintenance.tf:9", "google_folder.audit")
+}
