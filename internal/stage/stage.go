@@ -341,6 +341,9 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 		if msg := checkOperations(stage, ops, []byte(res.Stdout)); msg != "" {
 			return planned{}, msg
 		}
+		if _, msg := j.planOperations(stage, ops, tofuEnv, stdout, stderr); msg != "" {
+			return planned{}, msg
+		}
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind

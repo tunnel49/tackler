@@ -2,9 +2,102 @@ package stage
 
 import (
 	"encoding/json"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/tunnel49/tackler/internal/operations"
+	"github.com/tunnel49/tackler/internal/run"
 )
+
+// Run-only files (design.md Decisions 3 and 6): the operations' blocks, and in Plan's copy the
+// local backend that holds the copy of the state.
+const (
+	operationsFile = "sealed-operations.tf"
+	backendFile    = "operations_override.tf"
+	localBackend   = "terraform {\n  backend \"local\" {\n    path = \"operations.tfstate\"\n  }\n}\n"
+)
+
+// copyOf is the directory, beside the stage's, where Plan plans a stage with its operations.
+func copyOf(stage string) string { return filepath.Join("tofu", ".operations-"+stage) }
+
+// planOperations plans stage with ops in a copy of its directory whose state is a local copy of
+// the stage's, so that nothing is written to the bucket, and returns OpenTofu's plan, or why it
+// stopped. The copy is removed when it returns.
+func (j job) planOperations(stage string, ops []operations.Op, tofuEnv []string, stdout, stderr io.Writer) (run.Result, string) {
+	cp := copyOf(stage)
+	_ = os.RemoveAll(j.path(cp))
+	defer os.RemoveAll(j.path(cp))
+	cant := "can't plan the operations of stage " + stage + ": "
+	if err := copyDir(j.path(filepath.Join("tofu", stage)), j.path(cp)); err != nil {
+		return run.Result{}, cant + err.Error()
+	}
+	if err := os.WriteFile(j.path(filepath.Join(cp, backendFile)), []byte(localBackend), 0o644); err != nil {
+		return run.Result{}, cant + err.Error()
+	}
+	if code := operations.Code(ops); code != "" {
+		if err := os.WriteFile(j.path(filepath.Join(cp, operationsFile)), []byte(code), 0o644); err != nil {
+			return run.Result{}, cant + err.Error()
+		}
+	}
+	tofu := func(args ...string) (run.Result, error) {
+		return j.run(run.Command{Name: "tofu", Args: args, Dir: cp, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
+	}
+	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false", "-migrate-state", "-force-copy"); res.Failed(err) != nil {
+		return run.Result{}, "tofu init failed for the copy of stage " + stage + ": " + res.Failed(err).Error()
+	}
+	for _, op := range ops {
+		if op.Verb != "untaint" {
+			continue
+		}
+		if res, err := tofu("untaint", "-no-color", "-lock=false", op.Address); res.Failed(err) != nil {
+			return run.Result{}, "tofu untaint failed in the copy of stage " + stage + ": " + res.Failed(err).Error()
+		}
+	}
+	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
+	if err != nil || (plan.Code != 0 && plan.Code != 2) {
+		return run.Result{}, "tofu plan failed for stage " + stage + " with its operations: " + plan.Failed(err).Error()
+	}
+	return plan, ""
+}
+
+// copyDir copies the directory src to dst: files with their modes, links as links, and no
+// saved plan at its top.
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, 0o755)
+		case rel == "plan.tfplan":
+			return nil
+		case d.Type()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		default:
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(target, data, info.Mode().Perm())
+		}
+	})
+}
 
 // checkOperations says why one of ops can't be done in stage, judged from the stage's plan
 // without them (`tofu show -json` of it), or "" (design.md Decision 2 of
