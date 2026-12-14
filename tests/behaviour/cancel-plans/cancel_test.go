@@ -6,6 +6,9 @@ package cancelplans_test
 
 import (
 	"bytes"
+	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,4 +143,61 @@ func TestTheAPIAddressIsMalformed(t *testing.T) {
 	msg := stopped(t, res)
 	mentions(t, msg, "GITHUB_API_URL")
 	noRequest(t, api)
+}
+
+const planPath = ".github/workflows/plan.yaml"
+
+// withRuns is a fake GitHub API serving runs of plan.yaml with the given IDs and statuses.
+func withRuns(t *testing.T, statuses map[int64]string) *githubapi.Server {
+	t.Helper()
+	api := githubapi.New(t)
+	for id, status := range statuses {
+		api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, Status: status})
+	}
+	return api
+}
+
+var cancelOf = regexp.MustCompile(`^/repos/tunnel49/tackler/actions/runs/([0-9]+)/cancel$`)
+
+// cancelled are the runs GitHub was asked to cancel, in order, each as often as it was asked,
+// checking that every request carries the job's token.
+func cancelled(t *testing.T, api *githubapi.Server) []string {
+	t.Helper()
+	var out []string
+	for _, r := range api.Requests() {
+		if r.Token != ghToken {
+			t.Errorf("%s %s is sent with token %q, want the job's", r.Method, r.Path, r.Token)
+		}
+		if strings.HasSuffix(r.Path, "/cancel") {
+			m := cancelOf.FindStringSubmatch(r.Path)
+			if r.Method != http.MethodPost || m == nil {
+				t.Errorf("unexpected cancel request %s %s", r.Method, r.Path)
+				continue
+			}
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// sameRuns checks that got holds exactly want, each once, in any order.
+func sameRuns(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	g := slices.Clone(got)
+	slices.Sort(g)
+	if !slices.Equal(g, want) {
+		t.Errorf("runs cancelled = %v, want %v, each once", got, want)
+	}
+}
+
+// Scenario: Unfinished Plan runs are cancelled
+func TestUnfinishedPlanRunsAreCancelled(t *testing.T) {
+	api := withRuns(t, map[int64]string{11: "requested", 12: "queued", 13: "waiting", 14: "pending", 15: "in_progress", 16: "completed"})
+	api.SetRun(repo, githubapi.Run{ID: 17, Path: ".github/workflows/apply.yaml", Status: "in_progress"})
+	res := runCancel(t, api, cancel{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, cancelled(t, api), "11", "12", "13", "14", "15")
+	mentions(t, res.Stdout, "11", "12", "13", "14", "15")
 }
