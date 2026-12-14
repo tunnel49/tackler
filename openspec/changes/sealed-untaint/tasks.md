@@ -45,7 +45,7 @@
 - [x] 4.4 Scenario "A record with a malformed untaint list is refused": no untaint list
 - [x] 4.5 Scenario "A record with a malformed untaint list is refused": not a list of strings
 - [x] 4.6 Scenario "A record with a malformed untaint list is refused": a `data.` address, an address twice
-- [ ] 4.7 Scenario "A refused open names no object to untaint"
+- [x] 4.7 Scenario "A refused open names no object to untaint"
 
 ## 5. Apply (specs stage-untaint, stage-apply)
 

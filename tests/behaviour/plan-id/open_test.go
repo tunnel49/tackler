@@ -416,6 +416,22 @@ func TestARecordWithABadUntaintAddressIsRefused(t *testing.T) {
 	}
 }
 
+// Scenario: A refused open names no object to untaint
+func TestARefusedOpenNamesNoObjectToUntaint(t *testing.T) {
+	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
+	o := runOpen(t, open{
+		seal:   seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files:  map[string]string{"tofu/2-workloads/main.tf": mainTF},
+		change: changeByte("2-workloads/plan.tfplan"),
+	})
+	refused(t, o.Result, "", o.before)
+	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
+		if strings.Contains(text, service) || strings.Contains(text, "tackler/bug") {
+			t.Errorf("%s names an object to untaint:\n%s", name, text)
+		}
+	}
+}
+
 // --- Requirement: A refused plan tells Apply nothing ---
 
 // Scenario: A refused open reports and places nothing
