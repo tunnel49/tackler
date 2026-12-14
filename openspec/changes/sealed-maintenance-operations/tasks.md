@@ -53,7 +53,7 @@
 
 - [x] 5.1 Scenario "The workflow has no inputs and no conditions": the two optional inputs
 - [x] 5.2 Scenario "The maintenance inputs never reach a shell line"
-- [ ] 5.3 Scenario "Apply is told the stage by the opened plan": `OPERATIONS` from the output `operations`
+- [x] 5.3 Scenario "Apply is told the stage by the opened plan": `OPERATIONS` from the output `operations`
 
 ## 6. Documentation
 
