@@ -1,0 +1,30 @@
+name: "Setup · Untaint"
+run-name: "Untaint ${{ inputs.address }} in ${{ inputs.stage }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: The stage whose state holds the tainted object
+        type: choice
+        required: true
+        options:
+          - 0-bootstrap
+          - 1-resman
+          - 2-workloads
+      address:
+        description: The tainted object's address (from the failed Setup · Apply run)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  untaint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
