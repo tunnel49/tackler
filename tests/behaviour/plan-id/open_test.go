@@ -382,6 +382,23 @@ func TestARecordWithoutAnUntaintListIsRefused(t *testing.T) {
 	mentions(t, msg, "the record of the sealed plan is malformed")
 }
 
+// Scenario: A record with a malformed untaint list is refused (not a list of strings)
+func TestARecordWhoseUntaintListIsNotStringsIsRefused(t *testing.T) {
+	for name, list := range map[string]any{
+		"a string":          "google_cloud_run_v2_service.tackler",
+		"a list of numbers": []any{1},
+		"a list of lists":   []any{[]any{"google_cloud_run_v2_service.tackler"}},
+		"an object":         map[string]any{"a": "google_cloud_run_v2_service.tackler"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealed(t, func(r map[string]any) { r["untaint"] = list })
+			o := runOpenOf(t, open{}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
+
 // --- Requirement: A refused plan tells Apply nothing ---
 
 // Scenario: A refused open reports and places nothing
