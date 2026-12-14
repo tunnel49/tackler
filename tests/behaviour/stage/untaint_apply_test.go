@@ -85,3 +85,29 @@ func TestApplysUntaintListIsMalformed(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Apply's existing checks come first
+func TestApplysExistingChecksComeFirst(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer fakecli.Rule
+		want   []string
+	}{
+		"another state generation": {
+			fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
+			[]string{"the state of stage 2-workloads has changed since it was planned", "run Setup · Plan again"},
+		},
+		"the read-write access refused": {
+			refuse(wlRWAccount, false),
+			[]string{"can't act as " + wlRWAccount, "only the approver's own first attempt of Setup · Apply"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := untaintApply(t, stage2{answers: []fakecli.Rule{tc.answer}}, serviceAddr)
+			msg := stopped(t, res.Result, wlFresh)
+			nothingApplied(t, res.Result)
+			mentions(t, msg, tc.want...)
+			noTofu(t, res.Result)
+			nothingUntainted(t, res.Result)
+		})
+	}
+}
