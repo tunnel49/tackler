@@ -127,3 +127,28 @@ func TestTheLiveStateCantBeShownForTheOperations(t *testing.T) {
 	msg := applyStopped(t, res)
 	mentions(t, msg, "can't read the state of stage 1-resman", "decryption failed")
 }
+
+// operationsFile is the run-only file of the operations' blocks (design.md Decision 6).
+const operationsFile = "sealed-operations.tf"
+
+// The run-only blocks are written for the new plan and none is left (design.md Decision 6).
+func TestTheRunOnlyBlocksAreWrittenForTheNewPlan(t *testing.T) {
+	forget := tofuplan.Change{Address: "google_folder.old", Actions: []string{"forget"}, Before: folder("Old")}
+	both := planOf(unitsUpdate("Business units"), forget)
+	plan := fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"},
+		ReadFiles: []string{operationsFile}}, "tofu", "plan").In(stageDir)
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "forget google_folder.old"}, approved: both, fresh: both,
+		answers: []fakecli.Rule{liveState("google_folder.units", "google_folder.old"), plan}})
+	wantApplied(t, res)
+	plans := calls(res, "tofu", "plan")
+	if len(plans) != 1 {
+		t.Fatalf("OpenTofu plans %d times, want once", len(plans))
+	}
+	p := plans[0]
+	if got := string(p.FileContents[operationsFile]); !strings.Contains(got, "removed {\n  from = google_folder.old\n") {
+		t.Errorf("the new plan is made with %s holding %q, want a removed block for google_folder.old", operationsFile, got)
+	}
+	if res.Exists(stageDir + "/" + operationsFile) {
+		t.Errorf("%s/%s is left behind", stageDir, operationsFile)
+	}
+}
