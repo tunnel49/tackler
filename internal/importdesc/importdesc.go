@@ -14,6 +14,7 @@
 //   - ReadAll(root) reads every file under an imports/ directory of root's tofu/ (ci's rules).
 //   - CheckPath(p) checks a description's place and name.
 //   - Parse(p, data) reads a description's content in the form.
+//   - Literal(expr) is the string an id expression writes, when it is one literal string.
 //   - Pair(blocks, descs) pairs a stage's import blocks with its descriptions by address; each
 //     violation is a *Problem, with its Kind.
 //
@@ -330,7 +331,7 @@ func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error
 			continue
 		}
 		b, d := bs[0], ds[0]
-		if id, ok := literal(b.ID); !ok || id != d.ID {
+		if id, ok := Literal(b.ID); !ok || id != d.ID {
 			why := "its import block's id"
 			if !ok {
 				why = "its import block's id, which is not a literal string"
@@ -343,9 +344,9 @@ func Pair(blocks []Block, descs []Description) (pairs []Paired, problems []error
 	return pairs, problems
 }
 
-// literal is the string an id expression writes when it is one literal string, with no
+// Literal is the string an id expression writes when it is one literal string, with no
 // template.
-func literal(expr string) (string, bool) {
+func Literal(expr string) (string, bool) {
 	if !strings.HasPrefix(expr, `"`) || strings.Contains(expr, "${") || strings.Contains(expr, "%{") {
 		return "", false
 	}

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
@@ -243,9 +244,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
 	for _, b := range imports {
-		if b.ForEach || !LiteralAddress(b.To) {
+		if _, literalID := importdesc.Literal(b.ID); b.ForEach || !LiteralAddress(b.To) || !literalID {
 			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
-				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
+				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
 		}
 	}
 	declared, err := FindVariables(j.path(dir))
