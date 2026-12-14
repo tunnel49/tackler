@@ -539,3 +539,22 @@ func TestRunnerAMissingDirectoryIsAnError(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+// ReadFiles keeps what the named files in the call's directory held when it was made, so a
+// test can see a file the program's caller removes afterwards; a missing file is left out.
+func TestReadFilesKeepsFilesOfTheCallsDirectory(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{ReadFiles: []string{"run-only.tf", "missing.tf"}}, "tofu", "plan"))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "run-only.tf"), []byte("moved {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, f, dir, nil, "tofu", "plan")
+	calls := f.Calls(t)
+	if len(calls) != 1 {
+		t.Fatalf("%d calls", len(calls))
+	}
+	if got := calls[0].FileContents; len(got) != 1 || string(got["run-only.tf"]) != "moved {}\n" {
+		t.Errorf("FileContents = %q", got)
+	}
+}
