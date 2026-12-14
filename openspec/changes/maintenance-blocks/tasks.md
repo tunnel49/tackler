@@ -52,6 +52,7 @@
 - [x] 3.10 Scenario "A valid maintenance pull request passes without the heavy steps"
 - [x] 3.11 Scenario "The added blocks are listed"
 - [x] 3.12 Scenario "Blocks already there are not listed"
+- [ ] 3.13 Scenario "A comparison ci can't read is refused" (verify finding: a `diff --git` header that isn't `a/<path> b/<path>` for a listed file fails closed)
 
 ## 4. Test list: ci.yaml (spec state-maintenance, workflow text tests)
 

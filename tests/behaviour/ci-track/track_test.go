@@ -585,3 +585,23 @@ index 0000000..5e1c2a0
 	})
 	wantTrack(t, "A file whose name git quotes is another file", res, "normal")
 }
+
+// Scenario: A comparison ci can't read is refused
+func TestAComparisonCiCantReadIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/2-wé/maintenance.tf"),
+		diff: `diff --git "a/tofu/2-w\303\251/maintenance.tf" "b/tofu/2-w\303\251/maintenance.tf"
+index 3b18e51..8d1f2a4 100644
+--- "a/tofu/2-w\303\251/maintenance.tf"
++++ "b/tofu/2-w\303\251/maintenance.tf"
+@@ -3,0 +4,5 @@
++# 2026-12-14: rename tackler:smoke
++moved {
++  from = module.labels.github_label.this["tackler/tackler:smoke"]
++  to   = module.labels.github_label.this["tackler/tackler:proof"]
++}
+`,
+		files: map[string]string{"tofu/2-wé/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantRefused(t, "A comparison ci can't read is refused", res, "can't read git's comparison")
+}

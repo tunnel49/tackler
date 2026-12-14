@@ -167,7 +167,8 @@ track, which runs every check.
 On the maintenance track ci SHALL fail, naming the file (and the line where there is one), when
 the pull request removes or changes a line, deletes or renames a file, or adds a line inside a
 block already there, or when any `maintenance.tf` under `tofu/` breaks a rule of this spec or
-can't be read by OpenTofu.
+can't be read by OpenTofu. When ci can't read git's comparison of a changed file, it SHALL
+fail and take neither track.
 
 #### Scenario: Added blocks pass
 - **WHEN** ci runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and a dated `import` block to `tofu/1-resman/maintenance.tf`
@@ -192,6 +193,10 @@ can't be read by OpenTofu.
 #### Scenario: A line added inside a block already there is refused
 - **WHEN** ci runs for a maintenance pull request that adds only a `lifecycle` line inside a `removed` block already in `tofu/1-resman/maintenance.tf`, on line 6
 - **THEN** ci fails with a message that contains `tofu/1-resman/maintenance.tf:6` and says a maintenance pull request adds whole blocks
+
+#### Scenario: A comparison ci can't read is refused
+- **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-wé/maintenance.tf`, a name git prints quoted (`"a/tofu/2-w\303\251/maintenance.tf"`) in its diff
+- **THEN** ci fails with a message that says it can't read git's comparison, and hands on no track
 
 #### Scenario: An added block that breaks a rule is refused
 - **WHEN** ci runs for a maintenance pull request that adds, on line 3 of `tofu/2-workloads/maintenance.tf`, a `moved` block with no dated comment
