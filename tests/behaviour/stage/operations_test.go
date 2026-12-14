@@ -310,3 +310,24 @@ func TestImportOfAnObjectInTheStateOrNotInTheCode(t *testing.T) {
 		checkStops(t, op, stateOf(), []tofuplan.Change{createOf("google_folder.other")}, op, "is not in the code of stage 1-resman")
 	})
 }
+
+// importOf is a change that imports the object at address with id, changing nothing else.
+func importOf(address, id string) tofuplan.Change {
+	return tofuplan.Change{Address: address, Actions: []string{"no-op"}, Before: folder("Units"), After: folder("Units"),
+		Importing: &tofuplan.Importing{ID: id}}
+}
+
+// Scenario: A plan that imports more than the import operations is not kept
+func TestAPlanThatImportsMoreThanTheImportOperationsIsNotKept(t *testing.T) {
+	prior := stateOf()
+	res := operationsRun(t, resman, "import google_folder.units folders/1", prior,
+		tofuplan.Plan{Changes: []tofuplan.Change{importOf("google_folder.units", "folders/1"), importOf("google_folder.audit", "folders/2")}}, 2,
+		withoutOperations(resman, prior, createOf("google_folder.units")))
+	msg := runStopped(t, res)
+	if !strings.Contains(msg, "stage 1-resman would adopt google_folder.audit") || strings.Contains(msg, "google_folder.units") {
+		t.Errorf("message %q does not name google_folder.audit alone as adopted", msg)
+	}
+	if res.Exists(sealed) {
+		t.Errorf("%s/ left behind", sealed)
+	}
+}
