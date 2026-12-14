@@ -6,6 +6,7 @@ package cancelplans_test
 
 import (
 	"bytes"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
@@ -260,5 +261,20 @@ func TestGitHubRefusesToCancelAPlanRun(t *testing.T) {
 	res := runCancel(t, api, cancel{})
 	msg := stopped(t, res)
 	mentions(t, msg, "run 12", "Resource not accessible by integration")
+	tokenNotShown(t, res)
+}
+
+// Scenario: GitHub can't be reached
+func TestGitHubCantBeReached(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String()
+	l.Close()
+	api := githubapi.New(t)
+	res := runCancel(t, api, cancel{env: map[string]string{"GITHUB_API_URL": closed}})
+	msg := stopped(t, res)
+	mentions(t, msg, "can't list the Setup · Plan runs", "connection refused")
 	tokenNotShown(t, res)
 }
