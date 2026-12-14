@@ -387,3 +387,10 @@ func TestOperationsOnePerLineOrSeparatedBySemicolonsAreSealed(t *testing.T) {
 		t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
 	}
 }
+
+// Scenario: Later stages are not used
+func TestLaterStagesAreNotUsed(t *testing.T) {
+	res := operationsRun(t, resman, "untaint google_folder.units", stateOf("google_folder.units!"), validPlan(), 2)
+	succeeded(t, res)
+	notReached(t, res, workloads)
+}
