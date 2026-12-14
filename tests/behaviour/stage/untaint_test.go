@@ -177,3 +177,20 @@ func TestWrongArgumentsToUntaint(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A malformed address is refused
+func TestAMalformedAddressIsRefused(t *testing.T) {
+	for _, address := range []string{
+		"google_folder.units google_folder.other",
+		"google_folder",
+		"data.google_folder.units",
+		"module.unit",
+	} {
+		t.Run(address, func(t *testing.T) {
+			res := startUntaint(t, untaint{args: []string{"untaint", stage, address}})
+			msg := stopped(t, res, "")
+			mentions(t, msg, "not a resource address", address)
+			noExternalCalls(t, res)
+		})
+	}
+}
