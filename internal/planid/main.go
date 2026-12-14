@@ -39,8 +39,12 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return refuse(stderr, err.Error())
 		}
-		if err := appendTo(output, fmt.Sprintf("stage=%s\nstate-generation=%s\nmodules=%s\nuntaint=%s\n",
-			r.Stage, r.StateGeneration, strings.Join(r.Modules, ","), strings.Join(r.Untaint, " "))); err != nil {
+		imports := make([]string, len(r.Imports))
+		for i, im := range r.Imports {
+			imports[i] = im.To
+		}
+		if err := appendTo(output, fmt.Sprintf("stage=%s\nstate-generation=%s\nmodules=%s\nuntaint=%s\nimports=%s\n",
+			r.Stage, r.StateGeneration, strings.Join(r.Modules, ","), strings.Join(r.Untaint, " "), strings.Join(imports, " "))); err != nil {
 			return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
 		}
 		fmt.Fprintf(stdout, "Plan %s matches its files.\n", id)

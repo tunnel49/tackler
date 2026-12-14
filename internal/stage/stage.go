@@ -2,6 +2,8 @@
 package stage
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -164,9 +166,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if apply.modules != "" {
 			modules = strings.Split(apply.modules, ",")
 		}
-		var err error
-		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint})
+		imports, err := sealedImports(j, apply.imports)
+		if err == nil {
+			id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+				Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports})
+		}
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -180,6 +184,23 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
+}
+
+// sealedImports are the record's objects to import (design.md Decision 4 of
+// import-declared-state): each description's object, ID, path and the SHA-256 of its bytes as
+// the checkout holds them, sorted by address.
+func sealedImports(j job, descs []importdesc.Description) ([]planid.Import, error) {
+	imports := []planid.Import{}
+	for _, d := range descs {
+		data, err := os.ReadFile(j.path(d.Path))
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(data)
+		imports = append(imports, planid.Import{To: d.To, ID: d.ID, Description: d.Path, SHA256: hex.EncodeToString(sum[:])})
+	}
+	slices.SortFunc(imports, func(a, b planid.Import) int { return strings.Compare(a.To, b.To) })
+	return imports, nil
 }
 
 // planned is the result of one stage's plan.

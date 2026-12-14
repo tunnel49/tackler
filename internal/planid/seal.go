@@ -14,7 +14,8 @@ const RecordName = "plan-meta.json"
 
 // Record is what the run sealed: its number and commit, the stage, its state generation, the
 // modules its plan changes and the objects Apply untaints before its new plan (change
-// sealed-untaint), in the order given.
+// sealed-untaint), in the order given, and the objects Apply imports (change
+// import-declared-state), sorted by address.
 type Record struct {
 	RunID           string   `json:"run_id"`
 	HeadSHA         string   `json:"head_sha"`
@@ -22,6 +23,17 @@ type Record struct {
 	StateGeneration string   `json:"state_generation"`
 	Modules         []string `json:"modules"`
 	Untaint         []string `json:"untaint"`
+	Imports         []Import `json:"imports"`
+}
+
+// Import is an object Apply imports: its address, its ID, its description's path from the
+// repository's top (slash-separated) and the SHA-256 of the description's bytes, in lower-case
+// hex.
+type Import struct {
+	To          string `json:"to"`
+	ID          string `json:"id"`
+	Description string `json:"description"`
+	SHA256      string `json:"sha256"`
 }
 
 // Sealed reports whether path, relative to the sealed directory and slash-separated, is a
@@ -64,6 +76,9 @@ func Seal(dst, stageDir string, r Record) (ID, error) {
 	}
 	if r.Untaint == nil {
 		r.Untaint = []string{}
+	}
+	if r.Imports == nil {
+		r.Imports = []Import{}
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
