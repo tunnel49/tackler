@@ -149,20 +149,52 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 		}
 	}
 	for _, op := range ops {
-		tainted, ok := objects[op.Address]
-		switch {
-		case op.Verb == "untaint" && !ok:
-			return "operation " + op.String() + ": " + op.Address + " is not in the state of stage " + stage
-		case op.Verb == "untaint" && !tainted:
-			return "operation " + op.String() + ": " + op.Address + " is not tainted in stage " + stage
-		case op.Verb == "import" && ok:
-			return "operation " + op.String() + ": " + op.Address + " is already in the state of stage " + stage
-		case op.Verb == "import" && !created[op.Address]:
-			return "operation " + op.String() + ": " + op.Address + " is not in the code of stage " + stage
-		case op.Verb == "forget" && !ok:
-			return "operation " + op.String() + ": " + op.Address + " is not in the state of stage " + stage
-		case op.Verb == "forget" && !destroyed[op.Address]:
-			return "operation " + op.String() + ": " + op.Address + " is still in the code of stage " + stage + "; remove it from the code first"
+		// Each check says what is wrong, or "".
+		inState := func(a string) string {
+			if _, ok := objects[a]; !ok {
+				return a + " is not in the state of stage " + stage
+			}
+			return ""
+		}
+		notInState := func(a string) string {
+			if _, ok := objects[a]; ok {
+				return a + " is already in the state of stage " + stage
+			}
+			return ""
+		}
+		inCode := func(a string) string {
+			if !created[a] {
+				return a + " is not in the code of stage " + stage
+			}
+			return ""
+		}
+		notInCode := func(a string) string {
+			if !destroyed[a] {
+				return a + " is still in the code of stage " + stage + "; remove it from the code first"
+			}
+			return ""
+		}
+		tainted := func(a string) string {
+			if !objects[a] {
+				return a + " is not tainted in stage " + stage
+			}
+			return ""
+		}
+		var checks []string
+		switch op.Verb {
+		case "untaint":
+			checks = []string{inState(op.Address), tainted(op.Address)}
+		case "import":
+			checks = []string{notInState(op.Address), inCode(op.Address)}
+		case "forget":
+			checks = []string{inState(op.Address), notInCode(op.Address)}
+		case "move":
+			checks = []string{inState(op.Address), notInCode(op.Address), notInState(op.To), inCode(op.To)}
+		}
+		for _, problem := range checks {
+			if problem != "" {
+				return "operation " + op.String() + ": " + problem
+			}
 		}
 	}
 	return ""
