@@ -17,6 +17,10 @@ import (
 // maintenanceKinds are the blocks that maintain the state.
 var maintenanceKinds = map[string]bool{"import": true, "moved": true, "removed": true}
 
+// inStageCode matches the places a maintenance.tf may be: a stage directory, or a module
+// directory under it.
+var inStageCode = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/(modules/[^/]+/)*maintenance\.tf$`)
+
 // Check runs the maintenance rules on root's tofu/ and returns each problem as
 // "<file>:<line>: <why>", the file relative to root.
 func Check(root string) ([]string, error) {
@@ -37,6 +41,9 @@ func Check(root string) ([]string, error) {
 		}
 		if path.Base(f.path) != "maintenance.tf" {
 			continue
+		}
+		if !inStageCode.MatchString(f.path) {
+			problems = append(problems, fmt.Sprintf("%s: a maintenance.tf belongs in a stage or module directory (tofu/<n>-<name>/ or a modules/ directory under it)", f.path))
 		}
 		for _, n := range f.stray {
 			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance.tf holds only import, moved and removed blocks, comments and blank lines", f.path, n))
