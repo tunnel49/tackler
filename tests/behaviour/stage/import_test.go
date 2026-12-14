@@ -264,3 +264,15 @@ func TestAMissingOrUnknownAttribute(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Another schema version
+func TestAnotherSchemaVersion(t *testing.T) {
+	v1 := serviceSchema()
+	v1.version = 1
+	res := importRun(t, planRun{answers: []fakecli.Rule{
+		schemaAnswer(schemaJSON(map[string]resourceSchema{"google_cloud_run_v2_service": v1})),
+	}})
+	msg := runStopped(t, res)
+	mentions(t, msg, serviceAddr, "schema_version", "1")
+	notPlanned(t, res, workloads)
+}
