@@ -233,3 +233,16 @@ func TestAnImportOrRemovedBlockInAnotherFileIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A commented-out block is not a block
+func TestACommentedOutBlockIsNotABlock(t *testing.T) {
+	passes(t, "A commented-out block is not a block", map[string]string{
+		"tofu/2-workloads/main.tf": `locals {}
+
+# moved {
+#   from = module.labels.github_label.this["tackler/tackler:smoke"]
+#   to   = module.labels.github_label.this["tackler/tackler:canary"]
+# }
+`,
+	})
+}
