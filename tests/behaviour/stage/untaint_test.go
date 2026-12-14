@@ -6,8 +6,10 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -160,6 +162,9 @@ func pull(objs []stateEntry) fakecli.Rule {
 	return fakecli.Prefix(fakecli.Answer{Stdout: pulledState(objs)}, "tofu", "state", "pull").In(workloads.dir())
 }
 
+// copyPlanContent is the saved plan OpenTofu leaves when it plans the untainted copy.
+const copyPlanContent = "saved plan of the untainted copy"
+
 // untaintRun is an untaint run (the spec's conventions) changed by r: the repository's own
 // tofu/2-workloads/ with its settings, and the untaint inputs stage and addresses; r's env
 // wins, so a test can unset or change them.
@@ -181,6 +186,16 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 	if r.show == "" {
 		r.show = showJSON(nil, false) // stage 2's plan has no changes unless the scenario says so
 	}
+	// The untainted copy: initialised, given a state and planned wherever the command makes it.
+	copyPlan := fakecli.Answer{Stdout: noChangesOut, Files: map[string]string{"plan.tfplan": copyPlanContent}}
+	if r.changes == workloads.name {
+		copyPlan = fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": copyPlanContent}}
+	}
+	r.fallback = append(r.fallback,
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"),
+		fakecli.Prefix(copyPlan, "tofu", "plan"),
+	)
 	return sealRun(t, r)
 }
 
@@ -378,4 +393,81 @@ func TestAnUntaintWithNoOtherChangesIsSealed(t *testing.T) {
 		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
 	}
 	planIDOf(t, res)
+}
+
+// --- Requirement: The named stage is planned against an untainted copy of its state ---
+
+// untainted is stateObjects with the objects at addresses not tainted.
+func untainted(addresses ...string) []stateEntry {
+	out := slices.Clone(stateObjects)
+	for i, o := range out {
+		address := o.typ + "." + o.name
+		if o.module != "" {
+			address = o.module + "." + address
+		}
+		if o.key != nil {
+			address += fmt.Sprintf("[%q]", o.key)
+		}
+		if slices.Contains(addresses, address) {
+			out[i].tainted = false
+		}
+	}
+	return out
+}
+
+// stagePlan is the last tofu plan call: the plan of the stage the run stopped at.
+func stagePlan(t *testing.T, res inproc.Result) fakecli.Call {
+	t.Helper()
+	plans := calls(res, "tofu", "plan")
+	if len(plans) == 0 {
+		t.Fatalf("no tofu plan call; calls:\n%s\nstderr:\n%s", callList(res), res.Stderr)
+	}
+	return plans[len(plans)-1]
+}
+
+// plannedAgainst is the state the stage's plan was made against: what OpenTofu was given, in
+// the directory of the plan, before it.
+func plannedAgainst(t *testing.T, res inproc.Result) string {
+	t.Helper()
+	plan := stagePlan(t, res)
+	var pushed []string
+	for _, c := range res.Calls {
+		if c.Dir == plan.Dir && c.Is("tofu", "plan") {
+			break
+		}
+		if c.Dir == plan.Dir && c.Is("tofu", "state", "push") {
+			pushed = append(pushed, c.Stdin)
+		}
+	}
+	if len(pushed) != 1 {
+		t.Fatalf("the plan in %s was made against %d states given to OpenTofu, want 1; calls:\n%s", res.Rel(plan.Dir), len(pushed), callList(res))
+	}
+	return pushed[0]
+}
+
+// sameState checks that got is the state want, field for field.
+func sameState(t *testing.T, got, want string) {
+	t.Helper()
+	var g, w any
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		t.Fatalf("the state planned against is not JSON: %v", err)
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(g, w) {
+		t.Errorf("the state planned against is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Scenario: The plan is made against the untainted copy (two addresses, refresh off, the
+// project as in the state)
+func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
+	succeeded(t, res)
+	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
+		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
+	}
+	sameState(t, plannedAgainst(t, res), pulledState(untainted(serviceAddr, bugAddr)))
 }
