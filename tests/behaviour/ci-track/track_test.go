@@ -8,6 +8,7 @@ package citrack_test
 
 import (
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -659,4 +660,63 @@ index 3b18e51..8d1f2a4 100644
 		files: map[string]string{"tofu/2-wé/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantRefused(t, "A comparison ci can't read is refused", res, "can't read git's comparison")
+}
+
+// auditBlock is a dated import block for google_folder.audit that a pull request adds to
+// stage 1's maintenance.tf (lines 2 to 7, after stage1Maintenance).
+const auditBlock = `
+# 2026-12-14: adopt the audit folder made by hand
+import {
+  to = google_folder.audit
+  id = "folders/456"
+}
+`
+
+// addsAuditBlock is git's diff of a pull request that adds auditBlock to stage 1's
+// maintenance.tf.
+const addsAuditBlock = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+index 6a7b8c9..0d1e2f3 100644
+--- a/tofu/1-resman/maintenance.tf
++++ b/tofu/1-resman/maintenance.tf
+@@ -1,0 +2,6 @@
++
++# 2026-12-14: adopt the audit folder made by hand
++import {
++  to = google_folder.audit
++  id = "folders/456"
++}
+`
+
+// auditDescription is the description of google_folder.audit with id folders/456; its
+// attributes hold described-value-x.
+const auditDescription = `{
+  "to": "google_folder.audit",
+  "id": "folders/456",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 0,
+  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+}
+`
+
+// auditDescribed is the place of auditDescription.
+const auditDescribed = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+
+// addsFile is git's diff of a pull request that adds the file p holding content.
+func addsFile(p, content string) string {
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	return "diff --git a/" + p + " b/" + p + "\nnew file mode 100644\nindex 0000000..9a8b7c6\n--- /dev/null\n+++ b/" + p +
+		"\n@@ -0,0 +1," + strconv.Itoa(len(lines)) + " @@\n+" + strings.Join(lines, "\n+") + "\n"
+}
+
+// Scenario: A pull request that adds an import block with its description
+func TestAPullRequestThatAddsAnImportBlockWithItsDescription(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantTrack(t, "A pull request that adds an import block with its description", res, "maintenance")
 }
