@@ -122,3 +122,12 @@ func TestAnObjectNoLongerInTheState(t *testing.T) {
 	noWriteToken(t, res)
 	allRevoked(t, res)
 }
+
+// Scenario: An object no longer tainted
+func TestAnObjectNoLongerTainted(t *testing.T) {
+	res := untaintApply(t, stage2{answers: []fakecli.Rule{pull(untainted(serviceAddr))}}, serviceAddr)
+	msg := stopped(t, res.Result, wlFresh)
+	mentions(t, msg, serviceAddr, "is not tainted", "run Setup · Plan again")
+	nothingUntainted(t, res.Result)
+	nothingApplied(t, res.Result)
+}
