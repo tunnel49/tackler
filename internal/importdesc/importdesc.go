@@ -229,6 +229,10 @@ func Parse(p string, data []byte) (Description, error) {
 		}
 	}
 	d := Description{Path: p}
+	// The seal and Apply's settings list the addresses separated by white space.
+	if json.Unmarshal(fields["to"], &d.To) == nil && strings.ContainsFunc(d.To, unicode.IsSpace) && !strings.ContainsFunc(d.To, unicode.IsControl) {
+		return Description{}, errors.New(`its "to" holds white space: an address with white space can't be imported this way`)
+	}
 	if json.Unmarshal(fields["to"], &d.To) != nil || !planid.LiteralAddress(d.To) || strings.ContainsFunc(d.To, unicode.IsControl) {
 		return Description{}, errors.New(`its "to" is not one literal resource address (no data source, no module alone, no splat, no template, no control character)`)
 	}

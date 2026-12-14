@@ -16,6 +16,7 @@
 - [x] 1.14 Scenario "An added description that breaks a rule is refused"
 - [x] 1.15 Scenario "The added descriptions are listed": file, `to`, `id`; no attribute value
 - [x] 1.16 Scenarios "A description in the wrong place or with the wrong name is refused" and "A description not in the form is refused", found at verify: a description or `imports/` that is a link, and a `to` or `id` with a control character (a line break would break out of the run pages' Markdown), are refused
+- [x] 1.17 Scenario "A description not in the form" (stage-import), found at verify: a `to` with white space (a label like `good first issue`) is refused at the form check, saying such an address can't be imported this way (the seal's lists are separated by white space, so `plan-id open` would refuse the record later)
 
 ## 2. Plan: finding and checking descriptions (specs stage-import, stage-plan)
 
