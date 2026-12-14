@@ -1,0 +1,47 @@
+// Unit tests of the maintenance operations' reading (openspec/changes/sealed-maintenance-operations,
+// spec plan-run, requirement "Maintenance operations are read and checked before anything is
+// called"; design.md Decision 1).
+package operations_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/operations"
+)
+
+func lines(ops []operations.Op) []string {
+	var out []string
+	for _, op := range ops {
+		out = append(out, op.String())
+	}
+	return out
+}
+
+// Scenario: Operations one per line or separated by semicolons
+func TestOperationsOnePerLineOrSeparatedBySemicolons(t *testing.T) {
+	text := "untaint   google_folder.units\n\n  forget google_folder.old; move\tgoogle_folder.a google_folder.b\r\n" +
+		"import module.repos.github_repository.repo[\"lo;om\"] tunnel49/loom;\n"
+	ops, err := operations.Parse(text)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	want := []string{
+		"untaint google_folder.units",
+		"forget google_folder.old",
+		"move google_folder.a google_folder.b",
+		`import module.repos.github_repository.repo["lo;om"] tunnel49/loom`,
+	}
+	if got := lines(ops); !slices.Equal(got, want) {
+		t.Errorf("operations = %q, want %q", got, want)
+	}
+	if ops[3].Verb != "import" || ops[3].Address != `module.repos.github_repository.repo["lo;om"]` || ops[3].ID != "tunnel49/loom" {
+		t.Errorf("import read as %+v", ops[3])
+	}
+	if ops[2].Address != "google_folder.a" || ops[2].To != "google_folder.b" {
+		t.Errorf("move read as %+v", ops[2])
+	}
+	if none, err := operations.Parse(" \n;\n"); err != nil || len(none) != 0 {
+		t.Errorf("Parse of blanks = %v, %v; want none", none, err)
+	}
+}
