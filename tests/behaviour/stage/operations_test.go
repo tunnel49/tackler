@@ -343,3 +343,14 @@ func TestAnImportOperationsImportIsKept(t *testing.T) {
 		t.Errorf("stage 1-resman is not sealed")
 	}
 }
+
+// Scenario: Forget of an object not in the state or still in the code
+func TestForgetOfAnObjectNotInTheStateOrStillInTheCode(t *testing.T) {
+	op := "forget google_folder.old"
+	t.Run("not in the state", func(t *testing.T) {
+		checkStops(t, op, stateOf("google_folder.units"), nil, op, "is not in the state of stage 1-resman")
+	})
+	t.Run("still in the code", func(t *testing.T) {
+		checkStops(t, op, stateOf("google_folder.old"), nil, op, "is still in the code of stage 1-resman")
+	})
+}
