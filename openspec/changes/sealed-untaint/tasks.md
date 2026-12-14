@@ -19,7 +19,7 @@
 ## 3. Plan: the untainted copy and the seal (spec stage-untaint)
 
 - [x] 3.1 Scenario "An untaint with no other changes is sealed": outputs `stage=2-workloads`, `changes=true`, `modules=`, the state generation; stage 2 sealed
-- [ ] 3.2 Scenario "The plan is made against the untainted copy": two addresses, refresh off, the untainted project as in the state
+- [x] 3.2 Scenario "The plan is made against the untainted copy": two addresses, refresh off, the untainted project as in the state
 - [ ] 3.3 Scenario "The plan is made against the untainted copy": only stage 2's read-only access, only `key-2`
 - [ ] 3.4 Scenario "Only the given objects are untainted in the copy"
 - [ ] 3.5 Scenario "The stage's state is left as it was": only reading `gcloud` calls, no lock, no write with the stage's own backend

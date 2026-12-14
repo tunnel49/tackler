@@ -298,10 +298,11 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
+	var pulled run.Result
 	if stage == cfg.untaintStage {
 		// The state holds values: it is read, never printed (design.md Decision 1 of
 		// sealed-untaint).
-		pulled, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: dir, Env: tofuEnv})
+		pulled, err = j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: dir, Env: tofuEnv})
 		if f := pulled.Failed(err); f != nil {
 			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
 		}
@@ -335,9 +336,18 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, adoptMessage(stage, adopt)
 		}
 	}
-	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
-	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
+	var plan run.Result
+	if stage == cfg.untaintStage {
+		var msg string
+		if plan, msg = j.planUntainted(stage, []byte(pulled.Stdout), cfg.untaint, planArgs, tofuEnv, stdout, stderr); msg != "" {
+			return planned{}, msg
+		}
+	} else {
+		plan, err = tofu(planArgs...)
+		if err != nil || (plan.Code != 0 && plan.Code != 2) {
+			return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+		}
 	}
 	// The untaint is a change of its own: the named stage is sealed even when its plan has no
 	// other.
