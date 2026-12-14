@@ -288,3 +288,27 @@ func TestATypeTheStagesProvidersDontHave(t *testing.T) {
 	mentions(t, msg, "google_nothing")
 	notPlanned(t, res, workloads)
 }
+
+// valueNotShown checks that value is in none of the run's outputs.
+func valueNotShown(t *testing.T, res inproc.Result, value string) {
+	t.Helper()
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr,
+		"GITHUB_OUTPUT": res.Output, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if strings.Contains(text, value) {
+			t.Errorf("%s shows %s", name, value)
+		}
+	}
+}
+
+// Scenario: A type with a sensitive attribute is refused
+func TestATypeWithASensitiveAttributeIsRefused(t *testing.T) {
+	sensitive := serviceSchema()
+	sensitive.sensitive = "template"
+	res := importRun(t, planRun{answers: []fakecli.Rule{
+		schemaAnswer(schemaJSON(map[string]resourceSchema{"google_cloud_run_v2_service": sensitive})),
+	}})
+	msg := runStopped(t, res)
+	mentions(t, msg, serviceAddr, "template", "sensitive")
+	notPlanned(t, res, workloads)
+	valueNotShown(t, res, describedValue)
+}
