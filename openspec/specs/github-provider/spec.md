@@ -4,8 +4,7 @@
 
 Tackler's own OpenTofu provider for GitHub, the only thing that talks to GitHub for Tackler's
 stages: how OpenTofu installs it, and what its `github_label` and `github_repository_settings`
-resources read and write on the
-GitHub API.
+resources read and write on the GitHub API.
 
 Conventions used in the scenarios below. "A label configuration" is an OpenTofu configuration
 that requires the provider as `tunnel49.local/tackler/github`, configures it once with
