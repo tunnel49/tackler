@@ -344,3 +344,17 @@ func TestServesAndEditsARepositorysSettings(t *testing.T) {
 		t.Errorf("a PUT: status %d, want 405", code)
 	}
 }
+
+func TestHideMergeSettingsLeavesThemOutOfTheRepository(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{DeleteBranchOnMerge: true})
+	api.HideMergeSettings("tunnel49/tackler")
+
+	code, body := get(t, api.URL()+"/repos/tunnel49/tackler", "t")
+	if code != http.StatusOK || strings.Contains(body, "delete_branch_on_merge") {
+		t.Errorf("status = %d, body %s, want the repository without delete_branch_on_merge", code, body)
+	}
+	if !api.RepoSettings("tunnel49/tackler").DeleteBranchOnMerge {
+		t.Error("RepoSettings lost the setting, want it kept")
+	}
+}

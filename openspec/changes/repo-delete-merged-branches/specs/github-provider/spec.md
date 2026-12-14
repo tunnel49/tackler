@@ -84,6 +84,14 @@ and SHALL NOT be taken out of the state.
 - **THEN** the plan proposes to update `github_repository_settings.tackler` in place
 - **AND** the fake GitHub API received no request during that plan
 
+### Requirement: A setting GitHub doesn't show keeps its recorded value
+A setting GitHub leaves out of its answer (it shows merge settings only to a token with the
+contents permissions, which Tackler's Apps don't hold) SHALL keep the value the state records.
+
+#### Scenario: Settings GitHub doesn't show are kept as recorded
+- **WHEN** a settings configuration is applied, and the fake GitHub API then answers `tunnel49/tackler` without `delete_branch_on_merge` (as GitHub does for a token without the contents permissions), and the configuration is planned reading the live objects
+- **THEN** the plan proposes no change and no write is made
+
 ### Requirement: Taking repository settings out of the configuration changes nothing on GitHub
 Destroying a `github_repository_settings` SHALL send no write: the repository and its settings
 SHALL stay as they are, and only the state SHALL forget the resource. A change of `repository`

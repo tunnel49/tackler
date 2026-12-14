@@ -97,7 +97,11 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 		resp.Diagnostics.AddError("Reading repository settings", describe("read the repository "+r.c.owner+"/"+repo, err))
 		return
 	}
-	m.DeleteBranchOnMerge = types.BoolValue(got.GetDeleteBranchOnMerge())
+	// GitHub shows merge settings only to a token with the contents permissions, which
+	// Tackler's Apps don't hold: a setting left out keeps the value the state records.
+	if got.DeleteBranchOnMerge != nil {
+		m.DeleteBranchOnMerge = types.BoolValue(*got.DeleteBranchOnMerge)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 

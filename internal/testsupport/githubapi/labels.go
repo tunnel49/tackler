@@ -23,6 +23,18 @@ type repository struct {
 	issues   map[int][]string // issue number -> names of the labels it carries
 	hidden   bool
 	settings RepoSettings
+	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
+	// a token without the contents permissions.
+	mergeHidden bool
+}
+
+// HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its
+// merge settings (delete_branch_on_merge), as GitHub does for a token without the contents
+// permissions; the settings are kept, and RepoSettings still shows them.
+func (s *Server) HideMergeSettings(repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoLocked(repo).mergeHidden = true
 }
 
 // RepoSettings are the repository settings the fake keeps.
@@ -248,15 +260,20 @@ func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	s.mu.Lock()
 	repo, ok := s.visibleLocked(owner + "/" + name)
 	var settings RepoSettings
+	var hidden bool
 	if ok {
-		settings = repo.settings
+		settings, hidden = repo.settings, repo.mergeHidden
 	}
 	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, repoJSON(owner, name, settings))
+	answer := repoJSON(owner, name, settings)
+	if hidden {
+		delete(answer, "delete_branch_on_merge")
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 // editRepo changes the settings a PATCH names; it refuses any field the fake doesn't keep, so
