@@ -305,3 +305,28 @@ func TestOneLineWithANewline(t *testing.T) {
 		}
 	}
 }
+
+// A state, as `tofu show -json` prints it with no plan file, and as a plan's prior_state: managed
+// resources nested by module, a tainted one marked.
+func TestAStateAndAPlansPriorState(t *testing.T) {
+	state := tofuplan.State{Resources: []tofuplan.Resource{
+		{Address: "google_folder.units", Tainted: true},
+		{Address: `module.repos.github_repository.repo["loom"]`},
+	}}
+	values := `{"root_module": {
+		"resources": [{"address": "google_folder.units", "mode": "managed", "type": "google_folder", "name": "units",
+			"provider_name": "registry.opentofu.org/hashicorp/google", "values": {}, "sensitive_values": {}, "tainted": true}],
+		"child_modules": [{"address": "module.repos", "resources": [{"address": "module.repos.github_repository.repo[\"loom\"]",
+			"mode": "managed", "type": "github_repository", "name": "repo", "index": "loom",
+			"provider_name": "registry.opentofu.org/integrations/github", "values": {}, "sensitive_values": {}}]}]
+	}}`
+	same(t, state.JSON(), `{"format_version": "1.0", "terraform_version": "1.10.6", "values": `+values+`}`)
+	same(t, tofuplan.Plan{Prior: &state}.JSON(), `{
+		"format_version": "1.2",
+		"terraform_version": "1.10.6",
+		"prior_state": {"format_version": "1.0", "terraform_version": "1.10.6", "values": `+values+`},
+		"resource_changes": [],
+		"output_changes": {},
+		"errored": false
+	}`)
+}
