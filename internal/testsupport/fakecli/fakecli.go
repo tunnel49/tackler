@@ -72,7 +72,9 @@ type Rule struct {
 	// Dir, when set, makes the rule match only calls whose working directory ends with this
 	// slash-separated path, compared by whole path elements ("tofu/1-resman" matches
 	// /w/tofu/1-resman, not /w/tofu/11-resman). Empty matches any directory.
-	Dir    string `json:"dir,omitempty"`
+	Dir string `json:"dir,omitempty"`
+	// Last, when set, makes the rule match only calls whose last argument is Last.
+	Last   string `json:"last,omitempty"`
 	Answer Answer `json:"answer"`
 }
 
@@ -82,12 +84,21 @@ func (r Rule) In(dir string) Rule {
 	return r
 }
 
+// Ending returns a copy of the rule that matches only calls whose last argument is arg.
+func (r Rule) Ending(arg string) Rule {
+	r.Last = arg
+	return r
+}
+
 // Matches reports whether the rule matches a call of program with args, made in dir.
 func (r Rule) Matches(program string, args []string, dir string) bool {
 	if r.Program != program {
 		return false
 	}
 	if r.Dir != "" && !dirEndsWith(dir, r.Dir) {
+		return false
+	}
+	if r.Last != "" && (len(args) == 0 || args[len(args)-1] != r.Last) {
 		return false
 	}
 	if r.Prefix {
