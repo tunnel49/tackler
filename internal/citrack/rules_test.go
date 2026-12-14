@@ -174,3 +174,15 @@ moved {
 		})
 	}
 }
+
+// Scenario: A date without a reason is refused
+func TestADateWithoutAReasonIsRefused(t *testing.T) {
+	fails(t, "A date without a reason is refused", map[string]string{
+		"tofu/2-workloads/maintenance.tf": `# 2026-12-14:
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+	}, "tofu/2-workloads/maintenance.tf:2", "reason is missing")
+}
