@@ -24,6 +24,11 @@ func Check(root string) ([]string, error) {
 	}
 	var problems []string
 	for _, f := range files {
+		for _, b := range f.blocks {
+			if maintenanceKinds[b.kind] {
+				problems = append(problems, dated(f, b)...)
+			}
+		}
 		if path.Base(f.path) != "maintenance.tf" {
 			continue
 		}
@@ -79,4 +84,16 @@ func readTofu(root string) ([]codeFile, error) {
 	})
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 	return files, err
+}
+
+// dated checks the comment directly above a maintenance block.
+func dated(f codeFile, b block) []string {
+	above := ""
+	if b.line > 1 {
+		above = strings.TrimSpace(f.lines[b.line-2])
+	}
+	if !strings.HasPrefix(above, "#") {
+		return []string{fmt.Sprintf("%s:%d: a %s block needs, directly above it, a comment that starts \"# YYYY-MM-DD: <why>\"", f.path, b.line, b.kind)}
+	}
+	return nil
 }
