@@ -1,0 +1,66 @@
+# Tasks
+
+## 1. Test list: the rules (spec state-maintenance)
+
+- [ ] 1.1 Scenario "Maintenance blocks, comments and blank lines are accepted"
+- [ ] 1.2 Scenario "A resource in a maintenance.tf is refused"
+- [ ] 1.3 Scenario "Any other block in a maintenance.tf is refused": `locals`, `variable`, `output`, `data`, `module`
+- [ ] 1.4 Scenario "A dated block is accepted"
+- [ ] 1.5 Scenario "A block without a comment is refused": blank line above; block on the first line
+- [ ] 1.6 Scenario "A comment without a date is refused"
+- [ ] 1.7 Scenario "An impossible date is refused": `2026-02-30`, `2026-13-01`
+- [ ] 1.8 Scenario "A date without a reason is refused"
+- [ ] 1.9 Scenario "More comment lines after the dated line are accepted"
+- [ ] 1.10 Scenario "A moved block in another file is refused"
+- [ ] 1.11 Scenario "An import or removed block in another file is refused": `import`, `removed`
+- [ ] 1.12 Scenario "A commented-out block is not a block"
+- [ ] 1.13 Scenario "A maintenance.tf outside a stage's code is refused": `tofu/maintenance.tf`, `tofu/0-bootstrap/tests/maintenance.tf`
+- [ ] 1.14 Scenario "An import in a stage's maintenance.tf is accepted"
+- [ ] 1.15 Scenario "An import in a module's maintenance.tf is refused"
+- [ ] 1.16 Scenario "A moved block in a module's maintenance.tf is accepted"
+- [ ] 1.17 Scenario "A removed block that forgets is accepted"
+- [ ] 1.18 Scenario "A removed block without its lifecycle is refused"
+- [ ] 1.19 Scenario "A removed block that destroys is refused"
+- [ ] 1.20 Scenario "The repository's stage code meets the rules": the stage text check in `tests/behaviour/stages/` runs the rules on the repository; migration: `tofu/2-workloads/moved.tf` renamed to `maintenance.tf`, its guidance updated (dated blocks, maintenance pull requests only add)
+- [ ] 1.21 Scenario "A forgetting removed block plans without a warning" (real tofu, `terraform_data`, no provider download)
+
+## 2. Test list: the track decision (spec state-maintenance)
+
+- [ ] 2.1 Scenario "A push takes the normal track" (git never called)
+- [ ] 2.2 Scenario "A pull request that adds a block to a maintenance.tf"
+- [ ] 2.3 Scenario "The normal track is handed on"
+- [ ] 2.4 Scenario "A pull request that also changes another file"
+- [ ] 2.5 Scenario "A maintenance.tf outside tofu/ is another file"
+- [ ] 2.6 Scenario "A pull request that adds a new maintenance.tf"
+- [ ] 2.7 Scenario "A pull request that changes no file"
+- [ ] 2.8 Scenario "Changes on the base branch since the pull request left it don't count"
+- [ ] 2.9 Scenario "git can't read the base commit"
+
+## 3. Test list: the maintenance track's checks (spec state-maintenance)
+
+- [ ] 3.1 Scenario "Added blocks pass"
+- [ ] 3.2 Scenario "A removed line is refused"
+- [ ] 3.3 Scenario "A changed line is refused"
+- [ ] 3.4 Scenario "A deleted maintenance.tf is refused"
+- [ ] 3.5 Scenario "A renamed maintenance.tf is refused"
+- [ ] 3.6 Scenario "A line added inside a block already there is refused"
+- [ ] 3.7 Scenario "An added block that breaks a rule is refused"
+- [ ] 3.8 Scenario "A maintenance.tf the pull request didn't touch is checked too"
+- [ ] 3.9 Scenario "OpenTofu can't read a maintenance.tf"
+- [ ] 3.10 Scenario "A valid maintenance pull request passes without the heavy steps"
+- [ ] 3.11 Scenario "The added blocks are listed"
+- [ ] 3.12 Scenario "Blocks already there are not listed"
+
+## 4. Test list: ci.yaml (spec state-maintenance, workflow text tests)
+
+- [ ] 4.1 Scenario "ci runs for every pull request"
+- [ ] 4.2 Scenario "The heavy steps run only on the normal track": the decision step before the four, each of the four conditioned on it, the decision step unconditioned
+- [ ] 4.3 Scenario "The commits reach the decision only through the environment" (and the checkout makes the merge base available, design.md Decision 3)
+
+## 5. Documentation
+
+- [ ] 5.1 CLAUDE.md: layout (`maintenance` for `moved` in `tofu/2-workloads/`, the new command and package), Rules (maintenance blocks only in dated `maintenance.tf`, `import` only in a stage directory, `removed` forgets, ci's two tracks); `config/github/labels.yaml`'s rename note names `tofu/2-workloads/maintenance.tf`
+- [ ] 5.2 docs/design.md: state maintenance as code and ci's maintenance track
+- [ ] 5.3 docs/bootstrap.md: a short "Maintain the state" section: how to write a maintenance pull request (only `maintenance.tf` files, only added dated blocks, prep work in an earlier normal pull request, `removed` with `destroy = false`, `import` still refused by Plan until its change)
+- [ ] 5.4 docs/owner-review.md, a section "Change maintenance-blocks": the dated comment is the first line of the comment run above a block (more lines may follow); a line added inside a block already there is refused; the maintenance track has OpenTofu read each `maintenance.tf` (syntax, not formatting) and checks every `maintenance.tf`, not only the changed ones; a pull request that changes no file, or only removes blocks, fails or takes the normal track as the spec says (cleanup deferred); a `removed` block can't name one instance of a `for_each` (OpenTofu refuses keys); spec `stage-plan` left as it is (Plan refuses an adoption wherever the `import` is)
+- [ ] 5.5 `openspec validate --all --strict` and `go test ./...` pass
