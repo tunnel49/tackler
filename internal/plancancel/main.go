@@ -30,6 +30,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
 	c := newClient(api, repo, token)
+	any := false
 	for _, status := range unfinished {
 		runs, err := c.planRuns(status)
 		if err != nil {
@@ -40,7 +41,11 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 				return stop(stderr, err.Error())
 			}
 			fmt.Fprintf(stdout, "Cancelled Setup · Plan run %d (%s)\n", r.ID, r.Status)
+			any = true
 		}
+	}
+	if !any {
+		fmt.Fprintln(stdout, "No Setup · Plan run to cancel")
 	}
 	return 0
 }
