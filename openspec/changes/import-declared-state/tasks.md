@@ -23,8 +23,8 @@
 - [x] 2.3 Scenario "An import block with a computed ID": `"folders/${var.units_id}"`, `local.units_id`
 - [x] 2.4 Scenario "A description not in the form": each case, before any call
 - [x] 2.5 Scenario "A description without an import block": no block; a second description
-- [ ] 2.6 Scenario "A description that doesn't match its block"
-- [ ] 2.7 Scenario "Two descriptions of one object"
+- [x] 2.6 Scenario "A description that doesn't match its block"
+- [x] 2.7 Scenario "Two descriptions of one object"
 - [ ] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
 - [x] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
 - [ ] 2.10 Scenario "A missing or unknown attribute"

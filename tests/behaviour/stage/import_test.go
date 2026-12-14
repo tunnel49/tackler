@@ -8,6 +8,7 @@ package behaviour_test
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -147,4 +148,31 @@ func TestADescriptionWithoutAnImportBlock(t *testing.T) {
 			notPlanned(t, res, workloads)
 		})
 	}
+}
+
+// Scenario: A description that doesn't match its block
+func TestADescriptionThatDoesntMatchItsBlock(t *testing.T) {
+	otherID := "projects/example-seed/locations/europe-north1/services/other"
+	files := importFiles(t)
+	files[descPath] = asJSON(descriptionOf(serviceAddr, otherID, serviceAttributes()))
+	res := importRun(t, planRun{files: files})
+	msg := runStopped(t, res)
+	mentions(t, msg, descPath, serviceAddr, "id")
+	for _, id := range []string{otherID, serviceID} {
+		if strings.Contains(msg, id) {
+			t.Errorf("message %q holds the ID %s", msg, id)
+		}
+	}
+	notPlanned(t, res, workloads)
+}
+
+// Scenario: Two descriptions of one object
+func TestTwoDescriptionsOfOneObject(t *testing.T) {
+	second := "tofu/2-workloads/imports/2026-12-15-signin-service.json"
+	files := importFiles(t)
+	files[second] = files[descPath]
+	res := importRun(t, planRun{files: files})
+	msg := runStopped(t, res)
+	mentions(t, msg, serviceAddr, descPath, second)
+	notPlanned(t, res, workloads)
 }
