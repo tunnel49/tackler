@@ -42,7 +42,7 @@
 - [x] 4.1 Scenario "Outputs of an opened plan": `untaint=` added to the exact lines
 - [x] 4.2 Scenario "A stage 2 plan's modules": `untaint=` added to the exact lines
 - [x] 4.3 Scenario "An opened plan's objects to untaint"
-- [ ] 4.4 Scenario "A record with a malformed untaint list is refused": no untaint list
+- [x] 4.4 Scenario "A record with a malformed untaint list is refused": no untaint list
 - [ ] 4.5 Scenario "A record with a malformed untaint list is refused": not a list of strings
 - [ ] 4.6 Scenario "A record with a malformed untaint list is refused": a `data.` address, an address twice
 - [ ] 4.7 Scenario "A refused open names no object to untaint"

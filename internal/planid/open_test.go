@@ -20,7 +20,8 @@ const goodRecord = `{
   "modules": [
     "labels",
     "repos"
-  ]
+  ],
+  "untaint": []
 }
 `
 
@@ -276,6 +277,8 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 		"empty generation":   strings.Replace(goodRecord, `"1700000000000002"`, `""`, 1),
 		"module name":        strings.Replace(goodRecord, `"repos"`, `"Repos"`, 1),
 		"null modules":       strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "null", 1),
+		"no untaint list":    strings.Replace(goodRecord, ",\n  \"untaint\": []", "", 1),
+		"null untaint list":  strings.Replace(goodRecord, `"untaint": []`, `"untaint": null`, 1),
 		"trailing data":      goodRecord + "{}",
 		"not JSON":           "secret-ish 1700000000000002 labels",
 		"run_id as a number": strings.Replace(goodRecord, `"555"`, `555`, 1),

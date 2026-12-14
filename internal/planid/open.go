@@ -157,15 +157,15 @@ func readRecord(dir string) (Record, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Record{}, errMalformed
 	}
-	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil {
+	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil {
 		return Record{}, errMalformed
 	}
 	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
 	if r.Modules == nil {
 		r.Modules = []string{}
 	}
-	if raw.Untaint != nil {
-		r.Untaint = *raw.Untaint
+	if r.Untaint = *raw.Untaint; r.Untaint == nil {
+		r.Untaint = []string{}
 	}
 	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
