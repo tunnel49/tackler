@@ -240,6 +240,9 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		"KEYRING":       keyring,
 		"GITHUB_RUN_ID": "555",
 		"GITHUB_SHA":    commit,
+		// The repository's address (change plan-id-copy-and-apply-link).
+		"GITHUB_SERVER_URL": "https://github.com",
+		"GITHUB_REPOSITORY": "tunnel49/tackler",
 	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, planRunRules(s)...)

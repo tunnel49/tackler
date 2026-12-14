@@ -16,7 +16,8 @@ import (
 const runCommit = "aaaabbbbccccddddeeeeffff0000111122223333"
 
 func runSettings() map[string]string {
-	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit}
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit,
+		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "tunnel49/tackler"}
 }
 
 // sealFake is runFake with extra answers tried first.
