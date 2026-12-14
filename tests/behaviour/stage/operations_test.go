@@ -53,3 +53,21 @@ func TestAMalformedOperationStopsTheRun(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: Operations are sealed only for a stage the run reaches with nothing before it to apply ---
+
+// Scenario: An earlier stage has changes
+func TestAnEarlierStageHasChanges(t *testing.T) {
+	res := startRun(t, planRun{changes: resman.name, init: &initFiles{},
+		env: withOperations("2-workloads", "untaint google_cloud_run_v2_service.tackler")})
+	msg := runStopped(t, res)
+	for _, want := range []string{"stage 1-resman has changes", "the operations for stage 2-workloads were not sealed", "apply stage 1-resman first"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message %q does not contain %q", msg, want)
+		}
+	}
+	notReached(t, res, workloads)
+	if res.Exists(sealed) {
+		t.Errorf("%s/ left behind", sealed)
+	}
+}
