@@ -194,3 +194,15 @@ func TestAMalformedAddressIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Unknown stage to untaint
+func TestUnknownStageToUntaint(t *testing.T) {
+	for _, name := range []string{"3-nothing", "resman"} {
+		t.Run(name, func(t *testing.T) {
+			res := startUntaint(t, untaint{args: []string{"untaint", name, "google_folder.units"}})
+			msg := stopped(t, res, "")
+			mentions(t, msg, "unknown stage "+name)
+			noExternalCalls(t, res)
+		})
+	}
+}
