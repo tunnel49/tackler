@@ -478,6 +478,34 @@ func TestStagePlanKeepsThePlanOfAnImportAlone(t *testing.T) {
 	}
 }
 
+// Scenario: An import in an earlier stage stops the run there
+func TestAnImportInAnEarlierStageStopsTheRunThere(t *testing.T) {
+	attributes := map[string]any{"display_name": "Audit", "parent": "organizations/123"}
+	res := sealRun(t, planRun{
+		files: map[string]string{
+			resman.dir() + "/maintenance.tf":                       importBlock(auditAddr, "folders/456"),
+			resman.dir() + "/imports/2026-12-14-audit-folder.json": asJSON(descriptionOf(auditAddr, "folders/456", attributes)),
+		},
+		answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units"}})}, "tofu", "state", "pull").In(resman.dir()),
+			fakecli.Exact(fakecli.Answer{Stdout: schemaJSON(map[string]resourceSchema{"google_folder": {attributes: []string{"display_name", "parent"}}})},
+				"tofu", "providers", "schema", "-json").In(resman.dir()),
+		},
+		show:     showJSON(nil, false),
+		fallback: copyRules(planRun{}),
+	})
+	succeeded(t, res)
+	for _, l := range []string{"stage=1-resman", "changes=true"} {
+		if !hasLine(res.Output, l) {
+			t.Errorf("GITHUB_OUTPUT has no line %s:\n%s", l, res.Output)
+		}
+	}
+	if !res.Exists(sealed + "/" + resman.name + "/plan.tfplan") {
+		t.Errorf("stage 1-resman is not sealed")
+	}
+	notUsed(t, res, workloads, workloads.key)
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
