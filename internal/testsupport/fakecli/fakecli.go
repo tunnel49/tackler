@@ -254,17 +254,7 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 	}
 	if refused(call.Program, call.Args) {
 		call.Refused = true
-		if match != nil {
-		for _, name := range match.Answer.ReadFiles {
-			if data, err := os.ReadFile(filepath.Join(call.Dir, name)); err == nil {
-				if call.FileContents == nil {
-					call.FileContents = map[string][]byte{}
-				}
-				call.FileContents[name] = data
-			}
-		}
-	}
-	if err := appendCall(logPath, call); err != nil {
+		if err := appendCall(logPath, call); err != nil {
 			fmt.Fprintf(stderr, "fakecli: call log: %v\n", err)
 		}
 		fmt.Fprintln(stderr, "fakecli: set-iam-policy replaces a whole access policy (spec object-writes)")
@@ -297,6 +287,16 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 					}
 					call.ArgFileContents[prefix] = data
 				}
+			}
+		}
+	}
+	if match != nil {
+		for _, name := range match.Answer.ReadFiles {
+			if data, err := os.ReadFile(filepath.Join(call.Dir, name)); err == nil {
+				if call.FileContents == nil {
+					call.FileContents = map[string][]byte{}
+				}
+				call.FileContents[name] = data
 			}
 		}
 	}
