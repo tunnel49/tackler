@@ -89,6 +89,24 @@ func TaintedObjects(pulled []byte) (map[string]bool, error) {
 	return objects, nil
 }
 
+// pullTainted reads stage's state, initialised in its directory, and checks that every address
+// is a tainted object in it. It returns the state, which holds values and is never printed
+// (design.md Decision 1 of sealed-untaint), or why it stopped.
+func (j job) pullTainted(stage string, addresses, tofuEnv []string) ([]byte, string) {
+	pulled, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
+	if f := pulled.Failed(err); f != nil {
+		return nil, "can't read the state of stage " + stage + ": " + f.Error()
+	}
+	objects, err := TaintedObjects([]byte(pulled.Stdout))
+	if err != nil {
+		return nil, "can't read the state of stage " + stage + ": " + err.Error()
+	}
+	if msg := refusedUntaint(stage, addresses, objects); msg != "" {
+		return nil, msg
+	}
+	return []byte(pulled.Stdout), ""
+}
+
 // refusedUntaint is why Plan won't untaint addresses in stage, given the stage's objects, or ""
 // when every address is a tainted object of the state.
 func refusedUntaint(stage string, addresses []string, objects map[string]bool) string {
