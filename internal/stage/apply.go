@@ -127,6 +127,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "tofu untaint failed for stage "+stage+": "+res.Failed(err).Error())
 		}
 	}
+	if code := operations.Code(cfg.ops); code != "" {
+		blocks := j.path(filepath.Join(dir, operationsFile))
+		defer os.Remove(blocks)
+		if err := os.WriteFile(blocks, []byte(code), 0o644); err != nil {
+			return stop(stderr, "can't write the operations of stage "+stage+": "+err.Error())
+		}
+	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
