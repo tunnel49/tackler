@@ -222,3 +222,11 @@ func TestUntaintSettingsAreMissingOrMalformed(t *testing.T) {
 		noExternalCalls(t, res)
 	})
 }
+
+// Scenario: An address not in the state is refused
+func TestAnAddressNotInTheStateIsRefused(t *testing.T) {
+	res := startUntaint(t, untaint{args: []string{"untaint", stage, "google_folder.missing"}})
+	msg := stopped(t, res, "")
+	mentions(t, msg, "google_folder.missing", "is not in the state of stage 1-resman")
+	nothingUntainted(t, res)
+}
