@@ -124,3 +124,23 @@ moved {
 `,
 	})
 }
+
+// Scenario: A block without a comment is refused
+func TestABlockWithoutACommentIsRefused(t *testing.T) {
+	moved := "moved {\n  from = module.labels.github_label.this[\"tackler/tackler:smoke\"]\n  to   = module.labels.github_label.this[\"tackler/tackler:proof\"]\n}\n"
+	for name, content := range map[string]string{
+		"blank line above": "# Renames.\n# 2026-12-14: an earlier rename\n#\n# More about renames.\n\n\n" + moved,
+		"nothing above":    "\n\n\n\n\n\n" + moved,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fails(t, "A block without a comment is refused", map[string]string{
+				"tofu/2-workloads/maintenance.tf": content,
+			}, "tofu/2-workloads/maintenance.tf:7", "# YYYY-MM-DD:")
+		})
+	}
+	t.Run("block on the first line", func(t *testing.T) {
+		fails(t, "A block without a comment is refused", map[string]string{
+			"tofu/2-workloads/maintenance.tf": moved,
+		}, "tofu/2-workloads/maintenance.tf:1", "# YYYY-MM-DD:")
+	})
+}
