@@ -1,0 +1,33 @@
+## 1. Test list: `stage untaint` (tests/behaviour/stage/untaint_test.go)
+
+- [ ] 1.1 Scenario "A tainted object is untainted"
+- [ ] 1.2 Scenario "Wrong arguments to untaint"
+- [ ] 1.3 Scenario "A malformed address is refused"
+- [ ] 1.4 Scenario "Unknown stage to untaint"
+- [ ] 1.5 Scenario "Untaint settings are missing or malformed"
+- [ ] 1.6 Scenario "An address not in the state is refused"
+- [ ] 1.7 Scenario "An object that isn't tainted is refused"
+- [ ] 1.8 Scenario "The stage has no state"
+- [ ] 1.9 Scenario "The object is untainted with the stage's read-write access"
+- [ ] 1.10 Scenario "Only an approved run can act as the stage"
+- [ ] 1.11 Scenario "Untaint's key is missing or the ring can't be listed"
+- [ ] 1.12 Scenario "OpenTofu's error reaches the log"
+- [ ] 1.13 Scenario "The state is never shown"
+- [ ] 1.14 Scenario "Stage 2's object is untainted without GitHub settings or an image" (tackler#132's production case)
+
+## 2. Test list: the workflow (tests/behaviour/workflows/untaint_test.go)
+
+- [ ] 2.1 Scenario "Untaint starts by hand with a stage and an address"
+- [ ] 2.2 Scenario "Untaint's workflow holds no GitHub or Gandi credential"
+- [ ] 2.3 Scenario "Untaint's steps run in order"
+- [ ] 2.4 Scenario "The inputs never reach a shell line"
+- [ ] 2.5 Scenario "Untaint never runs beside Plan or Apply"
+- [ ] 2.6 Scenario "Untaint gets the seed project, bucket and key ring from repository variables"
+
+## 3. Test list: stage 0 (tests/behaviour/stages/0-bootstrap/)
+
+- [ ] 3.1 Scenario "An approved untaint run counts as an approved Apply run"
+
+## 4. Documentation
+
+- [ ] 4.1 CLAUDE.md (commands, layout), docs/design.md (Access, the untaint run), docs/bootstrap.md ("When an Apply leaves an object tainted")
