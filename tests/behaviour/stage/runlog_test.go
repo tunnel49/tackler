@@ -1,5 +1,5 @@
-// Behaviour tests for change summaries-in-the-log (openspec/changes/summaries-in-the-log/specs/
-// run-log/spec.md): everything on the run page is in the log too, as plain text lines.
+// Behaviour tests for change summaries-in-the-log (openspec/specs/run-log/spec.md,
+// openspec/changes/archive/2026-12-14-summaries-in-the-log): everything on the run page is in the log too, as plain text lines.
 package behaviour_test
 
 import (

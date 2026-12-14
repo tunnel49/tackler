@@ -1,5 +1,5 @@
-// Behaviour tests for change summaries-in-the-log (openspec/changes/summaries-in-the-log/specs/
-// run-log/spec.md): the App import's run page is in the log too, as plain text lines.
+// Behaviour tests for change summaries-in-the-log (openspec/specs/run-log/spec.md,
+// openspec/changes/archive/2026-12-14-summaries-in-the-log): the App import's run page is in the log too, as plain text lines.
 package appimport_test
 
 import (
