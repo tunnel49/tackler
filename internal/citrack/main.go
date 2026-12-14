@@ -19,7 +19,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		res, _ := r.Run(run.Command{Name: "git", Dir: dir, Env: env,
 			Args: []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", get("BASE_SHA") + "..." + get("HEAD_SHA")}})
 		changes := parseDiff(res.Stdout)
-		track = "maintenance"
+		if len(changes) > 0 {
+			track = "maintenance"
+		}
 		for _, c := range changes {
 			if !isMaintenance(c.from) || !isMaintenance(c.to) {
 				track = "normal"
