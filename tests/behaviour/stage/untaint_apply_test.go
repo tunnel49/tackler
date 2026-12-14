@@ -64,7 +64,8 @@ func untaintApply(t *testing.T, s stage2, addresses string) s2result {
 		env[k] = v
 	}
 	s.env = env
-	s.answers = append(s.answers, pull(stateObjects))
+	s.answers = append(s.answers, pull(stateObjects),
+		fakecli.Prefix(fakecli.Answer{Stdout: "Resource instance has been successfully untainted.\n"}, "tofu", "untaint").In(wlDir))
 	return startStage2(t, s)
 }
 

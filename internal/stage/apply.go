@@ -112,6 +112,11 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
 		}
 	}
+	for _, address := range cfg.untaint {
+		if res, err := tofu(stdout, stderr, "untaint", "-no-color", address); res.Failed(err) != nil {
+			return stop(stderr, "tofu untaint failed for stage "+stage+": "+res.Failed(err).Error())
+		}
+	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
