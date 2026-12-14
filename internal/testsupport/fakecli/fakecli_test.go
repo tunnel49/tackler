@@ -539,3 +539,18 @@ func TestRunnerAMissingDirectoryIsAnError(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+func TestRunnerRecordsWhatTheCallGetsOnStandardInput(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"))
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"state", "push", "-"}, Stdin: strings.NewReader(`{"version":4}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"state", "push", "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 2 || calls[0].Stdin != `{"version":4}` || calls[1].Stdin != "" {
+		t.Errorf("calls = %+v", calls)
+	}
+}
