@@ -79,3 +79,22 @@ func TestApplysImportListIsMalformed(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An object to import without its block or description
+func TestAnObjectToImportWithoutItsBlockOrDescription(t *testing.T) {
+	for name, tc := range map[string]struct {
+		remove  string
+		missing string
+	}{
+		"the description missing":  {descPath, "no description"},
+		"the import block missing": {wlDir + "/maintenance.tf", "no import block"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := importApply(t, stage2{remove: []string{tc.remove}})
+			msg := stopped(t, res.Result, wlFresh)
+			nothingApplied(t, res.Result)
+			mentions(t, msg, serviceAddr, tc.missing)
+			noExternalCalls(t, res.Result)
+		})
+	}
+}
