@@ -6,6 +6,7 @@ package workflows_test
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -13,11 +14,12 @@ import (
 
 const planWorkflow = "plan.yaml"
 
-// Scenario: The workflow has no inputs and no conditions
+// Scenario: The workflow has no inputs and no conditions (as modified by change
+// sealed-maintenance-operations: the optional inputs stage and operations)
 func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 	_, lines := read(t, planWorkflow)
 	for _, l := range lines {
-		if l.key == "inputs" || l.key == "if" {
+		if l.key == "if" {
 			t.Errorf("line %d: key %s:", l.n, l.key)
 		}
 	}
@@ -43,11 +45,25 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 		}
 		switch l.key {
 		case "workflow_dispatch":
-			if l.value != "" && l.value != "{}" && l.value != "null" {
-				t.Errorf("workflow_dispatch: %q, want nothing under it", l.value)
+			dispatch := direct(children(lines, i))
+			if got := keys(dispatch); strings.Join(got, ",") != "inputs" {
+				t.Errorf("workflow_dispatch holds %q, want only inputs", got)
+				continue
 			}
-			if c := children(lines, i); len(c) != 0 {
-				t.Errorf("workflow_dispatch holds %q, want nothing", keys(c))
+			at := slices.IndexFunc(lines, func(x line) bool { return x.n == dispatch[0].n })
+			inputs := direct(children(lines, at))
+			if got := keys(inputs); strings.Join(sorted(got), ",") != "operations,stage" {
+				t.Errorf("the inputs are %q, want exactly stage and operations", got)
+			}
+			for _, in := range inputs {
+				at := slices.IndexFunc(lines, func(x line) bool { return x.n == in.n })
+				fields := map[string]string{}
+				for _, c := range direct(children(lines, at)) {
+					fields[c.key] = c.value
+				}
+				if fields["type"] != "string" || (fields["required"] != "" && fields["required"] != "false") {
+					t.Errorf("input %s has type %q and required %q, want a string that is not required", in.key, fields["type"], fields["required"])
+				}
 			}
 		case "push":
 			push := children(lines, i)
