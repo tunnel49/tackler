@@ -1,6 +1,6 @@
 ## 1. Test list: `cancel-plans` (spec cancel-plans)
 
-- [ ] 1.1 Scenario "Wrong arguments to cancel-plans": `cancel-plans 12` and `cancel-plans --all`
+- [x] 1.1 Scenario "Wrong arguments to cancel-plans": `cancel-plans 12` and `cancel-plans --all`
 - [ ] 1.2 Scenario "Settings are missing or malformed": no `GITHUB_TOKEN`, `GITHUB_REPOSITORY=tackler`
 - [ ] 1.3 Scenario "Settings are missing or malformed": `GITHUB_API_URL=example-api`
 - [ ] 1.4 The fake GitHub API lists a workflow's runs by status and cancels a run (for Scenario "Unfinished Plan runs are cancelled")
