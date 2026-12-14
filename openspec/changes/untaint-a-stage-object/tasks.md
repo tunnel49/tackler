@@ -21,7 +21,7 @@
 - [x] 2.2 Scenario "Untaint's workflow holds no GitHub or Gandi credential"
 - [x] 2.3 Scenario "Untaint's steps run in order"
 - [x] 2.4 Scenario "The inputs never reach a shell line"
-- [ ] 2.5 Scenario "Untaint never runs beside Plan or Apply"
+- [x] 2.5 Scenario "Untaint never runs beside Plan or Apply"
 - [ ] 2.6 Scenario "Untaint gets the seed project, bucket and key ring from repository variables"
 
 ## 3. Test list: stage 0 (tests/behaviour/stages/0-bootstrap/)

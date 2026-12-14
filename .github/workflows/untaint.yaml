@@ -24,6 +24,11 @@ jobs:
   untaint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: apply
+    # Shared with Plan and Apply: none of them runs while the state's taint is cleared.
+    concurrency:
+      group: tackler-state
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # OIDC token for Google Cloud (environment apply)
