@@ -90,7 +90,7 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
-	p, msg := j.planStage(stage, cfg, env, stdout, stderr)
+	p, msg := j.planStage(stage, cfg, nil, env, stdout, stderr)
 	if msg != "" {
 		return discard(msg)
 	}
@@ -136,7 +136,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if !j.known(stage) {
 			return stop(stderr, "unknown stage "+stage)
 		}
-		p, msg := j.planStage(stage, cfg, env, stdout, stderr)
+		var ops []operations.Op
+		if stage == cfg.opsStage {
+			ops = cfg.ops
+		}
+		p, msg := j.planStage(stage, cfg, ops, env, stdout, stderr)
 		if msg != "" {
 			return discard(msg)
 		}
@@ -234,7 +238,7 @@ func missingDeclared(stage string, declared map[string]bool, get func(string) st
 // planStage plans one known stage with its key, found on the key ring, acting as the stage's
 // read-only account, and returns the result, or why it stopped. It leaves a saved plan only when
 // the stage has changes.
-func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
+func (j job) planStage(stage string, cfg config, ops []operations.Op, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
 	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
 	imports, err := FindImports(j.path(dir))
@@ -328,6 +332,16 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 	}
 	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	if len(ops) > 0 {
+		// The stage's plan without the operations tells whether each can be done (Decision 2).
+		res, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json", "plan.tfplan"}, Dir: dir, Env: tofuEnv})
+		if f := res.Failed(err); f != nil {
+			return planned{}, "can't read the plan of stage " + stage + ": " + f.Error()
+		}
+		if msg := checkOperations(stage, ops, []byte(res.Stdout)); msg != "" {
+			return planned{}, msg
+		}
+	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
