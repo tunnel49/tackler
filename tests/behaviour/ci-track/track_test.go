@@ -382,3 +382,25 @@ rename to tofu/2-workloads/modules/labels/maintenance.tf
 	wantRefused(t, "A renamed maintenance.tf is refused", res,
 		"tofu/2-workloads/maintenance.tf", "tofu/2-workloads/modules/labels/maintenance.tf", "a maintenance pull request renames no file")
 }
+
+// Scenario: A line added inside a block already there is refused
+func TestALineAddedInsideABlockAlreadyThereIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		// Before: a dated removed block on lines 3 to 6, from on line 5.
+		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+index 6a7b8c9..0d1e2f3 100644
+--- a/tofu/1-resman/maintenance.tf
++++ b/tofu/1-resman/maintenance.tf
+@@ -5,0 +6 @@
++  lifecycle { destroy = false }
+`,
+		files: map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+# 2026-12-14: weave's folder is managed by hand from now on
+removed {
+  from = google_folder.unit
+  lifecycle { destroy = false }
+}
+`},
+	})
+	wantRefused(t, "A line added inside a block already there is refused", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
+}
