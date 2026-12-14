@@ -707,3 +707,23 @@ func TestAnAddedImportBlockWithoutItsDescriptionIsRefused(t *testing.T) {
 	wantRefused(t, "An added import block without its description is refused", res,
 		"tofu/1-resman/maintenance.tf:4", "google_folder.audit", "no description")
 }
+
+// Scenario: A changed description is refused
+func TestAChangedDescriptionIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + modified(auditDescribed),
+		diff: addsAuditBlock + `diff --git a/` + auditDescribed + ` b/` + auditDescribed + `
+index 3b18e51..8d1f2a4 100644
+--- a/` + auditDescribed + `
++++ b/` + auditDescribed + `
+@@ -6 +6 @@
+-  "attributes": {"display_name": "described-value-y", "parent": "organizations/1"}
++  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+`,
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantRefused(t, "A changed description is refused", res, auditDescribed, "a maintenance pull request only adds new descriptions")
+}
