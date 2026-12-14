@@ -11,6 +11,7 @@
 package behaviour_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,5 +176,31 @@ func TestTheObjectsAreUntaintedWithTheReadWriteAccessBeforeTheNewPlan(t *testing
 	}
 	if planned < 0 || at > planned {
 		t.Errorf("untainted after the new plan was made; calls:\n%s", callList(res.Result))
+	}
+}
+
+// Scenario: The objects are untainted, then planned and applied (applied from the new plan, the
+// untainted section before the applied one, the other tainted object untouched)
+func TestTheObjectsAreUntaintedThenPlannedAndApplied(t *testing.T) {
+	res := untaintApply(t, stage2{}, serviceAddr)
+	wantStage2Applied(t, res)
+	for _, c := range applies(res.Result) {
+		if savedPlanArg(c) != "fresh.tfplan" {
+			t.Errorf("%s does not apply the new plan", c.Line())
+		}
+	}
+	if got := untaintedAddresses(res.Result, wlDir); slices.Contains(got, bugAddr) {
+		t.Errorf("%s was untainted; untainted: %q", bugAddr, got)
+	}
+	heading := "## Stage 2-workloads: untainted"
+	sec := sectionFrom(res.Summary, heading)
+	if sec == "" {
+		t.Fatalf("GITHUB_STEP_SUMMARY has no section that starts with %q:\n%s", heading, res.Summary)
+	}
+	if !hasLine(sec, "- `"+serviceAddr+"`") {
+		t.Errorf("the section %q does not list %s:\n%s", heading, serviceAddr, sec)
+	}
+	if at, applied := strings.Index(res.Summary, heading), strings.Index(res.Summary, wlApplied); applied < 0 || at > applied {
+		t.Errorf("the section %q is not before %q:\n%s", heading, wlApplied, res.Summary)
 	}
 }
