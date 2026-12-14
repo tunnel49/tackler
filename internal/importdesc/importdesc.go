@@ -13,14 +13,17 @@
 //   - Read(root, stage) lists and reads a stage's imports/ directory (Plan and Apply).
 //   - ReadAll(root) reads every file under an imports/ directory of root's tofu/ (ci's rules).
 //   - CheckPath(p) checks a description's place and name.
+//   - Parse(p, data) reads a description's content in the form.
 //
 // Messages name files, addresses and attribute names, never an attribute's value.
 package importdesc
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -30,6 +33,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // Description is one description: its file's path from the repository's top (slashes), and
@@ -133,15 +138,82 @@ func readFile(root, p string) (Description, error) {
 	if err != nil {
 		return Description{}, fmt.Errorf("can't read the description %s: %v", p, err)
 	}
-	var raw struct {
-		To            string                     `json:"to"`
-		ID            string                     `json:"id"`
-		Provider      string                     `json:"provider"`
-		SchemaVersion int                        `json:"schema_version"`
-		Attributes    map[string]json.RawMessage `json:"attributes"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	desc, err := Parse(p, data)
+	if err != nil {
 		return Description{}, fmt.Errorf("can't read the description %s: %v", p, err)
 	}
-	return Description{Path: p, To: raw.To, ID: raw.ID, Provider: raw.Provider, SchemaVersion: raw.SchemaVersion, Attributes: raw.Attributes}, nil
+	return desc, nil
+}
+
+// keys are a description's keys, each required.
+var keys = []string{"to", "id", "provider", "schema_version", "attributes"}
+
+// providerAddress matches a provider configuration address as the state writes it.
+var providerAddress = regexp.MustCompile(`^provider\["[^"\\]+"\](\.[A-Za-z_][A-Za-z0-9_-]*)?$`)
+
+// Parse reads data, the content of the description at p (its path from the repository's
+// top), in the form: one JSON object with exactly the keys to, id, provider, schema_version
+// and attributes. The error says why it is not in the form, never with a value.
+func Parse(p string, data []byte) (Description, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	notJSON := func(err error) error {
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) {
+			return fmt.Errorf("it is not JSON (at byte %d)", syntax.Offset)
+		}
+		return errors.New("it is not JSON (it ends too soon)")
+	}
+	if t, err := dec.Token(); err != nil {
+		return Description{}, notJSON(err)
+	} else if t != json.Delim('{') {
+		return Description{}, errors.New("it is not a JSON object")
+	}
+	fields := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return Description{}, notJSON(err)
+		}
+		key := t.(string)
+		if !slices.Contains(keys, key) {
+			return Description{}, fmt.Errorf("it has a key %q: a description has exactly the keys %s", key, strings.Join(keys, ", "))
+		}
+		if _, twice := fields[key]; twice {
+			return Description{}, fmt.Errorf("it has the key %q twice", key)
+		}
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return Description{}, notJSON(err)
+		}
+		fields[key] = v
+	}
+	if _, err := dec.Token(); err != nil {
+		return Description{}, notJSON(err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Description{}, errors.New("it holds more than one JSON value")
+	}
+	for _, k := range keys {
+		if _, ok := fields[k]; !ok {
+			return Description{}, fmt.Errorf("it has no %q: a description has exactly the keys %s", k, strings.Join(keys, ", "))
+		}
+	}
+	d := Description{Path: p}
+	if json.Unmarshal(fields["to"], &d.To) != nil || !planid.LiteralAddress(d.To) {
+		return Description{}, errors.New(`its "to" is not one literal resource address (no data source, no module alone, no splat, no template)`)
+	}
+	if json.Unmarshal(fields["id"], &d.ID) != nil || d.ID == "" {
+		return Description{}, errors.New(`its "id" is not a string that isn't empty`)
+	}
+	if json.Unmarshal(fields["provider"], &d.Provider) != nil || !providerAddress.MatchString(d.Provider) {
+		return Description{}, errors.New(`its "provider" is not a provider configuration address as the state writes it (provider["<source>"], with .<alias> for an aliased one)`)
+	}
+	if json.Unmarshal(fields["schema_version"], &d.SchemaVersion) != nil || d.SchemaVersion < 0 {
+		return Description{}, errors.New(`its "schema_version" is not a whole number, 0 or more`)
+	}
+	if json.Unmarshal(fields["attributes"], &d.Attributes) != nil || d.Attributes == nil {
+		return Description{}, errors.New(`its "attributes" is not a JSON object`)
+	}
+	return d, nil
 }
