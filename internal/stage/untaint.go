@@ -51,6 +51,10 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if f := state.Failed(err); f != nil {
 		return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
 	}
+	if res, err := j.run(run.Command{Name: "tofu", Args: []string{"init", "-input=false", "-no-color", "-lock=false",
+		"-backend-config=bucket=" + cfg.bucket, "-backend-config=prefix=" + stage}, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr}); res.Failed(err) != nil {
+		return stop(stderr, "tofu init failed for stage "+stage+": "+res.Failed(err).Error())
+	}
 	// The state holds values: it is read, never printed.
 	shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
 	if f := shown.Failed(err); f != nil {
