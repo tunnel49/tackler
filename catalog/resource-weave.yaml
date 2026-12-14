@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: weave
+  title: Unit weave
+  description: The unit folder for weave's projects (stage 1; projects made by stage 2, none yet).
+  labels:
+    tunnel49.net/integrity-tier: product
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:units

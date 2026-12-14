@@ -1,0 +1,14 @@
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: tackler
+  title: Tackler
+  description: tunnel49's setup as code, the Google Cloud organization and GitHub, managed with OpenTofu.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+spec:
+  owner: user:noclearreaction
+  domain: platform

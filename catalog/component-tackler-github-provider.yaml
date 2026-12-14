@@ -1,0 +1,17 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler-github-provider
+  title: Tackler's GitHub provider
+  description: Tackler's own OpenTofu provider for GitHub, built from the checkout by Plan and Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+    backstage.io/source-location: url:https://github.com/tunnel49/tackler/tree/main/internal/githubprovider/
+spec:
+  type: library
+  lifecycle: production
+  owner: user:noclearreaction
+  system: tackler

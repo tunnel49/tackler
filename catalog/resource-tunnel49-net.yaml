@@ -1,0 +1,13 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-net
+  title: Organization tunnel49.net
+  description: The Google Cloud organization.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-organization
+  owner: user:noclearreaction
+  system: tackler

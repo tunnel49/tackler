@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-repos
+  title: App t49-tackler-repos
+  description: Manages repository settings in stage 2's Apply.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/repos.json
+    tunnel49.net/client-id: Iv23liJkKrYCfDE1AUro
+    tunnel49.net/permission-ceiling: administration=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring

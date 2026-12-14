@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-seed-project
+  title: Seed project
+  description: Tackler's own project, with the workload identity pool, state bucket and key ring (stage 0).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-project
+  owner: user:noclearreaction
+  system: tackler
+  dependsOn:
+    - resource:foundation
