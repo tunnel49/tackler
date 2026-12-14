@@ -38,6 +38,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 					problems = append(problems, fmt.Sprintf("%s: a maintenance pull request deletes no file", c.from))
 					continue
 				}
+				if c.from != c.to {
+					problems = append(problems, fmt.Sprintf("%s → %s: a maintenance pull request renames no file", c.from, c.to))
+				}
 				for _, n := range c.removed {
 					problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))
 				}
