@@ -47,7 +47,7 @@ func TestARunWithoutUntaintInputsIsAsBefore(t *testing.T) {
 	base := sealRun(t, planRun{changes: resman.name})
 	succeeded(t, base)
 	variants := map[string]planRun{
-		"both empty":              {env: map[string]string{untaintStage: "", untaintList: ""}},
+		"both empty":             {env: map[string]string{untaintStage: "", untaintList: ""}},
 		"stage none, no address": {env: map[string]string{untaintStage: "none", untaintList: ""}},
 	}
 	for name, r := range variants {
@@ -72,6 +72,60 @@ func TestARunWithoutUntaintInputsIsAsBefore(t *testing.T) {
 				if got[f] != content {
 					t.Errorf("%s/%s = %q, want %q (the run without untaint inputs)", sealed, f, got[f], content)
 				}
+			}
+		})
+	}
+}
+
+// The objects of an untaint run's stage 2 state (the spec's conventions).
+const (
+	serviceAddr = "google_cloud_run_v2_service.tackler"
+	bugAddr     = `module.labels.github_label.this["tackler/bug"]`
+	projectAddr = `module.unit["weave"].module.project["example"].google_project.this`
+)
+
+// stage2Settings are the settings plan-run adds for the repository's own tofu/2-workloads/.
+func stage2Settings() map[string]string {
+	return map[string]string{
+		"GITHUB_REPOSITORY_OWNER": owner,
+		"BILLING_ACCOUNT":         "0A0A0A-1B1B1B-2C2C2C",
+		"SEED_PROJECT_NUMBER":     "123456789012",
+		"SIGNIN_IMAGE":            digestA,
+	}
+}
+
+// untaintRun is an untaint run (the spec's conventions) changed by r: the repository's own
+// tofu/2-workloads/ with its settings, and the untaint inputs stage and addresses; r's env
+// wins, so a test can unset or change them.
+func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result {
+	t.Helper()
+	env := stage2Settings()
+	env[untaintStage] = stage
+	env[untaintList] = addresses
+	for k, v := range r.env {
+		env[k] = v
+	}
+	r.env = env
+	files := realStage(t, workloads.name)
+	for k, v := range r.files {
+		files[k] = v
+	}
+	r.files = files
+	return sealRun(t, r)
+}
+
+// --- Requirement: The untaint inputs are checked before anything is called ---
+
+// Scenario: Unknown stage to untaint in
+func TestUnknownStageToUntaintIn(t *testing.T) {
+	for _, s := range []string{"3-nothing", "resman"} {
+		t.Run(s, func(t *testing.T) {
+			res := untaintRun(t, planRun{files: map[string]string{sealed + "/" + record: "{}\n"}}, s, serviceAddr)
+			msg := runStopped(t, res)
+			mentions(t, msg, "unknown stage", s)
+			usesNoStage(t, res)
+			if res.Exists(sealed) {
+				t.Errorf("%s/ exists after the run", sealed)
 			}
 		})
 	}
