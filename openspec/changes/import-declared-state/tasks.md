@@ -35,7 +35,7 @@
 
 ## 3. Plan: the seeded copy (spec stage-import)
 
-- [ ] 3.1 Scenario "The plan is made against the seeded copy": the object as described, under the description's provider; the other object as in the state
+- [x] 3.1 Scenario "The plan is made against the seeded copy": the object as described, under the description's provider; the other object as in the state
 - [ ] 3.2 Scenario "The plan is made against the seeded copy": only stage 2's read-only access, only `key-2`
 - [ ] 3.3 Scenario "An object inside a module, with an index": module path; a key joining an existing `for_each` resource
 - [ ] 3.4 Scenario "The stage's state is left as it was by an import"; and "No writing command is called" (stage-plan, modified)

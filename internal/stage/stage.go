@@ -326,6 +326,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	// The state is read once, never printed (design.md Decision 2 of import-declared-state):
 	// for the objects to untaint and for those the code would adopt.
 	var pulled []byte
+	var needed []importdesc.Description // the descriptions of objects not in the state
 	if stage == cfg.untaintStage || len(imports) > 0 {
 		var objects map[string]bool
 		var msg string
@@ -348,7 +349,6 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		}
 		// The descriptions of objects not in the state are checked against the providers'
 		// schema, read offline (design.md Decision 3 of import-declared-state).
-		var needed []importdesc.Description
 		for _, p := range pairs {
 			if _, ok := objects[p.Description.To]; !ok {
 				needed = append(needed, p.Description)
@@ -360,9 +360,15 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
 	var plan run.Result
-	if stage == cfg.untaintStage {
+	if stage == cfg.untaintStage || len(needed) > 0 {
+		// One copy of the state, with the objects to untaint untainted and the described objects
+		// added (design.md Decision 2 of import-declared-state).
+		var untaint []string
+		if stage == cfg.untaintStage {
+			untaint = cfg.untaint
+		}
 		var msg string
-		if plan, msg = j.planUntainted(stage, pulled, cfg.untaint, planArgs, tofuEnv, stdout, stderr); msg != "" {
+		if plan, msg = j.planCopy(stage, pulled, untaint, needed, planArgs, tofuEnv, stdout, stderr); msg != "" {
 			return planned{}, msg
 		}
 	} else {
