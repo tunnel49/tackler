@@ -36,7 +36,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.refuseState(w)
 		return
 	}
-	start, err := s.open(c.Value)
+	start, err := s.open(preSignInCookie, c.Value)
 	sameState := err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1
 	if !sameState || s.cfg.Now().Sub(start.at) > stateLife || !s.use(start) {
 		fmt.Fprintln(s.cfg.Log, "sign-in: a state was refused")

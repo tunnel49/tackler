@@ -48,6 +48,8 @@ type Service struct {
 	address  string       // the service's own address, SERVICE_URL
 	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
 	org      string       // the organization, GITHUB_ORG
+	manifest string       // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
+	appName  string       // the sign-in App's name, from its manifest
 
 	mu        sync.Mutex
 	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
@@ -59,7 +61,7 @@ type Service struct {
 }
 
 // settings the service needs to start.
-var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET"}
+var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST"}
 
 // New makes the service from cfg, or stops with an error, logged, when a setting is missing.
 func New(cfg Config) (*Service, error) {
@@ -72,6 +74,11 @@ func New(cfg Config) (*Service, error) {
 	}
 	if len(missing) > 0 {
 		err := errors.New("missing settings: " + strings.Join(missing, ", "))
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	manifest, appName, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL"))
+	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
@@ -104,6 +111,8 @@ func New(cfg Config) (*Service, error) {
 		address:  get("SERVICE_URL"),
 		approver: get("APPROVER_GITHUB_ID"),
 		org:      get("GITHUB_ORG"),
+		manifest: manifest,
+		appName:  appName,
 		sealer:   sealer,
 		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},
@@ -123,6 +132,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.callback(w, r)
 	case "/signout":
 		s.signOut(w, r)
+	case "/setup":
+		// The Create form posts to GitHub: only that origin joins form-action, here only.
+		w.Header().Set("Content-Security-Policy", strings.Replace(securityHeaders["Content-Security-Policy"],
+			"form-action 'self'", "form-action "+s.cfg.GitHubURL, 1))
+		s.setup(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -143,9 +157,10 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	a, err := s.readApp(context.Background())
 	switch {
 	case errors.Is(err, errNotSetUp):
-		s.unavailable(w, http.StatusServiceUnavailable,
-			"The sign-in App isn't set up: its secret has no version yet. Run the workflow \"Setup · Import an App key\" to import it.",
-			err.Error())
+		s.unavailableWith(w, http.StatusServiceUnavailable, problem{
+			Message: "The sign-in App isn't set up: its secret has no version yet. Create the App, then run the workflow \"Setup · Import an App key\" to import it.",
+			Setup:   true,
+		}, err.Error())
 	case errors.Is(err, errUnreadable):
 		s.unavailable(w, http.StatusInternalServerError,
 			"The sign-in secret can't be read: its latest version isn't JSON with a client_id and a client_secret.", err.Error())
@@ -168,7 +183,7 @@ func (s *Service) redirectToGitHub(w http.ResponseWriter, r *http.Request, a app
 		}
 		*v = id
 	}
-	sealed, err := s.seal(signInStart{state, verifier, s.cfg.Now()})
+	sealed, err := s.seal(preSignInCookie, signInStart{state, verifier, s.cfg.Now()})
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, notAvailable, "No random value could be made: "+err.Error())
 		return
@@ -206,15 +221,20 @@ var securityHeaders = map[string]string{
 	"Cache-Control":              "no-store",
 }
 
-// problem is a page that says what went wrong, with a reference to the log line that says why.
-type problem struct{ Message, Reference string }
+// problem is a page that says what went wrong, with a reference to the log line that says why,
+// and with Setup a link to the setup page.
+type problem struct {
+	Message, Reference string
+	Setup              bool
+}
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>{{.Message}}</p>
-{{if .Reference}}<p>Reference: {{.Reference}}</p>
+{{if .Setup}}<p><a href="/setup">Create the sign-in App</a></p>
+{{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
 {{end}}</body>
 </html>
 `))
@@ -225,9 +245,14 @@ const notAvailable = "Sign-in isn't available right now. Give the reference belo
 // unavailable answers a visitor without a session with message and a new reference, and logs
 // upstream, the reason, with that reference: the reason stays out of the page.
 func (s *Service) unavailable(w http.ResponseWriter, status int, message, upstream string) {
-	ref := s.reference()
-	fmt.Fprintf(s.cfg.Log, "sign-in: failed (reference %s): %q\n", ref, upstream)
-	writeProblem(w, status, problem{Message: message, Reference: ref})
+	s.unavailableWith(w, status, problem{Message: message}, upstream)
+}
+
+// unavailableWith is unavailable with the page p, given its reference.
+func (s *Service) unavailableWith(w http.ResponseWriter, status int, p problem, upstream string) {
+	p.Reference = s.reference()
+	fmt.Fprintf(s.cfg.Log, "sign-in: failed (reference %s): %q\n", p.Reference, upstream)
+	writeProblem(w, status, p)
 }
 
 // reference names one failure in the log: the time to the second and a count, no random value.

@@ -69,8 +69,13 @@ func settings() map[string]string {
 		"GITHUB_ORG":         "tunnel49",
 		"SERVICE_URL":        "https://tackler.example",
 		"SIGNIN_SECRET":      secretName,
+		"SIGNIN_MANIFEST":    manifest,
 	}
 }
+
+// manifest is the sign-in App's manifest of the spec (requirement "The service starts only with
+// its own App's manifest").
+const manifest = `{"name":"t49-tackler-signin","url":"https://tackler.example","callback_urls":["https://tackler.example/callback"],"public":false}`
 
 func environ(m map[string]string) []string {
 	var env []string
@@ -94,7 +99,7 @@ func config(f fakes, env map[string]string, log *bytes.Buffer) signin.Config {
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID"} {
+	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST"} {
 		t.Run(missing, func(t *testing.T) {
 			f := newFakes(t)
 			env := settings()
@@ -249,7 +254,7 @@ func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key"} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup">`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
@@ -1341,7 +1346,11 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		"GET /signin":             s.get(t, "/signin"),
 		"a refused callback":      s.get(t, "/callback?code=c0de"),
 		"an unknown path":         s.get(t, "/no-such-page"),
+		"GET /setup":              s.get(t, "/setup"),
 	}
+	setupState, setupJar := s.startSetup(t)
+	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)
+	pages["a refused setup return"] = s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), setupJar)
 	in := s.signIn(t)
 	pages["the signed-in callback"] = in.callback
 	cookie := cookieNamed(in.callback, sessionCookie)
