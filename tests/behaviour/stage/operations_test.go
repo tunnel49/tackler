@@ -232,3 +232,17 @@ func TestTheRecordHoldsTheOperations(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Operations are sealed without other changes
+func TestOperationsAreSealedWithoutOtherChanges(t *testing.T) {
+	res := operationsRun(t, resman, "untaint google_folder.units", stateOf("google_folder.units!"), tofuplan.Plan{}, 0)
+	succeeded(t, res)
+	for _, l := range []string{"stage=1-resman", "changes=true"} {
+		if !hasLine(res.Output, l) {
+			t.Errorf("GITHUB_OUTPUT does not hold %s:\n%s", l, res.Output)
+		}
+	}
+	if ids := planIDs(res.Summary); len(ids) != 1 {
+		t.Errorf("the run page shows %d plan IDs, want 1\nsummary:\n%s", len(ids), res.Summary)
+	}
+}
