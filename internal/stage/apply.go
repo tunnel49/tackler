@@ -169,6 +169,7 @@ type applyConfig struct {
 	image       signinimage.Layout      // the built sign-in image
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
+	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -208,6 +209,9 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
+	var bad []string
+	c.untaint, bad = untaintAddresses(get)
+	problems = append(problems, bad...)
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)
 	}

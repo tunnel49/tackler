@@ -27,6 +27,18 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 	if stage != "" && !slices.Contains(stages, stage) {
 		problems = append(problems, "unknown stage "+stage+" to untaint in (UNTAINT_STAGE)")
 	}
+	addresses, bad := untaintAddresses(get)
+	problems = append(problems, bad...)
+	if (stage == "") != (len(addresses) == 0) {
+		problems = append(problems, "an untaint needs both a stage and the addresses to untaint (UNTAINT_STAGE and UNTAINT)")
+	}
+	return stage, addresses, problems
+}
+
+// untaintAddresses reads UNTAINT, the addresses to untaint separated by white space, in the
+// order given, and lists every one that is not a literal resource address or is given twice.
+func untaintAddresses(get func(string) string) ([]string, []string) {
+	var problems []string
 	addresses := strings.Fields(get("UNTAINT"))
 	for i, a := range addresses {
 		if !LiteralAddress(a) {
@@ -35,10 +47,7 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 			problems = append(problems, a+" is given twice (UNTAINT)")
 		}
 	}
-	if (stage == "") != (len(addresses) == 0) {
-		problems = append(problems, "an untaint needs both a stage and the addresses to untaint (UNTAINT_STAGE and UNTAINT)")
-	}
-	return stage, addresses, problems
+	return addresses, problems
 }
 
 // pulledResource is a resource of a state as `tofu state pull` prints it.

@@ -50,7 +50,7 @@
 ## 5. Apply (specs stage-untaint, stage-apply)
 
 - [x] 5.1 Scenario "Apply without objects to untaint untaints nothing"
-- [ ] 5.2 Scenario "Apply's untaint list is malformed": a `data.` address, `-lock=false`, an address twice; nothing called
+- [x] 5.2 Scenario "Apply's untaint list is malformed": a `data.` address, `-lock=false`, an address twice; nothing called
 - [ ] 5.3 Scenario "Apply's existing checks come first": another state generation; the read-write access refused
 - [ ] 5.4 Scenario "An object no longer in the state": nothing untainted, no write token, tokens revoked
 - [ ] 5.5 Scenario "An object no longer tainted"
