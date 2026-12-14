@@ -27,7 +27,7 @@
 
 ## 2. Test list: the track decision (spec state-maintenance)
 
-- [ ] 2.1 Scenario "A push takes the normal track" (git never called)
+- [x] 2.1 Scenario "A push takes the normal track" (git never called)
 - [ ] 2.2 Scenario "A pull request that adds a block to a maintenance.tf"
 - [ ] 2.3 Scenario "The normal track is handed on"
 - [ ] 2.4 Scenario "A pull request that also changes another file"

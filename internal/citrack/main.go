@@ -1,0 +1,49 @@
+package citrack
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/run"
+)
+
+// Main decides ci's track for one run, in dir (ci's checkout), with settings from env, and
+// hands it on as track=<maintenance|normal> in GITHUB_OUTPUT. It returns the exit code.
+func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
+	get := lookup(env)
+	if err := handOn(get("GITHUB_OUTPUT"), "normal"); err != nil {
+		annotate.Error(stderr, err.Error())
+		return 1
+	}
+	return 0
+}
+
+// handOn appends track=<track> to the file GITHUB_OUTPUT names.
+func handOn(output, track string) error {
+	if output == "" {
+		return fmt.Errorf("GITHUB_OUTPUT is not set: the track can't be handed on")
+	}
+	f, err := os.OpenFile(output, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return fmt.Errorf("can't hand on the track: %v", err)
+	}
+	if _, err := fmt.Fprintf(f, "track=%s\n", track); err != nil {
+		f.Close()
+		return fmt.Errorf("can't hand on the track: %v", err)
+	}
+	return f.Close()
+}
+
+// lookup returns the value of a variable in env, the last one winning as in exec.
+func lookup(env []string) func(string) string {
+	vars := map[string]string{}
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			vars[k] = v
+		}
+	}
+	return func(name string) string { return vars[name] }
+}
