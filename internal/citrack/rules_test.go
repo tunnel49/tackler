@@ -277,3 +277,15 @@ import {
 `,
 	})
 }
+
+// Scenario: An import in a module's maintenance.tf is refused
+func TestAnImportInAModulesMaintenanceTfIsRefused(t *testing.T) {
+	fails(t, "An import in a module's maintenance.tf is refused", map[string]string{
+		"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: adopt a label made by hand
+import {
+  to = github_label.this["tackler/tackler:proof"]
+  id = "tackler:tackler:proof"
+}
+`,
+	}, "tofu/2-workloads/modules/labels/maintenance.tf:2", "import blocks belong in the stage's own directory")
+}
