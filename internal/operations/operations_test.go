@@ -96,3 +96,37 @@ func TestOneAddressOneOperation(t *testing.T) {
 		})
 	}
 }
+
+// The run-only code of the operations (design.md Decisions 3 and 6): import, removed (the object
+// kept) and moved blocks; untaint has none.
+func TestTheRunOnlyCode(t *testing.T) {
+	ops, err := operations.Parse("untaint google_folder.t\nimport module.repos.github_repository.repo[\"loom\"] tunnel49/loom\n" +
+		"forget google_folder.old\nmove google_folder.a google_folder.b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `import {
+  to = module.repos.github_repository.repo["loom"]
+  id = "tunnel49/loom"
+}
+
+removed {
+  from = google_folder.old
+  lifecycle {
+    destroy = false
+  }
+}
+
+moved {
+  from = google_folder.a
+  to   = google_folder.b
+}
+`
+	if got := operations.Code(ops); got != want {
+		t.Errorf("Code =\n%s\nwant\n%s", got, want)
+	}
+	untaint, _ := operations.Parse("untaint google_folder.t")
+	if got := operations.Code(untaint); got != "" {
+		t.Errorf("Code of an untaint = %q, want none", got)
+	}
+}
