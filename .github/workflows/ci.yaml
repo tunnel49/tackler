@@ -32,6 +32,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history: the track compares a pull request's head with where it left its
+          # base branch (their merge base).
+          fetch-depth: 0
 
       - name: Install Go and OpenTofu (pinned versions, hashes checked)
         uses: ./.github/actions/install-toolchain
@@ -50,6 +53,9 @@ jobs:
       # No condition: a failure here fails the job before any step it would skip.
       - name: Decide the track (a pull request that only adds maintenance blocks skips the heavy steps)
         id: track
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: go run ./cmd/ci-track
 
       - if: steps.track.outputs.track != 'maintenance'

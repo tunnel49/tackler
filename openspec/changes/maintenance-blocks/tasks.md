@@ -56,7 +56,7 @@
 
 - [x] 4.1 Scenario "ci runs for every pull request"
 - [x] 4.2 Scenario "The heavy steps run only on the normal track": the decision step before the four, each of the four conditioned on it, the decision step unconditioned
-- [ ] 4.3 Scenario "The commits reach the decision only through the environment" (and the checkout makes the merge base available, design.md Decision 3)
+- [x] 4.3 Scenario "The commits reach the decision only through the environment" (and the checkout makes the merge base available, design.md Decision 3)
 
 ## 5. Documentation
 
