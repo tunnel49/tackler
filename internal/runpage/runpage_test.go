@@ -56,3 +56,13 @@ func TestTheLogHoldsTheSectionWhenThePageCantBeWritten(t *testing.T) {
 		t.Errorf("log = %q", log.String())
 	}
 }
+
+func TestATableRowIsOneLineNamingItsColumns(t *testing.T) {
+	md := "Before\n| Object | Approved plan | New plan | Attributes that differ |\n|---|---|---|---|\n" +
+		"| `a[\"x\\|y\"]` | none | update | `labels`, `name` |\n| output `o` | update | none | |\nAfter\n"
+	want := "Before\nObject: a[\"x|y\"]; Approved plan: none; New plan: update; Attributes that differ: labels, name\n" +
+		"Object: output o; Approved plan: update; New plan: none\nAfter\n"
+	if got := runpage.Text(md); got != want {
+		t.Errorf("Text =\n%q\nwant\n%q", got, want)
+	}
+}

@@ -167,7 +167,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		// Its standard output can hold the live values: it is not shown.
 		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
 		failed := refresh.Failed(err)
-		// The log carries the differences too, not only the run page.
+		// The run page's section and its log copy, then the differences again, just before the
+		// stop that refers to them.
+		pageErr := runpage.Append(j.path(cfg.summary), stderr, notApplied(stage, diffs, cfg.untaint, failed == nil))
 		fmt.Fprint(stderr, differencesLog(stage, diffs))
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed above and on the run page); "
 		if len(cfg.untaint) > 0 {
@@ -181,8 +183,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
 				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 		}
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint, failed == nil)); err != nil {
-			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		if pageErr != nil {
+			msg += " (the run page can't be written: " + oneLine(pageErr) + ")"
 		}
 		// The message says the untaint itself; the replaced stop would say it twice.
 		annotate.Error(stderr, msg)
