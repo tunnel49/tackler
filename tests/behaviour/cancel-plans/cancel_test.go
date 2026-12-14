@@ -201,3 +201,14 @@ func TestUnfinishedPlanRunsAreCancelled(t *testing.T) {
 	sameRuns(t, cancelled(t, api), "11", "12", "13", "14", "15")
 	mentions(t, res.Stdout, "11", "12", "13", "14", "15")
 }
+
+// Scenario: No Plan run to cancel
+func TestNoPlanRunToCancel(t *testing.T) {
+	api := withRuns(t, map[int64]string{16: "completed"})
+	res := runCancel(t, api, cancel{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, cancelled(t, api))
+	mentions(t, res.Stdout, "No Setup · Plan run to cancel")
+}
