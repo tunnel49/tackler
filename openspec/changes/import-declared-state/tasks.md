@@ -13,7 +13,7 @@
 - [x] 1.11 Scenario "Added blocks pass" with the import's description
 - [x] 1.12 Scenario "An added import block without its description is refused"
 - [x] 1.13 Scenario "A changed description is refused"
-- [ ] 1.14 Scenario "An added description that breaks a rule is refused"
+- [x] 1.14 Scenario "An added description that breaks a rule is refused"
 - [ ] 1.15 Scenario "The added descriptions are listed": file, `to`, `id`; no attribute value
 
 ## 2. Plan: finding and checking descriptions (specs stage-import, stage-plan)

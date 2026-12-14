@@ -727,3 +727,17 @@ index 3b18e51..8d1f2a4 100644
 	})
 	wantRefused(t, "A changed description is refused", res, auditDescribed, "a maintenance pull request only adds new descriptions")
 }
+
+// Scenario: An added description that breaks a rule is refused
+func TestAnAddedDescriptionThatBreaksARuleIsRefused(t *testing.T) {
+	withNotes := strings.Replace(auditDescription, `"schema_version": 0,`, `"schema_version": 0, "notes": "made by hand",`, 1)
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, withNotes),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 withNotes,
+		},
+	})
+	wantRefused(t, "An added description that breaks a rule is refused", res, auditDescribed)
+}
