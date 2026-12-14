@@ -82,6 +82,9 @@ func runEnv() map[string]string {
 		"GITHUB_RUN_ID": runID,
 		"GITHUB_SHA":    commit,
 		"KEYRING":       keyring,
+		// The repository's address (change plan-id-copy-and-apply-link).
+		"GITHUB_SERVER_URL": "https://github.com",
+		"GITHUB_REPOSITORY": "tunnel49/tackler",
 	}
 	return env
 }

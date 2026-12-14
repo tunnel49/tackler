@@ -1,5 +1,5 @@
 # Scenario: The workloads read-write identity manages Cloud Run
-# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/stage-access/spec.md: two roles; the repository's config/gcp/org.yaml.
+# (openspec/changes/archive/2026-12-14-cloud-run-create-unconditioned/specs/stage-access/spec.md: two roles, the create unconditioned; the repository's config/gcp/org.yaml.
 # The Go test checks that no planned grant, whatever its address, gives it a roles/run.* role.)
 
 mock_provider "google" {}
@@ -150,8 +150,8 @@ run "the_workloads_read_write_identity_manages_cloud_run" {
   }
   assert {
     condition = toset(google_project_iam_custom_role.run_deployer.permissions) == toset([
-      "run.services.create", "run.services.get", "run.services.update", "run.services.delete",
-      "run.services.getIamPolicy", "run.services.setIamPolicy",
+      "run.services.get", "run.services.update", "run.services.delete",
+      "run.services.getIamPolicy",
       "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
       "run.routes.get", "run.routes.list",
     ])
@@ -163,9 +163,10 @@ run "the_workloads_read_write_identity_manages_cloud_run" {
   }
   assert {
     condition = toset(google_project_iam_custom_role.run_lister.permissions) == toset([
-      "run.services.list", "run.operations.get", "run.operations.list", "run.locations.list",
+      "run.services.list", "run.services.create", "run.services.setIamPolicy",
+      "run.operations.get", "run.operations.list", "run.locations.list",
     ])
-    error_message = "tacklerRunLister does not hold exactly run.services.list, run.operations.get, run.operations.list and run.locations.list"
+    error_message = "tacklerRunLister does not hold exactly run.services.list, run.services.create, run.services.setIamPolicy, run.operations.get, run.operations.list and run.locations.list"
   }
   assert {
     condition     = trimprefix(google_project_iam_member.run_lister.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_lister.role == "projects/t49-seedaa/roles/tacklerRunLister" && google_project_iam_member.run_lister.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"

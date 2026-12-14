@@ -427,7 +427,10 @@ inputs and no conditions.
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
   `2-workloads`, the modules that need write access at Apply, then the plan ID with how to
-  apply it (see "Seal and plan ID"); or "Nothing to apply". When stage 2 left modules out, that
+  apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
+  shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
+  `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
+  the ID is pasted there); or "Nothing to apply". When stage 2 left modules out, that
   last section also says "Left out until their Apps are ready: <modules>", whether or not there
   is a stage to apply; leaving every module with a credential out is a valid run. Only the stopping stage keeps its
   saved plan. The plan ID is shown once, on the run page, and is not an output.

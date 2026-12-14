@@ -11,7 +11,8 @@ Conventions used in the scenarios below. "The stages" are `0-bootstrap`, `1-resm
 account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is
 `stage plan-run`, started in a directory that holds `tofu/0-bootstrap/`, `tofu/1-resman/` and
 `tofu/2-workloads/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`, and
+`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`,
+`GITHUB_SERVER_URL=https://github.com`, `GITHUB_REPOSITORY=tunnel49/tackler`, and
 `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`); every stage's
 read-only access can be obtained, every stage has a state, with generation
 `170000000000000<n+1>` for stage `<n>-<name>`, `config/github/apps/` holds main's App manifests and
@@ -268,18 +269,19 @@ leaves a dependency lock and a provider binary whose contents name the stage.
 
 ### Requirement: The run page shows the plan ID and how to apply it
 When the run seals a stage, its "Stage to apply" section SHALL show the plan ID, the run's number,
-a dash and 16 lower-case hexadecimal digits, say how to apply it, and say that it holds only while
-main stays at the planned commit.
+a dash and 16 lower-case hexadecimal digits, alone in its own fenced code block so that it can be
+copied in one tap; right after that block it SHALL say how to apply it, with a link to Setup ·
+Apply's workflow page, and say that it holds only while main stays at the planned commit.
 
 #### Scenario: The plan ID on the run page
 - **WHEN** a valid run is made and stage `1-resman` has changes
-- **THEN** the section that starts with `## Stage to apply: 1-resman` holds a line that matches ``^Plan ID: `555-[0-9a-f]{16}`$``
-- **AND** it holds the line `To apply it, start Setup · Apply with this plan ID. Starting that run is the approval.`
+- **THEN** the section that starts with `## Stage to apply: 1-resman` holds the line `Plan ID:`, an empty line, then exactly three lines: ```` ``` ````, a line that matches `^555-[0-9a-f]{16}$`, and ```` ``` ````
+- **AND** after an empty line, the next line is `To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
 - **AND** it holds the line `The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.`
 
 #### Scenario: The plan ID is shown once
 - **WHEN** a valid run is made and stage `2-workloads` has changes
-- **THEN** exactly one line of `GITHUB_STEP_SUMMARY` starts with `Plan ID:`, in the last section, and the plan ID appears nowhere in `GITHUB_OUTPUT`
+- **THEN** exactly one line of `GITHUB_STEP_SUMMARY` starts with `Plan ID:`, in the last section, the plan ID appears exactly once in `GITHUB_STEP_SUMMARY`, and it appears nowhere in `GITHUB_OUTPUT`
 
 ### Requirement: Nothing is kept for Apply when there is nothing to apply
 When no stage has changes, or the run stops, the run SHALL show no plan ID and SHALL leave no
@@ -439,3 +441,14 @@ nowhere.
 - **WHEN** `.github/workflows/plan.yaml` is read as text
 - **THEN** exactly one step builds the sign-in image from the checked-out code, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
 - **AND** no step sets `SIGNIN_IMAGE` from anything but that build, and no step pushes an image or uses a container tool
+
+### Requirement: The run knows its repository's address
+Before using any stage the run SHALL check `GITHUB_SERVER_URL` (`https://` and a host, nothing
+after it) and `GITHUB_REPOSITORY` (`<owner>/<name>`), and SHALL stop naming every one that is
+missing or malformed. A valid run has `GITHUB_SERVER_URL=https://github.com` and
+`GITHUB_REPOSITORY=tunnel49/tackler`.
+
+#### Scenario: The repository's address is missing or malformed
+- **WHEN** a valid run is made with `GITHUB_SERVER_URL` unset and `GITHUB_REPOSITORY=tackler`, or with `GITHUB_SERVER_URL=github.com` and `GITHUB_REPOSITORY` unset
+- **THEN** it stops with one message that names both `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`
+- **AND** it uses no stage, even when no stage would have changes

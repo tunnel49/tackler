@@ -26,6 +26,10 @@ var (
 var (
 	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	// serverForm is GITHUB_SERVER_URL: https:// and a host, nothing after it.
+	serverForm = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
+	// repositoryForm is GITHUB_REPOSITORY: an owner and a repository name.
+	repositoryForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 )
 
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
@@ -166,7 +170,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply, left, id.String(), cfg.commit))
+	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
 	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -382,6 +386,7 @@ func (j job) known(stage string) bool {
 type config struct {
 	seed, bucket, keyring, output, summary string
 	runID, commit                          string // the Plan run's only
+	server, repository                     string // the Plan run's only: the repository's address
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
@@ -390,14 +395,16 @@ func settings(env []string, single bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
-		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA")}
+		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA"),
+		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
 		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
+		{"GITHUB_SERVER_URL", c.server}, {"GITHUB_REPOSITORY", c.repository},
 	} {
-		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA") {
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
 			continue
 		}
 		if s.value == "" {
@@ -422,6 +429,12 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
+	}
+	if !single && c.server != "" && !serverForm.MatchString(c.server) {
+		problems = append(problems, fmt.Sprintf("GITHUB_SERVER_URL is not https:// and a host: %q", c.server))
+	}
+	if !single && c.repository != "" && !repositoryForm.MatchString(c.repository) {
+		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", c.repository))
 	}
 	return c, problems
 }

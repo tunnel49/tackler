@@ -66,7 +66,8 @@ func TestStagePlanNeedsNoStateKey(t *testing.T) {
 func runEnv() []string {
 	return []string{"SEED_PROJECT=example-seed", "STATE_BUCKET=example-state", "GITHUB_OUTPUT=/dev/null",
 		"KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring",
-		"GITHUB_STEP_SUMMARY=/dev/null", "GITHUB_RUN_ID=555", "GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333"}
+		"GITHUB_STEP_SUMMARY=/dev/null", "GITHUB_RUN_ID=555", "GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333",
+		"GITHUB_SERVER_URL=https://github.com", "GITHUB_REPOSITORY=tunnel49/tackler"}
 }
 
 // Scenario: The run's number or commit is missing or malformed
