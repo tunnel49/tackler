@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/operations"
 )
 
 // Stages are the stages a sealed plan can be of.
@@ -169,6 +171,14 @@ func readRecord(dir string) (Record, error) {
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
 	for _, m := range r.Modules {
 		ok = ok && moduleName.MatchString(m)
+	}
+	// Each operation is one, in its canonical form, and no address is in two.
+	for _, line := range r.Operations {
+		ops, err := operations.Parse(line)
+		ok = ok && err == nil && len(ops) == 1 && ops[0].String() == line
+	}
+	if _, err := operations.Parse(strings.Join(r.Operations, "\n")); err != nil {
+		ok = false
 	}
 	if !ok {
 		return Record{}, errMalformed
