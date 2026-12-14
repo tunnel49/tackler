@@ -112,9 +112,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
 		}
 	}
-	for _, address := range cfg.untaint {
+	for i, address := range cfg.untaint {
 		if res, err := tofu(stdout, stderr, "untaint", "-no-color", address); res.Failed(err) != nil {
-			return stop(stderr, "tofu untaint failed for stage "+stage+": "+res.Failed(err).Error())
+			msg := "tofu untaint failed for stage " + stage + " (" + address + "): " + res.Failed(err).Error()
+			if i > 0 {
+				msg += "; " + wereUntainted(cfg.untaint[:i]) + ": the state has changed, run Setup · Plan again"
+			}
+			return stop(stderr, msg)
 		}
 	}
 	if len(cfg.untaint) > 0 {
