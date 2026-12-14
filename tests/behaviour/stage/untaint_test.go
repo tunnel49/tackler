@@ -7,6 +7,7 @@ package behaviour_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/planid"
 	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -681,4 +683,35 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 	}
 	notUsed(t, res, resman, resman.key)
 	notUsed(t, res, workloads, workloads.key)
+}
+
+// --- Requirement: The untaint is sealed with the plan ---
+
+// openSeal runs `plan-id open` of the run's seal with its plan ID, at the run's commit, and
+// returns its result.
+func openSeal(t *testing.T, run inproc.Result) inproc.Result {
+	t.Helper()
+	id := planIDOf(t, run)
+	return inproc.Invoke(t, inproc.Invocation{
+		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Dirs:  []string{bootstrap.dir(), resman.dir(), workloads.dir()},
+		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
+		Prepare: func(t testing.TB, dir string) {
+			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
+		},
+	}, func(dir string, env []string, stdout, stderr io.Writer) int {
+		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+	})
+}
+
+// Scenario: The record tells Apply what to untaint
+func TestTheRecordTellsApplyWhatToUntaint(t *testing.T) {
+	run := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
+	succeeded(t, run)
+	res := openSeal(t, run)
+	if res.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameLines(t, "plan-id open's GITHUB_OUTPUT", res.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
+		"untaint="+serviceAddr+" "+bugAddr)
 }
