@@ -7,20 +7,32 @@ import (
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
-// in which modules, the state generation, and the plan's text. Four backticks, so triple
-// backticks in the plan don't close the block.
-func summary(stage string, changes bool, modules, generation, planText string) string {
+// in which modules, the state generation, the objects Apply will untaint, if any, and the plan's
+// text. Four backticks, so triple backticks in the plan don't close the block.
+func summary(p planned) string {
 	verdict := "none"
-	if changes {
+	switch {
+	case p.untaintOnly:
+		verdict = "untaint only"
+	case p.changes:
 		verdict = "yes"
-		if modules != "" {
-			verdict += " (modules: " + strings.ReplaceAll(modules, ",", ", ") + ")"
+		if p.modules != "" {
+			verdict += " (modules: " + strings.ReplaceAll(p.modules, ",", ", ") + ")"
 		}
 	}
+	planText := p.text
 	if !strings.HasSuffix(planText, "\n") {
 		planText += "\n"
 	}
-	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n````text\n%s````\n\n", stage, verdict, generation, planText)
+	var untaint strings.Builder
+	if len(p.untaint) > 0 {
+		untaint.WriteString("Objects Apply will untaint:\n")
+		for _, a := range p.untaint {
+			untaint.WriteString("- " + span(a) + "\n")
+		}
+		untaint.WriteString("\n")
+	}
+	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n%s````text\n%s````\n\n", p.stage, verdict, p.generation, untaint.String(), planText)
 }
 
 // toApply is the run page's last section: the stage to apply, what the next run plans, and
@@ -82,7 +94,11 @@ func notApplied(stage string, diffs []Difference) string {
 // code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
 // in s answered with a longer fence.
 func code(s string) string {
-	s = strings.ReplaceAll(s, "|", `\|`)
+	return span(strings.ReplaceAll(s, "|", `\|`))
+}
+
+// span puts s in a Markdown code span, a backtick in s answered with a longer fence.
+func span(s string) string {
 	if !strings.Contains(s, "`") {
 		return "`" + s + "`"
 	}

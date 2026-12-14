@@ -175,10 +175,14 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
+	// untaint are the objects Apply untaints (the stage named to untaint in), and untaintOnly
+	// says that the untaint is the plan's only change.
+	untaint     []string
+	untaintOnly bool
 }
 
 func (p planned) section() string {
-	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
+	return summary(p)
 }
 
 // sealedDir is where the run seals the stage to apply for Apply.
@@ -352,6 +356,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	// The untaint is a change of its own: the named stage is sealed even when its plan has no
 	// other.
 	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout}
+	if stage == cfg.untaintStage {
+		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
+	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
