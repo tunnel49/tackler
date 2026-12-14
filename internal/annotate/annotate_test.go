@@ -14,3 +14,15 @@ func TestAnErrorKeepsEveryLineInOneAnnotation(t *testing.T) {
 		t.Errorf("%q, want %q", b.String(), want)
 	}
 }
+
+func TestSpanHoldsABacktick(t *testing.T) {
+	for in, want := range map[string]string{
+		"folders/456":  "`folders/456`",
+		"folders/4`56": "`` folders/4`56 ``",
+		"a``b":         "``` a``b ```",
+	} {
+		if got := annotate.Span(in); got != want {
+			t.Errorf("Span(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

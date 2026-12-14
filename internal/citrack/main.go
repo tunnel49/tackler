@@ -157,7 +157,7 @@ func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, 
 		}
 		// A description not in the form is not listed: the rules below name it.
 		if d, err := importdesc.Parse(e.to, data); err == nil {
-			listed = append(listed, fmt.Sprintf("- `%s`: description of `%s`, id `%s`", d.Path, d.To, d.ID))
+			listed = append(listed, fmt.Sprintf("- %s: description of %s, id %s", annotate.Span(d.Path), annotate.Span(d.To), annotate.Span(d.ID)))
 		}
 	}
 	rules, files, err := check(dir)
@@ -198,14 +198,14 @@ func listing(file string, a addedRun, b block) string {
 	var addr string
 	switch b.kind {
 	case "import":
-		addr = "`" + attrs["to"] + "`"
+		addr = annotate.Span(attrs["to"])
 	case "moved":
-		addr = "from `" + attrs["from"] + "` to `" + attrs["to"] + "`"
+		addr = "from " + annotate.Span(attrs["from"]) + " to " + annotate.Span(attrs["to"])
 	case "removed":
-		addr = "`" + attrs["from"] + "`"
+		addr = annotate.Span(attrs["from"])
 	}
 	comment := strings.TrimSpace(strings.TrimPrefix(commentAbove(a.lines, b.line), "#"))
-	return fmt.Sprintf("- `%s:%d`: %s %s — %s", file, a.start+b.line-1, b.kind, addr, comment)
+	return fmt.Sprintf("- %s: %s %s — %s", annotate.Span(fmt.Sprintf("%s:%d", file, a.start+b.line-1)), b.kind, addr, comment)
 }
 
 // attribute matches an attribute line of a block: its name and its value.

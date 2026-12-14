@@ -220,7 +220,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
-  every line), `internal/ghanswer` (GitHub's own message for an error answer). Test
+  every line; `Span`, a run page's code span that a backtick can't break), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
   and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`

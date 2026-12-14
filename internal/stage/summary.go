@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/annotate"
 	"github.com/tunnel49/tackler/internal/importdesc"
 )
 
@@ -34,14 +35,14 @@ func summary(p planned) string {
 	if len(p.untaint) > 0 {
 		untaint.WriteString("Objects Apply will untaint:\n")
 		for _, a := range p.untaint {
-			untaint.WriteString("- " + span(a) + "\n")
+			untaint.WriteString("- " + annotate.Span(a) + "\n")
 		}
 		untaint.WriteString("\n")
 	}
 	if len(p.imports) > 0 {
 		untaint.WriteString("Objects Apply will import:\n")
 		for _, d := range p.imports {
-			untaint.WriteString("- " + span(d.To) + " (ID " + span(d.ID) + ")\n")
+			untaint.WriteString("- " + annotate.Span(d.To) + " (ID " + annotate.Span(d.ID) + ")\n")
 		}
 		untaint.WriteString("\n")
 	}
@@ -132,25 +133,7 @@ func differencesLog(stage string, diffs []Difference) string {
 // code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
 // in s answered with a longer fence.
 func code(s string) string {
-	return span(strings.ReplaceAll(s, "|", `\|`))
-}
-
-// span puts s in a Markdown code span, a backtick in s answered with a longer fence.
-func span(s string) string {
-	if !strings.Contains(s, "`") {
-		return "`" + s + "`"
-	}
-	longest, run := 0, 0
-	for _, r := range s {
-		if r == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	fence := strings.Repeat("`", longest+1)
-	return fence + " " + s + " " + fence
+	return annotate.Span(strings.ReplaceAll(s, "|", `\|`))
 }
 
 // applied is the run page section for a stage that was applied, with the objects it
@@ -162,7 +145,7 @@ func applied(stage string, imported []importdesc.Description) string {
 	if len(imported) > 0 {
 		b.WriteString("Imported:\n")
 		for _, d := range imported {
-			b.WriteString("- " + span(d.To) + " (ID " + span(d.ID) + ")\n")
+			b.WriteString("- " + annotate.Span(d.To) + " (ID " + annotate.Span(d.ID) + ")\n")
 		}
 		b.WriteString("\n")
 	}
@@ -174,7 +157,7 @@ func untainted(stage string, addresses []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Stage %s: untainted\n\nApply untainted the objects the approved plan names, before planning again:\n\n", stage)
 	for _, a := range addresses {
-		b.WriteString("- " + span(a) + "\n")
+		b.WriteString("- " + annotate.Span(a) + "\n")
 	}
 	b.WriteString("\n")
 	return b.String()
