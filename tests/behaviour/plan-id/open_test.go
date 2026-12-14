@@ -243,7 +243,7 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "untaint=")
 }
 
 // Scenario: The sealed files are laid over the checkout
@@ -323,7 +323,7 @@ func TestAStage2PlansModules(t *testing.T) {
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=")
 }
 
 // --- Requirement: A refused plan tells Apply nothing ---
