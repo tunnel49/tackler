@@ -193,6 +193,18 @@ func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testin
 	})
 }
 
+// Scenario: An approved untaint run counts as an approved Apply run
+// (openspec/changes/untaint-a-stage-object/specs/stage-access/spec.md.)
+func TestAnApprovedUntaintRunCountsAsAnApprovedApplyRun(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "An approved untaint run counts as an approved Apply run",
+		stage:  "0-bootstrap",
+		file:   "approved-untaint-run.tftest.hcl",
+		config: "approved-run.org.yaml",
+	})
+}
+
 // Scenario: Only this repository's main branch is trusted
 func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
 	t.Parallel()
