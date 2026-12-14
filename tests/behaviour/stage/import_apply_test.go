@@ -98,3 +98,16 @@ func TestAnObjectToImportWithoutItsBlockOrDescription(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirements: A live object must match its description; A sealed import agrees with the
+// new plan's import ---
+
+// Scenario: A live object that matches is imported
+// Scenario: Import only, no other change
+func TestALiveObjectThatMatchesIsImported(t *testing.T) {
+	res := importApply(t, stage2{})
+	wantStage2Applied(t, res)
+	if sectionFrom(res.Summary, wlNotApplied) != "" {
+		t.Errorf("the run page says the stage was not applied:\n%s", res.Summary)
+	}
+}
