@@ -1,5 +1,5 @@
 # Scenario: A service account is used only in its own project
-# (openspec/changes/cross-project-sa-by-google-default/specs/organization-baseline/spec.md.)
+# (openspec/changes/archive/2026-12-14-cross-project-sa-by-google-default/specs/organization-baseline/spec.md.)
 # Planned with the repository's configuration (config/gcp/org.yaml, its `policies:`); the
 # policies keep main's addresses: google_org_policy_policy.boolean (enforced constraints) and
 # google_org_policy_policy.list (list constraints), each keyed by its constraint.
