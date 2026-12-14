@@ -165,6 +165,7 @@ func TestADescriptionNotInTheForm(t *testing.T) {
 		"without attributes": {descPath, asJSON(without)},
 		"an extra key":       {descPath, asJSON(extra)},
 		"a data source":      {descPath, asJSON(descriptionOf("data.google_folder.units", serviceID, serviceAttributes()))},
+		"white space in to":  {descPath, asJSON(descriptionOf(`module.labels.github_label.this["tackler/good first issue"]`, serviceID, serviceAttributes()))},
 		"no date":            {"tofu/2-workloads/imports/signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
 		"an impossible date": {"tofu/2-workloads/imports/2026-02-30-signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
 	}
@@ -176,6 +177,9 @@ func TestADescriptionNotInTheForm(t *testing.T) {
 			res := importRun(t, planRun{files: files})
 			msg := runStopped(t, res)
 			mentions(t, msg, cantReadDesc, c.path)
+			if name == "white space in to" {
+				mentions(t, msg, "an address with white space can't be imported this way")
+			}
 			noExternalCalls(t, res)
 		})
 	}

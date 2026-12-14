@@ -67,8 +67,9 @@ each object and file. A description that is not in the form SHALL stop it too.
 - **THEN** it stops with a message that names `google_cloud_run_v2_service.tackler` and both files
 
 #### Scenario: A description not in the form
-- **WHEN** an import run is made with the description holding something that is not JSON, again a JSON object without `attributes`, again one with an extra key, again one whose `to` is `data.google_folder.units`, and again one whose file name has no date (`signin-service.json`) or an impossible one (`2026-02-30-signin-service.json`)
+- **WHEN** an import run is made with the description holding something that is not JSON, again a JSON object without `attributes`, again one with an extra key, again one whose `to` is `data.google_folder.units`, again one whose `to` holds white space (`module.labels.github_label.this["tackler/good first issue"]`), and again one whose file name has no date (`signin-service.json`) or an impossible one (`2026-02-30-signin-service.json`)
 - **THEN** each time it stops with a message that contains `can't read the description` and names the file
+- **AND** the one whose `to` holds white space says that an address with white space can't be imported this way
 - **AND** it calls neither `gcloud` nor `tofu`
 
 #### Scenario: A description of an object already in the state is left alone

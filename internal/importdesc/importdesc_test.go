@@ -128,6 +128,8 @@ func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
 		"id with a line break": strings.Replace(auditFolder, `"id": "folders/456"`, `"id": "folders/456\n\n## described-value-x"`, 1),
 		"id with a tab":        strings.Replace(auditFolder, `"id": "folders/456"`, `"id": "folders/\t456"`, 1),
 		"to with a line break": strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "google_folder.audit[\"a\nb\"]"`, 1),
+		// The seal's lists are separated by white space: plan-id open would refuse the record.
+		"to with white space": strings.Replace(auditFolder, `"to": "google_folder.audit"`, `"to": "google_folder.audit[\"good first issue\"]"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if content == auditFolder {
@@ -141,6 +143,9 @@ func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
 			msg := problems[0].Error()
 			if !strings.Contains(msg, "can't read the description") || !strings.Contains(msg, p) {
 				t.Errorf("the problem %q doesn't say it can't read the description %s", msg, p)
+			}
+			if name == "to with white space" && !strings.Contains(msg, "an address with white space can't be imported this way") {
+				t.Errorf("the problem %q doesn't say an address with white space can't be imported this way", msg)
 			}
 			if strings.Contains(msg, "described-value-x") {
 				t.Errorf("the problem shows a value: %q", msg)
