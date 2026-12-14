@@ -40,7 +40,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
-  named after its environment, and not a reusable workflow it calls; every other run is `none`.
+  named after its environment, or of `untaint.yaml` in environment `apply` (Setup · Untaint,
+  which then counts as an approved `apply` run), and not a reusable workflow it calls; every
+  other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
   Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
@@ -627,6 +629,28 @@ giving unchanged modules no credential, minting read tokens in Plan, main's comp
 `mint-app-token`, `mint-read-only-tokens`, `fetch-gandi-token` and `revoke-app-tokens` (and
 minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
 The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
+
+## Untaint (spec: `stage-untaint`)
+
+`.github/workflows/untaint.yaml` ("Setup · Untaint", started by hand with a `stage` choice and an
+`address`) clears OpenTofu's taint on one object when an Apply created it and then failed (design
+of change `untaint-a-stage-object`). It runs in environment `apply` and concurrency group
+`tackler-state`: checkout, toolchain, `build-provider` (stage 2's `tofu init` installs Tackler's
+provider), `require-operator`, the Google sign-in, then `stage untaint "$STAGE" "$ADDRESS"`, the
+inputs through `env:` only. No sign-in image, no App token, no Gandi token.
+
+`stage untaint <stage> <address>` checks the address (one literal resource address, no
+whitespace; an argument starting with `-` is a usage error), the settings (`SEED_PROJECT`,
+`STATE_BUCKET`, `KEYRING`) and the stage, then, as Apply: finds the stage's key on the ring by
+label, acts as `tackler-<name>-rw` (masked token; the stop names Setup · Untaint and Setup ·
+Apply), and reads the state object's generation (a missing state stops before `tofu init`, whose
+gcs backend would write an empty one). Then `tofu init` (as Plan's), `tofu show -json` (captured,
+never printed: the address must be a managed object with `"tainted": true`, else it stops before
+any write), and `tofu untaint -no-color <address>`, which takes the state lock. Every `tofu` call
+gets `TofuEnvironment` (the read-write token, the stage's encryption, `none` for each module
+token) and none of the stage's declared inputs: neither `init`, `show` nor `untaint` evaluates
+them, so stage 2 needs no `SIGNIN_IMAGE` or GitHub setting. OpenTofu's standard error is passed
+through and held in the stop; its standard output is shown only for `init`.
 
 ## App import (spec: `app-key-import`)
 

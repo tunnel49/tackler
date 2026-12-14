@@ -228,6 +228,26 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
 5. Install the App on the organization (the link is in the run's summary).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
+## When an Apply leaves an object tainted
+
+An Apply that creates an object and then fails (a read-back refused, a timeout) leaves the object
+tainted in the stage's state: the run's error names it, and the next Plan proposes to replace it.
+When the live object is what the code asks for (tackler#132: the Cloud Run service `tackler` in
+stage `2-workloads`), clear the taint instead; deleting the object in the console doesn't change
+the plan, which reads the state.
+
+1. Fix the cause of the failure first (for tackler#132, stage 0's grant, applied by Plan and
+   Apply).
+2. Start Actions → **Setup · Untaint** with the stage and the address, for example `2-workloads`
+   and `google_cloud_run_v2_service.tackler`. As with Apply, only your own first attempt may act
+   as the stage's read-write identity. It refuses, changing nothing, an address that isn't in the
+   stage's state or isn't tainted.
+3. Run **Setup · Plan** to see what is left, and apply it as usual.
+
+Setup · Untaint needs stage 0 as of change `untaint-a-stage-object` applied (its identity
+provider counts an untaint run as an approved Apply run); before that, it stops with `can't act
+as tackler-<name>-rw@…`.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

@@ -31,4 +31,4 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 CLAUDE.md (commands, layout), docs/design.md (Access, the untaint run), docs/bootstrap.md ("When an Apply leaves an object tainted")
+- [x] 4.1 CLAUDE.md (commands, layout), docs/design.md (Access, the untaint run), docs/bootstrap.md ("When an Apply leaves an object tainted")

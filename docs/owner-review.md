@@ -291,6 +291,21 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
+## Change untaint-a-stage-object
+
+- **Setup · Untaint runs in environment `apply` by widening the identity provider's `approved`
+  mapping** (design.md, Decision 1): the mapping named only the workflow named after the
+  environment, so a run of `untaint.yaml` in `apply` would have got nothing. Now the approver's
+  own first manual run of `untaint.yaml` on main in `apply` counts as an approved `apply` run, and
+  gets everything an Apply run gets (the read-write identities, App key signing, the Gandi
+  tokens), though it uses only the stage's read-write identity. The alternative, an `untaint`
+  environment with only the read-write impersonation and the key listing, needs a GitHub
+  environment made by hand and four more grants. Stage 0 must be applied before the first
+  untaint run.
+- **Stage 2's untaint initialises with Tackler's provider** (the workflow builds it, as Plan),
+  but gets none of the stage's declared settings and no sign-in image: `init`, `show` and
+  `untaint` evaluate no variable.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

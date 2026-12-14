@@ -29,7 +29,7 @@ old implementation, which still owns the live state until the cut-over.
 ## Layout (kept from main; created as changes need it)
 
 ```
-.github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
+.github/workflows/   ci.yaml, plan.yaml, apply.yaml, untaint.yaml, drift.yaml, app-import.yaml
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels.yaml (exists),
@@ -117,7 +117,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   holding the built image, which it pushes after the plans agree and before applying, with the
   read-write token, to each Cloud Run service's image the new plan deploys, only
   `<location>-docker.pkg.dev/<seed>/tackler/…@<SIGNIN_IMAGE>`, blobs the repository lacks then
-  the manifest by digest; `stage.Main(r, registry, dir, …)`: `registry` replaces
+  the manifest by digest; `stage untaint <stage> <address>`, run by
+  `.github/workflows/untaint.yaml` (Setup · Untaint, environment `apply`, which stage 0's
+  identity provider counts as an approved Apply run), which clears OpenTofu's taint on one
+  object only when the address is a tainted object of the stage's state (`tofu show -json`,
+  never printed), as the stage's read-write account with its key found by label, without the
+  stage's declared settings, any GitHub credential or the sign-in image; `stage.Main(r, registry, dir, …)`: `registry` replaces
   `https://<the image's host>` in tests), logic in `internal/stage` (also
   the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
