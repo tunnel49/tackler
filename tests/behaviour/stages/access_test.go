@@ -419,11 +419,11 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 	})
 }
 
-// Scenario: The deployer role reaches only the service tackler (change signin-deploy-review-fixes)
-func TestTheDeployerRoleReachesOnlyTheServiceTackler(t *testing.T) {
+// Scenario: The Cloud Run roles are granted without a condition (change cloud-run-roles-unconditioned)
+func TestTheCloudRunRolesAreGrantedWithoutACondition(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The deployer role reaches only the service tackler",
+		name:  "The Cloud Run roles are granted without a condition",
 		stage: "0-bootstrap",
 		file:  "deployer-only-tackler.tftest.hcl",
 	})
