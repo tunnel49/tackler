@@ -301,3 +301,17 @@ moved {
 `,
 	})
 }
+
+// Scenario: A removed block that forgets is accepted
+func TestARemovedBlockThatForgetsIsAccepted(t *testing.T) {
+	for name, lifecycle := range map[string]string{
+		"one line":  "  lifecycle { destroy = false }\n",
+		"its lines": "  lifecycle {\n    destroy = false\n  }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			passes(t, "A removed block that forgets is accepted", map[string]string{
+				"tofu/1-resman/maintenance.tf": "# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n" + lifecycle + "}\n",
+			})
+		})
+	}
+}
