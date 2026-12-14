@@ -63,7 +63,7 @@
 - [x] 5.12 Scenario "OpenTofu's error reaches Apply's log": reading the state fails; clearing the taint fails
 - [x] 5.13 Scenario "A later untaint fails": the first named as untainted, no new plan
 - [x] 5.14 Scenario "The state is never shown by Apply": an apply that succeeds, and one that stops because the object is no longer tainted
-- [ ] 5.15 Scenarios of stage-apply's "Plans that propose different changes stop Apply" still pass unchanged (no untaint given)
+- [x] 5.15 Scenarios of stage-apply's "Plans that propose different changes stop Apply" still pass unchanged (no untaint given)
 
 ## 6. Workflows (specs plan-run, stage-untaint)
 
