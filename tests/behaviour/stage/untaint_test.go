@@ -314,3 +314,11 @@ func TestTheObjectIsUntaintedWithTheStagesReadWriteAccess(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Only an approved run can act as the stage
+func TestOnlyAnApprovedRunCanActAsTheStage(t *testing.T) {
+	res := startUntaint(t, untaint{answers: []fakecli.Rule{refuse(rwAccount, false)}})
+	msg := stopped(t, res, "")
+	mentions(t, msg, "can't act as "+rwAccount, "Setup · Untaint", "PERMISSION_DENIED")
+	noTofu(t, res)
+}
