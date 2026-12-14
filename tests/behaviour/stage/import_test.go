@@ -404,6 +404,34 @@ func TestTheCodesChangeToAnImportedObjectIsPlannedAndSealed(t *testing.T) {
 	}
 }
 
+// Scenario: Untaint and import in one stage
+func TestUntaintAndImportInOneStage(t *testing.T) {
+	tainted := []stateEntry{{module: "module.labels", typ: "github_label", name: "this", key: "tackler/bug", tainted: true}}
+	res := importRun(t, planRun{
+		env:     map[string]string{untaintStage: workloads.name, untaintList: bugAddr},
+		answers: []fakecli.Rule{pull(tainted)},
+	})
+	succeeded(t, res)
+	var stage2Plans int
+	for _, c := range calls(res, "tofu", "plan") {
+		if d := res.Rel(c.Dir); d != bootstrap.dir() && d != resman.dir() {
+			stage2Plans++
+		}
+	}
+	if stage2Plans != 1 {
+		t.Errorf("stage 2-workloads was planned %d times, want once; calls:\n%s", stage2Plans, callList(res))
+	}
+	sameState(t, plannedAgainst(t, res), withSeeded(t, importState,
+		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
+	opened := openSeal(t, res)
+	if opened.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
+	}
+	if !hasLine(opened.Output, "untaint="+bugAddr) {
+		t.Errorf("the seal's untaint is not %s:\n%s", bugAddr, opened.Output)
+	}
+}
+
 // --- Requirement: Plan changes no state when it plans an import ---
 
 // Scenario: The stage's state is left as it was by an import (only reads, no lock, no write

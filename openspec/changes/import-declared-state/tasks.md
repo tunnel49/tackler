@@ -47,7 +47,7 @@
 - [x] 3.10 Scenario "`stage plan` keeps the plan of an import alone"
 - [x] 3.11 Scenario "The code's change to an imported object is planned and sealed"
 - [x] 3.12 Scenario "An import in an earlier stage stops the run there"
-- [ ] 3.13 Scenario "Untaint and import in one stage"
+- [x] 3.13 Scenario "Untaint and import in one stage"
 - [ ] 3.14 Scenario "The objects to import above the plan"
 - [ ] 3.15 Scenario "The import beside other changes"
 - [ ] 3.16 Scenario "No import list without objects to import"
