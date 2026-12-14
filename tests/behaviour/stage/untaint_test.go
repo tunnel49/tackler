@@ -618,3 +618,10 @@ func TestOpenTofusErrorReachesPlansLogWhenTheCopyFails(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The state is never shown by Plan (an untaint run that succeeds)
+func TestTheStateIsNeverShownByPlan(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
+	succeeded(t, res)
+	stateNotShown(t, res)
+}

@@ -26,7 +26,7 @@
 - [x] 3.6 Scenario "The stage's state is left as it was": no copy left under `tofu/`, the stage directory holds only its own files and `plan.tfplan`
 - [x] 3.7 Scenario "The copy is removed when the run stops": the plan against the copy fails
 - [x] 3.8 Scenario "OpenTofu's own error reaches Plan's log": preparing the copy fails, the plan against it fails; no copy left
-- [ ] 3.9 Scenario "The state is never shown by Plan": an untaint run that succeeds
+- [x] 3.9 Scenario "The state is never shown by Plan": an untaint run that succeeds
 - [ ] 3.10 Scenario "The plan's other changes are sealed with the untaint": `modules=labels`
 - [ ] 3.11 Scenario "The run stops at the named stage": untaint in `1-resman`, stage 2 not used
 - [ ] 3.12 Scenario "Untaint in the first stage": untaint in `0-bootstrap`, later stages not used
