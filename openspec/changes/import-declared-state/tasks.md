@@ -18,7 +18,7 @@
 
 ## 2. Plan: finding and checking descriptions (specs stage-import, stage-plan)
 
-- [ ] 2.1 Scenario "The code adopts an object not yet in the state" (stage-plan, modified): `no description` and `tofu/1-resman/imports/`
+- [x] 2.1 Scenario "The code adopts an object not yet in the state" (stage-plan, modified): `no description` and `tofu/1-resman/imports/`
 - [ ] 2.2 Scenarios "Every object to adopt is named", "Import blocks in every kind of code file count" (modified wording) still pass
 - [ ] 2.3 Scenario "An import block with a computed ID": `"folders/${var.units_id}"`, `local.units_id`
 - [ ] 2.4 Scenario "A description not in the form": each case, before any call
@@ -26,7 +26,7 @@
 - [ ] 2.6 Scenario "A description that doesn't match its block"
 - [ ] 2.7 Scenario "Two descriptions of one object"
 - [ ] 2.8 Scenario "An import without a description" (stage-import): stage 2, no `sealed-plan/`
-- [ ] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
+- [x] 2.9 Scenario "A reached stage would adopt an object" (plan-run, modified)
 - [ ] 2.10 Scenario "A missing or unknown attribute"
 - [ ] 2.11 Scenario "Another schema version"
 - [ ] 2.12 Scenario "A type the stage's providers don't have"

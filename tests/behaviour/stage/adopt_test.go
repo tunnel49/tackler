@@ -198,7 +198,7 @@ func TestEveryObjectToAdoptIsNamed(t *testing.T) {
 		"repos.tf": importTF(reposLoomA, "loom"),
 	}, []string{auditAddr})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "stage 1-resman would adopt google_folder.units, "+reposLoomA, adoptMsg)
+	mentions(t, msg, "stage 1-resman would adopt google_folder.units, "+reposLoomA)
 	if strings.Contains(msg, auditAddr) {
 		t.Errorf("message %q names %s, which is already in the state", msg, auditAddr)
 	}
@@ -362,7 +362,7 @@ func TestAReachedStageWouldAdoptAnObject(t *testing.T) {
 	}
 	res := sealRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, adoptUnits, adoptMsg)
+	mentions(t, msg, adoptUnits, noDescription)
 	wantPlanned(t, res, bootstrap.name)
 	notUsed(t, res, workloads, keyOf(r, workloads))
 	if res.Exists(sealed) {

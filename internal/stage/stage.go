@@ -328,7 +328,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		slices.Sort(adopt)
 		adopt = slices.Compact(adopt)
 		if len(adopt) > 0 {
-			return planned{}, adoptMessage(stage, adopt)
+			return planned{}, undescribedMessage(stage, adopt)
 		}
 	}
 	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
@@ -377,6 +377,14 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 func adoptMessage(stage string, addresses []string) string {
 	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
 		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
+}
+
+// undescribedMessage is Plan's stop for a stage whose code would adopt the objects at
+// addresses, which no description describes (spec stage-import).
+func undescribedMessage(stage string, addresses []string) string {
+	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
+		" (not in its state yet) with no description: describe each object to import in its own file of tofu/" + stage +
+		"/imports/ (<YYYY-MM-DD>-<name>.json), beside its import block"
 }
 
 // known reports whether stage names a stage directory under tofu/.
