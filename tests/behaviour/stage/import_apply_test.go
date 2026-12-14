@@ -286,3 +286,10 @@ func TestTheApprovedPlanImportsAnObject(t *testing.T) {
 	msg := importRefused(t, res)
 	mentions(t, msg, "would adopt "+auditAddr)
 }
+
+// Scenario: Apply without objects to import refuses an import
+func TestApplyWithoutObjectsToImportRefusesAnImport(t *testing.T) {
+	res := startStage2(t, stage2{fresh: planOf(labelsBug(), serviceImported())})
+	msg := importRefused(t, res)
+	mentions(t, msg, "would adopt "+serviceAddr)
+}
