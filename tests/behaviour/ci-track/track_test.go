@@ -486,3 +486,24 @@ func TestAValidMaintenancePullRequestPassesWithoutTheHeavySteps(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The added blocks are listed
+func TestTheAddedBlocksAreListed(t *testing.T) {
+	res := decide(t, decision{
+		diff:  addsRename,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantTrack(t, "The added blocks are listed", res, "maintenance")
+	for _, want := range []string{
+		"maintenance pull request",
+		"tofu/2-workloads/maintenance.tf",
+		"moved",
+		`module.labels.github_label.this["tackler/tackler:smoke"]`,
+		`module.labels.github_label.this["tackler/tackler:proof"]`,
+		"2026-12-14: rename tackler:smoke",
+	} {
+		if !strings.Contains(res.Summary, want) {
+			t.Errorf("the step summary doesn't hold %q:\n%s", want, res.Summary)
+		}
+	}
+}
