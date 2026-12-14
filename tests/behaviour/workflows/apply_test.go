@@ -390,6 +390,10 @@ func TestApplyIsToldTheStageByTheOpenedPlan(t *testing.T) {
 	if v := env["PLANNED_GENERATION"]; expr(v) != "${{ steps."+openID+".outputs.state-generation }}" {
 		t.Errorf("line %d: PLANNED_GENERATION is %q, want ${{ steps.%s.outputs.state-generation }}", ss[apply].start, v, openID)
 	}
+	// From change sealed-maintenance-operations: the sealed operations too.
+	if v := env["OPERATIONS"]; expr(v) != "${{ steps."+openID+".outputs.operations }}" {
+		t.Errorf("line %d: OPERATIONS is %q, want ${{ steps.%s.outputs.operations }}", ss[apply].start, v, openID)
+	}
 	for _, l := range ss[apply].lines {
 		if strings.Contains(l.text, "outputs.modules") {
 			t.Errorf("line %d: the step that runs stage apply takes the output modules: %q", l.n, l.text)
