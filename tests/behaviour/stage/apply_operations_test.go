@@ -110,3 +110,11 @@ func TestPlansThatDifferAfterAnUntaint(t *testing.T) {
 	msg := refusedForDifference(t, res)
 	mentions(t, msg, "the untaint of google_folder.units was done and stays", "run Setup · Plan again")
 }
+
+// Scenario: A sealed import operation is applied
+func TestASealedImportOperationIsApplied(t *testing.T) {
+	both := planOf(unitsUpdate("Business units"), auditImport())
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "import google_folder.audit folders/456"}, approved: both, fresh: both,
+		answers: []fakecli.Rule{liveState("google_folder.units")}})
+	wantApplied(t, res)
+}
