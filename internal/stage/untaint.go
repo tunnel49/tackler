@@ -102,18 +102,28 @@ func TaintedObjects(pulled []byte) (map[string]bool, error) {
 // is a tainted object in it. It returns the state, which holds values and is never printed
 // (design.md Decision 1 of sealed-untaint), or why it stopped.
 func (j job) pullTainted(stage string, addresses, tofuEnv []string) ([]byte, string) {
-	pulled, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
-	if f := pulled.Failed(err); f != nil {
-		return nil, "can't read the state of stage " + stage + ": " + f.Error()
-	}
-	objects, err := TaintedObjects([]byte(pulled.Stdout))
-	if err != nil {
-		return nil, "can't read the state of stage " + stage + ": " + err.Error()
+	pulled, objects, msg := j.pullState(stage, tofuEnv)
+	if msg != "" {
+		return nil, msg
 	}
 	if msg := refusedUntaint(stage, addresses, objects); msg != "" {
 		return nil, msg
 	}
-	return []byte(pulled.Stdout), ""
+	return pulled, ""
+}
+
+// pullState reads stage's state, initialised in its directory, never printed, and its managed
+// objects with whether each is tainted, or why it can't.
+func (j job) pullState(stage string, tofuEnv []string) ([]byte, map[string]bool, string) {
+	pulled, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "pull"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
+	if f := pulled.Failed(err); f != nil {
+		return nil, nil, "can't read the state of stage " + stage + ": " + f.Error()
+	}
+	objects, err := TaintedObjects([]byte(pulled.Stdout))
+	if err != nil {
+		return nil, nil, "can't read the state of stage " + stage + ": " + err.Error()
+	}
+	return []byte(pulled.Stdout), objects, ""
 }
 
 // refusedUntaint is why Plan won't untaint addresses in stage, given the stage's objects, or ""

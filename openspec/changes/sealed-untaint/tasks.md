@@ -52,7 +52,7 @@
 - [x] 5.1 Scenario "Apply without objects to untaint untaints nothing"
 - [x] 5.2 Scenario "Apply's untaint list is malformed": a `data.` address, `-lock=false`, an address twice; nothing called
 - [x] 5.3 Scenario "Apply's existing checks come first": another state generation; the read-write access refused
-- [ ] 5.4 Scenario "An object no longer in the state": nothing untainted, no write token, tokens revoked
+- [x] 5.4 Scenario "An object no longer in the state": nothing untainted, no write token, tokens revoked
 - [ ] 5.5 Scenario "An object no longer tainted"
 - [ ] 5.6 Scenario "The objects are untainted, then planned and applied": untainted once, with the read-write access and `key-2`, after the generation check and before the new plan
 - [ ] 5.7 Scenario "The objects are untainted, then planned and applied": applied from the new plan, the untainted section before `applied`, the other tainted object untouched

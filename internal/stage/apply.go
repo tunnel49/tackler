@@ -101,6 +101,17 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
+	// The objects to untaint are checked again against the state, once everything else that can
+	// fail first has been (design.md Decision 2 of sealed-untaint).
+	if len(cfg.untaint) > 0 {
+		_, objects, msg := j.pullState(stage, withSettings(TofuEnvironment(env, token, keys, nil), declared, get))
+		if msg != "" {
+			return stop(stderr, msg)
+		}
+		if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+		}
+	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
