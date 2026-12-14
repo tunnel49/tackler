@@ -44,7 +44,7 @@
 - [x] 4.5 Scenario "Plans that differ after an untaint"
 - [x] 4.6 Scenario "A sealed import operation is applied"
 - [x] 4.7 Scenario "The new plan adopts an object": the message names the import operation
-- [ ] 4.9 Upstream errors (spec upstream-errors): the live state can't be shown, and OpenTofu's message is in the log
+- [x] 4.9 Upstream errors (spec upstream-errors): the live state can't be shown, and OpenTofu's message is in the log
 - [ ] 4.10 The run-only blocks are written for the new plan and none is left (design.md Decision 6)
 - [ ] 4.8 Scenario "Stage 2's tainted sign-in service is untainted and applied" (the production case)
 

@@ -118,3 +118,12 @@ func TestASealedImportOperationIsApplied(t *testing.T) {
 		answers: []fakecli.Rule{liveState("google_folder.units")}})
 	wantApplied(t, res)
 }
+
+// Upstream errors (spec upstream-errors): the live state can't be shown for the operations'
+// checks, and OpenTofu's message says why.
+func TestTheLiveStateCantBeShownForTheOperations(t *testing.T) {
+	fail := fakecli.Exact(fakecli.Answer{Stderr: "Error: Failed to load state: decryption failed\n", Exit: 1}, "tofu", "show", "-json").In(stageDir)
+	res := startApply(t, apply{env: map[string]string{"OPERATIONS": "untaint google_folder.units"}, answers: []fakecli.Rule{fail}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "can't read the state of stage 1-resman", "decryption failed")
+}
