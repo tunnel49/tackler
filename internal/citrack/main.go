@@ -34,6 +34,10 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		if track == "maintenance" {
 			var problems []string
 			for _, c := range changes {
+				if c.deleted {
+					problems = append(problems, fmt.Sprintf("%s: a maintenance pull request deletes no file", c.from))
+					continue
+				}
 				for _, n := range c.removed {
 					problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))
 				}

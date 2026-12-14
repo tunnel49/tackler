@@ -11,6 +11,7 @@ import (
 // (1-based, in the file before).
 type change struct {
 	from, to string
+	deleted  bool
 	removed  []int
 }
 
@@ -32,6 +33,10 @@ func parseDiff(diff string) []change {
 			continue
 		}
 		if c == nil {
+			continue
+		}
+		if strings.HasPrefix(l, "deleted file mode ") && !inHunk {
+			c.deleted = true
 			continue
 		}
 		if m := hunkHeader.FindStringSubmatch(l); m != nil {
