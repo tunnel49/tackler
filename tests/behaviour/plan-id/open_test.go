@@ -326,6 +326,17 @@ func TestAStage2PlansModules(t *testing.T) {
 	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=")
 }
 
+// Scenario: An opened plan's objects to untaint
+func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
+	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
+	o := runOpen(t, open{
+		seal:  seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
+	})
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug)
+}
+
 // --- Requirement: A refused plan tells Apply nothing ---
 
 // Scenario: A refused open reports and places nothing
