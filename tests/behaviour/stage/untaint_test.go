@@ -322,3 +322,24 @@ func TestOnlyAnApprovedRunCanActAsTheStage(t *testing.T) {
 	mentions(t, msg, "can't act as "+rwAccount, "Setup · Untaint", "PERMISSION_DENIED")
 	noTofu(t, res)
 }
+
+// Scenario: Untaint's key is missing or the ring can't be listed
+func TestUntaintsKeyIsMissingOrTheRingCantBeListed(t *testing.T) {
+	for name, c := range map[string]struct {
+		rule fakecli.Rule
+		want string
+	}{
+		"missing":    {listing(ringWithout("state-1-resman")), "tackler-role=state-1-resman"},
+		"not listed": {listRefused, cantList},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startUntaint(t, untaint{answers: []fakecli.Rule{c.rule}})
+			msg := stopped(t, res, "")
+			mentions(t, msg, c.want)
+			for _, call := range calls(res, "gcloud", impersonate(rwAccount)...) {
+				t.Errorf("the read-write access is obtained: %s", call.Line())
+			}
+			noTofu(t, res)
+		})
+	}
+}
