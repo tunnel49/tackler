@@ -7,6 +7,7 @@ package citrack_test
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/citrack"
@@ -219,4 +220,35 @@ func TestChangesOnTheBaseBranchSinceThePullRequestLeftItDontCount(t *testing.T) 
 		rules: []fakecli.Rule{direct(base + ".." + head), direct(base, head)},
 	})
 	wantTrack(t, "Changes on the base branch since the pull request left it don't count", res, "maintenance")
+}
+
+// Scenario: git can't read the base commit
+func TestGitCantReadTheBaseCommit(t *testing.T) {
+	const message = "fatal: bad object 1111111111111111111111111111111111111111"
+	res := decide(t, decision{
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance},
+		rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "standard output, never shown\n", Stderr: message + "\n", Exit: 128}, "git", compare...)},
+	})
+	if res.Code == 0 {
+		t.Errorf("exit 0, want a failure")
+	}
+	if !hasError(res.Stderr, message) {
+		t.Errorf("no ::error:: line holds git's message %q; stderr:\n%s", message, res.Stderr)
+	}
+	if strings.Contains(res.Stdout+res.Stderr, "never shown") {
+		t.Errorf("git's standard output reached the log:\n%s%s", res.Stdout, res.Stderr)
+	}
+	if res.Output != "" {
+		t.Errorf("GITHUB_OUTPUT holds %q, want no track handed on", res.Output)
+	}
+}
+
+// hasError reports whether an ::error:: line of log holds msg.
+func hasError(log, msg string) bool {
+	for _, l := range strings.Split(log, "\n") {
+		if strings.HasPrefix(l, "::error::") && strings.Contains(l, msg) {
+			return true
+		}
+	}
+	return false
 }
