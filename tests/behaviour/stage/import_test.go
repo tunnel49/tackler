@@ -7,6 +7,7 @@ package behaviour_test
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -443,6 +444,16 @@ func TestAnImportWithNoOtherChangeIsSealed(t *testing.T) {
 		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
 	}
 	planIDOf(t, res)
+}
+
+// Scenario: `stage plan` keeps the plan of an import alone
+func TestStagePlanKeepsThePlanOfAnImportAlone(t *testing.T) {
+	res := importRun(t, planRun{args: []string{"plan", workloads.name}})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "changes=true", "modules=", "state-generation=1700000000000003")
+	if data, err := os.ReadFile(res.Path(workloads.plan())); err != nil || string(data) != copyPlanContent {
+		t.Errorf("%s = %q (%v), want the plan of the seeded copy", workloads.plan(), data, err)
+	}
 }
 
 // --- Requirement: A description is complete for its resource type ---
