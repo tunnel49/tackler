@@ -59,6 +59,14 @@ func (j job) planOperations(stage string, ops []operations.Op, tofuEnv []string,
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return run.Result{}, "tofu plan failed for stage " + stage + " with its operations: " + plan.Failed(err).Error()
 	}
+	// The plan with the operations takes the place of the stage's own saved plan.
+	data, err := os.ReadFile(j.path(filepath.Join(cp, "plan.tfplan")))
+	if err == nil {
+		err = os.WriteFile(j.path(savedPlan(stage)), data, 0o644)
+	}
+	if err != nil {
+		return run.Result{}, cant + err.Error()
+	}
 	return plan, ""
 }
 

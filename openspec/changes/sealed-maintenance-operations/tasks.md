@@ -12,7 +12,7 @@
 - [x] 2.3 Scenario "An earlier stage has changes"
 - [x] 2.4 Scenario "Untaint of an object not in the state or not tainted"
 - [x] 2.5 Scenario "Untaint is planned on a copy of the state"
-- [ ] 2.6 Scenario "The plan of the operations is the one sealed"
+- [x] 2.6 Scenario "The plan of the operations is the one sealed"
 - [ ] 2.7 Scenario "The record holds the operations" (with plan-id open's `operations=`)
 - [ ] 2.8 Scenario "Operations are sealed without other changes"
 - [ ] 2.9 Scenario "Other operations give another plan ID"
