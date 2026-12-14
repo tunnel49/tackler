@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tunnel49/tackler/internal/operations"
 	"github.com/tunnel49/tackler/internal/run"
@@ -112,10 +113,23 @@ func copyDir(src, dst string) error {
 // sealed-maintenance-operations).
 func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 	var doc struct {
-		PriorState json.RawMessage `json:"prior_state"`
+		PriorState      json.RawMessage `json:"prior_state"`
+		ResourceChanges []struct {
+			Address string `json:"address"`
+			Change  struct {
+				Actions []string `json:"actions"`
+			} `json:"change"`
+		} `json:"resource_changes"`
 	}
 	if err := json.Unmarshal(plan, &doc); err != nil {
 		return "can't read the plan of stage " + stage + ": " + err.Error()
+	}
+	// The code has an object the state doesn't when the plan would create it.
+	created := map[string]bool{}
+	for _, rc := range doc.ResourceChanges {
+		if strings.Join(rc.Change.Actions, ",") == "create" {
+			created[rc.Address] = true
+		}
 	}
 	objects := map[string]bool{}
 	if len(doc.PriorState) > 0 && string(doc.PriorState) != "null" {
@@ -131,6 +145,10 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 			return "operation " + op.String() + ": " + op.Address + " is not in the state of stage " + stage
 		case op.Verb == "untaint" && !tainted:
 			return "operation " + op.String() + ": " + op.Address + " is not tainted in stage " + stage
+		case op.Verb == "import" && ok:
+			return "operation " + op.String() + ": " + op.Address + " is already in the state of stage " + stage
+		case op.Verb == "import" && !created[op.Address]:
+			return "operation " + op.String() + ": " + op.Address + " is not in the code of stage " + stage
 		}
 	}
 	return ""
