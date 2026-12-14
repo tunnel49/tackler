@@ -315,3 +315,10 @@ func TestARemovedBlockThatForgetsIsAccepted(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A removed block without its lifecycle is refused
+func TestARemovedBlockWithoutItsLifecycleIsRefused(t *testing.T) {
+	fails(t, "A removed block without its lifecycle is refused", map[string]string{
+		"tofu/1-resman/maintenance.tf": "\n# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n}\n",
+	}, "tofu/1-resman/maintenance.tf:3", "destroy = false")
+}
