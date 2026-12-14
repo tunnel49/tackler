@@ -177,3 +177,25 @@ func TestAStageWithoutAddressesOrAddressesWithoutAStage(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The untaint inputs can't add lines to the log
+func TestTheUntaintInputsCantAddLinesToTheLog(t *testing.T) {
+	cases := map[string]struct{ stage, address string }{
+		"in the addresses": {workloads.name, "x\n::warning::injected"},
+		"in the stage":     {"x\n::warning::injected", serviceAddr},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := untaintRun(t, planRun{}, c.stage, c.address)
+			runStopped(t, res)
+			if n := len(outputLines(res.Stderr)); n != 1 {
+				t.Errorf("stderr holds %d lines, want 1:\n%s", n, res.Stderr)
+			}
+			for _, l := range append(outputLines(res.Stdout), outputLines(res.Stderr)...) {
+				if strings.HasPrefix(l, "::warning::") {
+					t.Errorf("a line starts with ::warning::: %q", l)
+				}
+			}
+		})
+	}
+}
