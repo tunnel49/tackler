@@ -74,7 +74,7 @@
 - [x] 5.6 Scenario "Import in a stage without module credentials"
 - [x] 5.7 Scenario "The new plan imports an object not sealed"
 - [x] 5.8 Scenario "A sealed import the new plan doesn't make"
-- [ ] 5.9 Scenario "The approved plan imports an object"
+- [x] 5.9 Scenario "The approved plan imports an object"
 - [ ] 5.10 Scenarios of "Apply adopts only the sealed imports" (stage-apply, renamed): `needs a description`; the approved plan; stage 2 gets no write access
 - [ ] 5.11 Scenario "Apply without objects to import refuses an import"
 - [ ] 5.12 Scenario "A live object that differs from its description": names, run page, no value, no write token, tokens revoked

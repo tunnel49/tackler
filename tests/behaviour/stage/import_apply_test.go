@@ -279,3 +279,10 @@ func TestASealedImportTheNewPlanDoesntMake(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The approved plan imports an object
+func TestTheApprovedPlanImportsAnObject(t *testing.T) {
+	res := importApply(t, stage2{approved: planOf(labelsBug(), serviceNoOp(), auditImport())})
+	msg := importRefused(t, res)
+	mentions(t, msg, "would adopt "+auditAddr)
+}
