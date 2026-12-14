@@ -309,3 +309,16 @@ func TestOpenTofusErrorReachesApplysLog(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A later untaint fails
+func TestALaterUntaintFails(t *testing.T) {
+	res := untaintApply(t, stage2{answers: []fakecli.Rule{
+		fakecli.Prefix(failure, "tofu", "untaint").In(wlDir).Ending(bugAddr),
+	}}, serviceAddr+" "+bugAddr)
+	msg := stopped(t, res.Result, wlFresh)
+	mentions(t, msg, "tofu untaint failed for stage 2-workloads", bugAddr, "Error: example failure", serviceAddr+" was untainted")
+	for _, c := range calls(res.Result, "tofu", "plan") {
+		t.Errorf("the new plan is made: %s", c.Line())
+	}
+	nothingApplied(t, res.Result)
+}
