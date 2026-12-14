@@ -472,3 +472,17 @@ func TestOpenTofuCantReadAMaintenanceTf(t *testing.T) {
 		t.Errorf("OpenTofu didn't read tofu/2-workloads/maintenance.tf; calls: %v", res.Calls)
 	}
 }
+
+// Scenario: A valid maintenance pull request passes without the heavy steps
+func TestAValidMaintenancePullRequestPassesWithoutTheHeavySteps(t *testing.T) {
+	res := decide(t, decision{
+		diff:  addsRename,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantTrack(t, "A valid maintenance pull request passes without the heavy steps", res, "maintenance")
+	for _, c := range res.Calls {
+		if c.Program != "git" && c.Program != "tofu" {
+			t.Errorf("the decision ran %s, want only git and tofu (no go, npx or actionlint)", c.Line())
+		}
+	}
+}
