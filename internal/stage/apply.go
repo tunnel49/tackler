@@ -2,6 +2,7 @@ package stage
 
 import (
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 // apply applies one stage from the sealed plan `plan-id open` placed in it
 // (openspec/specs/stage-apply).
 func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
+	// stop is replaced once the state has changed (after an untaint).
+	stop := stop
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
@@ -125,6 +128,11 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if err := appendTo(j.path(cfg.summary), untainted(stage, cfg.untaint)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
 		}
+		// From here every stop says the state changed: the same plan ID can't be applied again.
+		stopped := stop
+		stop = func(stderr io.Writer, msg string) int {
+			return stopped(stderr, msg+"; "+wereUntainted(cfg.untaint)+" before this stop, so the state has changed: run Setup · Plan again")
+		}
 	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
@@ -165,7 +173,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
-		return stop(stderr, msg)
+		// The message says the untaint itself; the replaced stop would say it twice.
+		annotate.Error(stderr, msg)
+		return 1
 	}
 	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
 	// read-write access (design.md Decision 6 of signin-deploy).
