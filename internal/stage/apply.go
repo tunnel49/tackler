@@ -163,14 +163,21 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if len(diffs) > 0 {
 		// The live objects the new plan read are recorded in the state, with the new plan's
 		// access; no live object changes (design.md Decision 1 of apply-records-live-state).
-		_, _ = tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
+		// Its standard output can hold the live values: it is not shown.
+		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
+		failed := refresh.Failed(err)
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page); "
 		if len(cfg.untaint) > 0 {
 			// The untaint stays (design.md Decision 2 of sealed-untaint).
 			msg += wereUntainted(cfg.untaint) + " before the plans were compared, "
 		}
-		msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
-			"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
+		if failed != nil {
+			msg += "nothing live was changed, but recording the live objects in the state of stage " + stage + " failed, so the state may not have been updated: " +
+				failed.Error() + "; run Setup · Plan again."
+		} else {
+			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
+				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
+		}
 		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
