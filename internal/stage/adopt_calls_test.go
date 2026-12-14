@@ -103,7 +103,7 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.b", "google_folder.c")}, "tofu", showFreshCall...))
 	res := applyResman(t, f)
 	want := "::error::nothing was applied to stage 1-resman: the plan would adopt google_folder.b, google_folder.c, google_folder.z; " +
-		"Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)\n"
+		"Apply adopts only the sealed import operations: adopting needs an approved run that reads the live objects, an import operation of Setup · Plan\n"
 	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
 		t.Fatalf("exit %d: %q", res.Code, res.Stderr)
 	}

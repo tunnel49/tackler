@@ -148,7 +148,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	adopt = notImported(adopt, cfg.ops)
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
-			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+			"; Apply adopts only the sealed import operations: adopting needs an approved run that reads the live objects, an import operation of Setup · Plan")
 	}
 	diffs, err := ComparePlans(approved, fresh)
 	if err != nil {
