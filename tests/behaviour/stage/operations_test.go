@@ -5,6 +5,7 @@
 package behaviour_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -29,6 +30,24 @@ func TestOperationsWithoutAStage(t *testing.T) {
 			msg := runStopped(t, res)
 			if !strings.Contains(msg, "OPERATIONS_STAGE") && !strings.Contains(msg, "OPERATIONS") {
 				t.Errorf("message %q names neither OPERATIONS_STAGE nor OPERATIONS", msg)
+			}
+			noExternalCalls(t, res)
+		})
+	}
+}
+
+// Scenario: A malformed operation
+func TestAMalformedOperationStopsTheRun(t *testing.T) {
+	for _, op := range []string{
+		"taint google_folder.units", "untaint", "untaint google_folder.units extra",
+		"import google_folder.units", "forget google_folder.f[local.name]", "move google_folder.a",
+		"untaint -lock=false", "import google_folder.units -folders/1", `import google_folder.units folders/"1"`,
+	} {
+		t.Run(op, func(t *testing.T) {
+			res := startRun(t, planRun{env: withOperations("1-resman", op)})
+			msg := runStopped(t, res)
+			if !strings.Contains(msg, "operation") || !strings.Contains(msg, strconv.Quote(op)) {
+				t.Errorf("message %q does not contain \"operation\" and %s", msg, strconv.Quote(op))
 			}
 			noExternalCalls(t, res)
 		})
