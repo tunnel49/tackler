@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -169,4 +170,43 @@ func TestStage2ImportsAnExistingServiceWithReadCredentialsOnly(t *testing.T) {
 		t.Errorf("the section %q does not hold the line Write access: none:\n%s", wlAccess, res.Summary)
 	}
 	allRevoked(t, res)
+}
+
+// auditDesc is the description of google_folder.audit in stage 1-resman.
+const auditDesc = "tofu/1-resman/imports/2026-12-14-audit.json"
+
+// auditImportApply is a valid apply of stage 1-resman given the sealed import
+// google_folder.audit, with its block and description: the approved plan proposes its valid
+// change and no change to google_folder.audit, the new plan the same and imports it with
+// folders/456, reading exactly the described object.
+func auditImportApply(t *testing.T) inproc.Result {
+	t.Helper()
+	noOp := auditImport()
+	noOp.Importing = nil
+	return startApply(t, apply{
+		env: map[string]string{importList: auditAddr},
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": importBlock(auditAddr, "folders/456"),
+			auditDesc:                      asJSON(descriptionOf(auditAddr, "folders/456", folder("Audit"))),
+		},
+		approved: planOf(unitsUpdate("Business units"), noOp),
+		fresh:    planOf(unitsUpdate("Business units"), auditImport()),
+	})
+}
+
+// Scenario: Import in a stage without module credentials
+// Scenario: A sealed import agrees with the import that makes it (stage-apply)
+func TestImportInAStageWithoutModuleCredentials(t *testing.T) {
+	res := auditImportApply(t)
+	wantApplied(t, res)
+	for _, c := range tofuCalls(t, res) {
+		if got := c.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+			t.Errorf("%s got access token(s) %q, want only %s's (%q)", c.Line(), got, rwAccount, rwToken)
+		}
+	}
+	for _, c := range res.Calls {
+		if c.Is("gcloud", "auth", "print-access-token") && !names(c, rwAccount) {
+			t.Errorf("%s acts as another account than %s", c.Line(), rwAccount)
+		}
+	}
 }

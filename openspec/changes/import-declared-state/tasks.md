@@ -71,7 +71,7 @@
 - [x] 5.3 Scenario "A live object that matches is imported" and "Import only, no other change"
 - [x] 5.4 Scenario "The objects are imported with the apply": `fresh.tfplan` once, read-write access, `key-2`, no other write; `Imported:` on the run page
 - [x] 5.5 Scenario "Stage 2 imports an existing service with read credentials only" (the production-like case)
-- [ ] 5.6 Scenario "Import in a stage without module credentials"
+- [x] 5.6 Scenario "Import in a stage without module credentials"
 - [ ] 5.7 Scenario "The new plan imports an object not sealed"
 - [ ] 5.8 Scenario "A sealed import the new plan doesn't make"
 - [ ] 5.9 Scenario "The approved plan imports an object"
@@ -83,7 +83,7 @@
 - [ ] 5.15 Scenario "Another provider"
 - [ ] 5.16 Scenario "Import with a change the approver saw"
 - [ ] 5.17 Scenario "Import with a change the approver didn't see"
-- [ ] 5.18 Scenario "A sealed import agrees with the import that makes it" (stage-apply, modified)
+- [x] 5.18 Scenario "A sealed import agrees with the import that makes it" (stage-apply, modified)
 - [ ] 5.19 Scenario "The object to import doesn't exist"
 - [ ] 5.20 Scenario "The apply that imports fails"
 - [ ] 5.21 Scenario "Values are not shown by Apply": success; a live object that differs
