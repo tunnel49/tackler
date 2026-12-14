@@ -45,3 +45,20 @@ func TestTheImportsNeverReachAShellLine(t *testing.T) {
 	importsFromOpen(t, ss)
 	noExpressionInRun(t, ss)
 }
+
+// Scenario: Apply is told the objects to import by the opened plan
+func TestApplyIsToldTheObjectsToImportByTheOpenedPlan(t *testing.T) {
+	_, lines := read(t, applyWorkflow)
+	ss := steps(lines)
+	importsFromOpen(t, ss)
+	for _, s := range ss {
+		for _, l := range s.lines {
+			for _, ref := range inputRef.FindAllString(l.text, -1) {
+				if ref != "inputs.plan" {
+					t.Errorf("line %d: a step takes %s: %q", l.n, ref, l.text)
+				}
+			}
+		}
+	}
+	noExpressionInRun(t, ss)
+}
