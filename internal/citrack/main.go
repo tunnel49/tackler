@@ -31,6 +31,20 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 				track = "normal"
 			}
 		}
+		if track == "maintenance" {
+			var problems []string
+			for _, c := range changes {
+				for _, n := range c.removed {
+					problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))
+				}
+			}
+			for _, p := range problems {
+				annotate.Error(stderr, p)
+			}
+			if len(problems) > 0 {
+				return 1
+			}
+		}
 	}
 	if err := handOn(get("GITHUB_OUTPUT"), track); err != nil {
 		annotate.Error(stderr, err.Error())
