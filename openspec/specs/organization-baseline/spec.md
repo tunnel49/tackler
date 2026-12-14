@@ -50,6 +50,10 @@ SHALL show in the plan as that rule lifted.
 - **THEN** `iam.disableServiceAccountKeyCreation`, `iam.disableServiceAccountKeyUpload`, `iam.automaticIamGrantsForDefaultServiceAccounts`, `compute.skipDefaultNetworkCreation`, `compute.requireOsLogin`, `compute.disableSerialPortAccess`, `storage.uniformBucketLevelAccess`, `storage.publicAccessPrevention` and `sql.restrictPublicIp` are each enforced on the organization the inputs name
 - **AND** `gcp.resourceLocations` allows only `in:eu-locations` there
 
+#### Scenario: A service account is used only in its own project
+- **WHEN** stage 0 is planned with the test inputs and the repository's configuration
+- **THEN** `iam.disableCrossProjectServiceAccountUsage` is enforced on the organization the inputs name
+
 #### Scenario: A rule taken out is lifted
 - **WHEN** stage 0 is applied with stand-in providers, the test inputs and a configuration enforcing `compute.requireOsLogin` and `sql.restrictPublicIp`, then planned again with `sql.restrictPublicIp` taken out of the configuration
 - **THEN** the plan removes the organization's policy for `sql.restrictPublicIp` and proposes no other change

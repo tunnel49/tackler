@@ -24,6 +24,8 @@ policies:
     - iam.disableServiceAccountKeyCreation
     - iam.disableServiceAccountKeyUpload
     - iam.automaticIamGrantsForDefaultServiceAccounts
+    # A service account is attached only to resources in its own project (security review M7).
+    - iam.disableCrossProjectServiceAccountUsage
     - compute.skipDefaultNetworkCreation
     - compute.requireOsLogin
     - compute.disableSerialPortAccess
@@ -77,6 +79,7 @@ stages:
       - roles/iam.roleAdmin
       - roles/storage.admin
       - roles/serviceusage.serviceUsageAdmin
+      - roles/artifactregistry.admin   # the sign-in service's image repository and its grant
   organization:
     bootstrap-rw:
       - roles/resourcemanager.organizationAdmin

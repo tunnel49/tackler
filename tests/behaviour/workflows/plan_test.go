@@ -381,3 +381,59 @@ func buildsTheProviderBeforeSigningIn(t *testing.T, workflow string) {
 		}
 	}
 }
+
+// --- Requirement: Plan builds the sign-in image from the checked-out code
+// (openspec/specs/plan-run/spec.md) ---
+
+// buildSigninImage is what a step's run: holds when it builds the sign-in image from the
+// checked-out code.
+const buildSigninImage = "./cmd/build-signin-image"
+
+// containerTools are the ways a step could build or push an image other than the build tool.
+var containerTools = regexp.MustCompile(`\b(docker|podman|buildah|crane|skopeo|kaniko|ko|oras|nerdctl)\b|gcloud\s+(builds|artifacts)|\bpush\b`)
+
+// Scenario: The workflow builds the image before signing in
+func TestTheWorkflowBuildsTheImageBeforeSigningIn(t *testing.T) {
+	buildsTheImageBeforeSigningIn(t, planWorkflow, "SIGNIN_IMAGE")
+}
+
+// buildsTheImageBeforeSigningIn checks that exactly one step of workflow builds the sign-in
+// image from the checked-out code, after the toolchain and before the Google sign-in; that no
+// line sets any of settings (the build hands them on); and that no step pushes an image or uses
+// a container tool.
+func buildsTheImageBeforeSigningIn(t *testing.T, workflow string, settings ...string) {
+	t.Helper()
+	_, lines := read(t, workflow)
+	ss := steps(lines)
+	build := stepRunning(t, ss, buildSigninImage)
+	toolchain := stepUsing(t, ss, "./.github/actions/install-toolchain")
+	auth := stepUsing(t, ss, "google-github-actions/auth")
+	if build >= 0 && toolchain >= 0 && build < toolchain {
+		t.Errorf("the image is built (line %d) before the toolchain is installed (line %d)", ss[build].start, ss[toolchain].start)
+	}
+	if build >= 0 && auth >= 0 && build > auth {
+		t.Errorf("the image is built (line %d) after the sign-in (line %d)", ss[build].start, ss[auth].start)
+	}
+	if build >= 0 {
+		if uses, ok := ss[build].field("uses"); ok {
+			t.Errorf("the build step at line %d also uses %s", ss[build].start, uses)
+		}
+	}
+	// AND no step sets the settings from anything but that build, which hands them on through
+	// GITHUB_ENV itself.
+	for _, l := range lines {
+		for _, name := range settings {
+			if l.key == name || strings.Contains(l.text, name+"=") || strings.Contains(l.text, name+" =") {
+				t.Errorf("line %d sets %s: %q", l.n, name, l.text)
+			}
+		}
+	}
+	// AND no step pushes an image or uses a container tool.
+	for _, s := range ss {
+		uses, _ := s.field("uses")
+		run, _ := s.field("run")
+		if containerTools.MatchString(run) || containerTools.MatchString(uses) || strings.HasPrefix(uses, "docker://") {
+			t.Errorf("the step at line %d uses a container tool: %q %q", s.start, uses, run)
+		}
+	}
+}

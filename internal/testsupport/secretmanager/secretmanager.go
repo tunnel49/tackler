@@ -18,7 +18,7 @@
 //
 // Any other path is answered 404, each answer with Google's error body. Fail makes it answer
 // every request with one error, RefuseAdd only every addVersion; AnswerAddWithoutName answers
-// addVersion without the new version's name.
+// addVersion without the new version's name; StopFailing undoes Fail.
 package secretmanager
 
 import (

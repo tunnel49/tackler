@@ -264,7 +264,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   (`none` at Plan; at Apply the labels App's token). A text
   check fails code where a module would borrow another's provider or token.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
-  `billing_account` and the module tokens (`token_labels`).
+  `billing_account`, `seed_project`, `seed_project_number`, `signin_image` (the sign-in
+  service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
+  (`token_labels`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
   `versions.tf` (its one source), `hashicorp/google` 8.12.0, and `hashicorp/random` 3.9.1, `backend "gcs"` with prefix `2-workloads`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
@@ -304,7 +306,8 @@ impersonation; the job's sign-in itself is left as it is.
   ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `alert_email` ← `ALERT_EMAIL`, `repo_id` ←
   `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID`, `owner` ←
   `GITHUB_REPOSITORY_OWNER` (the last three are the runner's own, which a workflow can't
-  override; `owner` is stage 2's, the owner Apply makes App tokens on). An input the stage doesn't declare gets
+  override; `owner` is stage 2's, the owner Apply makes App tokens on), `signin_image` ←
+  `SIGNIN_IMAGE` (stage 2's, which the image build hands on; see "Sign-in service"). An input the stage doesn't declare gets
   nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
   A declared setting that is missing or empty stops before any call, every such setting named in
   one message; one the stage doesn't declare may be missing. The values' form is checked by the
@@ -382,7 +385,8 @@ most one stage is reported to apply, and a later stage is planned only against a
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
-Tackler's provider (before the sign-in; see "Stage 2"), signs in once and runs it, with no
+Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
+service"; the image is pushed nowhere), signs in once and runs it, with no
 inputs and no conditions.
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
@@ -476,8 +480,8 @@ shell line, no step that gets an App or DNS token, no secret; only `stage apply`
 credentials); it runs the commands in this order, and a step that fails stops the job:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
-   the toolchain and the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
-   init` fails): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
+   the toolchain, the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
+   init` fails) and the sign-in image build (as Plan's, see "Sign-in service"): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
    re-run checks the re-runner), `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN` (the
    job's). A name that is not a GitHub login (a bot's) is role `none` without a request;
    otherwise one request, `GET /repos/<repo>/collaborators/<login>/permission`, read as
@@ -505,7 +509,8 @@ Apply never run at once.
   https) and `GITHUB_REPOSITORY_OWNER` (a GitHub login) and, for each App `readonly`, `repos`,
   `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
   `t49-tackler-<name>` (the name in the manifest), a non-empty `default_permissions` of `read`/`write`) and its client
-  ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
+  ID `config/github/apps/<role>.client-id` (one token), and `SIGNIN_IMAGE_LAYOUT`, an OCI image
+  layout whose index names the image `SIGNIN_IMAGE` gives, every problem in one message;
   `tofu/<stage>/plan.tfplan` present; the settings of the inputs the stage declares, as Plan
   (see "The settings a stage declares"), which reach OpenTofu in every `tofu` call. A
   `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
@@ -554,6 +559,18 @@ Apply never run at once.
   value), and the message says what next: plan again if a data source or the code changed, or
   set the objects back and start Apply again with the same plan ID. Every other stop writes
   nothing to the run page.
+- **The image push (stage 2):** once the plans agree and before the write credentials and
+  `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
+  updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
+  by the digest `SIGNIN_IMAGE` gives, or Apply stops before any write ("nothing was applied to
+  stage 2-workloads: the plan deploys the image …"). Then the built image is pushed from
+  `SIGNIN_IMAGE_LAYOUT` (`signinimage.Push`) with the read-write token as the password of
+  `oauth2accesstoken`: each blob the repository doesn't hold (`HEAD` 404) is uploaded (`POST`,
+  then `PUT` with `?digest=` to the address given, which must be on the same host), then the
+  manifest is put by its digest, never a tag. A refusal stops with the registry's status and
+  body; nothing is applied. A plan that deploys no image pushes nothing; stages 0 and 1 never
+  push. `stage.Main` takes the registry's address as an argument (`""` is
+  `https://<the image's host>`), so tests point it at the stand-in registry.
 - **Applying:** the new plan, `fresh.tfplan`, never the sealed one, with OpenTofu's lock held;
   its output is passed through. Success appends "## Stage <S>: applied". A failed apply says
   "tofu apply failed for stage <S>; the state records what was done", and to plan again.
@@ -791,8 +808,11 @@ Four checks hold the rule:
   `local-exec` could call `gcloud`). No file holds `set-iam-policy` or `setIamPolicy`; no Go file
   holds `http.MethodPut` or `"PUT"`, and no workflow or action `-X PUT`, `--method PUT`,
   `--method=PUT` or `--request PUT` (any case). `PUT` is banned outright, not by a list of
-  whole-object endpoints: such a list silently misses an endpoint not on it, and today nothing
-  sends a `PUT`. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
+  whole-object endpoints: such a list silently misses an endpoint not on it. The one exception
+  is the sign-in image's push (`internal/signinimage/push.go`): exactly its two `PUT`s, a blob
+  upload with `?digest=` and the manifest by digest, which write content-addressed objects to a
+  registry and replace nothing; any other `PUT` there, or a mention of the GitHub API, still
+  fails. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
   secret); the first change that needs one narrows the check to allowed paths. Each check fails
   if it read no `.go` file or no workflow, and planted violations in temporary copies keep it
   from rotting into reading nothing.
@@ -817,8 +837,9 @@ installed Apps (tackler#106). `cmd/signin` is the binary (listens on `PORT`, run
 minute, stops on SIGTERM), `internal/signin` the logic: `signin.New(Config)` is an
 `http.Handler` with `Sweep` and `Stop`, given every upstream's base URL, the environment, the
 log, a random source, a clock, the time a call may take (10 seconds) and the time `Stop` may
-take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests under way). Built and tested here; the sign-in App and its deploy to Cloud
-Run come in later changes.
+take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests under way). The
+App and its secret come from change `signin-app-secret`; its deploy is described under
+"Deploy" below.
 
 - **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
   `<SERVICE_URL>/callback`), `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`) and
@@ -873,6 +894,52 @@ Run come in later changes.
   metadata server (`internal/testsupport/metadataserver`) and the fake Secret Manager
   (`internal/testsupport/secretmanager`, the same fake `app-import`'s tests use: `SetLatest`,
   `RemoveVersions`, `StopFailing`; its latest-version access takes any token, which the tests read back).
+
+### Deploy (specs: `signin-image`, `signin-service`)
+
+- **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
+  repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
+  reads the secret `github-app-signin` only; `tackler-workloads-rw` writes to the repository
+  (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
+  `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
+  `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
+  setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on
+  it without a condition (services and locations listed, operations read); no jobs, worker
+  pools or domain mappings; `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
+  before the stage that deploys is applied, and stage 0 is always applied first.
+- **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
+  (`tofu/2-workloads/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
+  as `tackler-web`, at most one instance (the service's and the template's limit), with
+  `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
+  grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
+  (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
+  address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
+  JSON of `config/github/apps/signin.json`, for the `/setup` page), CPU kept between requests
+  (`cpu_idle = false`, so the minute sweep runs), and deletion protection on. Its plan fails
+  when the manifest's callback isn't `SERVICE_URL` + `/callback`. Stage 2 names stage 0's objects from fixed names and its inputs `seed_project`,
+  `seed_project_number`, `location`; nothing is handed on for them.
+- **The image is built, not pulled:** `go run ./cmd/build-signin-image` (logic in
+  `internal/signinimage`), a step of Plan and of Apply after install-toolchain and before the
+  Google sign-in. It builds `cmd/signin` for linux/amd64 (`-trimpath`, no VCS stamp, and a fixed
+  Go environment: no `GOENV` file, `GOFLAGS`, `GOEXPERIMENT` or cgo, `GOFIPS140=off`,
+  `GOAMD64=v1`, `GOTOOLCHAIN=local`; of the caller's only `PATH`, `HOME`, caches and module
+  settings), puts it in one gzip tar layer with fixed times, owners and modes on top of the base
+  image pinned by digest in `internal/signinimage/base-image` (user set to `65532`, distroless's
+  `nonroot`, whatever the base names; distroless
+  `static-debian12`, read anonymously over the registry API and checked part by part against
+  its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the
+  manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to `GITHUB_ENV`. The same commit gives the same
+  digest; the build writes to no registry.
+- **The digest is a setting:** stage 2 declares `signin_image`, from `SIGNIN_IMAGE` (see "The
+  settings a stage declares"), so the sealed plan names the exact image. Apply's own build
+  must give the same digest, or its new plan differs and Apply is refused: reproducibility is
+  checked, not trusted.
+- **Apply pushes it** (see "Apply", "The image push"), with stage 2's read-write access, only
+  after the plans agree. Apply stops before the push when the plan creates or updates a Cloud
+  Run resource of another type than `google_cloud_run_v2_service`, or a service whose image is
+  known only after apply; the stage check refuses declaring another Cloud Run type. Old images stay in the repository (content-addressed, harmless); no
+  cleanup policy yet.
 
 ## Tests
 

@@ -28,6 +28,8 @@ resource "google_project_service" "seed" {
     "orgpolicy.googleapis.com",
     "logging.googleapis.com",
     "essentialcontacts.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "run.googleapis.com",
   ])
   project                    = var.seed_project
   service                    = each.key
@@ -199,4 +201,57 @@ resource "google_project_iam_custom_role" "key_lister" {
   description = "List the keys of the key ring with their labels; no key versions, no key material, no use of a key"
   permissions = ["cloudkms.cryptoKeys.list"]
   depends_on  = [google_project_service.seed]
+}
+
+# Deploying the sign-in service (stage 2, as workloads-rw), in two roles (design.md Decision 1
+# of signin-deploy-review-fixes): run_deployer acts on the service (made, read, changed and
+# deleted, with its invoker check off: run.services.setIamPolicy) and is granted limited to the
+# service tackler (access.tf); run_lister holds what Cloud Run checks on the project or location
+# (listing, operations), so it is granted without a condition. Nothing else of Cloud Run (no
+# jobs, worker pools or domain mappings).
+resource "google_project_iam_custom_role" "run_deployer" {
+  project     = var.seed_project
+  role_id     = "tacklerRunDeployer"
+  title       = "tackler run deployer"
+  description = "Create, read, update and delete a Cloud Run service and its invoker setting; nothing else of Cloud Run"
+  permissions = [
+    "run.services.create", "run.services.get", "run.services.update", "run.services.delete",
+    "run.services.getIamPolicy", "run.services.setIamPolicy",
+    "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
+    "run.routes.get", "run.routes.list",
+  ]
+  depends_on = [google_project_service.seed]
+}
+
+resource "google_project_iam_custom_role" "run_lister" {
+  project     = var.seed_project
+  role_id     = "tacklerRunLister"
+  title       = "tackler run lister"
+  description = "List Cloud Run services and locations and read their operations; no change"
+  permissions = ["run.services.list", "run.operations.get", "run.operations.list", "run.locations.list"]
+  depends_on  = [google_project_service.seed]
+}
+
+# The sign-in service (openspec/specs/signin-service): its image repository and its own account,
+# both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
+# applied). Stage 2 names them from these fixed names. The repository (and so its grant,
+# access.tf) waits for the seed project's configured grants: among them
+# roles/artifactregistry.admin for tackler-bootstrap-rw, who applies this stage and may get it
+# in the same run (config/gcp/org.yaml).
+resource "google_artifact_registry_repository" "tackler" {
+  project       = var.seed_project
+  location      = var.location
+  repository_id = "tackler"
+  format        = "DOCKER"
+  mode          = "STANDARD_REPOSITORY"
+  description   = local.description
+  depends_on    = [google_project_service.seed, google_project_iam_member.stage]
+}
+
+resource "google_service_account" "web" {
+  project      = var.seed_project
+  account_id   = "tackler-web"
+  display_name = "Tackler sign-in service"
+  description  = local.description
+  depends_on   = [google_project_service.seed]
 }

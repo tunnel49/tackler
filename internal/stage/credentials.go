@@ -15,6 +15,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
 // Module is a stage 2 module with a GitHub credential (design.md of
@@ -88,6 +89,13 @@ func (c *applyConfig) checkStage2(root string) []string {
 	}
 	if c.owner != "" && !loginForm.MatchString(c.owner) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY_OWNER is not a GitHub login: %q", c.owner))
+	}
+	if c.image.Dir != "" {
+		image, err := signinimage.OpenLayout(planid.In(root, c.image.Dir), c.image.Digest)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("SIGNIN_IMAGE_LAYOUT doesn't hold the built image %s (SIGNIN_IMAGE): %v", c.image.Digest, err))
+		}
+		c.image = image
 	}
 	c.apps, c.permissions = map[string]apptoken.App{}, map[string]map[string]string{}
 	for _, role := range appRoles {

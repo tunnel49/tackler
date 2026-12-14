@@ -280,15 +280,16 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 			break
 		}
 	}
-	// The step that builds Tackler's provider is left out (its own scenario places it).
+	// The steps that build Tackler's provider and the sign-in image are left out (their own
+	// scenarios place them).
 	var all []int
 	for _, s := range ss {
-		if run, _ := s.field("run"); !strings.Contains(run, buildProvider) {
+		if run, _ := s.field("run"); !strings.Contains(run, buildProvider) && !strings.Contains(run, buildSigninImage) {
 			all = append(all, s.start)
 		}
 	}
 	if len(all) != len(order) {
-		t.Errorf("the workflow has %d steps besides the provider build (at lines %v), want exactly the %d named", len(all), all, len(order))
+		t.Errorf("the workflow has %d steps besides the provider and image builds (at lines %v), want exactly the %d named", len(all), all, len(order))
 	}
 
 	if download >= 0 {
@@ -506,4 +507,24 @@ func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
 // Scenario: Apply installs Tackler's provider from the checked-out code
 func TestApplyInstallsTacklersProviderFromTheCheckedOutCode(t *testing.T) {
 	buildsTheProviderBeforeSigningIn(t, applyWorkflow)
+}
+
+// --- Requirement: Apply builds the sign-in image from the checked-out code
+// (openspec/specs/stage-apply/spec.md) ---
+
+// Scenario: Apply builds the image before signing in
+func TestApplyBuildsTheImageBeforeSigningIn(t *testing.T) {
+	buildsTheImageBeforeSigningIn(t, applyWorkflow, "SIGNIN_IMAGE", "SIGNIN_IMAGE_LAYOUT")
+	// As the Plan workflow's step does: the same run: line.
+	_, planLines := read(t, planWorkflow)
+	_, applyLines := read(t, applyWorkflow)
+	plan, apply := steps(planLines), steps(applyLines)
+	p, a := stepRunning(t, plan, buildSigninImage), stepRunning(t, apply, buildSigninImage)
+	if p >= 0 && a >= 0 {
+		pr, _ := plan[p].field("run")
+		ar, _ := apply[a].field("run")
+		if pr != ar {
+			t.Errorf("Apply builds the image with %q, Plan with %q", ar, pr)
+		}
+	}
 }

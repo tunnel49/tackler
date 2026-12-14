@@ -15,5 +15,5 @@ import (
 )
 
 func main() {
-	os.Exit(stage.Main(run.Exec{}, "", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(stage.Main(run.Exec{}, "", "", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }

@@ -177,3 +177,58 @@ identity SHALL gain any access through the baseline.
 #### Scenario: No read-only identity gains access through the baseline
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** no planned grant on the organization, the billing account, the folder `foundation` or the logs project names a read-only identity or the `plan` environment
+
+### Requirement: The sign-in service's account reads only the sign-in secret
+The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
+secret `github-app-signin` (change `signin-app-secret`) and SHALL hold no other access: no role on
+a project, folder, the organization or billing, no other secret, key or bucket, and no other
+identity.
+
+#### Scenario: The service's account reads the sign-in secret
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin`
+- **AND** no other planned grant names `tackler-web`
+
+### Requirement: Stage 2's read-write identity can deploy the sign-in service
+`tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
+`tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
+predefined Cloud Run role. The last SHALL come from two custom roles of the seed project:
+`tacklerRunDeployer`, limited by an IAM condition to that service, and `tacklerRunLister`, for
+what is checked on the project or location.
+
+#### Scenario: The workloads read-write identity pushes to the repository
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-workloads-rw` holds `roles/artifactregistry.writer` on the repository `tackler`
+
+#### Scenario: The workloads read-write identity acts as the service's account
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-workloads-rw` holds `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
+
+#### Scenario: The workloads read-write identity manages Cloud Run
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
+- **AND** `tacklerRunDeployer` holds exactly `run.services.create`, `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.services.setIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
+- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.operations.get`, `run.operations.list` and `run.locations.list`
+- **AND** no planned grant gives `tackler-workloads-rw` a predefined Cloud Run role (`roles/run.*`)
+
+#### Scenario: The deployer role reaches only the service tackler
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the grant of `tacklerRunDeployer` to `tackler-workloads-rw` has an IAM condition whose expression is `resource.name == "projects/t49-seedaa/locations/europe-north1/services/tackler" || resource.name.startsWith("projects/t49-seedaa/locations/europe-north1/services/tackler/")`
+- **AND** the grant of `tacklerRunLister` has no condition
+
+### Requirement: Stage 0's read-write identity can make the image repository
+The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the
+image repository and granting on it needs, on the seed project.
+
+#### Scenario: The bootstrap read-write identity manages Artifact Registry
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** `tackler-bootstrap-rw` holds `roles/artifactregistry.admin` on the seed project the inputs name
+
+### Requirement: No read-only identity reaches the sign-in service's objects
+No read-only identity and no run in the `plan` environment SHALL gain any access to the image
+repository, the service's account or the sign-in secret, so Plan can't push an image, deploy, or
+read the App's secret.
+
+#### Scenario: Nothing new for Plan
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run role (`tacklerRunDeployer` included) or Artifact Registry role names a read-only identity or the `plan` environment

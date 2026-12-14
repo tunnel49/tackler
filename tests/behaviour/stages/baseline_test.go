@@ -228,6 +228,17 @@ func TestMainsRulesAreInForce(t *testing.T) {
 	})
 }
 
+// Scenario: A service account is used only in its own project
+// (change signin-deploy-review-fixes)
+func TestAServiceAccountIsUsedOnlyInItsOwnProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A service account is used only in its own project",
+		stage: "0-bootstrap",
+		file:  "own-project-service-accounts.tftest.hcl",
+	})
+}
+
 // Scenario: A rule taken out is lifted
 // (Stage 0 reads its policies with file(), so the scenario file's helper module set-policies/
 // rewrites the stage copy's org.yaml between the apply and the plan; see

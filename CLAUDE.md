@@ -39,7 +39,8 @@ config/              what to manage, as data: github/ (repos, labels.yaml (exist
                      groups, contacts; units.yaml: the units, stage 1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
                      tofu/0-bootstrap/ exists (versions, variables, locals, seed
-                     (with the seed project's APIs), organization (folder units and
+                     (with the seed project's APIs, the sign-in service's image repository
+                     and account), organization (folder units and
                      outputs/0-bootstrap.json, its ID handed on to stage 1; the organization
                      baseline: folder foundation, the groups' roles, org policies, the logs
                      project with random kept ID, audit bucket and sink, billing_export
@@ -49,7 +50,8 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      variables, units .tf: a folder per unit inside units, stage 2's roles
                      there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
                      exists (versions, variables, providers (github one per module, no
-                     default), main (reads outputs/1-resman.json), moved .tf;
+                     default), main (reads outputs/1-resman.json), moved, signin (the
+                     Cloud Run service) .tf;
                      modules/labels, modules/unit, modules/project; lock file
                      committed: Tackler's provider version only, no hashes; google and random
                      with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
@@ -64,7 +66,9 @@ tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/github-provider/  the provider served in-process, real tofu against the
                             fake GitHub API (install_test.go: built into a mirror)
 tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
-tests/behaviour/object-writes/  text checks: no whole-policy call, no GitHub `PUT`
+tests/behaviour/build-signin-image/  the sign-in image's build with real Go and a stand-in
+                            registry serving the base
+tests/behaviour/object-writes/  text checks: no whole-policy call, no `PUT` but the image push's
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
                             in directories beside them), plus text checks of tofu/<stage>/*.tf
@@ -101,13 +105,19 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   (stage 0 also gets its `state_keys` and `app_keys` from that listing), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
   `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL`, the runner's `GITHUB_REPOSITORY_ID`,
-  `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2)), a declared one missing stops it before any call, and a
+  `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2), `SIGNIN_IMAGE`
+  (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
   `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
-  and write only after the plans agree, all revoked at the end), logic in `internal/stage` (also
+  and write only after the plans agree, all revoked at the end, and `SIGNIN_IMAGE_LAYOUT`
+  holding the built image, which it pushes after the plans agree and before applying, with the
+  read-write token, to each Cloud Run service's image the new plan deploys, only
+  `<location>-docker.pkg.dev/<seed>/tackler/…@<SIGNIN_IMAGE>`, blobs the repository lacks then
+  the manifest by digest; `stage.Main(r, registry, dir, …)`: `registry` replaces
+  `https://<the image's host>` in tests), logic in `internal/stage` (also
   the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
@@ -138,7 +148,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
   `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
-  source); `cmd/signin` (the sign-in web service, not yet deployed: the approver signs in with
+  source); `cmd/build-signin-image` (Plan's and Apply's step before the sign-in: builds
+  `cmd/signin` reproducibly onto the base pinned in `internal/signinimage/base-image`, read
+  anonymously by digest, into an OCI image layout under `RUNNER_TEMP`; hands on `SIGNIN_IMAGE`
+  (the digest) and `SIGNIN_IMAGE_LAYOUT` through `GITHUB_ENV`; writes to no registry), logic
+  in `internal/signinimage` (`Main(r, registry, dir, …)`, `Build`, `OpenLayout`, `Push`, the
+  one `PUT`s allowed); `cmd/signin` (the sign-in web service, deployed by stage 2 on Cloud Run: the approver signs in with
   GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
   memory, the secret read per use, failed revocations tried again; `/setup` creates the
   sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
@@ -158,12 +173,17 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
   `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath` (`StopFailingPath`),
-  `RedirectPath`, `HangPath` never answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver`
+  `RedirectPath`, `HangPath` never
+  answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver`
   (fake metadata server for the sign-in service: `SetToken`, `Fail`) and `internal/testsupport/secretmanager`
   (one fake Secret Manager API for both: the sign-in service's latest version (`SetLatest`,
-  `RemoveVersions`), app-import's permission test and `addVersion` (`SetSecret`, `Versions`,
-  `RefuseAdd`, its `Token`); `Fail(code, status, message)`, `StopFailing`, records requests), `internal/testsupport/tofuplan`
-  (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/inproc`
+  `RemoveVersions`, `StopFailing`), app-import's permission test and `addVersion` (`SetSecret`, `Versions`,
+  `RefuseAdd`, its `Token`); `Fail(code, status, message)`, records requests), `internal/testsupport/tofuplan`
+  (builds `tofu show -json` documents for the fake tofu), `internal/testsupport/registry`
+  (stand-in container registry: an anonymous read side (`AddManifest`, `AddBlob`, `Serve`,
+  `FailManifests`) and Artifact Registry's write side for basic auth
+  `oauth2accesstoken:<token>` (`AcceptPushes`, `Manifest`, `Blob`, `RefusePushes`,
+  `SendUploadsTo`), `Requests`, `Digest`), `internal/testsupport/inproc`
   (`Invoke` calls an entry point `Main(runner, dir, args, env, stdout, stderr)` in a fresh working
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what
   `Files` can't express; `Result`), `internal/testsupport/reattach` (serves a provider in the test
@@ -188,9 +208,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   a resource added later gets one only in the files that check it (as `key_lister`),
   since tofu 1.13 refuses an override of a resource the stage doesn't have yet. Exceptions in
   stage 0: every file that plans the audit sink gives its `writer_identity` a stand-in (the
-  provider checks a grant member's form at plan), and every file that plans the whole stage
-  gives `alert_email`.
-  `tofu/2-workloads/` (GitHub through Tackler's provider; labels from
+  provider checks a grant member's form at plan), and `tackler-web`'s (`google_service_account.web`)
+  `email` and `name` (the provider checks a service account grant's `service_account_id` form),
+  and every file that plans the whole stage gives `alert_email`.
+  `tofu/2-workloads/` (the sign-in service in signin.tf: its plan fails when
+  `config/github/apps/signin.json`'s callback isn't the service's address, so the harness gives
+  stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
@@ -211,7 +234,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no
-  GitHub `PUT`, stage code grants only with `google_*_iam_member`; no Gandi resource in stage
+  `PUT` but the sign-in image push's two (a blob and a manifest by digest, to a registry),
+  stage code grants only with `google_*_iam_member`; no Gandi resource in stage
   code. Checked by
   `tests/behaviour/object-writes/`, the stage text check and the stand-in `gcloud`.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.

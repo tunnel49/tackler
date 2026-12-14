@@ -157,6 +157,21 @@ func TestNoProgramHoldsAWholePolicyCallLeavesOutTestCode(t *testing.T) {
 }
 
 // Scenario: No program holds a whole-policy call
+// (change signin-deploy, design.md Decision 7: a custom role's permission, such as
+// run.services.setIamPolicy, which Cloud Run's invoker setting needs, is no call; the API method
+// is still refused, as the planted cases show.)
+func TestNoProgramHoldsAWholePolicyCallLeavesOutAPermissionName(t *testing.T) {
+	t.Parallel()
+	copied := copyRepo(t)
+	plant(t, copied, "tofu/0-bootstrap/planted.tf", "resource \"google_project_iam_custom_role\" \"planted\" {\n  permissions = [\"run.services.setIamPolicy\", \"run.services.get\"]\n}\n")
+	for _, p := range wholePolicyCalls(copied) {
+		if strings.Contains(p, "tofu/0-bootstrap/planted.tf") {
+			t.Errorf("the check found %q, a permission name, want nothing", p)
+		}
+	}
+}
+
+// Scenario: No program holds a whole-policy call
 // (design.md, Decision 3: the check fails when it read no file of a kind it expects.)
 func TestNoProgramHoldsAWholePolicyCallFailsWhenItReadsNothing(t *testing.T) {
 	t.Parallel()
@@ -264,7 +279,8 @@ type sourceFile struct {
 }
 
 // wholePolicyCallRE is a call that sets a whole access policy: gcloud's verb or the API method.
-var wholePolicyCallRE = regexp.MustCompile(`set-iam-policy|setIamPolicy`)
+// A permission name (`<service>.<resource>.setIamPolicy`, in a custom role) is no call.
+var wholePolicyCallRE = regexp.MustCompile(`set-iam-policy|(?:^|[^.\w])setIamPolicy`)
 
 // wholePolicyCalls reads the code Tackler runs under repo (Go commands and logic, workflows,
 // actions, stage code) and returns a problem for each line holding a whole-policy call, plus
@@ -291,6 +307,13 @@ func githubPuts(repo string) []string {
 		re := shellPutRE
 		if f.kind == goKind {
 			re = goPutRE
+		}
+		if f.kind == goKind && f.path == imagePushFile {
+			// The image push's PUTs write content-addressed objects to a registry, never to
+			// the GitHub API (spec object-writes, "Only the image push writes whole objects to
+			// a registry"); any other PUT there is still a problem.
+			problems = append(problems, matching(f, githubAPIRE, "names the GitHub API in the image push")...)
+			f.text = imagePutRE.ReplaceAllString(f.text, "")
 		}
 		problems = append(problems, matching(f, re, "sends a PUT request: replaces a whole object over the GitHub API")...)
 	}
@@ -496,3 +519,46 @@ func mentions(problems []string, s string) bool {
 	}
 	return false
 }
+
+// Requirement: Only the image push writes whole objects to a registry
+// (openspec/changes/signin-deploy/specs/object-writes/spec.md)
+
+// Scenario: The image push is the only PUT
+// (with a planted PUT outside the image push failing the check.)
+func TestTheImagePushIsTheOnlyPUT(t *testing.T) {
+	t.Parallel()
+	push, problems := putRequests(root)
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+	if len(push) != 2 {
+		t.Errorf("the check found %d PUT requests of the image push (%q), want 2: a blob and a manifest by digest", len(push), push)
+	}
+	copied := copyRepo(t)
+	plant(t, copied, "internal/planted/planted.go", "package planted\n\nimport \"net/http\"\n\nvar method = http.MethodPut\n")
+	if _, problems := putRequests(copied); !mentions(problems, "internal/planted/planted.go") {
+		t.Errorf("planted a PUT in internal/planted/planted.go; the check found %q, want a problem naming the file", problems)
+	}
+}
+
+// putRequests reads the code under repo as githubPuts does and returns the image push's PUT
+// requests, and a problem for every other PUT.
+func putRequests(repo string) (push, problems []string) {
+	files, problems := readSources(repo, goKind, workflowKind, actionKind)
+	for _, f := range files {
+		if f.kind == goKind && f.path == imagePushFile {
+			push = append(push, matching(f, imagePutRE, "")...)
+		}
+	}
+	return push, githubPuts(repo)
+}
+
+// imagePushFile is the sign-in image's push, and imagePutRE its two PUT requests: the upload
+// of a blob to the address the registry gave, with ?digest= added, and the manifest by its
+// digest.
+const imagePushFile = "internal/signinimage/push.go"
+
+var imagePutRE = regexp.MustCompile(`p\.do\(http\.MethodPut, (loc\.String\(\)|p\.base\+"/manifests/"\+d),`)
+
+// githubAPIRE names the GitHub API.
+var githubAPIRE = regexp.MustCompile(`(?i)api\.github\.com|GITHUB_API_URL`)

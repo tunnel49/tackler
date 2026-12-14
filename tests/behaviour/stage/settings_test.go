@@ -377,3 +377,117 @@ func TestApplyPassesOnlyTheDeclaredSettings(t *testing.T) {
 		}
 	}
 }
+
+// --- Requirement: Stage 2 gets the sign-in image's digest as a setting
+// (openspec/changes/signin-deploy/specs/stage-plan/spec.md) ---
+
+// digestA and digestB are `sha256:` followed by 64 `a`, and by 64 `b`.
+var (
+	digestA = "sha256:" + strings.Repeat("a", 64)
+	digestB = "sha256:" + strings.Repeat("b", 64)
+)
+
+// planSignin plans stage 2-workloads declaring signin_image (and owner) with env.
+func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Result {
+	t.Helper()
+	all := map[string]string{"GITHUB_REPOSITORY_OWNER": "tunnel49"}
+	for k, v := range env {
+		all[k] = v
+	}
+	return startRO(t, run{
+		args:  []string{"plan", "2-workloads"},
+		dirs:  []string{"tofu/2-workloads"},
+		env:   all,
+		unset: unset,
+		files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner", "signin_image")},
+	})
+}
+
+// Scenario: Stage 2 gets the sign-in image's digest
+func TestStage2GetsTheSignInImagesDigest(t *testing.T) {
+	res := planSignin(t, map[string]string{"SIGNIN_IMAGE": digestA}, nil)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 1 || v[0] != digestA {
+			t.Errorf("%s gets signin_image = %q, want only %q", c.Line(), v, digestA)
+		}
+	}
+}
+
+// Scenario: Stage 2 stops without the image's digest
+func TestStage2StopsWithoutTheImagesDigest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		unset []string
+	}{
+		"unset": {unset: []string{"SIGNIN_IMAGE"}},
+		"empty": {env: map[string]string{"SIGNIN_IMAGE": ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := planSignin(t, tc.env, tc.unset)
+			msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+			mentions(t, msg, "SIGNIN_IMAGE")
+			noExternalCalls(t, res)
+		})
+	}
+}
+
+// Scenario: Only a stage that declares it gets the digest
+func TestOnlyAStageThatDeclaresItGetsTheDigest(t *testing.T) {
+	res := startRO(t, run{
+		env:   map[string]string{"TF_VAR_signin_image": digestB},
+		unset: []string{"SIGNIN_IMAGE"},
+		files: map[string]string{stageDir + "/variables.tf": declaring()},
+	})
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 0 {
+			t.Errorf("%s gets TF_VAR_signin_image = %q, which the stage doesn't declare", c.Line(), v)
+		}
+		for _, kv := range append(c.Env, c.Args...) {
+			if strings.Contains(kv, strings.Repeat("b", 64)) {
+				t.Errorf("%s gets the caller's value (%s)", c.Line(), kv)
+			}
+		}
+	}
+}
+
+// --- Requirement: Apply gives stage 2 the sign-in image's digest as Plan does
+// (openspec/changes/signin-deploy/specs/stage-apply/spec.md) ---
+
+// Scenario: Stage 2's Apply gets the image's digest
+func TestStage2sApplyGetsTheImagesDigest(t *testing.T) {
+	res := startStage2(t, stage2{
+		env:   map[string]string{"SIGNIN_IMAGE": digestA, "TF_VAR_signin_image": digestB},
+		files: map[string]string{wlDir + "/variables.tf": declaring("signin_image")},
+	})
+	wantStage2Applied(t, res)
+	for _, c := range calls(res.Result, "tofu", "plan") {
+		if v := c.Lookup("TF_VAR_signin_image"); len(v) != 1 || v[0] != digestA {
+			t.Errorf("%s gets signin_image = %q, want only %q", c.Line(), v, digestA)
+		}
+	}
+	for _, c := range tofuCalls(t, res.Result) {
+		for _, kv := range append(c.Env, c.Args...) {
+			if strings.Contains(kv, strings.Repeat("b", 64)) {
+				t.Errorf("%s gets the caller's value (%s)", c.Line(), kv)
+			}
+		}
+	}
+}
+
+// Scenario: Stage 2's Apply stops without the image's digest
+func TestStage2sApplyStopsWithoutTheImagesDigest(t *testing.T) {
+	res := startStage2(t, stage2{
+		unset: []string{"SIGNIN_IMAGE"},
+		files: map[string]string{wlDir + "/variables.tf": declaring("signin_image")},
+	})
+	msg := stopped(t, res.Result, wlFresh)
+	nothingApplied(t, res.Result)
+	mentions(t, msg, "SIGNIN_IMAGE")
+	noExternalCalls(t, res.Result)
+}
