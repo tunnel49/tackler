@@ -471,3 +471,29 @@ func TestPlanSealsTheUntaintAndAPlanWithoutTheReplace(t *testing.T) {
 		}
 	}
 }
+
+// The copy is planned with the run-only blocks and a local backend for its copy of the state
+// (design.md Decision 3).
+func TestTheCopyIsPlannedWithTheRunOnlyBlocks(t *testing.T) {
+	prior := stateOf("google_folder.a")
+	read := fakecli.Prefix(fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "plan with operations"},
+		ReadFiles: []string{operationsFile, "operations_override.tf"}}, "tofu", "plan").In(copyDir(resman))
+	res := operationsRun(t, resman, "move google_folder.a google_folder.b", prior, validPlan(), 2,
+		read, withoutOperations(resman, prior, deleteOf("google_folder.a"), createOf("google_folder.b")))
+	succeeded(t, res)
+	var p fakecli.Call
+	for _, c := range calls(res, "tofu", "plan") {
+		if res.Rel(c.Dir) == copyDir(resman) {
+			p = c
+		}
+	}
+	if got := string(p.FileContents[operationsFile]); !strings.Contains(got, "moved {\n  from = google_folder.a\n  to   = google_folder.b\n}") {
+		t.Errorf("the copy is planned with %s holding %q, want the moved block", operationsFile, got)
+	}
+	if got := string(p.FileContents["operations_override.tf"]); !strings.Contains(got, `backend "local"`) {
+		t.Errorf("the copy is planned with operations_override.tf holding %q, want a local backend", got)
+	}
+	if res.Exists(resman.dir() + "/" + operationsFile) {
+		t.Errorf("%s is written in the stage's own directory", operationsFile)
+	}
+}
