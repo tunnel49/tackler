@@ -534,6 +534,43 @@ func TestAnImportInAnEarlierStageStopsTheRunThere(t *testing.T) {
 	notUsed(t, res, workloads, workloads.key)
 }
 
+// --- Requirement: The run page lists the objects to import ---
+
+// serviceImportLine is how the run page lists the service to import.
+const serviceImportLine = "- `" + serviceAddr + "` (ID `" + serviceID + "`)"
+
+// listsImport checks that the section holds the line `Objects Apply will import:` followed by
+// the lines, before the plan's fenced text.
+func listsImport(t *testing.T, sec string, want ...string) {
+	t.Helper()
+	lines := strings.Split(sec, "\n")
+	at := slices.Index(lines, "Objects Apply will import:")
+	fence := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "```") })
+	if at < 0 || fence < 0 || at > fence {
+		t.Fatalf("no line `Objects Apply will import:` before the plan's fenced text:\n%s", sec)
+	}
+	for i, w := range want {
+		if at+1+i >= fence || lines[at+1+i] != w {
+			t.Errorf("line %d after `Objects Apply will import:` is not %q, before the plan's text:\n%s", i+1, w, sec)
+		}
+	}
+}
+
+// Scenario: The objects to import above the plan
+func TestTheObjectsToImportAboveThePlan(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	if !hasLine(sec, "Changes: import only") {
+		t.Errorf("the section has no line `Changes: import only`:\n%s", sec)
+	}
+	listsImport(t, sec, serviceImportLine)
+	last := lastSection(res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") || !hasLine(last, "Modules that need write access at Apply: none") {
+		t.Errorf("the last section is not stage 2-workloads's to apply, with no module:\n%s", last)
+	}
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
