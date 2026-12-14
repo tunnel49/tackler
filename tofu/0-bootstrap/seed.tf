@@ -144,6 +144,21 @@ resource "google_secret_manager_secret" "gandi" {
   depends_on = [google_project_service.seed]
 }
 
+# The sign-in App's client ID and secret (one JSON version, added by approved app-import runs).
+# Stage code never declares a version, so no secret's value is in a plan or state.
+resource "google_secret_manager_secret" "signin" {
+  project   = var.seed_project
+  secret_id = "github-app-signin"
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+  depends_on = [google_project_service.seed]
+}
+
 resource "google_service_account" "tackler" {
   for_each     = local.service_accounts
   project      = var.seed_project

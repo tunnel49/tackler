@@ -293,3 +293,15 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
+- From change `signin-app-secret`: the App bootstrap page lives in tunnel49/loom
+  (`site/tackler/apps/`) and builds Tackler's manifests in; it needs
+  `config/github/apps/signin.json` added, in a loom PR, before the sign-in App can be created.
+  Also: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
+  the App's id, slug, node_id, client_id, owner, name, description, external_url, html_url,
+  created_at, updated_at, permissions, events, installations_count, plus client_secret,
+  webhook_secret and pem) holds no `public`, webhook URL, `callback_urls` or `redirect_url`, so
+  the import's M3 checks compare those only if GitHub ever sends them and protect nothing today.
+  By the owner's decision the sign-in App's key is never used, not even to read the App's
+  settings, so the App's settings page is the only place to confirm them after creating it.
+  The Secret Manager check and version go through the REST API (gcloud has no permission test
+  for a secret); `SECRETMANAGER_API_URL` is unset in the workflow, so Google's address is used.
