@@ -356,6 +356,22 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   tokens for the GitHub modules, writes the state and that the next Plan then shows the sign-in
   service's `template` update.
 
+## Change summaries-in-the-log
+
+- **The log copy is rendered from the run page's Markdown, not written beside it** (design.md,
+  Decisions 1 and 2): one writer (`internal/runpage`) writes every run page section and its log
+  copy, so they can't drift. Tables become one line per row (`Column: value; …`), headings,
+  code blocks, code spans and links plain text.
+- **The log copy is fenced by `::stop-commands::`** (Decision 3), a random token per copy, so a
+  plan line like `::error::` or an App name can't act as a workflow command.
+- **The Plan run's log now holds each plan's text**, as the run page already did (OpenTofu's
+  plan output, sensitive values masked).
+- **Streams** (Decision 4): `stage` and `ci-track` write the copy to standard error,
+  `app-import` to standard output (its report was already there, as raw Markdown).
+- **Apply's differences are listed twice in the log when the plans disagree**: the run page's
+  table rows, then `apply-records-live-state`'s list just above the stop. Kept, as that list
+  has its own scenario.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

@@ -11,4 +11,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 CLAUDE.md (run pages and the log), docs/owner-review.md
+- [x] 2.1 CLAUDE.md (run pages and the log), docs/owner-review.md
