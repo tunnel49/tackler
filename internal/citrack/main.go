@@ -107,6 +107,9 @@ func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, 
 		if e.from != e.to {
 			problems = append(problems, fmt.Sprintf("%s → %s: a maintenance pull request renames no file", e.from, e.to))
 		}
+		if isDescription(e.to) && e.status != "A" && e.status != "D" && e.from == e.to {
+			problems = append(problems, fmt.Sprintf("%s: a maintenance pull request only adds new descriptions: this one is already there and changes", e.to))
+		}
 		if e.oldMode != "000000" && e.newMode != "000000" && e.oldMode != e.newMode {
 			problems = append(problems, fmt.Sprintf("%s: a maintenance pull request changes no file mode (%s → %s)", e.to, e.oldMode, e.newMode))
 		}
