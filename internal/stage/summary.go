@@ -7,11 +7,15 @@ import (
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
-// in which modules, the state generation, the objects Apply will untaint, if any, and the plan's
-// text. Four backticks, so triple backticks in the plan don't close the block.
+// in which modules, the state generation, the objects Apply will untaint and import, if any, and
+// the plan's text. Four backticks, so triple backticks in the plan don't close the block.
 func summary(p planned) string {
 	verdict := "none"
 	switch {
+	case p.untaintOnly && p.importOnly:
+		verdict = "untaint and import only"
+	case p.importOnly:
+		verdict = "import only"
 	case p.untaintOnly:
 		verdict = "untaint only"
 	case p.changes:
@@ -29,6 +33,13 @@ func summary(p planned) string {
 		untaint.WriteString("Objects Apply will untaint:\n")
 		for _, a := range p.untaint {
 			untaint.WriteString("- " + span(a) + "\n")
+		}
+		untaint.WriteString("\n")
+	}
+	if len(p.imports) > 0 {
+		untaint.WriteString("Objects Apply will import:\n")
+		for _, d := range p.imports {
+			untaint.WriteString("- " + span(d.To) + " (ID " + span(d.ID) + ")\n")
 		}
 		untaint.WriteString("\n")
 	}

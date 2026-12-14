@@ -48,7 +48,7 @@
 - [x] 3.11 Scenario "The code's change to an imported object is planned and sealed"
 - [x] 3.12 Scenario "An import in an earlier stage stops the run there"
 - [x] 3.13 Scenario "Untaint and import in one stage"
-- [ ] 3.14 Scenario "The objects to import above the plan"
+- [x] 3.14 Scenario "The objects to import above the plan"
 - [ ] 3.15 Scenario "The import beside other changes"
 - [ ] 3.16 Scenario "No import list without objects to import"
 - [ ] 3.17 Scenario "Values are not shown by Plan": a run that succeeds; one that stops on a missing attribute

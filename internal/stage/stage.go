@@ -190,6 +190,10 @@ type planned struct {
 	// says that the untaint is the plan's only change.
 	untaint     []string
 	untaintOnly bool
+	// imports are the objects Apply imports (spec stage-import): the descriptions of objects
+	// not in the state, and importOnly says that the import is the plan's only change.
+	imports    []importdesc.Description
+	importOnly bool
 }
 
 func (p planned) section() string {
@@ -382,6 +386,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0, generation: generation, text: plan.Stdout}
 	if stage == cfg.untaintStage {
 		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
+	}
+	if len(needed) > 0 {
+		p.imports, p.importOnly = needed, plan.Code == 0
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
