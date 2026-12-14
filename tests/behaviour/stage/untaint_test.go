@@ -166,6 +166,20 @@ func pull(objs []stateEntry) fakecli.Rule {
 // copyPlanContent is the saved plan OpenTofu leaves when it plans the untainted copy.
 const copyPlanContent = "saved plan of the untainted copy"
 
+// copyRules answer for the untainted copy wherever the command makes it: initialised, given a
+// state and planned, with changes when r's changes are in stage 2.
+func copyRules(r planRun) []fakecli.Rule {
+	copyPlan := fakecli.Answer{Stdout: noChangesOut, Files: map[string]string{"plan.tfplan": copyPlanContent}}
+	if r.changes == workloads.name {
+		copyPlan = fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": copyPlanContent}}
+	}
+	return []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"),
+		fakecli.Prefix(copyPlan, "tofu", "plan"),
+	}
+}
+
 // untaintRun is an untaint run (the spec's conventions) changed by r: the repository's own
 // tofu/2-workloads/ with its settings, and the untaint inputs stage and addresses; r's env
 // wins, so a test can unset or change them.
@@ -187,16 +201,7 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 	if r.show == "" {
 		r.show = showJSON(nil, false) // stage 2's plan has no changes unless the scenario says so
 	}
-	// The untainted copy: initialised, given a state and planned wherever the command makes it.
-	copyPlan := fakecli.Answer{Stdout: noChangesOut, Files: map[string]string{"plan.tfplan": copyPlanContent}}
-	if r.changes == workloads.name {
-		copyPlan = fakecli.Answer{Stdout: planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": copyPlanContent}}
-	}
-	r.fallback = append(r.fallback,
-		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init"),
-		fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"),
-		fakecli.Prefix(copyPlan, "tofu", "plan"),
-	)
+	r.fallback = append(r.fallback, copyRules(r)...)
 	return sealRun(t, r)
 }
 
@@ -624,4 +629,56 @@ func TestTheStateIsNeverShownByPlan(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
 	succeeded(t, res)
 	stateNotShown(t, res)
+}
+
+// labelsUpdate is the show output of a plan that also updates the label.
+var labelsUpdate = showJSON([]change{{"module.labels", []string{"update"}}}, false)
+
+// Scenario: The plan's other changes are sealed with the untaint
+func TestThePlansOtherChangesAreSealedWithTheUntaint(t *testing.T) {
+	res := untaintRun(t, planRun{changes: workloads.name, show: labelsUpdate}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=labels", "state-generation=1700000000000003")
+	if !res.Exists(sealed + "/" + workloads.name + "/plan.tfplan") {
+		t.Errorf("stage 2-workloads is not sealed")
+	}
+}
+
+// Scenario: The run stops at the named stage
+func TestTheUntaintRunStopsAtTheNamedStage(t *testing.T) {
+	res := sealRun(t, planRun{
+		env:      map[string]string{untaintStage: resman.name, untaintList: unitsAddr},
+		answers:  []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(resman.dir())},
+		show:     showJSON(nil, false),
+		fallback: copyRules(planRun{}),
+	})
+	succeeded(t, res)
+	for _, l := range []string{"stage=1-resman", "changes=true"} {
+		if !hasLine(res.Output, l) {
+			t.Errorf("GITHUB_OUTPUT has no line %s:\n%s", l, res.Output)
+		}
+	}
+	if !res.Exists(sealed + "/" + resman.name + "/plan.tfplan") {
+		t.Errorf("stage 1-resman is not sealed")
+	}
+	notUsed(t, res, workloads, workloads.key)
+}
+
+// Scenario: Untaint in the first stage
+func TestUntaintInTheFirstStage(t *testing.T) {
+	res := sealRun(t, planRun{
+		changes:  resman.name,
+		env:      map[string]string{untaintStage: bootstrap.name, untaintList: unitsAddr},
+		answers:  []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(bootstrap.dir())},
+		fallback: copyRules(planRun{}),
+	})
+	succeeded(t, res)
+	if !hasLine(res.Output, "stage=0-bootstrap") {
+		t.Errorf("GITHUB_OUTPUT has no line stage=0-bootstrap:\n%s", res.Output)
+	}
+	if !res.Exists(sealed + "/" + bootstrap.name + "/plan.tfplan") {
+		t.Errorf("stage 0-bootstrap is not sealed")
+	}
+	notUsed(t, res, resman, resman.key)
+	notUsed(t, res, workloads, workloads.key)
 }

@@ -27,9 +27,9 @@
 - [x] 3.7 Scenario "The copy is removed when the run stops": the plan against the copy fails
 - [x] 3.8 Scenario "OpenTofu's own error reaches Plan's log": preparing the copy fails, the plan against it fails; no copy left
 - [x] 3.9 Scenario "The state is never shown by Plan": an untaint run that succeeds
-- [ ] 3.10 Scenario "The plan's other changes are sealed with the untaint": `modules=labels`
-- [ ] 3.11 Scenario "The run stops at the named stage": untaint in `1-resman`, stage 2 not used
-- [ ] 3.12 Scenario "Untaint in the first stage": untaint in `0-bootstrap`, later stages not used
+- [x] 3.10 Scenario "The plan's other changes are sealed with the untaint": `modules=labels`
+- [x] 3.11 Scenario "The run stops at the named stage": untaint in `1-resman`, stage 2 not used
+- [x] 3.12 Scenario "Untaint in the first stage": untaint in `0-bootstrap`, later stages not used
 - [ ] 3.13 Scenario "The record tells Apply what to untaint": `plan-id open` reports the addresses in the order given
 - [ ] 3.14 Scenario "A run without untaint inputs is as before": `plan-id open` reports `untaint=`
 - [ ] 3.15 Scenario "The plan ID covers the objects to untaint": one address, two, two in the other order
