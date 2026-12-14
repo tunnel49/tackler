@@ -158,3 +158,19 @@ moved {
 `,
 	}, "tofu/2-workloads/maintenance.tf:4", "# YYYY-MM-DD:")
 }
+
+// Scenario: An impossible date is refused
+func TestAnImpossibleDateIsRefused(t *testing.T) {
+	for _, date := range []string{"2026-02-30", "2026-13-01"} {
+		t.Run(date, func(t *testing.T) {
+			fails(t, "An impossible date is refused", map[string]string{
+				"tofu/2-workloads/maintenance.tf": "# " + date + `: rename
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+			}, "tofu/2-workloads/maintenance.tf:2", date)
+		})
+	}
+}
