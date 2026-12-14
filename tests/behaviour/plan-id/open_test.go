@@ -4,6 +4,8 @@ package planid_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -340,6 +342,55 @@ func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug, "imports=")
 }
 
+// The objects to import of change import-declared-state, and their descriptions in the
+// checkout.
+const (
+	serviceAddr = "google_cloud_run_v2_service.tackler"
+	projectAddr = `module.unit["weave"].module.project["example"].google_project.this`
+	serviceDesc = "tofu/2-workloads/imports/2026-12-14-signin-service.json"
+	projectDesc = "tofu/2-workloads/imports/2026-12-14-weave-example.json"
+)
+
+// importCheckout is a stage 2 checkout holding the two descriptions.
+func importCheckout() map[string]string {
+	return map[string]string{
+		"tofu/2-workloads/main.tf": mainTF,
+		serviceDesc:                `{"to": "google_cloud_run_v2_service.tackler"}` + "\n",
+		projectDesc:                `{"to": "module.unit[\"weave\"].module.project[\"example\"].google_project.this"}` + "\n",
+	}
+}
+
+// importRecord is the record's import list for the descriptions in checkout, sorted by
+// address: each with its path and the SHA-256 of its bytes, as sealed.
+func importRecord(checkout map[string]string) []any {
+	entry := func(to, id, path string) any {
+		sum := sha256.Sum256([]byte(checkout[path]))
+		return map[string]any{"to": to, "id": id, "description": path, "sha256": hex.EncodeToString(sum[:])}
+	}
+	return []any{
+		entry(serviceAddr, "projects/example-seed/locations/europe-north1/services/tackler", serviceDesc),
+		entry(projectAddr, "example-project-id", projectDesc),
+	}
+}
+
+// importSeal is a sealed plan of stage 2 with no change but the two objects to import, resealed
+// with their descriptions as checkout holds them.
+func importSeal(t *testing.T, checkout map[string]string) (dir, id string) {
+	t.Helper()
+	return resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}},
+		func(r map[string]any) { r["imports"] = importRecord(checkout) })
+}
+
+// Scenario: An opened plan's objects to import
+func TestAnOpenedPlansObjectsToImport(t *testing.T) {
+	checkout := importCheckout()
+	dir, id := importSeal(t, checkout)
+	o := runOpenOf(t, open{files: checkout}, dir, id)
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=",
+		"imports="+serviceAddr+" "+projectAddr)
+}
+
 // --- Requirement: The sealed objects reach Apply only through the opened plan (change
 // sealed-untaint) ---
 
@@ -348,7 +399,13 @@ func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 // the only place these tests compute a hash.
 func resealed(t *testing.T, edit func(record map[string]any)) (dir, id string) {
 	t.Helper()
-	sealed, _ := sealedPlan(t, seal{})
+	return resealedOf(t, seal{}, edit)
+}
+
+// resealedOf is resealed for a sealed plan made as s describes.
+func resealedOf(t *testing.T, s seal, edit func(record map[string]any)) (dir, id string) {
+	t.Helper()
+	sealed, _ := sealedPlan(t, s)
 	dir = filepath.Join(t.TempDir(), "sealed-plan")
 	copyTree(t, sealed, dir)
 	path := filepath.Join(dir, "plan-meta.json")
