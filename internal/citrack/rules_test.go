@@ -87,3 +87,20 @@ resource "google_folder" "extra" {
 `,
 	}, "tofu/1-resman/maintenance.tf:4", "resource")
 }
+
+// Scenario: Any other block in a maintenance.tf is refused
+func TestAnyOtherBlockInAMaintenanceTfIsRefused(t *testing.T) {
+	for kind, header := range map[string]string{
+		"locals":   `locals {`,
+		"variable": `variable "extra" {`,
+		"output":   `output "extra" {`,
+		"data":     `data "google_folder" "extra" {`,
+		"module":   `module "extra" {`,
+	} {
+		t.Run(kind, func(t *testing.T) {
+			fails(t, "Any other block in a maintenance.tf is refused", map[string]string{
+				"tofu/1-resman/maintenance.tf": "# Maintenance of stage 1.\n\n" + header + "\n  x = 1\n}\n",
+			}, "tofu/1-resman/maintenance.tf:3", kind)
+		})
+	}
+}
