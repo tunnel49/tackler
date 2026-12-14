@@ -353,3 +353,18 @@ index 3b18e51..8d1f2a4 100644
 	})
 	wantRefused(t, "A changed line is refused", res, "tofu/2-workloads/maintenance.tf:9", "a maintenance pull request only adds")
 }
+
+// Scenario: A deleted maintenance.tf is refused
+func TestADeletedMaintenanceTfIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+deleted file mode 100644
+index 6a7b8c9..0000000
+--- a/tofu/1-resman/maintenance.tf
++++ /dev/null
+@@ -1 +0,0 @@
+-# State maintenance of stage 1.
+`,
+	})
+	wantRefused(t, "A deleted maintenance.tf is refused", res, "tofu/1-resman/maintenance.tf", "a maintenance pull request deletes no file")
+}
