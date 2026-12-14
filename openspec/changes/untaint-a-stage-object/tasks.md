@@ -2,7 +2,7 @@
 
 - [x] 1.1 Scenario "A tainted object is untainted"
 - [x] 1.2 Scenario "Wrong arguments to untaint"
-- [ ] 1.3 Scenario "A malformed address is refused"
+- [x] 1.3 Scenario "A malformed address is refused"
 - [ ] 1.4 Scenario "Unknown stage to untaint"
 - [ ] 1.5 Scenario "Untaint settings are missing or malformed"
 - [ ] 1.6 Scenario "An address not in the state is refused"
