@@ -18,6 +18,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
 // untaintCalls are the calls that ask OpenTofu to clear a taint in dir.
@@ -233,4 +234,32 @@ func TestTheUntaintWaitsForTheReadCredentials(t *testing.T) {
 	mentions(t, msg, "can't get read access for module planning", "example-refusal")
 	nothingApplied(t, res.Result)
 	nothingUntainted(t, res.Result)
+}
+
+// Scenario: Untaint in a stage without module credentials
+func TestUntaintInAStageWithoutModuleCredentials(t *testing.T) {
+	none := &tofuplan.Plan{}
+	res := startApply(t, apply{
+		env:      map[string]string{untaintList: "google_folder.units"},
+		approved: none,
+		fresh:    none,
+		answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(stageDir),
+			fakecli.Prefix(fakecli.Answer{Stdout: "Resource instance google_folder.units has been successfully untainted.\n"}, "tofu", "untaint").In(stageDir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
+		},
+	})
+	wantApplied(t, res)
+	cs := untaintCalls(res, stageDir)
+	if got := untaintedAddresses(res, stageDir); !slices.Equal(got, []string{"google_folder.units"}) {
+		t.Fatalf("untainted %q in %s, want google_folder.units once; calls:\n%s\nstderr:\n%s", got, stageDir, callList(res), res.Stderr)
+	}
+	if got := cs[0].Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s got access token(s) %q, want only %s's (%q)", cs[0].Line(), got, rwAccount, rwToken)
+	}
+	for _, other := range allTokens() {
+		if where := reachesTofu(cs[0], other); where != "" {
+			t.Errorf("%s sees another Google access (%s in %s)", cs[0].Line(), other, where)
+		}
+	}
 }
