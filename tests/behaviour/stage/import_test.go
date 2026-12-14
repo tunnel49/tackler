@@ -726,3 +726,17 @@ func TestOpenTofusErrorReachesPlansLogDuringAnImport(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: The import is sealed with the plan ---
+
+// Scenario: The record lists the imports
+func TestTheRecordListsTheImports(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	opened := openSeal(t, res, map[string]string{descPath: importFiles(t)[descPath]})
+	if opened.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
+	}
+	sameLines(t, "plan-id open's GITHUB_OUTPUT", opened.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
+		"untaint=", "imports="+serviceAddr)
+}

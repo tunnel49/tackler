@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -716,14 +717,18 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 // --- Requirement: The untaint is sealed with the plan ---
 
 // openSeal runs `plan-id open` of the run's seal with its plan ID, at the run's commit, and
-// returns its result.
-func openSeal(t *testing.T, run inproc.Result) inproc.Result {
+// returns its result. checkout adds files to the checkout it runs in (beside stage 2's main.tf).
+func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) inproc.Result {
 	t.Helper()
 	id := planIDOf(t, run)
+	files := map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"}
+	for _, more := range checkout {
+		maps.Copy(files, more)
+	}
 	return inproc.Invoke(t, inproc.Invocation{
 		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
 		Dirs:  []string{bootstrap.dir(), resman.dir(), workloads.dir()},
-		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
+		Files: files,
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
