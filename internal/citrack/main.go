@@ -16,8 +16,12 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	get := lookup(env)
 	track := "normal"
 	if get("GITHUB_EVENT_NAME") == "pull_request" {
-		res, _ := r.Run(run.Command{Name: "git", Dir: dir, Env: env,
-			Args: []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", get("BASE_SHA") + "..." + get("HEAD_SHA")}})
+		args := []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", get("BASE_SHA") + "..." + get("HEAD_SHA")}
+		res, err := r.Run(run.Command{Name: "git", Dir: dir, Env: env, Args: args})
+		if err := res.Failed(err); err != nil {
+			annotate.Error(stderr, fmt.Sprintf("can't compare the pull request with its base branch (git %s): %v", strings.Join(args, " "), err))
+			return 1
+		}
 		changes := parseDiff(res.Stdout)
 		if len(changes) > 0 {
 			track = "maintenance"
