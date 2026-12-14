@@ -132,54 +132,66 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 	}
 	// The code has an object the state doesn't when the plan would create it, and no longer has
 	// one the state does when the plan would destroy it.
-	created, destroyed := map[string]bool{}, map[string]bool{}
+	f := facts{objects: map[string]bool{}, created: map[string]bool{}, destroyed: map[string]bool{}, code: true}
 	for _, rc := range doc.ResourceChanges {
 		switch strings.Join(rc.Change.Actions, ",") {
 		case "create":
-			created[rc.Address] = true
+			f.created[rc.Address] = true
 		case "delete":
-			destroyed[rc.Address] = true
+			f.destroyed[rc.Address] = true
 		}
 	}
-	objects := map[string]bool{}
 	if len(doc.PriorState) > 0 && string(doc.PriorState) != "null" {
 		var err error
-		if objects, err = StateObjects(doc.PriorState); err != nil {
+		if f.objects, err = StateObjects(doc.PriorState); err != nil {
 			return "can't read the plan of stage " + stage + ": " + err.Error()
 		}
 	}
+	return f.check(stage, ops)
+}
+
+// facts are what the operations are checked against: the state's objects (address -> tainted)
+// and, when code is set, what the code would create and destroy.
+type facts struct {
+	objects            map[string]bool
+	created, destroyed map[string]bool
+	code               bool
+}
+
+// check says why one of ops can't be done in stage, or "".
+func (f facts) check(stage string, ops []operations.Op) string {
+	// Each check says what is wrong, or "".
+	inState := func(a string) string {
+		if _, ok := f.objects[a]; !ok {
+			return a + " is not in the state of stage " + stage
+		}
+		return ""
+	}
+	notInState := func(a string) string {
+		if _, ok := f.objects[a]; ok {
+			return a + " is already in the state of stage " + stage
+		}
+		return ""
+	}
+	inCode := func(a string) string {
+		if f.code && !f.created[a] {
+			return a + " is not in the code of stage " + stage
+		}
+		return ""
+	}
+	notInCode := func(a string) string {
+		if f.code && !f.destroyed[a] {
+			return a + " is still in the code of stage " + stage + "; remove it from the code first"
+		}
+		return ""
+	}
+	tainted := func(a string) string {
+		if !f.objects[a] {
+			return a + " is not tainted in stage " + stage
+		}
+		return ""
+	}
 	for _, op := range ops {
-		// Each check says what is wrong, or "".
-		inState := func(a string) string {
-			if _, ok := objects[a]; !ok {
-				return a + " is not in the state of stage " + stage
-			}
-			return ""
-		}
-		notInState := func(a string) string {
-			if _, ok := objects[a]; ok {
-				return a + " is already in the state of stage " + stage
-			}
-			return ""
-		}
-		inCode := func(a string) string {
-			if !created[a] {
-				return a + " is not in the code of stage " + stage
-			}
-			return ""
-		}
-		notInCode := func(a string) string {
-			if !destroyed[a] {
-				return a + " is still in the code of stage " + stage + "; remove it from the code first"
-			}
-			return ""
-		}
-		tainted := func(a string) string {
-			if !objects[a] {
-				return a + " is not tainted in stage " + stage
-			}
-			return ""
-		}
 		var checks []string
 		switch op.Verb {
 		case "untaint":

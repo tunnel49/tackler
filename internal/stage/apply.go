@@ -78,6 +78,21 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
 	}
+	// The operations are checked again against the live state before anything is written.
+	if len(cfg.ops) > 0 {
+		// The state holds values: it is read, never printed.
+		shown, err := tofu(nil, nil, "show", "-json")
+		if f := shown.Failed(err); f != nil {
+			return stop(stderr, "can't read the state of stage "+stage+": "+f.Error())
+		}
+		objects, err := StateObjects([]byte(shown.Stdout))
+		if err != nil {
+			return stop(stderr, "can't read the state of stage "+stage+": "+err.Error())
+		}
+		if msg := (facts{objects: objects}).check(stage, cfg.ops); msg != "" {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+		}
+	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
 	if f := shown.Failed(err); f != nil {
