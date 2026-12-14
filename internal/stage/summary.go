@@ -68,8 +68,8 @@ func toApplyStage(p planned) string {
 
 // notApplied is the run page section for plans that differ: each object and output by name,
 // with its action in each plan and the top-level names of the attributes that differ; never a
-// value.
-func notApplied(stage string, diffs []Difference) string {
+// value. untainted are the objects Apply untainted before the plans were compared, if any.
+func notApplied(stage string, diffs []Difference, untainted []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
 	b.WriteString("Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n")
@@ -85,6 +85,10 @@ func notApplied(stage string, diffs []Difference) string {
 		}
 		row := "| " + strings.Join([]string{object, d.Approved, d.New, strings.Join(attrs, ", ")}, " | ")
 		b.WriteString(strings.TrimRight(row, " ") + " |\n") // an empty last cell is "| |"
+	}
+	if len(untainted) > 0 {
+		fmt.Fprintf(&b, "\nUntainted before the plans were compared: %s. The state has changed: run Setup · Plan again.\n\n", strings.Join(untainted, ", "))
+		return b.String()
 	}
 	b.WriteString("\nIf a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
 		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n")
@@ -130,4 +134,12 @@ func untainted(stage string, addresses []string) string {
 	}
 	b.WriteString("\n")
 	return b.String()
+}
+
+// wereUntainted says that the objects at addresses were untainted.
+func wereUntainted(addresses []string) string {
+	if len(addresses) == 1 {
+		return addresses[0] + " was untainted"
+	}
+	return strings.Join(addresses, ", ") + " were untainted"
 }

@@ -119,7 +119,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	if len(cfg.untaint) > 0 {
 		if err := appendTo(j.path(cfg.summary), untainted(stage, cfg.untaint)); err != nil {
-			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
+			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
 		}
 	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
@@ -152,7 +152,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
 			"If a data source or the code it reads changed, run Setup · Plan again. " +
 			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs)); err != nil {
+		if len(cfg.untaint) > 0 {
+			// The untaint stays: the same plan ID can't be applied again (design.md Decision 2 of
+			// sealed-untaint).
+			msg = "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
+				wereUntainted(cfg.untaint) + " before the plans were compared, so the state has changed: run Setup · Plan again."
+		}
+		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		return stop(stderr, msg)
