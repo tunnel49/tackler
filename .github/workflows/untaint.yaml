@@ -1,3 +1,11 @@
+# Untaint: clears OpenTofu's taint on one object of one stage, when an Apply created the object
+# and then failed, so that Plan stops proposing to replace it (openspec/specs/stage-untaint).
+# Starting this run is the approval. Every decision is in a command: require-operator (who
+# started the run), then stage untaint (the stage's key, found on the key ring KEYRING by label,
+# its read-write access, and the check that the address is a tainted object in the state, before
+# anything is written). It plans nothing, applies nothing and takes no GitHub credential. This
+# file only runs the commands in order; a step that fails stops the job. No conditions, no
+# inputs in shell lines, no stored credential, no secret.
 name: "Setup · Untaint"
 run-name: "Untaint ${{ inputs.address }} in ${{ inputs.stage }}"
 
