@@ -123,12 +123,7 @@ var datedLine = regexp.MustCompile(`^#\s*(\d{4}-\d{2}-\d{2}):(.*)$`)
 
 // dated checks the comment directly above a maintenance block.
 func dated(f codeFile, b block) []string {
-	// The first line of the run of comment lines directly above the block.
-	above := ""
-	for i := b.line - 2; i >= 0 && strings.HasPrefix(strings.TrimSpace(f.lines[i]), "#"); i-- {
-		above = strings.TrimSpace(f.lines[i])
-	}
-	m := datedLine.FindStringSubmatch(above)
+	m := datedLine.FindStringSubmatch(commentAbove(f.lines, b.line))
 	if m == nil {
 		return []string{fmt.Sprintf("%s:%d: a %s block needs, directly above it, a comment that starts \"# YYYY-MM-DD: <why>\"", f.path, b.line, b.kind)}
 	}
@@ -139,4 +134,14 @@ func dated(f codeFile, b block) []string {
 		return []string{fmt.Sprintf("%s:%d: the %s block's dated comment says no why: the reason is missing after %s:", f.path, b.line, b.kind, m[1])}
 	}
 	return nil
+}
+
+// commentAbove is the first line of the run of comment lines directly above line (1-based) of
+// lines, trimmed; "" when the line above isn't a comment.
+func commentAbove(lines []string, line int) string {
+	above := ""
+	for i := line - 2; i >= 0 && strings.HasPrefix(strings.TrimSpace(lines[i]), "#"); i-- {
+		above = strings.TrimSpace(lines[i])
+	}
+	return above
 }

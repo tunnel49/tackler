@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -32,7 +33,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 			}
 		}
 		if track == "maintenance" {
-			var problems []string
+			var problems, listed []string
 			for _, c := range changes {
 				if c.deleted {
 					problems = append(problems, fmt.Sprintf("%s: a maintenance pull request deletes no file", c.from))
@@ -52,7 +53,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 					for _, b := range blocks {
 						if !maintenanceKinds[b.kind] {
 							problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request adds whole blocks: it adds a %s block, not an import, moved or removed block", c.to, a.start+b.line-1, b.kind))
+							continue
 						}
+						listed = append(listed, listing(c.to, a, b))
 					}
 				}
 			}
@@ -75,6 +78,11 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 			if len(problems) > 0 {
 				return 1
 			}
+			summary := "### ci: maintenance pull request\n\nThe build and the acceptance tests are skipped. The blocks it adds:\n\n" + strings.Join(listed, "\n") + "\n"
+			if err := appendTo(get("GITHUB_STEP_SUMMARY"), "GITHUB_STEP_SUMMARY", summary); err != nil {
+				annotate.Error(stderr, err.Error())
+				return 1
+			}
 		}
 	}
 	if err := handOn(get("GITHUB_OUTPUT"), track); err != nil {
@@ -86,19 +94,49 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 
 // handOn appends track=<track> to the file GITHUB_OUTPUT names.
 func handOn(output, track string) error {
-	if output == "" {
-		return fmt.Errorf("GITHUB_OUTPUT is not set: the track can't be handed on")
+	return appendTo(output, "GITHUB_OUTPUT", "track="+track+"\n")
+}
+
+// appendTo appends text to the file the variable name (set to file) names.
+func appendTo(file, name, text string) error {
+	if file == "" {
+		return fmt.Errorf("%s is not set", name)
 	}
-	f, err := os.OpenFile(output, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
-		return fmt.Errorf("can't hand on the track: %v", err)
+		return fmt.Errorf("can't write to %s: %v", name, err)
 	}
-	if _, err := fmt.Fprintf(f, "track=%s\n", track); err != nil {
+	if _, err := io.WriteString(f, text); err != nil {
 		f.Close()
-		return fmt.Errorf("can't hand on the track: %v", err)
+		return fmt.Errorf("can't write to %s: %v", name, err)
 	}
 	return f.Close()
 }
+
+// listing is the run page's line for a block a pull request adds to file: its kind, its
+// address(es) and its dated comment line.
+func listing(file string, a addedRun, b block) string {
+	attrs := map[string]string{}
+	for _, l := range b.code {
+		if m := attribute.FindStringSubmatch(l); m != nil {
+			attrs[m[1]] = m[2]
+		}
+	}
+	var addr string
+	switch b.kind {
+	case "import":
+		addr = "`" + attrs["to"] + "`"
+	case "moved":
+		addr = "from `" + attrs["from"] + "` to `" + attrs["to"] + "`"
+	case "removed":
+		addr = "`" + attrs["from"] + "`"
+	}
+	comment := strings.TrimSpace(strings.TrimPrefix(commentAbove(a.lines, b.line), "#"))
+	return fmt.Sprintf("- `%s:%d`: %s %s — %s", file, a.start+b.line-1, b.kind, addr, comment)
+}
+
+// attribute matches an attribute line of a block: its name and its value.
+var attribute = regexp.MustCompile(`^\s*(from|to)\s*=\s*(.*?)\s*$`)
 
 // lookup returns the value of a variable in env, the last one winning as in exec.
 func lookup(env []string) func(string) string {
