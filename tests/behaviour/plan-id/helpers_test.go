@@ -536,8 +536,9 @@ func succeeded(t *testing.T, res inproc.Result) {
 }
 
 // textOnly are Tackler's packages that only build text (they import fmt, io, strings and
-// encoding/json), so they can't start a program.
+// encoding/json, or regexp and strconv), so they can't start a program.
 var textOnly = map[string]bool{
-	"github.com/tunnel49/tackler/internal/annotate": true,
-	"github.com/tunnel49/tackler/internal/ghanswer": true,
+	"github.com/tunnel49/tackler/internal/annotate":   true,
+	"github.com/tunnel49/tackler/internal/ghanswer":   true,
+	"github.com/tunnel49/tackler/internal/operations": true,
 }
