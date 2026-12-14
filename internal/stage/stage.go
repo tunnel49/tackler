@@ -127,6 +127,16 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		removeSaved()
 		return stop(stderr, msg)
 	}
+	// Every stage's descriptions are read as text before anything is called (spec
+	// stage-import, design.md Decision 3 of import-declared-state).
+	for _, stage := range stages {
+		if !j.known(stage) {
+			continue
+		}
+		if _, msg := j.descriptions(stage); msg != "" {
+			return discard(msg)
+		}
+	}
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
 	for _, stage := range stages {
@@ -248,6 +258,9 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
 				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
 		}
+	}
+	if _, msg := j.descriptions(stage); msg != "" {
+		return planned{}, msg
 	}
 	declared, err := FindVariables(j.path(dir))
 	if err != nil {
@@ -375,6 +388,27 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 func adoptMessage(stage string, addresses []string) string {
 	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
 		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
+}
+
+// descriptions reads stage's descriptions of objects to import (tofu/<stage>/imports/, spec
+// stage-import) as text, or says why it can't: every file not in a description's place and
+// form is named.
+func (j job) descriptions(stage string) ([]importdesc.Description, string) {
+	descs, problems, err := importdesc.Read(j.root, "tofu/"+stage)
+	if err != nil {
+		return nil, "can't read the descriptions of stage " + stage + ": " + err.Error()
+	}
+	if len(problems) == 0 {
+		return descs, ""
+	}
+	msgs := make([]string, len(problems))
+	for i, p := range problems {
+		msgs[i] = p.Error()
+		if !strings.HasPrefix(msgs[i], "can't read the description ") {
+			msgs[i] = "can't read the description " + msgs[i]
+		}
+	}
+	return nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
 }
 
 // undescribedMessage is Plan's stop for a stage whose code would adopt the objects at
