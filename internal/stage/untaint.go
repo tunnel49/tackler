@@ -16,6 +16,9 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if !LiteralAddress(address) || strings.ContainsFunc(address, unicode.IsSpace) {
 		return stop(stderr, "the address "+address+" is not a resource address (such as google_cloud_run_v2_service.tackler)")
 	}
+	if !j.known(stage) {
+		return stop(stderr, "unknown stage "+stage)
+	}
 	dir := filepath.Join("tofu", stage)
 	res, err := j.run(run.Command{Name: "tofu", Args: []string{"untaint", "-no-color", address}, Dir: dir, Stderr: stderr})
 	if f := res.Failed(err); f != nil {
