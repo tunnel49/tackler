@@ -83,8 +83,12 @@ func TaintedObjects(pulled []byte) (map[string]bool, error) {
 func refusedUntaint(stage string, addresses []string, objects map[string]bool) string {
 	var refused []string
 	for _, a := range addresses {
-		if _, ok := objects[a]; !ok {
+		tainted, ok := objects[a]
+		switch {
+		case !ok:
 			refused = append(refused, fmt.Sprintf("%s is not in the state of stage %s", a, stage))
+		case !tainted:
+			refused = append(refused, a+" is not tainted")
 		}
 	}
 	if len(refused) == 0 {
