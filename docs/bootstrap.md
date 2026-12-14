@@ -228,6 +228,30 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
 5. Install the App on the organization (the link is in the run's summary).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
+## Untaint an object
+
+When an Apply creates an object but fails before it is done (it couldn't read the object back,
+say), OpenTofu marks the object tainted, and every later Plan replaces it. If the live object is
+right, clear the taint through Plan and Apply; no console, no other run.
+
+1. Read the failed Apply's log for the tainted objects' addresses (such as
+   `google_cloud_run_v2_service.tackler`) and their stage.
+2. Start Actions → **Setup · Plan** → **Run workflow** on `main`, with **untaint-stage** the
+   stage (such as `2-workloads`) and **untaint** the addresses, separated by spaces.
+3. Read the run page. The stage's section lists "Objects Apply will untaint" above the plan,
+   which is the plan as it will be once they are untainted (`Changes: untaint only` when that is
+   all). If an earlier stage has changes, the run stops: apply that stage first (a Plan without
+   the untaint inputs, then Apply), then start step 2 again. If an address is not in the state,
+   or not tainted, the run stops naming it.
+4. Start **Setup · Apply** with the plan ID. Apply checks the objects again, untaints them,
+   plans against the live objects and applies when that plan agrees with the one you read. Its
+   run page lists them under "Stage <stage>: untainted".
+
+If Apply's plans disagree after the untaint, nothing else is applied but the objects stay
+untainted (its message and run page say so): the state has changed, so the same plan ID can't be
+used again. Start **Setup · Plan** again without the untaint inputs, read the new plan, and apply
+its plan ID.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

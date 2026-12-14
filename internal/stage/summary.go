@@ -7,20 +7,32 @@ import (
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
-// in which modules, the state generation, and the plan's text. Four backticks, so triple
-// backticks in the plan don't close the block.
-func summary(stage string, changes bool, modules, generation, planText string) string {
+// in which modules, the state generation, the objects Apply will untaint, if any, and the plan's
+// text. Four backticks, so triple backticks in the plan don't close the block.
+func summary(p planned) string {
 	verdict := "none"
-	if changes {
+	switch {
+	case p.untaintOnly:
+		verdict = "untaint only"
+	case p.changes:
 		verdict = "yes"
-		if modules != "" {
-			verdict += " (modules: " + strings.ReplaceAll(modules, ",", ", ") + ")"
+		if p.modules != "" {
+			verdict += " (modules: " + strings.ReplaceAll(p.modules, ",", ", ") + ")"
 		}
 	}
+	planText := p.text
 	if !strings.HasSuffix(planText, "\n") {
 		planText += "\n"
 	}
-	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n````text\n%s````\n\n", stage, verdict, generation, planText)
+	var untaint strings.Builder
+	if len(p.untaint) > 0 {
+		untaint.WriteString("Objects Apply will untaint:\n")
+		for _, a := range p.untaint {
+			untaint.WriteString("- " + span(a) + "\n")
+		}
+		untaint.WriteString("\n")
+	}
+	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n%s````text\n%s````\n\n", p.stage, verdict, p.generation, untaint.String(), planText)
 }
 
 // toApply is the run page's last section: the stage to apply, what the next run plans, and
@@ -56,8 +68,8 @@ func toApplyStage(p planned) string {
 
 // notApplied is the run page section for plans that differ: each object and output by name,
 // with its action in each plan and the top-level names of the attributes that differ; never a
-// value.
-func notApplied(stage string, diffs []Difference) string {
+// value. untainted are the objects Apply untainted before the plans were compared, if any.
+func notApplied(stage string, diffs []Difference, untainted []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
 	b.WriteString("Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n")
@@ -74,6 +86,10 @@ func notApplied(stage string, diffs []Difference) string {
 		row := "| " + strings.Join([]string{object, d.Approved, d.New, strings.Join(attrs, ", ")}, " | ")
 		b.WriteString(strings.TrimRight(row, " ") + " |\n") // an empty last cell is "| |"
 	}
+	if len(untainted) > 0 {
+		fmt.Fprintf(&b, "\nUntainted before the plans were compared: %s. The state has changed: run Setup · Plan again.\n\n", strings.Join(untainted, ", "))
+		return b.String()
+	}
 	b.WriteString("\nIf a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
 		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n")
 	return b.String()
@@ -82,7 +98,11 @@ func notApplied(stage string, diffs []Difference) string {
 // code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
 // in s answered with a longer fence.
 func code(s string) string {
-	s = strings.ReplaceAll(s, "|", `\|`)
+	return span(strings.ReplaceAll(s, "|", `\|`))
+}
+
+// span puts s in a Markdown code span, a backtick in s answered with a longer fence.
+func span(s string) string {
 	if !strings.Contains(s, "`") {
 		return "`" + s + "`"
 	}
@@ -103,4 +123,23 @@ func code(s string) string {
 func applied(stage string) string {
 	return "## Stage " + stage + ": applied\n\n" +
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+}
+
+// untainted is the run page section for the objects Apply untainted before its new plan.
+func untainted(stage string, addresses []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Stage %s: untainted\n\nApply untainted the objects the approved plan names, before planning again:\n\n", stage)
+	for _, a := range addresses {
+		b.WriteString("- " + span(a) + "\n")
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
+// wereUntainted says that the objects at addresses were untainted.
+func wereUntainted(addresses []string) string {
+	if len(addresses) == 1 {
+		return addresses[0] + " was untainted"
+	}
+	return strings.Join(addresses, ", ") + " were untainted"
 }

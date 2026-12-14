@@ -12,14 +12,16 @@ import (
 // RecordName is the record's name in the sealed directory.
 const RecordName = "plan-meta.json"
 
-// Record is what the run sealed: its number and commit, the stage, its state generation and
-// the modules its plan changes.
+// Record is what the run sealed: its number and commit, the stage, its state generation, the
+// modules its plan changes and the objects Apply untaints before its new plan (change
+// sealed-untaint), in the order given.
 type Record struct {
 	RunID           string   `json:"run_id"`
 	HeadSHA         string   `json:"head_sha"`
 	Stage           string   `json:"stage"`
 	StateGeneration string   `json:"state_generation"`
 	Modules         []string `json:"modules"`
+	Untaint         []string `json:"untaint"`
 }
 
 // Sealed reports whether path, relative to the sealed directory and slash-separated, is a
@@ -59,6 +61,9 @@ func Seal(dst, stageDir string, r Record) (ID, error) {
 	}
 	if r.Modules == nil {
 		r.Modules = []string{}
+	}
+	if r.Untaint == nil {
+		r.Untaint = []string{}
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {

@@ -8,9 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // ImportBlock is an `import` block in a stage's code (design.md Decision 2 of
@@ -23,20 +24,9 @@ type ImportBlock struct {
 	ForEach bool
 }
 
-// literalAddress is a resource address written as one literal (design.md Decision 2), as
-// `tofu show -json` prints it.
-var literalAddress = func() *regexp.Regexp {
-	id := `[A-Za-z_][A-Za-z0-9_-]*`
-	key := `(\[([0-9]+|"[^"\\]*")\])?`
-	return regexp.MustCompile(`^(module\.` + id + key + `\.)*(` + id + `)\.` + id + key + `$`)
-}()
-
-// LiteralAddress reports whether an import block's to is one literal resource address.
-func LiteralAddress(to string) bool {
-	m := literalAddress.FindStringSubmatch(to)
-	// A resource type is never module or data: those name a module call or a data source.
-	return m != nil && m[4] != "module" && m[4] != "data" && !strings.Contains(to, "${") && !strings.Contains(to, "%{")
-}
+// LiteralAddress reports whether an import block's to is one literal resource address
+// (design.md Decision 2 of plan-refuses-adoption), as planid.LiteralAddress says.
+func LiteralAddress(to string) bool { return planid.LiteralAddress(to) }
 
 // CodeError is a code file the finder can't read, named by its base name.
 type CodeError struct {

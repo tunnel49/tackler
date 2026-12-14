@@ -67,3 +67,10 @@ func TestFailedCarriesTheProgramsOwnMessage(t *testing.T) {
 		t.Error("a program that can't start is no failure")
 	}
 }
+
+func TestStdinIsGivenToTheProgram(t *testing.T) {
+	res, err := run.Command{Name: "/bin/cat", Stdin: strings.NewReader("given\n")}.Run()
+	if err != nil || res.Stdout != "given\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
