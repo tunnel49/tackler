@@ -14,7 +14,19 @@ import (
 // hands it on as track=<maintenance|normal> in GITHUB_OUTPUT. It returns the exit code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
-	if err := handOn(get("GITHUB_OUTPUT"), "normal"); err != nil {
+	track := "normal"
+	if get("GITHUB_EVENT_NAME") == "pull_request" {
+		res, _ := r.Run(run.Command{Name: "git", Dir: dir, Env: env,
+			Args: []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", get("BASE_SHA") + "..." + get("HEAD_SHA")}})
+		changes := parseDiff(res.Stdout)
+		track = "maintenance"
+		for _, c := range changes {
+			if !isMaintenance(c.from) || !isMaintenance(c.to) {
+				track = "normal"
+			}
+		}
+	}
+	if err := handOn(get("GITHUB_OUTPUT"), track); err != nil {
 		annotate.Error(stderr, err.Error())
 		return 1
 	}
