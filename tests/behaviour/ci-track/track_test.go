@@ -777,3 +777,23 @@ func TestTheAddedDescriptionsAreListed(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The added descriptions are listed (an ID holding a backtick is listed as one code
+// span, so it can't break out of the run page's Markdown)
+func TestTheAddedDescriptionsAreListedWithABacktick(t *testing.T) {
+	const id = "folders/4`56"
+	tick := func(s string) string { return strings.ReplaceAll(s, `"folders/456"`, `"`+id+`"`) }
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    tick(addsAuditBlock) + addsFile(auditDescribed, tick(auditDescription)),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + tick(auditBlock),
+			auditDescribed:                 tick(auditDescription),
+		},
+	})
+	wantTrack(t, "The added descriptions are listed", res, "maintenance")
+	want := "id `` " + id + " ``"
+	if !strings.Contains(res.Summary, want) {
+		t.Errorf("the step summary doesn't list the ID as the code span %q:\n%s", want, res.Summary)
+	}
+}
