@@ -512,3 +512,10 @@ func TestTheUntaintedCopyIsPlannedWithOnlyTheStagesAccessAndKey(t *testing.T) {
 		t.Errorf("%d tofu calls for the copy, want its init, its state and its plan; calls:\n%s", forCopy, callList(res))
 	}
 }
+
+// Scenario: Only the given objects are untainted in the copy
+func TestOnlyTheGivenObjectsAreUntaintedInTheCopy(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
+	succeeded(t, res)
+	sameState(t, plannedAgainst(t, res), pulledState(untainted(serviceAddr)))
+}
