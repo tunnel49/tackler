@@ -10,7 +10,8 @@ import "testing"
 // Scenario: The repository's address is missing or malformed
 func TestTheRepositorysAddressIsMissingOrMalformed(t *testing.T) {
 	cases := map[string]planRun{
-		"GITHUB_SERVER_URL unset, GITHUB_REPOSITORY=tackler": {unset: []string{"GITHUB_SERVER_URL"}, env: map[string]string{"GITHUB_REPOSITORY": "tackler"}},
+		"GITHUB_SERVER_URL unset, GITHUB_REPOSITORY=tackler":    {unset: []string{"GITHUB_SERVER_URL"}, env: map[string]string{"GITHUB_REPOSITORY": "tackler"}},
+		"GITHUB_SERVER_URL=github.com, GITHUB_REPOSITORY unset": {unset: []string{"GITHUB_REPOSITORY"}, env: map[string]string{"GITHUB_SERVER_URL": "github.com"}},
 	}
 	for name, r := range cases {
 		t.Run(name, func(t *testing.T) {

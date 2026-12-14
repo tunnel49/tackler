@@ -25,6 +25,8 @@ var (
 var (
 	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	// serverForm is GITHUB_SERVER_URL: https:// and a host, nothing after it.
+	serverForm = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
 	// repositoryForm is GITHUB_REPOSITORY: an owner and a repository name.
 	repositoryForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 )
@@ -403,6 +405,9 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
+	}
+	if !single && c.server != "" && !serverForm.MatchString(c.server) {
+		problems = append(problems, fmt.Sprintf("GITHUB_SERVER_URL is not https:// and a host: %q", c.server))
 	}
 	if !single && c.repository != "" && !repositoryForm.MatchString(c.repository) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", c.repository))
