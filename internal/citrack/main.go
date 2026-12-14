@@ -20,15 +20,23 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	get := lookup(env)
 	track := "normal"
 	if get("GITHUB_EVENT_NAME") == "pull_request" {
-		args := []string{"diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", get("BASE_SHA") + "..." + get("HEAD_SHA")}
-		res, err := r.Run(run.Command{Name: "git", Dir: dir, Env: env, Args: args})
-		if err := res.Failed(err); err != nil {
-			annotate.Error(stderr, fmt.Sprintf("can't compare the pull request with its base branch (git %s): %v", strings.Join(args, " "), err))
+		commits := get("BASE_SHA") + "..." + get("HEAD_SHA")
+		listing, ok := git(r, dir, env, stderr, "diff", "--raw", "-z", "--no-color", "--find-renames", commits)
+		if !ok {
 			return 1
 		}
-		changes := parseDiff(res.Stdout)
-		track = trackOf(changes)
+		entries, err := parseListing(listing)
+		if err != nil {
+			annotate.Error(stderr, err.Error())
+			return 1
+		}
+		track = trackOf(entries)
 		if track == "maintenance" {
+			diff, ok := git(r, dir, env, stderr, "diff", "--no-color", "--no-ext-diff", "--find-renames", "--unified=0", commits)
+			if !ok {
+				return 1
+			}
+			changes := parseDiff(diff)
 			problems, listed, err := maintenanceChecks(r, dir, env, changes)
 			if err != nil {
 				annotate.Error(stderr, err.Error())
@@ -54,13 +62,24 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	return 0
 }
 
-// trackOf is the track of a pull request that makes changes: maintenance when there is at
-// least one and every one is to a maintenance.tf under tofu/.
-func trackOf(changes []change) string {
-	if len(changes) == 0 {
+// git runs git with args in dir and returns its standard output; when git fails it writes
+// git's own error as an ::error:: line and returns false.
+func git(r run.Runner, dir string, env []string, stderr io.Writer, args ...string) (string, bool) {
+	res, err := r.Run(run.Command{Name: "git", Dir: dir, Env: env, Args: args})
+	if err := res.Failed(err); err != nil {
+		annotate.Error(stderr, fmt.Sprintf("can't compare the pull request with its base branch (git %s): %v", strings.Join(args, " "), err))
+		return "", false
+	}
+	return res.Stdout, true
+}
+
+// trackOf is the track of a pull request from git's listing of the files it changes:
+// maintenance when there is at least one and every one is a maintenance.tf under tofu/.
+func trackOf(entries []entry) string {
+	if len(entries) == 0 {
 		return "normal"
 	}
-	for _, c := range changes {
+	for _, c := range entries {
 		if !isMaintenance(c.from) || !isMaintenance(c.to) {
 			return "normal"
 		}

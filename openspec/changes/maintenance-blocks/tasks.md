@@ -36,7 +36,7 @@
 - [x] 2.7 Scenario "A pull request that changes no file"
 - [x] 2.8 Scenario "Changes on the base branch since the pull request left it don't count"
 - [x] 2.9 Scenario "git can't read the base commit"
-- [ ] 2.10 Scenario "A file whose name git quotes is another file" (verify finding: the changed files are listed by git's NUL-separated raw listing, never quoted, not read from the patch's headers)
+- [x] 2.10 Scenario "A file whose name git quotes is another file" (verify finding: the changed files are listed by git's NUL-separated raw listing, never quoted, not read from the patch's headers)
 
 ## 3. Test list: the maintenance track's checks (spec state-maintenance)
 
