@@ -331,3 +331,15 @@ func TestAPlanThatImportsMoreThanTheImportOperationsIsNotKept(t *testing.T) {
 		t.Errorf("%s/ left behind", sealed)
 	}
 }
+
+// Scenario: An import operation's import is kept (spec stage-plan)
+func TestAnImportOperationsImportIsKept(t *testing.T) {
+	prior := stateOf()
+	res := operationsRun(t, resman, "import google_folder.units folders/123", prior,
+		tofuplan.Plan{Changes: []tofuplan.Change{importOf("google_folder.units", "folders/123")}}, 2,
+		withoutOperations(resman, prior, createOf("google_folder.units")))
+	succeeded(t, res)
+	if !res.Exists(sealed + "/1-resman/plan.tfplan") {
+		t.Errorf("stage 1-resman is not sealed")
+	}
+}
