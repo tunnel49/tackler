@@ -20,7 +20,7 @@
 - [x] 2.11 Scenario "Import of an object in the state or not in the code"
 - [x] 2.12 Scenario "An import operation's import is kept" (stage-plan)
 - [x] 2.13 Scenario "A plan that imports more than the import operations is not kept"
-- [ ] 2.14 Scenario "Forget of an object not in the state or still in the code"
+- [x] 2.14 Scenario "Forget of an object not in the state or still in the code"
 - [ ] 2.15 Scenario "Move between the wrong addresses"
 - [ ] 2.16 Scenario "Operations one per line or separated by semicolons" (the run seals three)
 - [ ] 2.17 Scenario "Later stages are not used"

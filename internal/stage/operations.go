@@ -130,11 +130,15 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 	if err := json.Unmarshal(plan, &doc); err != nil {
 		return "can't read the plan of stage " + stage + ": " + err.Error()
 	}
-	// The code has an object the state doesn't when the plan would create it.
-	created := map[string]bool{}
+	// The code has an object the state doesn't when the plan would create it, and no longer has
+	// one the state does when the plan would destroy it.
+	created, destroyed := map[string]bool{}, map[string]bool{}
 	for _, rc := range doc.ResourceChanges {
-		if strings.Join(rc.Change.Actions, ",") == "create" {
+		switch strings.Join(rc.Change.Actions, ",") {
+		case "create":
 			created[rc.Address] = true
+		case "delete":
+			destroyed[rc.Address] = true
 		}
 	}
 	objects := map[string]bool{}
@@ -155,6 +159,10 @@ func checkOperations(stage string, ops []operations.Op, plan []byte) string {
 			return "operation " + op.String() + ": " + op.Address + " is already in the state of stage " + stage
 		case op.Verb == "import" && !created[op.Address]:
 			return "operation " + op.String() + ": " + op.Address + " is not in the code of stage " + stage
+		case op.Verb == "forget" && !ok:
+			return "operation " + op.String() + ": " + op.Address + " is not in the state of stage " + stage
+		case op.Verb == "forget" && !destroyed[op.Address]:
+			return "operation " + op.String() + ": " + op.Address + " is still in the code of stage " + stage + "; remove it from the code first"
 		}
 	}
 	return ""
