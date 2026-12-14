@@ -148,3 +148,11 @@ func TestNotAResourceAddressToUntaint(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An address given twice
+func TestAnUntaintAddressGivenTwice(t *testing.T) {
+	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+serviceAddr)
+	msg := runStopped(t, res)
+	mentions(t, msg, serviceAddr, "given twice")
+	usesNoStage(t, res)
+}
