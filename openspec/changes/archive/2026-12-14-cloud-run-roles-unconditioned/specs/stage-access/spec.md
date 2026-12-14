@@ -1,12 +1,17 @@
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Stage 2's read-write identity can deploy the sign-in service
+**Reason**: Its scenario "The deployer role reaches only the service tackler" no longer holds: the condition on the service's name didn't match it in Cloud Run.
+**Migration**: Replaced by "Stage 2's read-write identity deploys the sign-in service", the same with both Cloud Run roles granted without a condition.
+
+## ADDED Requirements
+
+### Requirement: Stage 2's read-write identity deploys the sign-in service
 `tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
 `tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
-predefined Cloud Run role. The last SHALL come from two custom roles of the seed project:
-`tacklerRunDeployer`, for acting on the existing service, and `tacklerRunLister`, for what is
-checked on the project or location or before the service exists (its create, with its invoker
-setting), both granted on the seed project without a condition.
+predefined Cloud Run role: through the custom roles `tacklerRunDeployer` (the existing service)
+and `tacklerRunLister` (listing, operations, and the create with its invoker setting), both
+granted on the seed project without a condition.
 
 #### Scenario: The workloads read-write identity pushes to the repository
 - **WHEN** stage 0 is planned with the test inputs
