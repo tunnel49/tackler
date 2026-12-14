@@ -3,7 +3,15 @@
 // labels_test.go runs the labels' scenarios.
 package stages_test
 
-import "testing"
+import (
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+)
 
 // listedSettings are the addresses of the repository settings config/github/repos.yaml lists.
 var listedSettings = map[string]bool{
@@ -77,4 +85,66 @@ func TestARepositoryTakenOutIsDestroyedInThePlanTheOthersKept(t *testing.T) {
 			"Plan: 0 to add, 0 to change, 1 to destroy.",
 		},
 	})
+}
+
+// Scenario: A repository taken out is left untouched on GitHub
+// (On a liveStage, plain tofu with Tackler's provider and the fake GitHub API, as the labels'
+// rename: the applies target module.repos, since Google isn't stood in for beyond the handed-on
+// object.)
+func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
+	t.Parallel()
+	api := githubapi.New(t)
+	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
+	api.SetRepoSettings("tunnel49/loom", githubapi.RepoSettings{DeleteBranchOnMerge: true})
+	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
+
+	// Applied with the test repositories.
+	s.plant("2-workloads", "tackler-and-loom.repos.yaml", "config/github/repos.yaml")
+	s.must(append([]string{"apply"}, testInputs...)...)
+	if !api.RepoSettings("tunnel49/tackler").DeleteBranchOnMerge || api.RepoSettings("tunnel49/loom").DeleteBranchOnMerge {
+		t.Fatalf("after the first apply tackler %+v, loom %+v: want tackler on and loom off", api.RepoSettings("tunnel49/tackler"), api.RepoSettings("tunnel49/loom"))
+	}
+
+	// Applied again with loom taken out.
+	s.plant("2-workloads", "tackler-only.repos.yaml", "config/github/repos.yaml")
+	before := len(api.Requests())
+	s.must(append([]string{"apply"}, testInputs...)...)
+
+	for _, r := range api.Requests()[before:] {
+		if r.Method != http.MethodGet {
+			t.Errorf("the second apply sent %s %s %s, want no write", r.Method, r.Path, r.Body)
+		}
+	}
+	if api.RepoSettings("tunnel49/loom").DeleteBranchOnMerge {
+		t.Error("tunnel49/loom has delete_branch_on_merge on, want it kept as it was (off)")
+	}
+	if state := s.must("state", "list"); strings.Contains(state, `github_repository_settings.this["loom"]`) {
+		t.Errorf("the state still holds loom's settings:\n%s", state)
+	}
+}
+
+// Requirement: Stage 2 plans repository settings without GitHub
+
+// Scenario: Repository settings are planned with no request to GitHub
+// (As "Stage 2 is planned with Tackler's provider and no network", on a liveStage with the
+// fake, which serves no repository: any request would be recorded.)
+func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
+	t.Parallel()
+	api := githubapi.New(t)
+	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
+
+	created := map[string]any{}
+	for _, c := range s.changes("plan") {
+		if listedSettings[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}) {
+			created[c.Change.After["repository"].(string)] = c.Change.After["delete_branch_on_merge"]
+		}
+	}
+	if want := map[string]any{"tackler": true, "loom": true, "temple": true}; !reflect.DeepEqual(created, want) {
+		t.Errorf("the plan creates repository settings %v, want %v", created, want)
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)
+	}
 }

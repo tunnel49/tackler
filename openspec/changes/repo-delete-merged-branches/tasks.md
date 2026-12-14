@@ -25,8 +25,8 @@
 - [x] 2.4 stage-code, Scenarios "Stage 2 has no default GitHub provider configuration", "Code that would borrow a credential fails the check" and "The labels token is ephemeral" still pass with the repos module
 - [x] 2.5 github-repo-settings, Scenario "A turned-off setting updates in place"
 - [x] 2.6 github-repo-settings, Scenario "A repository taken out is destroyed in the plan, the others kept"
-- [ ] 2.7 github-repo-settings, Scenario "A repository taken out is left untouched on GitHub"
-- [ ] 2.8 github-repo-settings, Scenario "Repository settings are planned with no request to GitHub"
+- [x] 2.7 github-repo-settings, Scenario "A repository taken out is left untouched on GitHub"
+- [x] 2.8 github-repo-settings, Scenario "Repository settings are planned with no request to GitHub"
 - [x] 2.9 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network"
 - [ ] 2.10 Whole suite green: `go test ./...` (with `tofu` on PATH), `openspec validate --all --strict`
 
