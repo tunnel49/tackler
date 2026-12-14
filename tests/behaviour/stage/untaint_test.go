@@ -206,3 +206,19 @@ func TestUnknownStageToUntaint(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Untaint settings are missing or malformed
+func TestUntaintSettingsAreMissingOrMalformed(t *testing.T) {
+	t.Run("missing", func(t *testing.T) {
+		res := startUntaint(t, untaint{unset: []string{"KEYRING", "SEED_PROJECT"}})
+		msg := stopped(t, res, "")
+		mentions(t, msg, "KEYRING", "SEED_PROJECT")
+		noExternalCalls(t, res)
+	})
+	t.Run("malformed", func(t *testing.T) {
+		res := startUntaint(t, untaint{env: map[string]string{"STATE_BUCKET": "gs://example-state"}})
+		msg := stopped(t, res, "")
+		mentions(t, msg, "STATE_BUCKET")
+		noExternalCalls(t, res)
+	})
+}
