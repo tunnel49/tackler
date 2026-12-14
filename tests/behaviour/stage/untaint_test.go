@@ -248,3 +248,69 @@ func TestUntaintStopsWhenTheStageHasNoState(t *testing.T) {
 	mentions(t, msg, "stage 1-resman has no state")
 	noTofu(t, res)
 }
+
+// Scenario: The object is untainted with the stage's read-write access
+func TestTheObjectIsUntaintedWithTheStagesReadWriteAccess(t *testing.T) {
+	ambient := map[string]string{
+		"GOOGLE_OAUTH_ACCESS_TOKEN": "ya29.ambient",
+		"GITHUB_TOKEN":              "ghs_ambient",
+		"TF_VAR_token_repos":        "ghs_example",
+		"TF_ENCRYPTION":             `method "unencrypted" "plain" {}`,
+	}
+	res := startUntaint(t, untaint{env: ambient})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	// Whose access: every account the command acts as is the stage's read-write account, and
+	// the state is read as it.
+	for _, c := range calls(res, "gcloud") {
+		for _, a := range c.Args {
+			if acct, ok := strings.CutPrefix(a, "--impersonate-service-account="); ok && acct != rwAccount {
+				t.Errorf("%s acts as %s, want only %s", c.Line(), acct, rwAccount)
+			}
+		}
+	}
+	reads := calls(res, "gcloud", "storage", "objects", "describe")
+	if len(reads) == 0 {
+		t.Errorf("the state is never read")
+	}
+	for _, c := range reads {
+		if !names(c, "--impersonate-service-account="+rwAccount) {
+			t.Errorf("%s reads the state without acting as %s", c.Line(), rwAccount)
+		}
+	}
+	for _, c := range tofuCalls(t, res) {
+		if v, _ := c.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN"); v != rwToken {
+			t.Errorf("%s: GOOGLE_OAUTH_ACCESS_TOKEN = %q, want the read-write token", c.Line(), v)
+		}
+		if v, _ := c.Getenv("TF_ENCRYPTION"); v != encryptionWith("key-1") {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want the stage's encryption with key-1", c.Line(), v)
+		}
+		for _, kv := range c.Env {
+			for _, bad := range []string{"ya29.ambient", "ghs_ambient", "ghs_example", "unencrypted"} {
+				if strings.Contains(kv, bad) {
+					t.Errorf("%s gets %q", c.Line(), kv)
+				}
+			}
+		}
+	}
+	// The token is masked before OpenTofu runs, and shown nowhere else.
+	mask := "::add-mask::" + rwToken
+	if !hasLine(res.Stdout, mask) {
+		t.Fatalf("stdout has no line %q:\n%s", mask, res.Stdout)
+	}
+	if initAt := strings.Index(res.Stdout, initStdout); initAt >= 0 && strings.Index(res.Stdout, mask) > initAt {
+		t.Errorf("the mask line comes after OpenTofu's output")
+	}
+	if n := strings.Count(res.Stdout, rwToken); n != 1 {
+		t.Errorf("the token appears %d times in stdout, want once (in the mask line)", n)
+	}
+	if strings.Contains(res.Stderr, rwToken) {
+		t.Errorf("the token appears in stderr")
+	}
+	for _, c := range res.Calls {
+		if names(c, rwToken) {
+			t.Errorf("the token appears in an argument of %s", c.Line())
+		}
+	}
+}
