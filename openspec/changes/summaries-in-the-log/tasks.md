@@ -7,7 +7,7 @@
 - [x] 1.5 Scenario "Apply's page is in the log": untainted
 - [x] 1.6 Scenario "Apply's page is in the log": not applied, each difference as a line
 - [x] 1.7 Scenario "The App import's page is in the log"
-- [ ] 1.8 Scenario "ci's maintenance listing is in the log"
+- [x] 1.8 Scenario "ci's maintenance listing is in the log"
 
 ## 2. Documentation
 

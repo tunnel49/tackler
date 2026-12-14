@@ -1,6 +1,7 @@
 package citrack
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/annotate"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 // Main decides ci's track for one run, in dir (ci's checkout), with settings from env, and
@@ -54,7 +56,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 				return 1
 			}
 			summary := "### ci: maintenance pull request\n\nThe build and the acceptance tests are skipped. The blocks it adds:\n\n" + strings.Join(listed, "\n") + "\n"
-			if err := appendTo(get("GITHUB_STEP_SUMMARY"), "GITHUB_STEP_SUMMARY", summary); err != nil {
+			if err := toRunPage(get("GITHUB_STEP_SUMMARY"), stderr, summary); err != nil {
 				annotate.Error(stderr, err.Error())
 				return 1
 			}
@@ -168,6 +170,18 @@ func appendTo(file, name, text string) error {
 		return fmt.Errorf("can't write to %s: %v", name, err)
 	}
 	return f.Close()
+}
+
+// toRunPage writes the section to the log, then to the run page (spec run-log).
+func toRunPage(file string, log io.Writer, section string) error {
+	if file == "" {
+		_ = runpage.Log(log, section)
+		return errors.New("GITHUB_STEP_SUMMARY is not set")
+	}
+	if err := runpage.Append(file, log, section); err != nil {
+		return fmt.Errorf("can't write to GITHUB_STEP_SUMMARY: %v", err)
+	}
+	return nil
 }
 
 // listing is the run page's line for a block a pull request adds to file: its kind, its
