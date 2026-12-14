@@ -9,7 +9,7 @@
 - [x] 1.7 Scenario "An object that isn't tainted is refused"
 - [x] 1.8 Scenario "The stage has no state"
 - [x] 1.9 Scenario "The object is untainted with the stage's read-write access"
-- [ ] 1.10 Scenario "Only an approved run can act as the stage"
+- [x] 1.10 Scenario "Only an approved run can act as the stage"
 - [ ] 1.11 Scenario "Untaint's key is missing or the ring can't be listed"
 - [ ] 1.12 Scenario "OpenTofu's error reaches the log"
 - [ ] 1.13 Scenario "The state is never shown"

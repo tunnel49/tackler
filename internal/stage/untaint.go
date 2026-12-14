@@ -38,7 +38,7 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
 	if f := tok.Failed(err); f != nil || token == "" {
-		return stop(stderr, "can't act as "+account+": "+orEmpty(f, "gcloud printed no token").Error())
+		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Untaint (or Setup · Apply) may act as it (a re-run, or a run someone else started, gets nothing): "+orEmpty(f, "gcloud printed no token").Error())
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	// Every tofu call gets the stage's access and encryption, and none of the stage's inputs.
