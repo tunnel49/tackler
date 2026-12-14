@@ -15,7 +15,8 @@ import (
 // Main decides ci's track for one run, in dir (ci's checkout), with settings from env, and
 // hands it on as track=<maintenance|normal> in GITHUB_OUTPUT: maintenance for a pull request
 // (GITHUB_EVENT_NAME) whose changes from where it left its base branch (BASE_SHA) to its head
-// (HEAD_SHA) are all to maintenance.tf files under tofu/, once they pass the maintenance
+// (HEAD_SHA) are all to maintenance.tf files under tofu/ and descriptions (tofu/<n>-<name>/
+// imports/*.json), once they pass the maintenance
 // track's checks; normal for anything else. It returns the exit code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
@@ -79,7 +80,8 @@ func git(r run.Runner, dir string, env []string, stderr io.Writer, args ...strin
 }
 
 // trackOf is the track of a pull request from git's listing of the files it changes:
-// maintenance when there is at least one and every one is a maintenance.tf under tofu/.
+// maintenance when there is at least one and every one is a maintenance.tf under tofu/ or a
+// description.
 func trackOf(entries []entry) string {
 	if len(entries) == 0 {
 		return "normal"
@@ -110,7 +112,7 @@ func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, 
 		}
 	}
 	for _, c := range changes {
-		if deleted[c.from] {
+		if deleted[c.from] || isDescription(c.to) {
 			continue
 		}
 		for _, n := range c.removed {
