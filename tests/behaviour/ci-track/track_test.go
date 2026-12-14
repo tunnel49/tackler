@@ -2,7 +2,8 @@
 // maintenance-blocks), one per scenario. They call the command's API in-process,
 // citrack.Main, in a fresh working directory that stands for ci's checkout, with git and tofu
 // faked in-process (fakecli.InProcess): the fake git answers the comparison of the pull
-// request's commits with a diff the test writes out.
+// request's commits with a diff the test writes out, and the fake tofu reads every file
+// without an error unless the test says otherwise.
 package citrack_test
 
 import (
@@ -39,7 +40,10 @@ type decision struct {
 func decide(t *testing.T, d decision) inproc.Result {
 	t.Helper()
 	fake := fakecli.InProcess(t)
-	fake.Answer(t, append(d.rules, fakecli.Exact(fakecli.Answer{Stdout: d.diff}, "git", compare...))...)
+	fake.Answer(t, append(d.rules,
+		fakecli.Exact(fakecli.Answer{Stdout: d.diff}, "git", compare...),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "fmt"),
+	)...)
 	event := d.event
 	if event == "" {
 		event = "pull_request"
@@ -439,4 +443,32 @@ import {
 		},
 	})
 	wantRefused(t, "A maintenance.tf the pull request didn't touch is checked too", res, "tofu/1-resman/maintenance.tf:3")
+}
+
+// Scenario: OpenTofu can't read a maintenance.tf
+func TestOpenTofuCantReadAMaintenanceTf(t *testing.T) {
+	const message = "Error: Unclosed configuration block"
+	unclosed := strings.TrimSuffix(renameBlock, "}\n")
+	res := decide(t, decision{
+		diff: strings.TrimSuffix(strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -3,0 +4,4 @@", 1), "+}\n"),
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + unclosed},
+		rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{
+			Stdout: "standard output, never shown\n",
+			Stderr: "\n" + message + "\n\n  on tofu/2-workloads/maintenance.tf line 5, in moved:\n   5: moved {\n\nThere is no closing brace for this block before the end of the file.\n",
+			Exit:   2,
+		}, "tofu", "fmt")},
+	})
+	wantRefused(t, "OpenTofu can't read a maintenance.tf", res, message, "tofu/2-workloads/maintenance.tf")
+	if strings.Contains(res.Stdout+res.Stderr, "never shown") {
+		t.Errorf("OpenTofu's standard output reached the log:\n%s%s", res.Stdout, res.Stderr)
+	}
+	read := map[string]bool{}
+	for _, c := range res.Calls {
+		if c.Program == "tofu" && len(c.Args) > 0 && c.Args[0] == "fmt" {
+			read[c.Args[len(c.Args)-1]] = true
+		}
+	}
+	if !read["tofu/2-workloads/maintenance.tf"] {
+		t.Errorf("OpenTofu didn't read tofu/2-workloads/maintenance.tf; calls: %v", res.Calls)
+	}
 }
