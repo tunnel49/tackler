@@ -51,7 +51,7 @@
 - [x] 3.14 Scenario "The objects to import above the plan"
 - [x] 3.15 Scenario "The import beside other changes"
 - [x] 3.16 Scenario "No import list without objects to import"
-- [ ] 3.17 Scenario "Values are not shown by Plan": a run that succeeds; one that stops on a missing attribute
+- [x] 3.17 Scenario "Values are not shown by Plan": a run that succeeds; one that stops on a missing attribute
 
 ## 4. The seal and plan-id (specs stage-import, plan-id)
 

@@ -666,6 +666,43 @@ func TestATypeWithASensitiveAttributeIsRefused(t *testing.T) {
 	valueNotShown(t, res, describedValue)
 }
 
+// --- Requirement: Descriptions and the state are never shown ---
+
+// Scenario: Values are not shown by Plan (a run that succeeds; one that stops because the
+// description misses an attribute)
+func TestValuesAreNotShownByPlan(t *testing.T) {
+	missing := serviceAttributes()
+	delete(missing, "labels")
+	stops := importFiles(t)
+	stops[descPath] = asJSON(descriptionOf(serviceAddr, serviceID, missing))
+	cases := map[string]struct {
+		files map[string]string
+		stops bool
+	}{
+		"a run that succeeds":            {importFiles(t), false},
+		"a run that misses an attribute": {stops, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := importRun(t, planRun{files: c.files})
+			if c.stops {
+				runStopped(t, res)
+			} else {
+				succeeded(t, res)
+			}
+			for _, value := range []string{stateSecret, describedValue} {
+				valueNotShown(t, res, value)
+				for f, content := range readFiles(t, res.Dir) {
+					// The description itself (and the seal's copy of it) aside.
+					if content != c.files[descPath] && strings.Contains(content, value) {
+						t.Errorf("%s holds %s", f, value)
+					}
+				}
+			}
+		})
+	}
+}
+
 // --- Requirement: OpenTofu's own error reaches the log during an import ---
 
 // Scenario: OpenTofu's error reaches Plan's log during an import (reading the providers'
