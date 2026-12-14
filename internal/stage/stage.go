@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/operations"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
@@ -112,6 +113,9 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	cfg, problems := settings(env, false)
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
+	}
+	if msg := cfg.readOperations(lookup(env)); msg != "" {
+		return stop(stderr, msg)
 	}
 	// No saved plan from an earlier run survives, and a stop leaves none in any stage: it would
 	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
@@ -363,6 +367,25 @@ type config struct {
 	seed, bucket, keyring, output, summary string
 	runID, commit                          string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
+	// The Plan run's only: the maintenance operations and their stage (none when empty).
+	opsStage string
+	ops      []operations.Op
+}
+
+// readOperations reads the Plan run's maintenance operations into c, or says why it can't.
+func (c *config) readOperations(get func(string) string) string {
+	c.opsStage = get("OPERATIONS_STAGE")
+	text := strings.TrimSpace(get("OPERATIONS"))
+	if c.opsStage == "" && text == "" {
+		return ""
+	}
+	if c.opsStage == "" || text == "" {
+		return "OPERATIONS_STAGE and OPERATIONS go together: give both the stage and its operations, or neither"
+	}
+	if !slices.Contains(stages, c.opsStage) {
+		return fmt.Sprintf("OPERATIONS_STAGE is not a stage (%s): %q", strings.Join(stages, ", "), c.opsStage)
+	}
+	return ""
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
