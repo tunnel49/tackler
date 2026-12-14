@@ -32,7 +32,7 @@ old implementation, which still owns the live state until the cut-over.
 .github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
-config/              what to manage, as data: github/ (repos, labels.yaml (exists),
+config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
                      apps/<module>.json),
                      gcp/ (org.yaml: approver_github_id, stages: (the
                      read-write identities' roles) and stage 0's baseline: logs, policies,
@@ -52,7 +52,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      exists (versions, variables, providers (github one per module, no
                      default), main (reads outputs/1-resman.json), moved, signin (the
                      Cloud Run service) .tf;
-                     modules/labels, modules/unit, modules/project; lock file
+                     modules/labels, modules/repos, modules/unit, modules/project; lock file
                      committed: Tackler's provider version only, no hashes; google and random
                      with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
                      back in Cloud DNS)
@@ -143,7 +143,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
+  installed from a filesystem mirror; resources `github_label` and `github_repository_settings` (an existing repository's
+  `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
+  setting GitHub leaves out of its answer keeps the state's value), no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
@@ -168,7 +170,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs and roles
   (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
-  repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
+  repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
+  `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
@@ -215,6 +218,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `config/github/apps/signin.json`'s callback isn't the service's address, so the harness gives
   stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block;
+  repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,

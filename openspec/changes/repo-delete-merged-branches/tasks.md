@@ -28,8 +28,8 @@
 - [x] 2.7 github-repo-settings, Scenario "A repository taken out is left untouched on GitHub"
 - [x] 2.8 github-repo-settings, Scenario "Repository settings are planned with no request to GitHub"
 - [x] 2.9 github-labels, Scenario "Stage 2 is planned with Tackler's provider and no network"
-- [ ] 2.10 Whole suite green: `go test ./...` (with `tofu` on PATH), `openspec validate --all --strict`
+- [x] 2.10 Whole suite green: `go test ./...` (with `tofu` on PATH), `openspec validate --all --strict`
 
 ## 3. Documentation
 
-- [ ] 3.1 Update `CLAUDE.md` (layout: `config/github/repos.yaml`, `modules/repos`; commands: the provider's `github_repository_settings`; the fake's repository settings), `docs/design.md` (the provider's second resource, stage 2's repos module), and the stage 2 description; check by reading them against the specs
+- [x] 3.1 Update `CLAUDE.md` (layout: `config/github/repos.yaml`, `modules/repos`; commands: the provider's `github_repository_settings`; the fake's repository settings), `docs/design.md` (the provider's second resource, stage 2's repos module), and the stage 2 description; check by reading them against the specs
