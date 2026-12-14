@@ -96,7 +96,7 @@
 
 ## 7. Real OpenTofu (spec stage-import)
 
-- [ ] 7.1 Scenario "A seeded label plans as the created one": `liveStage` with Tackler's provider against the fake GitHub API, seeded with Plan's own seeding
+- [x] 7.1 Scenario "A seeded label plans as the created one": `liveStage` with Tackler's provider against the fake GitHub API, seeded with Plan's own seeding
 
 ## 8. Documentation
 
