@@ -938,6 +938,27 @@ func TestRecordingTheLiveObjectsFails(t *testing.T) {
 	nothingApplied(t, res)
 }
 
+// Scenario: Other stops record nothing
+func TestOtherStopsRecordNothing(t *testing.T) {
+	for name, a := range map[string]apply{
+		"the state changed": {answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
+		}},
+		"the new plan fails": {answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "plan"),
+		}},
+		"the new plan adopts": {fresh: planOf(unitsUpdate("Business units"), auditImport())},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, a)
+			applyStopped(t, res)
+			for _, c := range refreshes(res) {
+				t.Errorf("the live objects were recorded in the state: %s", c.Line())
+			}
+		})
+	}
+}
+
 // --- Requirement: A difference is shown by name, never by value ---
 
 // Scenario: The run page lists the differences
