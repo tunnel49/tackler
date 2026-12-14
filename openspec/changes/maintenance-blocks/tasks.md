@@ -34,7 +34,7 @@
 - [x] 2.5 Scenario "A maintenance.tf outside tofu/ is another file"
 - [x] 2.6 Scenario "A pull request that adds a new maintenance.tf"
 - [x] 2.7 Scenario "A pull request that changes no file"
-- [ ] 2.8 Scenario "Changes on the base branch since the pull request left it don't count"
+- [x] 2.8 Scenario "Changes on the base branch since the pull request left it don't count"
 - [ ] 2.9 Scenario "git can't read the base commit"
 
 ## 3. Test list: the maintenance track's checks (spec state-maintenance)

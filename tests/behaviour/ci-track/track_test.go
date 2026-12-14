@@ -203,3 +203,20 @@ func TestAPullRequestThatChangesNoFile(t *testing.T) {
 	})
 	wantTrack(t, "A pull request that changes no file", res, "normal")
 }
+
+// Scenario: Changes on the base branch since the pull request left it don't count
+// (the fake git answers a comparison of the two commits themselves, base..head or base head,
+// with the base branch's later change to go.mod too; only the comparison from where the pull
+// request left its base branch, base...head, leaves it out.)
+func TestChangesOnTheBaseBranchSinceThePullRequestLeftItDontCount(t *testing.T) {
+	both := fakecli.Answer{Stdout: addsRename + changesGoMod}
+	direct := func(rev ...string) fakecli.Rule {
+		return fakecli.Exact(both, "git", append(append([]string{}, compare[:len(compare)-1]...), rev...)...)
+	}
+	res := decide(t, decision{
+		diff:  addsRename,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		rules: []fakecli.Rule{direct(base + ".." + head), direct(base, head)},
+	})
+	wantTrack(t, "Changes on the base branch since the pull request left it don't count", res, "maintenance")
+}
