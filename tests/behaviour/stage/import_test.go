@@ -276,3 +276,15 @@ func TestAnotherSchemaVersion(t *testing.T) {
 	mentions(t, msg, serviceAddr, "schema_version", "1")
 	notPlanned(t, res, workloads)
 }
+
+// Scenario: A type the stage's providers don't have
+func TestATypeTheStagesProvidersDontHave(t *testing.T) {
+	nothing := "google_nothing.tackler"
+	files := importFiles(t)
+	files[workloads.dir()+"/maintenance.tf"] = realStage(t, workloads.name)[workloads.dir()+"/maintenance.tf"] + importBlock(nothing, serviceID)
+	files[descPath] = asJSON(descriptionOf(nothing, serviceID, serviceAttributes()))
+	res := importRun(t, planRun{files: files})
+	msg := runStopped(t, res)
+	mentions(t, msg, "google_nothing")
+	notPlanned(t, res, workloads)
+}
