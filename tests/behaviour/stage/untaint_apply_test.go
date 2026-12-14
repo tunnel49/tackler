@@ -11,6 +11,7 @@
 package behaviour_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
@@ -52,4 +53,35 @@ func TestApplyWithoutObjectsToUntaintUntaintsNothing(t *testing.T) {
 	res := startStage2(t, stage2{answers: []fakecli.Rule{pull(stateObjects)}})
 	wantStage2Applied(t, res)
 	nothingUntainted(t, res.Result)
+}
+
+// untaintApply is an untaint apply (the spec's conventions) changed by s, given addresses to
+// untaint; s's env wins, so a test can unset or change UNTAINT.
+func untaintApply(t *testing.T, s stage2, addresses string) s2result {
+	t.Helper()
+	env := map[string]string{untaintList: addresses}
+	for k, v := range s.env {
+		env[k] = v
+	}
+	s.env = env
+	s.answers = append(s.answers, pull(stateObjects))
+	return startStage2(t, s)
+}
+
+// Scenario: Apply's untaint list is malformed
+func TestApplysUntaintListIsMalformed(t *testing.T) {
+	for name, addresses := range map[string]string{
+		"a data source":    "data.google_folder.units",
+		"a flag":           "-lock=false",
+		"an address twice": serviceAddr + " " + serviceAddr,
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := untaintApply(t, stage2{}, addresses)
+			msg := stopped(t, res.Result, wlFresh)
+			nothingApplied(t, res.Result)
+			mentions(t, msg, untaintList, strings.Fields(addresses)[0])
+			noExternalCalls(t, res.Result)
+			noRequests(t, res.api)
+		})
+	}
 }
