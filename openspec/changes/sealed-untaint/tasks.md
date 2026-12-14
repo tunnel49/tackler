@@ -67,8 +67,8 @@
 
 ## 6. Workflows (specs plan-run, stage-untaint)
 
-- [ ] 6.1 Scenario "Plan's untaint inputs": the two inputs, neither required, the choice with default `none`, the string with an empty default
-- [ ] 6.2 Scenario "The workflow has no inputs and no conditions" (plan-run, modified): the untaint inputs are the only inputs
+- [x] 6.1 Scenario "Plan's untaint inputs": the two inputs, neither required, the choice with default `none`, the string with an empty default
+- [x] 6.2 Scenario "The workflow has no inputs and no conditions" (plan-run, modified): the untaint inputs are the only inputs
 - [ ] 6.3 Scenario "The untaint inputs never reach a shell line"
 - [ ] 6.4 Scenario "Apply is told the objects to untaint by the opened plan"
 
