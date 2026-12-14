@@ -144,3 +144,17 @@ func TestABlockWithoutACommentIsRefused(t *testing.T) {
 		}, "tofu/2-workloads/maintenance.tf:1", "# YYYY-MM-DD:")
 	})
 }
+
+// Scenario: A comment without a date is refused
+func TestACommentWithoutADateIsRefused(t *testing.T) {
+	fails(t, "A comment without a date is refused", map[string]string{
+		"tofu/2-workloads/maintenance.tf": `# Renames.
+
+# rename tackler:smoke to tackler:proof
+moved {
+  from = module.labels.github_label.this["tackler/tackler:smoke"]
+  to   = module.labels.github_label.this["tackler/tackler:proof"]
+}
+`,
+	}, "tofu/2-workloads/maintenance.tf:4", "# YYYY-MM-DD:")
+}
