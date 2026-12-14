@@ -105,3 +105,37 @@ func TestTheHeavyStepsRunOnlyOnTheNormalTrack(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: The commits reach the decision only through the environment
+// (and the checkout holds the history the merge base needs: design.md, Decision 3.)
+func TestTheCommitsReachTheDecisionOnlyThroughTheEnvironment(t *testing.T) {
+	_, lines := read(t, ciWorkflow)
+	ss := steps(lines)
+	decide := trackStep(t, ss)
+	if decide < 0 {
+		t.FailNow()
+	}
+	env := ss[decide].entries("env")
+	for name, want := range map[string]string{
+		"BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+		"HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+	} {
+		if got := expr(env[name]); got != want {
+			t.Errorf("the track's step has env %s: %q, want %q", name, env[name], want)
+		}
+	}
+	if run, _ := ss[decide].field("run"); strings.Contains(run, "${{") {
+		t.Errorf("the track's step's run: holds an expression: %q", run)
+	}
+
+	checkout := stepUsing(t, ss, "actions/checkout@")
+	if checkout < 0 {
+		t.FailNow()
+	}
+	if checkout > decide {
+		t.Errorf("the checkout (line %d) comes after the track's step (line %d)", ss[checkout].start, ss[decide].start)
+	}
+	if depth, _ := ss[checkout].with("fetch-depth"); depth != "0" {
+		t.Errorf("the checkout has fetch-depth: %q, want 0: the merge base of the pull request's commits must be in the history", depth)
+	}
+}
