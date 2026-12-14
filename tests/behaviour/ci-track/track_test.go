@@ -130,3 +130,22 @@ func TestTheNormalTrackIsHandedOn(t *testing.T) {
 	})
 	wantTrack(t, "The normal track is handed on", res, "normal")
 }
+
+// changesLabels is git's diff of a change to config/github/labels.yaml.
+const changesLabels = `diff --git a/config/github/labels.yaml b/config/github/labels.yaml
+index 0c1d2e3..4f5a6b7 100644
+--- a/config/github/labels.yaml
++++ b/config/github/labels.yaml
+@@ -8 +8 @@
+-  "tackler:smoke":
++  "tackler:proof":
+`
+
+// Scenario: A pull request that also changes another file
+func TestAPullRequestThatAlsoChangesAnotherFile(t *testing.T) {
+	res := decide(t, decision{
+		diff:  addsRename + changesLabels,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantTrack(t, "A pull request that also changes another file", res, "normal")
+}
