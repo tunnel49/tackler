@@ -375,7 +375,8 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	notUsed(t, res, resman, keyOf(r, resman))
 }
 
-// --- stage-apply, Requirement: Apply adopts nothing ---
+// --- stage-apply, Requirement: Apply adopts only the sealed imports (change
+// import-declared-state) ---
 
 // auditImport imports google_folder.audit with id folders/456, with no other change to it.
 func auditImport() tofuplan.Change {
@@ -392,7 +393,7 @@ func auditImport() tofuplan.Change {
 func TestTheNewPlanAdoptsAnObject(t *testing.T) {
 	res := startApply(t, apply{fresh: planOf(unitsUpdate("Business units"), auditImport())})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", adoptMsg)
+	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", "needs a description")
 }
 
 // Scenario: The approved plan adopts an object
