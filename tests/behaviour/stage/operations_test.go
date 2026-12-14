@@ -354,3 +354,24 @@ func TestForgetOfAnObjectNotInTheStateOrStillInTheCode(t *testing.T) {
 		checkStops(t, op, stateOf("google_folder.old"), nil, op, "is still in the code of stage 1-resman")
 	})
 }
+
+// Scenario: Move between the wrong addresses
+func TestMoveBetweenTheWrongAddresses(t *testing.T) {
+	op := "move google_folder.a google_folder.b"
+	gone, wanted := deleteOf("google_folder.a"), createOf("google_folder.b")
+	cases := []struct {
+		reason  string
+		prior   *tofuplan.State
+		changes []tofuplan.Change
+	}{
+		{"google_folder.a is not in the state", stateOf(), []tofuplan.Change{wanted}},
+		{"google_folder.a is still in the code", stateOf("google_folder.a"), []tofuplan.Change{wanted}},
+		{"google_folder.b is already in the state", stateOf("google_folder.a", "google_folder.b"), []tofuplan.Change{gone}},
+		{"google_folder.b is not in the code", stateOf("google_folder.a"), []tofuplan.Change{gone}},
+	}
+	for _, c := range cases {
+		t.Run(c.reason, func(t *testing.T) {
+			checkStops(t, op, c.prior, c.changes, op, c.reason)
+		})
+	}
+}
