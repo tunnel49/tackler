@@ -24,6 +24,9 @@ var inStageCode = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/(modules/[^/]+/)*mainte
 // inStageDir matches a stage's own maintenance.tf, the only place for an import block.
 var inStageDir = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/maintenance\.tf$`)
 
+// forgets matches a removed block's body that says lifecycle { destroy = false }.
+var forgets = regexp.MustCompile(`\blifecycle\s*\{[^{}]*\bdestroy\s*=\s*false\b[^{}]*\}`)
+
 // Check runs the maintenance rules on root's tofu/ and returns each problem as
 // "<file>:<line>: <why>", the file relative to root.
 func Check(root string) ([]string, error) {
@@ -55,7 +58,7 @@ func Check(root string) ([]string, error) {
 			if b.kind == "import" && !inStageDir.MatchString(f.path) {
 				problems = append(problems, fmt.Sprintf("%s:%d: import blocks belong in the stage's own directory (tofu/<n>-<name>/maintenance.tf): OpenTofu refuses them in a module", f.path, b.line))
 			}
-			if b.kind == "removed" && !strings.Contains(strings.Join(b.code, "\n"), "lifecycle") {
+			if b.kind == "removed" && !forgets.MatchString(strings.Join(b.code, "\n")) {
 				problems = append(problems, fmt.Sprintf("%s:%d: a removed block must say lifecycle { destroy = false }: Tackler forgets an object, never destroys it", f.path, b.line))
 			}
 			if !maintenanceKinds[b.kind] {
