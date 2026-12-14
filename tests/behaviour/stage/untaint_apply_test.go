@@ -131,3 +131,48 @@ func TestAnObjectNoLongerTainted(t *testing.T) {
 	nothingUntainted(t, res.Result)
 	nothingApplied(t, res.Result)
 }
+
+// --- Requirement: Apply untaints before its new plan ---
+
+// callIndex is the index of the first of res's calls for which is holds, or -1.
+func callIndex(res inproc.Result, is func(fakecli.Call) bool) int {
+	for i, c := range res.Calls {
+		if is(c) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Scenario: The objects are untainted, then planned and applied (untainted once, with the
+// read-write access and key-2, after the generation check and before the new plan)
+func TestTheObjectsAreUntaintedWithTheReadWriteAccessBeforeTheNewPlan(t *testing.T) {
+	res := untaintApply(t, stage2{}, serviceAddr)
+	wantStage2Applied(t, res)
+	cs := untaintCalls(res.Result, wlDir)
+	if got := untaintedAddresses(res.Result, wlDir); len(got) != 1 || got[0] != serviceAddr {
+		t.Fatalf("untainted %q in %s, want %s once; calls:\n%s\nstderr:\n%s", got, wlDir, serviceAddr, callList(res.Result), res.Stderr)
+	}
+	c := cs[0]
+	if got := c.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s got access token(s) %q, want only %s's (%q)", c.Line(), got, wlRWAccount, rwToken)
+	}
+	for _, other := range allTokens() {
+		if where := reachesTofu(c, other); where != "" {
+			t.Errorf("%s sees another Google access (%s in %s)", c.Line(), other, where)
+		}
+	}
+	want := strings.ReplaceAll(encryption, stateKey, workloads.key)
+	if values := c.Lookup("TF_ENCRYPTION"); len(values) != 1 || strings.TrimSuffix(values[0], "\n") != want {
+		t.Errorf("%s: TF_ENCRYPTION = %q, want only the configuration with %s", c.Line(), values, workloads.key)
+	}
+	at := callIndex(res.Result, func(x fakecli.Call) bool { return x.Is("tofu", "untaint") })
+	checked := callIndex(res.Result, func(x fakecli.Call) bool { return x.Is("gcloud", "storage", "objects", "describe") })
+	planned := callIndex(res.Result, func(x fakecli.Call) bool { return x.Is("tofu", "plan") })
+	if checked < 0 || at < checked {
+		t.Errorf("untainted before the state generation was checked; calls:\n%s", callList(res.Result))
+	}
+	if planned < 0 || at > planned {
+		t.Errorf("untainted after the new plan was made; calls:\n%s", callList(res.Result))
+	}
+}
