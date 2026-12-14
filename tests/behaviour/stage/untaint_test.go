@@ -368,3 +368,20 @@ func TestOpenTofusErrorReachesTheLog(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The state is never shown
+func TestTheStateIsNeverShownByUntaint(t *testing.T) {
+	secret := "example-state-secret"
+	state := taintState(
+		stateResource{address: "google_folder.units", tainted: true, values: map[string]any{"display_name": secret}},
+	)
+	res := startUntaint(t, untaint{state: state})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for name, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr} {
+		if strings.Contains(text, secret) {
+			t.Errorf("%s shows the state's value %s", name, secret)
+		}
+	}
+}
