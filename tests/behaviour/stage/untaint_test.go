@@ -343,3 +343,28 @@ func TestUntaintsKeyIsMissingOrTheRingCantBeListed(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: OpenTofu's error reaches the log
+func TestOpenTofusErrorReachesTheLog(t *testing.T) {
+	failure := fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
+	for name, c := range map[string]struct {
+		rule fakecli.Rule
+		want []string
+	}{
+		"init":    {fakecli.Prefix(failure, "tofu", "init"), []string{"stage 1-resman"}},
+		"show":    {fakecli.Prefix(failure, "tofu", "show"), []string{"stage 1-resman"}},
+		"untaint": {fakecli.Prefix(failure, "tofu", "untaint"), []string{"tofu untaint failed for stage 1-resman"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startUntaint(t, untaint{answers: []fakecli.Rule{c.rule}})
+			if len(calls(res, "tofu", name)) == 0 {
+				t.Fatalf("OpenTofu's %s never ran; calls:\n%s", name, callList(res))
+			}
+			msg := stopped(t, res, "")
+			mentions(t, msg, append(c.want, "Error: example failure")...)
+			if name != "untaint" {
+				nothingUntainted(t, res)
+			}
+		})
+	}
+}
