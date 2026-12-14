@@ -232,7 +232,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **A random ID, kept:** `t49-` and main's `random_string` (six lowercase letters or digits,
   `hashicorp/random`), made at the first apply and kept in stage 2's state for the project's
   life; what a project is for goes in its display name and labels. Redoing stage 2's state
-  would lose the IDs: from the first real project on, that needs the adopt mode (tackler#48).
+  would lose the IDs: from the first real project on, that needs an import operation (see
+  "Maintenance operations").
 - **APIs:** one `google_project_service` per listed API, with `disable_on_destroy` and
   `disable_dependent_services` false: taking one out never turns it off.
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
@@ -334,11 +335,13 @@ impersonation; the job's sign-in itself is left as it is.
   any `STATE_KEY*` setting.
 - **Adoption:** an `import` block whose `to` is not among the state's managed resource addresses
   stops Plan before `tofu plan`: "stage <stage> would adopt <addr>, … (not in its state yet);
-  Plan does not adopt objects: the stage needs an approved run that reads the live objects (not
-  built yet)", the addresses sorted, once each. A block for an object already in the state is
+  Plan does not adopt objects from the code: the stage needs an approved run that reads the live
+  objects, an import operation of Setup · Plan", the addresses sorted, once each. A block for an object already in the state is
   inert, as OpenTofu treats it. The state's addresses are read only from the state, through the
   backend, with no lock. As a backstop, a saved plan whose `tofu show -json` has any change with
-  a non-null `importing` stops Plan with the same message, and the saved plan is removed.
+  a non-null `importing` stops Plan with the same message, and the saved plan is removed; in a
+  Plan run with operations, the imports of its import operations are the exception (see
+  "Maintenance operations").
 - **OpenTofu's environment:** the access token as `GOOGLE_OAUTH_ACCESS_TOKEN`, an enforced
   AES-GCM `TF_ENCRYPTION` with the stage key for state and plan; every other `GOOGLE_*`,
   `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*`, `TF_CLI_ARGS*`, `STATE_KEY*` and a caller's
@@ -386,8 +389,9 @@ that is already applied. Every decision (which stage is next, where to stop, wha
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
-service"; the image is pushed nowhere), signs in once and runs it, with no
-inputs and no conditions.
+service"; the image is pushed nowhere), signs in once and runs it, with no conditions. Its only
+inputs, `stage` and `operations`, are maintenance operations (see "Maintenance operations"),
+passed as `OPERATIONS_STAGE` and `OPERATIONS` through `env:`.
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
@@ -433,7 +437,7 @@ binaries that made it, the commit and the state generation.
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
   `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
-  as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
+  and `operations` only when the run has maintenance operations, as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
   `.terraform.lock.hcl` and every file under `.terraform/` (links followed). Nothing of an
   earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
@@ -461,7 +465,9 @@ binaries that made it, the commit and the state generation.
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
   malformed record; a record of another run or commit. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
-  `modules` to `GITHUB_OUTPUT`. A refusal writes nothing, places nothing and never shows the
+  `modules` and `operations` (the record's operations joined by `; `, empty when none) to
+  `GITHUB_OUTPUT`. A record's operations must each be one operation in its canonical form, no
+  address in two. A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
@@ -474,6 +480,46 @@ Not carried over from main: the refresh kind in the record and in what Apply lea
 shaped for three stages, ignoring files outside the seal, and `plan-id seal` as a separate
 workflow step behind an `if:`. The choices made without the owner are listed in
 `docs/owner-review.md` (Change 3).
+
+## Maintenance operations (specs: `plan-run`, `stage-apply`, `plan-id`)
+
+Repairs of a stage's state that code can't express go through Plan and Apply as sealed
+operations (tackler#132, folding in the adopt mode of tackler#48; change
+`sealed-maintenance-operations`). Nothing is committed for them and nothing is left afterwards.
+
+- **Input:** Setup · Plan started by hand with `stage` and `operations`. One operation per line
+  or separated by `;`: `untaint <address>`, `import <address> <id>`, `forget <address>`,
+  `move <from> <to>`. Addresses are literal resource addresses (as an `import` block's `to`); an
+  id is one word, not starting with `-`, without `"`, `\`, `${`, `%{`. An address may be in one
+  operation only (OpenTofu refuses `removed` and `import` on one address in one plan). Both
+  inputs empty: Plan as before. Parsing is `internal/operations`, shared by `stage` and
+  `plan-id`.
+- **Plan:** the stages before the operations' stage are planned as always; one with changes
+  stops the run, sealing nothing ("apply stage <n> first"). The operations' stage is planned as
+  without operations (every adoption check as before), and that plan's `tofu show -json` is the
+  check: `prior_state` says what is in the state and tainted, `resource_changes` what the code
+  would create (`create`) or no longer has (`delete`). `untaint` needs the object in the state and
+  tainted; `import` not in the state and in the code; `forget` in the state and not in the code;
+  `move` its first address as `forget`, its second as `import`. Then the stage directory is
+  copied to `tofu/.operations-<stage>/` (same depth, so `../../config` resolves), with
+  `operations_override.tf` (a `local` backend) and `sealed-operations.tf` (the `import`,
+  `removed` with `destroy = false`, and `moved` blocks); `tofu init -migrate-state -force-copy
+  -lock=false` copies the state from the bucket into the copy (encrypted with the stage's key),
+  `tofu untaint -lock=false` runs there, and the copy is planned with the usual flags. Its saved
+  plan replaces the stage's and is sealed with the stage's own `.terraform` (backend still the
+  bucket). The copy is removed. The bucket's state is never written. An import reads the one
+  object it names; the plan's imports must be exactly import operations.
+- **Seal and run page:** with operations the stage is always sealed, even when its plan has no
+  other change; the record holds the operations in canonical form, so the plan ID covers them.
+  The run page starts with "Operations for stage <stage>", listing them in a code block.
+- **Apply:** `OPERATIONS` from `plan-id open`'s output (malformed: stop before any call). After
+  the state generation check, `tofu show -json` of the live state checks each operation again
+  (as Plan did, but without the code checks: same commit). Once every credential is obtained,
+  `tofu untaint` (read-write access, with the lock) for each untaint, then
+  `sealed-operations.tf` in `tofu/<stage>/` (removed when Apply ends), the new plan, the
+  comparison and the apply as always. Imports are allowed exactly for import operations. When
+  the plans differ after an untaint, the message says the untaint was done and stays; the next
+  Plan shows the stage as it is.
 
 ## Apply (specs: `stage-apply`, `require-operator`)
 
@@ -540,11 +586,12 @@ Apply never run at once.
   open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
-- **Apply adopts nothing:** when the approved plan or the new plan has any change with a
-  non-null `importing`, Apply stops after reading both and before comparing them, so before any
-  write credential (stage 2) and before `tofu apply`: "nothing was applied to stage <S>: the
-  plan would adopt <addr>, …; Apply does not adopt objects: adopting needs an approved run that
-  reads the live objects (not built yet)", the addresses from both plans, sorted, once each.
+- **Apply adopts only the sealed import operations:** when the approved plan or the new plan has
+  a change with a non-null `importing` that no import operation names, Apply stops after reading
+  both and before comparing them, so before any write credential (stage 2) and before `tofu
+  apply`: "nothing was applied to stage <S>: the plan would adopt <addr>, …; Apply adopts only
+  the sealed import operations: adopting needs an approved run that reads the live objects, an
+  import operation of Setup · Plan", the addresses from both plans, sorted, once each.
   The run page gets nothing; stage 2's read tokens are revoked as on every stop.
 - **The comparison** (`stage.ComparePlans`; a plan that imports never reaches it, see above,
   though the code still compares import IDs): the plans agree when they have the same changes

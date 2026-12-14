@@ -228,6 +228,32 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
 5. Install the App on the organization (the link is in the run's summary).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
+## Maintenance operations
+
+Some repairs of a stage's state are not code changes: an object left tainted, an existing object
+to adopt, one to drop from the state without destroying it, one to rename. They go through
+Plan and Apply as sealed operations (docs/design.md, "Maintenance operations"); nothing is
+committed for them and nothing stays behind.
+
+1. Start Actions → **Setup · Plan** by hand with `stage` and `operations`, one per line or
+   separated by `;`: `untaint <address>`, `import <address> <id>`, `forget <address>`,
+   `move <from> <to>`. The run checks each against the stage's state and code, shows the
+   operations first on its run page, then the stage's plan with them, and seals both. If an
+   earlier stage has changes, it stops: apply that stage first.
+2. Read the plan, then start **Setup · Apply** with its plan ID. Apply checks the operations again
+   against the live state, carries them out, plans again and applies only if that plan agrees.
+
+**A tainted object.** An Apply that creates an object and then fails leaves it tainted, and every
+Plan proposes to replace it; deleting the object in the console doesn't change that, as the plan
+reads the state. Once the cause is fixed and the live object is what the code asks for (tackler#132:
+the Cloud Run service `tackler` in stage `2-workloads`), clear the taint:
+
+1. Setup · Plan with `stage` = `2-workloads` and `operations` =
+   `untaint google_cloud_run_v2_service.tackler`. Its run page lists the operation and a stage 2
+   plan without the replace.
+2. Setup · Apply with that plan ID. It untaints the service, plans again and applies. If the
+   plans then differ, nothing is applied but the untaint stays: run Setup · Plan again.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

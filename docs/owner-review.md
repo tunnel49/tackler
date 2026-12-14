@@ -291,6 +291,31 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
+## Change sealed-maintenance-operations
+
+- **Two inputs, `stage` and `operations`**, rather than a first line `stage <name>`; operations
+  are separated by line ends or `;`, as the dispatch form has one-line boxes (design.md
+  Decision 1).
+- **An address in two operations is refused**, whatever the pair: covers OpenTofu's refusal of
+  `removed` and `import` on one address, with one plain rule.
+- **"In the code" is judged by the stage's own plan without the operations** (create / delete in
+  `resource_changes`, the state from `prior_state`), not by reading the code: modules, `count`
+  and `for_each` are OpenTofu's to resolve (Decision 2). `forget` and `move`'s first address
+  must already be gone from the code; `move`'s second, `import`'s address must be in it.
+- **Untaint in Plan works on a copy** of the stage (`tofu/.operations-<stage>/`) whose state is
+  migrated into a local backend, encrypted with the stage's key; the bucket's state is never
+  written by Plan (Decision 3). Checked by hand with OpenTofu 1.13, not in CI.
+- **An import operation reads its object in Plan**, with the stage's read-only identity: the one
+  live read Plan makes. If that identity can't read the object, OpenTofu's message is shown.
+- **A stage with operations is always sealed**, even with no other change; an earlier stage with
+  changes stops the run and seals nothing (Decision 5).
+- **Apply untaints after every check and credential, before the new plan; when the plans then
+  differ the untaint stays** and the message says so (Decision 6).
+- **No new workflow and no stage 0 change**: the held `untaint-workflow` branch's Setup · Untaint,
+  and its widening of the identity provider's `approved` mapping, are not used.
+- **Messages:** Plan's and Apply's adoption stops now point to the import operation instead of
+  "(not built yet)".
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in

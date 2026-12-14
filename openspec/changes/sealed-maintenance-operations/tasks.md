@@ -57,4 +57,4 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Update CLAUDE.md, docs/design.md, docs/bootstrap.md ("Maintenance operations", the tainted service) and docs/owner-review.md
+- [x] 6.1 Update CLAUDE.md, docs/design.md, docs/bootstrap.md ("Maintenance operations", the tainted service) and docs/owner-review.md
