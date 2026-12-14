@@ -16,6 +16,11 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	if !LiteralAddress(address) || strings.ContainsFunc(address, unicode.IsSpace) {
 		return stop(stderr, "the address "+address+" is not a resource address (such as google_cloud_run_v2_service.tackler)")
 	}
+	cfg, problems := untaintSettings(lookup(env))
+	if len(problems) > 0 {
+		return stop(stderr, strings.Join(problems, "; "))
+	}
+	_ = cfg
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
@@ -26,4 +31,33 @@ func (j job) untaint(stage, address string, env []string, stdout, stderr io.Writ
 	}
 	fmt.Fprintf(stdout, "%s in stage %s is no longer tainted; run Setup · Plan to see what is left.\n", address, stage)
 	return 0
+}
+
+// untaintConfig holds untaint's checked settings.
+type untaintConfig struct{ seed, bucket, keyring string }
+
+// untaintSettings reads untaint's settings and lists every one that is missing or malformed.
+func untaintSettings(get func(string) string) (untaintConfig, []string) {
+	c := untaintConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING")}
+	var missing, problems []string
+	for _, s := range []struct{ name, value string }{
+		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
+	} {
+		if s.value == "" {
+			missing = append(missing, s.name)
+		}
+	}
+	if len(missing) > 0 {
+		problems = append(problems, "missing settings: "+strings.Join(missing, ", "))
+	}
+	if c.seed != "" && !seedForm.MatchString(c.seed) {
+		problems = append(problems, fmt.Sprintf("SEED_PROJECT is not a project ID: %q", c.seed))
+	}
+	if c.bucket != "" && !bucketForm.MatchString(c.bucket) {
+		problems = append(problems, fmt.Sprintf("STATE_BUCKET is not a bucket name (no gs://): %q", c.bucket))
+	}
+	if c.keyring != "" && !keyringForm.MatchString(c.keyring) {
+		problems = append(problems, keyringMessage)
+	}
+	return c, problems
 }
