@@ -239,6 +239,8 @@ pull request (spec `state-maintenance`):
    directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and only adds
    whole blocks; it removes or changes no line and deletes or renames no file.
 3. Each block has, directly above it, a comment whose first line is `# YYYY-MM-DD: <why>`.
+   The comment run directly above a block is its dated comment, so a file's header comment
+   is kept apart from the first block's dated comment by a blank line.
    A `removed` block says `lifecycle { destroy = false }`: it forgets the object and leaves it
    in place. An `import` goes only in the stage's own `maintenance.tf`, and Plan still refuses
    a stage that would adopt an object until the change that plans imports.

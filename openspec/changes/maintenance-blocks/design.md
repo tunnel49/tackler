@@ -52,12 +52,16 @@ workflow sets them in the step's `env:` from `github.event_name`,
 `github.event.pull_request.base.sha` and `github.event.pull_request.head.sha`; nothing from the
 event is written into a `run:` line). For anything but `pull_request` it hands on `normal`
 without calling git. For a pull request it compares the head with the merge base of the two
-commits (`git diff` three-dot, with renames detected and zero context lines), so changes the base
-branch gained later don't count. Every changed path decides the track: all `maintenance.tf`
-under `tofu/` (and at least one) → maintenance; anything else → normal. On the maintenance
-track the same diff is then checked: no `-` line, no deleted or renamed file, and each run of
-added lines made of whole blocks with their comments (a `+` hunk that starts inside a block
-already there is refused). The checkout fetches enough history for the merge base
+commits (`git diff` three-dot, with renames detected), so changes the base branch gained later
+don't count. The changed files come from git's raw listing (`--raw -z`: status, modes and
+paths, NUL-separated and never quoted), not from the patch's headers, which git quotes for a
+name with characters other than ASCII, `"` or `\`. Every changed path decides the track: all
+`maintenance.tf` under `tofu/` (and at least one) → maintenance; anything else → normal. On
+the maintenance track the listing is checked (no deleted or renamed file, no changed mode),
+then the patch (zero context lines) is read for the listed files only, by their exact
+`diff --git a/<from> b/<to>` header; any other header stops the decision with neither track.
+The patch must have no `-` line, and each run of added lines must start and end outside any
+block of the head's file and be made of whole blocks with their comments. The checkout fetches enough history for the merge base
 (`fetch-depth: 0` on `actions/checkout`, since the PR's merge ref is a merge of base and head;
 or a fetch of the base commit — chosen in the TDD loop, with a workflow text test).
 
@@ -82,9 +86,8 @@ need them.
 
 The command writes to `GITHUB_STEP_SUMMARY` on the maintenance track: a heading that says
 `maintenance pull request`, then one line per added block (file, kind, address(es), its dated
-comment line), taken from the added lines of the diff. On the normal track it writes one line
-saying which track and why (the first file that isn't a `maintenance.tf` under `tofu/`, or
-`push`); the spec doesn't require that line.
+comment line), taken from the added lines of the diff. On the normal track it writes no
+summary: the heavy steps that run are the page.
 
 ### 6. Migration of `tofu/2-workloads/moved.tf`
 

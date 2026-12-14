@@ -13,6 +13,7 @@
 - [x] 1.8 Scenario "A date without a reason is refused"
 - [x] 1.9 Scenario "More comment lines after the dated line are accepted"
 - [x] 1.10 Scenario "A moved block in another file is refused"
+- Moot (verify suggestion S4, a `moved` block whose `{` is on the next line, in another `.tf`): OpenTofu 1.13.11 refuses such a header (`Argument or block definition required`), so the file fails the stage tests on the normal track and `tofu fmt` on the maintenance track; the scanner is left as it is.
 - [x] 1.11 Scenario "An import or removed block in another file is refused": `import`, `removed`
 - [x] 1.12 Scenario "A commented-out block is not a block"
 - [x] 1.13 Scenario "A maintenance.tf outside a stage's code is refused": `tofu/maintenance.tf`, `tofu/0-bootstrap/tests/maintenance.tf`

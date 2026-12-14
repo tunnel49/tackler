@@ -127,9 +127,10 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
   plan ID), logic in `internal/planid` (also the seal); `cmd/ci-track` (ci's track, run by
   `.github/workflows/ci.yaml` after the toolchain: for a pull request (`GITHUB_EVENT_NAME`) it
-  diffs `HEAD_SHA` against the merge base with `BASE_SHA` (git through `run.Runner`); only
-  `maintenance.tf` files under `tofu/` changed → it checks the pull request only adds whole
-  blocks, runs the maintenance rules on `tofu/`, has `tofu fmt` (not writing) read each
+  lists the files changed from the merge base of `BASE_SHA` and `HEAD_SHA` (`git diff --raw -z`,
+  never quoted; git through `run.Runner`); only `maintenance.tf` files under `tofu/` changed →
+  it checks the pull request only adds whole blocks (no deleted or renamed file, no mode
+  change, a patch header it can't read stops it), runs the maintenance rules on `tofu/`, has `tofu fmt` (not writing) read each
   `maintenance.tf`, lists the added blocks on the run page and hands on `track=maintenance`;
   anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
   rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);

@@ -966,14 +966,15 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 - **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
   history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
   with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
-  `pull_request` it hands on `track=normal` without calling git. For a pull request it runs
-  `git diff --find-renames --unified=0 <base>...<head>` (from the merge base, so the base
-  branch's later changes don't count): at least one changed file and all of them
-  `maintenance.tf` under `tofu/` → the maintenance track; anything else → normal. On the
-  maintenance track it refuses a removed or changed line, a deleted or renamed file, and a run of
-  added lines that isn't whole `import`/`moved`/`removed` blocks with their comments (each added
-  run is read on its own, so a line added inside a block already there shows as a line outside
-  any block); runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
+  `pull_request` it lists the changed files with `git diff --raw -z --find-renames
+  <base>...<head>` (from the merge base, so the base branch's later changes don't count; NUL-
+  separated, so no name is quoted): at least one changed file and all of them `maintenance.tf`
+  under `tofu/` → the maintenance track; anything else → normal. On the maintenance track it
+  refuses a deleted or renamed file and a changed mode, reads the patch
+  (`git diff --find-renames --unified=0`) for the listed files only and stops on a file header
+  it can't read (a name git quotes); it refuses a removed or changed line, a run of added lines
+  that starts or ends inside a block of the head's file, and a run that isn't whole
+  `import`/`moved`/`removed` blocks with their comments; runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
   `tofu/` (`tofu fmt -write=false -list=false`, which fails on a syntax error, not on
   formatting); and writes the added blocks (file and line, kind, address(es), dated comment) to
   the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
