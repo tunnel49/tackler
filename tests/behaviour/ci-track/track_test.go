@@ -507,3 +507,28 @@ func TestTheAddedBlocksAreListed(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Blocks already there are not listed
+func TestBlocksAlreadyThereAreNotListed(t *testing.T) {
+	const kept = `# 2026-12-14: weave's project example renamed to demo
+moved {
+  from = module.unit["weave"].module.project["example"]
+  to   = module.unit["weave"].module.project["demo"]
+}
+
+`
+	// kept is lines 4 to 9 before and after; the rename is added on lines 10 to 14.
+	res := decide(t, decision{
+		diff:  strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -9,0 +10,5 @@", 1),
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + kept + renameBlock},
+	})
+	wantTrack(t, "Blocks already there are not listed", res, "maintenance")
+	if !strings.Contains(res.Summary, `module.labels.github_label.this["tackler/tackler:proof"]`) {
+		t.Errorf("the step summary doesn't list the added block:\n%s", res.Summary)
+	}
+	for _, unwanted := range []string{`project["example"]`, `project["demo"]`, "renamed to demo"} {
+		if strings.Contains(res.Summary, unwanted) {
+			t.Errorf("the step summary lists the block already there (%s):\n%s", unwanted, res.Summary)
+		}
+	}
+}
