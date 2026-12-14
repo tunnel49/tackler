@@ -109,7 +109,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
-  stage to apply; `stage apply <stage>`, which plans again against the live objects and applies
+  stage to apply and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
+  `GITHUB_REPOSITORY`); `stage apply <stage>`, which plans again against the live objects and applies
   only when that plan agrees with the sealed one and neither plan imports an object, run by
   `.github/workflows/apply.yaml`; stage 2 with a credential per module, read for the new plan
   and write only after the plans agree, all revoked at the end, and `SIGNIN_IMAGE_LAYOUT`

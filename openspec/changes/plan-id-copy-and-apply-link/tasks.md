@@ -8,4 +8,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update CLAUDE.md, docs/ and the plan-run spec's conventions (a valid run's settings) so they reflect the change
+- [x] 2.1 Update CLAUDE.md, docs/ and the plan-run spec's conventions (a valid run's settings) so they reflect the change
