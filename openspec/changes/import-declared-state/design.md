@@ -15,7 +15,8 @@ blocks and refuses a `to` that isn't one literal address; Apply refuses any plan
 
 **Goals:** an import is planned from the state and a committed description alone, sealed with
 the plan, and carried out by Apply only when the live object is exactly what was described; no
-state is written before every check has passed.
+state is written before every check has passed, except an untaint in the same stage, which
+`sealed-untaint` writes before the new plan (Decision 5, step 2).
 
 **Non-Goals:** producing descriptions (by hand, or a helper or run that reads the object: usage,
 a later change if wanted); import in Tackler's provider (`github_label` has none, spec
@@ -147,6 +148,11 @@ approver.
 
 There is no separate `tofu import` before the plan: that would write the state before the
 checks, and a refused Apply would leave the object adopted.
+
+The one write before the checks is an untaint in the same stage (step 2): it is part of the
+approved plan and is written before the comparison, as change `sealed-untaint` decided (its
+Decision 2). A later stop, such as a live object that differs from its description, then says
+what was untainted and that nothing was imported; the untaint stays, and a new Plan is needed.
 
 ## Risks / Trade-offs
 

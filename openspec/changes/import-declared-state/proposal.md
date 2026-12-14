@@ -31,7 +31,10 @@ goes through the same seal and approval as any other change.
   or when an imported object's live state differs from its description (names only, never
   values). Otherwise it compares with the sealed plan as today, the sealed imports counting as
   agreeing, and applies its own plan, which performs the imports. Nothing is written to the
-  state before every check has passed.
+  state before every check has passed, with one exception, as `sealed-untaint` decided: an
+  untaint in the same stage is part of the approved plan and is written before the new plan, so
+  a later stop (a live object that differs, say) says what was untainted and that nothing was
+  imported.
 - A maintenance pull request may also add description files (new files only); ci's rules check
   pairs every description with an import block and every import block with a description, and
   the maintenance run page lists the added descriptions.

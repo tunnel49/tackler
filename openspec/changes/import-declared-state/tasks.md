@@ -82,6 +82,7 @@
 - [x] 5.13 Scenario "An attribute the live object has and the description doesn't"
 - [x] 5.14 Scenario "Null and empty are different"
 - [x] 5.15 Scenario "Another provider"
+- [x] 5.15a Scenario "Untaint and import in one stage at Apply" (the untaint is written first; documented in proposal, design and owner-review)
 - [x] 5.16 Scenario "Import with a change the approver saw"
 - [x] 5.17 Scenario "Import with a change the approver didn't see"
 - [x] 5.18 Scenario "A sealed import agrees with the import that makes it" (stage-apply, modified)

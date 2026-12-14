@@ -391,6 +391,11 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   disagreement of the plans records the live objects.
 - **A sealed import that the new plan makes with another ID stops Apply** ("run Setup · Plan
   again"), as one it doesn't make.
+- **An untaint in the same stage is written before Apply's import checks**: Apply untaints
+  before its new plan (as `sealed-untaint` decided), so a stop for a live object that differs
+  from its description comes after the untaint; the stop says what was untainted and that
+  nothing was imported. Accepted rather than moving the untaint after the checks (the untaint is
+  part of the approved plan, and the new plan must be made against the untainted state).
 - **Apply runs the text checks of import blocks and descriptions on every Apply**, also with no
   sealed import, so a broken pairing in the checkout stops it before any call.
 
