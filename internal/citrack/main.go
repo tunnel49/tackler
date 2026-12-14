@@ -56,6 +56,12 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 					}
 				}
 			}
+			rules, err := Check(dir)
+			if err != nil {
+				annotate.Error(stderr, fmt.Sprintf("can't read tofu/ for the maintenance rules: %v", err))
+				return 1
+			}
+			problems = append(problems, rules...)
 			for _, p := range problems {
 				annotate.Error(stderr, p)
 			}
