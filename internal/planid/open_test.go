@@ -318,3 +318,21 @@ func TestOpenIgnoresEmptyDirectoriesInsideTheStage(t *testing.T) {
 	}
 	untouched(t)
 }
+
+// Scenario: A malformed operation in the record
+func TestAMalformedOperationInTheRecord(t *testing.T) {
+	for name, ops := range map[string]string{
+		"a flag":               `["untaint -lock=false"]`,
+		"one address twice":    `["forget google_folder.a", "import google_folder.a folders/1"]`,
+		"two in one":           `["untaint google_folder.a; untaint google_folder.b"]`,
+		"blank":                `[""]`,
+		"not a list of string": `[1]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			record := strings.Replace(goodRecord, "  ]\n}", "  ],\n  \"operations\": "+ops+"\n}", 1)
+			id := openDir(t, with(fetched(), "plan-meta.json", record), nil)
+			_, err := planid.Open("", "fetched", id, commit)
+			refusedWith(t, err, "the record of the sealed plan is malformed")
+		})
+	}
+}
