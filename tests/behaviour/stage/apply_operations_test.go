@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/registry"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
@@ -150,5 +151,38 @@ func TestTheRunOnlyBlocksAreWrittenForTheNewPlan(t *testing.T) {
 	}
 	if res.Exists(stageDir + "/" + operationsFile) {
 		t.Errorf("%s/%s is left behind", stageDir, operationsFile)
+	}
+}
+
+// Scenario: Stage 2's tainted sign-in service is untainted and applied
+func TestStage2sTaintedSignInServiceIsUntaintedAndApplied(t *testing.T) {
+	img := builtImage(t)
+	image := signinRegistry + "/" + signinRepository + "@" + img.digest
+	object := func(revision string) map[string]any {
+		return map[string]any{"name": "tackler", "location": "europe-north1", "template": []any{map[string]any{
+			"revision": revision, "containers": []any{map[string]any{"image": image}}}}}
+	}
+	p := planOf(tofuplan.Change{Address: service, Actions: updateAction, Before: object("old"), After: object("new")})
+	res := startStage2(t, stage2{
+		approved: p, fresh: p, files: realStage(t, wlStage),
+		env:      map[string]string{"BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C", "SEED_PROJECT_NUMBER": "123456789012", "OPERATIONS": "untaint " + service},
+		registry: func(reg *registry.Server) { reg.AcceptPushes(rwToken) },
+		answers: []fakecli.Rule{
+			fakecli.Exact(fakecli.Answer{Stdout: stateOf(service+"!", "module.labels.github_label.bug").JSON()}, "tofu", "show", "-json").In(wlDir),
+			fakecli.Prefix(fakecli.Answer{}, "tofu", "untaint").In(wlDir),
+		},
+	})
+	wantStage2Applied(t, res)
+	untaint := onlyCall(t, res, "tofu", "untaint")
+	if !slices.Contains(untaint.Args, service) || res.Rel(untaint.Dir) != wlDir {
+		t.Errorf("%s in %s: want %s untainted in %s", untaint.Line(), res.Rel(untaint.Dir), service, wlDir)
+	}
+	if got := untaint.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s acts with %q, want the read-write access", untaint.Line(), got)
+	}
+	untaintAt := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool { return c.Is("tofu", "untaint") })
+	planAt := slices.IndexFunc(res.Calls, func(c fakecli.Call) bool { return c.Is("tofu", "plan") })
+	if planAt < untaintAt {
+		t.Errorf("the new plan (call %d) comes before the untaint (call %d)", planAt, untaintAt)
 	}
 }
