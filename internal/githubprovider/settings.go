@@ -69,6 +69,22 @@ func (r *settingsResource) Create(ctx context.Context, req resource.CreateReques
 	m.ID = m.Repository
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
-func (*settingsResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse)       {}
+
+// Read takes the settings from the repository as GitHub has it.
+func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m settingsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	repo := m.Repository.ValueString()
+	got, _, err := r.c.gh.Repositories.Get(ctx, r.c.owner, repo)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading repository settings", describe("read the repository "+r.c.owner+"/"+repo, err))
+		return
+	}
+	m.DeleteBranchOnMerge = types.BoolValue(got.GetDeleteBranchOnMerge())
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 func (*settingsResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
 func (*settingsResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
