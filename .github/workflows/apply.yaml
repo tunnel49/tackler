@@ -21,11 +21,6 @@ on:
 permissions:
   contents: read
 
-# Shared with Plan: a Plan and an Apply never run at the same time.
-concurrency:
-  group: tackler-state
-  cancel-in-progress: false
-
 jobs:
   # An Apply leaves any Plan's seal out of date, so it doesn't wait for one: this job cancels the
   # Plan runs that haven't finished, before the job apply waits for the group tackler-state. No
@@ -65,6 +60,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: apply
+    # Shared with Plan's workflow: a Plan and an Apply never run at the same time, an Apply waits
+    # for another Apply, and a Plan started while this job runs waits for it. Job level, so that
+    # the job cancel-plans isn't held back by the Plans it cancels.
+    concurrency:
+      group: tackler-state
+      cancel-in-progress: false
     env:
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
