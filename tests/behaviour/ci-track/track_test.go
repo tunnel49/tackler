@@ -404,3 +404,22 @@ removed {
 	})
 	wantRefused(t, "A line added inside a block already there is refused", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
 }
+
+// Scenario: An added block that breaks a rule is refused
+func TestAnAddedBlockThatBreaksARuleIsRefused(t *testing.T) {
+	undated := strings.SplitN(renameBlock, "\n", 2)[1]
+	res := decide(t, decision{
+		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+index 3b18e51..8d1f2a4 100644
+--- a/tofu/2-workloads/maintenance.tf
++++ b/tofu/2-workloads/maintenance.tf
+@@ -2,0 +3,4 @@
++moved {
++  from = module.labels.github_label.this["tackler/tackler:smoke"]
++  to   = module.labels.github_label.this["tackler/tackler:proof"]
++}
+`,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": "# State maintenance of stage 2.\n\n" + undated},
+	})
+	wantRefused(t, "An added block that breaks a rule is refused", res, "tofu/2-workloads/maintenance.tf:3", "# YYYY-MM-DD:")
+}
