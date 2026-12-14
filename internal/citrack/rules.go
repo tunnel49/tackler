@@ -27,8 +27,12 @@ func Check(root string) ([]string, error) {
 	var problems []string
 	for _, f := range files {
 		for _, b := range f.blocks {
-			if maintenanceKinds[b.kind] {
-				problems = append(problems, dated(f, b)...)
+			if !maintenanceKinds[b.kind] {
+				continue
+			}
+			problems = append(problems, dated(f, b)...)
+			if path.Base(f.path) != "maintenance.tf" {
+				problems = append(problems, fmt.Sprintf("%s:%d: a %s block belongs in a maintenance.tf", f.path, b.line, b.kind))
 			}
 		}
 		if path.Base(f.path) != "maintenance.tf" {

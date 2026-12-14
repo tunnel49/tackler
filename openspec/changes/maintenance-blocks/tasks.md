@@ -12,7 +12,7 @@
 - [x] 1.7 Scenario "An impossible date is refused": `2026-02-30`, `2026-13-01`
 - [x] 1.8 Scenario "A date without a reason is refused"
 - [x] 1.9 Scenario "More comment lines after the dated line are accepted"
-- [ ] 1.10 Scenario "A moved block in another file is refused"
+- [x] 1.10 Scenario "A moved block in another file is refused"
 - [ ] 1.11 Scenario "An import or removed block in another file is refused": `import`, `removed`
 - [ ] 1.12 Scenario "A commented-out block is not a block"
 - [ ] 1.13 Scenario "A maintenance.tf outside a stage's code is refused": `tofu/maintenance.tf`, `tofu/0-bootstrap/tests/maintenance.tf`
