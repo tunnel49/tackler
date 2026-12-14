@@ -42,7 +42,7 @@
 - [x] 3.5 Scenario "The copy is removed when an import run stops"
 - [x] 3.6 Scenario "OpenTofu's error reaches Plan's log during an import": writing the copy fails; the plan against it fails
 - [x] 3.7 Scenario "A saved plan made against the copy that still imports is not kept"
-- [ ] 3.8 Scenario "A description of an object already in the state is left alone"
+- [x] 3.8 Scenario "A description of an object already in the state is left alone"
 - [ ] 3.9 Scenario "An import with no other change is sealed" and "An import with its description is planned"
 - [ ] 3.10 Scenario "`stage plan` keeps the plan of an import alone"
 - [ ] 3.11 Scenario "The code's change to an imported object is planned and sealed"

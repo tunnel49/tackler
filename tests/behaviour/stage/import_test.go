@@ -415,6 +415,22 @@ func TestNoWritingCommandIsCalledByAnImport(t *testing.T) {
 	onlyReads(t, res)
 }
 
+// Scenario: A description of an object already in the state is left alone
+func TestADescriptionOfAnObjectAlreadyInTheStateIsLeftAlone(t *testing.T) {
+	inState := append(slices.Clone(importState), stateEntry{typ: "google_cloud_run_v2_service", name: "tackler"})
+	res := importRun(t, planRun{answers: []fakecli.Rule{pull(inState)}})
+	succeeded(t, res)
+	if plan := stagePlan(t, res); res.Rel(plan.Dir) != workloads.dir() {
+		t.Errorf("stage 2-workloads was planned in %s, not against its own state", res.Rel(plan.Dir))
+	}
+	if pushed := calls(res, "tofu", "state", "push"); len(pushed) > 0 {
+		t.Errorf("a state was given to OpenTofu: %s", pushed[0].Line())
+	}
+	if !hasLine(res.Output, "changes=false") {
+		t.Errorf("GITHUB_OUTPUT has no line changes=false; the object in the state is counted as one to import:\n%s", res.Output)
+	}
+}
+
 // --- Requirement: A description is complete for its resource type ---
 
 // Scenario: A missing or unknown attribute
