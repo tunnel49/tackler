@@ -448,6 +448,35 @@ removed {
 `},
 	})
 	wantRefused(t, "A line added inside a block already there is refused", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
+
+	// Again with lines that are themselves a whole dated import block, lines 6 to 10.
+	res = decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf"),
+		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+index 6a7b8c9..0d1e2f3 100644
+--- a/tofu/1-resman/maintenance.tf
++++ b/tofu/1-resman/maintenance.tf
+@@ -5,0 +6,5 @@
++# 2026-12-14: adopt the weave folder made by hand
++import {
++  to = google_folder.unit["weave"]
++  id = "folders/123456789012"
++}
+`,
+		files: map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+# 2026-12-14: weave's folder is managed by hand from now on
+removed {
+  from = google_folder.unit
+# 2026-12-14: adopt the weave folder made by hand
+import {
+  to = google_folder.unit["weave"]
+  id = "folders/123456789012"
+}
+  lifecycle { destroy = false }
+}
+`},
+	})
+	wantRefused(t, "A line added inside a block already there is refused (a whole block)", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
 }
 
 // Scenario: An added block that breaks a rule is refused

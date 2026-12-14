@@ -196,8 +196,8 @@ fail and take neither track.
 - **THEN** ci fails with a message that names `tofu/2-workloads/maintenance.tf` and says a maintenance pull request changes no file mode
 
 #### Scenario: A line added inside a block already there is refused
-- **WHEN** ci runs for a maintenance pull request that adds only a `lifecycle` line inside a `removed` block already in `tofu/1-resman/maintenance.tf`, on line 6
-- **THEN** ci fails with a message that contains `tofu/1-resman/maintenance.tf:6` and says a maintenance pull request adds whole blocks
+- **WHEN** ci runs for a maintenance pull request that adds only a `lifecycle` line inside a `removed` block already in `tofu/1-resman/maintenance.tf`, on line 6, and again one that adds there, from line 6, lines that are themselves a whole dated `import` block
+- **THEN** each run fails with a message that contains `tofu/1-resman/maintenance.tf:6` and says a maintenance pull request adds whole blocks
 
 #### Scenario: A comparison ci can't read is refused
 - **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-wé/maintenance.tf`, a name git prints quoted (`"a/tofu/2-w\303\251/maintenance.tf"`) in its diff

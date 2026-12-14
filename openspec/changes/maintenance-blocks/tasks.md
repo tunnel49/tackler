@@ -47,6 +47,7 @@
 - [x] 3.5 Scenario "A renamed maintenance.tf is refused"
 - [x] 3.5a Scenario "A changed file mode is refused" (verify finding: a chmod of a maintenance.tf took the maintenance track and passed)
 - [x] 3.6 Scenario "A line added inside a block already there is refused"
+- [ ] 3.6a Scenario "A line added inside a block already there is refused": a whole dated `import` block added inside a `removed` block already there (verify finding: each run of added lines must start and end outside any block of the head's file)
 - [x] 3.7 Scenario "An added block that breaks a rule is refused"
 - [x] 3.8 Scenario "A maintenance.tf the pull request didn't touch is checked too"
 - [x] 3.9 Scenario "OpenTofu can't read a maintenance.tf"
