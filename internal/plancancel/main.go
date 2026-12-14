@@ -6,6 +6,7 @@ package plancancel
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -46,6 +47,9 @@ func settings(repo, api, token string) []string {
 	}
 	if repo != "" && !repoForm.MatchString(repo) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", repo))
+	}
+	if u, err := url.Parse(api); api != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		problems = append(problems, fmt.Sprintf("GITHUB_API_URL is not an http or https URL: %q", api))
 	}
 	return problems
 }
