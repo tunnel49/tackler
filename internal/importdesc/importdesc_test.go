@@ -195,3 +195,28 @@ func TestPairNamesABlockWithoutADescription(t *testing.T) {
 		}
 	}
 }
+
+// wantProblem fails the test unless problems is one *Problem of kind holding every text of want.
+func wantProblem(t *testing.T, problems []error, kind importdesc.Kind, want ...string) {
+	t.Helper()
+	if len(problems) != 1 {
+		t.Fatalf("Pair gives %d problems, want one: %v", len(problems), problems)
+	}
+	var p *importdesc.Problem
+	if !errors.As(problems[0], &p) || p.Kind != kind {
+		t.Errorf("the problem is %#v, want kind %d", problems[0], kind)
+	}
+	for _, w := range want {
+		if !strings.Contains(problems[0].Error(), w) {
+			t.Errorf("the problem %q doesn't hold %q", problems[0], w)
+		}
+	}
+}
+
+// Scenario: A description without an import block
+func TestPairNamesADescriptionWithoutAnImportBlock(t *testing.T) {
+	d := described(t)
+	_, problems := importdesc.Pair(nil, []importdesc.Description{d})
+	wantProblem(t, problems, importdesc.NoBlock, d.Path, "google_folder.audit", "no import block")
+}
+}

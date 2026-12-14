@@ -401,3 +401,21 @@ func TestAnImportBlockWithoutADescription(t *testing.T) {
 		"tofu/1-resman/maintenance.tf": auditImport,
 	}, "tofu/1-resman/maintenance.tf:3", "google_folder.audit", "description")
 }
+
+// Scenario: A description without an import block
+func TestADescriptionWithoutAnImportBlock(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"no block": {
+			"tofu/1-resman/maintenance.tf": "# State maintenance of stage 1.\n",
+			auditDescribed:                 auditDescription,
+		},
+		"the block in another stage": {
+			"tofu/2-workloads/maintenance.tf": auditImport,
+			auditDescribed:                    auditDescription,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fails(t, "A description without an import block", files, auditDescribed, "google_folder.audit")
+		})
+	}
+}
