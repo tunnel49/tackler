@@ -918,6 +918,26 @@ func TestTheStateRecordsTheLiveObjects(t *testing.T) {
 	}
 }
 
+// Scenario: Recording the live objects fails
+func TestRecordingTheLiveObjectsFails(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{
+		unitsUpdate("Business units"),
+		weaveLabels(map[string]any{"team": "core"}),
+	}}
+	res := startApply(t, apply{fresh: &fresh, answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply", "-refresh-only"),
+	}})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	mentions(t, lines[0], "nothing was applied to stage 1-resman", "the state may not have been updated", "Error: example failure")
+	nothingApplied(t, res)
+}
+
 // --- Requirement: A difference is shown by name, never by value ---
 
 // Scenario: The run page lists the differences
