@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/operations"
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
@@ -103,4 +105,10 @@ func code(s string) string {
 func applied(stage string) string {
 	return "## Stage " + stage + ": applied\n\n" +
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+}
+
+// operationsSection is the run page's first section when the run has maintenance operations:
+// each in its canonical form, in a code block.
+func operationsSection(stage string, ops []operations.Op) string {
+	return "## Operations for stage " + stage + "\n\n```\n" + strings.Join(lines(ops), "\n") + "\n```\n\n"
 }

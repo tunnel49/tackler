@@ -132,6 +132,9 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	}
 	var apply planned // the stage with changes, if any
 	var page strings.Builder
+	if cfg.ops != nil {
+		page.WriteString(operationsSection(cfg.opsStage, cfg.ops))
+	}
 	for _, stage := range stages {
 		if !j.known(stage) {
 			return stop(stderr, "unknown stage "+stage)
