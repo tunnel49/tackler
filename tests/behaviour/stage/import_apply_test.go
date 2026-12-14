@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 	"github.com/tunnel49/tackler/internal/testsupport/registry"
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
@@ -224,9 +225,19 @@ func questionImported() tofuplan.Change {
 		Importing: &tofuplan.Importing{ID: "tackler:question"}}
 }
 
-// importRefused checks that an import apply stopped with one ::error:: line, applied
-// nothing, made no write token and revoked every token, and returns the line.
+// importRefused checks that an import apply stopped (importStopped) saying nothing was
+// applied, and returns the ::error:: line.
 func importRefused(t *testing.T, res s2result) string {
+	t.Helper()
+	msg := importStopped(t, res)
+	mentions(t, msg, "nothing was applied to stage 2-workloads")
+	return msg
+}
+
+// importStopped checks that an import apply stopped with one ::error:: line, applied nothing,
+// wrote nothing to the state, made no write token and revoked every token, and returns the
+// line.
+func importStopped(t *testing.T, res s2result) string {
 	t.Helper()
 	if res.Code != 1 {
 		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
@@ -247,7 +258,6 @@ func importRefused(t *testing.T, res s2result) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	mentions(t, lines[0], "nothing was applied to stage 2-workloads")
 	return lines[0]
 }
 
@@ -413,4 +423,32 @@ func TestImportWithAChangeTheApproverDidntSee(t *testing.T) {
 		t.Fatalf("the section %q has no row for %s:\n%s", wlNotApplied, serviceAddr, res.Summary)
 	}
 	mentions(t, row, "template")
+}
+
+// --- Requirement: OpenTofu's own error reaches the log during an import ---
+
+// Scenario: The object to import doesn't exist
+func TestTheObjectToImportDoesntExist(t *testing.T) {
+	const missing = "Error: Cannot import non-existent remote object"
+	res := importApply(t, stage2{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: missing + "\n", Exit: 1}, "tofu", "plan").In(wlDir),
+	}})
+	msg := importStopped(t, res)
+	mentions(t, msg, "tofu plan failed for stage 2-workloads", "Cannot import non-existent remote object")
+}
+
+// Scenario: The apply that imports fails
+func TestTheApplyThatImportsFails(t *testing.T) {
+	res := importApply(t, stage2{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply").In(wlDir),
+	}})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	mentions(t, lines[0], "tofu apply failed for stage 2-workloads", "the state records what was done", "Error: example failure")
+	allRevoked(t, res)
 }

@@ -84,8 +84,8 @@
 - [x] 5.16 Scenario "Import with a change the approver saw"
 - [x] 5.17 Scenario "Import with a change the approver didn't see"
 - [x] 5.18 Scenario "A sealed import agrees with the import that makes it" (stage-apply, modified)
-- [ ] 5.19 Scenario "The object to import doesn't exist"
-- [ ] 5.20 Scenario "The apply that imports fails"
+- [x] 5.19 Scenario "The object to import doesn't exist"
+- [x] 5.20 Scenario "The apply that imports fails"
 - [ ] 5.21 Scenario "Values are not shown by Apply": success; a live object that differs
 - [ ] 5.22 Every other scenario of `stage-apply` and `stage-untaint` still passes unchanged (no import given)
 
