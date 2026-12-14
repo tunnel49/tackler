@@ -52,7 +52,7 @@ SHALL show in the plan as that rule lifted.
 
 #### Scenario: A service account is used only in its own project
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
-- **THEN** `iam.disableCrossProjectServiceAccountUsage` is enforced on the organization the inputs name
+- **THEN** stage 0 plans no policy for `iam.disableCrossProjectServiceAccountUsage`, so Google's default, which enforces it, stays in force
 
 #### Scenario: A rule taken out is lifted
 - **WHEN** stage 0 is applied with stand-in providers, the test inputs and a configuration enforcing `compute.requireOsLogin` and `sql.restrictPublicIp`, then planned again with `sql.restrictPublicIp` taken out of the configuration

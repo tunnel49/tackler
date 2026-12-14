@@ -1,5 +1,5 @@
 # Scenario: A service account is used only in its own project
-# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/organization-baseline/spec.md.)
+# (openspec/changes/archive/2026-12-14-cross-project-sa-by-google-default/specs/organization-baseline/spec.md.)
 # Planned with the repository's configuration (config/gcp/org.yaml, its `policies:`); the
 # policies keep main's addresses: google_org_policy_policy.boolean (enforced constraints) and
 # google_org_policy_policy.list (list constraints), each keyed by its constraint.
@@ -136,11 +136,7 @@ run "a_service_account_is_used_only_in_its_own_project" {
   command = plan
 
   assert {
-    condition     = try(google_org_policy_policy.boolean["iam.disableCrossProjectServiceAccountUsage"].parent == "organizations/100000000001", false)
-    error_message = "stage 0 plans no policy for iam.disableCrossProjectServiceAccountUsage on the organization 100000000001"
-  }
-  assert {
-    condition     = try(google_org_policy_policy.boolean["iam.disableCrossProjectServiceAccountUsage"].spec[0].rules[0].enforce == "TRUE", false)
-    error_message = "the policy for iam.disableCrossProjectServiceAccountUsage does not enforce it"
+    condition     = !contains(keys(google_org_policy_policy.boolean), "iam.disableCrossProjectServiceAccountUsage")
+    error_message = "stage 0 plans a policy for iam.disableCrossProjectServiceAccountUsage; Google's default enforces it, and the organization answers 404 to creating one"
   }
 }

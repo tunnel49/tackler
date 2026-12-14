@@ -275,8 +275,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   give their copy of the manifest the test inputs' callback (Decision 2).
 - **Other Cloud Run types are refused** both by a stage text check and at Apply (Decision 3);
   only a create or update stops Apply, a delete of another type doesn't.
-- **`iam.disableCrossProjectServiceAccountUsage` enforced** (Decision 4): nothing in stages 0-2
-  attaches a service account across projects today.
+- **`iam.disableCrossProjectServiceAccountUsage` left to Google's default**, which enforces it
+  (change `2026-12-14-cross-project-sa-by-google-default`): the first Apply's policy create on the
+  organization answered 404. Nothing in stages 0-2 attaches a service account across projects.
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
