@@ -383,7 +383,7 @@ func (j job) planStage(stage string, cfg config, ops []operations.Op, env []stri
 // adoptMessage is Plan's stop for a stage that would adopt the objects at addresses.
 func adoptMessage(stage string, addresses []string) string {
 	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
-		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
+		" (not in its state yet); Plan does not adopt objects from the code: the stage needs an approved run that reads the live objects, an import operation of Setup · Plan"
 }
 
 // known reports whether stage names a stage directory under tofu/.
