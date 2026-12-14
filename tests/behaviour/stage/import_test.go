@@ -772,3 +772,46 @@ func TestThePlanIDCoversTheDescriptions(t *testing.T) {
 		ids[id] = name
 	}
 }
+
+// --- Requirement: The sealed imports reach Apply only through the opened plan ---
+
+// Scenario: A description that changed since the plan is refused
+func TestADescriptionThatChangedSinceThePlanIsRefused(t *testing.T) {
+	res := importRun(t, planRun{})
+	succeeded(t, res)
+	desc := importFiles(t)[descPath]
+	for name, checkout := range map[string]map[string]string{
+		"a byte changed":          {descPath: desc + " "},
+		"without the description": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opened := openSeal(t, res, checkout)
+			if opened.Code != 1 {
+				t.Fatalf("plan-id open: exit code = %d, want 1\nstderr:\n%s", opened.Code, opened.Stderr)
+			}
+			mentions(t, opened.Stderr, descPath, "run Setup · Plan again")
+			if opened.Output != "" {
+				t.Errorf("GITHUB_OUTPUT = %q, want it unchanged (empty)", opened.Output)
+			}
+			want := []string{workloads.dir() + "/main.tf"}
+			if _, ok := checkout[descPath]; ok {
+				want = append(want, descPath)
+			}
+			slices.Sort(want)
+			if got := files(t, opened.Path(".")); !slices.Equal(onlyUnder(got, "tofu/"), want) {
+				t.Errorf("tofu/ holds %q, want only %q", got, want)
+			}
+		})
+	}
+}
+
+// onlyUnder are the paths that start with prefix.
+func onlyUnder(paths []string, prefix string) []string {
+	var out []string
+	for _, p := range paths {
+		if strings.HasPrefix(p, prefix) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
