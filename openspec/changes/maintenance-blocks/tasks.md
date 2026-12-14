@@ -31,7 +31,7 @@
 - [x] 2.2 Scenario "A pull request that adds a block to a maintenance.tf"
 - [x] 2.3 Scenario "The normal track is handed on"
 - [x] 2.4 Scenario "A pull request that also changes another file"
-- [ ] 2.5 Scenario "A maintenance.tf outside tofu/ is another file"
+- [x] 2.5 Scenario "A maintenance.tf outside tofu/ is another file"
 - [ ] 2.6 Scenario "A pull request that adds a new maintenance.tf"
 - [ ] 2.7 Scenario "A pull request that changes no file"
 - [ ] 2.8 Scenario "Changes on the base branch since the pull request left it don't count"

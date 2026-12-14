@@ -149,3 +149,23 @@ func TestAPullRequestThatAlsoChangesAnotherFile(t *testing.T) {
 	})
 	wantTrack(t, "A pull request that also changes another file", res, "normal")
 }
+
+// Scenario: A maintenance.tf outside tofu/ is another file
+func TestAMaintenanceTfOutsideTofuIsAnotherFile(t *testing.T) {
+	res := decide(t, decision{
+		diff: `diff --git a/tests/behaviour/stages/2-workloads/maintenance.tf b/tests/behaviour/stages/2-workloads/maintenance.tf
+new file mode 100644
+index 0000000..8d1f2a4
+--- /dev/null
++++ b/tests/behaviour/stages/2-workloads/maintenance.tf
+@@ -0,0 +1,5 @@
++# 2026-12-14: rename tackler:smoke
++moved {
++  from = module.labels.github_label.this["tackler/tackler:smoke"]
++  to   = module.labels.github_label.this["tackler/tackler:proof"]
++}
+`,
+		files: map[string]string{"tests/behaviour/stages/2-workloads/maintenance.tf": renameBlock},
+	})
+	wantTrack(t, "A maintenance.tf outside tofu/ is another file", res, "normal")
+}
