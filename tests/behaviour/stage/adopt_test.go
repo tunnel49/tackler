@@ -22,15 +22,17 @@ import (
 )
 
 const (
-	adoptMsg   = "needs an approved run that reads the live objects"
-	adoptUnits = "stage 1-resman would adopt google_folder.units"
-	reposLoomA = `module.repos.github_repository.repo["loom"]`
-	auditAddr  = "google_folder.audit"
-	unitsAddr  = "google_folder.units"
-	cantCheck  = "stage 1-resman has an import block Plan can't check"
-	ownBlock   = "its own import block"
-	cantCode   = "can't read the code of stage 1-resman"
-	cantState  = "can't read the state of stage 1-resman"
+	adoptMsg = "needs an approved run that reads the live objects"
+	// noDescription is what Plan's stop says from change import-declared-state on.
+	noDescription = "no description"
+	adoptUnits    = "stage 1-resman would adopt google_folder.units"
+	reposLoomA    = `module.repos.github_repository.repo["loom"]`
+	auditAddr     = "google_folder.audit"
+	unitsAddr     = "google_folder.units"
+	cantCheck     = "stage 1-resman has an import block Plan can't check"
+	ownBlock      = "its own import block"
+	cantCode      = "can't read the code of stage 1-resman"
+	cantState     = "can't read the state of stage 1-resman"
 )
 
 // importTF is an `import` block in native syntax.
@@ -174,7 +176,8 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 		"adopt.tf": importTF(unitsAddr, "folders/123"),
 	}, []string{"google_folder.weave"})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, adoptUnits, adoptMsg)
+	// Change import-declared-state: the stop says a description is needed, and where.
+	mentions(t, msg, adoptUnits, noDescription, "tofu/1-resman/imports/")
 	noPlanCall(t, res)
 	// Nothing is read in Google Cloud but the stage's own state.
 	onlyStateRead(t, res, stageNamed(stage))
