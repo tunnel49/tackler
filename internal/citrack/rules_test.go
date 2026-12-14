@@ -289,3 +289,15 @@ import {
 `,
 	}, "tofu/2-workloads/modules/labels/maintenance.tf:2", "import blocks belong in the stage's own directory")
 }
+
+// Scenario: A moved block in a module's maintenance.tf is accepted
+func TestAMovedBlockInAModulesMaintenanceTfIsAccepted(t *testing.T) {
+	passes(t, "A moved block in a module's maintenance.tf is accepted", map[string]string{
+		"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
+moved {
+  from = github_label.this["tackler/tackler:smoke"]
+  to   = github_label.this["tackler/tackler:proof"]
+}
+`,
+	})
+}
