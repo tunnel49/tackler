@@ -31,3 +31,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      # As Plan does, from the checked-out code, before the sign-in: hands the later steps
+      # TF_CLI_CONFIG_FILE, which installs Tackler's provider from this build only (stage 2's
+      # tofu init installs it).
+      - name: Build Tackler's GitHub provider
+        run: go run ./cmd/build-provider
+
+      # The person who started this attempt (a re-run checks the re-runner), before anything
+      # else takes a credential.
+      - name: Require an operator (Admin or Maintain)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/require-operator
+
+      # As no stage's account: stage untaint acts as the stage's read-write account, which Google
+      # gives only to the approver's own first attempt of this workflow (or of Apply).
+      - name: Sign in to Google Cloud (environment apply)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          project_id: ${{ vars.GCP_SEED_PROJECT }}
+
+      - name: Clear the taint, if the object is in the state and tainted
+        env:
+          STAGE: ${{ inputs.stage }}
+          ADDRESS: ${{ inputs.address }}
+        run: go run ./cmd/stage untaint "$STAGE" "$ADDRESS"
