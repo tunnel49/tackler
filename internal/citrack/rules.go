@@ -35,35 +35,33 @@ func Check(root string) ([]string, error) {
 		return nil, err
 	}
 	var problems []string
+	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	for _, f := range files {
+		inMaintenance := path.Base(f.path) == "maintenance.tf"
+		if inMaintenance && !inStageCode.MatchString(f.path) {
+			add("%s: a maintenance.tf belongs in a stage or module directory (tofu/<n>-<name>/ or a modules/ directory under it)", f.path)
+		}
+		if inMaintenance {
+			for _, n := range f.stray {
+				add("%s:%d: a maintenance.tf holds only import, moved and removed blocks, comments and blank lines", f.path, n)
+			}
+		}
 		for _, b := range f.blocks {
-			if !maintenanceKinds[b.kind] {
+			switch {
+			case !maintenanceKinds[b.kind]:
+				if inMaintenance {
+					add("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind)
+				}
 				continue
-			}
-			problems = append(problems, dated(f, b)...)
-			if path.Base(f.path) != "maintenance.tf" {
-				problems = append(problems, fmt.Sprintf("%s:%d: a %s block belongs in a maintenance.tf", f.path, b.line, b.kind))
-			}
-		}
-		if path.Base(f.path) != "maintenance.tf" {
-			continue
-		}
-		if !inStageCode.MatchString(f.path) {
-			problems = append(problems, fmt.Sprintf("%s: a maintenance.tf belongs in a stage or module directory (tofu/<n>-<name>/ or a modules/ directory under it)", f.path))
-		}
-		for _, n := range f.stray {
-			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance.tf holds only import, moved and removed blocks, comments and blank lines", f.path, n))
-		}
-		for _, b := range f.blocks {
-			if b.kind == "import" && !inStageDir.MatchString(f.path) {
-				problems = append(problems, fmt.Sprintf("%s:%d: import blocks belong in the stage's own directory (tofu/<n>-<name>/maintenance.tf): OpenTofu refuses them in a module", f.path, b.line))
+			case !inMaintenance:
+				add("%s:%d: a %s block belongs in a maintenance.tf", f.path, b.line, b.kind)
+			case b.kind == "import" && !inStageDir.MatchString(f.path):
+				add("%s:%d: import blocks belong in the stage's own directory (tofu/<n>-<name>/maintenance.tf): OpenTofu refuses them in a module", f.path, b.line)
 			}
 			if b.kind == "removed" && !forgets.MatchString(strings.Join(b.code, "\n")) {
-				problems = append(problems, fmt.Sprintf("%s:%d: a removed block must say lifecycle { destroy = false }: Tackler forgets an object, never destroys it", f.path, b.line))
+				add("%s:%d: a removed block must say lifecycle { destroy = false }: Tackler forgets an object, never destroys it", f.path, b.line)
 			}
-			if !maintenanceKinds[b.kind] {
-				problems = append(problems, fmt.Sprintf("%s:%d: a %s block doesn't belong in a maintenance.tf, which holds only import, moved and removed blocks", f.path, b.line, b.kind))
-			}
+			problems = append(problems, dated(f, b)...)
 		}
 	}
 	return problems, nil
