@@ -25,6 +25,90 @@ type Plan struct {
 	// Drift is resource_drift: what OpenTofu saw changed outside it while refreshing. Left out
 	// of the document when empty.
 	Drift []Change
+	// Prior, when set, is prior_state: the state the plan was made against.
+	Prior *State
+}
+
+// State is a state as `tofu show -json` shows it with no plan file, and as a plan's
+// prior_state: its managed resources.
+type State struct {
+	Resources []Resource
+}
+
+// Resource is one managed resource instance in a state; its module, type, name and index are
+// derived from Address.
+type Resource struct {
+	Address string
+	Tainted bool
+}
+
+type stateResourceJSON struct {
+	Address         string         `json:"address"`
+	Mode            string         `json:"mode"`
+	Type            string         `json:"type"`
+	Name            string         `json:"name"`
+	Index           any            `json:"index,omitempty"`
+	ProviderName    string         `json:"provider_name"`
+	Values          map[string]any `json:"values"`
+	SensitiveValues map[string]any `json:"sensitive_values"`
+	Tainted         bool           `json:"tainted,omitempty"`
+}
+
+type stateModuleJSON struct {
+	Address      string              `json:"address,omitempty"`
+	Resources    []stateResourceJSON `json:"resources,omitempty"`
+	ChildModules []*stateModuleJSON  `json:"child_modules,omitempty"`
+}
+
+type stateJSON struct {
+	FormatVersion string `json:"format_version"`
+	TofuVersion   string `json:"terraform_version"`
+	Values        struct {
+		RootModule *stateModuleJSON `json:"root_module"`
+	} `json:"values"`
+}
+
+func (s State) doc() stateJSON {
+	doc := stateJSON{FormatVersion: "1.0", TofuVersion: TofuVersion}
+	root := &stateModuleJSON{}
+	for _, r := range s.Resources {
+		module, mode, typ, name, index := parse(r.Address)
+		m := root
+		path := ""
+		for _, part := range split(module) {
+			if part == "module" || part == "" {
+				continue
+			}
+			if path != "" {
+				path += "."
+			}
+			path += "module." + part
+			var child *stateModuleJSON
+			for _, c := range m.ChildModules {
+				if c.Address == path {
+					child = c
+				}
+			}
+			if child == nil {
+				child = &stateModuleJSON{Address: path}
+				m.ChildModules = append(m.ChildModules, child)
+			}
+			m = child
+		}
+		m.Resources = append(m.Resources, stateResourceJSON{Address: r.Address, Mode: mode, Type: typ, Name: name,
+			Index: index, ProviderName: provider(typ), Values: map[string]any{}, SensitiveValues: map[string]any{}, Tainted: r.Tainted})
+	}
+	doc.Values.RootModule = root
+	return doc
+}
+
+// JSON is the state's document, on one line, ending with a newline.
+func (s State) JSON() string {
+	data, err := json.Marshal(s.doc())
+	if err != nil {
+		panic(err)
+	}
+	return string(data) + "\n"
 }
 
 // Change is one resource_changes (or resource_drift) entry.
@@ -100,6 +184,7 @@ type outputJSON struct {
 type planJSON struct {
 	FormatVersion   string                `json:"format_version"`
 	TofuVersion     string                `json:"terraform_version"`
+	PriorState      *stateJSON            `json:"prior_state,omitempty"`
 	ResourceDrift   []resourceJSON        `json:"resource_drift,omitempty"`
 	ResourceChanges []resourceJSON        `json:"resource_changes"`
 	OutputChanges   map[string]outputJSON `json:"output_changes"`
@@ -113,6 +198,10 @@ func (p Plan) JSON() string {
 		TofuVersion:     TofuVersion,
 		ResourceChanges: []resourceJSON{},
 		OutputChanges:   map[string]outputJSON{},
+	}
+	if p.Prior != nil {
+		prior := p.Prior.doc()
+		doc.PriorState = &prior
 	}
 	for _, c := range p.Drift {
 		doc.ResourceDrift = append(doc.ResourceDrift, c.json())
