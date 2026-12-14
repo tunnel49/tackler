@@ -334,3 +334,22 @@ index 3b18e51..8d1f2a4 100644
 	})
 	wantRefused(t, "A removed line is refused", res, "tofu/2-workloads/maintenance.tf:5", "a maintenance pull request only adds")
 }
+
+// Scenario: A changed line is refused
+func TestAChangedLineIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		// Before: stage2Maintenance, "# Renames go here.", a blank line and renameBlock, whose
+		// to line is line 9.
+		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+index 3b18e51..8d1f2a4 100644
+--- a/tofu/2-workloads/maintenance.tf
++++ b/tofu/2-workloads/maintenance.tf
+@@ -9 +9 @@
+-  to   = module.labels.github_label.this["tackler/tackler:proof"]
++  to   = module.labels.github_label.this["tackler/tackler:canary"]
+`,
+		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + "# Renames go here.\n\n" +
+			strings.Replace(renameBlock, "tackler:proof", "tackler:canary", 1)},
+	})
+	wantRefused(t, "A changed line is refused", res, "tofu/2-workloads/maintenance.tf:9", "a maintenance pull request only adds")
+}
