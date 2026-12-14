@@ -10,5 +10,5 @@ metadata:
   annotations:
     github.com/project-slug: tunnel49/tackler
 spec:
-  owner: user:noclearreaction
+  owner: group:maintainers
   domain: platform

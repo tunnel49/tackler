@@ -9,5 +9,5 @@ metadata:
     tunnel49.net/data-class: internal
 spec:
   type: gcp-organization
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: tackler

@@ -9,7 +9,7 @@ metadata:
     tunnel49.net/data-class: restricted
 spec:
   type: kms-key-ring
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: tackler
   dependsOn:
     - resource:tackler-seed-project

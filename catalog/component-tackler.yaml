@@ -16,7 +16,7 @@ metadata:
 spec:
   type: pipeline
   lifecycle: production
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: tackler
   dependsOn:
     - component:tackler-github-provider

@@ -13,5 +13,5 @@ metadata:
 spec:
   type: library
   lifecycle: production
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: tackler

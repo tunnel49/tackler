@@ -9,7 +9,7 @@ metadata:
     tunnel49.net/data-class: internal
 spec:
   type: gcp-folder
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: tackler
   dependsOn:
     - resource:tunnel49-net
