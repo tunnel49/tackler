@@ -740,3 +740,16 @@ func TestTheRecordListsTheImports(t *testing.T) {
 	sameLines(t, "plan-id open's GITHUB_OUTPUT", opened.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
 		"untaint=", "imports="+serviceAddr)
 }
+
+// Scenario: A run without imports seals an empty list
+func TestARunWithoutImportsSealsAnEmptyList(t *testing.T) {
+	res := sealRun(t, planRun{changes: resman.name})
+	succeeded(t, res)
+	opened := openSeal(t, res)
+	if opened.Code != 0 {
+		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
+	}
+	if !hasLine(opened.Output, "imports=") {
+		t.Errorf("plan-id open's GITHUB_OUTPUT has no line imports=:\n%s", opened.Output)
+	}
+}
