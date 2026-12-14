@@ -102,6 +102,16 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
+	// The untaint is the one write before the plans are compared, made once everything that can
+	// fail before it has been checked (design.md Decision 6 of sealed-maintenance-operations).
+	for _, op := range cfg.ops {
+		if op.Verb != "untaint" {
+			continue
+		}
+		if res, err := tofu(stdout, stderr, "untaint", "-no-color", op.Address); res.Failed(err) != nil {
+			return stop(stderr, "tofu untaint failed for stage "+stage+": "+res.Failed(err).Error())
+		}
+	}
 	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
