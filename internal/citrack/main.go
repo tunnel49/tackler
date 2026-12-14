@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -115,7 +116,16 @@ func maintenanceChecks(r run.Runner, dir string, env []string, entries []entry, 
 		for _, n := range c.removed {
 			problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request only adds lines: this line is removed or changed", c.from, n))
 		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(c.to)))
+		if err != nil {
+			return nil, nil, fmt.Errorf("can't read %s: %v", c.to, err)
+		}
+		top := outside(strings.Split(string(data), "\n"))
 		for _, a := range c.added {
+			if end := a.start - 1 + len(a.lines); a.start < 1 || end >= len(top) || !top[a.start-1] || !top[end] {
+				problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request adds whole blocks: these lines are added inside a block already there", c.to, a.start))
+				continue
+			}
 			blocks, stray := scan(a.lines)
 			for _, n := range stray {
 				problems = append(problems, fmt.Sprintf("%s:%d: a maintenance pull request adds whole blocks: this line is outside any import, moved or removed block it adds", c.to, a.start+n-1))

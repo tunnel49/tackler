@@ -104,3 +104,15 @@ func scan(lines []string) (blocks []block, stray []int) {
 	}
 	return blocks, stray
 }
+
+// outside reports, for each line of a file (1-based, and one past the last), whether the line
+// starts outside any block, comment or heredoc: outside[n-1] for line n.
+func outside(lines []string) []bool {
+	var s scanner
+	out := make([]bool, 0, len(lines)+1)
+	for _, l := range lines {
+		out = append(out, s.depth == 0 && s.marker == "" && !s.inComment)
+		s.code(l)
+	}
+	return append(out, s.depth == 0 && s.marker == "" && !s.inComment)
+}
