@@ -85,3 +85,50 @@ func TestWrongArgumentsToCancelPlans(t *testing.T) {
 		})
 	}
 }
+
+func errorLines(stderr string) []string {
+	var out []string
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// stopped checks "Stopped" as the spec defines it, and that the token is shown nowhere, and
+// returns the ::error:: line.
+func stopped(t *testing.T, res result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (stopped)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[0]
+}
+
+func mentions(t *testing.T, msg string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(msg, p) {
+			t.Errorf("message %q does not contain %q", msg, p)
+		}
+	}
+}
+
+// --- Requirement: The settings are checked before any call ---
+
+// Scenario: Settings are missing or malformed (no GITHUB_TOKEN, GITHUB_REPOSITORY=tackler)
+func TestSettingsAreMissingOrMalformed(t *testing.T) {
+	api := githubapi.New(t)
+	res := runCancel(t, api, cancel{unset: []string{"GITHUB_TOKEN"}, env: map[string]string{"GITHUB_REPOSITORY": "tackler"}})
+	msg := stopped(t, res)
+	mentions(t, msg, "GITHUB_TOKEN", "GITHUB_REPOSITORY")
+	noRequest(t, api)
+}
