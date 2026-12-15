@@ -1,6 +1,8 @@
 package signin_test
 
 import (
+	"github.com/tunnel49/tackler/internal/signin"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"strings"
 	"testing"
 )
@@ -33,5 +35,18 @@ func TestARefusedReturnShowsNoInstallLink(t *testing.T) {
 	p := s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), cookie)
 	if p.status != 400 || strings.Contains(p.body, "installations/new") {
 		t.Errorf("the return with another state = %d with\n%s\nwant 400 without an install link", p.status, p.body)
+	}
+}
+
+// Scenario: The sign-in App isn't installed
+func TestTheSignInAppIsntInstalled(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", []githubapi.Installation{
+			{ID: 1, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+		})
+	})
+	p := s.get(t, "/", s.signedIn(t))
+	if !strings.Contains(p.body, `href="`+installLink+`"`) || !strings.Contains(p.body, "t49-tackler-signin isn't installed") {
+		t.Errorf("the page doesn't say t49-tackler-signin isn't installed with a link to %s:\n%s", installLink, p.body)
 	}
 }
