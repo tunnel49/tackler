@@ -45,14 +45,14 @@ type Config struct {
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
 	cfg      Config
-	client   *http.Client     // every outgoing call, given up after cfg.CallTimeout
-	secret   string           // the sign-in secret's full name
-	address  string           // the service's own address, SERVICE_URL
-	approver string           // the approver's GitHub user ID, APPROVER_GITHUB_ID
-	org      string           // the organization, GITHUB_ORG
-	manifest string           // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
-	appName  string           // the sign-in App's name, from its manifest
-	apps     []map[string]any // the other Apps' manifests, APP_MANIFESTS
+	client   *http.Client      // every outgoing call, given up after cfg.CallTimeout
+	secret   string            // the sign-in secret's full name
+	address  string            // the service's own address, SERVICE_URL
+	approver string            // the approver's GitHub user ID, APPROVER_GITHUB_ID
+	org      string            // the organization, GITHUB_ORG
+	manifest string            // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
+	appName  string            // the sign-in App's name, from its manifest
+	apps     []map[string]any  // the other Apps' manifests, APP_MANIFESTS
 	keyring  string            // the key ring of the Apps' keys, KEYRING
 	appKeys  map[string]string // each other App's name -> its key's tackler-role label, APP_KEYS
 	importAt string            // the page of the workflow that imports an App's key, APP_IMPORT_URL
