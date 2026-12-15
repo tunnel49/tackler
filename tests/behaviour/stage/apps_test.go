@@ -18,7 +18,12 @@ import (
 
 const (
 	leftOutSection = "## Stage 2-workloads: modules left out"
-	bootstrapPage  = "https://tunnel49.github.io/loom/tackler/apps/"
+	// signinPage is the sign-in page's address: the callback of main's sign-in App manifest
+	// without its path; planningSetup its page that creates planning's App.
+	signinPage    = "https://tackler-737222645890.europe-north1.run.app"
+	planningSetup = signinPage + "/setup?app=t49-tackler-tracking"
+	oldPage       = "tunnel49.github.io"
+	bootstrapPage = "https://tunnel49.github.io/loom/tackler/apps/"
 )
 
 // appFiles are the App files of a valid run: main's manifests and a client ID for each App.
@@ -30,6 +35,7 @@ func appFiles(t *testing.T) map[string]string {
 		files["config/github/apps/"+role+".json"] = manifests[role]
 		files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
 	}
+	files["config/github/apps/signin.json"] = manifests["signin"]
 	return files
 }
 
@@ -254,10 +260,13 @@ func TestAModuleLeftOutForItsClientID(t *testing.T) {
 		t.Fatalf("no section %q right after ## Stage 2-workloads:\n%s", leftOutSection, res.Summary)
 	}
 	line := moduleLine(lines, "planning")
-	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", bootstrapPage)
+	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", planningSetup)
 	for _, l := range lines {
 		if strings.Contains(l, "repos") || strings.Contains(l, "labels") {
 			t.Errorf("a line names another module: %q", l)
+		}
+		if strings.Contains(l, oldPage) {
+			t.Errorf("a line names the old App bootstrap page: %q", l)
 		}
 	}
 }
