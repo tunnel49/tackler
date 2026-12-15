@@ -98,7 +98,8 @@ func labelsApp(t *testing.T) githubapi.Conversion {
 
 // importRun describes one run: a valid import unless changed.
 type importRun struct {
-	code       string                // the code in the event; "" is the valid one
+	code       string                // the code part of the copied string; "" is the valid one
+	input      string                // the whole copied string in the event; "" is <app>:<code>
 	conversion *githubapi.Conversion // what the code converts into; nil is labelsApp
 	noConvert  bool                  // GitHub refuses the code
 	keys       string                // the keys labelled tackler-role=app-labels, one per line; "" is one
@@ -197,7 +198,11 @@ func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server,
 	if c == "" {
 		c = code
 	}
-	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": c}})
+	in := r.input
+	if in == "" {
+		in = chosen(t, r) + ":" + c
+	}
+	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": in}})
 	eventPath := filepath.Join(t.TempDir(), "event.json")
 	if err := os.WriteFile(eventPath, event, 0o600); err != nil {
 		t.Fatal(err)
@@ -257,7 +262,7 @@ func kmsCalls(res inproc.Result) []fakecli.Call {
 	return out
 }
 
-// Scenario: A code becomes a key version
+// Scenario: A code becomes a key version (given as the copied string t49-tackler-labels:<code>)
 func TestACodeBecomesAKeyVersion(t *testing.T) {
 	res, _ := runImport(t, importRun{})
 	if res.Code != 0 {
