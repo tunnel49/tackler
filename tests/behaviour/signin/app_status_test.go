@@ -15,6 +15,16 @@ func homeWith(t *testing.T, list []githubapi.Installation) page {
 	return s.get(t, "/", s.signedIn(t))
 }
 
+// Scenario: An App that isn't created
+func TestAnAppThatIsntCreated(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
+	})
+	if !rowWith(p.body, "t49-tackler-labels", "not created", `href="/setup?app=t49-tackler-labels"`) || rowWith(p.body, "t49-tackler-labels", "/installations/new") {
+		t.Errorf("no row says t49-tackler-labels is not created, with its setup page alone:\n%s", p.body)
+	}
+}
+
 // Scenario: An App that isn't installed
 func TestAnAppThatIsntInstalled(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{

@@ -100,6 +100,8 @@ type Server struct {
 	installations map[string][]Installation
 	// The next page the last page names instead of none (SetInstallationsNext).
 	installationsNext map[string]string
+	// Apps GitHub knows by slug, lower-cased (SetKnownApps).
+	knownApps map[string]bool
 }
 
 var (
@@ -305,6 +307,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveInstallations(w, r, token) {
+		return
+	}
+	if s.serveAppBySlug(w, r, token) {
 		return
 	}
 	if s.serveConversions(w, r) {
