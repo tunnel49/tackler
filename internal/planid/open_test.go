@@ -21,7 +21,8 @@ const goodRecord = `{
     "labels",
     "repos"
   ],
-  "untaint": []
+  "untaint": [],
+  "imports": []
 }
 `
 
@@ -271,13 +272,17 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 // Scenario: A refused open reports and places nothing (the record is read strictly)
 func TestOpenReadsTheRecordStrictly(t *testing.T) {
 	bad := map[string]string{
-		"unknown field":       strings.Replace(goodRecord, `"stage"`, `"refresh": "full",`+"\n"+`  "stage"`, 1),
-		"missing field":       strings.Replace(goodRecord, `"run_id": "555",`, "", 1),
-		"generation":          strings.Replace(goodRecord, `"1700000000000002"`, `"17x"`, 1),
-		"empty generation":    strings.Replace(goodRecord, `"1700000000000002"`, `""`, 1),
-		"module name":         strings.Replace(goodRecord, `"repos"`, `"Repos"`, 1),
-		"null modules":        strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "null", 1),
-		"no untaint list":     strings.Replace(goodRecord, ",\n  \"untaint\": []", "", 1),
+		"unknown field":    strings.Replace(goodRecord, `"stage"`, `"refresh": "full",`+"\n"+`  "stage"`, 1),
+		"missing field":    strings.Replace(goodRecord, `"run_id": "555",`, "", 1),
+		"generation":       strings.Replace(goodRecord, `"1700000000000002"`, `"17x"`, 1),
+		"empty generation": strings.Replace(goodRecord, `"1700000000000002"`, `""`, 1),
+		"module name":      strings.Replace(goodRecord, `"repos"`, `"Repos"`, 1),
+		"null modules":     strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "null", 1),
+		"no untaint list":  strings.Replace(goodRecord, "\n  \"untaint\": [],", "", 1),
+		"no import list":   strings.Replace(goodRecord, ",\n  \"imports\": []", "", 1),
+		"null import list": strings.Replace(goodRecord, `"imports": []`, `"imports": null`, 1),
+		"import of a stage 2 path": strings.Replace(goodRecord, `"imports": []`,
+			`"imports": [{"to": "google_folder.units", "id": "folders/1", "description": "tofu/2-workloads/imports/a.json", "sha256": "`+strings.Repeat("0", 64)+`"}]`, 1),
 		"null untaint list":   strings.Replace(goodRecord, `"untaint": []`, `"untaint": null`, 1),
 		"data address":        strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["data.google_folder.units"]`, 1),
 		"address twice":       strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["google_folder.units", "google_folder.units"]`, 1),

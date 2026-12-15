@@ -76,7 +76,14 @@ func parseDiff(diff string, entries []entry) ([]change, error) {
 	return changes, nil
 }
 
-// isMaintenance reports whether p is a maintenance.tf under tofu/.
+// isMaintenance reports whether p is a maintenance.tf under tofu/ or a description.
 func isMaintenance(p string) bool {
-	return strings.HasPrefix(p, "tofu/") && path.Base(p) == "maintenance.tf"
+	return strings.HasPrefix(p, "tofu/") && path.Base(p) == "maintenance.tf" || isDescription(p)
 }
+
+// description matches a description's path as the track sees it: a .json file in a stage
+// directory's imports/ (its name and form are the rules').
+var description = regexp.MustCompile(`^tofu/[0-9]+-[^/]+/imports/[^/]+\.json$`)
+
+// isDescription reports whether p is a description, a JSON file in a stage's imports/.
+func isDescription(p string) bool { return description.MatchString(p) }

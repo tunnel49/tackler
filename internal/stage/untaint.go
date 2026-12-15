@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -38,13 +39,19 @@ func untaintSettings(get func(string) string) (string, []string, []string) {
 // untaintAddresses reads UNTAINT, the addresses to untaint separated by white space, in the
 // order given, and lists every one that is not a literal resource address or is given twice.
 func untaintAddresses(get func(string) string) ([]string, []string) {
+	return addressList(get, "UNTAINT")
+}
+
+// addressList reads the setting name, addresses separated by white space, in the order given,
+// and lists every one that is not a literal resource address or is given twice.
+func addressList(get func(string) string, name string) ([]string, []string) {
 	var problems []string
-	addresses := strings.Fields(get("UNTAINT"))
+	addresses := strings.Fields(get(name))
 	for i, a := range addresses {
 		if !LiteralAddress(a) {
-			problems = append(problems, a+" is not a resource address (UNTAINT), such as google_cloud_run_v2_service.tackler")
+			problems = append(problems, a+" is not a resource address ("+name+"), such as google_cloud_run_v2_service.tackler")
 		} else if slices.Index(addresses, a) < i && slices.Index(addresses[i+1:], a) < 0 {
-			problems = append(problems, a+" is given twice (UNTAINT)")
+			problems = append(problems, a+" is given twice ("+name+")")
 		}
 	}
 	return addresses, problems
@@ -96,20 +103,6 @@ func TaintedObjects(pulled []byte) (map[string]bool, error) {
 		}
 	}
 	return objects, nil
-}
-
-// pullTainted reads stage's state, initialised in its directory, and checks that every address
-// is a tainted object in it. It returns the state, which holds values and is never printed
-// (design.md Decision 1 of sealed-untaint), or why it stopped.
-func (j job) pullTainted(stage string, addresses, tofuEnv []string) ([]byte, string) {
-	pulled, objects, msg := j.pullState(stage, tofuEnv)
-	if msg != "" {
-		return nil, msg
-	}
-	if msg := refusedUntaint(stage, addresses, objects); msg != "" {
-		return nil, msg
-	}
-	return pulled, ""
 }
 
 // pullState reads stage's state, initialised in its directory, never printed, and its managed
@@ -185,22 +178,26 @@ func Untaint(pulled []byte, addresses []string) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// untaintOverride is the file that gives the untainted copy a local backend.
-const untaintOverride = "untaint_override.tf"
+// copyOverride is the file that gives the copy of a stage a local backend.
+const copyOverride = "copy_override.tf"
 
-// planUntainted plans stage against a copy of its state (pulled) with the objects at addresses
-// untainted, in a scratch copy of the stage beside it with a local backend, removed before it
-// returns, and leaves the saved plan as the stage's own (design.md Decision 1 of
-// sealed-untaint). It returns the plan's result, or why it stopped.
-func (j job) planUntainted(stage string, pulled []byte, addresses, planArgs, tofuEnv []string, stdout, stderr io.Writer) (run.Result, string) {
+// planCopy plans stage against a copy of its state (pulled) with the objects at addresses
+// untainted and the described objects added (Seed), in a scratch copy of the stage beside it
+// with a local backend, removed before it returns, and leaves the saved plan as the stage's own
+// (design.md Decision 1 of sealed-untaint, Decision 2 of import-declared-state). It returns the
+// plan's result, or why it stopped.
+func (j job) planCopy(stage string, pulled []byte, addresses []string, descs []importdesc.Description, planArgs, tofuEnv []string, stdout, stderr io.Writer) (run.Result, string) {
 	copied, err := Untaint(pulled, addresses)
+	if err == nil && len(descs) > 0 {
+		copied, err = Seed(copied, descs)
+	}
 	if err != nil {
 		return run.Result{}, "can't read the state of stage " + stage + ": " + err.Error()
 	}
 	cantCopy := func(err error) (run.Result, string) {
-		return run.Result{}, "can't make an untainted copy of stage " + stage + ": " + err.Error()
+		return run.Result{}, "can't make a copy of the state of stage " + stage + ": " + err.Error()
 	}
-	scratch, err := os.MkdirTemp(j.path("tofu"), "."+stage+"-untainted-")
+	scratch, err := os.MkdirTemp(j.path("tofu"), "."+stage+"-copy-")
 	if err != nil {
 		return cantCopy(err)
 	}
@@ -209,19 +206,19 @@ func (j job) planUntainted(stage string, pulled []byte, addresses, planArgs, tof
 	if err := copyStage(stageDir, scratch); err != nil {
 		return cantCopy(err)
 	}
-	override := "terraform {\n  backend \"local\" {\n    path = \"untainted.tfstate\"\n  }\n}\n"
-	if err := os.WriteFile(filepath.Join(scratch, untaintOverride), []byte(override), 0o644); err != nil {
+	override := "terraform {\n  backend \"local\" {\n    path = \"copy.tfstate\"\n  }\n}\n"
+	if err := os.WriteFile(filepath.Join(scratch, copyOverride), []byte(override), 0o644); err != nil {
 		return cantCopy(err)
 	}
 	tofu := func(in io.Reader, args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: scratch, Env: tofuEnv, Stdin: in, Stdout: stdout, Stderr: stderr})
 	}
 	if res, err := tofu(nil, "init", "-input=false", "-no-color", "-lock=false", "-reconfigure"); res.Failed(err) != nil {
-		return run.Result{}, "can't make an untainted copy of stage " + stage + ": tofu init failed: " + res.Failed(err).Error()
+		return run.Result{}, "can't make a copy of the state of stage " + stage + ": tofu init failed: " + res.Failed(err).Error()
 	}
 	pushed, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "push", "-lock=false", "-"}, Dir: scratch, Env: tofuEnv, Stdin: bytes.NewReader(copied)})
 	if f := pushed.Failed(err); f != nil {
-		return run.Result{}, "can't make an untainted copy of stage " + stage + ": tofu state push failed: " + f.Error()
+		return run.Result{}, "can't make a copy of the state of stage " + stage + ": tofu state push failed: " + f.Error()
 	}
 	plan, err := tofu(nil, planArgs...)
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {

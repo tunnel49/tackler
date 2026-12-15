@@ -2,12 +2,15 @@ package planid
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -23,6 +26,7 @@ var (
 	moduleName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 	runForm    = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	sha256Form = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 var errMalformed = errors.New("the record of the sealed plan is malformed")
@@ -66,6 +70,11 @@ func Open(root, dir, planID, sha string) (Record, error) {
 	if r.HeadSHA != sha {
 		return Record{}, fmt.Errorf("the sealed plan was planned at %s, main is now at %s: run Setup · Plan again", short(r.HeadSHA), short(sha))
 	}
+	for _, im := range r.Imports { // the descriptions, as sealed (Decision 4 of import-declared-state)
+		if err := sameDescription(root, im); err != nil {
+			return Record{}, err
+		}
+	}
 	target := filepath.Join(root, "tofu", r.Stage) // 7
 	if st, err := os.Stat(target); err != nil || !st.IsDir() {
 		return Record{}, fmt.Errorf("unknown stage %s", r.Stage)
@@ -79,6 +88,22 @@ func Open(root, dir, planID, sha string) (Record, error) {
 		}
 	}
 	return r, nil
+}
+
+// sameDescription checks that the checkout in root holds im's description with the bytes it
+// was sealed with. Its messages name the file, never the object.
+func sameDescription(root string, im Import) error {
+	data, err := os.ReadFile(In(root, filepath.FromSlash(im.Description)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the description %s is not in the checkout: run Setup · Plan again", im.Description)
+	}
+	if err != nil {
+		return fmt.Errorf("can't read the description %s: %s", im.Description, oneLine(err))
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != im.SHA256 {
+		return fmt.Errorf("the description %s changed since the plan: run Setup · Plan again", im.Description)
+	}
+	return nil
 }
 
 // recordStage reads only the record's stage, to tell the stage's directory from others.
@@ -149,6 +174,12 @@ func readRecord(dir string) (Record, error) {
 		StateGeneration *string   `json:"state_generation"`
 		Modules         *[]string `json:"modules"`
 		Untaint         *[]string `json:"untaint"`
+		Imports         *[]struct {
+			To          *string `json:"to"`
+			ID          *string `json:"id"`
+			Description *string `json:"description"`
+			SHA256      *string `json:"sha256"`
+		} `json:"imports"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -158,7 +189,7 @@ func readRecord(dir string) (Record, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Record{}, errMalformed
 	}
-	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil {
+	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil || raw.Imports == nil {
 		return Record{}, errMalformed
 	}
 	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
@@ -167,6 +198,13 @@ func readRecord(dir string) (Record, error) {
 	}
 	if r.Untaint = *raw.Untaint; r.Untaint == nil {
 		r.Untaint = []string{}
+	}
+	r.Imports = []Import{}
+	for _, im := range *raw.Imports {
+		if im.To == nil || im.ID == nil || im.Description == nil || im.SHA256 == nil {
+			return Record{}, errMalformed
+		}
+		r.Imports = append(r.Imports, Import{To: *im.To, ID: *im.ID, Description: *im.Description, SHA256: *im.SHA256})
 	}
 	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
@@ -178,10 +216,24 @@ func readRecord(dir string) (Record, error) {
 	for i, a := range r.Untaint {
 		ok = ok && LiteralAddress(a) && !strings.ContainsFunc(a, unicode.IsSpace) && !slices.Contains(r.Untaint[:i], a)
 	}
+	// The objects to import are handed on separated by spaces too (design.md Decision 4 of
+	// import-declared-state); each description is in the stage's imports/ directory.
+	for i, im := range r.Imports {
+		ok = ok && LiteralAddress(im.To) && !strings.ContainsFunc(im.To, unicode.IsSpace) &&
+			!slices.ContainsFunc(r.Imports[:i], func(o Import) bool { return o.To == im.To }) &&
+			im.ID != "" && sha256Form.MatchString(im.SHA256) && underImports(r.Stage, im.Description)
+	}
 	if !ok {
 		return Record{}, errMalformed
 	}
 	return r, nil
+}
+
+// underImports reports whether p, slash-separated, is a file in the stage's imports/ directory
+// or below it, written without . or .. elements.
+func underImports(stage, p string) bool {
+	rest, ok := strings.CutPrefix(p, "tofu/"+stage+"/imports/")
+	return ok && rest != "" && path.Clean(p) == p
 }
 
 // place writes f to path, mode 0755 for a provider binary and 0644 otherwise.

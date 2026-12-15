@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tunnel49/tackler/internal/importdesc"
 )
 
 // maintenanceKinds are the blocks that maintain the state.
@@ -73,7 +75,56 @@ func check(root string) (problems, maintenance []string, err error) {
 			problems = append(problems, dated(f, b)...)
 		}
 	}
+	descs, descProblems, err := importdesc.ReadAll(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range descProblems {
+		problems = append(problems, e.Error())
+	}
+	for _, e := range pairing(files, descs) {
+		problems = append(problems, e.Error())
+	}
 	return problems, maintenance, nil
+}
+
+// pairing pairs, per stage, the import blocks of the stage's own maintenance.tf with the
+// stage's descriptions and returns the problems.
+func pairing(files []codeFile, descs []importdesc.Description) []error {
+	blocks := map[string][]importdesc.Block{}
+	byStage := map[string][]importdesc.Description{}
+	var stages []string
+	seen := func(stage string) {
+		if _, ok := blocks[stage]; !ok {
+			blocks[stage] = nil
+			stages = append(stages, stage)
+		}
+	}
+	for _, f := range files {
+		if !inStageDir.MatchString(f.path) {
+			continue
+		}
+		stage := path.Dir(f.path)
+		seen(stage)
+		for _, b := range f.blocks {
+			if b.kind == "import" {
+				attrs := attributes(b)
+				blocks[stage] = append(blocks[stage], importdesc.Block{File: f.path, Line: b.line, To: attrs["to"], ID: attrs["id"]})
+			}
+		}
+	}
+	for _, d := range descs {
+		stage := path.Dir(path.Dir(d.Path))
+		seen(stage)
+		byStage[stage] = append(byStage[stage], d)
+	}
+	sort.Strings(stages)
+	var problems []error
+	for _, stage := range stages {
+		_, found := importdesc.Pair(blocks[stage], byStage[stage])
+		problems = append(problems, found...)
+	}
+	return problems
 }
 
 // codeFile is one .tf file under tofu/: its path relative to the tree's root, with slashes,

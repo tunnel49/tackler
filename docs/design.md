@@ -329,17 +329,23 @@ impersonation; the job's sign-in itself is left as it is.
   stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
   (what stage 0 hands on), for `2-workloads` of `outputs/1-resman.json` (what stage 1 hands
   on), impersonating the same account, then
-  in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
-  code has `import` blocks), `tofu plan -refresh=false -lock=false`, and `tofu show -json
-  plan.tfplan` when there are changes. Nothing else. `gcloud` gets the job's environment without
+  in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
+  the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
+  description of an object not in the state), then either `tofu plan -refresh=false
+  -lock=false` or, with objects to untaint or import, the scratch copy's `init`, `state push`
+  and `plan` (see "Untaint" and "Import"), and `tofu show -json plan.tfplan` when there are
+  changes. Nothing else. `gcloud` gets the job's environment without
   any `STATE_KEY*` setting.
-- **Adoption:** an `import` block whose `to` is not among the state's managed resource addresses
-  stops Plan before `tofu plan`: "stage <stage> would adopt <addr>, … (not in its state yet);
-  Plan does not adopt objects: the stage needs an approved run that reads the live objects (not
-  built yet)", the addresses sorted, once each. A block for an object already in the state is
-  inert, as OpenTofu treats it. The state's addresses are read only from the state, through the
-  backend, with no lock. As a backstop, a saved plan whose `tofu show -json` has any change with
-  a non-null `importing` stops Plan with the same message, and the saved plan is removed.
+- **Adoption:** an `import` block is paired by its `to` with a description in
+  `tofu/<stage>/imports/` (see "Import"), as text before any call. A block with no description
+  whose `to` is not among the state's managed resource addresses stops Plan before `tofu plan`:
+  "stage <stage> would adopt <addr>, … (not in its state yet) with no description: describe
+  each object to import in its own file of tofu/<stage>/imports/ …", the addresses sorted, once
+  each. A block for an object already in the state is inert, as OpenTofu treats it. The state's
+  addresses are read only from the state, through the backend, with no lock. A described object
+  not in the state is planned from a seeded copy of the state (see "Import"), so the plan never
+  imports. As a backstop, a saved plan whose `tofu show -json` has any change with a non-null
+  `importing` stops Plan ("would adopt"), and the saved plan is removed.
 - **OpenTofu's environment:** the access token as `GOOGLE_OAUTH_ACCESS_TOKEN`, an enforced
   AES-GCM `TF_ENCRYPTION` with the stage key for state and plan; every other `GOOGLE_*`,
   `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*`, `TF_CLI_ARGS*`, `STATE_KEY*` and a caller's
@@ -384,8 +390,9 @@ keys' versions (states only), nothing more of the ring,
 never reads the bucket's settings, and creates
 nothing, not even a lock or a first state. It never adopts an object: an `import` block for an
 object not in the state would make `tofu plan` read the live object even with refresh off, so
-Plan stops before OpenTofu plans. A stage without state, or one that would adopt, needs an
-approved run that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
+Plan either stops before OpenTofu plans (no description) or plans a copy of the state that
+already holds the described object (see "Import"). A stage without state needs an approved run
+that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
 their own state and what is handed on to their stage.
 
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
@@ -436,9 +443,10 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
   saved plan. The plan ID is shown once, on the run page, and is not an output.
 - **Stops:** any stage that can't be planned fails the run, with no results, no saved plan and
   no `sealed-plan/`, even when an earlier stage was planned. That includes a reached stage whose
-  code would adopt an object or whose saved plan imports one, so nothing that adopts is ever
-  sealed. A stage the run doesn't reach is not looked at: an `import` block in a later stage
-  waits until the run reaches it.
+  code would adopt an object with no description or whose saved plan imports one, so no plan
+  that imports is ever sealed. Every stage's descriptions are read as text before the run's
+  first call, so a wrong description in a later stage stops the run at once; anything else in a
+  stage the run doesn't reach waits until the run reaches it.
 
 Not carried over from main: choosing stages by hand, the refresh setting, planning stages after
 one with changes, read-only App tokens and the Gandi read token in Plan.
@@ -453,6 +461,8 @@ binaries that made it, the commit and the state generation.
   is planned and before the results are written, it writes `sealed-plan/` afresh:
   `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
+  `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
+  `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
   `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
   `2-workloads`, when it left modules out, `left-out.json` (each module left out with the reason
@@ -484,9 +494,12 @@ binaries that made it, the commit and the state generation.
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
   malformed record; a record of another run or commit. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
-  `modules` and `untaint` (the addresses separated by single spaces, empty when none) to
-  `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a list of
-  strings, or holds anything but distinct literal resource addresses without white space. A refusal writes nothing, places nothing and never shows the
+  `modules`, `untaint` and `imports` (each the addresses separated by single spaces, empty when
+  none) to `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a
+  list of strings, or holds anything but distinct literal resource addresses without white
+  space, and an imports list that is missing or not well formed. Each recorded description must
+  be in the checkout, in the stage's `imports/`, and hash to the record (defence in depth: the
+  commit check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
@@ -536,8 +549,8 @@ The job `apply` `needs: cancel-plans` and then runs:
 2. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
    **`plan-id open`** on it (see "Seal and plan ID").
 3. **The Google sign-in**, once, with the workload identity provider only.
-4. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION` and `UNTAINT` by `plan-id
-   open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
+4. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
+   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
    Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
@@ -586,14 +599,16 @@ window is short.
   open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
-- **Apply adopts nothing:** when the approved plan or the new plan has any change with a
-  non-null `importing`, Apply stops after reading both and before comparing them, so before any
-  write credential (stage 2) and before `tofu apply`: "nothing was applied to stage <S>: the
-  plan would adopt <addr>, …; Apply does not adopt objects: adopting needs an approved run that
-  reads the live objects (not built yet)", the addresses from both plans, sorted, once each.
-  The run page gets nothing; stage 2's read tokens are revoked as on every stop.
-- **The comparison** (`stage.ComparePlans`; a plan that imports never reaches it, see above,
-  though the code still compares import IDs): the plans agree when they have the same changes
+- **Apply adopts only the sealed imports:** when the approved plan imports anything, or the new
+  plan imports an object not in `IMPORTS`, Apply stops after reading both and before comparing
+  them, so before any write credential (stage 2) and before `tofu apply`: "nothing was applied
+  to stage <S>: the plan would adopt <addr>, … (not sealed with the plan you approved) …", the
+  addresses sorted, once each. Then a sealed import the new plan doesn't make, or makes with
+  another ID, and a live object that differs from its description stop it (see "Import"). The
+  run page gets nothing but, for a live difference, its "not imported" section; stage 2's read
+  tokens are revoked as on every stop.
+- **The comparison** (`stage.CompareImporting`, `stage.ComparePlans` without imports; a sealed
+  import's `importing` with the sealed ID is no difference): the plans agree when they have the same changes
   (managed objects, by address and deposed key, whose actions are not no-op or read, or that are
   moved), each with the same actions (exact order), previous address,
   the same set of changed attribute paths and the same planned value at each (or both known
@@ -624,8 +639,9 @@ window is short.
   nothing live was changed, that the state now records the live objects, so the plan ID can't be
   applied, and that the next Setup · Plan shows the change they need (after an untaint, also
   what was untainted). When the refresh fails the stop holds OpenTofu's standard error and says
-  the state may not have been updated. No other stop runs it: the adopt check, the generation
-  check and every earlier failure write nothing.
+  the state may not have been updated. No other stop runs it: the adopt and import checks, a
+  live object that differs from its description, the generation check and every earlier failure
+  write nothing.
 - **The image push (stage 2):** once the plans agree and before the write credentials and
   `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
   updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
@@ -639,7 +655,9 @@ window is short.
   push. `stage.Main` takes the registry's address as an argument (`""` is
   `https://<the image's host>`), so tests point it at the stand-in registry.
 - **Applying:** the new plan, `fresh.tfplan`, never the sealed one, with OpenTofu's lock held;
-  its output is passed through. Success appends "## Stage <S>: applied". A failed apply says
+  its output is passed through, and it performs the sealed imports. Success appends "## Stage
+  <S>: applied", with `Imported:` and each imported object's address and ID when there are
+  any. A failed apply says
   "tofu apply failed for stage <S>; the state records what was done", and to plan again.
 - **Stage 2's module credentials** (`internal/stage`, `internal/apptoken`), obtained, scoped
   and revoked by `stage apply` itself:
@@ -741,6 +759,71 @@ no access change.
   its address, OpenTofu's error and the objects already untainted, and no plan is made.
 
 The choices made without the owner are listed in `docs/owner-review.md` (`sealed-untaint`).
+
+## Import (spec: `stage-import`)
+
+An existing object is brought into a stage's state only from a committed description of it,
+through the same seal and approval as any other change (change `import-declared-state`). Plan
+stays state-only: it never reads a live object. The owner's rule: if we don't know what we are
+importing, we have no business importing it.
+
+- **The description** (Decision 1): `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json`, one per
+  object, beside its `import` block in the stage's `maintenance.tf`; a JSON object with exactly
+  `to` (one literal address), `id` (the import ID), `provider` (the provider configuration
+  address as the state writes it, `provider["<source>"]`, `.<alias>` for an alias, the root's
+  for a module's resource), `schema_version` and `attributes`: an instance's attributes exactly
+  as a state file (format 4) holds them, every attribute and nested block, nulls included. So a
+  description can be cut from a state, and compared with what `tofu show -json` reads. A
+  directory, so OpenTofu never reads it; the date is for cleanup. Pairing is by `to`: one
+  block, one description, the same `id`, which must be one literal string in the block; two
+  blocks for one object stop Plan before any call. A type with a sensitive attribute can't be
+  described (a description is public). `internal/importdesc` reads and pairs them (messages name
+  files, addresses and attribute names, never a value); ci's rules, Plan and Apply use it.
+- **Seeding** (Decision 2): Plan reads the state once (`tofu state pull`, as for an untaint,
+  never shown) for a stage with `import` blocks. An object already in the state is never seeded
+  (its block is inert). Each described object not in the state is added by `stage.Seed`:
+  joined to its resource when the state has it (another key of the same `for_each`), else a new
+  resource (`mode`, `type`, `name`, `module` from `to`, `provider` from the description; no
+  `each`, which OpenTofu 1.13 doesn't write either); the instance gets `index_key` from `to`,
+  `schema_version` and `attributes` from the description, `sensitive_attributes` `[]`, no
+  `private`, `dependencies` or `status`. The lineage is kept and the serial raised by one. The
+  result is pushed into the scratch copy (with any untaint applied to the same copy) and planned
+  there with refresh off and the `import` blocks present, so OpenTofu still checks each `to`
+  and the plan imports nothing. A real-OpenTofu stage test (`seeded_import_test.go`) shows a
+  label seeded this way plans as the one OpenTofu recorded.
+- **The schema check** (Decision 3): after `tofu init`, `tofu providers schema -json` (offline,
+  no credential); for each needed description the type must be in the named provider's schema,
+  `schema_version` its `version`, the attribute names exactly the schema's attributes and block
+  types, and no attribute (nested too) `sensitive`. A missing attribute would otherwise be
+  seeded as null and show the approver a change the live object doesn't need.
+- **Run page and seal** (Decision 4): the imports alone make the stage one to apply (`Changes:
+  import only`, `untaint and import only`); the stage's section lists "Objects Apply will
+  import:" (address and ID) above the plan, in the order blocks and descriptions pair. The
+  record's `imports` holds each with its description's path and SHA-256 (see "Seal and plan
+  ID"); `plan-id open` checks them and writes `imports`; apply.yaml passes it to `stage apply`
+  as `IMPORTS` through `env:`.
+- **Apply's order** (Decision 5): (1) before any call, with the settings: `IMPORTS`' form, then
+  the stage's import blocks and descriptions with Plan's text checks (on every Apply, with
+  imports or not) and each sealed address's description found ("… can't be found in the
+  checkout … run Setup · Plan again"); (2) as always the key, the read-write access, the state
+  generation, stage 2's read credentials and any untaint; (3) the new plan, refresh on, from
+  the checkout's code with its `import` blocks: OpenTofu imports and reads each object while
+  planning and writes nothing (no `tofu import` before, which would write the state before the
+  checks); (4) the imports: the approved plan imports nothing, the new plan imports no object
+  not sealed, and makes each sealed import with the sealed ID; (5) each imported object live
+  against its description: the plan's `provider_name` against the description's provider
+  source, the keys of `change.before` against the attribute names, each value as JSON (objects
+  by key, lists in order, numbers by value, `null` unlike `{}`, `[]` and `""`); differences are
+  named by top-level attribute only, in the log and the run page's "not imported" section, and
+  nothing is written, not even the refresh-only record; (6) the comparison as always, a sealed
+  import counting as agreeing; a plain disagreement records the live objects (see "Apply");
+  (7) stage 2's write credentials (modules with changes only), the image push, `tofu apply` of
+  `fresh.tfplan`, which writes the imports with the rest.
+
+Not done here: making descriptions (by hand, or a later helper); import in Tackler's provider
+(`github_label` has none, so Apply's plan fails with OpenTofu's error, nothing written);
+`import` with `for_each`; removing applied blocks and descriptions. The choices made without the
+owner are listed in `docs/owner-review.md` (`import-declared-state`).
 
 ## App import (spec: `app-key-import`)
 
@@ -1074,8 +1157,11 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 - **Where:** a `maintenance.tf` in a stage directory (`tofu/<n>-<name>/`) or a module directory
   under it (`modules/…`), never in a stage's `tests/` or elsewhere, and no such block in any
   other file. A `maintenance.tf` holds only those blocks, comments and blank lines. `import`
-  only in the stage's own `maintenance.tf` (OpenTofu refuses it in a module); Plan still refuses
-  a stage that would adopt an object (see "Plan").
+  only in the stage's own `maintenance.tf` (OpenTofu refuses it in a module), each, for an
+  object not yet in the state, with its description in `tofu/<n>-<name>/imports/` (see
+  "Import"). `Check` also reads every description (`importdesc.ReadAll`): a file under an
+  `imports/` directory that isn't a description in its place and form, a description without
+  its block, or a block without its description is a problem.
 - **What each says:** a comment directly above the block whose first line is
   `# YYYY-MM-DD: <why>` (a real date, a reason; more comment lines may follow); a `removed`
   block always `lifecycle { destroy = false }`: Tackler forgets, never destroys, through it.
@@ -1091,21 +1177,22 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `pull_request` it lists the changed files with `git diff --raw -z --find-renames
   <base>...<head>` (from the merge base, so the base branch's later changes don't count; NUL-
   separated, so no name is quoted): at least one changed file and all of them `maintenance.tf`
-  under `tofu/` → the maintenance track; anything else → normal. On the maintenance track it
+  under `tofu/` or descriptions in a stage's `imports/` → the maintenance track; anything else →
+  normal. On the maintenance track it
   refuses a deleted or renamed file and a changed mode, reads the patch
   (`git diff --find-renames --unified=0`) for the listed files only and stops on a file header
   it can't read (a name git quotes); it refuses a removed or changed line, a run of added lines
   that starts or ends inside a block of the head's file, and a run that isn't whole
-  `import`/`moved`/`removed` blocks with their comments; runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
+  `import`/`moved`/`removed` blocks with their comments, and a description that isn't a new
+  file; runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
   `tofu/` (`tofu fmt -write=false -list=false`, which fails on a syntax error, not on
-  formatting); and writes the added blocks (file and line, kind, address(es), dated comment) to
-  the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
+  formatting); and writes the added blocks (file and line, kind, address(es), dated comment)
+  and descriptions (path, `to` and `id`, never an attribute) to the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
   program's own standard error, and no track is handed on: the job fails. The OpenSpec
   validation, Node's set-up, the unit tests, the behaviour tests and actionlint have
   `if: steps.track.outputs.track != 'maintenance'`.
 - **Not yet:** a pull request that only removes applied blocks fails the maintenance track
-  (cleanup deferred); blocks are removed in a normal pull request. Planning and approving an
-  `import` is a later change.
+  (cleanup deferred); blocks and descriptions are removed in a normal pull request.
 
 ## Tests
 

@@ -2,6 +2,8 @@
 package stage
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/runpage"
@@ -128,6 +131,16 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		removeSaved()
 		return stop(stderr, msg)
 	}
+	// Every stage's descriptions are read as text before anything is called (spec
+	// stage-import, design.md Decision 3 of import-declared-state).
+	for _, stage := range stages {
+		if !j.known(stage) {
+			continue
+		}
+		if _, msg := j.descriptions(stage); msg != "" {
+			return discard(msg)
+		}
+	}
 	var apply planned  // the stage with changes, if any
 	var left []LeftOut // the modules stage 2 left out
 	var page strings.Builder
@@ -165,9 +178,12 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			}
 			extra = append(extra, planid.File{Path: planid.LeftOutName, Content: append(data, '\n')})
 		}
-		var err error
+		imports, err := sealedImports(j, apply.imports)
+		if err != nil {
+			return discard("can't seal stage " + apply.stage + ": " + err.Error())
+		}
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint}, extra...)
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -183,6 +199,23 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// sealedImports are the record's objects to import (design.md Decision 4 of
+// import-declared-state): each description's object, ID, path and the SHA-256 of its bytes as
+// the checkout holds them, sorted by address.
+func sealedImports(j job, descs []importdesc.Description) ([]planid.Import, error) {
+	imports := []planid.Import{}
+	for _, d := range descs {
+		data, err := os.ReadFile(j.path(d.Path))
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(data)
+		imports = append(imports, planid.Import{To: d.To, ID: d.ID, Description: d.Path, SHA256: hex.EncodeToString(sum[:])})
+	}
+	slices.SortFunc(imports, func(a, b planid.Import) int { return strings.Compare(a.To, b.To) })
+	return imports, nil
+}
+
 // planned is the result of one stage's plan.
 type planned struct {
 	stage, modules, generation, text string
@@ -192,6 +225,10 @@ type planned struct {
 	// says that the untaint is the plan's only change.
 	untaint     []string
 	untaintOnly bool
+	// imports are the objects Apply imports (spec stage-import): the descriptions of objects
+	// not in the state, and importOnly says that the import is the plan's only change.
+	imports    []importdesc.Description
+	importOnly bool
 }
 
 // section is the run page section of the plan, and of the modules it left out.
@@ -256,11 +293,11 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
-	for _, b := range imports {
-		if b.ForEach || !LiteralAddress(b.To) {
-			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
-				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
-		}
+	// Blocks and descriptions are paired as text; a block without a description is an
+	// adoption only when its object is not in the state, which is read later.
+	pairs, undescribed, msg := j.pairedImports(stage, imports)
+	if msg != "" {
+		return planned{}, msg
 	}
 	declared, err := FindVariables(j.path(dir))
 	if err != nil {
@@ -326,41 +363,53 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
+	// The state is read once, never printed (design.md Decision 2 of import-declared-state):
+	// for the objects to untaint and for those the code would adopt.
 	var pulled []byte
-	if stage == cfg.untaintStage {
+	var needed []importdesc.Description // the descriptions of objects not in the state
+	if stage == cfg.untaintStage || len(imports) > 0 {
+		var objects map[string]bool
 		var msg string
-		if pulled, msg = j.pullTainted(stage, cfg.untaint, tofuEnv); msg != "" {
+		if pulled, objects, msg = j.pullState(stage, tofuEnv); msg != "" {
 			return planned{}, msg
 		}
-	}
-	if len(imports) > 0 {
-		// The state holds values: it is read, never printed.
-		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
-		if f := shown.Failed(err); f != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
-		}
-		inState, err := StateAddresses([]byte(shown.Stdout))
-		if err != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
-		}
-		var adopt []string
-		for _, b := range imports {
-			if !inState[b.To] {
-				adopt = append(adopt, b.To)
+		if stage == cfg.untaintStage {
+			if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+				return planned{}, msg
 			}
 		}
-		slices.Sort(adopt)
-		adopt = slices.Compact(adopt)
+		var adopt []string
+		for _, to := range undescribed {
+			if _, ok := objects[to]; !ok {
+				adopt = append(adopt, to)
+			}
+		}
 		if len(adopt) > 0 {
-			return planned{}, adoptMessage(stage, adopt)
+			return planned{}, undescribedMessage(stage, adopt)
+		}
+		// The descriptions of objects not in the state are checked against the providers'
+		// schema, read offline (design.md Decision 3 of import-declared-state).
+		for _, p := range pairs {
+			if _, ok := objects[p.Description.To]; !ok {
+				needed = append(needed, p.Description)
+			}
+		}
+		if msg := j.checkSchemas(stage, needed, tofuEnv); msg != "" {
+			return planned{}, msg
 		}
 	}
 	planArgs := append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
 		excludeArgs(left)...)
 	var plan run.Result
-	if stage == cfg.untaintStage {
+	if stage == cfg.untaintStage || len(needed) > 0 {
+		// One copy of the state, with the objects to untaint untainted and the described objects
+		// added (design.md Decision 2 of import-declared-state).
+		var untaint []string
+		if stage == cfg.untaintStage {
+			untaint = cfg.untaint
+		}
 		var msg string
-		if plan, msg = j.planUntainted(stage, pulled, cfg.untaint, planArgs, tofuEnv, stdout, stderr); msg != "" {
+		if plan, msg = j.planCopy(stage, pulled, untaint, needed, planArgs, tofuEnv, stdout, stderr); msg != "" {
 			return planned{}, msg
 		}
 	} else {
@@ -369,11 +418,14 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
 		}
 	}
-	// The untaint is a change of its own: the named stage is sealed even when its plan has no
-	// other.
-	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout, left: left}
+	// The untaint and the imports are changes of their own: the stage is sealed even when its
+	// plan has no other (spec stage-import).
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0, generation: generation, text: plan.Stdout, left: left}
 	if stage == cfg.untaintStage {
 		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
+	}
+	if len(needed) > 0 {
+		p.imports, p.importOnly = needed, plan.Code == 0
 	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
@@ -402,6 +454,102 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 func adoptMessage(stage string, addresses []string) string {
 	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
 		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
+}
+
+// descriptions reads stage's descriptions of objects to import (tofu/<stage>/imports/, spec
+// stage-import) as text, or says why it can't: every file not in a description's place and
+// form is named.
+func (j job) descriptions(stage string) ([]importdesc.Description, string) {
+	descs, problems, err := importdesc.Read(j.root, "tofu/"+stage)
+	if err != nil {
+		return nil, "can't read the descriptions of stage " + stage + ": " + err.Error()
+	}
+	if len(problems) == 0 {
+		return descs, ""
+	}
+	msgs := make([]string, len(problems))
+	for i, p := range problems {
+		msgs[i] = p.Error()
+		if !strings.HasPrefix(msgs[i], "can't read the description ") {
+			msgs[i] = "can't read the description " + msgs[i]
+		}
+	}
+	return nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// pairedImports checks stage's import blocks and its descriptions as text and pairs them
+// (pairImports), or says why it stops.
+func (j job) pairedImports(stage string, imports []ImportBlock) ([]importdesc.Paired, []string, string) {
+	for _, b := range imports {
+		if _, literalID := importdesc.Literal(b.ID); b.ForEach || !LiteralAddress(b.To) || !literalID {
+			return nil, nil, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
+				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
+		}
+	}
+	descs, msg := j.descriptions(stage)
+	if msg != "" {
+		return nil, nil, msg
+	}
+	return pairImports(stage, imports, descs)
+}
+
+// pairImports pairs stage's import blocks with its descriptions (design.md Decision 1 of
+// import-declared-state). It returns the pairs, the addresses, sorted, of the blocks without a
+// description, and why it stops for any other problem.
+func pairImports(stage string, imports []ImportBlock, descs []importdesc.Description) ([]importdesc.Paired, []string, string) {
+	blocks := make([]importdesc.Block, len(imports))
+	for i, b := range imports {
+		blocks[i] = importdesc.Block{File: "tofu/" + stage + "/" + b.File, Line: b.Line, To: b.To, ID: b.ID}
+	}
+	pairs, problems := importdesc.Pair(blocks, descs)
+	var undescribed, msgs []string
+	for _, err := range problems {
+		var p *importdesc.Problem
+		if errors.As(err, &p) && p.Kind == importdesc.NoDescription {
+			undescribed = append(undescribed, p.To)
+			continue
+		}
+		msgs = append(msgs, err.Error())
+	}
+	if len(msgs) > 0 {
+		return nil, nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+	}
+	return pairs, undescribed, ""
+}
+
+// checkSchemas checks descs against the schema of stage's providers, initialised in its
+// directory, and says why it stops, or "" when every description is complete. With no
+// description it reads nothing.
+func (j job) checkSchemas(stage string, descs []importdesc.Description, tofuEnv []string) string {
+	if len(descs) == 0 {
+		return ""
+	}
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"providers", "schema", "-json"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
+	if f := res.Failed(err); f != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + f.Error()
+	}
+	schemas, err := ParseSchemas([]byte(res.Stdout))
+	if err != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + err.Error()
+	}
+	var msgs []string
+	for _, d := range descs {
+		if err := schemas.Check(d); err != nil {
+			msgs = append(msgs, err.Error())
+		}
+	}
+	if len(msgs) == 0 {
+		return ""
+	}
+	return "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// undescribedMessage is Plan's stop for a stage whose code would adopt the objects at
+// addresses, which no description describes (spec stage-import).
+func undescribedMessage(stage string, addresses []string) string {
+	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
+		" (not in its state yet) with no description: describe each object to import in its own file of tofu/" + stage +
+		"/imports/ (<YYYY-MM-DD>-<name>.json), beside its import block"
 }
 
 // known reports whether stage names a stage directory under tofu/.

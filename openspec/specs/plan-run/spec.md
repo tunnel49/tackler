@@ -139,7 +139,8 @@ sign-in or write a credential file, and SHALL NOT pass the job's own credentials
 ### Requirement: A stage that can't be planned fails the run
 When `stage plan` would stop for a stage the run has reached, the run SHALL stop with that stage's
 message, use no later stage and report no stage to apply, even when an earlier stage was planned.
-This includes a reached stage whose code would adopt an object not yet in its state.
+This includes a reached stage whose code would adopt an object not yet in its state without a
+description of it (spec `stage-import`).
 
 #### Scenario: A stage's plan fails
 - **WHEN** a valid run is made and OpenTofu's plan of stage `1-resman` fails
@@ -157,8 +158,8 @@ This includes a reached stage whose code would adopt an object not yet in its st
 - **AND** stages `1-resman` and `2-workloads` are not used
 
 #### Scenario: A reached stage would adopt an object
-- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units`, stage `1-resman`'s state holds no `google_folder.units`, and `sealed-plan/plan-meta.json` exists before the run
-- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units` and `needs an approved run that reads the live objects`
+- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units`, `tofu/1-resman/` holds no description of it, stage `1-resman`'s state holds no `google_folder.units`, and `sealed-plan/plan-meta.json` exists before the run
+- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units` and `no description`
 - **AND** stage `0-bootstrap` was planned, stage `1-resman` is not planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
 
 ### Requirement: The run reports at most one stage to apply

@@ -8,6 +8,7 @@ package citrack_test
 
 import (
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -284,37 +285,14 @@ func hasError(log, msg string) bool {
 // stage1Maintenance is tofu/1-resman/maintenance.tf before the pull request: one comment line.
 const stage1Maintenance = "# State maintenance of stage 1.\n"
 
-// adoptBlock is a dated import block a pull request adds to stage 1's maintenance.tf.
-const adoptBlock = `
-# 2026-12-14: adopt the weave folder made by hand
-import {
-  to = google_folder.unit["weave"]
-  id = "folders/123456789012"
-}
-`
-
-// addsAdoption is git's diff of a pull request that adds adoptBlock to stage 1's
-// maintenance.tf (lines 2 to 7).
-const addsAdoption = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
-index 6a7b8c9..0d1e2f3 100644
---- a/tofu/1-resman/maintenance.tf
-+++ b/tofu/1-resman/maintenance.tf
-@@ -1,0 +2,6 @@
-+
-+# 2026-12-14: adopt the weave folder made by hand
-+import {
-+  to = google_folder.unit["weave"]
-+  id = "folders/123456789012"
-+}
-`
-
 // Scenario: Added blocks pass
 func TestAddedBlocksPass(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + modified("tofu/2-workloads/maintenance.tf"),
-		diff:    addsAdoption + addsRename,
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed) + modified("tofu/2-workloads/maintenance.tf"),
+		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription) + addsRename,
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf":    stage1Maintenance + adoptBlock,
+			"tofu/1-resman/maintenance.tf":    stage1Maintenance + auditBlock,
+			auditDescribed:                    auditDescription,
 			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
 		},
 	})
@@ -646,6 +624,180 @@ index 3b18e51..8d1f2a4 100644
 	wantRefused(t, "A comparison ci can't read is refused", res, "can't read git's comparison")
 }
 
+// auditBlock is a dated import block for google_folder.audit that a pull request adds to
+// stage 1's maintenance.tf (lines 2 to 7, after stage1Maintenance).
+const auditBlock = `
+# 2026-12-14: adopt the audit folder made by hand
+import {
+  to = google_folder.audit
+  id = "folders/456"
+}
+`
+
+// addsAuditBlock is git's diff of a pull request that adds auditBlock to stage 1's
+// maintenance.tf.
+const addsAuditBlock = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+index 6a7b8c9..0d1e2f3 100644
+--- a/tofu/1-resman/maintenance.tf
++++ b/tofu/1-resman/maintenance.tf
+@@ -1,0 +2,6 @@
++
++# 2026-12-14: adopt the audit folder made by hand
++import {
++  to = google_folder.audit
++  id = "folders/456"
++}
+`
+
+// auditDescription is the description of google_folder.audit with id folders/456; its
+// attributes hold described-value-x.
+const auditDescription = `{
+  "to": "google_folder.audit",
+  "id": "folders/456",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 0,
+  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+}
+`
+
+// auditDescribed is the place of auditDescription.
+const auditDescribed = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+
+// addsFile is git's diff of a pull request that adds the file p holding content.
+func addsFile(p, content string) string {
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	return "diff --git a/" + p + " b/" + p + "\nnew file mode 100644\nindex 0000000..9a8b7c6\n--- /dev/null\n+++ b/" + p +
+		"\n@@ -0,0 +1," + strconv.Itoa(len(lines)) + " @@\n+" + strings.Join(lines, "\n+") + "\n"
+}
+
+// Scenario: A pull request that adds an import block with its description
+func TestAPullRequestThatAddsAnImportBlockWithItsDescription(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantTrack(t, "A pull request that adds an import block with its description", res, "maintenance")
+}
+
+// Scenario: A JSON file elsewhere is another file
+func TestAJSONFileElsewhereIsAnotherFile(t *testing.T) {
+	const elsewhere = "tofu/1-resman/audit-folder.json"
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(elsewhere),
+		diff:    addsAuditBlock + addsFile(elsewhere, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			elsewhere:                      auditDescription,
+		},
+	})
+	wantTrack(t, "A JSON file elsewhere is another file", res, "normal")
+}
+
+// Scenario: An added import block without its description is refused
+func TestAnAddedImportBlockWithoutItsDescriptionIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf"),
+		diff:    addsAuditBlock,
+		files:   map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock},
+	})
+	wantRefused(t, "An added import block without its description is refused", res,
+		"tofu/1-resman/maintenance.tf:4", "google_folder.audit", "no description")
+}
+
+// Scenario: A changed description is refused
+func TestAChangedDescriptionIsRefused(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + modified(auditDescribed),
+		diff: addsAuditBlock + `diff --git a/` + auditDescribed + ` b/` + auditDescribed + `
+index 3b18e51..8d1f2a4 100644
+--- a/` + auditDescribed + `
++++ b/` + auditDescribed + `
+@@ -6 +6 @@
+-  "attributes": {"display_name": "described-value-y", "parent": "organizations/1"}
++  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
+`,
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantRefused(t, "A changed description is refused", res, auditDescribed, "a maintenance pull request only adds new descriptions")
+}
+
+// Scenario: An added description that breaks a rule is refused
+func TestAnAddedDescriptionThatBreaksARuleIsRefused(t *testing.T) {
+	withNotes := strings.Replace(auditDescription, `"schema_version": 0,`, `"schema_version": 0, "notes": "made by hand",`, 1)
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, withNotes),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 withNotes,
+		},
+	})
+	wantRefused(t, "An added description that breaks a rule is refused", res, auditDescribed)
+}
+
+// Scenario: The added descriptions are listed
+func TestTheAddedDescriptionsAreListed(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                 auditDescription,
+		},
+	})
+	wantTrack(t, "The added descriptions are listed", res, "maintenance")
+	holds := func(texts ...string) bool {
+		for _, l := range strings.Split(res.Summary, "\n") {
+			all := true
+			for _, w := range texts {
+				all = all && strings.Contains(l, w)
+			}
+			if all {
+				return true
+			}
+		}
+		return false
+	}
+	if !holds("tofu/1-resman/maintenance.tf:4", "import", "google_folder.audit") {
+		t.Errorf("the step summary doesn't list the import block:\n%s", res.Summary)
+	}
+	if !holds(auditDescribed, "google_folder.audit", "folders/456") {
+		t.Errorf("no line of the step summary lists the description with its to and id:\n%s", res.Summary)
+	}
+	for name, text := range map[string]string{"step summary": res.Summary, "stdout": res.Stdout, "stderr": res.Stderr} {
+		if strings.Contains(text, "described-value-x") {
+			t.Errorf("the %s shows an attribute's value:\n%s", name, text)
+		}
+	}
+}
+
+// Scenario: The added descriptions are listed (an ID holding a backtick is listed as one code
+// span, so it can't break out of the run page's Markdown)
+func TestTheAddedDescriptionsAreListedWithABacktick(t *testing.T) {
+	const id = "folders/4`56"
+	tick := func(s string) string { return strings.ReplaceAll(s, `"folders/456"`, `"`+id+`"`) }
+	res := decide(t, decision{
+		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		diff:    tick(addsAuditBlock) + addsFile(auditDescribed, tick(auditDescription)),
+		files: map[string]string{
+			"tofu/1-resman/maintenance.tf": stage1Maintenance + tick(auditBlock),
+			auditDescribed:                 tick(auditDescription),
+		},
+	})
+	wantTrack(t, "The added descriptions are listed", res, "maintenance")
+	want := "id `` " + id + " ``"
+	if !strings.Contains(res.Summary, want) {
+		t.Errorf("the step summary doesn't list the ID as the code span %q:\n%s", want, res.Summary)
+	}
+}
+
 // --- Requirement: Everything on a run's summary is also in its log (change summaries-in-the-log) ---
 
 // Scenario: ci's maintenance listing is in the log
@@ -660,7 +812,7 @@ func TestCisMaintenanceListingIsInTheLog(t *testing.T) {
 	for _, l := range strings.Split(res.Stderr, "\n") {
 		l = strings.TrimSpace(l)
 		heading = heading || l == "ci: maintenance pull request"
-		skipped = skipped || l == "The build and the acceptance tests are skipped. The blocks it adds:"
+		skipped = skipped || l == "The build and the acceptance tests are skipped. The blocks and descriptions it adds:"
 		block = block || strings.HasPrefix(l, "- tofu/2-workloads/maintenance.tf:") && strings.Contains(l,
 			`: moved from module.labels.github_label.this["tackler/tackler:smoke"] to module.labels.github_label.this["tackler/tackler:proof"] — 2026-12-14: rename tackler:smoke`)
 		if strings.HasPrefix(l, "#") || strings.Contains(l, "`") {

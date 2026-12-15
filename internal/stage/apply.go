@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/runpage"
@@ -41,6 +43,12 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, "can't read the code of stage "+stage+": "+err.Error())
 	}
 	if msg := missingDeclared(stage, declared, get); msg != "" {
+		return stop(stderr, msg)
+	}
+	// The sealed objects to import are found in the checkout's code and descriptions, checked
+	// as Plan checks them, before any call (design.md Decision 4 of import-declared-state).
+	toImport, msg := j.importsToApply(stage, cfg.imports)
+	if msg != "" {
 		return stop(stderr, msg)
 	}
 	seed, bucket := cfg.seed, cfg.bucket
@@ -153,17 +161,50 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		fresh = []byte(shown.Stdout)
 	}
-	// Apply adopts nothing (plan-refuses-adoption, Decision 7): a plan that imports stops here,
+	// Apply adopts only the sealed imports (spec stage-import): any other import stops here,
 	// before the comparison and before any write access.
-	adopt, err := importedBy(approved, fresh)
+	sealed := map[string]string{}
+	for _, d := range toImport {
+		sealed[d.To] = d.ID
+	}
+	adopt, err := importedBy(approved)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
+	imported, err := ImportIDs(fresh)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	for a := range imported {
+		if _, ok := sealed[a]; !ok {
+			adopt = append(adopt, a)
+		}
+	}
+	slices.Sort(adopt)
+	adopt = slices.Compact(adopt)
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
-			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+			" (not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/"+stage+
+			"/imports/ beside its import block, and a new Setup · Plan")
 	}
-	diffs, err := ComparePlans(approved, fresh)
+	if msg := unmadeImports(toImport, imported); msg != "" {
+		return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+	}
+	// Each object to import must be, live, exactly as described; else nothing is written, not
+	// even the live objects' record (spec stage-import).
+	live, err := LiveDifferences(fresh, toImport)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	if len(live) > 0 {
+		msg := "nothing was applied to stage " + stage + ": " + liveMessage(live) +
+			"; nothing was imported and the live objects were not recorded in the state: describe each object as it is in a new pull request, then run Setup · Plan again"
+		if err := runpage.Append(j.path(cfg.summary), stderr, notImported(stage, live)); err != nil {
+			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		}
+		return stop(stderr, msg)
+	}
+	diffs, err := CompareImporting(approved, fresh, sealed)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
@@ -216,7 +257,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
 		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
-	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage)); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage, toImport)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0
@@ -231,6 +272,7 @@ type applyConfig struct {
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
 	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
+	imports     []string // the sealed objects to import (spec stage-import)
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -273,6 +315,8 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	var bad []string
 	c.untaint, bad = untaintAddresses(get)
 	problems = append(problems, bad...)
+	c.imports, bad = addressList(get, "IMPORTS")
+	problems = append(problems, bad...)
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)
 	}
@@ -282,4 +326,60 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 // oneLine is err's message on one line.
 func oneLine(err error) string {
 	return strings.Join(strings.Fields(err.Error()), " ")
+}
+
+// importsToApply are the descriptions of the sealed objects to import at addresses, read from
+// stage's code and descriptions with the text checks Plan makes, or why Apply stops.
+func (j job) importsToApply(stage string, addresses []string) ([]importdesc.Description, string) {
+	blocks, err := FindImports(j.path(filepath.Join("tofu", stage)))
+	if err != nil {
+		return nil, "can't read the code of stage " + stage + ": " + err.Error()
+	}
+	pairs, undescribed, msg := j.pairedImports(stage, blocks)
+	if msg != "" {
+		return nil, msg
+	}
+	var descs []importdesc.Description
+	var problems []string
+	for _, a := range addresses {
+		i := slices.IndexFunc(pairs, func(p importdesc.Paired) bool { return p.Description.To == a })
+		switch {
+		case i >= 0:
+			descs = append(descs, pairs[i].Description)
+		case slices.Contains(undescribed, a):
+			problems = append(problems, a+" has no description in tofu/"+stage+"/imports/")
+		default:
+			problems = append(problems, a+" has no import block in tofu/"+stage+"/ and no description in tofu/"+stage+"/imports/")
+		}
+	}
+	if len(problems) > 0 {
+		return nil, "nothing was applied to stage " + stage + ": the sealed objects to import (IMPORTS) can't be found in the checkout: " +
+			strings.Join(problems, "; ") + "; run Setup · Plan again"
+	}
+	return descs, ""
+}
+
+// unmadeImports says which sealed imports the new plan, importing the objects in imported
+// (address to ID), doesn't make, or makes with another ID; "" when it makes each.
+func unmadeImports(sealed []importdesc.Description, imported map[string]string) string {
+	var problems []string
+	for _, d := range sealed {
+		id, ok := imported[d.To]
+		switch {
+		case !ok:
+			problems = append(problems, "the new plan doesn't import "+d.To+", which was sealed to import")
+		case id != d.ID:
+			problems = append(problems, "the new plan imports "+d.To+" with another ID than the sealed "+d.ID)
+		}
+	}
+	return strings.Join(problems, "; ")
+}
+
+// liveMessage names each object that differs from its description, with the attribute names.
+func liveMessage(live []LiveDifference) string {
+	parts := make([]string, len(live))
+	for i, d := range live {
+		parts[i] = d.Object + " differs from its description (" + d.Description + ") in " + strings.Join(d.Attributes, ", ")
+	}
+	return strings.Join(parts, "; ")
 }

@@ -4,14 +4,21 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/importdesc"
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
-// in which modules, the state generation, the objects Apply will untaint, if any, and the plan's
-// text. Four backticks, so triple backticks in the plan don't close the block.
+// in which modules, the state generation, the objects Apply will untaint and import, if any, and
+// the plan's text. Four backticks, so triple backticks in the plan don't close the block.
 func summary(p planned) string {
 	verdict := "none"
 	switch {
+	case p.untaintOnly && p.importOnly:
+		verdict = "untaint and import only"
+	case p.importOnly:
+		verdict = "import only"
 	case p.untaintOnly:
 		verdict = "untaint only"
 	case p.changes:
@@ -28,7 +35,14 @@ func summary(p planned) string {
 	if len(p.untaint) > 0 {
 		untaint.WriteString("Objects Apply will untaint:\n")
 		for _, a := range p.untaint {
-			untaint.WriteString("- " + span(a) + "\n")
+			untaint.WriteString("- " + annotate.Span(a) + "\n")
+		}
+		untaint.WriteString("\n")
+	}
+	if len(p.imports) > 0 {
+		untaint.WriteString("Objects Apply will import:\n")
+		for _, d := range p.imports {
+			untaint.WriteString("- " + annotate.Span(d.To) + " (ID " + annotate.Span(d.ID) + ")\n")
 		}
 		untaint.WriteString("\n")
 	}
@@ -128,31 +142,23 @@ func differencesLog(stage string, diffs []Difference) string {
 // code puts s in a Markdown code span that holds in a table cell: | escaped, and a backtick
 // in s answered with a longer fence.
 func code(s string) string {
-	return span(strings.ReplaceAll(s, "|", `\|`))
+	return annotate.Span(strings.ReplaceAll(s, "|", `\|`))
 }
 
-// span puts s in a Markdown code span, a backtick in s answered with a longer fence.
-func span(s string) string {
-	if !strings.Contains(s, "`") {
-		return "`" + s + "`"
-	}
-	longest, run := 0, 0
-	for _, r := range s {
-		if r == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
+// applied is the run page section for a stage that was applied, with the objects it
+// imported, if any.
+func applied(stage string, imported []importdesc.Description) string {
+	var b strings.Builder
+	b.WriteString("## Stage " + stage + ": applied\n\n" +
+		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n")
+	if len(imported) > 0 {
+		b.WriteString("Imported:\n")
+		for _, d := range imported {
+			b.WriteString("- " + annotate.Span(d.To) + " (ID " + annotate.Span(d.ID) + ")\n")
 		}
+		b.WriteString("\n")
 	}
-	fence := strings.Repeat("`", longest+1)
-	return fence + " " + s + " " + fence
-}
-
-// applied is the run page section for a stage that was applied.
-func applied(stage string) string {
-	return "## Stage " + stage + ": applied\n\n" +
-		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
+	return b.String()
 }
 
 // untainted is the run page section for the objects Apply untainted before its new plan.
@@ -160,7 +166,7 @@ func untainted(stage string, addresses []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Stage %s: untainted\n\nApply untainted the objects the approved plan names, before planning again:\n\n", stage)
 	for _, a := range addresses {
-		b.WriteString("- " + span(a) + "\n")
+		b.WriteString("- " + annotate.Span(a) + "\n")
 	}
 	b.WriteString("\n")
 	return b.String()
@@ -172,4 +178,23 @@ func wereUntainted(addresses []string) string {
 		return addresses[0] + " was untainted"
 	}
 	return strings.Join(addresses, ", ") + " were untainted"
+}
+
+// notImported is the run page section for objects to import that differ from their
+// descriptions: each object, its description and the names of the attributes that differ;
+// never a value.
+func notImported(stage string, live []LiveDifference) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
+	b.WriteString("Apply's new plan read the objects to import, and they differ from their descriptions. Nothing was applied, nothing was imported, and the live objects were not recorded in the state.\n\n")
+	b.WriteString("| Object | Description | Attributes that differ |\n|---|---|---|\n")
+	for _, d := range live {
+		names := make([]string, len(d.Attributes))
+		for i, a := range d.Attributes {
+			names[i] = code(a)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", code(d.Object), code(d.Description), strings.Join(names, ", "))
+	}
+	b.WriteString("\n")
+	return b.String()
 }

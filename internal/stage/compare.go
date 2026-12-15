@@ -30,6 +30,7 @@ type resourceChange struct {
 	Mode            string `json:"mode"`
 	Deposed         string `json:"deposed"`
 	PreviousAddress string `json:"previous_address"`
+	ProviderName    string `json:"provider_name"`
 	Change          struct {
 		Actions      []string `json:"actions"`
 		Before       any      `json:"before"`
@@ -64,6 +65,13 @@ func readPlan(data []byte) (showPlan, error) {
 // ComparePlans compares two plans as `tofu show -json` prints them and lists where they
 // propose different changes; none means they agree.
 func ComparePlans(approved, fresh []byte) ([]Difference, error) {
+	return CompareImporting(approved, fresh, nil)
+}
+
+// CompareImporting is ComparePlans for a new plan that imports the sealed objects, sealed
+// mapping each address to its import ID: the new plan's import of a sealed object with its ID
+// is not a difference, and its change is compared as any other (spec stage-import).
+func CompareImporting(approved, fresh []byte, sealed map[string]string) ([]Difference, error) {
 	a, err := readPlan(approved)
 	if err != nil {
 		return nil, err
@@ -72,7 +80,7 @@ func ComparePlans(approved, fresh []byte) ([]Difference, error) {
 	if err != nil {
 		return nil, err
 	}
-	ac, fc := a.changes(), f.changes()
+	ac, fc := a.changes(nil), f.changes(sealed)
 	var keys []string
 	for k := range ac {
 		keys = append(keys, k)
@@ -138,15 +146,16 @@ func (d described) label() string {
 	return strings.Join(parts, "+")
 }
 
-// changes are a plan's changes by key; a key not there has action "none".
-func (p showPlan) changes() map[string]described {
+// changes are a plan's changes by key; a key not there has action "none". The import of a
+// sealed object (address to import ID) with its ID is not counted as an import.
+func (p showPlan) changes(sealed map[string]string) map[string]described {
 	out := map[string]described{}
 	for _, rc := range p.ResourceChanges {
 		if rc.Mode == "data" {
 			continue
 		}
 		d := described{actions: strings.Join(rc.Change.Actions, ","), from: rc.PreviousAddress}
-		if rc.Change.Importing != nil {
+		if id, ok := sealed[rc.Address]; rc.Change.Importing != nil && !(ok && id == rc.Change.Importing.ID) {
 			d.importing = "id:" + rc.Change.Importing.ID
 		}
 		if (d.actions == "no-op" || d.actions == "read") && d.importing == "" && d.from == "" {

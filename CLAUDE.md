@@ -37,7 +37,9 @@ config/              what to manage, as data: github/ (repos, labels.yaml (exist
                      gcp/ (org.yaml: approver_github_id, stages: (the
                      read-write identities' roles) and stage 0's baseline: logs, policies,
                      groups, contacts; units.yaml: the units, stage 1's folders)
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside);
+tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside;
+                     imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
+                     as a pull request needs them);
                      tofu/0-bootstrap/ exists (versions, variables, locals, seed
                      (with the seed project's APIs, the sign-in service's image repository
                      and account), organization (folder units and
@@ -99,7 +101,18 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   faked in-process with `fakecli.InProcess(t).Runner()`. If a behaviour can't be tested through
   the API, restructure the code first so it can.
 - Commands so far: `cmd/stage` (`stage plan <stage>`, which refuses a stage whose code would
-  adopt an object not in its state (its `import` blocks, found in the code before any call),
+  adopt an object not in its state with no description (its `import` blocks, found in the code
+  before any call, paired by address with the descriptions in `tofu/<stage>/imports/`, read as
+  text before any call: a description without its block, a block whose `id` isn't one literal
+  string or differs, two blocks for one object stop it; spec `stage-import`); for a stage with
+  `import` blocks it reads the state once (`tofu state pull`, never shown), checks each
+  description of an object not in the state against the providers' schema after `tofu init`
+  (`tofu providers schema -json`, offline: the type, `schema_version`, exactly the schema's
+  attribute and block names, no type with a sensitive attribute) and plans a scratch copy of
+  the stage whose state is seeded with the described objects (`stage.Seed`, as for an untaint),
+  so the sealed plan holds no import; the imports alone make it a stage to apply (`Changes:
+  import only`, or `untaint and import only`) and its run page section lists `Objects Apply will
+  import:` (address and ID) above the plan,
   stops `1-resman` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`, the
   `units` folder's ID, read with the stage's read-only access) is missing or can't be read,
   and `2-workloads` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
@@ -109,8 +122,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2), `SIGNIN_IMAGE`
   (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; and
-  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
-  stage to apply and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
+  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which reads every
+  stage's descriptions as text before its first call, seals the stage to apply (the record's
+  `imports`: address, ID, description path and its SHA-256, sorted by address) and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
   `GITHUB_REPOSITORY`) (stage 2 leaves out, with `-exclude`, each module whose App or the read-only
   App isn't ready: manifest, client ID, an enabled key version; the run page says what to do,
   and the seal carries the modules left out in `2-workloads/left-out.json`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
@@ -119,8 +133,19 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   plans that stage against an untainted copy in a scratch copy of the stage (local backend,
   removed at the end) and seals it with the addresses, even with no other change;
   `stage apply <stage>`, which plans again against the live objects and applies
-  only when that plan agrees with the sealed one and neither plan imports an object, run by
-  `.github/workflows/apply.yaml`; when they disagree it applies nothing, lists the differences
+  only when that plan agrees with the sealed one and imports exactly the sealed objects, run by
+  `.github/workflows/apply.yaml`; given `IMPORTS` (from `plan-id open` only, addresses
+  separated by spaces) it stops in this order: the stage's import blocks and descriptions with
+  Plan's text checks (on every Apply, `IMPORTS` or not) and each sealed address's description
+  found, before any call; after its new plan (refresh on, the `import` blocks in the code, no
+  `tofu import`), any import not sealed in either plan, a sealed one the new plan doesn't make
+  or makes with another ID; a live object that differs from its description (the plan's
+  `provider_name`, the attribute names and values as JSON, `null` unlike `{}`/`[]`/`""`; names
+  only, written to the log and the run page's "not imported" section); then the comparison (a
+  sealed import agreeing); nothing is imported, no write token got and no image pushed before
+  every check passed (an untaint comes before the new plan, as without imports), and the
+  refresh-only record of the live objects follows only a plain disagreement of the plans; applying its own plan performs the imports, and the "applied"
+  section lists them under `Imported:` (address and ID); when they disagree it applies nothing, lists the differences
   (names only) in the log and on the run page, records the live objects in the state
   (`tofu apply -refresh-only`, the new plan's access, its output not shown; no other stop
   writes the state) and exits 1, so the next Plan shows the change they need; given `UNTAINT` (from `plan-id open` only) it checks them
@@ -133,19 +158,30 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   `<location>-docker.pkg.dev/<seed>/tackler/…@<SIGNIN_IMAGE>`, blobs the repository lacks then
   the manifest by digest; `stage.Main(r, registry, dir, …)`: `registry` replaces
   `https://<the image's host>` in tests), logic in `internal/stage` (also
-  the plan comparison, the `import`-block finder and stage 2's module table); `internal/apptoken`
+  the plan comparison, the `import`-block finder, stage 2's module table, `Seed` (a pulled
+  state with described objects added: joins its resource or a new one, lineage kept, serial
+  + 1), the schema check (`ParseSchemas`, `Check`) and `LiveDifferences`);
+  `internal/importdesc` (descriptions, design.md Decision 1 of `import-declared-state`: a JSON
+  object of exactly `to`, `id`, `provider` (as the state writes it), `schema_version` and
+  `attributes` (an instance's, as the state holds them); `Read`, `ReadAll`, `CheckPath`,
+  `Parse`, `Pair` with blocks by address; messages name files, addresses and attribute names,
+  never a value; used by ci's rules, Plan and Apply); `internal/apptoken`
   (GitHub App tokens: logins signed by Cloud KMS through `gcloud`, installation tokens,
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
-  plan ID; `open` outputs `stage`, `state-generation`, `modules` and `untaint`), logic in
-  `internal/planid` (also the seal, whose record holds the `untaint` list); `cmd/ci-track` (ci's track, run by
+  plan ID; `open` checks each recorded description's SHA-256 in the checkout and outputs
+  `stage`, `state-generation`, `modules`, `untaint` and `imports` (addresses separated by
+  spaces)), logic in `internal/planid` (also the seal, whose record holds the `untaint` list and
+  the `imports`); `cmd/ci-track` (ci's track, run by
   `.github/workflows/ci.yaml` after the toolchain: for a pull request (`GITHUB_EVENT_NAME`) it
   lists the files changed from the merge base of `BASE_SHA` and `HEAD_SHA` (`git diff --raw -z`,
-  never quoted; git through `run.Runner`); only `maintenance.tf` files under `tofu/` changed →
-  it checks the pull request only adds whole blocks (no deleted or renamed file, no mode
+  never quoted; git through `run.Runner`); only `maintenance.tf` files and descriptions
+  (`tofu/<n>-<name>/imports/*.json`) under `tofu/` changed → it checks the pull request only
+  adds whole blocks and new description files (no deleted or renamed file, no mode
   change, a patch header it can't read stops it), runs the maintenance rules on `tofu/`, has `tofu fmt` (not writing) read each
-  `maintenance.tf`, lists the added blocks on the run page and hands on `track=maintenance`;
+  `maintenance.tf`, lists the added blocks and descriptions (`to` and `id`, never an attribute)
+  on the run page and hands on `track=maintenance`;
   anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
   rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);
   `cmd/require-operator` (Admin or
@@ -187,7 +223,7 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
-  every line), `internal/runpage` (the one writer of the run page: `Append` writes a section to
+  every line; `Span`, a run page's code span that a backtick can't break), `internal/runpage` (the one writer of the run page: `Append` writes a section to
   `GITHUB_STEP_SUMMARY` and its log copy first, `Log` the copy alone, `Text` the plain text), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
   and `Fake.Runner()`, that record calls; refuse
@@ -282,8 +318,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   a `maintenance.tf` of a stage directory or a module directory under it (`import` only in the
   stage's own), which holds nothing else but comments and blank lines; each block with a
   comment directly above whose first line is `# YYYY-MM-DD: <why>`; `removed` always with
-  `lifecycle { destroy = false }`. ci has two tracks: a pull request that changes only
-  `maintenance.tf` files under `tofu/`, and only adds whole blocks, takes the maintenance track
+  `lifecycle { destroy = false }`. An `import` block for an object not in the state needs a
+  description (spec `stage-import`): `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json`, only
+  there, one per block, paired by `to` with the same `id`, complete for its type as the state
+  would hold it, no type with a sensitive attribute (descriptions are public). ci has two
+  tracks: a pull request that changes only `maintenance.tf` files and descriptions under
+  `tofu/`, and only adds whole blocks and new description files, takes the maintenance track
   and skips the unit and behaviour tests, the OpenSpec validation and actionlint; anything else
   runs everything. A block tied to a code change goes in that change's (normal) pull request;
   blocks are removed in a normal pull request.

@@ -270,9 +270,17 @@ func onlyReads(t *testing.T, res inproc.Result) {
 	t.Helper()
 	allowed := map[string][][]string{
 		"gcloud": readOnlyGcloud,
-		"tofu":   {{"init"}, {"plan"}, {"show"}},
+		// The stage's state is read with `tofu state pull` for an import block, and the
+		// providers' schema for a description (design.md Decisions 2 and 3 of
+		// import-declared-state, spec stage-plan "No writing command is called").
+		"tofu": {{"init"}, {"plan"}, {"show"}, {"state", "pull"}, {"providers", "schema"}},
 	}
 	for _, c := range res.Calls {
+		// The seeded copy is written only to the scratch copy's own state, never in a stage's
+		// directory (stateLeftAsItWas checks its backend is local).
+		if c.Is("tofu", "state", "push") && !slices.ContainsFunc(roStages, func(s roStage) bool { return res.Rel(c.Dir) == s.dir() }) {
+			continue
+		}
 		ok := false
 		for _, prefix := range allowed[c.Program] {
 			ok = ok || c.Is(c.Program, prefix...)

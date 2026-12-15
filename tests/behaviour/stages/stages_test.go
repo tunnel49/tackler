@@ -930,6 +930,8 @@ type planChange struct {
 		Actions []string       `json:"actions"`
 		Before  map[string]any `json:"before"`
 		After   map[string]any `json:"after"`
+		// Importing is set when the change imports the object.
+		Importing json.RawMessage `json:"importing"`
 	} `json:"change"`
 }
 

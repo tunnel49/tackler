@@ -12,13 +12,13 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/tofuplan"
 )
 
-var stateShowCall = []string{"show", "-json"}
+var statePullCall = []string{"state", "pull"}
 
 func importBlock(to string) string { return "import {\n  to = " + to + "\n  id = \"x\"\n}\n" }
 
 // planResmanWith plans stage 1-resman with the given code files and state.
 func planResmanWith(t *testing.T, code map[string]string, state string, planExit int) inproc.Result {
-	f := resmanFake(t, planExit, fakecli.Exact(fakecli.Answer{Stdout: state}, "tofu", stateShowCall...))
+	f := resmanFake(t, planExit, fakecli.Exact(fakecli.Answer{Stdout: state}, "tofu", statePullCall...))
 	files := map[string]string{}
 	for name, content := range code {
 		files["tofu/1-resman/"+name] = content
@@ -28,25 +28,25 @@ func planResmanWith(t *testing.T, code map[string]string, state string, planExit
 }
 
 // Scenario: An object already in the state is not adopted again
-func TestImportBlocksAddOneShowOfTheStateAfterInit(t *testing.T) {
+func TestImportBlocksAddOnePullOfTheStateAfterInit(t *testing.T) {
 	res := planResmanWith(t, map[string]string{"adopt.tf": importBlock("google_folder.units")},
-		`{"values":{"root_module":{"resources":[{"address":"google_folder.units","mode":"managed"}]}}}`, 2)
+		`{"version":4,"resources":[{"mode":"managed","type":"google_folder","name":"units","instances":[{"attributes":{}}]}]}`, 2)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, stateShowCall, planCall, showCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall, planCall, showCall)
 }
 
 // Scenario: Every object to adopt is named
-func TestAdoptedAddressesAreSortedOnce(t *testing.T) {
+func TestAdoptedAddressesAreSorted(t *testing.T) {
 	res := planResmanWith(t, map[string]string{
 		"a.tf": importBlock("google_folder.z") + importBlock("google_folder.b"),
-		"b.tf": importBlock("google_folder.z"),
+		"b.tf": importBlock("google_folder.m"),
 	}, `{}`, 2)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.z (") {
+	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.m, google_folder.z (") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, stateShowCall)
+	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall)
 }
 
 // Scenario: An import block with for_each or a computed address
@@ -102,8 +102,9 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.z", "google_folder.b")}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.b", "google_folder.c")}, "tofu", showFreshCall...))
 	res := applyResman(t, f)
-	want := "::error::nothing was applied to stage 1-resman: the plan would adopt google_folder.b, google_folder.c, google_folder.z; " +
-		"Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)\n"
+	want := "::error::nothing was applied to stage 1-resman: the plan would adopt google_folder.b, google_folder.c, google_folder.z " +
+		"(not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/1-resman/imports/ " +
+		"beside its import block, and a new Setup · Plan\n"
 	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
 		t.Fatalf("exit %d: %q", res.Code, res.Stderr)
 	}
@@ -113,7 +114,7 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 // Scenario: An object already in the state is not adopted again
 func TestTheStateIsNeverPrinted(t *testing.T) {
 	res := planResmanWith(t, map[string]string{"adopt.tf": importBlock("google_folder.units")},
-		`{"values":{"root_module":{"resources":[{"address":"google_folder.units","mode":"managed","values":{"secret":"state-value-xyz"}}]}}}`, 2)
+		`{"version":4,"resources":[{"mode":"managed","type":"google_folder","name":"units","instances":[{"attributes":{"secret":"state-value-xyz"}}]}]}`, 2)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
