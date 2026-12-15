@@ -85,3 +85,22 @@ func TestNoRowsWhenTheInstalledAppsCouldntBeRead(t *testing.T) {
 		t.Errorf("the page shows a row for t49-tackler-labels though the installed Apps couldn't be read:\n%s", p.body)
 	}
 }
+
+// Requirement: Signed in, the setup page is the App status
+
+// Scenario: Signed in, /setup leads to the App status
+func TestSignedInSetupLeadsToTheAppStatus(t *testing.T) {
+	s := start(t)
+	session := s.signedIn(t)
+	before := s.requests()
+	p := s.get(t, "/setup", session)
+	if p.status != 303 || p.header.Get("Location") != "/" {
+		t.Errorf("GET /setup signed in = %d to %q, want 303 to /", p.status, p.header.Get("Location"))
+	}
+	if got := p.header.Values("Set-Cookie"); len(got) != 0 {
+		t.Errorf("the answer sets cookies %q, want none", got)
+	}
+	if n := s.requests() - before; n != 0 {
+		t.Errorf("%d requests reached the fakes, want none", n)
+	}
+}
