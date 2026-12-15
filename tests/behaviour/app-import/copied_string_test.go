@@ -1,6 +1,7 @@
 package appimport_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -53,5 +54,22 @@ func TestSpacesAroundTheStringAreIgnored(t *testing.T) {
 	}
 	if n := len(imports(res)); n != 1 {
 		t.Errorf("%d key imports, want 1", n)
+	}
+}
+
+// Scenario: The log names the App first
+func TestTheLogNamesTheAppFirst(t *testing.T) {
+	res, _ := runImport(t, importRun{listFails: true})
+	if res.Code == 0 {
+		t.Fatal("exit 0, want a stop: Google refused to list the key ring")
+	}
+	log := res.Stdout + res.Stderr
+	if !strings.Contains(log, labelsName(t)) {
+		t.Errorf("the log doesn't name %s:\n%s", labelsName(t), log)
+	}
+	for name, text := range map[string]string{"log": log, "run summary": res.Summary} {
+		if strings.Contains(text, code) {
+			t.Errorf("the %s holds the code:\n%s", name, text)
+		}
 	}
 }
