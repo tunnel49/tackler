@@ -27,7 +27,8 @@ func TestAnAppThatIsntInstalled(t *testing.T) {
 // Scenario: The sign-in App's row
 func TestTheSignInAppsRow(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
-		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z"},
+		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
 	if !rowWith(p.body, "t49-tackler-signin", "not installed", `href="/setup"`) || rowWith(p.body, "t49-tackler-signin", "/setup?app=") {
 		t.Errorf("the sign-in App's row doesn't link to /setup alone:\n%s", p.body)
