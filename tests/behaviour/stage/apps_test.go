@@ -276,7 +276,7 @@ func TestAModuleLeftOutForItsKey(t *testing.T) {
 	res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("planning", "DISABLED")}})
 	wantLeftOut(t, res, "planning")
 	lines, _ := leftOutLines(t, res.Summary)
-	mentions(t, moduleLine(lines, "planning"), "tackler-role=app-planning", "no enabled version", "Setup · Import an App key", bootstrapPage)
+	mentions(t, moduleLine(lines, "planning"), "tackler-role=app-planning", "no enabled version", "Setup · Import an App key", planningSetup)
 }
 
 // Scenario: Modules left out for the read-only App
