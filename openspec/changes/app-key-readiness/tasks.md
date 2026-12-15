@@ -10,8 +10,8 @@
 
 ## 2. Stages
 
-- [ ] 2.1 Scenario "The service's account reads the sign-in secret and lists the keys" (stage 0)
-- [ ] 2.2 Scenario "The service is given the key ring, the App keys' labels and the import page" (stage 2; every stage 2 test file and test command gets `kms_key_ring`)
+- [x] 2.1 Scenario "The service's account reads the sign-in secret and lists the keys" (stage 0)
+- [x] 2.2 Scenario "The service is given the key ring, the App keys' labels and the import page" (stage 2; every stage 2 test file and test command gets `kms_key_ring`)
 
 ## 3. Wrap-up
 

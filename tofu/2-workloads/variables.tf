@@ -35,6 +35,11 @@ variable "seed_project_number" {
   type        = string
 }
 
+variable "kms_key_ring" {
+  description = "Stage 0's key ring, projects/<seed>/locations/<location>/keyRings/<ring>: the sign-in service tells from it whether each App's key is imported."
+  type        = string
+}
+
 variable "location" {
   description = "Region of the sign-in service and its image repository: stage 0's location."
   type        = string

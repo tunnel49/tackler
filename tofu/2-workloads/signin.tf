@@ -4,11 +4,12 @@
 locals {
   signin_manifest = jsondecode(file("${path.module}/../../config/github/apps/signin.json"))
   # Every other App's manifest, in the order of their file names, which the service's /setup
-  # page offers to GitHub too.
-  app_manifests = [
+  # page offers to GitHub too, by its role (the file's name, <role>.json).
+  app_by_role = {
     for f in sort(fileset("${path.module}/../../config/github/apps", "*.json")) :
-    jsondecode(file("${path.module}/../../config/github/apps/${f}")) if f != "signin.json"
-  ]
+    trimsuffix(f, ".json") => jsondecode(file("${path.module}/../../config/github/apps/${f}")) if f != "signin.json"
+  }
+  app_manifests     = [for role in sort(keys(local.app_by_role)) : local.app_by_role[role]]
   signin_url        = "https://tackler-${var.seed_project_number}.${var.location}.run.app"
   signin_callback   = "${local.signin_url}/callback"
   signin_repository = "${var.location}-docker.pkg.dev/${var.seed_project}/tackler"
@@ -18,6 +19,9 @@ locals {
   # deterministic URL, so the App's callback is known before anything is deployed; the secret's
   # resource name, never its value; the sign-in App's manifest and the other Apps' (no secret
   # in them), which the service's /setup page offers to GitHub.
+  # Whether each App's key is imported (change app-key-readiness): the key ring, each App's key
+  # label (stage 0 labels an App's key tackler-role=app-<role>) and the page of the workflow that
+  # imports a key. Stage 2 has no input with the repository's name; this code lives in tackler.
   signin_settings = {
     APPROVER_GITHUB_ID = yamldecode(file("${path.module}/../../config/gcp/org.yaml")).approver_github_id
     GITHUB_ORG         = var.owner
@@ -25,6 +29,9 @@ locals {
     SIGNIN_SECRET      = "projects/${var.seed_project}/secrets/github-app-signin"
     SIGNIN_MANIFEST    = jsonencode(local.signin_manifest)
     APP_MANIFESTS      = jsonencode(local.app_manifests)
+    KEYRING            = var.kms_key_ring
+    APP_KEYS           = jsonencode({ for role, m in local.app_by_role : m.name => "app-${role}" })
+    APP_IMPORT_URL     = "https://github.com/${var.owner}/tackler/actions/workflows/app-import.yaml"
   }
 }
 
