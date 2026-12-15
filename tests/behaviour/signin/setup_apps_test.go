@@ -106,3 +106,13 @@ func TestTheReturnNamesTheApp(t *testing.T) {
 		t.Errorf("the return = %d with\n%s\nwant 200 holding t49-tackler-labels:c0de-setup", p.status, p.body)
 	}
 }
+
+// Scenario: The return's address can't change the App
+func TestTheReturnsAddressCantChangeTheApp(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetupOf(t, "t49-tackler-labels")
+	p := s.get(t, setupBack(state)+"&app=t49-tackler-signin", cookie)
+	if !strings.Contains(p.body, "t49-tackler-labels:c0de-setup") || strings.Contains(p.body, "t49-tackler-signin:c0de-setup") {
+		t.Errorf("the return = %d with\n%s\nwant t49-tackler-labels:c0de-setup only", p.status, p.body)
+	}
+}
