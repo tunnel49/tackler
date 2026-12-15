@@ -54,7 +54,10 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	_, code, _ := strings.Cut(input, ":")
+	_, code, named := strings.Cut(input, ":")
+	if !named {
+		return stop(stderr, "that isn't the string from the setup page: copy the whole string from the setup page, <App name>:<code>")
+	}
 	if !codeForm.MatchString(code) {
 		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
 	}
