@@ -43,13 +43,14 @@ type Config struct {
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
 	cfg      Config
-	client   *http.Client // every outgoing call, given up after cfg.CallTimeout
-	secret   string       // the sign-in secret's full name
-	address  string       // the service's own address, SERVICE_URL
-	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
-	org      string       // the organization, GITHUB_ORG
-	manifest string       // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
-	appName  string       // the sign-in App's name, from its manifest
+	client   *http.Client     // every outgoing call, given up after cfg.CallTimeout
+	secret   string           // the sign-in secret's full name
+	address  string           // the service's own address, SERVICE_URL
+	approver string           // the approver's GitHub user ID, APPROVER_GITHUB_ID
+	org      string           // the organization, GITHUB_ORG
+	manifest string           // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
+	appName  string           // the sign-in App's name, from its manifest
+	apps     []map[string]any // the other Apps' manifests, APP_MANIFESTS
 
 	mu        sync.Mutex
 	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
@@ -78,6 +79,11 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	manifest, appName, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL"))
+	if err != nil {
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	apps, err := readAppManifests(get("APP_MANIFESTS"))
 	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
@@ -113,6 +119,7 @@ func New(cfg Config) (*Service, error) {
 		org:      get("GITHUB_ORG"),
 		manifest: manifest,
 		appName:  appName,
+		apps:     apps,
 		sealer:   sealer,
 		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},

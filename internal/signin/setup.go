@@ -32,6 +32,16 @@ func readManifest(value, address string) (manifest, name string, err error) {
 	return string(b), name, err
 }
 
+// readAppManifests are the other Apps' manifests in value, APP_MANIFESTS, or an error when
+// value isn't a JSON array of named Apps.
+func readAppManifests(value string) ([]map[string]any, error) {
+	var apps []map[string]any
+	if json.Unmarshal([]byte(value), &apps) != nil {
+		return nil, errors.New("APP_MANIFESTS isn't a JSON array of App manifests")
+	}
+	return apps, nil
+}
+
 // setupCookie binds a browser to its setup's state, for setupLife.
 const setupCookie = "__Host-setup"
 
