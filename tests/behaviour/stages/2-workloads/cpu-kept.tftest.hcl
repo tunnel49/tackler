@@ -1,5 +1,6 @@
 # Scenario: CPU is kept between requests
-# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/signin-service/spec.md.)
+# (openspec/changes/archive/2026-12-15-signin-cpu-kept-with-limits/specs/signin-service/spec.md: the limits are
+# what makes the provider send the resources; it never sends cpu_idle false, run 49432524672.)
 
 mock_provider "github" {
   alias = "labels"
@@ -34,6 +35,10 @@ run "cpu_is_kept_between_requests" {
   assert {
     condition     = try(google_cloud_run_v2_service.tackler.template[0].containers[0].resources[0].cpu_idle == false, false)
     error_message = "the service's container does not keep its CPU between requests (template.containers.resources.cpu_idle is not false)"
+  }
+  assert {
+    condition     = try(google_cloud_run_v2_service.tackler.template[0].containers[0].resources[0].limits == tomap({ cpu = "1000m", memory = "512Mi" }), false)
+    error_message = "the service's container sets no limits of cpu 1000m and memory 512Mi, so the provider sends no resources and Cloud Run idles the CPU (it never sends cpu_idle false)"
   }
   assert {
     condition     = try(google_cloud_run_v2_service.tackler.template[0].scaling[0].min_instance_count, 0) == 0 || try(google_cloud_run_v2_service.tackler.template[0].scaling[0].min_instance_count == null, false)
