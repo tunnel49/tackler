@@ -1,5 +1,5 @@
 // Behaviour tests for `manual-issue`, one per scenario of
-// openspec/changes/manual-steps-issue/specs/manual-steps-issue/spec.md. They call the command's
+// openspec/changes/archive/2026-12-15-manual-steps-issue/specs/manual-steps-issue/spec.md. They call the command's
 // API in-process, manualissue.Main with its working directory, arguments, environment and
 // standard streams, against the fake GitHub API (internal/testsupport/githubapi) named by
 // GITHUB_API_URL.

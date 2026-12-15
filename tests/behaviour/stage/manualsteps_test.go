@@ -1,6 +1,6 @@
 // Behaviour tests for the steps the Plan run hands on to the steps issue, one per scenario of the
 // requirement "The run hands on stage 2's modules left out" in
-// openspec/changes/manual-steps-issue/specs/plan-run/spec.md. The App fixtures of a valid run are
+// openspec/changes/archive/2026-12-15-manual-steps-issue/specs/plan-run/spec.md. The App fixtures of a valid run are
 // apps_test.go's.
 package behaviour_test
 

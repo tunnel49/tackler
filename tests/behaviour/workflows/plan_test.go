@@ -455,7 +455,7 @@ func buildsTheImageBeforeSigningIn(t *testing.T, workflow, jobName string, setti
 }
 
 // --- Requirement: The Plan workflow keeps the steps issue
-// (openspec/changes/manual-steps-issue/specs/plan-run/spec.md) ---
+// (openspec/changes/archive/2026-12-15-manual-steps-issue/specs/plan-run/spec.md) ---
 
 // Scenario: The workflow keeps the steps issue
 func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
