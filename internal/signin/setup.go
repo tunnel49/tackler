@@ -60,6 +60,18 @@ func readAppManifests(value, signin string) ([]map[string]any, error) {
 	return apps, nil
 }
 
+// forSetup is manifest m with its redirect_url set to the setup page, indented.
+func (s *Service) forSetup(m map[string]any) string {
+	offered := map[string]any{"redirect_url": s.address + "/setup"}
+	for k, v := range m {
+		if k != "redirect_url" {
+			offered[k] = v
+		}
+	}
+	b, _ := json.MarshalIndent(offered, "", "  ")
+	return string(b)
+}
+
 // setupCookie binds a browser to its setup's state, for setupLife.
 const setupCookie = "__Host-setup"
 
@@ -78,6 +90,14 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		codePage.Execute(w, codeShown{Code: code, App: s.appName, Workflow: importWorkflow})
 		return
+	}
+	offered := s.manifest
+	if name := r.URL.Query().Get("app"); name != "" {
+		for _, m := range s.apps {
+			if m["name"] == name {
+				offered = s.forSetup(m)
+			}
+		}
 	}
 	state, err := s.randomID()
 	var sealed string
@@ -99,7 +119,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	createPage.Execute(w, createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
-		Manifest: s.manifest,
+		Manifest: offered,
 		Others:   others,
 	})
 }
