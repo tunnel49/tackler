@@ -60,8 +60,9 @@ func homeAndKMS(t *testing.T, list []githubapi.Installation, setup func(fakes), 
 // Scenario: An installed App whose key isn't imported
 func TestAnInstalledAppWhoseKeyIsntImported(t *testing.T) {
 	p, _ := homeAndKMS(t, labelsInstalled, func(f fakes) { f.kms.SetKey(labelsKey, "app-labels", "DISABLED") })
-	if !rowWith(p.body, "t49-tackler-labels", "key not imported", `href="`+importPage+`"`, labelsSettings) || rowWith(p.body, "t49-tackler-labels", "ready") {
-		t.Errorf("no row says t49-tackler-labels's key isn't imported, with the import and settings pages, and not ready:\n%s", p.body)
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Key imported": "✗", "Installed": "✓"})
+	if !rowWith(p.body, "t49-tackler-labels", `href="`+importPage+`"`, labelsSettings) {
+		t.Errorf("t49-tackler-labels's row doesn't link to the import and settings pages:\n%s", p.body)
 	}
 	if rowWith(p.body, "t49-tackler-labels", "installations/") {
 		t.Errorf("t49-tackler-labels's row links to an installation:\n%s", p.body)
@@ -71,8 +72,9 @@ func TestAnInstalledAppWhoseKeyIsntImported(t *testing.T) {
 // Scenario: An App not installed whose key isn't imported
 func TestAnAppNotInstalledWhoseKeyIsntImported(t *testing.T) {
 	p, _ := homeAndKMS(t, labelsInstalled[:1], func(f fakes) { f.kms.SetKey(labelsKey, "app-labels") }, "t49-tackler-labels")
-	if !rowWith(p.body, "t49-tackler-labels", "key not imported") || rowWith(p.body, "t49-tackler-labels", "/installations/new") {
-		t.Errorf("no row says t49-tackler-labels's key isn't imported without its install page:\n%s", p.body)
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Key imported": "✗", "Installed": "✗"})
+	if rowWith(p.body, "t49-tackler-labels", "/installations/new") {
+		t.Errorf("t49-tackler-labels's row links to its install page:\n%s", p.body)
 	}
 }
 
@@ -109,7 +111,8 @@ func TestTheSignInAppsKeyIsntAsked(t *testing.T) {
 // Scenario: Cloud KMS can't tell
 func TestCloudKMSCantTell(t *testing.T) {
 	p, _ := homeAndKMS(t, labelsInstalled, func(f fakes) { f.kms.Fail(403, "PERMISSION_DENIED", "example-denied") })
-	if !rowWith(p.body, "t49-tackler-labels", "example-denied", `href="`+importPage+`"`) || rowWith(p.body, "t49-tackler-labels", "ready") {
-		t.Errorf("t49-tackler-labels's row doesn't hold example-denied with the import page, or says ready:\n%s", p.body)
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Key imported": "? …"})
+	if !strings.Contains(cells(p.body, "t49-tackler-labels")["Key imported"], "example-denied") || !rowWith(p.body, "t49-tackler-labels", `href="`+importPage+`"`) {
+		t.Errorf("t49-tackler-labels's Key imported cell doesn't hold example-denied, or the row doesn't link to the import page:\n%s", p.body)
 	}
 }
