@@ -1,0 +1,27 @@
+package appimport_test
+
+import (
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+// stopsBeforeAnyCall checks that the run stopped saying want, calling neither Cloud KMS nor
+// GitHub.
+func stopsBeforeAnyCall(t *testing.T, res inproc.Result, api *githubapi.Server, want string) {
+	t.Helper()
+	stopsWithoutImport(t, res, want)
+	for _, c := range kmsCalls(res) {
+		t.Errorf("Cloud KMS call before the string was checked: %s", c.Line())
+	}
+	if n := len(api.Requests()); n != 0 {
+		t.Errorf("%d requests to GitHub, want none", n)
+	}
+}
+
+// Scenario: A string without its App stops before any call (a bare code)
+func TestAStringWithoutItsAppStopsBeforeAnyCall_BareCode(t *testing.T) {
+	res, api := runImport(t, importRun{input: code})
+	stopsBeforeAnyCall(t, res, api, "copy the whole string from the setup page")
+}
