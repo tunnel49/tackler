@@ -1099,11 +1099,12 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
   context, at most 5 pages. From a complete list the page also shows a row per Tackler App (the
   sign-in App, then `APP_MANIFESTS`'s), one column per check: Created, Key imported, Installed,
-  Right repositories, Permissions, each `✓`, `✗`, `–` (not checked yet: the App isn't created
+  Permissions, each `✓`, `✗`, `⚠` (works, needs attention), `–` (not checked yet: the App isn't created
   or installed), `n/a` (doesn't apply: the sign-in App's key) or `?` with the upstream message,
   explained by a legend under the table (change `app-status-na`); the next step is the first failed
   check's links, and a row is ready when no cell is `✗` or `?` (change `app-status-checks`).
-  Right repositories is all of them for an App of `APP_MANIFESTS`, any for the sign-in App. An
+  Installed is `⚠` for an App of `APP_MANIFESTS` on selected repositories only (it needs all;
+  the sign-in App any), which doesn't stop the row being ready (change `app-installed-warning`). An
   App not installed is looked up on GitHub with the
   user token (`GET /apps/<name>`, the same for every App; change `app-setup-from-github`):
   known, Created `✓`, Installed `✗` with its install page; 404, Created `✗` with its setup page

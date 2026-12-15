@@ -196,7 +196,8 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
 https://tackler-737222645890.europe-north1.run.app, the page shows each App's checks, one column each with
-`✓` or `✗` (Created, Key imported, Installed, Right repositories, Permissions), and the next
+`✓` or `✗` (Created, Key imported, Installed, Permissions; `⚠` under Installed for an App on
+selected repositories only), and the next
 step for the first that failed. For each App not created:
 
 1. Follow its row's **create it** link (`/setup?app=<name>`), press **Create** and confirm on
