@@ -112,7 +112,7 @@ func TestTheSignInAppsRow(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	}, "t49-tackler-signin")
-	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✓", "Key imported": "–", "Installed": "✗"})
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✓", "Key imported": "n/a", "Installed": "✗"})
 	if !rowWith(p.body, "t49-tackler-signin", `href="https://github.com/apps/t49-tackler-signin/installations/new"`) || rowWith(p.body, "t49-tackler-signin", "/setup") {
 		t.Errorf("the sign-in App's row doesn't link to its install page alone:\n%s", p.body)
 	}
@@ -239,4 +239,20 @@ func TestTheSignInAppOnSelectedRepositories(t *testing.T) {
 			Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}},
 	})
 	marked(t, p.body, "t49-tackler-signin", map[string]string{"Right repositories": "✓"})
+}
+
+// Scenario: The legend
+func TestTheLegend(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{labelsInstalled[1]})
+	_, after, ok := strings.Cut(p.body, "<th>Tackler's App</th>")
+	if !ok {
+		t.Fatalf("no table of Tackler's Apps:\n%s", p.body)
+	}
+	_, after, _ = strings.Cut(after, "</table>")
+	after, _, _ = strings.Cut(after, "<table")
+	for _, mark := range []string{"✓", "✗", "–", "n/a", "?"} {
+		if !strings.Contains(after, mark) {
+			t.Errorf("the legend below the table doesn't explain %q:\n%s", mark, after)
+		}
+	}
 }
