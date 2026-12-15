@@ -118,3 +118,19 @@ func TestSignedInSetupLeadsToTheAppStatus(t *testing.T) {
 		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
+
+// Requirement: GitHub's failed answer about an App is shown in its row
+
+// Scenario: GitHub can't tell
+func TestGitHubCantTell(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", []githubapi.Installation{
+			{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
+		})
+		f.github.FailPath("GET", "/apps/t49-tackler-labels", 500, `{"message":"example-failure"}`)
+	})
+	p := s.get(t, "/", s.signedIn(t))
+	if !rowWith(p.body, "t49-tackler-labels", "example-failure", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
+		t.Errorf("no row of t49-tackler-labels holds example-failure with its setup and install pages:\n%s", p.body)
+	}
+}
