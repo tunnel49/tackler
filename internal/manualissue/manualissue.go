@@ -55,12 +55,27 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	}
 	run := strings.TrimSuffix(get("GITHUB_SERVER_URL"), "/") + "/" + get("GITHUB_REPOSITORY") + "/actions/runs/" + get("GITHUB_RUN_ID")
 	c := newClient(get("GITHUB_API_URL"), get("GITHUB_REPOSITORY"), get("GITHUB_TOKEN"))
-	if _, err := c.find(); err != nil {
+	found, err := c.find()
+	if err != nil {
 		return stop(stderr, err.Error())
 	}
 	labelled, err := c.labelExists()
 	if err != nil {
 		return stop(stderr, err.Error())
+	}
+	if found != nil {
+		fields := map[string]any{"body": body(steps, run)}
+		if labelled && !found.hasLabel(Label) {
+			labels := []string{Label}
+			for _, l := range found.Labels {
+				labels = append(labels, l.Name)
+			}
+			fields["labels"] = labels
+		}
+		if err := c.edit(found.Number, fields, "can't update the steps issue "+found.HTMLURL); err != nil {
+			return stop(stderr, err.Error())
+		}
+		return report(get("GITHUB_STEP_SUMMARY"), stdout, stderr, "Updated the steps issue: "+found.HTMLURL)
 	}
 	opened, err := c.open(body(steps, run), labelled)
 	if err != nil {
