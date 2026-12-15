@@ -169,3 +169,17 @@ func TestASettingIsMissing(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Steps that can't be read
+func TestStepsThatCantBeRead(t *testing.T) {
+	for _, content := range []string{"not-json", `[{"module":""}]`, `[{"module":"planning"}]`, `{}`} {
+		t.Run(content, func(t *testing.T) {
+			api := newAPI(t, issueRun{})
+			res := runIssue(t, api, issueRun{steps: steps(content)})
+			if msg := stopped(t, res); !strings.Contains(msg, stepsFile) {
+				t.Errorf("the stop doesn't name %s: %s", stepsFile, msg)
+			}
+			noRequest(t, api)
+		})
+	}
+}
