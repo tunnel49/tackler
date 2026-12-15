@@ -100,22 +100,35 @@ func TestNoRowsWhenTheInstalledAppsCouldntBeRead(t *testing.T) {
 	}
 }
 
-// Requirement: Signed in, the setup page is the App status
+// Requirement: The setup page without an App leads to the start
 
-// Scenario: Signed in, /setup leads to the App status
-func TestSignedInSetupLeadsToTheAppStatus(t *testing.T) {
+// Scenario: /setup leads to the start
+func TestSetupLeadsToTheStart(t *testing.T) {
 	s := start(t)
 	session := s.signedIn(t)
 	before := s.requests()
-	p := s.get(t, "/setup", session)
-	if p.status != 303 || p.header.Get("Location") != "/" {
-		t.Errorf("GET /setup signed in = %d to %q, want 303 to /", p.status, p.header.Get("Location"))
-	}
-	if got := p.header.Values("Set-Cookie"); len(got) != 0 {
-		t.Errorf("the answer sets cookies %q, want none", got)
+	for what, p := range map[string]page{"signed out": s.get(t, "/setup"), "signed in": s.get(t, "/setup", session)} {
+		if p.status != 303 || p.header.Get("Location") != "/" {
+			t.Errorf("GET /setup %s = %d to %q, want 303 to /", what, p.status, p.header.Get("Location"))
+		}
+		if got := p.header.Values("Set-Cookie"); len(got) != 0 {
+			t.Errorf("GET /setup %s sets cookies %q, want none", what, got)
+		}
 	}
 	if n := s.requests() - before; n != 0 {
 		t.Errorf("%d requests reached the fakes, want none", n)
+	}
+}
+
+// Scenario: The sign-in App's row, when GitHub doesn't know it (the create link is the same for
+// every App)
+func TestTheSignInAppsCreateLink(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
+	})
+	if !rowWith(p.body, "t49-tackler-signin", "not created", `href="/setup?app=t49-tackler-signin"`) {
+		t.Errorf("the sign-in App's row doesn't link to /setup?app=t49-tackler-signin:\n%s", p.body)
 	}
 }
 

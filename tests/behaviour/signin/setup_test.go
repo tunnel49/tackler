@@ -122,7 +122,7 @@ const setupManifest = `{"name":"t49-tackler-signin","url":"https://tackler.examp
 // Scenario: The Create form
 func TestTheCreateForm(t *testing.T) {
 	s := start(t)
-	p := s.get(t, "/setup")
+	p := s.get(t, signinSetup)
 	if p.status != 200 {
 		t.Fatalf("GET /setup = %d with\n%s\nwant 200", p.status, p.body)
 	}
@@ -150,7 +150,7 @@ const setupCookie = "__Host-setup"
 // Scenario: The setup cookie
 func TestTheSetupCookie(t *testing.T) {
 	s := start(t)
-	p := s.get(t, "/setup")
+	p := s.get(t, signinSetup)
 	c := cookieNamed(p, setupCookie)
 	if c == nil {
 		t.Fatalf("GET /setup sets no %s cookie: %q", setupCookie, p.header.Values("Set-Cookie"))
@@ -172,7 +172,7 @@ func TestTheSetupCookie(t *testing.T) {
 func TestEverySetupHasItsOwnState(t *testing.T) {
 	random := &randomSource{}
 	s := start(t, func(_ fakes, c *signin.Config) { c.Random = random })
-	first, second := s.get(t, "/setup"), s.get(t, "/setup")
+	first, second := s.get(t, signinSetup), s.get(t, signinSetup)
 	s1, s2 := formOf(t, first).state(t), formOf(t, second).state(t)
 	c1, c2 := cookieNamed(first, setupCookie), cookieNamed(second, setupCookie)
 	if c1 == nil || c2 == nil {
@@ -197,7 +197,7 @@ func setupBack(state string) string {
 // startSetup asks for GET /setup and gives its form's state and the setup cookie it sets.
 func (s *service) startSetup(t *testing.T) (string, *http.Cookie) {
 	t.Helper()
-	p := s.get(t, "/setup")
+	p := s.get(t, signinSetup)
 	c := cookieNamed(p, setupCookie)
 	if c == nil {
 		t.Fatalf("GET /setup sets no %s cookie", setupCookie)
@@ -208,7 +208,7 @@ func (s *service) startSetup(t *testing.T) (string, *http.Cookie) {
 // Scenario: The setup page's policy
 func TestTheSetupPagesPolicy(t *testing.T) {
 	s := start(t)
-	create := s.get(t, "/setup")
+	create := s.get(t, signinSetup)
 	state, cookie := s.startSetup(t)
 	pages := map[string]page{
 		"GET /setup":                    create,

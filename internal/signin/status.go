@@ -34,10 +34,7 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 	for _, m := range manifests {
 		name, _ := m["name"].(string)
 		in, isInstalled := installed[name]
-		setup := link{"create it", "/setup?app=" + name}
-		if name == s.appName {
-			setup.Href = "/setup"
-		}
+		setup := link{"create it", "/setup?app=" + url.QueryEscape(name)}
 		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
 		exists, err := isInstalled, error(nil)
 		if !isInstalled {

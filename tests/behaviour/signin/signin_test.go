@@ -62,6 +62,8 @@ const (
 	keyRing     = "projects/seed/locations/europe-north1/keyRings/ring"
 	labelsKey   = keyRing + "/cryptoKeys/labels"
 	importPage  = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
+	// signinSetup is the sign-in App's setup page.
+	signinSetup = "/setup?app=t49-tackler-signin"
 )
 
 // approver is how GitHub knows the approver.
@@ -269,7 +271,7 @@ func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup">`} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup?app=t49-tackler-signin">`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
@@ -1361,7 +1363,7 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		"GET /signin":             s.get(t, "/signin"),
 		"a refused callback":      s.get(t, "/callback?code=c0de"),
 		"an unknown path":         s.get(t, "/no-such-page"),
-		"GET /setup":              s.get(t, "/setup"),
+		"GET /setup":              s.get(t, signinSetup),
 	}
 	setupState, setupJar := s.startSetup(t)
 	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)
