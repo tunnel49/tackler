@@ -38,3 +38,9 @@ func TestAStringNamingAnAppThatIsntTacklersStopsBeforeAnyCall(t *testing.T) {
 	stopsBeforeAnyCall(t, res, api, "someone-else")
 	stopsWithoutImport(t, res, "isn't one of Tackler's Apps")
 }
+
+// Scenario: A string without its code stops before any call
+func TestAStringWithoutItsCodeStopsBeforeAnyCall(t *testing.T) {
+	res, api := runImport(t, importRun{input: labelsName(t) + ":"})
+	stopsBeforeAnyCall(t, res, api, "copy the whole string from the setup page")
+}

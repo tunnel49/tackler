@@ -387,10 +387,10 @@ func TestAnAppWithOtherPermissionsIsRefused(t *testing.T) {
 	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
 
-// Scenario: A malformed code stops before any call
+// Scenario: A malformed code stops before any call (the code part of the copied string)
 func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
 	res, api := runImport(t, importRun{code: "abc/../x"})
-	stopsWithoutImport(t, res, "code")
+	stopsWithoutImport(t, res, "copy the whole string from the setup page")
 	for _, c := range kmsCalls(res) {
 		t.Errorf("Cloud KMS call for a malformed code: %s", c.Line())
 	}
