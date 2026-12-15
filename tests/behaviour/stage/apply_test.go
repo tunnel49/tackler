@@ -1,6 +1,7 @@
 // Behaviour tests for `stage apply <stage>`, one per command scenario of the stage-apply spec
 // (openspec/specs/stage-apply/spec.md, as changed by
-// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md; the workflow's
+// openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md and
+// openspec/changes/archive/2026-12-14-apply-records-live-state/specs/stage-apply/spec.md; the workflow's
 // scenarios are in tests/behaviour/workflows/apply_test.go). They call stage.Main in-process,
 // with the in-process fake gcloud and tofu, and check outcomes: whether the stage was applied, with
 // whose access, what is refused and why, and what the run page and the log show.
@@ -166,9 +167,37 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	})
 }
 
-// applies are the calls that ask OpenTofu to apply, wherever they run.
+// applies are the calls that ask OpenTofu to apply a plan, wherever they run; the refresh-only
+// apply that records the live objects in the state applies no plan (refreshes).
 func applies(res inproc.Result) []fakecli.Call {
-	return calls(res, "tofu", "apply")
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu", "apply") {
+		if !isRefresh(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// refreshes are the calls that record the live objects in the state: a refresh-only apply
+// (design.md, Decision 1 of apply-records-live-state).
+func refreshes(res inproc.Result) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu", "apply") {
+		if isRefresh(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func isRefresh(c fakecli.Call) bool {
+	for _, a := range c.Args {
+		if a == "-refresh-only" {
+			return true
+		}
+	}
+	return false
 }
 
 // savedPlanArg is the argument of an apply call that names a saved plan, or "".
@@ -832,6 +861,105 @@ func TestAnotherOutputChange(t *testing.T) {
 	refusedForDifference(t, res)
 }
 
+// cloudRunNoOp is the sign-in service as the approved plan holds it: no change.
+func cloudRunNoOp() tofuplan.Change {
+	svc := map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "300s"}}}
+	return tofuplan.Change{Address: "google_cloud_run_v2_service.tackler", Actions: noOpAction, Before: svc, After: svc}
+}
+
+// cloudRunTemplate is the sign-in service in the new plan: the live template differs from the
+// state's, so the plan updates it back.
+func cloudRunTemplate() tofuplan.Change {
+	return tofuplan.Change{
+		Address: "google_cloud_run_v2_service.tackler", Actions: updateAction,
+		Before: map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "60s"}}},
+		After:  map[string]any{"name": "tackler", "template": []any{map[string]any{"timeout": "300s"}}},
+	}
+}
+
+// Scenario: The state records the live objects
+// (the production failure: the service's live template differed from its create-time state)
+func TestTheStateRecordsTheLiveObjects(t *testing.T) {
+	res := startStage2(t, stage2{approved: planOf(labelsBug(), cloudRunNoOp()), fresh: planOf(labelsBug(), cloudRunTemplate())})
+	stage2Refused(t, res)
+	noWriteToken(t, res)
+	rs := refreshes(res.Result)
+	if len(rs) != 1 {
+		t.Fatalf("the live objects were recorded %d times, want once; calls:\n%s", len(rs), callList(res.Result))
+	}
+	r := rs[0]
+	if res.Rel(r.Dir) != wlDir {
+		t.Errorf("%s runs in %s, want %s", r.Line(), res.Rel(r.Dir), wlDir)
+	}
+	if savedPlanArg(r) != "" {
+		t.Errorf("%s applies a saved plan", r.Line())
+	}
+	if got := r.Lookup("GOOGLE_OAUTH_ACCESS_TOKEN"); len(got) != 1 || got[0] != rwToken {
+		t.Errorf("%s got access token(s) %q, want only %s's", r.Line(), got, wlRWAccount)
+	}
+	for _, m := range ghModules {
+		if got := r.Lookup(tokenInput[m]); len(got) != 1 || !isReadToken(t, res, got[0], m) {
+			t.Errorf("%s got %s = %q, want one read token for %s", r.Line(), tokenInput[m], got, m)
+		}
+	}
+	plan, refresh := -1, -1
+	for i, c := range res.Calls {
+		switch {
+		case c.Is("tofu", "plan"):
+			plan = i
+		case c.Is("tofu", "apply") && isRefresh(c):
+			refresh = i
+		}
+	}
+	if plan < 0 || refresh < plan {
+		t.Errorf("the live objects were not recorded after the new plan; calls:\n%s", callList(res.Result))
+	}
+	for _, l := range errorLines(res.Stderr) {
+		mentions(t, l, "nothing live was changed", "the state of stage 2-workloads now records the live objects", "Setup · Plan")
+	}
+}
+
+// Scenario: Recording the live objects fails
+func TestRecordingTheLiveObjectsFails(t *testing.T) {
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{
+		unitsUpdate("Business units"),
+		weaveLabels(map[string]any{"team": "core"}),
+	}}
+	res := startApply(t, apply{fresh: &fresh, answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "apply", "-refresh-only"),
+	}})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	mentions(t, lines[0], "nothing was applied to stage 1-resman", "the state may not have been updated", "Error: example failure")
+	nothingApplied(t, res)
+}
+
+// Scenario: Other stops record nothing
+func TestOtherStopsRecordNothing(t *testing.T) {
+	for name, a := range map[string]apply{
+		"the state changed": {answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
+		}},
+		"the new plan fails": {answers: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "plan"),
+		}},
+		"the new plan adopts": {fresh: planOf(unitsUpdate("Business units"), auditImport())},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := startApply(t, a)
+			applyStopped(t, res)
+			for _, c := range refreshes(res) {
+				t.Errorf("the live objects were recorded in the state: %s", c.Line())
+			}
+		})
+	}
+}
+
 // --- Requirement: A difference is shown by name, never by value ---
 
 // Scenario: The run page lists the differences
@@ -877,6 +1005,29 @@ func TestTheRunPageListsTheDifferences(t *testing.T) {
 	}
 }
 
+// Scenario: The log lists the differences
+func TestTheLogListsTheDifferences(t *testing.T) {
+	approved := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units")}}
+	replace := unitsUpdate("Business units")
+	replace.Actions = replaceAction
+	fresh := tofuplan.Plan{Changes: []tofuplan.Change{replace, weaveLabels(map[string]any{"team": "core"})}}
+	res := startApply(t, apply{approved: &approved, fresh: &fresh})
+	refusedForDifference(t, res)
+
+	before, _, found := strings.Cut(res.Stderr, "::error::")
+	if !found {
+		t.Fatalf("stderr has no ::error:: line:\n%s", res.Stderr)
+	}
+	units := rowFor(before, "google_folder.units")
+	if u, r := strings.Index(units, "update"), strings.Index(units, "replace"); units == "" || u < 0 || r < 0 || u > r {
+		t.Errorf("stderr has no line before its ::error:: line that names google_folder.units with update before replace:\n%s", res.Stderr)
+	}
+	weave := rowFor(before, "google_folder.weave")
+	if weave == "" || !strings.Contains(weave, "update") || !strings.Contains(weave, "labels") {
+		t.Errorf("stderr has no line before its ::error:: line that names google_folder.weave with update and labels:\n%s", res.Stderr)
+	}
+}
+
 // Scenario: No value is shown
 func TestNoValueIsShown(t *testing.T) {
 	approved := tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("value-approved")}}
@@ -912,6 +1063,12 @@ func TestTheMessageSaysWhatToDoNext(t *testing.T) {
 	res := startApply(t, apply{fresh: &fresh})
 	msg := refusedForDifference(t, res)
 	mentions(t, msg, "Setup · Plan", "Setup · Apply")
+	// The state now records the live objects: the same plan ID can't be applied again.
+	for where, text := range map[string]string{"the message": msg, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if strings.Contains(text, "same plan ID") {
+			t.Errorf("%s says to apply the same plan ID again:\n%s", where, text)
+		}
+	}
 	for where, text := range map[string]string{"stdout": res.Stdout, "stderr": res.Stderr, "GITHUB_STEP_SUMMARY": res.Summary} {
 		for _, s := range []string{"undo them", "keep them", "Changes made outside Tackler"} {
 			if strings.Contains(text, s) {

@@ -68,11 +68,12 @@ func toApplyStage(p planned) string {
 
 // notApplied is the run page section for plans that differ: each object and output by name,
 // with its action in each plan and the top-level names of the attributes that differ; never a
-// value. untainted are the objects Apply untainted before the plans were compared, if any.
-func notApplied(stage string, diffs []Difference, untainted []string) string {
+// value. untainted are the objects Apply untainted before the plans were compared, if any;
+// recorded says whether the state now records the live objects.
+func notApplied(stage string, diffs []Difference, untainted []string, recorded bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Stage %s: not applied\n\n", stage)
-	b.WriteString("Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was written.\n\n")
+	b.WriteString("Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was applied, and no live object was changed.\n\n")
 	b.WriteString("| Object | Approved plan | New plan | Attributes that differ |\n|---|---|---|---|\n")
 	for _, d := range diffs {
 		object := code(d.Object)
@@ -86,12 +87,32 @@ func notApplied(stage string, diffs []Difference, untainted []string) string {
 		row := "| " + strings.Join([]string{object, d.Approved, d.New, strings.Join(attrs, ", ")}, " | ")
 		b.WriteString(strings.TrimRight(row, " ") + " |\n") // an empty last cell is "| |"
 	}
+	b.WriteString("\n")
 	if len(untainted) > 0 {
-		fmt.Fprintf(&b, "\nUntainted before the plans were compared: %s. The state has changed: run Setup · Plan again.\n\n", strings.Join(untainted, ", "))
-		return b.String()
+		fmt.Fprintf(&b, "Untainted before the plans were compared: %s. The state has changed: run Setup · Plan again.\n\n", strings.Join(untainted, ", "))
 	}
-	b.WriteString("\nIf a data source or the code it reads changed since the plan was made, run Setup · Plan again and apply its new plan ID. " +
-		"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID.\n\n")
+	if recorded {
+		b.WriteString("The state now records the live objects as Apply read them, so this plan ID can't be applied. " +
+			"Run Setup · Plan again: its plan shows the change they need, and its plan ID is the one to apply.\n\n")
+	} else {
+		b.WriteString("Recording the live objects in the state failed (the log holds OpenTofu's error), so the state may not have been updated. Run Setup · Plan again.\n\n")
+	}
+	return b.String()
+}
+
+// differencesLog is the log's list of the differences, one line each, as on the run page: the
+// object (or output), its action in each plan and the names of the attributes that differ;
+// never a value.
+func differencesLog(stage string, diffs []Difference) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Stage %s: the new plan differs from the approved plan in:\n", stage)
+	for _, d := range diffs {
+		fmt.Fprintf(&b, "  %s: approved plan %s, new plan %s", d.Object, d.Approved, d.New)
+		if len(d.Attributes) > 0 {
+			b.WriteString("; attributes that differ: " + strings.Join(d.Attributes, ", "))
+		}
+		b.WriteString("\n")
+	}
 	return b.String()
 }
 

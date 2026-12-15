@@ -161,16 +161,26 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
 	if len(diffs) > 0 {
-		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
-			"If a data source or the code it reads changed, run Setup · Plan again. " +
-			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
+		// The live objects the new plan read are recorded in the state, with the new plan's
+		// access; no live object changes (design.md Decision 1 of apply-records-live-state).
+		// Its standard output can hold the live values: it is not shown.
+		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
+		failed := refresh.Failed(err)
+		// The log carries the differences too, not only the run page.
+		fmt.Fprint(stderr, differencesLog(stage, diffs))
+		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed above and on the run page); "
 		if len(cfg.untaint) > 0 {
-			// The untaint stays: the same plan ID can't be applied again (design.md Decision 2 of
-			// sealed-untaint).
-			msg = "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
-				wereUntainted(cfg.untaint) + " before the plans were compared, so the state has changed: run Setup · Plan again."
+			// The untaint stays (design.md Decision 2 of sealed-untaint).
+			msg += wereUntainted(cfg.untaint) + " before the plans were compared, "
 		}
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint)); err != nil {
+		if failed != nil {
+			msg += "nothing live was changed, but recording the live objects in the state of stage " + stage + " failed, so the state may not have been updated: " +
+				failed.Error() + "; run Setup · Plan again."
+		} else {
+			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
+				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
+		}
+		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint, failed == nil)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		// The message says the untaint itself; the replaced stop would say it twice.
