@@ -50,10 +50,11 @@ var wait, looks = 5 * time.Second, 60
 // code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
-	code, err := readCode(get("GITHUB_EVENT_PATH"))
+	input, err := readCode(get("GITHUB_EVENT_PATH"))
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	_, code, _ := strings.Cut(input, ":")
 	if !codeForm.MatchString(code) {
 		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
 	}
