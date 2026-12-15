@@ -15,18 +15,18 @@
 
 ## 3. The issue (manual-steps-issue)
 
-- [ ] 3.1 Scenario "Stage 2 not reached"
-- [ ] 3.2 Scenario "A setting is missing"
-- [ ] 3.3 Scenario "Steps that can't be read"
-- [ ] 3.4 Scenario "No issue yet"
-- [ ] 3.5 Scenario "Two modules keep their order"
-- [ ] 3.6 Scenario "The label doesn't exist yet"
-- [ ] 3.7 Scenario "The issue is updated"
-- [ ] 3.8 Scenario "Nothing left out closes the issue"
-- [ ] 3.9 Scenario "Nothing left out and no issue"
-- [ ] 3.10 Scenario "Someone else's issue with the title"
-- [ ] 3.11 Scenario "Someone else's issue is not closed"
-- [ ] 3.12 Scenario "GitHub refuses to open the issue"
+- [x] 3.1 Scenario "Stage 2 not reached"
+- [x] 3.2 Scenario "A setting is missing"
+- [x] 3.3 Scenario "Steps that can't be read"
+- [x] 3.4 Scenario "No issue yet"
+- [x] 3.5 Scenario "Two modules keep their order"
+- [x] 3.6 Scenario "The label doesn't exist yet"
+- [x] 3.7 Scenario "The issue is updated"
+- [x] 3.8 Scenario "Nothing left out closes the issue"
+- [x] 3.9 Scenario "Nothing left out and no issue"
+- [x] 3.10 Scenario "Someone else's issue with the title"
+- [x] 3.11 Scenario "Someone else's issue is not closed"
+- [x] 3.12 Scenario "GitHub refuses to open the issue"
 
 ## 4. The Plan workflow (plan-run)
 

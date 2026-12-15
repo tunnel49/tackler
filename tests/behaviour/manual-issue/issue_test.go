@@ -312,3 +312,57 @@ func TestNothingLeftOutAndNoIssue(t *testing.T) {
 		t.Errorf("the repository has %d issues, want none", n)
 	}
 }
+
+// Requirement: Only Tackler's own issue is touched
+
+// theirs is an open issue with the title and the label, opened by someone else.
+func theirs(number int) githubapi.Issue {
+	return githubapi.Issue{Number: number, Title: title, Body: "theirs", User: "someone-else", Labels: []string{label}}
+}
+
+// Scenario: Someone else's issue with the title
+func TestSomeoneElsesIssueWithTheTitle(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.SetIssue(repo, theirs(3))
+	succeeded(t, runIssue(t, api, issueRun{}))
+	issues := api.Issues(repo)
+	if len(issues) != 2 {
+		t.Fatalf("the repository has %d issues, want 2: %+v", len(issues), issues)
+	}
+	if got := issues[0]; got.Body != "theirs" || got.State != "open" {
+		t.Errorf("someone else's issue changed: %+v", got)
+	}
+	if got := issues[1]; got.User != bot || got.Title != title {
+		t.Errorf("new issue = %+v, want %q by %s", got, title, bot)
+	}
+	for _, r := range api.Requests() {
+		if r.Path == "/repos/"+repo+"/issues/3" && r.Method != http.MethodGet {
+			t.Errorf("a request changes someone else's issue: %s %s", r.Method, r.Path)
+		}
+	}
+}
+
+// Scenario: Someone else's issue is not closed
+func TestSomeoneElsesIssueIsNotClosed(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.SetIssue(repo, theirs(3))
+	succeeded(t, runIssue(t, api, issueRun{steps: steps("[]")}))
+	if i := onlyIssue(t, api); i.State != "open" {
+		t.Errorf("someone else's issue = %+v, want open", i)
+	}
+	noWrite(t, api)
+}
+
+// Requirement: GitHub's refusal stops the command with its message
+
+// Scenario: GitHub refuses to open the issue
+func TestGitHubRefusesToOpenTheIssue(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.FailPath(http.MethodPost, "/repos/"+repo+"/issues", http.StatusForbidden, `{"message":"example-refusal"}`)
+	msg := stopped(t, runIssue(t, api, issueRun{}))
+	for _, want := range []string{"can't open", "example-refusal"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the stop doesn't contain %q: %s", want, msg)
+		}
+	}
+}
