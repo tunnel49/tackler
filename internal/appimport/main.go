@@ -61,6 +61,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if !tacklers(dir, named) {
 		return stop(stderr, fmt.Sprintf("the string names the App %s, which isn't one of Tackler's Apps (named in %s/<role>.json): copy the whole string from the setup page", named, appsDir))
 	}
+	fmt.Fprintf(stdout, "Importing the code for %s.\n", named)
 	if !codeForm.MatchString(code) {
 		return stop(stderr, "the string's code part, after the colon, isn't a code from GitHub (letters and digits only): copy the whole string from the setup page")
 	}
