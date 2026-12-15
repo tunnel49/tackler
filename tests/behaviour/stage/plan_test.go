@@ -123,6 +123,7 @@ var (
 func defaults(acct string) []fakecli.Rule {
 	return []fakecli.Rule{
 		listing(validRing()),
+		versionsEnabled,
 		fakecli.Prefix(fakecli.Answer{Stdout: acct + "\n"}, "gcloud", "auth", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Prefix(fakecli.Answer{Stdout: token + "\n"}, "gcloud", "auth", "print-access-token"),
@@ -136,7 +137,7 @@ func defaults(acct string) []fakecli.Rule {
 // generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
 // access only when the command acts as it (access_test.go).
 func readOnlyDefaults() []fakecli.Rule {
-	rules := []fakecli.Rule{listing(validRing())}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
@@ -167,7 +168,8 @@ type run struct {
 	account string            // default: the -ro account of 1-resman
 	env     map[string]string // added to (or replacing) the valid settings
 	unset   []string
-	files   map[string]string
+	files   map[string]string // added to (or replacing) the valid files (appFiles)
+	remove  []string          // files of the valid run left out
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
@@ -190,6 +192,13 @@ func start(t *testing.T, r run) inproc.Result {
 	for k, v := range r.env {
 		env[k] = v
 	}
+	files := appFiles(t)
+	for k, v := range r.files {
+		files[k] = v
+	}
+	for _, f := range r.remove {
+		delete(files, f)
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	if r.readOnly {
@@ -201,7 +210,7 @@ func start(t *testing.T, r run) inproc.Result {
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    r.dirs,
-		Files:   r.files,
+		Files:   files,
 		Output:  r.output,
 		Summary: r.summary,
 	})

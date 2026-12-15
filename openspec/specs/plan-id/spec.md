@@ -168,7 +168,8 @@ that says the files don't match the plan ID.
 ### Requirement: Nothing outside the seal is accepted
 `plan-id open <dir>` SHALL refuse the files when `<dir>` holds anything that is not part of the
 seal, such as a file of another stage, a file of the stage other than its saved plan, dependency
-lock and provider directory, or a symbolic link, naming what is outside it.
+lock and provider directory (and for stage `2-workloads` its record of the modules left out, spec
+`plan-run`), or a symbolic link, naming what is outside it.
 
 #### Scenario: A file outside the seal is refused
 - **WHEN** a valid open is made after a file `1-resman/main.tf`, `0-bootstrap/plan.tfplan` or `README.md` was added to the sealed plan

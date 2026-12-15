@@ -198,14 +198,27 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 
 1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
    tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
-   manifest changes), create the App from its manifest. GitHub shows a one-time code.
-2. Within the hour, run Actions → **Setup · Import an App key** with that code, choosing the App it is for (the run is named after it). It first checks
+   manifest changes), create the App from its manifest. GitHub shows a one-time code. Until the
+   sign-in service's `/setup` page can create every App
+   ([tackler#147](https://github.com/tunnel49/tackler/issues/147)), put the App's name and a
+   colon in front of it: `t49-tackler-labels:<code>`.
+2. Within the hour, run Actions → **Setup · Import an App key** with that string. It first checks
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
    never shown or stored in GitHub.
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
+
+An App that isn't ready yet blocks only the modules that need it. Setup · Plan, on reaching
+stage 2, leaves out of the plan each module whose App (or the read-only App, `t49-tackler-plan`,
+which every module reads through) has no manifest, no client ID, or no key with an enabled
+version, and plans the rest. Its run page has a section "Stage 2-workloads: modules left out"
+naming each module, its App, what is missing and where to fix it (this page's steps 1 to 4), and
+its last section says "Left out until their Apps are ready: …". Nothing in a module left out
+changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
+Plan can't see whether an App is installed: a missing installation still stops Apply, after
+approval, with GitHub's reason.
 
 ## Bringing up the sign-in page
 
@@ -222,10 +235,11 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
    The service starts without a version of the secret (it reads the secret at each use) and
    says sign-in isn't set up yet.
 4. Open https://tackler-737222645890.europe-north1.run.app/setup, press **Create**, and confirm
-   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the code the
-   page shows and App `t49-tackler-signin`. Its client ID and secret go into the secret;
+   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the string the
+   page shows (`t49-tackler-signin:<code>`). Its client ID and secret go into the secret;
    nothing else is kept.
-5. Install the App on the organization (the link is in the run's summary).
+5. Install the App on the organization (the link is on the setup page, in the run's summary,
+   and on the signed-in page while the App isn't installed).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
 ## Untaint an object
@@ -353,8 +367,8 @@ from main:
   `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
   `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
-  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
-  on the key ring.
+  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`) on the key ring.
 
 Every other grant naming one of them on the seed project, the organization, the billing
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
@@ -373,7 +387,7 @@ It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. 
 changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
 bucket, the folder `units` or a read-only account can't be found or is found twice; when
 `tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
-`cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
+`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
 ### When to run it: at the cut-over, after stage 0's first apply

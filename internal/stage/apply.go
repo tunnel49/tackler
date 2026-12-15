@@ -11,6 +11,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/importdesc"
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/runpage"
 	"github.com/tunnel49/tackler/internal/signinimage"
@@ -55,7 +56,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, _, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
@@ -103,13 +104,17 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	var creds *credentials
 	var write []string
 	var readCreds map[string]string
+	var left []LeftOut // the modules the approved plan left out, left out again
 	if stage == workloads {
+		if left, err = readLeftOut(j.path(filepath.Join(dir, planid.LeftOutName))); err != nil {
+			return stop(stderr, cantRead+": "+err.Error())
+		}
 		if write, err = WriteSet(approved); err != nil {
 			return stop(stderr, cantRead+": "+err.Error())
 		}
 		creds = newCredentials(j, cfg, gcloudEnv, stdout, stderr)
 		defer creds.revoke()
-		if readCreds, err = creds.read(); err != nil {
+		if readCreds, err = creds.read(left); err != nil {
 			return stop(stderr, err.Error())
 		}
 	}
@@ -143,7 +148,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stopped(stderr, msg+"; "+wereUntainted(cfg.untaint)+" before this stop, so the state has changed: run Setup · Plan again")
 		}
 	}
-	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	plan, err := tofuWith(readCreds, nil, stderr, append([]string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"},
+		excludeArgs(left)...)...)
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
 	}
@@ -206,7 +212,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		// The live objects the new plan read are recorded in the state, with the new plan's
 		// access; no live object changes (design.md Decision 1 of apply-records-live-state).
 		// Its standard output can hold the live values: it is not shown.
-		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
+		refresh, err := tofuWith(readCreds, nil, nil, append([]string{"apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"},
+			excludeArgs(left)...)...)
 		failed := refresh.Failed(err)
 		// The run page's section and its log copy, then the differences again, just before the
 		// stop that refers to them.
@@ -243,7 +250,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := runpage.Append(j.path(cfg.summary), stderr, writeAccess(write)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, leftOutSection(left)+writeAccess(write, left)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}

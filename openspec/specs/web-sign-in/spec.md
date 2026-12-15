@@ -440,13 +440,13 @@ pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server o
 ### Requirement: GitHub's code is shown only to the browser that started the setup
 `GET /setup?code=<code>&state=<state>` SHALL, when `state` is the one sealed in the browser's
 setup cookie by this run of the service at most an hour before, answer 200 with a page that shows
-the code as text, the steps to import it with `Setup · Import an App key` and a link to that
-workflow; otherwise 400, with a page that doesn't hold the code and links to `/setup`. The
-service SHALL never redeem the code, nor log the code or the state.
+as text the one string to copy into `Setup · Import an App key`, `<App name>:<code>`, the steps to
+import it and a link to that workflow; otherwise 400, with a page that doesn't hold the code and
+links to `/setup`. The service SHALL never redeem the code, nor log the code or the state.
 
 #### Scenario: The code is shown with the steps
 - **WHEN** a browser asks for `GET /setup` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
-- **THEN** the answer is 200 and its page holds `c0de-setup`, names `Setup · Import an App key` and `t49-tackler-signin`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
+- **THEN** the answer is 200 and its page holds `t49-tackler-signin:c0de-setup`, names `Setup · Import an App key`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
 - **AND** no request reached any fake
 
 #### Scenario: A return without its valid state is refused
@@ -489,3 +489,35 @@ pre-sign-in cookie's value where a setup cookie is expected, as an altered cooki
 #### Scenario: A pre-sign-in cookie isn't a setup cookie
 - **WHEN** a browser asks for `GET /signin` and comes back to `GET /setup?code=c0de-setup` with that sign-in's `state` and the pre-sign-in cookie's value as the setup cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
+
+### Requirement: The setup page links to installing the App
+When `GET /setup` shows GitHub's code, its page SHALL also link to the App's install page on
+GitHub, `https://github.com/apps/<App name>/installations/new`, as the step after the import.
+The service SHALL still make no request to GitHub.
+
+#### Scenario: The install link follows the import
+- **WHEN** a browser comes back from GitHub to `/setup` with `code=c0de-setup`, its state and its setup cookie
+- **THEN** the page links to `https://github.com/apps/t49-tackler-signin/installations/new`, after the link to `Setup · Import an App key`
+- **AND** no request reached any fake
+
+#### Scenario: A refused return shows no install link
+- **WHEN** a browser comes back with `code=c0de-setup` and another state
+- **THEN** the answer is 400 and its page holds no install link
+
+### Requirement: The signed-in page links to installing the sign-in App while it isn't installed
+Signed in, `GET /` SHALL show a link to `https://github.com/apps/<sign-in App name>/installations/new`
+that says the sign-in App isn't installed on the organization when the installed Apps it read
+don't hold the sign-in App, and SHALL show no such link when they do, or when they couldn't be read
+completely.
+
+#### Scenario: The sign-in App isn't installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-labels` installed
+- **THEN** the page says `t49-tackler-signin` isn't installed and links to `https://github.com/apps/t49-tackler-signin/installations/new`
+
+#### Scenario: The sign-in App is installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has `t49-tackler-signin` installed
+- **THEN** the page holds no install link
+
+#### Scenario: The installed Apps couldn't be read
+- **WHEN** a signed-in browser asks for `GET /` and GitHub fails the list of installed Apps
+- **THEN** the page says the list couldn't be read and holds no install link

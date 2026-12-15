@@ -222,6 +222,22 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change missing-app-blocks-only-its-modules
+
+- **Two keys labelled for one App leave its modules out** at Plan, like no key, rather than
+  stopping the plan (the spec asks for "the one key"; Apply stops on a doubled key, but Plan
+  can't tell which to use and nothing else is blocked).
+- **The access sweep accepts only the new `tacklerKeyLister`** (`cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`): it runs after stage 0's first apply, which makes the role
+  with both; a role with only the first now stops it, naming the second.
+- **A changed project counts as a module to write at Apply** (`modules=unit`, "Modules that
+  need write access at Apply: unit"), as `modules` already lists every top-level module a plan
+  changes; the proposal's scenario said `none` and was corrected to match.
+- **Plan reads each App key's versions' states unfiltered** (`--format=value(state)`), so a
+  version pending import, disabled or destroyed is seen as not enabled.
+- **Not decided here** (proposal, Open question): tracking the Apps needed outside the run page,
+  as an issue or a published page.
+
 ## Change signin-deploy
 
 - **Custom role `tacklerRunDeployer` for `tackler-workloads-rw` on the seed project**
@@ -474,6 +490,12 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
+- From change `missing-app-blocks-only-its-modules`: that `gcloud kms keys versions list` works
+  with only `tacklerKeyLister` on the ring and prints one state per line with
+  `--format=value(state)`; that `tofu plan -exclude=module.<name>` of a module the stage doesn't
+  have yet (`repos`, `planning`) is accepted (checked with tofu 1.13.11 locally); that applying a
+  saved plan made with `-exclude` leaves the module's objects as they are.
+
 - From change `signin-app-secret`: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
   the App's id, slug, node_id, client_id, owner, name, description, external_url, html_url,
   created_at, updated_at, permissions, events, installations_count, plus client_secret,

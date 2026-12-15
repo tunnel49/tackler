@@ -13,7 +13,11 @@ directory that holds `tofu/1-resman/`, with the settings `SEED_PROJECT=example-s
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
 access (that of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
 state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), and `tofu` succeeds. How the access is obtained
-is in the design (by impersonation, after the job's single sign-in).
+is in the design (by impersonation, after the job's single sign-in). In a valid run
+`config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
+`planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
+listed with the job's own sign-in, has one enabled version, unless the scenario says otherwise;
+only stage `2-workloads` looks at them.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
@@ -193,11 +197,10 @@ Text the command writes itself (usage, messages, outputs, summary) SHALL NOT con
 
 ### Requirement: The plan reads nothing but its own stage's state and the names of the keys
 The command SHALL read, in Google Cloud, only its own stage's state object (its generation, and
-the state OpenTofu reads through the stage's backend), for stage `1-resman` the object stage 0
-hands on (`outputs/0-bootstrap.json`), for stage `2-workloads` the object stage 1 hands on
-(`outputs/1-resman.json`), and the list of the key ring's keys with their labels. It
-SHALL NOT read a key's versions or material, any other object of the key ring, the bucket's
-settings or another stage's state.
+the state OpenTofu reads through the stage's backend), the object the previous stage hands on
+(`outputs/0-bootstrap.json` for `1-resman`, `outputs/1-resman.json` for `2-workloads`), the key
+ring's keys with their labels, and for `2-workloads` the App keys' version states. It SHALL read
+nothing else: no key material, no other object of the ring, no bucket setting, no other state.
 
 #### Scenario: Only the stage's own state is read
 - **WHEN** a valid run is made and `tofu plan` exits 2
@@ -209,6 +212,11 @@ settings or another stage's state.
 - **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
 - **THEN** the only state read is `gs://example-state/2-workloads/default.tfstate`, and no state or prefix of stage `1-resman` is read (`gs://example-state/1-resman/…`)
 - **AND** the only other object of the bucket read is `gs://example-state/outputs/1-resman.json`, so `gs://example-state/outputs/0-bootstrap.json` is not read
+
+#### Scenario: Stage 2 reads only the App keys' versions
+- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
+- **THEN** the only Cloud KMS reads are one listing of the key ring's keys and one listing of the versions of each of `app-readonly`, `app-repos`, `app-labels` and `app-planning`, made with the job's own sign-in
+- **AND** no state key's versions are read, no key's material or public key is read, and nothing is signed
 
 ### Requirement: OpenTofu gets no GitHub or Gandi credential
 OpenTofu SHALL get the placeholder `none` as every module's GitHub token,
@@ -494,6 +502,65 @@ stage's read-only access.
 #### Scenario: Stage 1 doesn't need stage 2's object
 - **WHEN** a valid run is made and `gs://example-state/outputs/1-resman.json` does not exist
 - **THEN** the command exits 0 and `gs://example-state/outputs/1-resman.json` is not read
+
+### Requirement: Stage 2 leaves out a module whose App isn't ready
+When planning `2-workloads`, the command SHALL leave out of the plan each module with a GitHub
+credential (`repos`, `labels`, `planning`) whose App, or the read-only App, isn't ready, and plan
+the rest. An App `<role>` is ready when `config/github/apps/<role>.json` is its manifest,
+`<role>.client-id` beside it holds a client ID, and the one key labelled `tackler-role=app-<role>`
+has an enabled version. Nothing in a module left out is planned.
+
+#### Scenario: Every App is ready
+- **WHEN** `stage plan 2-workloads` is run with valid settings, `tofu/2-workloads/` exists, `config/github/apps/` holds main's manifests and client IDs, and each App key has an enabled version
+- **THEN** no module is left out: OpenTofu plans the whole stage
+
+#### Scenario: A module's App isn't ready
+- **WHEN** a run as in "Every App is ready" is made, but `config/github/apps/planning.client-id` is missing, and again but the key labelled `tackler-role=app-planning` has no enabled version (only a version pending import, disabled or destroyed), and again but no key carries that label
+- **THEN** each time the command exits 0, module `planning` is left out of the plan (design.md of `missing-app-blocks-only-its-modules`, Decision 1), and modules `repos` and `labels` and everything outside the modules are planned
+
+#### Scenario: The read-only App isn't ready
+- **WHEN** a run as in "Every App is ready" is made, but the key labelled `tackler-role=app-readonly` has no enabled version
+- **THEN** the command exits 0 and modules `repos`, `labels` and `planning` are all left out, and everything outside them is planned
+
+#### Scenario: A module left out reports no changes
+- **WHEN** a run as in "A module's App isn't ready" (no client ID) is made in which the stage's state holds objects of `module.planning` that its code would change, and `tofu show -json` lists changes only at `module.labels`
+- **THEN** `GITHUB_OUTPUT` holds `changes=true` and `modules=labels`
+
+#### Scenario: Other stages check no App
+- **WHEN** a valid run is made with no `config/github/apps/` and a key ring whose App keys have no enabled version
+- **THEN** the command exits 0, no module is left out and no key's versions are read
+
+### Requirement: The run page names each module left out and what to do
+When stage 2 leaves out a module, the command SHALL append after the stage's section a section
+naming each module left out, its App, what is missing, and where to fix it: the App bootstrap
+page https://tunnel49.github.io/loom/tackler/apps/, and `Setup · Import an App key` when the
+App's key is what is missing. When no module is left out, it SHALL append no such section.
+
+#### Scenario: A module left out for its client ID
+- **WHEN** a run as in "A module's App isn't ready" is made with `config/github/apps/planning.client-id` missing
+- **THEN** `GITHUB_STEP_SUMMARY` gains, after the section `## Stage 2-workloads`, a section that starts with `## Stage 2-workloads: modules left out` and holds a line that starts with `` - `planning` `` and contains `t49-tackler-tracking`, `config/github/apps/planning.client-id` and `https://tunnel49.github.io/loom/tackler/apps/`
+- **AND** no line in it names `repos` or `labels`
+
+#### Scenario: A module left out for its key
+- **WHEN** a run as in "A module's App isn't ready" is made with the key labelled `tackler-role=app-planning` holding no enabled version
+- **THEN** the line for `planning` contains `tackler-role=app-planning`, `no enabled version`, `Setup · Import an App key` and `https://tunnel49.github.io/loom/tackler/apps/`
+
+#### Scenario: Modules left out for the read-only App
+- **WHEN** a run as in "The read-only App isn't ready" is made
+- **THEN** the section holds a line for each of `labels`, `planning` and `repos`, in that order, each containing `t49-tackler-plan` and `tackler-role=app-readonly`
+
+#### Scenario: No section when nothing is left out
+- **WHEN** a run as in "Every App is ready" is made
+- **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-workloads: modules left out`
+
+### Requirement: App readiness that can't be read stops the plan
+When the command can't tell whether an App key has an enabled version, it SHALL stop, naming the
+key and holding Google's reason, rather than leave a module out or plan it.
+
+#### Scenario: An App key's versions can't be listed
+- **WHEN** a run as in "Every App is ready" is made, but listing the versions of the key labelled `tackler-role=app-labels` fails, `gcloud` printing `PERMISSION_DENIED: example-denial` on stderr
+- **THEN** it stops with a message that contains `tackler-role=app-labels` and `PERMISSION_DENIED: example-denial`
+- **AND** it calls no `tofu plan`
 
 ### Requirement: Stage 2 gets the sign-in image's digest as a setting
 The input `signin_image` SHALL get the setting `SIGNIN_IMAGE` as the inputs of the table in "A

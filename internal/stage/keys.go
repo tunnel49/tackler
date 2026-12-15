@@ -22,14 +22,17 @@ type Keys struct {
 	Inputs []string
 }
 
+// ringEntry is one key of the key ring's listing: each key's full name and labels.
+type ringEntry struct {
+	Name   string            `json:"name"`
+	Labels map[string]string `json:"labels"`
+}
+
 // FindKeys finds stage's keys in listing, the output of the key ring's listing (ListArgs): for
 // each label the stage needs, the one key labelled tackler-role=<label>. Stage 0-bootstrap
 // needs every stage's and every App's key, its own first, then the other stages', then the Apps'.
 func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
-	var entries []struct {
-		Name   string            `json:"name"`
-		Labels map[string]string `json:"labels"`
-	}
+	var entries []ringEntry
 	if json.Unmarshal(listing, &entries) != nil || entries == nil {
 		return Keys{}, cantList(keyring, "the listing is not a JSON list of the ring's keys")
 	}
@@ -84,13 +87,26 @@ func ListArgs(keyring string) []string {
 		"--format=json(name,labels)"}
 }
 
-// listKeys lists the keys of keyring with gcloud (the job's own sign-in) and finds stage's keys.
-func listKeys(keyring, stage string, gcloud func(...string) (run.Result, error)) (Keys, error) {
+// listKeys lists the keys of keyring with gcloud (the job's own sign-in) and finds stage's keys,
+// and gives the short names of the keys by their tackler-role label.
+func listKeys(keyring, stage string, gcloud func(...string) (run.Result, error)) (Keys, map[string][]string, error) {
 	res, err := gcloud(ListArgs(keyring)...)
 	if f := res.Failed(err); f != nil {
-		return Keys{}, cantList(keyring, f.Error())
+		return Keys{}, nil, cantList(keyring, f.Error())
 	}
-	return FindKeys([]byte(res.Stdout), keyring, stage)
+	k, err := FindKeys([]byte(res.Stdout), keyring, stage)
+	if err != nil {
+		return Keys{}, nil, err
+	}
+	var entries []ringEntry
+	_ = json.Unmarshal([]byte(res.Stdout), &entries) // FindKeys has read it
+	byRole := map[string][]string{}
+	for _, e := range entries {
+		if role, ok := e.Labels["tackler-role"]; ok {
+			byRole[role] = append(byRole[role], strings.TrimPrefix(e.Name, keyring+"/cryptoKeys/"))
+		}
+	}
+	return k, byRole, nil
 }
 
 // hclMap is m as an HCL object literal of strings, its keys sorted.

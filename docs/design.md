@@ -30,9 +30,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   that object's name only), and `tackler-workloads-ro` reads `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  three read-only identities and list the key ring's keys with their labels (custom role
-  `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
-  by label), and nothing else: no key versions, no use of any key, no App key (the read-only
+  three read-only identities and list the key ring's keys with their labels and their versions'
+  states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
+  stage 2 whether each App key has an enabled version), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
   bootstrap program's access sweep removes that viewer role afterwards (it grants
@@ -352,9 +353,24 @@ impersonation; the job's sign-in itself is left as it is.
   last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
   `TF_VAR_token_labels` and `TF_VAR_token_planning` are set to `none`.
+- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-workloads`, after
+  the ring's listing and before the `-ro` access, the command checks each App (`readonly`,
+  `repos`, `labels`, `planning`) as far as it can without signing: its manifest and client ID in
+  `config/github/apps/`, exactly one key labelled `tackler-role=app-<role>` in the listing, and
+  that key's versions (`gcloud kms keys versions list --key=<id> … --format=value(state)`, the
+  job's own sign-in) holding one `ENABLED`. A module with a credential whose own App or the
+  read-only App isn't ready is left out with OpenTofu's `-exclude=module.<name>` (Decision 1 of
+  that change: nothing in it is planned or touched, its objects stay in the state as they are;
+  `count = 0` would destroy them, `-target` would need every other address); the rest is planned.
+  A version listing that fails stops the plan with gcloud's reason, never leaves a module out.
+  Plan can't see whether an App is installed: Apply still finds that.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
-  `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page. The saved
-  plan is `tofu/<stage>/plan.tfplan`, kept only when there are changes.
+  `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page, and for
+  stage 2, when it left modules out, a section "## Stage 2-workloads: modules left out" with a
+  line per module: the App, what is missing and what to do (the App bootstrap page
+  https://tunnel49.github.io/loom/tackler/apps/ for a manifest or client ID, `Setup · Import an
+  App key` with that page's one-time code for a key). The saved plan is
+  `tofu/<stage>/plan.tfplan`, kept only when there are changes.
 - **Stops** (exit 1, one `::error::` line, no results, no saved plan): bad settings, unknown stage,
   a code file that can't be read, an `import` block Plan can't check, the key ring can't be
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
@@ -369,7 +385,8 @@ impersonation; the job's sign-in itself is left as it is.
   a provider error from the stage's code.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
-and nothing can turn it on), lists the ring's keys (names and labels), nothing more of the ring,
+and nothing can turn it on), lists the ring's keys (names and labels) and, at stage 2, the App
+keys' versions (states only), nothing more of the ring,
 never reads the bucket's settings, and creates
 nothing, not even a lock or a first state. It never adopts an object: an `import` block for an
 object not in the state would make `tofu plan` read the live object even with refresh off, so
@@ -420,7 +437,9 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
   apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
   shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
   `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
-  the ID is pasted there); or "Nothing to apply". Only the stopping stage keeps its
+  the ID is pasted there); or "Nothing to apply". When stage 2 left modules out, that
+  last section also says "Left out until their Apps are ready: <modules>", whether or not there
+  is a stage to apply; leaving every module with a credential out is a valid run. Only the stopping stage keeps its
   saved plan. The plan ID is shown once, on the run page, and is not an output.
 - **Stops:** any stage that can't be planned fails the run, with no results, no saved plan and
   no `sealed-plan/`, even when an earlier stage was planned. That includes a reached stage whose
@@ -445,8 +464,11 @@ binaries that made it, the commit and the state generation.
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
-  `.terraform.lock.hcl` and every file under `.terraform/` (links followed). Nothing of an
-  earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
+  `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
+  `2-workloads`, when it left modules out, `left-out.json` (each module left out with the reason
+  its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
+  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-workloads/`. Nothing
+  of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
 - **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
@@ -610,7 +632,8 @@ window is short.
   service, whose live `template` was not the create-time value the state held) would make every
   Plan seal the same plan and every Apply refuse it. On a difference Apply runs `tofu apply
   -refresh-only -auto-approve -input=false -no-color` with the new plan's environment (the
-  read-write access, the stage's key, stage 2's read credentials; no write token), which writes
+  read-write access, the stage's key, stage 2's read credentials; no write token; the modules the sealed plan left out left out
+  again with the same `-exclude` arguments, since no credential is made for them), which writes
   only the state, under the lock, and changes no live object; its standard output (values of the
   objects changed outside OpenTofu, and outputs) is discarded. The message and run page say that
   nothing live was changed, that the state now records the live objects, so the plan ID can't be
@@ -649,7 +672,10 @@ window is short.
   the module's manifest as `read`. Order: after the approved plan is read, the write set is
   `stage.WriteSet` of it (the modules of the table it changes; nothing set, typed or inherited
   can widen it), then the read credentials (one readonly login, tokens for `labels`,
-  `planning`, `repos`); the new plan is made with them; only once the plans
+  `planning`, `repos`, but none for a module the sealed `left-out.json` names); the new plan is
+  made with them, with `-exclude=module.<name>` for each module left out at Plan, whatever its
+  App's state now (the apply of that saved plan carries the exclusion; a seal without the record
+  leaves nothing out); a module left out gets `none` as its token; only once the plans
   agree are the write credentials got (each changed module's own App login and token), and `tofu apply` gets them, the other modules keeping
   their read credential. `tofu show` gets `none` for every module. A refused comparison makes
   no write credential.
@@ -675,9 +701,10 @@ window is short.
   the installation of / a token of …, GitHub can't be reached for …, GitHub gave other
   permissions than asked, the secret <name> can't be read); never a credential, a response body
   or gcloud's words. A readonly login that fails names the first module, `labels`.
-- **The run page** gets, once the write credentials are got and before `tofu apply`, "## Stage
-  2-workloads: write access" with "Write access: …" and "Read access only: …" (sorted, `none`
-  when empty); it stays when the apply fails. A run page that can't be written then stops
+- **The run page** gets, once the write credentials are got and before `tofu apply`, the
+  sealed plan's "## Stage 2-workloads: modules left out" section (when it left any out, with the
+  reasons the Plan run's page gave), then "## Stage 2-workloads: write access" with "Write
+  access: …" and "Read access only: …" (sorted, `none` when empty, a module left out in neither); it stays when the apply fails. A run page that can't be written then stops
   before anything is applied.
 
 Not carried over from main: the refresh-only drift check and its messages, the "undo them" and
@@ -800,10 +827,15 @@ owner are listed in `docs/owner-review.md` (`import-declared-state`).
 
 ## App import (spec: `app-key-import`)
 
-"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the
-one-time code the App bootstrap page shows after GitHub creates an App from one of
-`config/github/apps/<role>.json`. Before the code is redeemed, everything on Google's side is
-checked, whichever App the run is for (the App is known only after redeeming): one key
+"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the one
+string the setup page shows after GitHub creates an App from one of
+`config/github/apps/<role>.json`: `<App name>:<one-time code>`, split at the first colon. A
+string without an App part, an App part that no manifest names, or a code part that isn't
+letters and digits stops it before any call; the App's name is then the log's first line (the
+run name is fixed: it can't be taken from the string, and must not hold the code). Before the
+code is redeemed, everything on Google's side is checked, whichever App the string names
+(GitHub's answer says which App the code is really for; a different one still gets its key, then
+the run stops naming both): one key
 labelled `tackler-role=app-<role>` for every manifest but the sign-in App's, an active import
 job, and Secret Manager's permission test (`testIamPermissions`, REST, with the job's token
 from `gcloud auth print-access-token`) saying the run may add a version to
@@ -920,7 +952,8 @@ For an organization set up from main, at the cut-over:
   and condition. Other members are never touched, and no `-rw` account's policy is read.
 - **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
   describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
-  but `cloudkms.cryptoKeys.list`, or that one missing, stops it naming them), finds the ring
+  but `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or one of those missing,
+  stops it naming them), finds the ring
   (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
   folder `units` (by name under the organization, as main did), reads every policy, and only then
   changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account
@@ -1025,7 +1058,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
   the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
   cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
-  return `GET /setup?code=…&state=…` with that state shows the code as text, the steps and a
+  return `GET /setup?code=…&state=…` with that state shows `<App name>:<code>` as text to copy, the steps and a
   link to `Setup · Import an App key`; the service never redeems or logs the code. Only
   `/setup`'s policy has `form-action https://github.com` (GitHub's web address) instead of
   `'self'`. The "isn't set up" page of `/signin` links to it.
@@ -1051,7 +1084,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Server and calls:** `Service.Server(addr)` is the `http.Server` (headers 10 s, request 15 s,
   write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
   call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
-  context, at most 5 pages.
+  context, at most 5 pages. When that list is complete and lacks the sign-in App, the page
+  links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
+  shows the same link after the code. Links only: the service writes nothing to GitHub.
 - **The secret is read per use:** the App's client ID and secret come from Secret Manager
   (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
   revocation, and are kept for no longer than the request. A new version applies at once; no

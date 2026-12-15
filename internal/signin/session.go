@@ -134,11 +134,16 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 		failed = err.Error()
 		fmt.Fprintf(s.cfg.Log, "The installed Apps couldn't be listed: %q\n", failed)
 	}
+	installed := false
+	for _, in := range list {
+		installed = installed || in.AppSlug == s.appName
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {
-		Login, Failed string
-		Apps          []installation
-	}{se.login, failed, list})
+		Login, Failed, App string
+		NotInstalled       bool
+		Apps               []installation
+	}{se.login, failed, s.appName, err == nil && !installed, list})
 }
 
 var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
@@ -148,6 +153,7 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 <p>Signed in as {{.Login}}</p>
 <form method="post" action="/signout"><button type="submit">Sign out</button></form>
 {{if .Failed}}<p>{{.Failed}}</p>
+{{end}}{{if .NotInstalled}}<p>{{.App}} isn't installed on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</p>
 {{end}}<table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>
 {{range .Apps}}<tr><td>{{.AppSlug}}</td><td>{{.RepositorySelection}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td></tr>

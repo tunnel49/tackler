@@ -254,6 +254,7 @@ var readOnlyGcloud = [][]string{
 	{"auth", "print-access-token"},
 	{"auth", "list"},
 	{"kms", "keys", "list"},
+	{"kms", "keys", "versions", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
 	{"storage", "ls"},
@@ -346,6 +347,9 @@ func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string)
 	}
 	for _, f := range files(t, res.Dir) {
 		if had[f] {
+			continue
+		}
+		if strings.HasPrefix(f, "config/github/apps/") { // the valid run's App files (apps_test.go)
 			continue
 		}
 		if strings.HasPrefix(f, "tofu/") && strings.HasSuffix(f, "/plan.tfplan") && strings.Count(f, "/") == 2 {

@@ -113,19 +113,21 @@ const refusedSetupPage = `<!DOCTYPE html>
 // importWorkflow is the workflow that imports an App's key with GitHub's code.
 const importWorkflow = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
 
-// codeShown is what the return from GitHub shows: the code and the steps to import it.
+// codeShown is what the return from GitHub shows: the string to copy, <App>:<code>, and the
+// steps to import it.
 type codeShown struct{ Code, App, Workflow string }
 
 var codePage = template.Must(template.New("code").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Tackler: import the sign-in App's key</title></head>
 <body>
-<p>GitHub created the App. Its code, valid for an hour and once:</p>
-<pre>{{.Code}}</pre>
+<p>GitHub created the App {{.App}}. Copy this string; its code is valid for an hour and once:</p>
+<pre>{{.App}}:{{.Code}}</pre>
 <ol>
 <li>Open the repository's Actions and the workflow <a href="{{.Workflow}}">Setup · Import an App key</a>.</li>
-<li>Run it with this code, and pick the App {{.App}}.</li>
+<li>Run it with the whole string.</li>
 <li>Do it within the hour: the code expires then.</li>
+<li>When the import has run, install the App on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</li>
 </ol>
 </body>
 </html>

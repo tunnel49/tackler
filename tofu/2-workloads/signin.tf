@@ -60,8 +60,16 @@ resource "google_cloud_run_v2_service" "tackler" {
       image = "${local.signin_repository}/signin@${var.signin_image}"
       # CPU kept between requests while the instance runs, so the service's own minute sweep
       # (which revokes idle sessions' tokens) runs; still none when no instance runs.
+      # CPU kept between requests: the provider never sends cpu_idle false (an empty value),
+      # so the limits make it send the resources, and with resources set Cloud Run idles the CPU
+      # only when cpu_idle is true (change signin-cpu-kept-with-limits). Cloud Run's defaults, in
+      # the form it reports them.
       resources {
         cpu_idle = false
+        limits = {
+          cpu    = "1000m"
+          memory = "512Mi"
+        }
       }
       dynamic "env" {
         for_each = local.signin_settings

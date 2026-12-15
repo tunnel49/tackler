@@ -12,6 +12,13 @@ import (
 // RecordName is the record's name in the sealed directory.
 const RecordName = "plan-meta.json"
 
+// LeftOutName is the name, in stage 2's sealed directory, of the record of the modules its plan
+// left out (design.md of missing-app-blocks-only-its-modules, Decision 3).
+const LeftOutName = "left-out.json"
+
+// leftOutStage is the only stage whose seal may hold LeftOutName.
+const leftOutStage = "2-workloads"
+
 // Record is what the run sealed: its number and commit, the stage, its state generation, the
 // modules its plan changes and the objects Apply untaints before its new plan (change
 // sealed-untaint), in the order given, and the objects Apply imports (change
@@ -38,7 +45,7 @@ type Import struct {
 
 // Sealed reports whether path, relative to the sealed directory and slash-separated, is a
 // sealed path of stage: the record, or the stage's saved plan, dependency lock or a file
-// under its .terraform directory.
+// under its .terraform directory, or stage 2's record of the modules left out.
 func Sealed(stage, p string) bool {
 	if p == RecordName {
 		return true
@@ -50,14 +57,15 @@ func Sealed(stage, p string) bool {
 	if !ok {
 		return false
 	}
-	return rest == "plan.tfplan" || rest == ".terraform.lock.hcl" ||
+	return rest == "plan.tfplan" || rest == ".terraform.lock.hcl" || (stage == leftOutStage && rest == LeftOutName) ||
 		(strings.HasPrefix(rest, ".terraform/") && len(rest) > len(".terraform/"))
 }
 
 // Seal writes dst afresh with the stage's sealed files, copied from stageDir with links
-// followed, and the record, and returns the plan ID of what it wrote. The saved plan is
-// required; the dependency lock and .terraform are copied when they exist.
-func Seal(dst, stageDir string, r Record) (ID, error) {
+// followed, the files given in extra (paths relative to the stage's sealed directory) and the
+// record, and returns the plan ID of what it wrote. The saved plan is required; the dependency
+// lock and .terraform are copied when they exist.
+func Seal(dst, stageDir string, r Record, extra ...File) (ID, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return ID{}, err
 	}
@@ -68,6 +76,11 @@ func Seal(dst, stageDir string, r Record) (ID, error) {
 	for _, name := range []string{".terraform.lock.hcl", ".terraform"} {
 		err := copyAll(filepath.Join(stageDir, name), filepath.Join(into, name))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return ID{}, err
+		}
+	}
+	for _, f := range extra {
+		if err := os.WriteFile(filepath.Join(into, filepath.FromSlash(f.Path)), f.Content, 0o644); err != nil {
 			return ID{}, err
 		}
 	}
