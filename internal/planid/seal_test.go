@@ -203,10 +203,10 @@ func TestSealFollowsLinks(t *testing.T) {
 // Scenario: The record tells Apply what was planned
 func TestSealWritesTheRecord(t *testing.T) {
 	for name, tc := range map[string]struct {
-		modules []string
-		want    string
+		modules, untaint []string
+		want             string
 	}{
-		"modules": {[]string{"labels", "repos"}, `{
+		"modules": {[]string{"labels", "repos"}, nil, `{
   "run_id": "555",
   "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
   "stage": "1-resman",
@@ -214,15 +214,29 @@ func TestSealWritesTheRecord(t *testing.T) {
   "modules": [
     "labels",
     "repos"
-  ]
+  ],
+  "untaint": []
 }
 `},
-		"no modules": {nil, `{
+		"objects to untaint": {nil, []string{"google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`}, `{
   "run_id": "555",
   "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
   "stage": "1-resman",
   "state_generation": "1700000000000002",
-  "modules": []
+  "modules": [],
+  "untaint": [
+    "google_cloud_run_v2_service.tackler",
+    "module.labels.github_label.this[\"tackler/bug\"]"
+  ]
+}
+`},
+		"no modules": {nil, nil, `{
+  "run_id": "555",
+  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "stage": "1-resman",
+  "state_generation": "1700000000000002",
+  "modules": [],
+  "untaint": []
 }
 `},
 	} {
@@ -231,6 +245,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 			write(t, root, map[string]string{"tofu/1-resman/plan.tfplan": "plan"})
 			r := record()
 			r.Modules = tc.modules
+			r.Untaint = tc.untaint
 			dst := filepath.Join(root, "sealed-plan")
 			if _, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), r); err != nil {
 				t.Fatal(err)

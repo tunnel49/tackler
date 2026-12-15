@@ -153,6 +153,12 @@ func (p showPlan) changes() map[string]described {
 			continue
 		}
 		d.changed = changedPaths(rc.Change.Before, rc.Change.After, rc.Change.AfterUnknown)
+		// An update of nothing but values the provider fills in is no change: the state lacks
+		// them because the object was never read back (stage-apply, "An update that only fills
+		// in computed values is no change").
+		if d.actions == "update" && d.importing == "" && d.from == "" && onlyUnknown(d.changed) {
+			continue
+		}
 		key := rc.Address
 		if rc.Deposed != "" {
 			key += " (deposed " + rc.Deposed + ")"
@@ -283,4 +289,14 @@ func leaves(v any) map[string]string {
 	}
 	walk("", v)
 	return out
+}
+
+// onlyUnknown reports whether every changed path is known only after apply.
+func onlyUnknown(changed map[string]string) bool {
+	for _, v := range changed {
+		if v != unknown {
+			return false
+		}
+	}
+	return true
 }

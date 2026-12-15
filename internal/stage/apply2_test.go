@@ -227,7 +227,7 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 	var want []string
 	want = append(want, line("gcloud", listCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
-	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
+	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", refreshCall))
 	wantLines(t, "calls", shortCalls(res), want...)
 	wantLines(t, "tokens", tokenLines(api),
 		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,

@@ -170,7 +170,10 @@ object never reach the comparison: requirement "Apply adopts nothing".)
 
 ### Requirement: Plans that propose different changes stop Apply
 When the approved plan and the new plan don't agree, the command SHALL apply neither, SHALL
-write nothing to the stage's state or objects, and SHALL be refused for a difference.
+change no live object, SHALL record the live objects it read in the stage's state (with the
+access its new plan used, and nothing else but the untaint made before the new plan, spec
+`stage-untaint`), and SHALL be refused for a difference, saying whether the state now records
+the live objects. No other stop of Apply SHALL write to the state.
 
 #### Scenario: The live objects need a change the approver did not see
 - **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`
@@ -196,16 +199,39 @@ write nothing to the stage's state or objects, and SHALL be refused for a differ
 - **WHEN** a valid apply is made but the new plan also changes the output `folders`
 - **THEN** it is refused for a difference
 
+#### Scenario: The state records the live objects
+- **WHEN** a valid stage 2 apply is made, the approved plan also holding no change to `google_cloud_run_v2_service.tackler`, but the new plan also updates its `template`
+- **THEN** it is refused for a difference, and the live objects were recorded in stage `2-workloads`'s state once, with the stage's read-write access and a read token for each module, after the new plan
+- **AND** no write token is made, and the message contains `nothing live was changed`, `the state of stage 2-workloads now records the live objects` and `Setup · Plan`
+
+#### Scenario: Recording the live objects fails
+- **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`, and recording the live objects fails, OpenTofu printing `Error: example failure` on standard error
+- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `nothing was applied to stage 1-resman`, `the state may not have been updated` and `Error: example failure`
+- **AND** nothing is applied
+
+#### Scenario: Other stops record nothing
+- **WHEN** a valid apply is made but the state object's generation is `1700000000000009`, again but OpenTofu's plan exits 1, and again but the new plan also imports `google_folder.audit`
+- **THEN** each time it stops and the live objects are not recorded in the state
+
+#### Scenario: The live objects are recorded after an untaint
+- **WHEN** an untaint apply (spec `stage-untaint`) is made but the new plan also updates `module.labels.github_label.this["tackler/bug"]`
+- **THEN** it is refused for a difference, and the live objects were recorded in the state after the untaint
+- **AND** the message contains `google_cloud_run_v2_service.tackler was untainted` and `the state of stage 2-workloads now records the live objects`
+
 ### Requirement: A difference is shown by name, never by value
-On a difference, the run page SHALL list each object and output that differs, with its action in
-each plan and the names of the attributes that differ, and the message SHALL say what to do
-next. No value from either plan, and no text of the new plan, SHALL appear in stdout, stderr or
-the run page.
+On a difference, the run page and the log SHALL each list each object and output that differs,
+with its action in each plan and the names of the attributes that differ, and the message SHALL
+say what to do next. No value from either plan, and no text of the new plan, SHALL appear in
+stdout, stderr or the run page.
 
 #### Scenario: The run page lists the differences
 - **WHEN** a valid apply is made but the new plan replaces `google_folder.units` instead of updating it, and also updates `google_folder.weave` by changing its `labels`
 - **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 1-resman: not applied`
 - **AND** that section names `google_folder.units` with `update` as the approved plan's action and `replace` as the new plan's, and names `google_folder.weave` with no action in the approved plan, `update` in the new plan, and the attribute `labels`
+
+#### Scenario: The log lists the differences
+- **WHEN** a valid apply is made but the new plan replaces `google_folder.units` instead of updating it, and also updates `google_folder.weave` by changing its `labels`
+- **THEN** stderr holds, before its `::error::` line, a line that names `google_folder.units` with `update` before `replace`, and a line that names `google_folder.weave` with `update` and `labels`
 
 #### Scenario: No value is shown
 - **WHEN** a valid apply is made but the plans change `google_folder.units`'s `display_name` to `value-approved` and to `value-live`, its `labels` hold `label-live` only in the new plan, the new plan changes the output `folders` to `output-live`, and the new plan's text that OpenTofu prints holds `plan-text-live`
@@ -214,7 +240,7 @@ the run page.
 
 #### Scenario: The message says what to do next
 - **WHEN** a valid apply is refused for a difference
-- **THEN** the message contains `Setup · Plan` and `Setup · Apply`
+- **THEN** the message contains `Setup · Plan` and `Setup · Apply`, and neither it nor the run page says to start Setup · Apply again with the same plan ID
 - **AND** none of stdout, stderr and `GITHUB_STEP_SUMMARY` contains `undo them`, `keep them` or `Changes made outside Tackler`
 
 ### Requirement: Apply applies its own plan, never the sealed one
@@ -263,9 +289,9 @@ options for changes made outside Tackler or at a drift check.
 
 ### Requirement: The Apply workflow only runs the commands
 `.github/workflows/apply.yaml` SHALL start only by hand with a plan ID, with no `if:`, no secret
-and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. In
-environment `apply` and concurrency group `tackler-state` it SHALL check the operator, check the
-plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
+and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. Its job
+`apply`, in environment `apply` and concurrency group `tackler-state`, SHALL check the operator,
+check the plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
 `stage apply` once.
 
 #### Scenario: Apply starts by hand with a plan ID
@@ -276,12 +302,12 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 #### Scenario: Apply's workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/apply.yaml` is read as text
 - **THEN** it contains neither `secrets.` nor `create-github-app-token` nor `gandi` (any case), and the only actions its steps use are `actions/checkout`, `./.github/actions/install-toolchain`, `actions/download-artifact` and `google-github-actions/auth`
-- **AND** the workflow's only permission is `contents: read`, and the job's only permissions are `contents: read`, `actions: read` and `id-token: write`
+- **AND** the workflow's only permission is `contents: read`, the job `apply`'s only permissions are `contents: read`, `actions: read` and `id-token: write`, the job `cancel-plans`'s only permissions are `contents: read` and `actions: write`, and no other block sets permissions
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** after the checkout and the toolchain, its steps other than the ones that build Tackler's GitHub provider and the sign-in image are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
-- **AND** no `run:` contains `tofu `
+- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **AND** no `run:` in the workflow contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
 - **WHEN** `.github/workflows/apply.yaml` is read as text
@@ -294,7 +320,8 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 #### Scenario: Plan and Apply never run at the same time
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
-- **THEN** both have concurrency group `tackler-state` with `cancel-in-progress: false`, and the Apply job has `environment: apply`
+- **THEN** Plan's workflow has concurrency group `tackler-state` with `cancel-in-progress: false`, and Apply's job `apply` has concurrency group `tackler-state` with `cancel-in-progress: false` and `environment: apply`
+- **AND** Apply has no other concurrency group, at the workflow's level or in another job
 
 #### Scenario: Apply gets the same inputs as Plan
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
@@ -570,12 +597,13 @@ OpenTofu.
 - **THEN** the stage is applied and no `tofu` call gets any input of the table
 
 ### Requirement: Apply installs Tackler's provider from the checked-out code
-The Apply workflow SHALL build Tackler's GitHub provider from the checked-out code before the
-Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from that build only.
+The Apply workflow's job `apply` SHALL build Tackler's GitHub provider from the checked-out code
+before the Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from that
+build only.
 
 #### Scenario: Apply installs Tackler's provider from the checked-out code
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** exactly one step builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **THEN** exactly one step of the job `apply` builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after that job's step that installs the toolchain and before the step that uses `google-github-actions/auth`
 - **AND** no step downloads Tackler's provider
 
 ### Requirement: Apply leaves out exactly the modules the approved plan left out
@@ -617,13 +645,13 @@ write access section SHALL name them in neither of its lines.
 - **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-workloads: modules left out`
 
 ### Requirement: Apply builds the sign-in image from the checked-out code
-The Apply workflow SHALL build the sign-in image (spec `signin-image`) from the checked-out code
-before the Google sign-in, as the Plan workflow does, so that `stage apply` gets its digest and
-layout from that build only.
+The Apply workflow's job `apply` SHALL build the sign-in image (spec `signin-image`) from the
+checked-out code before the Google sign-in, as the Plan workflow does, so that `stage apply` gets
+its digest and layout from that build only.
 
 #### Scenario: Apply builds the image before signing in
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** exactly one step builds the sign-in image from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **THEN** exactly one step of the job `apply` builds the sign-in image from the checked-out code, as the Plan workflow's step does, after that job's step that installs the toolchain and before the step that uses `google-github-actions/auth`
 - **AND** no step sets `SIGNIN_IMAGE` or `SIGNIN_IMAGE_LAYOUT` from anything but that build, and no step pushes an image or uses a container tool
 
 ### Requirement: Apply pushes the image the agreed plan deploys, before applying
@@ -682,3 +710,27 @@ SHALL stop it before anything is called.
 #### Scenario: Stage 2's Apply stops without the image's digest
 - **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image` and `SIGNIN_IMAGE` unset
 - **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
+
+### Requirement: An update that only fills in computed values is no change
+When the plans are compared, an update that changes nothing but values known only after apply
+(values the provider fills in, which the state lacks because the object was never read back)
+SHALL count as no change.
+
+#### Scenario: An update that only fills in values known after apply agrees with no change
+- **WHEN** a valid apply is made, and the approved plan's only change is an update of `google_folder.units` whose changed attributes (`create_time`, `state`) are all known only after apply, and the new plan, having read the live folder, proposes no change at all
+- **THEN** the stage is applied, from the new plan
+
+#### Scenario: An update that fills in values and changes one the code sets still counts
+- **WHEN** a valid apply is made, and the approved plan updates `google_folder.units`'s `display_name` and fills in its `create_time`, known only after apply, and the new plan proposes no change at all
+- **THEN** it is refused for a difference
+
+### Requirement: Apply cancels the Plan runs that haven't finished before it waits
+`.github/workflows/apply.yaml` SHALL start with a job `cancel-plans` that checks the operator and
+then runs `cancel-plans` (spec `cancel-plans`), with no environment, no Google sign-in and no
+concurrency group, and its job `apply` SHALL need that job. So an Apply never waits for a Plan,
+which it would leave out of date anyway, and doesn't apply when the Plans couldn't be cancelled.
+
+#### Scenario: Apply's first job cancels the Plan runs
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** it has exactly two jobs, `cancel-plans` and `apply`, and `apply` has `needs: cancel-plans`
+- **AND** the job `cancel-plans` has no `environment:` and no `concurrency:`, and its steps are, in this order and each exactly once: one that uses `actions/checkout`, pinned by commit hash; one that uses `./.github/actions/install-toolchain`; one whose `run:` contains `require-operator`; and one whose `run:` contains `cancel-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`

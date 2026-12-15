@@ -33,8 +33,9 @@ followed by 64 `a`.
 
 ### Requirement: Run the Plan with `stage plan-run`
 The command `stage plan-run` SHALL run the Plan over the stages from the current directory and
-exit 0 when every stage it reached was planned, whether or not a stage has changes. It SHALL take
-no further argument and no flag.
+exit 0 when every stage it reached was planned, whether or not a stage has changes, except that a
+run given objects to untaint stops at an earlier stage with changes (spec `stage-untaint`). It
+SHALL take no further argument and no flag.
 
 #### Scenario: A run that finds changes succeeds
 - **WHEN** a valid run is made and stage `1-resman` has changes
@@ -78,8 +79,9 @@ Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYR
 
 ### Requirement: Stages are planned in order and the run stops at the first with changes
 The run SHALL plan the stages in the order `0-bootstrap`, `1-resman`, `2-workloads`, each as
-`stage plan <stage>` plans it, and SHALL use no stage after the first stage whose plan has
-changes.
+`stage plan <stage>` plans it but the stage named to untaint in, which is planned against an
+untainted copy of its state (spec `stage-untaint`), and SHALL use no stage after the first stage
+whose plan has changes, or after the stage named to untaint in.
 
 #### Scenario: Planning stops at the first stage with changes
 - **WHEN** a valid run is made and stage `1-resman` has changes
@@ -178,7 +180,8 @@ none.
 
 ### Requirement: The run page says what was planned and what comes next
 The run SHALL append to `GITHUB_STEP_SUMMARY` the section `stage plan` writes for each planned
-stage, in order, then one section on the stage to apply: the stages not planned and that the next
+stage (for the stage named to untaint in, with the objects to untaint, as spec `stage-untaint`
+says), in order, then one section on the stage to apply: the stages not planned and that the next
 run plans them, the modules needing write access when it is `2-workloads`, or nothing to apply.
 
 #### Scenario: The run page of a run that stops at stage 1
@@ -209,22 +212,23 @@ run plans them, the modules needing write access when it is `2-workloads`, or no
 
 ### Requirement: No setting changes which stages are planned or how
 The run SHALL NOT read any argument, setting or environment variable that selects stages, skips a
-stage, or changes how a stage is planned; main's settings for this have no effect.
+stage, or changes how a stage is planned, other than the stage to untaint in and the objects to
+untaint (spec `stage-untaint`); main's settings for this have no effect.
 
 #### Scenario: Main's selection and refresh settings have no effect
 - **WHEN** a valid run is made with `ROOTS=2-workloads`, `STAGES=2-workloads`, `REFRESH=full`, `IDENTITY=rw` and `STATE_KEY=projects/x/locations/y/keyRings/z/cryptoKeys/other` set, and stage `1-resman` has changes
 - **THEN** the same stages are planned, in the same order, with the same keys and read-only access, and the results are the same as in the run without them
 
 ### Requirement: The Plan workflow only runs the command
-`.github/workflows/plan.yaml` SHALL start by hand or on a push to `main`, with no inputs, no
-`if:` condition, no GitHub App or Gandi token and no secret. It SHALL sign in to Google Cloud
+`.github/workflows/plan.yaml` SHALL start by hand or on a push to `main`, with no inputs but
+the untaint inputs (spec `stage-untaint`), no `if:` condition, no GitHub App or Gandi token and no secret. It SHALL sign in to Google Cloud
 once, as the `plan` environment and as no stage's account, SHALL plan only by running
 `stage plan-run` once after that, in environment `plan` and concurrency group `tackler-state`,
 and SHALL then keep what the command sealed for Apply for one day.
 
 #### Scenario: The workflow has no inputs and no conditions
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** no line's key is `inputs:` or `if:`, its `on:` holds `workflow_dispatch` and `push` with branches `[main]` and nothing else, and its `name:` is `"Setup · Plan"`
+- **THEN** no line's key is `if:`, the only `inputs:` key is under `workflow_dispatch` and holds exactly the two untaint inputs (spec `stage-untaint`), its `on:` holds `workflow_dispatch` and `push` with branches `[main]` and nothing else, and its `name:` is `"Setup · Plan"`
 
 #### Scenario: The workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -284,7 +288,8 @@ Apply's workflow page, and say that it holds only while main stays at the planne
 - **THEN** exactly one line of `GITHUB_STEP_SUMMARY` starts with `Plan ID:`, in the last section, the plan ID appears exactly once in `GITHUB_STEP_SUMMARY`, and it appears nowhere in `GITHUB_OUTPUT`
 
 ### Requirement: Nothing is kept for Apply when there is nothing to apply
-When no stage has changes, or the run stops, the run SHALL show no plan ID and SHALL leave no
+When no stage has changes and no object is to be untainted, or the run stops, the run SHALL show
+no plan ID and SHALL leave no
 `sealed-plan/`, removing one left by an earlier run.
 
 #### Scenario: No plan ID when nothing changed

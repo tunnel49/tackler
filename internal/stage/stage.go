@@ -16,6 +16,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 var (
@@ -97,7 +98,7 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 	if err := appendTo(j.path(cfg.output), fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if err := appendTo(j.path(cfg.summary), p.section()); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, p.section()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -140,6 +141,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		page.WriteString(p.section())
 		left = p.left
+		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
+			// An earlier stage is never sealed in place of the untaint (Decision 4).
+			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
+				" is applied: apply the plan of stage " + stage + " first (run Setup · Plan without the untaint inputs), then run Setup · Plan again with them")
+		}
 		if p.changes {
 			apply = p
 			break
@@ -161,7 +167,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		var err error
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules}, extra...)
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -171,7 +177,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
 	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
-	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -182,11 +188,15 @@ type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
 	left                             []LeftOut // stage 2's modules left out
+	// untaint are the objects Apply untaints (the stage named to untaint in), and untaintOnly
+	// says that the untaint is the plan's only change.
+	untaint     []string
+	untaintOnly bool
 }
 
 // section is the run page section of the plan, and of the modules it left out.
 func (p planned) section() string {
-	return summary(p.stage, p.changes, p.modules, p.generation, p.text) + leftOutSection(p.left)
+	return summary(p) + leftOutSection(p.left)
 }
 
 // sealedDir is where the run seals the stage to apply for Apply.
@@ -316,6 +326,13 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
+	var pulled []byte
+	if stage == cfg.untaintStage {
+		var msg string
+		if pulled, msg = j.pullTainted(stage, cfg.untaint, tofuEnv); msg != "" {
+			return planned{}, msg
+		}
+	}
 	if len(imports) > 0 {
 		// The state holds values: it is read, never printed.
 		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
@@ -338,12 +355,26 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, adoptMessage(stage, adopt)
 		}
 	}
-	plan, err := tofu(append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
-		excludeArgs(left)...)...)
-	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+	planArgs := append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
+		excludeArgs(left)...)
+	var plan run.Result
+	if stage == cfg.untaintStage {
+		var msg string
+		if plan, msg = j.planUntainted(stage, pulled, cfg.untaint, planArgs, tofuEnv, stdout, stderr); msg != "" {
+			return planned{}, msg
+		}
+	} else {
+		plan, err = tofu(planArgs...)
+		if err != nil || (plan.Code != 0 && plan.Code != 2) {
+			return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+		}
 	}
-	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout, left: left}
+	// The untaint is a change of its own: the named stage is sealed even when its plan has no
+	// other.
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout, left: left}
+	if stage == cfg.untaintStage {
+		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
+	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
@@ -387,6 +418,9 @@ type config struct {
 	seed, bucket, keyring, output, summary string
 	runID, commit                          string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
+	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
+	untaintStage string
+	untaint      []string // the Plan run's addresses to untaint, in the order given
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
@@ -435,6 +469,11 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.repository != "" && !repositoryForm.MatchString(c.repository) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", c.repository))
+	}
+	if !single {
+		var untaint []string
+		c.untaintStage, c.untaint, untaint = untaintSettings(get)
+		problems = append(problems, untaint...)
 	}
 	return c, problems
 }

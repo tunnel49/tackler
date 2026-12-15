@@ -130,7 +130,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 
 	// Planned again with tackler:smoke renamed to tackler:proof and the rename note.
 	s.plant("2-workloads", "tackler-proof-and-loom.labels.yaml", "config/github/labels.yaml")
-	s.plant("2-workloads", "rename-smoke-to-proof.moved.tf", "tofu/2-workloads/moved.tf")
+	s.plant("2-workloads", "rename-smoke-to-proof.moved.tf", "tofu/2-workloads/maintenance.tf")
 	s.must(append([]string{"plan", "-out=rename"}, testInputs...)...)
 
 	const (
@@ -168,7 +168,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 
 // Scenario: The configuration says how to rename
 // (Read as text, comments joined into one line. The file it names in tofu/2-workloads/ must
-// exist and hold a commented example of the note, as main's moved.tf: design.md, Decision 3.)
+// exist and hold a commented example of the note, as main's moved.tf, now maintenance.tf: design.md, Decision 3.)
 func TestTheConfigurationSaysHowToRename(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(root, "config", "github", "labels.yaml"))

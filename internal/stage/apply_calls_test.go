@@ -26,6 +26,9 @@ var (
 	freshPlanCall    = []string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"}
 	showFreshCall    = []string{"show", "-json", "fresh.tfplan"}
 	applyCall        = []string{"apply", "-input=false", "-no-color", "fresh.tfplan"}
+	// refreshCall records the live objects in the state when the plans disagree (design.md
+	// Decision 1 of apply-records-live-state).
+	refreshCall = []string{"apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"}
 )
 
 func applySettings() map[string]string {
@@ -52,6 +55,7 @@ func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 			Files: map[string]string{"fresh.tfplan": "new plan"}}, "tofu", freshPlanCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Business units")}, "tofu", showFreshCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "apply output\n", Stderr: "apply diagnostics\n"}, "tofu", applyCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: "refresh output: value-live\n", Stderr: "refresh diagnostics\n"}, "tofu", refreshCall...),
 	)
 	return f
 }
@@ -109,7 +113,7 @@ func TestTheNewPlansTextIsNotShownButItsDiagnosticsAre(t *testing.T) {
 }
 
 func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
-	short := func(n int) []string { return validApplyCalls[:n] }
+	short := func(n int) []string { return append([]string{}, validApplyCalls[:n]...) }
 	for name, tc := range map[string]struct {
 		rule fakecli.Rule
 		want []string
@@ -125,9 +129,9 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(4)},
 		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(4)},
 		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(5)},
-		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(5)},
+		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), append(short(5), line("tofu", refreshCall))},
 		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(6)},
-		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), short(6)},
+		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), append(short(6), line("tofu", refreshCall))},
 		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(7)},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -138,6 +142,29 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The refresh's output can hold the live objects' values: none of it is shown.
+func TestTheRefreshsOutputIsNotShown(t *testing.T) {
+	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)))
+	if res.Code != 1 || len(refreshCalls(res)) != 1 {
+		t.Fatalf("exit %d, calls:\n%s", res.Code, strings.Join(callLines(res), "\n"))
+	}
+	for _, s := range []string{"value-live", "refresh diagnostics"} {
+		if strings.Contains(res.Stdout+res.Stderr, s) {
+			t.Errorf("the refresh's output %q is shown:\nstdout %q\nstderr %q", s, res.Stdout, res.Stderr)
+		}
+	}
+}
+
+func refreshCalls(res inproc.Result) []string {
+	var out []string
+	for _, l := range callLines(res) {
+		if l == line("tofu", refreshCall) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func withStaleFreshPlan(o *options) { o.Files["tofu/1-resman/fresh.tfplan"] = "stale new plan" }

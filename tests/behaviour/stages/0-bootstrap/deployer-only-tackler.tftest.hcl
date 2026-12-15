@@ -1,5 +1,5 @@
-# Scenario: The deployer role reaches only the service tackler
-# (openspec/changes/archive/2026-12-13-signin-deploy-review-fixes/specs/stage-access/spec.md.)
+# Scenario: The Cloud Run roles are granted without a condition
+# (openspec/changes/archive/2026-12-14-cloud-run-roles-unconditioned/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 
@@ -140,12 +140,12 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerRunLister" }
 }
 
-run "the_deployer_role_reaches_only_the_service_tackler" {
+run "the_cloud_run_roles_are_granted_without_a_condition" {
   command = plan
 
   assert {
-    condition     = length(google_project_iam_member.run_deployer.condition) == 1 && google_project_iam_member.run_deployer.condition[0].expression == "resource.name == \"projects/t49-seedaa/locations/europe-north1/services/tackler\" || resource.name.startsWith(\"projects/t49-seedaa/locations/europe-north1/services/tackler/\")"
-    error_message = "the grant of tacklerRunDeployer to tackler-workloads-rw is not limited by a condition to the service projects/t49-seedaa/locations/europe-north1/services/tackler and the objects under it"
+    condition     = length(google_project_iam_member.run_deployer.condition) == 0
+    error_message = "the grant of tacklerRunDeployer has a condition"
   }
   assert {
     condition     = length(google_project_iam_member.run_lister.condition) == 0

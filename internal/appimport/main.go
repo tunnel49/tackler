@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 // appsDir holds each App's manifest, <role>.json.
@@ -136,16 +137,11 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
 		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's %s (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, stored, chosen)
 	}
-	fmt.Fprint(stdout, report)
-	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
-		if err == nil {
-			_, err = io.WriteString(f, report)
-			err = errors.Join(err, f.Close())
-		}
-		if err != nil {
-			return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
-		}
+	// The report is in the log as plain text, and on the run page when there is one.
+	if path := get("GITHUB_STEP_SUMMARY"); path == "" {
+		_ = runpage.Log(stdout, report)
+	} else if err := runpage.Append(path, stdout, report); err != nil {
+		return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
 	}
 	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
 		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's %s, nothing for %s", chosen, app.Slug, app.Slug, stored, chosen))

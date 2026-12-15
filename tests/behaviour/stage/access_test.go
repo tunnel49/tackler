@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -137,11 +138,22 @@ func tofuIn(res inproc.Result, s roStage) []fakecli.Call {
 	return out
 }
 
-// planned are the stages planned, in order: those OpenTofu planned in their directory.
+// planned are the stages planned, in order: those OpenTofu planned in their directory, and,
+// for a plan made elsewhere (change sealed-untaint: against an untainted copy), the stage whose
+// key encrypts it.
 func planned(res inproc.Result) []string {
 	var out []string
 	for _, c := range calls(res, "tofu", "plan") {
-		out = append(out, strings.TrimPrefix(res.Rel(c.Dir), "tofu/"))
+		name := strings.TrimPrefix(res.Rel(c.Dir), "tofu/")
+		if !slices.ContainsFunc(roStages, func(s roStage) bool { return s.name == name }) {
+			enc, _ := c.Getenv("TF_ENCRYPTION")
+			for _, s := range roStages {
+				if strings.Contains(enc, `"`+s.key+`"`) {
+					name = s.name
+				}
+			}
+		}
+		out = append(out, name)
 	}
 	return out
 }

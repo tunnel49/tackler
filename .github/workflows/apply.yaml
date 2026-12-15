@@ -1,12 +1,17 @@
 # Apply: applies the stage whose sealed plan the approver names, if the live objects still need
 # exactly the changes that plan proposes (openspec/specs/stage-apply). Starting this run is the
-# approval. Every decision is in a command: require-operator (who started the run), plan-id
-# check-run and plan-id open (the plan ID and the files it names), then stage apply (the stage's
+# approval. Every decision is in a command. The job cancel-plans runs require-operator (who
+# started the run) and cancel-plans (the Plan runs that haven't finished, which this Apply would
+# leave out of date: it doesn't wait for them). The job apply, in the group tackler-state, runs
+# require-operator, plan-id check-run and plan-id open (the plan ID and the files it names), then
+# stage apply (the stage's
 # key, found on the key ring KEYRING by label, its read-write access, the state version, the new
-# plan and the comparison, and for stage 2 each module's credential). Only stage apply obtains
+# plan and the comparison, and for stage 2 each module's credential; the objects to untaint, if
+# the opened plan names any, untainted before the new plan). Only stage apply obtains
 # module credentials, after the Google sign-in: App tokens through logins that Cloud KMS signs
-# with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a step that fails stops the job. No conditions, no
-# inputs in shell lines, no stored credential, no secret.
+# with the keys in KEYRING (revoked when it ends). This file only runs the commands in order; a
+# step that fails stops the run. No conditions, no inputs in shell lines, no stored credential,
+# no secret.
 name: "Setup · Apply"
 run-name: "Apply ${{ inputs.plan }}"
 
@@ -21,16 +26,51 @@ on:
 permissions:
   contents: read
 
-# Shared with Plan: a Plan and an Apply never run at the same time.
-concurrency:
-  group: tackler-state
-  cancel-in-progress: false
-
 jobs:
+  # An Apply leaves any Plan's seal out of date, so it doesn't wait for one: this job cancels the
+  # Plan runs that haven't finished, before the job apply waits for the group tackler-state. No
+  # environment, no Google sign-in, no concurrency group.
+  cancel-plans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+    permissions:
+      contents: read
+      actions: write # cancels the Plan runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      # Someone who may start the workflow but isn't an operator cancels nothing.
+      - name: Require an operator (Admin or Maintain)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/require-operator
+
+      - name: Cancel the Plan runs that haven't finished
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/cancel-plans
+
   apply:
+    needs: cancel-plans
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: apply
+    # Shared with Plan's workflow: a Plan and an Apply never run at the same time, an Apply waits
+    # for another Apply, and a Plan started while this job runs waits for it. Job level, so that
+    # the job cancel-plans isn't held back by the Plans it cancels.
+    concurrency:
+      group: tackler-state
+      cancel-in-progress: false
     env:
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
@@ -105,4 +145,6 @@ jobs:
           ALERT_EMAIL: ${{ vars.GCP_ALERT_EMAIL }}
           STAGE: ${{ steps.open.outputs.stage }}
           PLANNED_GENERATION: ${{ steps.open.outputs.state-generation }}
+          # The sealed objects to untaint, from the opened plan only (openspec/specs/stage-untaint).
+          UNTAINT: ${{ steps.open.outputs.untaint }}
         run: go run ./cmd/stage apply "$STAGE"

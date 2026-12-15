@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Stages are the stages a sealed plan can be of.
@@ -147,6 +148,7 @@ func readRecord(dir string) (Record, error) {
 		Stage           *string   `json:"stage"`
 		StateGeneration *string   `json:"state_generation"`
 		Modules         *[]string `json:"modules"`
+		Untaint         *[]string `json:"untaint"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -156,17 +158,25 @@ func readRecord(dir string) (Record, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Record{}, errMalformed
 	}
-	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil {
+	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil {
 		return Record{}, errMalformed
 	}
 	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
 	if r.Modules == nil {
 		r.Modules = []string{}
 	}
+	if r.Untaint = *raw.Untaint; r.Untaint == nil {
+		r.Untaint = []string{}
+	}
 	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
 	for _, m := range r.Modules {
 		ok = ok && moduleName.MatchString(m)
+	}
+	// The objects to untaint are handed on separated by spaces (design.md Decision 3 of
+	// sealed-untaint): each a distinct literal address, with no white space.
+	for i, a := range r.Untaint {
+		ok = ok && LiteralAddress(a) && !strings.ContainsFunc(a, unicode.IsSpace) && !slices.Contains(r.Untaint[:i], a)
 	}
 	if !ok {
 		return Record{}, errMalformed

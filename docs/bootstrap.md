@@ -238,6 +238,67 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
 5. Install the App on the organization (the link is in the run's summary).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
+## Untaint an object
+
+When an Apply creates an object but fails before it is done (it couldn't read the object back,
+say), OpenTofu marks the object tainted, and every later Plan replaces it. If the live object is
+right, clear the taint through Plan and Apply; no console, no other run.
+
+1. Read the failed Apply's log for the tainted objects' addresses (such as
+   `google_cloud_run_v2_service.tackler`) and their stage.
+2. Start Actions → **Setup · Plan** → **Run workflow** on `main`, with **untaint-stage** the
+   stage (such as `2-workloads`) and **untaint** the addresses, separated by spaces.
+3. Read the run page. The stage's section lists "Objects Apply will untaint" above the plan,
+   which is the plan as it will be once they are untainted (`Changes: untaint only` when that is
+   all). If an earlier stage has changes, the run stops: apply that stage first (a Plan without
+   the untaint inputs, then Apply), then start step 2 again. If an address is not in the state,
+   or not tainted, the run stops naming it.
+4. Start **Setup · Apply** with the plan ID. Apply checks the objects again, untaints them,
+   plans against the live objects and applies when that plan agrees with the one you read. Its
+   run page lists them under "Stage <stage>: untainted".
+
+If Apply's plans disagree after the untaint, nothing else is applied but the objects stay
+untainted and the state records the live objects (its message and run page say so): the state
+has changed, so the same plan ID can't be used again. Start **Setup · Plan** again without the
+untaint inputs, read the new plan, and apply its plan ID.
+
+## When Apply says the plans disagree
+
+Apply plans again against the live objects. When that plan proposes other changes than the one
+you approved, Apply applies nothing and changes no live object, but records the live objects in
+the stage's state (its log and run page list the differing objects and attributes, by name).
+The plan ID can't be applied any more:
+
+1. Start **Setup · Plan** again. Its plan now starts from the live objects, so it shows the
+   change they need (such as an update that sets an object changed in the console back to the
+   code).
+2. Read it, and start **Setup · Apply** with its new plan ID, or change the code first if the
+   live value is the one to keep.
+
+If Apply says recording the live objects failed, its log holds OpenTofu's error; the state may
+not have been updated. Fix the cause and run **Setup · Plan** again.
+
+## Maintain the state
+
+Moving an address, forgetting an object or (later) bringing one in is done with a maintenance
+pull request (spec `state-maintenance`):
+
+1. Any preparation the blocks need (a code change, a rename in `config/`) goes in an earlier,
+   normal pull request, with its own `moved` blocks where the change needs them.
+2. The maintenance pull request changes only `maintenance.tf` files under `tofu/`, in the stage
+   directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and only adds
+   whole blocks; it removes or changes no line and deletes or renames no file.
+3. Each block has, directly above it, a comment whose first line is `# YYYY-MM-DD: <why>`.
+   The comment run directly above a block is its dated comment, so a file's header comment
+   is kept apart from the first block's dated comment by a blank line.
+   A `removed` block says `lifecycle { destroy = false }`: it forgets the object and leaves it
+   in place. An `import` goes only in the stage's own `maintenance.tf`, and Plan still refuses
+   a stage that would adopt an object until the change that plans imports.
+4. ci takes the maintenance track: it checks the blocks, lists them on its run page and skips
+   the build and the acceptance tests. Once merged, Plan and Apply the stage as usual.
+
+Blocks stay after their Apply for now; taking them out is done in a normal pull request.
+
 ## The access sweep (`gcp-bootstrap access`)
 
 ### What the sweep does

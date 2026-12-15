@@ -290,6 +290,12 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   `run.services.setIamPolicy` (the invoker setting, checked at the create) to `tacklerRunLister`:
   workloads-rw can create a service of any name in the seed project and set its IAM, but update or
   delete only `tackler`; Apply still refuses any other Cloud Run type.
+  Then the Apply that created the service couldn't read it back (`run.services.get` denied):
+  the condition on the service's name didn't match it, so change
+  `2026-12-14-cloud-run-roles-unconditioned` grants `tacklerRunDeployer` without a condition
+  too. workloads-rw can act on any Cloud Run service in the seed project, where `tackler` is the
+  only one. A condition could come back once Cloud Run's resource name form in conditions is
+  confirmed.
 - **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
   callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
   give their copy of the manifest the test inputs' callback (Decision 2).
@@ -301,6 +307,87 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
   page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
 
+## Change maintenance-blocks
+
+- **The dated comment is the first line of the comment run directly above a block**; more
+  comment lines may follow it, and a file's header comment must be set apart by a blank line.
+- **A line added inside a block already there is refused**: each run of added lines must be
+  whole `import`/`moved`/`removed` blocks with their comments, read on its own.
+- **The maintenance track has OpenTofu read each `maintenance.tf`** (`tofu fmt` without writing:
+  a syntax error fails, formatting doesn't) and **checks every `maintenance.tf` under `tofu/`**,
+  not only the changed ones. The rules and OpenTofu read the files as checked out (on a pull
+  request, GitHub's merge of the head into the base); the diff, its line numbers and the listed
+  blocks come from git's comparison of the head with the merge base.
+- **A pull request that changes no file takes the normal track; one that only removes blocks
+  fails the maintenance track** (cleanup deferred); blocks are removed in a normal pull request.
+- **A `removed` block can't name one instance of a `for_each`** (OpenTofu 1.13.11 refuses
+  `from` with a key): forgetting one label or project alone isn't possible with a block.
+- **Spec `stage-plan` is left as it is**: Plan refuses an adoption wherever the `import` is.
+- **A forgetting `removed` block keeps OpenTofu's forget notice**: OpenTofu 1.13.11 prints
+  "Warning: Resource will be removed from the state" for every `removed` block, also with
+  `lifecycle { destroy = false }`. Forgetting an object is an unusual step, so this notice is
+  taken as expected; the scenario checks only that "Missing lifecycle from the removed block"
+  never shows.
+- **The command is `cmd/ci-track`** (logic in `internal/citrack`), and it reads
+  `GITHUB_EVENT_NAME`, `BASE_SHA` and `HEAD_SHA`.
+
+## Change sealed-untaint
+
+- **Apply untaints the real state before its new plan** (design.md, Decision 2), once every
+  check has passed and stage 2's read credentials are got, instead of planning first against an
+  untainted copy and untainting only once the plans agree. The untaint changes only the state, is
+  exactly what was approved and can be undone (`tofu taint`), and the alternative would refresh
+  every live object twice. Consequence: plans that disagree leave the objects untainted; Apply's
+  message and run page say so and ask for a new Plan, which plans against the untainted state
+  with no untaint inputs.
+- **An earlier stage with changes stops the untaint run** (Decision 4) instead of being sealed
+  with a note that the untaint waits: an approver could apply it believing the untaint was in
+  it. Apply the earlier stage first (Plan without the untaint inputs), then Plan again with them.
+
+## Change apply-cancels-plan
+
+- **The operator is checked before the Plans are cancelled**: Apply's first job runs
+  `require-operator` too, so someone who may start the workflow but isn't an Admin or Maintainer
+  cancels nothing. The job `apply` still checks again (a separate job, a separate token).
+- **`actions: write` in Apply's first job only**: that job's token may cancel or re-run any
+  workflow run of the repository; the job has no environment and no Google sign-in and runs only
+  the two commands from the checked-out code. The job `apply` keeps `actions: read`.
+- **A refused cancel stops the Apply** (the job `apply` `needs:` the first job): rather than wait
+  for a Plan it was meant to stop. A 409 (the Plan finished meanwhile) is not a refusal.
+- **Unchanged, GitHub's own rule**: in a concurrency group a newly pending run replaces the one
+  already pending. So an Apply waiting behind another Apply is cancelled by GitHub if a Plan
+  (such as a push to main) starts meanwhile, as before this change.
+
+## Change apply-records-live-state
+
+- **Apply writes the refreshed state without a separate approval** (design.md, Decision 2): when
+  the plans disagree, Apply records the live objects in the state with a refresh-only apply. The
+  approver started the run, only live truth is recorded (no live object changes), and the change
+  the objects need is shown by the next Plan and applied only with its own plan ID. A separate
+  approval would bring back the loop where every Plan seals the same stale plan. Alternative: an
+  approved refresh-only mode of Setup · Apply.
+- **Only a disagreement records the state**: an `import` in a plan, a moved state generation or
+  any earlier failure still writes nothing.
+- To check on the next real disagreement: that the refresh-only apply, with stage 2's read
+  tokens for the GitHub modules, writes the state and that the next Plan then shows the sign-in
+  service's `template` update.
+
+## Change summaries-in-the-log
+
+- **The log copy is rendered from the run page's Markdown, not written beside it** (design.md,
+  Decisions 1 and 2): one writer (`internal/runpage`) writes every run page section and its log
+  copy, so they can't drift. Tables become one line per row (`Column: value; …`), headings,
+  code blocks, code spans and links plain text.
+- **The log copy is fenced by `::stop-commands::`** (Decision 3), a random token per copy, so a
+  plan line like `::error::` or an App name can't act as a workflow command.
+- **The Plan run's log now holds each plan's text**, as the run page already did (OpenTofu's
+  plan output, sensitive values masked).
+- **Streams** (Decision 4): `stage` and `ci-track` write the copy to standard error,
+  `app-import` to standard output (its report was already there, as raw Markdown).
+- **Apply's differences are listed twice in the log when the plans disagree**: the run page's
+  table rows, then `apply-records-live-state`'s list just above the stop. Kept, as that list
+  has its own scenario.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -308,6 +395,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change 1: a stage without state stops; the "matched no objects" text that marks a
   missing state.
 - Apply runs without `tofu init` (fallback: change 4's read-only `init`).
+- Apply's first job cancels a queued and a running Plan with the job token's `actions: write`
+  (the list per status and the cancel's 202).
 - Whether a GitHub App token made without naming repositories covers a repository created
   earlier in the same apply; whether GitHub accepts the client ID as the JWT's `iss` and the
   `issue_types` permission name; a saved plan applied with other values for the Gandi
@@ -387,3 +476,6 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   condition; see `2026-12-14-cloud-run-create-unconditioned` above) also
   that revisions are named under the service, as the condition assumes, and that
   `cpu_idle = false` with no CPU limit set is accepted.
+- From change `maintenance-blocks`: that `actions/checkout` with `fetch-depth: 0` on a pull
+  request has both the base and the head commit, so `git diff <base>...<head>` finds their merge
+  base.

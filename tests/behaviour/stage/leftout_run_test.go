@@ -309,3 +309,19 @@ func hasArg(c fakecli.Call, arg string) bool {
 	}
 	return false
 }
+
+// Scenario: A module left out at Plan is left out at Apply
+// (plans that disagree: the live objects are recorded in the state without the module left out,
+// whose credential Apply never makes.)
+func TestAModuleLeftOutAtPlanIsLeftOutWhenTheStateRecordsTheLiveObjects(t *testing.T) {
+	res := startStage2(t, stage2{files: planningLeftOut(t), approved: planOf(labelsBug(), cloudRunNoOp()), fresh: planOf(labelsBug(), cloudRunTemplate())})
+	stage2Refused(t, res)
+	rs := refreshes(res.Result)
+	if len(rs) != 1 {
+		t.Fatalf("the live objects were recorded %d times, want once; calls:\n%s", len(rs), callList(res.Result))
+	}
+	if got := excluded(rs[0]); strings.Join(got, ",") != "planning" {
+		t.Errorf("%s leaves out %q, want planning only", rs[0].Line(), got)
+	}
+	noCredentialFor(t, res, "planning")
+}
