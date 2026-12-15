@@ -105,6 +105,9 @@ func TestTheReturnNamesTheApp(t *testing.T) {
 	if p.status != 200 || !strings.Contains(p.body, "t49-tackler-labels:c0de-setup") {
 		t.Errorf("the return = %d with\n%s\nwant 200 holding t49-tackler-labels:c0de-setup", p.status, p.body)
 	}
+	if want := `href="https://github.com/apps/t49-tackler-labels/installations/new"`; !strings.Contains(p.body, want) {
+		t.Errorf("the return's page doesn't hold %s:\n%s", want, p.body)
+	}
 }
 
 // Scenario: The return's address can't change the App
