@@ -40,3 +40,29 @@ func TestStage2PlannedWithNothingLeftOut(t *testing.T) {
 		t.Errorf("%s lists %v, want []", manualSteps, steps)
 	}
 }
+
+// Scenario: Stage 2 planned with a module left out
+func TestStage2PlannedWithAModuleLeftOut(t *testing.T) {
+	res := startRun(t, planRun{changes: workloads.name, show: labelsOnly, remove: []string{noPlanningClientID}})
+	succeeded(t, res)
+	steps := stepsHandedOn(t, res)
+	if len(steps) != 1 || steps[0]["module"] != "planning" {
+		t.Fatalf("%s lists %v, want one object for planning", manualSteps, steps)
+	}
+	lines, _ := leftOutLines(t, res.Summary)
+	if want := "- `planning`: " + steps[0]["reason"]; moduleLine(lines, "planning") != want {
+		t.Errorf("the reason handed on is %q; the run page's line is %q", steps[0]["reason"], moduleLine(lines, "planning"))
+	}
+	if steps[0]["reason"] == "" {
+		t.Error("the reason handed on is empty")
+	}
+}
+
+// Scenario: Stage 2 not reached
+func TestStage2NotReached(t *testing.T) {
+	res := startRun(t, planRun{changes: resman.name, files: map[string]string{manualSteps: "[]\n"}})
+	succeeded(t, res)
+	if res.Exists(manualSteps) {
+		t.Errorf("%s is left", manualSteps)
+	}
+}
