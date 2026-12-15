@@ -92,6 +92,11 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		codePage.Execute(w, codeShown{Code: code, App: app, Workflow: importWorkflow})
 		return
 	}
+	if r.URL.Query().Get("app") == "" && s.session(r) != nil {
+		// Signed in, the sign-in App exists: every App's status and next step are on /.
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	offered, sealedName := s.manifest, ""
 	if name := r.URL.Query().Get("app"); name != "" {
 		sealedName = name
