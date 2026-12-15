@@ -32,6 +32,7 @@ on:
 permissions:
   contents: read
   id-token: write # OIDC token for Google Cloud (environment plan)
+  issues: write # the steps issue (manual-issue), with the job's own token
 
 concurrency:
   group: tackler-state
