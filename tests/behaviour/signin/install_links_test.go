@@ -50,3 +50,16 @@ func TestTheSignInAppIsntInstalled(t *testing.T) {
 		t.Errorf("the page doesn't say t49-tackler-signin isn't installed with a link to %s:\n%s", installLink, p.body)
 	}
 }
+
+// Scenario: The sign-in App is installed
+func TestTheSignInAppIsInstalled(t *testing.T) {
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", []githubapi.Installation{
+			{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
+		})
+	})
+	p := s.get(t, "/", s.signedIn(t))
+	if p.status != 200 || strings.Contains(p.body, "installations/new") {
+		t.Errorf("GET / = %d with\n%s\nwant 200 without an install link", p.status, p.body)
+	}
+}
