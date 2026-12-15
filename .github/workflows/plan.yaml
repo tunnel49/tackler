@@ -3,7 +3,7 @@
 # including whether to seal a stage for Apply; this file only signs in once, as environment
 # plan, runs it, and keeps what it sealed for one day. It names the key ring: the command finds
 # each stage's key on it by label. No inputs but the two optional untaint inputs when started by
-# hand, no conditions, no App token, no secret.
+# hand, no conditions, no App token, no secret; the job's own token only for the steps issue.
 name: "Setup · Plan"
 
 on:
@@ -97,3 +97,12 @@ jobs:
           include-hidden-files: true # .terraform and .terraform.lock.hcl
           retention-days: 1
           if-no-files-found: ignore
+
+      # Opens, updates or closes the one issue that lists the stage 2 modules left out and what to
+      # do (openspec/specs/manual-steps-issue), from what stage plan-run left in
+      # manual-steps.json; leaves it alone when the run didn't plan stage 2. Only this step gets
+      # the job's token, which may write issues of this repository only.
+      - name: Keep the issue of steps to take by hand
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/manual-issue
