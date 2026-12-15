@@ -15,7 +15,7 @@ const blocked = "Plan leaves out: "
 // Scenario: A module App that isn't ready blocks its module
 func TestAModuleAppThatIsntReadyBlocksItsModule(t *testing.T) {
 	p := homeWith(t, labelsInstalled[:1])
-	if !rowWith(p.body, "t49-tackler-labels", "not created", blocked+"labels") || rowWith(p.body, "t49-tackler-labels", "planning") || rowWith(p.body, "t49-tackler-labels", "repos") {
+	if !rowWith(p.body, "t49-tackler-labels", blocked+"labels") || rowWith(p.body, "t49-tackler-labels", "planning") || rowWith(p.body, "t49-tackler-labels", "repos") {
 		t.Errorf("t49-tackler-labels's row doesn't name labels alone as blocked:\n%s", p.body)
 	}
 }
@@ -38,8 +38,9 @@ func TestTheReadOnlyAppBlocksEveryModule(t *testing.T) {
 // Scenario: A ready App blocks nothing
 func TestAReadyAppBlocksNothing(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{labelsInstalled[1]})
-	if !rowWith(p.body, "t49-tackler-labels", "ready") || rowWith(p.body, "t49-tackler-labels", blocked) {
-		t.Errorf("t49-tackler-labels's row isn't ready, or names blocked modules:\n%s", p.body)
+	marked(t, p.body, "t49-tackler-labels", every("✓"))
+	if rowWith(p.body, "t49-tackler-labels", blocked) {
+		t.Errorf("t49-tackler-labels's row names blocked modules:\n%s", p.body)
 	}
 	if rowWith(p.body, "t49-tackler-signin", blocked) {
 		t.Errorf("the sign-in App's row names blocked modules:\n%s", p.body)

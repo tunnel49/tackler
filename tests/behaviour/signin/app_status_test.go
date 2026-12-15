@@ -1,12 +1,77 @@
 package signin_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/signin"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
+
+// tags are an HTML tag, dropped from a cell's text.
+var tags = regexp.MustCompile(`<[^>]*>`)
+
+// cells are the texts of the cells of app's row in the table of Tackler's Apps, by column header.
+func cells(body, app string) map[string]string {
+	_, rest, ok := strings.Cut(body, "<th>Tackler's App</th>")
+	if !ok {
+		return nil
+	}
+	header, rest, _ := strings.Cut(rest, "</tr>")
+	names := []string{"Tackler's App"}
+	for _, th := range strings.Split(header, "<th")[1:] {
+		_, th, _ = strings.Cut(th, ">")
+		th, _, _ = strings.Cut(th, "</th>")
+		names = append(names, th)
+	}
+	table, _, _ := strings.Cut(rest, "</table>")
+	for _, row := range strings.Split(table, "<tr")[1:] {
+		row, _, _ = strings.Cut(row, "</tr>")
+		tds := strings.Split(row, "<td")[1:]
+		var texts []string
+		for _, td := range tds {
+			_, td, _ = strings.Cut(td, ">")
+			td, _, _ = strings.Cut(td, "</td>")
+			texts = append(texts, strings.TrimSpace(tags.ReplaceAllString(td, "")))
+		}
+		if len(texts) > 0 && texts[0] == app {
+			out := map[string]string{}
+			for i, t := range texts {
+				if i < len(names) {
+					out[names[i]] = t
+				}
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+// checks are the check columns, in order.
+var checks = []string{"Created", "Key imported", "Installed", "Right repositories", "Permissions"}
+
+// marked says whether app's row has, under each column named in want, the cell text there; a
+// want ending in "…" matches a cell that starts with it.
+func marked(t *testing.T, body, app string, want map[string]string) {
+	t.Helper()
+	got := cells(body, app)
+	for col, w := range want {
+		c, ok := got[col]
+		if !ok || (strings.HasSuffix(w, "…") && !strings.HasPrefix(c, strings.TrimSuffix(w, "…"))) || (!strings.HasSuffix(w, "…") && c != w) {
+			t.Errorf("%s's %s cell = %q, want %q (row %v)", app, col, c, w, got)
+		}
+	}
+}
+
+// every is want with mark under every check.
+func every(mark string) map[string]string {
+	out := map[string]string{}
+	for _, c := range checks {
+		out[c] = mark
+	}
+	return out
+}
 
 // homeWith is the signed-in page of a service whose organization has the installed Apps list,
 // and GitHub knows the Apps named known.
@@ -24,7 +89,8 @@ func TestAnAppThatIsntCreated(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	})
-	if !rowWith(p.body, "t49-tackler-labels", "not created", `href="/setup?app=t49-tackler-labels"`) || rowWith(p.body, "t49-tackler-labels", "/installations/new") {
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Key imported": "–", "Installed": "✗", "Right repositories": "–", "Permissions": "–"})
+	if !rowWith(p.body, "t49-tackler-labels", `href="/setup?app=t49-tackler-labels"`) || rowWith(p.body, "t49-tackler-labels", "/installations/new") {
 		t.Errorf("no row says t49-tackler-labels is not created, with its setup page alone:\n%s", p.body)
 	}
 }
@@ -34,7 +100,8 @@ func TestAnAppThatIsntInstalled(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	}, "t49-tackler-labels")
-	if !rowWith(p.body, "t49-tackler-labels", "not installed", `href="https://github.com/apps/t49-tackler-labels/installations/new"`) || rowWith(p.body, "t49-tackler-labels", "/setup?app=") {
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✓", "Key imported": "✓", "Installed": "✗", "Right repositories": "–", "Permissions": "–"})
+	if !rowWith(p.body, "t49-tackler-labels", `href="https://github.com/apps/t49-tackler-labels/installations/new"`) || rowWith(p.body, "t49-tackler-labels", "/setup?app=") {
 		t.Errorf("no row says t49-tackler-labels is not installed, with its install page alone:\n%s", p.body)
 	}
 }
@@ -45,12 +112,11 @@ func TestTheSignInAppsRow(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	}, "t49-tackler-signin")
-	if !rowWith(p.body, "t49-tackler-signin", "not installed", `href="https://github.com/apps/t49-tackler-signin/installations/new"`) || rowWith(p.body, "t49-tackler-signin", "/setup") {
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✓", "Key imported": "–", "Installed": "✗"})
+	if !rowWith(p.body, "t49-tackler-signin", `href="https://github.com/apps/t49-tackler-signin/installations/new"`) || rowWith(p.body, "t49-tackler-signin", "/setup") {
 		t.Errorf("the sign-in App's row doesn't link to its install page alone:\n%s", p.body)
 	}
-	if !rowWith(p.body, "t49-tackler-labels", "ready") {
-		t.Errorf("no row says t49-tackler-labels is ready:\n%s", p.body)
-	}
+	marked(t, p.body, "t49-tackler-labels", every("✓"))
 }
 
 // Scenario: A ready App
@@ -59,8 +125,9 @@ func TestAReadyApp(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
-	if !rowWith(p.body, "t49-tackler-labels", "ready") || rowWith(p.body, "t49-tackler-labels", "href=") {
-		t.Errorf("t49-tackler-labels's row doesn't say ready, or holds a link:\n%s", p.body)
+	marked(t, p.body, "t49-tackler-labels", every("✓"))
+	if rowWith(p.body, "t49-tackler-labels", "href=") {
+		t.Errorf("t49-tackler-labels's row holds a link:\n%s", p.body)
 	}
 }
 
@@ -73,7 +140,8 @@ func TestAnAppOnSelectedRepositoriesOnly(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "selected", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
-	if !rowWith(p.body, "t49-tackler-labels", "selected repositories only", installation7) {
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Right repositories": "✗", "Permissions": "✓"})
+	if !rowWith(p.body, "t49-tackler-labels", installation7) {
 		t.Errorf("t49-tackler-labels's row doesn't say selected repositories only with a link to its installation:\n%s", p.body)
 	}
 }
@@ -84,7 +152,8 @@ func TestAnAppBehindItsManifestsPermissions(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "read", "metadata": "read"}},
 	})
-	if !rowWith(p.body, "t49-tackler-labels", "permissions differ from its manifest", installation7) {
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Right repositories": "✓", "Permissions": "✗"})
+	if !rowWith(p.body, "t49-tackler-labels", installation7) {
 		t.Errorf("t49-tackler-labels's row doesn't say its permissions differ, with a link to its installation:\n%s", p.body)
 	}
 }
@@ -127,7 +196,8 @@ func TestTheSignInAppsCreateLink(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
-	if !rowWith(p.body, "t49-tackler-signin", "not created", `href="/setup?app=t49-tackler-signin"`) {
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✗"})
+	if !rowWith(p.body, "t49-tackler-signin", `href="/setup?app=t49-tackler-signin"`) {
 		t.Errorf("the sign-in App's row doesn't link to /setup?app=t49-tackler-signin:\n%s", p.body)
 	}
 }
@@ -143,7 +213,30 @@ func TestGitHubCantTell(t *testing.T) {
 		f.github.FailPath("GET", "/apps/t49-tackler-labels", 500, `{"message":"example-failure"}`)
 	})
 	p := s.get(t, "/", s.signedIn(t))
-	if !rowWith(p.body, "t49-tackler-labels", "example-failure", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "? …", "Key imported": "–"})
+	if !strings.Contains(cells(p.body, "t49-tackler-labels")["Created"], "example-failure") {
+		t.Errorf("t49-tackler-labels's Created cell doesn't hold example-failure:\n%s", p.body)
+	}
+	if !rowWith(p.body, "t49-tackler-labels", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
 		t.Errorf("no row of t49-tackler-labels holds example-failure with its setup and install pages:\n%s", p.body)
 	}
+}
+
+// Requirement: Each check's cell holds a mark
+
+// Scenario: Checks that can't be made
+func TestChecksThatCantBeMade(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
+	})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Installed": "✗", "Key imported": "–", "Right repositories": "–", "Permissions": "–"})
+}
+
+// Scenario: The sign-in App on selected repositories
+func TestTheSignInAppOnSelectedRepositories(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z",
+			Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}},
+	})
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Right repositories": "✓"})
 }

@@ -18,6 +18,12 @@ a { color: var(--accent); }
 table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
 th, td { text-align: left; vertical-align: top; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
 th { font-weight: 600; }
+td.yes, td.no, td.na { text-align: center; font-weight: 600; }
+td.yes { color: #1a7f37; }
+td.no { color: #cf222e; }
+td.na { color: var(--muted); }
+td.unknown { color: #9a6700; }
+.scroll { overflow-x: auto; }
 td a { margin-right: .6rem; white-space: nowrap; }
 pre, code { font: .9rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 pre { padding: .75rem; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }

@@ -171,10 +171,10 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 {{if .Failed}}<p>{{.Failed}}</p>
 {{end}}{{if .NotInstalled}}<p>{{.App}} isn't installed on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</p>
 {{end}}<h2>Tackler's Apps</h2>
-<table>
-<tr><th>Tackler's App</th><th>Status</th><th>Next step</th><th>Blocks</th></tr>
-{{range .Tacklers}}<tr><td>{{.Name}}</td><td>{{.Status}}</td><td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td><td>{{if .Blocks}}Plan leaves out: {{.Blocks}}{{end}}</td></tr>
-{{end}}</table>
+<div class="scroll"><table>
+<tr><th>Tackler's App</th><th>Created</th><th>Key imported</th><th>Installed</th><th>Right repositories</th><th>Permissions</th><th>Next step</th><th>Blocks</th></tr>
+{{range .Tacklers}}<tr><td>{{.Name}}</td>{{range .Checks}}<td class="{{.Class}}">{{.Text}}</td>{{end}}<td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td><td>{{if .Blocks}}Plan leaves out: {{.Blocks}}{{end}}</td></tr>
+{{end}}</table></div>
 <h2>Installed on the organization</h2>
 <table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>

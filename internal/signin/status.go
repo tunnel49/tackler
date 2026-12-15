@@ -16,11 +16,36 @@ import (
 // link is a next step on the page.
 type link struct{ Text, Href string }
 
-// appStatus is one row of Tackler's Apps: its name, its status and its next steps.
+// mark is one check's cell: a class for its colour and its text.
+type mark struct{ Class, Text string }
+
+var (
+	yes = mark{"yes", "✓"}
+	no  = mark{"no", "✗"}
+	na  = mark{"na", "–"}
+)
+
+// unknown is the cell of a check whose answer couldn't be had, holding the upstream message.
+func unknown(err error) mark { return mark{"unknown", "? " + err.Error()} }
+
+// appStatus is one row of Tackler's Apps: its name, one mark per check (Created, Key imported,
+// Installed, Right repositories, Permissions), the first failed check's next steps, and the
+// stage 2 modules Plan leaves out while the App isn't ready.
 type appStatus struct {
-	Name, Status string
-	Links        []link
-	Blocks       string // the stage 2 modules Plan leaves out while the App isn't ready
+	Name   string
+	Checks []mark
+	Links  []link
+	Blocks string
+}
+
+// ready says whether no check failed or went unanswered.
+func (a appStatus) ready() bool {
+	for _, m := range a.Checks {
+		if m == no || m.Class == "unknown" {
+			return false
+		}
+	}
+	return true
 }
 
 // statuses are the rows of the sign-in App and the other Apps, from the installed Apps list,
@@ -38,48 +63,65 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 	for _, m := range manifests {
 		name, _ := m["name"].(string)
 		in, isInstalled := installed[name]
+		row := appStatus{Name: name}
+		// step adds a failed check's next steps, unless an earlier check's came first.
+		step := func(links ...link) {
+			if row.Links == nil {
+				row.Links = links
+			}
+		}
 		setup := link{"create it", "/setup?app=" + url.QueryEscape(name)}
 		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
-		exists, err := isInstalled, error(nil)
+
+		created := yes
 		if !isInstalled {
-			exists, err = known(name)
+			switch exists, err := known(name); {
+			case err != nil:
+				created = unknown(err)
+				step(setup, install)
+			case !exists:
+				created = no
+				step(setup)
+			}
 		}
-		switch {
-		case err != nil:
-			rows = append(rows, appStatus{Name: name, Status: err.Error(), Links: []link{setup, install}})
-			continue
-		case !exists:
-			rows = append(rows, appStatus{Name: name, Status: "not created", Links: []link{setup}})
-			continue
-		}
-		if name != s.appName {
+
+		key := na
+		if name != s.appName && created == yes {
 			importIt := link{"import its key", s.importAt}
 			switch ok, err := imported(s.appKeys[name]); {
 			case err != nil:
-				rows = append(rows, appStatus{Name: name, Status: "Cloud KMS can't tell whether its key is imported: " + err.Error(), Links: []link{importIt}})
-				continue
+				key = unknown(fmt.Errorf("Cloud KMS can't tell whether its key is imported: %w", err))
+				step(importIt)
 			case !ok:
-				rows = append(rows, appStatus{Name: name, Status: "key not imported", Links: []link{importIt,
-					{"delete it to create it again", fmt.Sprintf("https://github.com/organizations/%s/settings/apps/%s/advanced", url.PathEscape(s.org), name)}}})
-				continue
-			}
-		}
-		if isInstalled {
-			settings := link{"its installation", fmt.Sprintf("https://github.com/organizations/%s/settings/installations/%d", url.PathEscape(s.org), in.ID)}
-			switch {
-			case name != s.appName && in.RepositorySelection != "all":
-				rows = append(rows, appStatus{Name: name, Status: "on selected repositories only", Links: []link{settings}})
-			case !samePermissions(m["default_permissions"], in.Permissions):
-				rows = append(rows, appStatus{Name: name, Status: "permissions differ from its manifest", Links: []link{settings}})
+				key = no
+				step(importIt, link{"delete it to create it again", fmt.Sprintf("https://github.com/organizations/%s/settings/apps/%s/advanced", url.PathEscape(s.org), name)})
 			default:
-				rows = append(rows, appStatus{Name: name, Status: "ready"})
+				key = yes
 			}
-			continue
 		}
-		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{install}})
+
+		inst, repos, perms := no, na, na
+		if isInstalled {
+			inst = yes
+			settings := link{"its installation", fmt.Sprintf("https://github.com/organizations/%s/settings/installations/%d", url.PathEscape(s.org), in.ID)}
+			repos = yes
+			if name != s.appName && in.RepositorySelection != "all" {
+				repos = no
+				step(settings)
+			}
+			perms = yes
+			if !samePermissions(m["default_permissions"], in.Permissions) {
+				perms = no
+				step(settings)
+			}
+		} else if created == yes {
+			step(install)
+		}
+		row.Checks = []mark{created, key, inst, repos, perms}
+		rows = append(rows, row)
 	}
 	for i, row := range rows {
-		if row.Status != "ready" && row.Name != s.appName {
+		if !row.ready() && row.Name != s.appName {
 			rows[i].Blocks = strings.Join(stage.BlockedBy(strings.TrimPrefix(s.appKeys[row.Name], "app-")), ", ")
 		}
 	}
