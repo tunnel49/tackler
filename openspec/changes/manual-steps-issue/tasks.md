@@ -8,10 +8,10 @@
 
 ## 2. Plan hands the steps on (plan-run)
 
-- [ ] 2.1 Scenario "Stage 2 planned with nothing left out"
-- [ ] 2.2 Scenario "Stage 2 planned with a module left out"
-- [ ] 2.3 Scenario "Stage 2 not reached"
-- [ ] 2.4 Scenario "A stopped run leaves no steps"
+- [x] 2.1 Scenario "Stage 2 planned with nothing left out"
+- [x] 2.2 Scenario "Stage 2 planned with a module left out"
+- [x] 2.3 Scenario "Stage 2 not reached"
+- [x] 2.4 Scenario "A stopped run leaves no steps"
 
 ## 3. The issue (manual-steps-issue)
 

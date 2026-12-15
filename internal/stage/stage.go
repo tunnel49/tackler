@@ -121,13 +121,14 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	// No saved plan from an earlier run survives, and a stop leaves none in any stage: it would
-	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
+	// No saved plan or handed-on steps from an earlier run survive, and a stop leaves none: they
+	// would pass for this run's. Removing a file in a later stage's directory is not using that stage.
 	removeSaved := func() {
 		for _, stage := range stages {
 			_ = os.Remove(j.path(savedPlan(stage)))
 		}
 		_ = os.RemoveAll(j.path(sealedDir))
+		_ = os.Remove(j.path(manualStepsFile))
 	}
 	removeSaved()
 	discard := func(msg string) int {

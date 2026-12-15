@@ -9,6 +9,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
@@ -62,6 +63,18 @@ func TestStage2PlannedWithAModuleLeftOut(t *testing.T) {
 func TestStage2NotReached(t *testing.T) {
 	res := startRun(t, planRun{changes: resman.name, files: map[string]string{manualSteps: "[]\n"}})
 	succeeded(t, res)
+	if res.Exists(manualSteps) {
+		t.Errorf("%s is left", manualSteps)
+	}
+}
+
+// Scenario: A stopped run leaves no steps
+func TestAStoppedRunLeavesNoSteps(t *testing.T) {
+	fails := fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(workloads.dir())
+	res := startRun(t, planRun{answers: []fakecli.Rule{fails}, files: map[string]string{manualSteps: "[]\n"}})
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (stopped)\nstderr:\n%s", res.Code, res.Stderr)
+	}
 	if res.Exists(manualSteps) {
 		t.Errorf("%s is left", manualSteps)
 	}
