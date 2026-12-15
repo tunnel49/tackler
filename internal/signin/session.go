@@ -138,12 +138,17 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 	for _, in := range list {
 		installed = installed || in.AppSlug == s.appName
 	}
+	var rows []appStatus
+	if err == nil {
+		rows = s.statuses(list)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {
 		Login, Failed, App string
 		NotInstalled       bool
 		Apps               []installation
-	}{se.login, failed, s.appName, err == nil && !installed, list})
+		Tacklers           []appStatus
+	}{se.login, failed, s.appName, err == nil && !installed, list, rows})
 }
 
 var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
@@ -155,6 +160,10 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 {{if .Failed}}<p>{{.Failed}}</p>
 {{end}}{{if .NotInstalled}}<p>{{.App}} isn't installed on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</p>
 {{end}}<table>
+<tr><th>Tackler's App</th><th>Status</th><th>Next step</th></tr>
+{{range .Tacklers}}<tr><td>{{.Name}}</td><td>{{.Status}}</td><td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td></tr>
+{{end}}</table>
+<table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>
 {{range .Apps}}<tr><td>{{.AppSlug}}</td><td>{{.RepositorySelection}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td></tr>
 {{end}}</table>

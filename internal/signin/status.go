@@ -1,0 +1,37 @@
+package signin
+
+// The status of each of Tackler's Apps on the signed-in page (openspec change
+// app-status-table), from the installed Apps alone.
+
+// link is a next step on the page.
+type link struct{ Text, Href string }
+
+// appStatus is one row of Tackler's Apps: its name, its status and its next steps.
+type appStatus struct {
+	Name, Status string
+	Links        []link
+}
+
+// statuses are the rows of the sign-in App and the other Apps, from the installed Apps list.
+func (s *Service) statuses(list []installation) []appStatus {
+	names := []string{s.appName}
+	for _, m := range s.apps {
+		names = append(names, m["name"].(string))
+	}
+	installed := map[string]bool{}
+	for _, in := range list {
+		installed[in.AppSlug] = true
+	}
+	var rows []appStatus
+	for _, name := range names {
+		if installed[name] {
+			rows = append(rows, appStatus{Name: name, Status: "ready"})
+			continue
+		}
+		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{
+			{"create it", "/setup?app=" + name},
+			{"install it", "https://github.com/apps/" + name + "/installations/new"},
+		}})
+	}
+	return rows
+}

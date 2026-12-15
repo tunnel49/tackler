@@ -19,7 +19,7 @@ func TestAnAppThatIsntInstalled(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	})
-	if !rowWith(p.body, "t49-tackler-labels", "isn't installed", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
-		t.Errorf("no row says t49-tackler-labels isn't installed with links to its setup and install pages:\n%s", p.body)
+	if !rowWith(p.body, "t49-tackler-labels", "not installed", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
+		t.Errorf("no row says t49-tackler-labels is not installed with links to its setup and install pages:\n%s", p.body)
 	}
 }
