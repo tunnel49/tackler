@@ -25,3 +25,9 @@ func TestAStringWithoutItsAppStopsBeforeAnyCall_BareCode(t *testing.T) {
 	res, api := runImport(t, importRun{input: code})
 	stopsBeforeAnyCall(t, res, api, "copy the whole string from the setup page")
 }
+
+// Scenario: A string without its App stops before any call (`:<code>`)
+func TestAStringWithoutItsAppStopsBeforeAnyCall_EmptyApp(t *testing.T) {
+	res, api := runImport(t, importRun{input: ":" + code})
+	stopsBeforeAnyCall(t, res, api, "copy the whole string from the setup page")
+}
