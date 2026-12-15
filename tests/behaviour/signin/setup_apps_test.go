@@ -35,3 +35,12 @@ func TestManifestsThatArentAListOfNamedApps(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: The setup page links to each App
+func TestTheSetupPageLinksToEachApp(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/setup")
+	if want := `href="/setup?app=t49-tackler-labels"`; !strings.Contains(p.body, want) {
+		t.Errorf("GET /setup = %d, the page doesn't hold %s:\n%s", p.status, want, p.body)
+	}
+}
