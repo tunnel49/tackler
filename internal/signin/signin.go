@@ -25,6 +25,8 @@ type Config struct {
 	Env []string
 	// Base URLs of GitHub's web flow, GitHub's API, the metadata server and Secret Manager.
 	GitHubURL, GitHubAPIURL, MetadataURL, SecretManagerURL string
+	// CloudKMSURL is the base URL of Cloud KMS's API.
+	CloudKMSURL string
 	// Log is where log lines go: the service's standard error.
 	Log io.Writer
 	// Random is the source of the state, the PKCE verifier and the cookie values; nil is
