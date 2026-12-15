@@ -1,12 +1,12 @@
 ## 1. Service
 
-- [ ] 1.1 Scenario "A setting is missing" (KEYRING, APP_KEYS, APP_IMPORT_URL)
-- [ ] 1.2 Scenario "APP_KEYS doesn't name every App"
-- [ ] 1.3 Scenario "An installed App whose key isn't imported"
-- [ ] 1.4 Scenario "An App not installed whose key isn't imported"
-- [ ] 1.5 Scenario "The key is read as the service's own identity"
-- [ ] 1.6 Scenario "Cloud KMS can't tell"
-- [ ] 1.7 Scenario "The sign-in App's key isn't asked"
+- [x] 1.1 Scenario "A setting is missing" (KEYRING, APP_KEYS, APP_IMPORT_URL)
+- [x] 1.2 Scenario "APP_KEYS doesn't name every App"
+- [x] 1.3 Scenario "An installed App whose key isn't imported"
+- [x] 1.4 Scenario "An App not installed whose key isn't imported"
+- [x] 1.5 Scenario "The key is read as the service's own identity"
+- [x] 1.6 Scenario "Cloud KMS can't tell"
+- [x] 1.7 Scenario "The sign-in App's key isn't asked"
 
 ## 2. Stages
 

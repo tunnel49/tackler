@@ -53,6 +53,9 @@ type Service struct {
 	manifest string           // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
 	appName  string           // the sign-in App's name, from its manifest
 	apps     []map[string]any // the other Apps' manifests, APP_MANIFESTS
+	keyring  string            // the key ring of the Apps' keys, KEYRING
+	appKeys  map[string]string // each other App's name -> its key's tackler-role label, APP_KEYS
+	importAt string            // the page of the workflow that imports an App's key, APP_IMPORT_URL
 
 	mu        sync.Mutex
 	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
@@ -64,7 +67,8 @@ type Service struct {
 }
 
 // settings the service needs to start.
-var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST", "APP_MANIFESTS"}
+var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST", "APP_MANIFESTS",
+	"KEYRING", "APP_KEYS", "APP_IMPORT_URL"}
 
 // New makes the service from cfg, or stops with an error, logged, when a setting is missing.
 func New(cfg Config) (*Service, error) {
@@ -86,6 +90,11 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	apps, err := readAppManifests(get("APP_MANIFESTS"), appName)
+	if err != nil {
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	appKeys, err := readAppKeys(get("APP_KEYS"), apps)
 	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
@@ -122,6 +131,9 @@ func New(cfg Config) (*Service, error) {
 		manifest: manifest,
 		appName:  appName,
 		apps:     apps,
+		keyring:  get("KEYRING"),
+		appKeys:  appKeys,
+		importAt: get("APP_IMPORT_URL"),
 		sealer:   sealer,
 		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},
