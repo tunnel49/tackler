@@ -72,3 +72,15 @@ func TestTheCreateFormOfAnotherApp(t *testing.T) {
 		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
+
+// Scenario: An App that isn't Tackler's
+func TestAnAppThatIsntTacklers(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/setup?app=someone-else")
+	if p.status != 404 || !strings.Contains(p.body, `href="/setup"`) || cookieNamed(p, setupCookie) != nil {
+		t.Errorf("GET /setup?app=someone-else = %d with\n%s\nwant 404 linking to /setup, without a setup cookie", p.status, p.body)
+	}
+	if n := s.requests(); n != 0 {
+		t.Errorf("%d requests reached the fakes, want none", n)
+	}
+}
