@@ -286,3 +286,16 @@ func listOrNone(names []string) string {
 	}
 	return strings.Join(names, ", ")
 }
+
+// BlockedBy are the modules of Credentialed that Plan leaves out while role's App isn't ready:
+// every one for the read-only App, which every module reads through, else those whose own App
+// it is (change app-blocked-modules).
+func BlockedBy(role string) []string {
+	var out []string
+	for _, m := range Credentialed {
+		if role == "readonly" || m.App == role {
+			out = append(out, m.Module)
+		}
+	}
+	return out
+}

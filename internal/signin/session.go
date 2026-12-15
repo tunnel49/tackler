@@ -172,8 +172,8 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 {{if .Failed}}<p>{{.Failed}}</p>
 {{end}}{{if .NotInstalled}}<p>{{.App}} isn't installed on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</p>
 {{end}}<table>
-<tr><th>Tackler's App</th><th>Status</th><th>Next step</th></tr>
-{{range .Tacklers}}<tr><td>{{.Name}}</td><td>{{.Status}}</td><td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td></tr>
+<tr><th>Tackler's App</th><th>Status</th><th>Next step</th><th>Blocks</th></tr>
+{{range .Tacklers}}<tr><td>{{.Name}}</td><td>{{.Status}}</td><td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td><td>{{if .Blocks}}Plan leaves out: {{.Blocks}}{{end}}</td></tr>
 {{end}}</table>
 <table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>
