@@ -59,6 +59,16 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	if len(steps) == 0 {
+		if found == nil {
+			fmt.Fprintln(stdout, "Stage 2-workloads leaves no module out, and there is no steps issue to close.")
+			return 0
+		}
+		if err := c.edit(found.Number, map[string]any{"state": "closed", "state_reason": "completed"}, "can't close the steps issue "+found.HTMLURL); err != nil {
+			return stop(stderr, err.Error())
+		}
+		return report(get("GITHUB_STEP_SUMMARY"), stdout, stderr, "Stage 2-workloads leaves no module out: closed the steps issue "+found.HTMLURL)
+	}
 	labelled, err := c.labelExists()
 	if err != nil {
 		return stop(stderr, err.Error())
