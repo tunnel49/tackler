@@ -417,10 +417,10 @@ the scenarios, "the sign-in App's manifest" is
 - **AND** no request reached any fake
 
 ### Requirement: The setup page offers to create the sign-in App
-`GET /setup` without a `code`, with or without a session, SHALL answer 200 with a page that shows
-the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form that
-posts it in the field `manifest` to GitHub's address for a new App of the organization with a new
-random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
+`GET /setup` without a `code`, from a browser without a session, SHALL answer 200 with a page that
+shows the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form
+that posts it in the field `manifest` to GitHub's address for a new App of the organization with a
+new random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
 pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server or Secret Manager.
 
 #### Scenario: The Create form
@@ -565,3 +565,69 @@ return's address holds.
 #### Scenario: The return's address can't change the App
 - **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>&app=t49-tackler-signin` and its setup cookie
 - **THEN** the page holds `t49-tackler-labels:c0de-setup` and not `t49-tackler-signin:c0de-setup`
+
+### Requirement: The signed-in page shows a row for each of Tackler's Apps
+Signed in, when the installed Apps were read completely, `GET /` SHALL show a row for the
+sign-in App and for each App of `APP_MANIFESTS`, in that order, each with a status taken from
+the installed Apps alone; when they weren't read completely, no such row SHALL be shown.
+
+#### Scenario: No rows when the installed Apps couldn't be read
+- **WHEN** GitHub fails the list of installed Apps
+- **THEN** the page shows no row for `t49-tackler-labels`
+
+### Requirement: An App that isn't installed links to its setup and install pages
+The row of an App that isn't installed SHALL say whether GitHub knows it, asked with the
+signed-in user's token (`GET /apps/<name>`), the same for every App: known, it isn't installed and
+links to its install page only; unknown (404), it isn't created and links to its setup page
+(`/setup` for the sign-in App, `/setup?app=<name>` for the others) only.
+
+#### Scenario: An App that isn't installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-signin` installed, and GitHub knows `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` says it isn't installed and links to `https://github.com/apps/t49-tackler-labels/installations/new`, and not to `/setup?app=t49-tackler-labels`
+
+#### Scenario: An App that isn't created
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-signin` installed, and GitHub answers 404 for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` says it isn't created and links to `/setup?app=t49-tackler-labels`, and not to its install page
+
+#### Scenario: The sign-in App's row
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-labels` installed, on all repositories, with the labels manifest's permissions, and GitHub knows `t49-tackler-signin`
+- **THEN** the row of `t49-tackler-signin` says it isn't installed and links to `https://github.com/apps/t49-tackler-signin/installations/new` only, and the row of `t49-tackler-labels` says it is ready
+
+### Requirement: An App on too few repositories links to its installation
+The row of an App of `APP_MANIFESTS` installed on selected repositories only SHALL say so and
+link to its installation's settings, `https://github.com/organizations/<org>/settings/installations/<id>`.
+
+#### Scenario: An App on selected repositories only
+- **WHEN** `t49-tackler-labels` is installed (installation 7) on selected repositories, with its manifest's permissions
+- **THEN** its row says it is on selected repositories only and links to `https://github.com/organizations/tunnel49/settings/installations/7`
+
+### Requirement: An App behind its manifest links to its installation
+The row of an installed App whose permissions differ from its manifest's `default_permissions`,
+`metadata: read` aside, SHALL say so and link to its installation's settings.
+
+#### Scenario: An App behind its manifest's permissions
+- **WHEN** `t49-tackler-labels` is installed (installation 7) on all repositories with `issues: read` and `metadata: read`, and its manifest asks `issues: write`
+- **THEN** its row says its permissions differ from its manifest and links to `https://github.com/organizations/tunnel49/settings/installations/7`
+
+### Requirement: A ready App needs nothing
+The row of any other installed App SHALL say it is ready and hold no link.
+
+#### Scenario: A ready App
+- **WHEN** `t49-tackler-labels` is installed on all repositories with `issues: write` and `metadata: read`, its manifest asking `issues: write` only
+- **THEN** its row says it is ready and holds no link
+
+### Requirement: GitHub's failed answer about an App is shown in its row
+When GitHub answers the question about an App with anything but the App or 404, the row SHALL
+hold GitHub's message and link to both the App's setup page and its install page.
+
+#### Scenario: GitHub can't tell
+- **WHEN** a signed-in browser asks for `GET /`, the organization has only `t49-tackler-signin` installed, and GitHub answers 500 with the message `example-failure` for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` holds `example-failure` and links to `/setup?app=t49-tackler-labels` and to its install page
+
+### Requirement: Signed in, the setup page is the App status
+`GET /setup` with neither `code` nor `app`, from a signed-in browser, SHALL redirect with 303 to
+`/`, set no cookie and ask no fake.
+
+#### Scenario: Signed in, /setup leads to the App status
+- **WHEN** a signed-in browser asks for `GET /setup`
+- **THEN** the answer is 303 to `/`, sets no cookie, and no request reached any fake after the sign-in

@@ -1090,7 +1090,18 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Server and calls:** `Service.Server(addr)` is the `http.Server` (headers 10 s, request 15 s,
   write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
   call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
-  context, at most 5 pages. When that list is complete and lacks the sign-in App, the page
+  context, at most 5 pages. From a complete list the page also shows a row per Tackler App (the
+  sign-in App, then `APP_MANIFESTS`'s): an App not installed is looked up on GitHub with the
+  user token (`GET /apps/<name>`, the same for every App; change `app-setup-from-github`):
+  known, "not installed" with its install page; 404, "not created" with its setup page (`/setup`
+  for the sign-in App, `/setup?app=<name>`); any other answer, GitHub's message with both. (GitHub
+  may answer 404 for a private App to a user token; then an existing App is offered Create, and
+  GitHub refuses a second App of that name.) Signed in, `GET /setup` without `code` or `app`
+  redirects to `/`; signed out it offers the sign-in App, where a failed sign-in ("isn't set
+  up") sends you. Otherwise: a module App on selected repositories only, or permissions other than its
+  manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
+  settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
+  Whether an App has its key isn't known yet (#147). When that list is complete and lacks the sign-in App, the page
   links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
   shows the same link after the code. Links only: the service writes nothing to GitHub.
 - **The secret is read per use:** the App's client ID and secret come from Secret Manager

@@ -59,8 +59,8 @@ func TestTheSignInAppIsInstalled(t *testing.T) {
 		})
 	})
 	p := s.get(t, "/", s.signedIn(t))
-	if p.status != 200 || strings.Contains(p.body, "installations/new") {
-		t.Errorf("GET / = %d with\n%s\nwant 200 without an install link", p.status, p.body)
+	if p.status != 200 || strings.Contains(p.body, installLink) {
+		t.Errorf("GET / = %d with\n%s\nwant 200 without the sign-in App's install link", p.status, p.body)
 	}
 }
 

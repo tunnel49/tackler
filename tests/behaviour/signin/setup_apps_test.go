@@ -48,7 +48,7 @@ func TestTheSetupPageLinksToEachApp(t *testing.T) {
 }
 
 // labelsSetupManifest is the labels App's manifest of the scenarios as the setup page offers it.
-const labelsSetupManifest = `{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"redirect_url":"https://tackler.example/setup"}`
+const labelsSetupManifest = `{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"default_permissions":{"issues":"write"},"redirect_url":"https://tackler.example/setup"}`
 
 // Scenario: The Create form of another App
 func TestTheCreateFormOfAnotherApp(t *testing.T) {

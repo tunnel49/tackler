@@ -3,6 +3,7 @@ package githubapi
 // The organization's installed Apps as a user sees them. The fake serves
 //
 //	GET /orgs/{org}/installations   (with the user token of the sign-in given to SetSignIn)
+//	GET /apps/{app_slug}            (the same; the Apps given to SetKnownApps, others 404)
 //
 // for the installations given to SetInstallations, in pages as GitHub gives them: per_page
 // (30 by default, at most 100) from page (1 by default), with a Link header naming the next
@@ -16,14 +17,55 @@ import (
 	"strings"
 )
 
-var installationsPath = regexp.MustCompile(`^/orgs/([^/]+)/installations$`)
+var (
+	installationsPath = regexp.MustCompile(`^/orgs/([^/]+)/installations$`)
+	appBySlugPath     = regexp.MustCompile(`^/apps/([^/]+)$`)
+)
+
+// SetKnownApps makes GitHub know the Apps named slugs, as GET /apps/{app_slug} answers, adding to
+// any known before.
+func (s *Server) SetKnownApps(slugs ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.knownApps == nil {
+		s.knownApps = map[string]bool{}
+	}
+	for _, slug := range slugs {
+		s.knownApps[strings.ToLower(slug)] = true
+	}
+}
+
+// serveAppBySlug answers GET /apps/{app_slug} with the user token and reports whether path was it.
+func (s *Server) serveAppBySlug(w http.ResponseWriter, r *http.Request, token string) bool {
+	m := appBySlugPath.FindStringSubmatch(r.URL.Path)
+	if m == nil {
+		return false
+	}
+	if !allow(w, r, http.MethodGet) {
+		return true
+	}
+	s.mu.Lock()
+	si, known := s.signIn, s.knownApps[strings.ToLower(m[1])]
+	s.mu.Unlock()
+	if si.Token == "" || token != si.Token {
+		unauthorized(w)
+		return true
+	}
+	if !known {
+		notFound(w)
+		return true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slug": m[1], "name": m[1]})
+	return true
+}
 
 // Installation is an App installed on an organization, as GitHub lists it.
 type Installation struct {
 	ID                  int64
 	AppSlug             string
-	RepositorySelection string // all or selected
-	CreatedAt           string // as GitHub writes it, such as 2026-12-13T14:19:00Z
+	RepositorySelection string            // all or selected
+	CreatedAt           string            // as GitHub writes it, such as 2026-12-13T14:19:00Z
+	Permissions         map[string]string // the installation's permissions; nil is none
 }
 
 // SetInstallations makes org's installed Apps list, replacing any earlier one.
@@ -94,6 +136,7 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 			"app_slug":             in.AppSlug,
 			"repository_selection": in.RepositorySelection,
 			"created_at":           in.CreatedAt,
+			"permissions":          in.Permissions,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(list), "installations": out})
