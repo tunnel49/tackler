@@ -76,7 +76,7 @@ func settings() map[string]string {
 
 // appManifests are the other Apps' manifests of the spec (requirement "The setup page offers to
 // create each of Tackler's Apps").
-const appManifests = `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false}]`
+const appManifests = `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"default_permissions":{"issues":"write"}}]`
 
 // manifest is the sign-in App's manifest of the spec (requirement "The service starts only with
 // its own App's manifest").

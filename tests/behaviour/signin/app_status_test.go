@@ -36,3 +36,14 @@ func TestTheSignInAppsRow(t *testing.T) {
 		t.Errorf("no row says t49-tackler-labels is ready:\n%s", p.body)
 	}
 }
+
+// Scenario: A ready App
+func TestAReadyApp(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
+	})
+	if !rowWith(p.body, "t49-tackler-labels", "ready") || rowWith(p.body, "t49-tackler-labels", "href=") {
+		t.Errorf("t49-tackler-labels's row doesn't say ready, or holds a link:\n%s", p.body)
+	}
+}

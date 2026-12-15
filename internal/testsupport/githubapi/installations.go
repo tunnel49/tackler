@@ -22,8 +22,9 @@ var installationsPath = regexp.MustCompile(`^/orgs/([^/]+)/installations$`)
 type Installation struct {
 	ID                  int64
 	AppSlug             string
-	RepositorySelection string // all or selected
-	CreatedAt           string // as GitHub writes it, such as 2026-12-13T14:19:00Z
+	RepositorySelection string            // all or selected
+	CreatedAt           string            // as GitHub writes it, such as 2026-12-13T14:19:00Z
+	Permissions         map[string]string // the installation's permissions; nil is none
 }
 
 // SetInstallations makes org's installed Apps list, replacing any earlier one.
@@ -94,6 +95,7 @@ func (s *Server) serveInstallations(w http.ResponseWriter, r *http.Request, toke
 			"app_slug":             in.AppSlug,
 			"repository_selection": in.RepositorySelection,
 			"created_at":           in.CreatedAt,
+			"permissions":          in.Permissions,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(list), "installations": out})
