@@ -226,3 +226,28 @@ func TestNoIssueYet(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Two modules keep their order
+func TestTwoModulesKeepTheirOrder(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	two := `[{"module":"planning","reason":"first"},{"module":"labels","reason":"second"}]`
+	succeeded(t, runIssue(t, api, issueRun{steps: steps(two)}))
+	b := onlyIssue(t, api).Body
+	p, l := strings.Index(b, "- `planning`: first"), strings.Index(b, "- `labels`: second")
+	if p < 0 || l < 0 || p > l {
+		t.Errorf("the body doesn't hold planning's line before labels':\n%s", b)
+	}
+}
+
+// Scenario: The label doesn't exist yet
+func TestTheLabelDoesntExistYet(t *testing.T) {
+	r := issueRun{noLabel: true}
+	api := newAPI(t, r)
+	succeeded(t, runIssue(t, api, r))
+	if i := onlyIssue(t, api); i.Title != title || len(i.Labels) != 0 {
+		t.Errorf("issue = %+v, want %q with no label", i, title)
+	}
+	if labels := api.Labels(repo); len(labels) != 0 {
+		t.Errorf("the repository has labels %+v, want none", labels)
+	}
+}
