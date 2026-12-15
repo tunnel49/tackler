@@ -1,10 +1,10 @@
 ## 1. Reasons point at the sign-in page (stage-plan, stage-apply)
 
-- [ ] 1.1 Scenario "A module left out for its client ID"
-- [ ] 1.2 Scenario "A module left out for its key"
-- [ ] 1.3 Scenario "A module left out for its manifest"
-- [ ] 1.4 Scenario "The sign-in page's address can't be read"
-- [ ] 1.5 Scenario "The run page names the modules left out" (Apply)
+- [x] 1.1 Scenario "A module left out for its client ID"
+- [x] 1.2 Scenario "A module left out for its key"
+- [x] 1.3 Scenario "A module left out for its manifest"
+- [x] 1.4 Scenario "The sign-in page's address can't be read"
+- [x] 1.5 Scenario "The run page names the modules left out" (Apply)
 
 ## 2. Plan hands the steps on (plan-run)
 
