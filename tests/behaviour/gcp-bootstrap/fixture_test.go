@@ -513,7 +513,7 @@ func roleJSON(deleted bool, perms ...string) string {
 	role := map[string]any{
 		"name":                keyLister,
 		"title":               "tackler key lister",
-		"description":         "List the keys of the key ring with their labels; no key versions, no key material, no use of a key",
+		"description":         "List the keys of the key ring with their labels, and their versions' states; no key material, no use of a key",
 		"includedPermissions": perms,
 		"stage":               "GA",
 		"etag":                "BwYAAAAAAAA=",
@@ -565,7 +565,7 @@ func readRules(o org) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 	rules := []fakecli.Rule{
 		fakecli.Prefix(ok(projectNumber+"\n"), "gcloud", "projects", "describe", seed),
-		fakecli.Prefix(ok(roleJSON(false, "cloudkms.cryptoKeys.list")), "gcloud", roleDescribe...),
+		fakecli.Prefix(ok(roleJSON(false, "cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list")), "gcloud", roleDescribe...),
 		fakecli.Prefix(ok(ring+"\n"), "gcloud", "kms", "keyrings", "list"),
 		fakecli.Prefix(ok(keysJSON(keys)), "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(ok(bucket+"\n"), "gcloud", "storage", "buckets", "list"),

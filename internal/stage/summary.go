@@ -35,15 +35,24 @@ func summary(p planned) string {
 	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n%s````text\n%s````\n\n", p.stage, verdict, p.generation, untaint.String(), planText)
 }
 
-// toApply is the run page's last section: the stage to apply, what the next run plans, and
-// the plan ID of its seal, alone in its own code block (github.com gives it a copy button), with how to apply it and while it holds (planned at commit).
+// toApply is the run page's last section: the stage to apply, what the next run plans, the
+// modules stage 2 left out, and the plan ID of its seal, alone in its own code block (github.com
+// gives it a copy button), with how to apply it and while it holds (planned at commit).
 // The link goes to Setup · Apply's workflow page, from the repository's address (GitHub can't
 // fill in a dispatch input from a URL, so the ID is pasted there).
-func toApply(p planned, id, commit, server, repository string) string {
-	if !p.changes {
-		return toApplyStage(p)
+func toApply(p planned, left []LeftOut, id, commit, server, repository string) string {
+	stage := toApplyStage(p)
+	if len(left) > 0 {
+		var names []string
+		for _, m := range left {
+			names = append(names, m.Module)
+		}
+		stage += "Left out until their Apps are ready: " + strings.Join(names, ", ") + "\n"
 	}
-	return toApplyStage(p) + fmt.Sprintf("\nPlan ID:\n\n```\n%s\n```\n\n"+
+	if !p.changes {
+		return stage
+	}
+	return stage + fmt.Sprintf("\nPlan ID:\n\n```\n%s\n```\n\n"+
 		"To apply it, [start Setup · Apply](%s/%s/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n"+
 		"The plan ID holds only while main is at %s, and for one day. After that, run Setup · Plan again.\n", id, server, repository, commit[:12])
 }

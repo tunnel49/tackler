@@ -210,6 +210,16 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 3. Install the App on all repositories (the link is in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
+An App that isn't ready yet blocks only the modules that need it. Setup · Plan, on reaching
+stage 2, leaves out of the plan each module whose App (or the read-only App, `t49-tackler-plan`,
+which every module reads through) has no manifest, no client ID, or no key with an enabled
+version, and plans the rest. Its run page has a section "Stage 2-workloads: modules left out"
+naming each module, its App, what is missing and where to fix it (this page's steps 1 to 4), and
+its last section says "Left out until their Apps are ready: …". Nothing in a module left out
+changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
+Plan can't see whether an App is installed: a missing installation still stops Apply, after
+approval, with GitHub's reason.
+
 ## Bringing up the sign-in page
 
 On GitHub and in the browser only; no local checkout. The service comes first: the sign-in App
@@ -308,8 +318,8 @@ from main:
   `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
   `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
-  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
-  on the key ring.
+  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`) on the key ring.
 
 Every other grant naming one of them on the seed project, the organization, the billing
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
@@ -328,7 +338,7 @@ It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. 
 changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
 bucket, the folder `units` or a read-only account can't be found or is found twice; when
 `tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
-`cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
+`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
 ### When to run it: at the cut-over, after stage 0's first apply

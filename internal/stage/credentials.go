@@ -167,12 +167,15 @@ func newCredentials(j job, cfg applyConfig, gcloudEnv []string, stdout, stderr i
 // mask asks the runner to hide value wherever it would show.
 func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"+value) }
 
-// read gets every module's read credential: a readonly App token narrowed to the read half of
-// the module's App. It gives token input -> credential, or why not.
-func (c *credentials) read() (map[string]string, error) {
+// read gets the read credential of every module but those left out: a readonly App token
+// narrowed to the read half of the module's App. It gives token input -> credential, or why not.
+func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
 	for _, m := range Credentialed {
+		if isLeftOut(left, m.Module) {
+			continue
+		}
 		var value string
 		var err error
 		if login == nil {
@@ -264,11 +267,12 @@ func (c *credentials) warnNotRevoked(module, kind string) {
 	fmt.Fprintf(c.stderr, "::warning::a GitHub token (module %s, %s) could not be revoked; it expires within the hour\n", module, kind)
 }
 
-// writeAccess is the run page section naming the modules given write access.
-func writeAccess(w []string) string {
+// writeAccess is the run page section naming the modules given write access, and those given
+// read access only: every other module with a credential but those left out.
+func writeAccess(w []string, left []LeftOut) string {
 	var readOnly []string
 	for _, m := range Credentialed {
-		if !slices.Contains(w, m.Module) {
+		if !slices.Contains(w, m.Module) && !isLeftOut(left, m.Module) {
 			readOnly = append(readOnly, m.Module)
 		}
 	}

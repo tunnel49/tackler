@@ -33,7 +33,8 @@ type planRun struct {
 	missing []string // stage directories not created
 	env     map[string]string
 	unset   []string
-	files   map[string]string
+	files   map[string]string // added to (or replacing) the valid files (appFiles)
+	remove  []string          // files of the valid run left out
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
@@ -54,7 +55,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	rules := []fakecli.Rule{listing(validRing())}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -112,6 +113,13 @@ func startRun(t *testing.T, r planRun) inproc.Result {
 			dirs = append(dirs, s.dir())
 		}
 	}
+	files := appFiles(t)
+	for k, v := range r.files {
+		files[k] = v
+	}
+	for _, f := range r.remove {
+		delete(files, f)
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	fake.Answer(t, runRules(r)...)
@@ -120,7 +128,7 @@ func startRun(t *testing.T, r planRun) inproc.Result {
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    dirs,
-		Files:   r.files,
+		Files:   files,
 		Output:  r.output,
 		Summary: r.summary,
 	})

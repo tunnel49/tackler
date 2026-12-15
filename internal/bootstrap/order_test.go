@@ -24,7 +24,7 @@ func TestAdditionsBeforeRemovals(t *testing.T) {
 		fakecli.Prefix(ok("r\n"), "gcloud", "kms", "keyrings", "list"),
 		fakecli.Prefix(ok(`[{"name":"projects/p/locations/europe-north1/keyRings/r/cryptoKeys/k0","labels":{"tackler-role":"state-0-bootstrap"}},`+
 			`{"name":"k1","labels":{"tackler-role":"state-1-resman"}},{"name":"k2","labels":{"tackler-role":"state-2-workloads"}}]`), "gcloud", "kms", "keys", "list"),
-		fakecli.Prefix(ok(`{"name":"projects/p/roles/tacklerKeyLister","includedPermissions":["cloudkms.cryptoKeys.list"]}`), "gcloud", "iam", "roles", "describe"),
+		fakecli.Prefix(ok(`{"name":"projects/p/roles/tacklerKeyLister","includedPermissions":["cloudkms.cryptoKeys.list","cloudkms.cryptoKeyVersions.list"]}`), "gcloud", "iam", "roles", "describe"),
 		fakecli.Prefix(ok("folders/f1\n"), "gcloud", "resource-manager", "folders", "list"),
 		fakecli.Prefix(empty, "gcloud", "resource-manager", "folders", "get-iam-policy"),
 		fakecli.Prefix(ok("b\n"), "gcloud", "storage", "buckets", "list"),

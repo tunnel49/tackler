@@ -54,10 +54,10 @@ values stage 1 hands on in the bucket (`outputs/`); no other read-only identity 
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each of the three
-read-only identities and list the keys of the key ring (their names and labels), and SHALL hold
-no other access in Google Cloud: no read-write identity, nothing else on the key ring, no use of
-any key, no signing with any App's key, no secret (the sign-in App's secret
-`github-app-signin` included).
+read-only identities and list the keys of the key ring (their names and labels) and their
+versions (their states), and SHALL hold no other access in Google Cloud: no read-write identity,
+nothing else on the key ring, no key's material, no use of any key, no signing with any App's
+key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
@@ -66,7 +66,7 @@ any key, no signing with any App's key, no secret (the sign-in App's secret
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** the `plan` environment of the test repository holds one grant on the key ring, of the custom role `tacklerKeyLister` in the seed project
-- **AND** that role holds exactly one permission, `cloudkms.cryptoKeys.list`
+- **AND** that role holds exactly two permissions, `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
@@ -74,9 +74,9 @@ any key, no signing with any App's key, no secret (the sign-in App's secret
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
-Only an approved run SHALL be able to act as a read-write identity, read the key ring beyond the
-list of its keys (a key's versions, import jobs), sign with an App's key (the read-only App's
-included), read `gandi-read` or `gandi-write`, or add a version to `github-app-signin`. A run is approved only when it is the
+Only an approved run SHALL be able to act as a read-write identity, use the key ring beyond the
+list of its keys and their versions (import jobs, adding a version), sign with an App's key (the
+read-only App's included), read `gandi-read` or `gandi-write`, or add a version to `github-app-signin`. A run is approved only when it is the
 approver's own first attempt of a manual run, on main, of the workflow named after its
 environment.
 

@@ -4,15 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // KeyLister is the custom role stage 0 creates in the seed project for the plan environment
-// on the key ring, and the one permission it may hold (design.md Decisions 2 and 3).
-const (
-	KeyLister           = "tacklerKeyLister"
-	keyListerPermission = "cloudkms.cryptoKeys.list"
-)
+// on the key ring (design.md Decisions 2 and 3).
+const KeyLister = "tacklerKeyLister"
+
+// keyListerPermissions are exactly the permissions KeyLister holds: the keys' listing and their
+// versions' (missing-app-blocks-only-its-modules, design.md Decision 2).
+var keyListerPermissions = []string{"cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"}
 
 // KeyListerRole is the role's full name in project.
 func KeyListerRole(project string) string { return "projects/" + project + "/roles/" + KeyLister }
@@ -23,7 +25,7 @@ func MissingKeyLister(project string) error {
 }
 
 // CheckKeyLister checks `gcloud iam roles describe` output (JSON) for the role: deleted is
-// missing, and its permissions must be exactly cloudkms.cryptoKeys.list.
+// missing, and its permissions must be exactly keyListerPermissions.
 func CheckKeyLister(project, describe string) error {
 	var role struct {
 		Deleted     bool     `json:"deleted"`
@@ -36,20 +38,19 @@ func CheckKeyLister(project, describe string) error {
 		return MissingKeyLister(project)
 	}
 	var problems []string
-	listed := false
 	for _, p := range role.Permissions {
-		if p == keyListerPermission {
-			listed = true
-			continue
+		if !slices.Contains(keyListerPermissions, p) {
+			problems = append(problems, "it also allows "+p)
 		}
-		problems = append(problems, "it also allows "+p)
 	}
-	if !listed {
-		problems = append(problems, "it doesn't allow "+keyListerPermission)
+	for _, p := range keyListerPermissions {
+		if !slices.Contains(role.Permissions, p) {
+			problems = append(problems, "it doesn't allow "+p)
+		}
 	}
 	if len(problems) > 0 {
-		return errors.New("custom role " + KeyLister + " in " + project + " must allow only " + keyListerPermission +
-			": " + strings.Join(problems, "; "))
+		return errors.New("custom role " + KeyLister + " in " + project + " must allow only " +
+			strings.Join(keyListerPermissions, " and ") + ": " + strings.Join(problems, "; "))
 	}
 	return nil
 }

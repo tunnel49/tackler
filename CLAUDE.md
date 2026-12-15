@@ -111,7 +111,9 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   caller's `TF_VAR_` for them never reaches OpenTofu; and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which seals the
   stage to apply and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
-  `GITHUB_REPOSITORY`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
+  `GITHUB_REPOSITORY`) (stage 2 leaves out, with `-exclude`, each module whose App or the read-only
+  App isn't ready: manifest, client ID, an enabled key version; the run page says what to do,
+  and the seal carries the modules left out in `2-workloads/left-out.json`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
   `untaint-stage` and `untaint`, spec `stage-untaint`) it stops at an earlier stage with changes,
   checks each address is tainted in the named stage's state (`tofu state pull`, never shown),
   plans that stage against an untainted copy in a scratch copy of the stage (local backend,
@@ -124,7 +126,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   writes the state) and exits 1, so the next Plan shows the change they need; given `UNTAINT` (from `plan-id open` only) it checks them
   again after its other checks and stage 2's read credentials, then `tofu untaint`s each before
   its new plan (plans that disagree leave them untainted, and say so); stage 2 with a credential per module, read for the new plan
-  and write only after the plans agree, all revoked at the end, and `SIGNIN_IMAGE_LAYOUT`
+  and write only after the plans agree, all revoked at the end, the modules the sealed plan
+  left out left out again, and `SIGNIN_IMAGE_LAYOUT`
   holding the built image, which it pushes after the plans agree and before applying, with the
   read-write token, to each Cloud Run service's image the new plan deploys, only
   `<location>-docker.pkg.dev/<seed>/tackler/…@<SIGNIN_IMAGE>`, blobs the repository lacks then

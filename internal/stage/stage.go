@@ -2,6 +2,7 @@
 package stage
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -127,7 +128,8 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		removeSaved()
 		return stop(stderr, msg)
 	}
-	var apply planned // the stage with changes, if any
+	var apply planned  // the stage with changes, if any
+	var left []LeftOut // the modules stage 2 left out
 	var page strings.Builder
 	for _, stage := range stages {
 		if !j.known(stage) {
@@ -138,6 +140,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		page.WriteString(p.section())
+		left = p.left
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
@@ -154,9 +157,17 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if apply.modules != "" {
 			modules = strings.Split(apply.modules, ",")
 		}
+		var extra []planid.File
+		if len(apply.left) > 0 {
+			data, err := json.MarshalIndent(apply.left, "", "  ")
+			if err != nil {
+				return discard("can't seal stage " + apply.stage + ": " + err.Error())
+			}
+			extra = append(extra, planid.File{Path: planid.LeftOutName, Content: append(data, '\n')})
+		}
 		var err error
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint})
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -165,7 +176,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply, id.String(), cfg.commit, cfg.server, cfg.repository))
+	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -176,14 +187,16 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
+	left                             []LeftOut // stage 2's modules left out
 	// untaint are the objects Apply untaints (the stage named to untaint in), and untaintOnly
 	// says that the untaint is the plan's only change.
 	untaint     []string
 	untaintOnly bool
 }
 
+// section is the run page section of the plan, and of the modules it left out.
 func (p planned) section() string {
-	return summary(p)
+	return summary(p) + leftOutSection(p.left)
 }
 
 // sealedDir is where the run seals the stage to apply for Apply.
@@ -261,9 +274,19 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, byRole, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return planned{}, err.Error()
+	}
+	// Stage 2's Apps are checked with the job's own sign-in too, before the read-only access
+	// (design.md of missing-app-blocks-only-its-modules, Decision 2).
+	var left []LeftOut
+	if stage == workloads {
+		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
+		if err != nil {
+			return planned{}, err.Error()
+		}
+		left = leftOut(why)
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
@@ -332,7 +355,8 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 			return planned{}, adoptMessage(stage, adopt)
 		}
 	}
-	planArgs := []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"}
+	planArgs := append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
+		excludeArgs(left)...)
 	var plan run.Result
 	if stage == cfg.untaintStage {
 		var msg string
@@ -347,7 +371,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	// The untaint is a change of its own: the named stage is sealed even when its plan has no
 	// other.
-	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout}
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage, generation: generation, text: plan.Stdout, left: left}
 	if stage == cfg.untaintStage {
 		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
 	}
