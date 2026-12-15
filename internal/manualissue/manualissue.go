@@ -4,6 +4,7 @@
 package manualissue
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,9 +30,13 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if _, err := os.Stat(filepath.Join(dir, StepsFile)); errors.Is(err, os.ErrNotExist) {
+	data, err := os.ReadFile(filepath.Join(dir, StepsFile))
+	if errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintln(stdout, "The Plan run didn't plan stage 2-workloads: the steps issue is left as it is.")
 		return 0
+	}
+	if err != nil {
+		return stop(stderr, "can't read "+StepsFile+": "+err.Error())
 	}
 	get := lookup(env)
 	var missing []string
@@ -43,7 +48,37 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	if len(missing) > 0 {
 		return stop(stderr, "missing settings: "+strings.Join(missing, ", "))
 	}
+	if _, err := parseSteps(data); err != nil {
+		return stop(stderr, err.Error())
+	}
 	return 0
+}
+
+// Step is a module the Plan run left out, and why, with what to do.
+type Step struct {
+	Module string `json:"module"`
+	Reason string `json:"reason"`
+}
+
+// parseSteps reads what the Plan run handed on: a JSON list of steps, each with a module and a
+// reason.
+func parseSteps(data []byte) ([]Step, error) {
+	bad := func(why string) error {
+		return errors.New(StepsFile + " is not a list of modules left out, each with a module and a reason: " + why)
+	}
+	var steps []Step
+	if err := json.Unmarshal(data, &steps); err != nil {
+		return nil, bad(err.Error())
+	}
+	if steps == nil {
+		return nil, bad("it is null")
+	}
+	for i, s := range steps {
+		if s.Module == "" || s.Reason == "" {
+			return nil, bad(fmt.Sprintf("item %d has no module or no reason", i+1))
+		}
+	}
+	return steps, nil
 }
 
 // lookup returns the value of a variable in env, the last one winning as in exec.
