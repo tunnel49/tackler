@@ -37,7 +37,7 @@ run "the_services_settings" {
       GITHUB_ORG         = "tunnel49"
       SERVICE_URL        = "https://tackler-123456789012.europe-north1.run.app"
       SIGNIN_SECRET      = "projects/t49-seedaa/secrets/github-app-signin"
-    } && length(google_cloud_run_v2_service.tackler.template[0].containers[0].env) == 5, false)
-    error_message = "the service's container is not given exactly APPROVER_GITHUB_ID 97741965 (config/gcp/org.yaml), GITHUB_ORG tunnel49, SERVICE_URL https://tackler-123456789012.europe-north1.run.app and SIGNIN_SECRET projects/t49-seedaa/secrets/github-app-signin, besides SIGNIN_MANIFEST (scenario \"The service is given the App's manifest\")"
+    } && length(google_cloud_run_v2_service.tackler.template[0].containers[0].env) == 6, false)
+    error_message = "the service's container is not given exactly APPROVER_GITHUB_ID 97741965 (config/gcp/org.yaml), GITHUB_ORG tunnel49, SERVICE_URL https://tackler-123456789012.europe-north1.run.app and SIGNIN_SECRET projects/t49-seedaa/secrets/github-app-signin, besides SIGNIN_MANIFEST and APP_MANIFESTS (scenarios \"The service is given the App's manifest\" and \"The service is given the other Apps' manifests\")"
   }
 }
