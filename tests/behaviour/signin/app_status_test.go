@@ -61,3 +61,14 @@ func TestAnAppOnSelectedRepositoriesOnly(t *testing.T) {
 		t.Errorf("t49-tackler-labels's row doesn't say selected repositories only with a link to its installation:\n%s", p.body)
 	}
 }
+
+// Scenario: An App behind its manifest's permissions
+func TestAnAppBehindItsManifestsPermissions(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
+			Permissions: map[string]string{"issues": "read", "metadata": "read"}},
+	})
+	if !rowWith(p.body, "t49-tackler-labels", "permissions differ from its manifest", installation7) {
+		t.Errorf("t49-tackler-labels's row doesn't say its permissions differ, with a link to its installation:\n%s", p.body)
+	}
+}
