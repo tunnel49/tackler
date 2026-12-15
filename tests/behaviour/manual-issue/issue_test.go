@@ -7,6 +7,7 @@ package manualissue_test
 
 import (
 	"bytes"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,5 +272,43 @@ func TestTheIssueIsUpdated(t *testing.T) {
 		if !strings.Contains(text, issueAddress(7)) {
 			t.Errorf("%s doesn't name %s:\n%s", what, issueAddress(7), text)
 		}
+	}
+}
+
+// Requirement: Close the issue when nothing is left out
+
+// noWrite checks that no request changed anything.
+func noWrite(t *testing.T, api *githubapi.Server) {
+	t.Helper()
+	for _, r := range api.Requests() {
+		if r.Method != http.MethodGet {
+			t.Errorf("a request changes something: %s %s %s", r.Method, r.Path, r.Body)
+		}
+	}
+}
+
+// Scenario: Nothing left out closes the issue
+func TestNothingLeftOutClosesTheIssue(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.SetIssue(repo, ours(7, "older", label))
+	res := runIssue(t, api, issueRun{steps: steps("[]")})
+	succeeded(t, res)
+	if i := onlyIssue(t, api); i.State != "closed" || i.StateReason != "completed" {
+		t.Errorf("issue = %+v, want closed as completed", i)
+	}
+	for what, text := range map[string]string{"stdout": res.Stdout, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if !strings.Contains(text, issueAddress(7)) {
+			t.Errorf("%s doesn't name %s:\n%s", what, issueAddress(7), text)
+		}
+	}
+}
+
+// Scenario: Nothing left out and no issue
+func TestNothingLeftOutAndNoIssue(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	succeeded(t, runIssue(t, api, issueRun{steps: steps("[]")}))
+	noWrite(t, api)
+	if n := len(api.Issues(repo)); n != 0 {
+		t.Errorf("the repository has %d issues, want none", n)
 	}
 }
