@@ -93,10 +93,17 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	offered := s.manifest
 	if name := r.URL.Query().Get("app"); name != "" {
+		offered = ""
 		for _, m := range s.apps {
 			if m["name"] == name {
 				offered = s.forSetup(m)
 			}
+		}
+		if offered == "" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, unknownAppPage)
+			return
 		}
 	}
 	state, err := s.randomID()
@@ -160,6 +167,17 @@ func (s *Service) setupStateValid(r *http.Request) bool {
 	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
 		s.cfg.Now().Sub(start.at) <= setupLife
 }
+
+// unknownAppPage answers /setup?app= for a name that isn't one of Tackler's Apps.
+const unknownAppPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>That isn't one of Tackler's Apps.</p>
+<p><a href="/setup">Set up Tackler's Apps</a></p>
+</body>
+</html>
+`
 
 const refusedSetupPage = `<!DOCTYPE html>
 <html lang="en">
