@@ -47,3 +47,17 @@ func TestAReadyApp(t *testing.T) {
 		t.Errorf("t49-tackler-labels's row doesn't say ready, or holds a link:\n%s", p.body)
 	}
 }
+
+// installation7 is the settings page of the labels App's installation in the scenarios.
+const installation7 = `href="https://github.com/organizations/tunnel49/settings/installations/7"`
+
+// Scenario: An App on selected repositories only
+func TestAnAppOnSelectedRepositoriesOnly(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{
+		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "selected", CreatedAt: "2026-12-01T10:00:00Z",
+			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
+	})
+	if !rowWith(p.body, "t49-tackler-labels", "selected repositories only", installation7) {
+		t.Errorf("t49-tackler-labels's row doesn't say selected repositories only with a link to its installation:\n%s", p.body)
+	}
+}
