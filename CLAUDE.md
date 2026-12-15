@@ -181,7 +181,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   one `PUT`s allowed); `cmd/signin` (the sign-in web service, deployed by stage 2 on Cloud Run: the approver signs in with
   GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
   memory, the secret read per use, failed revocations tried again; `/setup` creates the
-  sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
+  sign-in App from `SIGNIN_MANIFEST`, `/setup?app=<name>` any other App from `APP_MANIFESTS`, and
+  shows `<App>:<code>` to import), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line), `internal/runpage` (the one writer of the run page: `Append` writes a section to

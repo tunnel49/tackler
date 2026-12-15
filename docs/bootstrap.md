@@ -196,18 +196,17 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each one:
 
-1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
-   tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
-   manifest changes), create the App from its manifest. GitHub shows a one-time code. Until the
-   sign-in service's `/setup` page can create every App
-   ([tackler#147](https://github.com/tunnel49/tackler/issues/147)), put the App's name and a
-   colon in front of it: `t49-tackler-labels:<code>`.
+1. Open https://tackler-737222645890.europe-north1.run.app/setup, follow the App's link
+   (`/setup?app=<name>`), press **Create** and confirm on GitHub. The page then shows one
+   string to copy, `<App name>:<code>`. (Stage 2 gives the service every manifest in
+   `config/github/apps/`, so a new or changed manifest reaches the page with the next stage 2
+   Apply.)
 2. Within the hour, run Actions → **Setup · Import an App key** with that string. It first checks
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
    never shown or stored in GitHub.
-3. Install the App on all repositories (the link is in the run's summary).
+3. Install the App on all repositories (the link is on the setup page and in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
 ## Bringing up the sign-in page
