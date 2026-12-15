@@ -1,6 +1,7 @@
 package signin_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/signin"
@@ -71,5 +72,16 @@ func TestAnAppBehindItsManifestsPermissions(t *testing.T) {
 	})
 	if !rowWith(p.body, "t49-tackler-labels", "permissions differ from its manifest", installation7) {
 		t.Errorf("t49-tackler-labels's row doesn't say its permissions differ, with a link to its installation:\n%s", p.body)
+	}
+}
+
+// Scenario: No rows when the installed Apps couldn't be read
+func TestNoRowsWhenTheInstalledAppsCouldntBeRead(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.github.FailPath("GET", "/orgs/tunnel49/installations", 502, `{"message":"Server Error"}`)
+	p := s.get(t, "/", cookie)
+	if strings.Contains(p.body, "t49-tackler-labels") {
+		t.Errorf("the page shows a row for t49-tackler-labels though the installed Apps couldn't be read:\n%s", p.body)
 	}
 }
