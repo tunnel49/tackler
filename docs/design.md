@@ -979,7 +979,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Server and calls:** `Service.Server(addr)` is the `http.Server` (headers 10 s, request 15 s,
   write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
   call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
-  context, at most 5 pages.
+  context, at most 5 pages. When that list is complete and lacks the sign-in App, the page
+  links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
+  shows the same link after the code. Links only: the service writes nothing to GitHub.
 - **The secret is read per use:** the App's client ID and secret come from Secret Manager
   (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
   revocation, and are kept for no longer than the request. A new version applies at once; no
