@@ -18,6 +18,7 @@ variables {
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
   signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -32,12 +33,12 @@ run "the_services_settings" {
   command = plan
 
   assert {
-    condition     = try({ for e in google_cloud_run_v2_service.tackler.template[0].containers[0].env : e.name => e.value if !contains(["SIGNIN_MANIFEST", "APP_MANIFESTS"], e.name) } == {
+    condition = try({ for e in google_cloud_run_v2_service.tackler.template[0].containers[0].env : e.name => e.value if !contains(["SIGNIN_MANIFEST", "APP_MANIFESTS", "KEYRING", "APP_KEYS", "APP_IMPORT_URL"], e.name) } == {
       APPROVER_GITHUB_ID = "97741965"
       GITHUB_ORG         = "tunnel49"
       SERVICE_URL        = "https://tackler-123456789012.europe-north1.run.app"
       SIGNIN_SECRET      = "projects/t49-seedaa/secrets/github-app-signin"
-    } && length(google_cloud_run_v2_service.tackler.template[0].containers[0].env) == 6, false)
-    error_message = "the service's container is not given exactly APPROVER_GITHUB_ID 97741965 (config/gcp/org.yaml), GITHUB_ORG tunnel49, SERVICE_URL https://tackler-123456789012.europe-north1.run.app and SIGNIN_SECRET projects/t49-seedaa/secrets/github-app-signin, besides SIGNIN_MANIFEST and APP_MANIFESTS (scenarios \"The service is given the App's manifest\" and \"The service is given the other Apps' manifests\")"
+    } && length(google_cloud_run_v2_service.tackler.template[0].containers[0].env) == 9, false)
+    error_message = "the service's container is not given exactly APPROVER_GITHUB_ID 97741965 (config/gcp/org.yaml), GITHUB_ORG tunnel49, SERVICE_URL https://tackler-123456789012.europe-north1.run.app and SIGNIN_SECRET projects/t49-seedaa/secrets/github-app-signin, besides SIGNIN_MANIFEST, APP_MANIFESTS, KEYRING, APP_KEYS and APP_IMPORT_URL (scenarios \"The service is given the App's manifest\", \"The service is given the other Apps' manifests\" and \"The service is given the key ring, the App keys' labels and the import page\")"
   }
 }

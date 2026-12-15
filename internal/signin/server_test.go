@@ -14,7 +14,8 @@ func TestTheServersLimits(t *testing.T) {
 		Env: []string{"APPROVER_GITHUB_ID=1001", "GITHUB_ORG=tunnel49", "SERVICE_URL=https://tackler.example",
 			"SIGNIN_SECRET=projects/seed/secrets/signin",
 			`SIGNIN_MANIFEST={"name":"t49-tackler-signin","callback_urls":["https://tackler.example/callback"]}`,
-			`APP_MANIFESTS=[]`},
+			`APP_MANIFESTS=[]`, "KEYRING=projects/seed/locations/europe-north1/keyRings/ring", "APP_KEYS={}",
+			"APP_IMPORT_URL=https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"},
 		Log: io.Discard,
 	})
 	if err != nil {

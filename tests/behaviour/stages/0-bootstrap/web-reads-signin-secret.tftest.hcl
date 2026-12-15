@@ -1,5 +1,5 @@
-# Scenario: The service's account reads the sign-in secret
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md. That no other planned grant names
+# Scenario: The service's account reads the sign-in secret and lists the keys
+# (openspec/changes/app-key-readiness/specs/stage-access/spec.md. That no other planned grant names
 # tackler-web is checked on the printed plan, access_test.go, whatever the grant's address.)
 
 mock_provider "google" {}
@@ -115,12 +115,12 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 override_resource {
-  target = google_project_iam_custom_role.key_lister
-  values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
-}
-override_resource {
   target = google_logging_organization_sink.audit
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
+}
+override_resource {
+  target = google_project_iam_custom_role.key_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
 }
 override_resource {
   target = google_service_account.web
@@ -130,7 +130,7 @@ override_resource {
   }
 }
 
-run "the_services_account_reads_the_sign_in_secret" {
+run "the_services_account_reads_the_sign_in_secret_and_lists_the_keys" {
   command = plan
 
   assert {
@@ -140,5 +140,13 @@ run "the_services_account_reads_the_sign_in_secret" {
   assert {
     condition     = try(google_secret_manager_secret_iam_member.web.project == "t49-seedaa" && google_secret_manager_secret_iam_member.web.secret_id == "github-app-signin", false)
     error_message = "tackler-web's grant is not on the secret github-app-signin in the seed project t49-seedaa"
+  }
+  assert {
+    condition     = try(google_kms_key_ring_iam_member.web_list_keys.member == "serviceAccount:tackler-web@t49-seedaa.iam.gserviceaccount.com" && google_kms_key_ring_iam_member.web_list_keys.role == "projects/t49-seedaa/roles/tacklerKeyLister", false)
+    error_message = "tackler-web does not hold projects/t49-seedaa/roles/tacklerKeyLister (google_kms_key_ring_iam_member.web_list_keys)"
+  }
+  assert {
+    condition     = try(google_kms_key_ring_iam_member.web_list_keys.key_ring_id == google_kms_key_ring.tackler.id, false)
+    error_message = "tackler-web's key listing is not on the key ring"
   }
 }

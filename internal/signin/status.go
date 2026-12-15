@@ -19,9 +19,10 @@ type appStatus struct {
 	Links        []link
 }
 
-// statuses are the rows of the sign-in App and the other Apps, from the installed Apps list
-// and, for an App not installed, whether GitHub knows it (known).
-func (s *Service) statuses(list []installation, known func(string) (bool, error)) []appStatus {
+// statuses are the rows of the sign-in App and the other Apps, from the installed Apps list,
+// for an App not installed whether GitHub knows it (known), and for every other App GitHub knows
+// whether its key is imported (imported, given the App's key label).
+func (s *Service) statuses(list []installation, known, imported func(string) (bool, error)) []appStatus {
 	var signin map[string]any
 	json.Unmarshal([]byte(s.manifest), &signin)
 	manifests := append([]map[string]any{signin}, s.apps...)
@@ -32,7 +33,34 @@ func (s *Service) statuses(list []installation, known func(string) (bool, error)
 	var rows []appStatus
 	for _, m := range manifests {
 		name, _ := m["name"].(string)
-		if in, ok := installed[name]; ok {
+		in, isInstalled := installed[name]
+		setup := link{"create it", "/setup?app=" + url.QueryEscape(name)}
+		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
+		exists, err := isInstalled, error(nil)
+		if !isInstalled {
+			exists, err = known(name)
+		}
+		switch {
+		case err != nil:
+			rows = append(rows, appStatus{Name: name, Status: err.Error(), Links: []link{setup, install}})
+			continue
+		case !exists:
+			rows = append(rows, appStatus{Name: name, Status: "not created", Links: []link{setup}})
+			continue
+		}
+		if name != s.appName {
+			importIt := link{"import its key", s.importAt}
+			switch ok, err := imported(s.appKeys[name]); {
+			case err != nil:
+				rows = append(rows, appStatus{Name: name, Status: "Cloud KMS can't tell whether its key is imported: " + err.Error(), Links: []link{importIt}})
+				continue
+			case !ok:
+				rows = append(rows, appStatus{Name: name, Status: "key not imported", Links: []link{importIt,
+					{"delete it to create it again", fmt.Sprintf("https://github.com/organizations/%s/settings/apps/%s/advanced", url.PathEscape(s.org), name)}}})
+				continue
+			}
+		}
+		if isInstalled {
 			settings := link{"its installation", fmt.Sprintf("https://github.com/organizations/%s/settings/installations/%d", url.PathEscape(s.org), in.ID)}
 			switch {
 			case name != s.appName && in.RepositorySelection != "all":
@@ -44,16 +72,7 @@ func (s *Service) statuses(list []installation, known func(string) (bool, error)
 			}
 			continue
 		}
-		setup := link{"create it", "/setup?app=" + url.QueryEscape(name)}
-		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
-		switch exists, err := known(name); {
-		case err != nil:
-			rows = append(rows, appStatus{Name: name, Status: err.Error(), Links: []link{setup, install}})
-		case exists:
-			rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{install}})
-		default:
-			rows = append(rows, appStatus{Name: name, Status: "not created", Links: []link{setup}})
-		}
+		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{install}})
 	}
 	return rows
 }

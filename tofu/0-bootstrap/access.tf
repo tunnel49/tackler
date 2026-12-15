@@ -72,12 +72,20 @@ resource "google_secret_manager_secret_iam_member" "signin" {
   member    = local.environment["app-import"]
 }
 
-# The sign-in service's account reads the sign-in App's secret, and holds nothing else.
+# The sign-in service's account reads the sign-in App's secret, and lists the ring's keys and
+# their versions' states to tell whether each App's key is imported (change app-key-readiness),
+# and holds nothing else.
 resource "google_secret_manager_secret_iam_member" "web" {
   project   = google_secret_manager_secret.signin.project
   secret_id = google_secret_manager_secret.signin.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_kms_key_ring_iam_member" "web_list_keys" {
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = google_project_iam_custom_role.key_lister.name
+  member      = "serviceAccount:${google_service_account.web.email}"
 }
 
 # Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the

@@ -1106,7 +1106,13 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   GitHub refuses a second App of that name.) Otherwise: a module App on selected repositories only, or permissions other than its
   manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
   settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
-  Whether an App has its key isn't known yet (#147). When that list is complete and lacks the sign-in App, the page
+  Before those, for every App GitHub knows but the sign-in App (signing in shows its secret is
+  imported), the key (change `app-key-readiness`): with the metadata server's token, got once per
+  page, Cloud KMS lists `KEYRING`'s keys filtered by `labels.tackler-role=<APP_KEYS value>` (one,
+  else the count is the row's problem) and that key's `ENABLED` versions (`pageSize=1`); none is
+  "key not imported", linking `APP_IMPORT_URL` and the App's advanced settings (to delete and
+  create it again once the code has expired); a failed answer is shown with the import link.
+  `APP_KEYS` must name exactly `APP_MANIFESTS`'s Apps. When that list is complete and lacks the sign-in App, the page
   links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
   shows the same link after the code. Links only: the service writes nothing to GitHub.
 - **The secret is read per use:** the App's client ID and secret come from Secret Manager
@@ -1123,13 +1129,16 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   user-token revocation, `HangPath`, `RedirectPath`, `StopFailingPath`), the fake
   metadata server (`internal/testsupport/metadataserver`) and the fake Secret Manager
   (`internal/testsupport/secretmanager`, the same fake `app-import`'s tests use: `SetLatest`,
-  `RemoveVersions`, `StopFailing`; its latest-version access takes any token, which the tests read back).
+  `RemoveVersions`, `StopFailing`; its latest-version access takes any token, which the tests read back)
+  and the fake Cloud KMS (`internal/testsupport/cloudkms`: `SetKey` with a label and versions'
+  states, the two filtered lists, `Fail`).
 
 ### Deploy (specs: `signin-image`, `signin-service`)
 
 - **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
-  reads the secret `github-app-signin` only; `tackler-workloads-rw` writes to the repository
+  reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
+  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw` writes to the repository
   (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker

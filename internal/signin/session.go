@@ -140,7 +140,19 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 	}
 	var rows []appStatus
 	if err == nil {
-		rows = s.statuses(list, func(slug string) (bool, error) { return s.appKnown(r.Context(), se.token, slug) })
+		var google string // the service's own Google token, got for the first key asked about
+		rows = s.statuses(list,
+			func(slug string) (bool, error) { return s.appKnown(r.Context(), se.token, slug) },
+			func(label string) (bool, error) {
+				if google == "" {
+					token, err := s.googleToken(r.Context())
+					if err != nil {
+						return false, err
+					}
+					google = token
+				}
+				return s.keyImported(r.Context(), google, label)
+			})
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {

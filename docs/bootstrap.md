@@ -196,8 +196,8 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
 https://tackler-737222645890.europe-north1.run.app, the page shows each App's status and its
-next step (not created, not installed, too few repositories, permissions to approve). For each
-App not created:
+next step (not created, key not imported, not installed, too few repositories, permissions to
+approve). For each App not created:
 
 1. Follow its row's **create it** link (`/setup?app=<name>`), press **Create** and confirm on
    GitHub. The page then shows one
@@ -208,7 +208,8 @@ App not created:
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
-   never shown or stored in GitHub.
+   never shown or stored in GitHub. If the hour has passed, the row says "key not imported":
+   delete the App from its row's settings link and create it again (step 1).
 3. Install the App on all repositories (the link is on the setup page and in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
 
