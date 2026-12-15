@@ -391,6 +391,7 @@ var grantAddresses = map[string]string{
 	"google_kms_key_ring_iam_member.find_keys":            "stage-access",
 	"google_kms_key_ring_iam_member.app_import":           "stage-access",
 	"google_kms_key_ring_iam_member.list_keys":            "stage-access",
+	"google_kms_key_ring_iam_member.web_list_keys":        "stage-access",
 	"google_secret_manager_secret_iam_member.gandi":       "stage-access",
 	"google_secret_manager_secret_iam_member.signin":      "stage-access",
 	"google_secret_manager_secret_iam_member.web":         "stage-access",

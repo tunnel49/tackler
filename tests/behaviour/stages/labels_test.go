@@ -20,9 +20,10 @@ import (
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
 // token none for every module, state bucket example-state, billing account
 // 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number 123456789012) and the image digest
-// sha256: followed by 64 a.
+// sha256: followed by 64 a, and the key ring t49-ringaa.
 var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C",
-	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
+	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012",
+	"-var=kms_key_ring=projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
 
 // handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
 const handedOnWeave = `{"units":{"weave":"222222222222"}}`
