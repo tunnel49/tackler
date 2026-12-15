@@ -38,15 +38,6 @@ func TestManifestsThatArentAListOfNamedApps(t *testing.T) {
 	}
 }
 
-// Scenario: The setup page links to each App
-func TestTheSetupPageLinksToEachApp(t *testing.T) {
-	s := start(t)
-	p := s.get(t, "/setup")
-	if want := `href="/setup?app=t49-tackler-labels"`; !strings.Contains(p.body, want) {
-		t.Errorf("GET /setup = %d, the page doesn't hold %s:\n%s", p.status, want, p.body)
-	}
-}
-
 // labelsSetupManifest is the labels App's manifest of the scenarios as the setup page offers it.
 const labelsSetupManifest = `{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"default_permissions":{"issues":"write"},"redirect_url":"https://tackler.example/setup"}`
 
@@ -56,6 +47,9 @@ func TestTheCreateFormOfAnotherApp(t *testing.T) {
 	p := s.get(t, "/setup?app=t49-tackler-labels")
 	if p.status != 200 {
 		t.Fatalf("GET /setup?app=t49-tackler-labels = %d with\n%s\nwant 200", p.status, p.body)
+	}
+	if strings.Contains(p.body, `href="/setup?app=`) {
+		t.Errorf("the Create page lists other Apps:\n%s", p.body)
 	}
 	f := formOf(t, p)
 	state := f.state(t)
