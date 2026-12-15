@@ -81,18 +81,20 @@ const setupLife = time.Hour
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if code := r.URL.Query().Get("code"); code != "" {
-		if !s.setupStateValid(r) {
+		app, valid := s.setupStateValid(r)
+		if !valid {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			io.WriteString(w, refusedSetupPage)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		codePage.Execute(w, codeShown{Code: code, App: s.appName, Workflow: importWorkflow})
+		codePage.Execute(w, codeShown{Code: code, App: app, Workflow: importWorkflow})
 		return
 	}
-	offered := s.manifest
+	offered, sealedName := s.manifest, ""
 	if name := r.URL.Query().Get("app"); name != "" {
+		sealedName = name
 		offered = ""
 		for _, m := range s.apps {
 			if m["name"] == name {
@@ -109,7 +111,7 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	state, err := s.randomID()
 	var sealed string
 	if err == nil {
-		sealed, err = s.seal(setupCookie, signInStart{state: state, at: s.cfg.Now()})
+		sealed, err = s.seal(setupCookie, signInStart{state: state, verifier: sealedName, at: s.cfg.Now()})
 	}
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, "The setup page isn't available right now.", "No random value could be made: "+err.Error())
@@ -158,14 +160,21 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 
 // setupStateValid reports whether r's state is the one sealed in its setup cookie, at most an
 // hour ago.
-func (s *Service) setupStateValid(r *http.Request) bool {
+// It also gives the name of the App the setup was for.
+func (s *Service) setupStateValid(r *http.Request) (string, bool) {
 	c, err := r.Cookie(setupCookie)
 	if err != nil {
-		return false
+		return "", false
 	}
 	start, err := s.open(setupCookie, c.Value)
-	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
+	ok := err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
 		s.cfg.Now().Sub(start.at) <= setupLife
+	// The sign-in App's setup seals no name (its name may hold anything); the others' are
+	// letters, digits and hyphens.
+	if start.verifier == "" {
+		return s.appName, ok
+	}
+	return start.verifier, ok
 }
 
 // unknownAppPage answers /setup?app= for a name that isn't one of Tackler's Apps.
