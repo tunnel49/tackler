@@ -81,6 +81,16 @@ site/                the App bootstrap page
 
 Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 
+Follow Google's Cloud Foundation Fabric FAST
+(https://github.com/GoogleCloudPlatform/cloud-foundation-fabric/tree/master/fast) for naming and
+layout: anything new (a stage, a config file or folder, a project, service account, bucket, label
+or tag) takes FAST's name and place, checked against FAST's current release, not memory. Where
+Tackler deviates, say so in the change (what, and why) rather than deviating quietly. Don't rename
+what already exists to match FAST inside another change: GCP names and IDs (projects, service
+accounts, key rings, state prefixes) are expensive or impossible to change, so a rename is
+proposed on its own with its reason and cost, and the owner decides. Known differences and the
+drift check: tackler#153.
+
 ## Rules
 
 - Agents never run Plan or Apply, and never call Google Cloud, GitHub or Gandi for real. Tests
