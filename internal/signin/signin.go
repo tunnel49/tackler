@@ -166,7 +166,7 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNotSetUp):
 		s.unavailableWith(w, http.StatusServiceUnavailable, problem{
 			Message: "The sign-in App isn't set up: its secret has no version yet. Create the App, then run the workflow \"Setup · Import an App key\" to import it.",
-			Setup:   true,
+			Setup:   s.appName,
 		}, err.Error())
 	case errors.Is(err, errUnreadable):
 		s.unavailable(w, http.StatusInternalServerError,
@@ -229,10 +229,9 @@ var securityHeaders = map[string]string{
 }
 
 // problem is a page that says what went wrong, with a reference to the log line that says why,
-// and with Setup a link to the setup page.
+// and with Setup (an App's name) a link to that App's setup page.
 type problem struct {
-	Message, Reference string
-	Setup              bool
+	Message, Reference, Setup string
 }
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
@@ -240,7 +239,7 @@ var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <head><meta charset="utf-8"><title>Tackler</title></head>
 <body>
 <p>{{.Message}}</p>
-{{if .Setup}}<p><a href="/setup">Create the sign-in App</a></p>
+{{if .Setup}}<p><a href="/setup?app={{.Setup}}">Create the sign-in App</a></p>
 {{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
 {{end}}</body>
 </html>

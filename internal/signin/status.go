@@ -44,10 +44,7 @@ func (s *Service) statuses(list []installation, known func(string) (bool, error)
 			}
 			continue
 		}
-		setup := link{"create it", "/setup?app=" + name}
-		if name == s.appName {
-			setup.Href = "/setup"
-		}
+		setup := link{"create it", "/setup?app=" + url.QueryEscape(name)}
 		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
 		switch exists, err := known(name); {
 		case err != nil:
