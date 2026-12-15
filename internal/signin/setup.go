@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 )
 
@@ -32,6 +33,45 @@ func readManifest(value, address string) (manifest, name string, err error) {
 	return string(b), name, err
 }
 
+// appNameForm is the form of an App's name: it goes into addresses and the string to copy.
+var appNameForm = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// readAppManifests are the other Apps' manifests in value, APP_MANIFESTS, or an error when
+// value isn't a JSON array of Apps named once each, none of them signin, the sign-in App.
+func readAppManifests(value, signin string) ([]map[string]any, error) {
+	var apps []map[string]any
+	if json.Unmarshal([]byte(value), &apps) != nil {
+		return nil, errors.New("APP_MANIFESTS isn't a JSON array of App manifests")
+	}
+	seen := map[string]bool{signin: true}
+	for i, m := range apps {
+		name, _ := m["name"].(string)
+		if name == "" {
+			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d has no name", i+1)
+		}
+		if !appNameForm.MatchString(name) {
+			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d's name %q isn't letters, digits and hyphens", i+1, name)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("APP_MANIFESTS: the name %s is the sign-in App's or another manifest's", name)
+		}
+		seen[name] = true
+	}
+	return apps, nil
+}
+
+// forSetup is manifest m with its redirect_url set to the setup page, indented.
+func (s *Service) forSetup(m map[string]any) string {
+	offered := map[string]any{"redirect_url": s.address + "/setup"}
+	for k, v := range m {
+		if k != "redirect_url" {
+			offered[k] = v
+		}
+	}
+	b, _ := json.MarshalIndent(offered, "", "  ")
+	return string(b)
+}
+
 // setupCookie binds a browser to its setup's state, for setupLife.
 const setupCookie = "__Host-setup"
 
@@ -41,20 +81,37 @@ const setupLife = time.Hour
 // setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if code := r.URL.Query().Get("code"); code != "" {
-		if !s.setupStateValid(r) {
+		app, valid := s.setupStateValid(r)
+		if !valid {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			io.WriteString(w, refusedSetupPage)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		codePage.Execute(w, codeShown{Code: code, App: s.appName, Workflow: importWorkflow})
+		codePage.Execute(w, codeShown{Code: code, App: app, Workflow: importWorkflow})
 		return
+	}
+	offered, sealedName := s.manifest, ""
+	if name := r.URL.Query().Get("app"); name != "" {
+		sealedName = name
+		offered = ""
+		for _, m := range s.apps {
+			if m["name"] == name {
+				offered = s.forSetup(m)
+			}
+		}
+		if offered == "" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, unknownAppPage)
+			return
+		}
 	}
 	state, err := s.randomID()
 	var sealed string
 	if err == nil {
-		sealed, err = s.seal(setupCookie, signInStart{state: state, at: s.cfg.Now()})
+		sealed, err = s.seal(setupCookie, signInStart{state: state, verifier: sealedName, at: s.cfg.Now()})
 	}
 	if err != nil {
 		s.unavailable(w, http.StatusInternalServerError, "The setup page isn't available right now.", "No random value could be made: "+err.Error())
@@ -65,14 +122,23 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var others []string
+	for _, m := range s.apps {
+		others = append(others, m["name"].(string))
+	}
 	createPage.Execute(w, createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
-		Manifest: s.manifest,
+		Manifest: offered,
+		Others:   others,
 	})
 }
 
-// createForm is what the setup page shows: the form's action and the manifest it posts.
-type createForm struct{ Action, Manifest string }
+// createForm is what the setup page shows: the form's action, the manifest it posts, and the
+// names of the other Apps it links to.
+type createForm struct {
+	Action, Manifest string
+	Others           []string
+}
 
 var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <html lang="en">
@@ -84,21 +150,43 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <input type="hidden" name="manifest" value="{{.Manifest}}">
 <button type="submit">Create the App on GitHub</button>
 </form>
-</body>
+{{if .Others}}<p>Tackler's other Apps:</p>
+<ul>
+{{range .Others}}<li><a href="/setup?app={{.}}">{{.}}</a></li>
+{{end}}</ul>
+{{end}}</body>
 </html>
 `))
 
 // setupStateValid reports whether r's state is the one sealed in its setup cookie, at most an
 // hour ago.
-func (s *Service) setupStateValid(r *http.Request) bool {
+// It also gives the name of the App the setup was for.
+func (s *Service) setupStateValid(r *http.Request) (string, bool) {
 	c, err := r.Cookie(setupCookie)
 	if err != nil {
-		return false
+		return "", false
 	}
 	start, err := s.open(setupCookie, c.Value)
-	return err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
+	ok := err == nil && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(start.state)) == 1 &&
 		s.cfg.Now().Sub(start.at) <= setupLife
+	// The sign-in App's setup seals no name (its name may hold anything); the others' are
+	// letters, digits and hyphens.
+	if start.verifier == "" {
+		return s.appName, ok
+	}
+	return start.verifier, ok
 }
+
+// unknownAppPage answers /setup?app= for a name that isn't one of Tackler's Apps.
+const unknownAppPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tackler</title></head>
+<body>
+<p>That isn't one of Tackler's Apps.</p>
+<p><a href="/setup">Set up Tackler's Apps</a></p>
+</body>
+</html>
+`
 
 const refusedSetupPage = `<!DOCTYPE html>
 <html lang="en">

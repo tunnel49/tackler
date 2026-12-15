@@ -70,8 +70,13 @@ func settings() map[string]string {
 		"SERVICE_URL":        "https://tackler.example",
 		"SIGNIN_SECRET":      secretName,
 		"SIGNIN_MANIFEST":    manifest,
+		"APP_MANIFESTS":      appManifests,
 	}
 }
+
+// appManifests are the other Apps' manifests of the spec (requirement "The setup page offers to
+// create each of Tackler's Apps").
+const appManifests = `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false}]`
 
 // manifest is the sign-in App's manifest of the spec (requirement "The service starts only with
 // its own App's manifest").
@@ -99,7 +104,7 @@ func config(f fakes, env map[string]string, log *bytes.Buffer) signin.Config {
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST"} {
+	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST", "APP_MANIFESTS"} {
 		t.Run(missing, func(t *testing.T) {
 			f := newFakes(t)
 			env := settings()

@@ -1049,12 +1049,18 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 
 - **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
   `<SERVICE_URL>/callback`), `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`) and
-  `SIGNIN_MANIFEST` (the JSON of the sign-in App's manifest, `config/github/apps/signin.json`);
+  `SIGNIN_MANIFEST` (the JSON of the sign-in App's manifest, `config/github/apps/signin.json`)
+  and `APP_MANIFESTS` (a JSON array of every other `config/github/apps/*.json`);
   one missing stops it before it listens, naming it, and so does a manifest that isn't a JSON
-  object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`.
+  object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`, or an
+  `APP_MANIFESTS` that isn't an array of Apps named once each (letters, digits, hyphens), none
+  of them the sign-in App.
 - **Setup page (`/setup`, no sign-in):** the sign-in App is created from the service's own
-  origin, not loom's shared-origin bootstrap page (review finding M1). `GET /setup` shows the
-  manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
+  origin, not loom's shared-origin bootstrap page (review finding M1); `GET /setup` also links
+  to `/setup?app=<name>` for every other App, which offers that App's manifest the same way
+  (an unknown name is 404, no cookie). The App a setup is for is sealed in the setup cookie
+  next to its state (none for the sign-in App), so the return names it whatever its address
+  says. `GET /setup` shows the manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
   (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
   the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
   cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
@@ -1123,7 +1129,8 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
   (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
   address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
-  JSON of `config/github/apps/signin.json`, for the `/setup` page), CPU kept between requests
+  JSON of `config/github/apps/signin.json`, for the `/setup` page), `APP_MANIFESTS` (the
+  other manifests, `fileset` over `config/github/apps/*.json` in file-name order), CPU kept between requests
   (`cpu_idle = false`, so the minute sweep runs), and deletion protection on. Its plan fails
   when the manifest's callback isn't `SERVICE_URL` + `/callback`. Stage 2 names stage 0's objects from fixed names and its inputs `seed_project`,
   `seed_project_number`, `location`; nothing is handed on for them.
