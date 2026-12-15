@@ -25,3 +25,13 @@ func TestTheInstallLinkFollowsTheImport(t *testing.T) {
 		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
+
+// Scenario: A refused return shows no install link
+func TestARefusedReturnShowsNoInstallLink(t *testing.T) {
+	s := start(t)
+	_, cookie := s.startSetup(t)
+	p := s.get(t, setupBack("YW5vdGhlci1zdGF0ZS10aGUtc2VydmljZS1uZXZlci1nYXZl"), cookie)
+	if p.status != 400 || strings.Contains(p.body, "installations/new") {
+		t.Errorf("the return with another state = %d with\n%s\nwant 400 without an install link", p.status, p.body)
+	}
+}
