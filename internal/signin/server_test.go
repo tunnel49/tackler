@@ -13,7 +13,8 @@ func TestTheServersLimits(t *testing.T) {
 	svc, err := signin.New(signin.Config{
 		Env: []string{"APPROVER_GITHUB_ID=1001", "GITHUB_ORG=tunnel49", "SERVICE_URL=https://tackler.example",
 			"SIGNIN_SECRET=projects/seed/secrets/signin",
-			`SIGNIN_MANIFEST={"name":"t49-tackler-signin","callback_urls":["https://tackler.example/callback"]}`},
+			`SIGNIN_MANIFEST={"name":"t49-tackler-signin","callback_urls":["https://tackler.example/callback"]}`,
+			`APP_MANIFESTS=[]`},
 		Log: io.Discard,
 	})
 	if err != nil {
