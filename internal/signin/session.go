@@ -140,7 +140,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 	}
 	var rows []appStatus
 	if err == nil {
-		rows = s.statuses(list)
+		rows = s.statuses(list, func(slug string) (bool, error) { return s.appKnown(r.Context(), se.token, slug) })
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	homePage.Execute(w, struct {

@@ -19,8 +19,9 @@ type appStatus struct {
 	Links        []link
 }
 
-// statuses are the rows of the sign-in App and the other Apps, from the installed Apps list.
-func (s *Service) statuses(list []installation) []appStatus {
+// statuses are the rows of the sign-in App and the other Apps, from the installed Apps list
+// and, for an App not installed, whether GitHub knows it (known).
+func (s *Service) statuses(list []installation, known func(string) (bool, error)) []appStatus {
 	var signin map[string]any
 	json.Unmarshal([]byte(s.manifest), &signin)
 	manifests := append([]map[string]any{signin}, s.apps...)
@@ -43,14 +44,19 @@ func (s *Service) statuses(list []installation) []appStatus {
 			}
 			continue
 		}
-		setup := "/setup?app=" + name
+		setup := link{"create it", "/setup?app=" + name}
 		if name == s.appName {
-			setup = "/setup"
+			setup.Href = "/setup"
 		}
-		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{
-			{"create it", setup},
-			{"install it", "https://github.com/apps/" + name + "/installations/new"},
-		}})
+		install := link{"install it", "https://github.com/apps/" + name + "/installations/new"}
+		switch exists, err := known(name); {
+		case err != nil:
+			rows = append(rows, appStatus{Name: name, Status: err.Error(), Links: []link{setup, install}})
+		case exists:
+			rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{install}})
+		default:
+			rows = append(rows, appStatus{Name: name, Status: "not created", Links: []link{setup}})
+		}
 	}
 	return rows
 }

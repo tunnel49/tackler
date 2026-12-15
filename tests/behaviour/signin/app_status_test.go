@@ -8,10 +8,14 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
-// homeWith is the signed-in page of a service whose organization has the installed Apps list.
-func homeWith(t *testing.T, list []githubapi.Installation) page {
+// homeWith is the signed-in page of a service whose organization has the installed Apps list,
+// and GitHub knows the Apps named known.
+func homeWith(t *testing.T, list []githubapi.Installation, known ...string) page {
 	t.Helper()
-	s := start(t, func(f fakes, _ *signin.Config) { f.github.SetInstallations("tunnel49", list) })
+	s := start(t, func(f fakes, _ *signin.Config) {
+		f.github.SetInstallations("tunnel49", list)
+		f.github.SetKnownApps(known...)
+	})
 	return s.get(t, "/", s.signedIn(t))
 }
 
@@ -29,9 +33,9 @@ func TestAnAppThatIsntCreated(t *testing.T) {
 func TestAnAppThatIsntInstalled(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
-	})
-	if !rowWith(p.body, "t49-tackler-labels", "not installed", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
-		t.Errorf("no row says t49-tackler-labels is not installed with links to its setup and install pages:\n%s", p.body)
+	}, "t49-tackler-labels")
+	if !rowWith(p.body, "t49-tackler-labels", "not installed", `href="https://github.com/apps/t49-tackler-labels/installations/new"`) || rowWith(p.body, "t49-tackler-labels", "/setup?app=") {
+		t.Errorf("no row says t49-tackler-labels is not installed, with its install page alone:\n%s", p.body)
 	}
 }
 
@@ -40,9 +44,9 @@ func TestTheSignInAppsRow(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
-	})
-	if !rowWith(p.body, "t49-tackler-signin", "not installed", `href="/setup"`) || rowWith(p.body, "t49-tackler-signin", "/setup?app=") {
-		t.Errorf("the sign-in App's row doesn't link to /setup alone:\n%s", p.body)
+	}, "t49-tackler-signin")
+	if !rowWith(p.body, "t49-tackler-signin", "not installed", `href="https://github.com/apps/t49-tackler-signin/installations/new"`) || rowWith(p.body, "t49-tackler-signin", "/setup") {
+		t.Errorf("the sign-in App's row doesn't link to its install page alone:\n%s", p.body)
 	}
 	if !rowWith(p.body, "t49-tackler-labels", "ready") {
 		t.Errorf("no row says t49-tackler-labels is ready:\n%s", p.body)

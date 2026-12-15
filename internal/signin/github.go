@@ -174,6 +174,30 @@ func (s *Service) installations(ctx context.Context, token string) ([]installati
 	return all, nil
 }
 
+// appKnown reports whether GitHub knows the App named slug, asked with the user token token:
+// its App (true), 404 (false), or any other answer, an error holding GitHub's message.
+func (s *Service) appKnown(ctx context.Context, token, slug string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", s.cfg.GitHubAPIURL+"/apps/"+url.PathEscape(slug), nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("GitHub couldn't be asked about the App: %w", err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	body, _ := io.ReadAll(limited(resp))
+	return false, errors.New("GitHub can't tell whether the App exists: " + ghanswer.Message(resp.StatusCode, body))
+}
+
 // maxPages is how many pages of installed Apps are read at most: 500 Apps.
 const maxPages = 5
 
