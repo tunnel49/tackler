@@ -35,5 +35,5 @@
 
 ## 5. The label and documentation
 
-- [ ] 5.1 Add `tackler:manual` to `config/github/labels.yaml`
+- [ ] 5.1 Scenario "Stage 2 is planned with Tackler's provider and no network" (`tackler:manual` in `config/github/labels.yaml`)
 - [ ] 5.2 Update docs/design.md, docs/bootstrap.md and CLAUDE.md

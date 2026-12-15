@@ -21,6 +21,7 @@ When stage 2 leaves out modules because their Apps aren't ready, the steps that 
 
 - `plan-run`: modifies "The Plan workflow only runs the command" (its credential scenario allows `issues: write`); adds "The Plan workflow keeps the steps issue" and "The run hands on stage 2's modules left out".
 - `stage-plan`: modifies "The run page names each module left out and what to do" (links to the sign-in page, not the App bootstrap page).
+- `github-labels`: modifies "Stage 2 is planned without GitHub" (the repository's labels now also create `tackler:manual`).
 - `stage-apply`: modifies "Apply's run page names the modules left out and why" (its scenario's link follows the Plan run's reason).
 
 ## Impact
