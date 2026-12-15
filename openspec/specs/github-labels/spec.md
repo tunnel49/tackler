@@ -34,7 +34,7 @@ Tackler.
 
 #### Scenario: Main's smoke label stays
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/labels.yaml`
-- **THEN** exactly one label is planned: `tackler:smoke` in `tackler` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`
+- **THEN** exactly two labels are planned: `tackler:smoke` in `tackler` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`, and `tackler:manual` in `tackler` with colour `d93f0b` and description `Steps only the owner can take, kept by Setup · Plan`
 
 ### Requirement: A changed label is corrected in place
 When a configured label's colour or description changes, stage 2 SHALL plan to update that
