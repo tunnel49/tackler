@@ -234,8 +234,9 @@ drift check: tackler#153.
   in `internal/signinimage` (`Main(r, registry, dir, …)`, `Build`, `OpenLayout`, `Push`, the
   one `PUT`s allowed); `cmd/signin` (the sign-in web service, deployed by stage 2 on Cloud Run: the approver signs in with
   GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
-  memory, the secret read per use, failed revocations tried again; `/setup` creates the
-  sign-in App from `SIGNIN_MANIFEST`, `/setup?app=<name>` any other App from `APP_MANIFESTS`, and
+  memory, the secret read per use, failed revocations tried again; `/setup?app=<name>` creates
+  the sign-in App from `SIGNIN_MANIFEST` and any other App from `APP_MANIFESTS` (plain `/setup`
+  leads to `/`), and
   shows `<App>:<code>` to import), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
