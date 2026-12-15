@@ -2,6 +2,7 @@ package signin_test
 
 import (
 	"bytes"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -82,5 +83,26 @@ func TestAnAppThatIsntTacklers(t *testing.T) {
 	}
 	if n := s.requests(); n != 0 {
 		t.Errorf("%d requests reached the fakes, want none", n)
+	}
+}
+
+// startSetupOf asks for GET /setup?app=name and gives its form's state and the setup cookie.
+func (s *service) startSetupOf(t *testing.T, name string) (string, *http.Cookie) {
+	t.Helper()
+	p := s.get(t, "/setup?app="+name)
+	c := cookieNamed(p, setupCookie)
+	if c == nil {
+		t.Fatalf("GET /setup?app=%s sets no %s cookie", name, setupCookie)
+	}
+	return formOf(t, p).state(t), c
+}
+
+// Scenario: The return names the App
+func TestTheReturnNamesTheApp(t *testing.T) {
+	s := start(t)
+	state, cookie := s.startSetupOf(t, "t49-tackler-labels")
+	p := s.get(t, setupBack(state), cookie)
+	if p.status != 200 || !strings.Contains(p.body, "t49-tackler-labels:c0de-setup") {
+		t.Errorf("the return = %d with\n%s\nwant 200 holding t49-tackler-labels:c0de-setup", p.status, p.body)
 	}
 }
