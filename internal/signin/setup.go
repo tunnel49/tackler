@@ -78,7 +78,8 @@ const setupCookie = "__Host-setup"
 // setupLife is how long a setup's state may be used: GitHub's life for the code.
 const setupLife = time.Hour
 
-// setup is GET /setup: the sign-in App's manifest and a form that creates the App on GitHub.
+// setup is GET /setup?app=<name>: the App's manifest and a form that creates it on GitHub, or
+// GitHub's return with its code. Without either it leads to /, the sign-in and every App's status.
 func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 	if code := r.URL.Query().Get("code"); code != "" {
 		app, valid := s.setupStateValid(r)
@@ -92,13 +93,13 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		codePage.Execute(w, codeShown{Code: code, App: app, Workflow: importWorkflow})
 		return
 	}
-	if r.URL.Query().Get("app") == "" && s.session(r) != nil {
-		// Signed in, the sign-in App exists: every App's status and next step are on /.
+	name := r.URL.Query().Get("app")
+	if name == "" {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	offered, sealedName := s.manifest, ""
-	if name := r.URL.Query().Get("app"); name != "" {
+	if name != s.appName {
 		sealedName = name
 		offered = ""
 		for _, m := range s.apps {
@@ -127,39 +128,30 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	var others []string
-	for _, m := range s.apps {
-		others = append(others, m["name"].(string))
-	}
 	createPage.Execute(w, createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
 		Manifest: offered,
-		Others:   others,
+		Name:     name,
 	})
 }
 
-// createForm is what the setup page shows: the form's action, the manifest it posts, and the
-// names of the other Apps it links to.
+// createForm is what the setup page shows: the form's action, the manifest it posts and the
+// App's name.
 type createForm struct {
-	Action, Manifest string
-	Others           []string
+	Action, Manifest, Name string
 }
 
 var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler: set up the sign-in App</title></head>
+<head><meta charset="utf-8"><title>Tackler: create {{.Name}}</title></head>
 <body>
-<p>Create the sign-in App on GitHub from this manifest. GitHub asks an owner of the organization to confirm, then sends you back here with a code to import.</p>
+<p>Create the App {{.Name}} on GitHub from this manifest. GitHub asks an owner of the organization to confirm, then sends you back here with a code to import.</p>
 <pre>{{.Manifest}}</pre>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="manifest" value="{{.Manifest}}">
 <button type="submit">Create the App on GitHub</button>
 </form>
-{{if .Others}}<p>Tackler's other Apps:</p>
-<ul>
-{{range .Others}}<li><a href="/setup?app={{.}}">{{.}}</a></li>
-{{end}}</ul>
-{{end}}</body>
+</body>
 </html>
 `))
 

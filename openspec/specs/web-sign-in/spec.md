@@ -250,12 +250,13 @@ afterwards.
 
 ### Requirement: A sign-in App that isn't set up stops before GitHub
 When the sign-in secret has no version, `GET /signin` SHALL show a page that says the sign-in
-App isn't set up, names the workflow `Setup · Import an App key` and links to `/setup`, and
+App isn't set up, names the workflow `Setup · Import an App key` and links to its setup page,
+`/setup?app=<the sign-in App's name>`, and
 SHALL make no request to GitHub.
 
 #### Scenario: No version of the secret yet
 - **WHEN** Secret Manager answers the access to the latest version with 404 `NOT_FOUND` and a browser asks for `GET /signin`
-- **THEN** the page says the sign-in App isn't set up, names `Setup · Import an App key` and links to `/setup`
+- **THEN** the page says the sign-in App isn't set up, names `Setup · Import an App key` and links to `/setup?app=t49-tackler-signin`
 - **AND** no request reached any GitHub fake
 
 #### Scenario: A secret that isn't the App's
@@ -417,25 +418,25 @@ the scenarios, "the sign-in App's manifest" is
 - **AND** no request reached any fake
 
 ### Requirement: The setup page offers to create the sign-in App
-`GET /setup` without a `code`, from a browser without a session, SHALL answer 200 with a page that
+`GET /setup?app=<the sign-in App's name>` without a `code` SHALL answer 200 with a page that
 shows the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form
 that posts it in the field `manifest` to GitHub's address for a new App of the organization with a
 new random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
 pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server or Secret Manager.
 
 #### Scenario: The Create form
-- **WHEN** a browser without a session asks for `GET /setup`
+- **WHEN** a browser without a session asks for `GET /setup?app=t49-tackler-signin`
 - **THEN** the answer is 200 with a form whose method is `post` and whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the sign-in App's manifest with `"redirect_url":"https://tackler.example/setup"`
 - **AND** the page shows that manifest as text
 - **AND** no request reached any fake
 
 #### Scenario: The setup cookie
-- **WHEN** a browser asks for `GET /setup`
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`
 - **THEN** the answer sets a cookie named `__Host-setup`, with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` and `Max-Age=3600`
 - **AND** its value, as it is and decoded from base64url, doesn't hold the form's `state`
 
 #### Scenario: Every setup has its own state
-- **WHEN** two browsers ask for `GET /setup`
+- **WHEN** two browsers ask for `GET /setup?app=t49-tackler-signin`
 - **THEN** their form's `state` and their setup cookie values differ, and each `state` holds at least 128 random bits
 
 ### Requirement: GitHub's code is shown only to the browser that started the setup
@@ -446,20 +447,20 @@ import it and a link to that workflow; otherwise 400, with a page that doesn't h
 links to `/setup`. The service SHALL never redeem the code, nor log the code or the state.
 
 #### Scenario: The code is shown with the steps
-- **WHEN** a browser asks for `GET /setup` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
 - **THEN** the answer is 200 and its page holds `t49-tackler-signin:c0de-setup`, names `Setup · Import an App key`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
 - **AND** no request reached any fake
 
 #### Scenario: A return without its valid state is refused
-- **WHEN** after `GET /setup` the browser comes back with `code=c0de-setup` and no `state`, another `state`, no setup cookie, the setup cookie with one character changed
+- **WHEN** after `GET /setup?app=t49-tackler-signin` the browser comes back with `code=c0de-setup` and no `state`, another `state`, no setup cookie, the setup cookie with one character changed
 - **THEN** the answer is 400, its page doesn't hold `c0de-setup` and links to `/setup`
 
 #### Scenario: An expired setup is refused
-- **WHEN** the clock moves an hour and one second between `GET /setup` and the return with its state and cookie
+- **WHEN** the clock moves an hour and one second between `GET /setup?app=t49-tackler-signin` and the return with its state and cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
 
 #### Scenario: A restart cancels setups under way
-- **WHEN** a browser asks for `GET /setup`, the service is started again with the same settings, and the browser comes back to the new service with its state and setup cookie
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`, the service is started again with the same settings, and the browser comes back to the new service with its state and setup cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
 
 #### Scenario: The code's page is neither kept nor referred
@@ -476,7 +477,7 @@ headers", with `form-action` naming GitHub's web address (the fake's in tests) i
 `'self'` in its content security policy.
 
 #### Scenario: The setup page's policy
-- **WHEN** a browser asks for `GET /setup`, and comes back with `code=c0de-setup` once with its state and cookie and once with another state
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`, and comes back with `code=c0de-setup` once with its state and cookie and once with another state
 - **THEN** each answer carries `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action https://github.com; frame-ancestors 'none'; base-uri 'none'` and the other four headers with exactly the values above
 
 ### Requirement: A setup cookie and a pre-sign-in cookie don't stand in for each other
@@ -484,7 +485,7 @@ A setup cookie's value SHALL be refused where a pre-sign-in cookie is expected, 
 pre-sign-in cookie's value where a setup cookie is expected, as an altered cookie is.
 
 #### Scenario: A setup cookie isn't a pre-sign-in cookie
-- **WHEN** a browser asks for `GET /setup` and sends the callback with the form's `state` and the setup cookie's value as the pre-sign-in cookie
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin` and sends the callback with the form's `state` and the setup cookie's value as the pre-sign-in cookie
 - **THEN** the answer is 400 and no code is exchanged
 
 #### Scenario: A pre-sign-in cookie isn't a setup cookie
@@ -534,25 +535,6 @@ and says what is wrong with it.
 - **THEN** it returns an error before it listens, and the log names `APP_MANIFESTS`
 - **AND** no request reached any fake
 
-### Requirement: The setup page offers to create each of Tackler's Apps
-`GET /setup` SHALL also link to `/setup?app=<name>` for each App in `APP_MANIFESTS`.
-`GET /setup?app=<name>` SHALL answer as `GET /setup` does, with that App's manifest. For a name that isn't one
-of them it SHALL answer 404 with a page that links to `/setup`, setting no cookie. No request
-SHALL reach GitHub, the metadata server or Secret Manager.
-
-#### Scenario: The setup page links to each App
-- **WHEN** a browser asks for `GET /setup`, `APP_MANIFESTS` being `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false}]` (as in every scenario of this requirement and the next)
-- **THEN** the page links to `/setup?app=t49-tackler-labels`
-
-#### Scenario: The Create form of another App
-- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels`
-- **THEN** the answer is 200 with a form whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the labels manifest of `APP_MANIFESTS` with `"redirect_url":"https://tackler.example/setup"`
-- **AND** it sets the setup cookie, and no request reached any fake
-
-#### Scenario: An App that isn't Tackler's
-- **WHEN** a browser asks for `GET /setup?app=someone-else`
-- **THEN** the answer is 404, its page links to `/setup`, it sets no cookie, and no request reached any fake
-
 ### Requirement: GitHub's return names the App its setup was for
 GitHub's return to `/setup` with its valid state SHALL show the string `<App name>:<code>` and the
 install link of the App the setup was started for, sealed in the setup cookie, whatever else the
@@ -579,7 +561,7 @@ the installed Apps alone; when they weren't read completely, no such row SHALL b
 The row of an App that isn't installed SHALL say whether GitHub knows it, asked with the
 signed-in user's token (`GET /apps/<name>`), the same for every App: known, it isn't installed and
 links to its install page only; unknown (404), it isn't created and links to its setup page
-(`/setup` for the sign-in App, `/setup?app=<name>` for the others) only.
+(`/setup?app=<name>`, the same for every App) only.
 
 #### Scenario: An App that isn't installed
 - **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-signin` installed, and GitHub knows `t49-tackler-labels`
@@ -624,10 +606,25 @@ hold GitHub's message and link to both the App's setup page and its install page
 - **WHEN** a signed-in browser asks for `GET /`, the organization has only `t49-tackler-signin` installed, and GitHub answers 500 with the message `example-failure` for `t49-tackler-labels`
 - **THEN** the row of `t49-tackler-labels` holds `example-failure` and links to `/setup?app=t49-tackler-labels` and to its install page
 
-### Requirement: Signed in, the setup page is the App status
-`GET /setup` with neither `code` nor `app`, from a signed-in browser, SHALL redirect with 303 to
-`/`, set no cookie and ask no fake.
+### Requirement: Each of Tackler's Apps has its own Create form
+`GET /setup?app=<name>` SHALL answer, for each App in `APP_MANIFESTS`, as it does for the sign-in
+App, with that App's manifest. For a name that isn't one
+of them it SHALL answer 404 with a page that links to `/setup`, setting no cookie. No request
+SHALL reach GitHub, the metadata server or Secret Manager.
 
-#### Scenario: Signed in, /setup leads to the App status
-- **WHEN** a signed-in browser asks for `GET /setup`
-- **THEN** the answer is 303 to `/`, sets no cookie, and no request reached any fake after the sign-in
+#### Scenario: The Create form of another App
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels`, `APP_MANIFESTS` being `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false}]` (as in every scenario of this requirement and the next)
+- **THEN** the answer is 200 with a form whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the labels manifest of `APP_MANIFESTS` with `"redirect_url":"https://tackler.example/setup"`
+- **AND** it sets the setup cookie, and no request reached any fake
+
+#### Scenario: An App that isn't Tackler's
+- **WHEN** a browser asks for `GET /setup?app=someone-else`
+- **THEN** the answer is 404, its page links to `/setup`, it sets no cookie, and no request reached any fake
+
+### Requirement: The setup page without an App leads to the start
+`GET /setup` with neither `code` nor `app` SHALL redirect with 303 to `/`, signed in or not,
+setting no cookie and asking no fake: `/` is the sign-in, and signed in, every App's status.
+
+#### Scenario: /setup leads to the start
+- **WHEN** a browser without a session asks for `GET /setup`, and a signed-in browser asks for `GET /setup`
+- **THEN** each answer is 303 to `/` and sets no cookie, and no request reached any fake but the sign-in's

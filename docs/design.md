@@ -1060,12 +1060,14 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`, or an
   `APP_MANIFESTS` that isn't an array of Apps named once each (letters, digits, hyphens), none
   of them the sign-in App.
-- **Setup page (`/setup`, no sign-in):** the sign-in App is created from the service's own
-  origin, not loom's shared-origin bootstrap page (review finding M1); `GET /setup` also links
-  to `/setup?app=<name>` for every other App, which offers that App's manifest the same way
-  (an unknown name is 404, no cookie). The App a setup is for is sealed in the setup cookie
+- **Setup page (`/setup?app=<name>`, no sign-in):** every App, the sign-in App included, is
+  created from the service's own origin, not loom's shared-origin bootstrap page (review finding
+  M1): `/setup?app=<name>` offers that App's manifest (an unknown name is 404, no cookie). Plain
+  `/setup` redirects to `/`, signed in or not (change `setup-starts-at-sign-in`): a failed
+  sign-in ("isn't set up") is what says the sign-in App is missing, and its page links to
+  `/setup?app=<the sign-in App>`. The App a setup is for is sealed in the setup cookie
   next to its state (none for the sign-in App), so the return names it whatever its address
-  says. `GET /setup` shows the manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
+  says. The page shows the manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
   (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
   the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
   cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
@@ -1098,12 +1100,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   context, at most 5 pages. From a complete list the page also shows a row per Tackler App (the
   sign-in App, then `APP_MANIFESTS`'s): an App not installed is looked up on GitHub with the
   user token (`GET /apps/<name>`, the same for every App; change `app-setup-from-github`):
-  known, "not installed" with its install page; 404, "not created" with its setup page (`/setup`
-  for the sign-in App, `/setup?app=<name>`); any other answer, GitHub's message with both. (GitHub
+  known, "not installed" with its install page; 404, "not created" with its setup page
+  (`/setup?app=<name>`); any other answer, GitHub's message with both. (GitHub
   may answer 404 for a private App to a user token; then an existing App is offered Create, and
-  GitHub refuses a second App of that name.) Signed in, `GET /setup` without `code` or `app`
-  redirects to `/`; signed out it offers the sign-in App, where a failed sign-in ("isn't set
-  up") sends you. Otherwise: a module App on selected repositories only, or permissions other than its
+  GitHub refuses a second App of that name.) Otherwise: a module App on selected repositories only, or permissions other than its
   manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
   settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
   Whether an App has its key isn't known yet (#147). When that list is complete and lacks the sign-in App, the page

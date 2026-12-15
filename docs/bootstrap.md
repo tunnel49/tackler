@@ -228,7 +228,7 @@ approval, with GitHub's reason.
 ## Bringing up the sign-in page
 
 On GitHub and in the browser only; no local checkout. The service comes first: the sign-in App
-is created from the service's own `/setup` page, which offers GitHub the App's manifest
+is created from the service's own setup page, `/setup?app=t49-tackler-signin`, which offers GitHub the App's manifest
 (`config/github/apps/signin.json`, given to the service by stage 2).
 
 1. Approve and merge the PR that brings the sign-in service.
@@ -239,7 +239,8 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
    with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.
    The service starts without a version of the secret (it reads the secret at each use) and
    says sign-in isn't set up yet.
-4. Open https://tackler-737222645890.europe-north1.run.app/setup, press **Create**, and confirm
+4. Open https://tackler-737222645890.europe-north1.run.app/ and press **Sign in**: it says the
+   sign-in App isn't set up and links to its Create page. Press **Create**, and confirm
    on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the string the
    page shows (`t49-tackler-signin:<code>`). Its client ID and secret go into the secret;
    nothing else is kept.
