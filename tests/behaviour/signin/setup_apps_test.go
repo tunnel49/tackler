@@ -2,6 +2,7 @@ package signin_test
 
 import (
 	"bytes"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -42,5 +43,32 @@ func TestTheSetupPageLinksToEachApp(t *testing.T) {
 	p := s.get(t, "/setup")
 	if want := `href="/setup?app=t49-tackler-labels"`; !strings.Contains(p.body, want) {
 		t.Errorf("GET /setup = %d, the page doesn't hold %s:\n%s", p.status, want, p.body)
+	}
+}
+
+// labelsSetupManifest is the labels App's manifest of the scenarios as the setup page offers it.
+const labelsSetupManifest = `{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"redirect_url":"https://tackler.example/setup"}`
+
+// Scenario: The Create form of another App
+func TestTheCreateFormOfAnotherApp(t *testing.T) {
+	s := start(t)
+	p := s.get(t, "/setup?app=t49-tackler-labels")
+	if p.status != 200 {
+		t.Fatalf("GET /setup?app=t49-tackler-labels = %d with\n%s\nwant 200", p.status, p.body)
+	}
+	f := formOf(t, p)
+	state := f.state(t)
+	want := s.github.WebURL() + "/organizations/tunnel49/settings/apps/new?state=" + url.QueryEscape(state)
+	if f.method != "post" || f.action != want || state == "" {
+		t.Errorf("the form posts by %q to %q, want post to %s with a state", f.method, f.action, want)
+	}
+	if !sameJSON(t, f.manifest, labelsSetupManifest) {
+		t.Errorf("the field manifest holds %s, want %s", f.manifest, labelsSetupManifest)
+	}
+	if cookieNamed(p, setupCookie) == nil {
+		t.Errorf("no %s cookie", setupCookie)
+	}
+	if n := s.requests(); n != 0 {
+		t.Errorf("%d requests reached the fakes, want none", n)
 	}
 }
