@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,57 +21,91 @@ type LeftOut struct {
 	Reason string `json:"reason"`
 }
 
-// bootstrapPage is the App bootstrap page, where each App is made from its manifest.
-const bootstrapPage = "https://tunnel49.github.io/loom/tackler/apps/"
+// signinPage is the sign-in page's address, where each App is created: the callback URL of the
+// sign-in App's manifest in the working directory root, without its path.
+func signinPage(root string) (string, error) {
+	path := appsDir + "/signin.json"
+	cant := errors.New("can't tell the sign-in page's address from " + path + ": it needs a callback URL (https://<address>/callback)")
+	data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path)))
+	if err != nil {
+		return "", fmt.Errorf("can't tell the sign-in page's address: %s can't be read", path)
+	}
+	var m struct {
+		CallbackURLs []string `json:"callback_urls"`
+	}
+	if json.Unmarshal(data, &m) != nil || len(m.CallbackURLs) == 0 {
+		return "", cant
+	}
+	u, err := url.Parse(m.CallbackURLs[0])
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return "", cant
+	}
+	return "https://" + u.Host, nil
+}
 
 // appReadiness tells, for each App of stage 2, why it isn't ready and what to do ("" when it
 // is), from its manifest and client ID in the working directory root and its key's versions,
 // listed with gcloud (the job's own sign-in). keys are the short names of the ring's keys by
-// their tackler-role label. A listing that fails is an error.
+// their tackler-role label. A listing that fails is an error, and so is a sign-in page address
+// that can't be read when an App isn't ready.
 func appReadiness(root, keyring string, keys map[string][]string, gcloud func(...string) (run.Result, error)) (map[string]string, error) {
 	why := map[string]string{}
 	for _, role := range appRoles {
-		name, problem := appFilesProblem(root, role)
-		fix := "Make the App from its manifest on the App bootstrap page, " + bootstrapPage + ", and commit its client ID."
+		app, problem := appFilesProblem(root, role)
+		keyMissing := false
 		if problem == "" {
 			var err error
 			if problem, err = appKeyProblem(keyring, role, keys["app-"+role], gcloud); err != nil {
 				return nil, err
 			}
-			fix = "Import the App's private key with Setup · Import an App key, using the one-time code the App bootstrap page, " +
-				bootstrapPage + ", gives."
+			keyMissing = problem != ""
 		}
-		if problem != "" {
-			if role == "readonly" {
-				name += " (read access for every module)"
-			}
-			why[role] = "App " + name + " isn't ready: " + problem + ". " + fix
+		if problem == "" {
+			continue
 		}
+		page, err := signinPage(root)
+		if err != nil {
+			return nil, err
+		}
+		name := "for " + role
+		setup := page + "/setup"
+		fix := "Restore its manifest, then create the App on the sign-in page, " + setup + ", and commit its client ID."
+		if app != "" {
+			name = "`" + app + "`"
+			setup += "?app=" + app
+			fix = "Create the App on the sign-in page, " + setup + ", and commit its client ID."
+		}
+		if keyMissing {
+			fix = "Import the App's private key with Setup · Import an App key, using the string the sign-in page, " +
+				setup + ", shows when it creates the App."
+		}
+		if role == "readonly" {
+			name += " (read access for every module)"
+		}
+		why[role] = "App " + name + " isn't ready: " + problem + ". " + fix
 	}
 	return why, nil
 }
 
-// appFilesProblem gives role's App as people know it (its name, from its manifest) and what is
-// wrong with its manifest or client ID ("" when nothing is).
+// appFilesProblem gives role's App's name, from its manifest ("" when it can't be read), and
+// what is wrong with its manifest or client ID ("" when nothing is).
 func appFilesProblem(root, role string) (string, string) {
-	name := "for " + role
 	path := appsDir + "/" + role + ".json"
 	data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path)))
 	if err != nil {
-		return name, path + " can't be read"
+		return "", path + " can't be read"
 	}
 	app, _, ok := manifestApp(data)
 	if !ok {
-		return name, path + " is not an App manifest"
+		return "", path + " is not an App manifest"
 	}
-	name = "`" + app + "`"
 	path = appsDir + "/" + role + ".client-id"
 	if data, err := os.ReadFile(planid.In(root, filepath.FromSlash(path))); err != nil {
-		return name, path + " can't be read"
+		return app, path + " can't be read"
 	} else if !clientIDForm.MatchString(strings.TrimSpace(string(data))) {
-		return name, path + " does not hold a client ID"
+		return app, path + " does not hold a client ID"
 	}
-	return name, ""
+	return app, ""
 }
 
 // appKeyProblem says what is wrong with role's key (found holds the names of the keys

@@ -106,7 +106,7 @@ func TestTheWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 		}
 		found++
 		if l.value != "" {
-			t.Errorf("line %d: permissions: %s, want only contents: read and id-token: write", l.n, l.value)
+			t.Errorf("line %d: permissions: %s, want only contents: read, id-token: write and issues: write", l.n, l.value)
 			continue
 		}
 		var got []string
@@ -114,12 +114,12 @@ func TestTheWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 			got = append(got, c.key+": "+c.value)
 		}
 		sort.Strings(got)
-		if strings.Join(got, "; ") != "contents: read; id-token: write" {
-			t.Errorf("line %d: permissions are %q, want only contents: read and id-token: write", l.n, got)
+		if strings.Join(got, "; ") != "contents: read; id-token: write; issues: write" {
+			t.Errorf("line %d: permissions are %q, want only contents: read, id-token: write and issues: write", l.n, got)
 		}
 	}
 	if found == 0 {
-		t.Errorf("no permissions: block; want only contents: read and id-token: write")
+		t.Errorf("no permissions: block; want only contents: read, id-token: write and issues: write")
 	}
 }
 
@@ -451,5 +451,34 @@ func buildsTheImageBeforeSigningIn(t *testing.T, workflow, jobName string, setti
 		if containerTools.MatchString(run) || containerTools.MatchString(uses) || strings.HasPrefix(uses, "docker://") {
 			t.Errorf("the step at line %d uses a container tool: %q %q", s.start, uses, run)
 		}
+	}
+}
+
+// --- Requirement: The Plan workflow keeps the steps issue
+// (openspec/changes/archive/2026-12-15-manual-steps-issue/specs/plan-run/spec.md) ---
+
+// Scenario: The workflow keeps the steps issue
+func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
+	text, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	at := stepRunning(t, ss, "manual-issue")
+	upload := stepUsing(t, ss, "actions/upload-artifact")
+	if at < 0 || upload < 0 {
+		return
+	}
+	if at < upload {
+		t.Errorf("the step that runs manual-issue (line %d) comes before the one that keeps the sealed plan (line %d)", ss[at].start, ss[upload].start)
+	}
+	if v, ok := ss[at].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
+		t.Errorf("the step that runs manual-issue sets GITHUB_TOKEN to %q (set %v), want ${{ github.token }}", v, ok)
+	}
+	n := 0
+	for _, l := range strings.Split(text, "\n") {
+		if strings.Contains(strings.ReplaceAll(l, " ", ""), "github.token") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d lines contain github.token, want only the manual-issue step's", n)
 	}
 }

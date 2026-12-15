@@ -289,7 +289,10 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	fake.Answer(t, first...)
 	fake.Answer(t, planRunRules(s)...)
 	fake.Answer(t, last...)
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Fake: fake},
+	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
+	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
+	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})

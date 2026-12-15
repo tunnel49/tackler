@@ -110,6 +110,9 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 // stages are the stages the Plan run plans, in order.
 var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
 
+// manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
+const manualStepsFile = "manual-steps.json"
+
 // planRun plans the stages in order and stops at the first with changes.
 func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	// No seal of an earlier run survives: it would pass for this run's.
@@ -118,13 +121,14 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	// No saved plan from an earlier run survives, and a stop leaves none in any stage: it would
-	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
+	// No saved plan or handed-on steps from an earlier run survive, and a stop leaves none: they
+	// would pass for this run's. Removing a file in a later stage's directory is not using that stage.
 	removeSaved := func() {
 		for _, stage := range stages {
 			_ = os.Remove(j.path(savedPlan(stage)))
 		}
 		_ = os.RemoveAll(j.path(sealedDir))
+		_ = os.Remove(j.path(manualStepsFile))
 	}
 	removeSaved()
 	discard := func(msg string) int {
@@ -143,6 +147,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	}
 	var apply planned  // the stage with changes, if any
 	var left []LeftOut // the modules stage 2 left out
+	workloadsPlanned := false
 	var page strings.Builder
 	for _, stage := range stages {
 		if !j.known(stage) {
@@ -154,6 +159,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		page.WriteString(p.section())
 		left = p.left
+		workloadsPlanned = workloadsPlanned || stage == workloads
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
@@ -191,6 +197,16 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	if err := appendTo(j.path(cfg.output), fmt.Sprintf("stage=%s\nchanges=%t\nmodules=%s\nstate-generation=%s\n",
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
+	}
+	if workloadsPlanned {
+		// The steps issue's input (spec manual-steps-issue).
+		steps, err := json.Marshal(append([]LeftOut{}, left...))
+		if err == nil {
+			err = os.WriteFile(j.path(manualStepsFile), append(steps, '\n'), 0o644)
+		}
+		if err != nil {
+			return discard("can't write " + manualStepsFile + ": " + err.Error())
+		}
 	}
 	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {

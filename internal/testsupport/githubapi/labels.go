@@ -21,6 +21,7 @@ type Label struct {
 type repository struct {
 	labels []Label
 	issues map[int][]string // issue number -> names of the labels it carries
+	full   map[int]Issue    // issue number -> the issue (issues.go), its labels in issues
 	hidden bool
 }
 
