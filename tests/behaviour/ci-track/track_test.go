@@ -797,3 +797,29 @@ func TestTheAddedDescriptionsAreListedWithABacktick(t *testing.T) {
 		t.Errorf("the step summary doesn't list the ID as the code span %q:\n%s", want, res.Summary)
 	}
 }
+
+// --- Requirement: Everything on a run's summary is also in its log (change summaries-in-the-log) ---
+
+// Scenario: ci's maintenance listing is in the log
+func TestCisMaintenanceListingIsInTheLog(t *testing.T) {
+	res := decide(t, decision{
+		listing: modified("tofu/2-workloads/maintenance.tf"),
+		diff:    addsRename,
+		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+	})
+	wantTrack(t, "ci's maintenance listing is in the log", res, "maintenance")
+	var heading, skipped, block bool
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		l = strings.TrimSpace(l)
+		heading = heading || l == "ci: maintenance pull request"
+		skipped = skipped || l == "The build and the acceptance tests are skipped. The blocks and descriptions it adds:"
+		block = block || strings.HasPrefix(l, "- tofu/2-workloads/maintenance.tf:") && strings.Contains(l,
+			`: moved from module.labels.github_label.this["tackler/tackler:smoke"] to module.labels.github_label.this["tackler/tackler:proof"] — 2026-12-14: rename tackler:smoke`)
+		if strings.HasPrefix(l, "#") || strings.Contains(l, "`") {
+			t.Errorf("the log holds the Markdown line %q, want plain text", l)
+		}
+	}
+	if !heading || !skipped || !block {
+		t.Errorf("the log doesn't hold the run page's heading (%t), the skipped steps (%t) and the block (%t):\n%s", heading, skipped, block, res.Stderr)
+	}
+}

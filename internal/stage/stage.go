@@ -18,6 +18,7 @@ import (
 	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 var (
@@ -99,7 +100,7 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 	if err := appendTo(j.path(cfg.output), fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if err := appendTo(j.path(cfg.summary), p.section()); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, p.section()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -180,7 +181,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
 	page.WriteString(toApply(apply, id.String(), cfg.commit, cfg.server, cfg.repository))
-	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0

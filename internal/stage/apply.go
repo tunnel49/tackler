@@ -12,6 +12,7 @@ import (
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
@@ -133,7 +134,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(cfg.untaint) > 0 {
-		if err := appendTo(j.path(cfg.summary), untainted(stage, cfg.untaint)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, untainted(stage, cfg.untaint)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
 		}
 		// From here every stop says the state changed: the same plan ID can't be applied again.
@@ -192,7 +193,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if len(live) > 0 {
 		msg := "nothing was applied to stage " + stage + ": " + liveMessage(live) +
 			"; nothing was imported and the live objects were not recorded in the state: describe each object as it is in a new pull request, then run Setup · Plan again"
-		if err := appendTo(j.path(cfg.summary), notImported(stage, live)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, notImported(stage, live)); err != nil {
 			msg += " (the run page can't be written: " + oneLine(err) + ")"
 		}
 		return stop(stderr, msg)
@@ -207,7 +208,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		// Its standard output can hold the live values: it is not shown.
 		refresh, err := tofuWith(readCreds, nil, nil, "apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color")
 		failed := refresh.Failed(err)
-		// The log carries the differences too, not only the run page.
+		// The run page's section and its log copy, then the differences again, just before the
+		// stop that refers to them.
+		pageErr := runpage.Append(j.path(cfg.summary), stderr, notApplied(stage, diffs, cfg.untaint, failed == nil))
 		fmt.Fprint(stderr, differencesLog(stage, diffs))
 		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed above and on the run page); "
 		if len(cfg.untaint) > 0 {
@@ -221,8 +224,8 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
 				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 		}
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs, cfg.untaint, failed == nil)); err != nil {
-			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		if pageErr != nil {
+			msg += " (the run page can't be written: " + oneLine(pageErr) + ")"
 		}
 		// The message says the untaint itself; the replaced stop would say it twice.
 		annotate.Error(stderr, msg)
@@ -240,14 +243,14 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := appendTo(j.path(cfg.summary), writeAccess(write)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, writeAccess(write)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
 		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
-	if err := appendTo(j.path(cfg.summary), applied(stage, toImport)); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage, toImport)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0

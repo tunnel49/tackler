@@ -220,7 +220,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   sign-in App from `SIGNIN_MANIFEST` and shows GitHub's code to import), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
-  every line; `Span`, a run page's code span that a backtick can't break), `internal/ghanswer` (GitHub's own message for an error answer). Test
+  every line; `Span`, a run page's code span that a backtick can't break), `internal/runpage` (the one writer of the run page: `Append` writes a section to
+  `GITHUB_STEP_SUMMARY` and its log copy first, `Log` the copy alone, `Text` the plain text), `internal/ghanswer` (GitHub's own message for an error answer). Test
   support: `internal/testsupport/fakecli` (fake gcloud/tofu answered in-process, `InProcess(t)`
   and `Fake.Runner()`, that record calls; refuse
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
@@ -292,6 +293,12 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   reached), written with `annotate.Error` so every line reaches the run page. Never standard
   output (it can hold a token or a state), never a credential or secret. A test of each failure
   checks that the upstream message is in the log.
+- The run page is the overview, the log is for troubleshooting (spec `run-log`): every section
+  a command writes to the run page goes through `internal/runpage`, which writes the same content
+  to the log as plain text (tables as a line per row, `Column: value`), fenced by
+  `::stop-commands::` so no line acts as a workflow command; `stage` and `ci-track` on standard
+  error, `app-import` on standard output. Nothing lives only on the run page. No workflow writes
+  to the run page itself.
 - Every production failure (a Plan or Apply that fails against the real Google Cloud or GitHub)
   gets a test that reproduces it, in the change that fixes it or, where the fakes can't express
   it yet, in the test-scaffold issue that makes them able to (tackler#128).
