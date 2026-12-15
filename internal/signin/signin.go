@@ -83,7 +83,7 @@ func New(cfg Config) (*Service, error) {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
 	}
-	apps, err := readAppManifests(get("APP_MANIFESTS"))
+	apps, err := readAppManifests(get("APP_MANIFESTS"), appName)
 	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err

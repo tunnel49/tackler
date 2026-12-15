@@ -37,12 +37,13 @@ func readManifest(value, address string) (manifest, name string, err error) {
 var appNameForm = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
 // readAppManifests are the other Apps' manifests in value, APP_MANIFESTS, or an error when
-// value isn't a JSON array of named Apps.
-func readAppManifests(value string) ([]map[string]any, error) {
+// value isn't a JSON array of Apps named once each, none of them signin, the sign-in App.
+func readAppManifests(value, signin string) ([]map[string]any, error) {
 	var apps []map[string]any
 	if json.Unmarshal([]byte(value), &apps) != nil {
 		return nil, errors.New("APP_MANIFESTS isn't a JSON array of App manifests")
 	}
+	seen := map[string]bool{signin: true}
 	for i, m := range apps {
 		name, _ := m["name"].(string)
 		if name == "" {
@@ -51,6 +52,10 @@ func readAppManifests(value string) ([]map[string]any, error) {
 		if !appNameForm.MatchString(name) {
 			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d's name %q isn't letters, digits and hyphens", i+1, name)
 		}
+		if seen[name] {
+			return nil, fmt.Errorf("APP_MANIFESTS: the name %s is the sign-in App's or another manifest's", name)
+		}
+		seen[name] = true
 	}
 	return apps, nil
 }
