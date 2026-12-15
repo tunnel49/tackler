@@ -333,7 +333,7 @@ func (s scratch) env(env map[string]string) map[string]string {
 // live outside the working directory): nothing in its home or temporary directory and nothing
 // new in its working directory but tofu/<stage>/plan.tfplan and, from change seal-the-plan on,
 // what a run with a stage to apply seals under sealed-plan/ (whose contents seal_test.go
-// checks).
+// checks), and, from change manual-steps-issue on, manual-steps.json.
 func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string) {
 	t.Helper()
 	for what, dir := range map[string]string{"home": s.home, "temporary directory": s.tmp} {
@@ -356,6 +356,9 @@ func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string)
 			continue
 		}
 		if strings.HasPrefix(f, "sealed-plan/") {
+			continue
+		}
+		if f == manualSteps { // the steps the Plan run hands on (manualsteps_test.go)
 			continue
 		}
 		t.Errorf("file written in the working directory: %s", f)
