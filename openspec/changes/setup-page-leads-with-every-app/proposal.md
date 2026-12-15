@@ -7,8 +7,8 @@
 ## What Changes
 
 - `GET /setup` leads with the links to each of Tackler's other Apps.
-- Signed in, `/setup` shows no Create form for the sign-in App and says it is set up (signing in proves it), and sets no setup cookie.
-- Not signed in, the sign-in App's Create form follows the links, under a note that it is needed only before the first sign-in.
+- `/setup` shows the sign-in App's Create form only while the sign-in App isn't set up: signed in, it is (no Secret Manager read); otherwise the page reads the sign-in secret as `/signin` does, and a version means it is. Bootstrap and everyday use run the same code; the page follows the live state.
+- When Secret Manager can't say, the page shows its reason and no form (never a second sign-in App by mistake).
 - The page's title names Tackler's Apps, not only the sign-in App.
 
 ## Capabilities
@@ -19,7 +19,7 @@ None.
 
 ### Modified Capabilities
 
-- `web-sign-in`: modifies "The setup page offers to create the sign-in App" (only without a session) and "The setup page offers to create each of Tackler's Apps" (the links come first); adds "Signed in, the setup page offers no sign-in App".
+- `web-sign-in`: modifies "The setup page offers to create the sign-in App" (only without a session) and "The setup page offers to create each of Tackler's Apps" (the links come first); adds "The setup page offers the sign-in App only while it isn't set up".
 
 ## Impact
 
