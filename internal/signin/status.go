@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"strings"
+
+	"github.com/tunnel49/tackler/internal/stage"
 )
 
 // link is a next step on the page.
@@ -17,6 +20,7 @@ type link struct{ Text, Href string }
 type appStatus struct {
 	Name, Status string
 	Links        []link
+	Blocks       string // the stage 2 modules Plan leaves out while the App isn't ready
 }
 
 // statuses are the rows of the sign-in App and the other Apps, from the installed Apps list,
@@ -73,6 +77,11 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 			continue
 		}
 		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{install}})
+	}
+	for i, row := range rows {
+		if row.Status != "ready" && row.Name != s.appName {
+			rows[i].Blocks = strings.Join(stage.BlockedBy(strings.TrimPrefix(s.appKeys[row.Name], "app-")), ", ")
+		}
 	}
 	return rows
 }

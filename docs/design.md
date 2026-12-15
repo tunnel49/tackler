@@ -1106,6 +1106,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   GitHub refuses a second App of that name.) Otherwise: a module App on selected repositories only, or permissions other than its
   manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
   settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
+  A row that isn't ready, but the sign-in App's, names the modules Plan leaves out for it
+  ("Plan leaves out: …"), by Plan's own rule, `stage.BlockedBy(<role>)` (the role from its
+  `APP_KEYS` label `app-<role>`): every module for the read-only App, else its own module
+  (change `app-blocked-modules`).
   Before those, for every App GitHub knows but the sign-in App (signing in shows its secret is
   imported), the key (change `app-key-readiness`): with the metadata server's token, got once per
   page, Cloud KMS lists `KEYRING`'s keys filtered by `labels.tackler-role=<APP_KEYS value>` (one,
