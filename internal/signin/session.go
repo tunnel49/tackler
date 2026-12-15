@@ -175,6 +175,7 @@ var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 <tr><th>Tackler's App</th><th>Created</th><th>Key imported</th><th>Installed</th><th>Right repositories</th><th>Permissions</th><th>Next step</th><th>Blocks</th></tr>
 {{range .Tacklers}}<tr><td>{{.Name}}</td>{{range .Checks}}<td class="{{.Class}}">{{.Text}}</td>{{end}}<td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td><td>{{if .Blocks}}Plan leaves out: {{.Blocks}}{{end}}</td></tr>
 {{end}}</table></div>
+<p class="muted legend">✓ passed · ✗ failed · – not checked yet (an earlier check must pass first) · n/a doesn't apply to this App · ? couldn't tell (the message says why)</p>
 <h2>Installed on the organization</h2>
 <table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>

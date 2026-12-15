@@ -24,6 +24,7 @@ td.no { color: #cf222e; }
 td.na { color: var(--muted); }
 td.unknown { color: #9a6700; }
 .scroll { overflow-x: auto; }
+.legend { font-size: .9rem; }
 td a { margin-right: .6rem; white-space: nowrap; }
 pre, code { font: .9rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 pre { padding: .75rem; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }

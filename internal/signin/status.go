@@ -22,7 +22,8 @@ type mark struct{ Class, Text string }
 var (
 	yes = mark{"yes", "✓"}
 	no  = mark{"no", "✗"}
-	na  = mark{"na", "–"}
+	na  = mark{"na", "–"}   // not checked yet: needs an App that is created, or installed
+	nap = mark{"na", "n/a"} // doesn't apply to the App
 )
 
 // unknown is the cell of a check whose answer couldn't be had, holding the upstream message.
@@ -86,7 +87,9 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 		}
 
 		key := na
-		if name != s.appName && created == yes {
+		if name == s.appName {
+			key = nap
+		} else if created == yes {
 			importIt := link{"import its key", s.importAt}
 			switch ok, err := imported(s.appKeys[name]); {
 			case err != nil:
