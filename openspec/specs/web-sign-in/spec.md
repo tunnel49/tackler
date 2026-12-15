@@ -440,13 +440,13 @@ pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server o
 ### Requirement: GitHub's code is shown only to the browser that started the setup
 `GET /setup?code=<code>&state=<state>` SHALL, when `state` is the one sealed in the browser's
 setup cookie by this run of the service at most an hour before, answer 200 with a page that shows
-the code as text, the steps to import it with `Setup · Import an App key` and a link to that
-workflow; otherwise 400, with a page that doesn't hold the code and links to `/setup`. The
-service SHALL never redeem the code, nor log the code or the state.
+as text the one string to copy into `Setup · Import an App key`, `<App name>:<code>`, the steps to
+import it and a link to that workflow; otherwise 400, with a page that doesn't hold the code and
+links to `/setup`. The service SHALL never redeem the code, nor log the code or the state.
 
 #### Scenario: The code is shown with the steps
 - **WHEN** a browser asks for `GET /setup` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
-- **THEN** the answer is 200 and its page holds `c0de-setup`, names `Setup · Import an App key` and `t49-tackler-signin`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
+- **THEN** the answer is 200 and its page holds `t49-tackler-signin:c0de-setup`, names `Setup · Import an App key`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
 - **AND** no request reached any fake
 
 #### Scenario: A return without its valid state is refused

@@ -1,8 +1,8 @@
 # App import: puts a GitHub App's private key into Cloud KMS, or for the sign-in App
 # (t49-tackler-signin) its client ID and secret into the Secret Manager secret
-# github-app-signin (openspec/specs/app-key-import). Create the App on the App bootstrap page
-# from one of config/github/apps/<role>.json; GitHub then shows a one-time code. Start this
-# workflow with that code within the hour. Starting it is the approval: Google lets environment
+# github-app-signin (openspec/specs/app-key-import). Create the App from the setup page from one
+# of config/github/apps/<role>.json; the page then shows one string to copy, <App name>:<code>,
+# holding GitHub's one-time code. Start this workflow with that string within the hour. Starting it is the approval: Google lets environment
 # app-import import keys and add secret versions only for the approver's own first attempt of a
 # manual run of this workflow on main (attribute.approved, tofu/0-bootstrap/locals.tf). Every
 # decision is in a command: require-operator, then app-import (the code, the App's checks, the
@@ -11,25 +11,17 @@
 # printed or stored in GitHub. No conditions, no inputs in shell lines, no stored credential,
 # no secret.
 name: "Setup · Import an App key"
-run-name: "Import the key of ${{ inputs.app }}"
+# The run name holds no input: the string holds the one-time code, and GitHub's expressions
+# can't take the App's name out of it. The import names the App first thing in the log.
+run-name: "Import an App key"
 
 on:
   workflow_dispatch:
     inputs:
       code:
-        description: Code from the App bootstrap page
+        description: The string from the setup page (<App name>:<code>)
         type: string
         required: true
-      app:
-        description: The App the code is for (it names the run; the import checks it)
-        type: choice
-        required: true
-        options:
-          - t49-tackler-plan
-          - t49-tackler-repos
-          - t49-tackler-labels
-          - t49-tackler-tracking
-          - t49-tackler-signin
 
 permissions:
   contents: read
@@ -82,7 +74,6 @@ jobs:
       - name: Import the App's key into Cloud KMS
         env:
           KEYRING: ${{ vars.GCP_KMS_KEYRING }}
-          APP: ${{ inputs.app }}
           CLOUDSDK_PYTHON: /usr/bin/python3 # the interpreter that has pyca/cryptography
           CLOUDSDK_PYTHON_SITEPACKAGES: "1"
         run: go run ./cmd/app-import

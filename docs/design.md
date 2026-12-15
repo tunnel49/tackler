@@ -717,10 +717,15 @@ The choices made without the owner are listed in `docs/owner-review.md` (`sealed
 
 ## App import (spec: `app-key-import`)
 
-"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the
-one-time code the App bootstrap page shows after GitHub creates an App from one of
-`config/github/apps/<role>.json`. Before the code is redeemed, everything on Google's side is
-checked, whichever App the run is for (the App is known only after redeeming): one key
+"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the one
+string the setup page shows after GitHub creates an App from one of
+`config/github/apps/<role>.json`: `<App name>:<one-time code>`, split at the first colon. A
+string without an App part, an App part that no manifest names, or a code part that isn't
+letters and digits stops it before any call; the App's name is then the log's first line (the
+run name is fixed: it can't be taken from the string, and must not hold the code). Before the
+code is redeemed, everything on Google's side is checked, whichever App the string names
+(GitHub's answer says which App the code is really for; a different one still gets its key, then
+the run stops naming both): one key
 labelled `tackler-role=app-<role>` for every manifest but the sign-in App's, an active import
 job, and Secret Manager's permission test (`testIamPermissions`, REST, with the job's token
 from `gcloud auth print-access-token`) saying the run may add a version to
@@ -942,7 +947,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
   the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
   cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
-  return `GET /setup?code=…&state=…` with that state shows the code as text, the steps and a
+  return `GET /setup?code=…&state=…` with that state shows `<App name>:<code>` as text to copy, the steps and a
   link to `Setup · Import an App key`; the service never redeems or logs the code. Only
   `/setup`'s policy has `form-action https://github.com` (GitHub's web address) instead of
   `'self'`. The "isn't set up" page of `/signin` links to it.

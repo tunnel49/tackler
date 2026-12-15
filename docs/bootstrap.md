@@ -198,8 +198,11 @@ Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each
 
 1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
    tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
-   manifest changes), create the App from its manifest. GitHub shows a one-time code.
-2. Within the hour, run Actions → **Setup · Import an App key** with that code, choosing the App it is for (the run is named after it). It first checks
+   manifest changes), create the App from its manifest. GitHub shows a one-time code. Until the
+   sign-in service's `/setup` page can create every App
+   ([tackler#147](https://github.com/tunnel49/tackler/issues/147)), put the App's name and a
+   colon in front of it: `t49-tackler-labels:<code>`.
+2. Within the hour, run Actions → **Setup · Import an App key** with that string. It first checks
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
@@ -222,8 +225,8 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
    The service starts without a version of the secret (it reads the secret at each use) and
    says sign-in isn't set up yet.
 4. Open https://tackler-737222645890.europe-north1.run.app/setup, press **Create**, and confirm
-   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the code the
-   page shows and App `t49-tackler-signin`. Its client ID and secret go into the secret;
+   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the string the
+   page shows (`t49-tackler-signin:<code>`). Its client ID and secret go into the secret;
    nothing else is kept.
 5. Install the App on the organization (the link is in the run's summary).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.

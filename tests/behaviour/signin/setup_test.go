@@ -233,7 +233,7 @@ func TestTheSetupPagesPolicy(t *testing.T) {
 // importWorkflow is the address of the workflow that imports the App's key.
 const importWorkflow = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
 
-// Scenario: The code is shown with the steps
+// Scenario: The code is shown with the steps (as the one string to copy, <App name>:<code>)
 func TestTheCodeIsShownWithTheSteps(t *testing.T) {
 	s := start(t)
 	state, cookie := s.startSetup(t)
@@ -241,7 +241,7 @@ func TestTheCodeIsShownWithTheSteps(t *testing.T) {
 	if p.status != 200 {
 		t.Fatalf("the return = %d with\n%s\nwant 200", p.status, p.body)
 	}
-	for _, want := range []string{"c0de-setup", "Setup · Import an App key", "t49-tackler-signin", `href="` + importWorkflow + `"`} {
+	for _, want := range []string{"t49-tackler-signin:c0de-setup", "Setup · Import an App key", `href="` + importWorkflow + `"`} {
 		if !strings.Contains(p.body, want) {
 			t.Errorf("the page doesn't hold %s:\n%s", want, p.body)
 		}
