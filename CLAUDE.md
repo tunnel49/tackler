@@ -159,8 +159,8 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;
-  `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the bootstrap page's one-time
-  code → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
+  `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the setup page's string
+  `<App name>:<one-time code>` → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
   its client ID and secret as a new version of `github-app-signin` through Secret Manager's
   REST API (`SECRETMANAGER_API_URL`), its key dropped unused; before redeeming the code it
   finds every App's key but the sign-in App's, makes the import job and asks Secret Manager

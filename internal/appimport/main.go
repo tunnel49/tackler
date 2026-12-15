@@ -45,8 +45,8 @@ var (
 // wait is how long to wait between looks at a new import job, and how many looks to take.
 var wait, looks = 5 * time.Second, 60
 
-// Main imports the key of the App whose code is the manual run's input `code`
-// (GITHUB_EVENT_PATH), in working directory dir with environment env, and returns the exit
+// Main imports the key of the App whose code is in the manual run's input `code`
+// (GITHUB_EVENT_PATH), the setup page's string <App name>:<code>, in working directory dir with environment env, and returns the exit
 // code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
@@ -157,7 +157,7 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 	return 0
 }
 
-// readCode is the manual run's input `code`, from the event file.
+// readCode is the manual run's input `code`, from the event file, without white space.
 func readCode(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
