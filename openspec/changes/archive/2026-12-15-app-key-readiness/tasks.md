@@ -15,5 +15,5 @@
 
 ## 3. Wrap-up
 
-- [ ] 3.1 web-sign-in's conventions: Cloud KMS is a fake, every App's key has an enabled version unless a scenario says otherwise (main spec, at archive)
-- [ ] 3.2 docs/design.md, docs/bootstrap.md, CLAUDE.md
+- [x] 3.1 web-sign-in's conventions: Cloud KMS is a fake, every App's key has an enabled version unless a scenario says otherwise (main spec, at archive)
+- [x] 3.2 docs/design.md, docs/bootstrap.md, CLAUDE.md

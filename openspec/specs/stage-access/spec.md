@@ -178,17 +178,6 @@ identity SHALL gain any access through the baseline.
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** no planned grant on the organization, the billing account, the folder `foundation` or the logs project names a read-only identity or the `plan` environment
 
-### Requirement: The sign-in service's account reads only the sign-in secret
-The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
-secret `github-app-signin` (change `signin-app-secret`) and SHALL hold no other access: no role on
-a project, folder, the organization or billing, no other secret, key or bucket, and no other
-identity.
-
-#### Scenario: The service's account reads the sign-in secret
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin`
-- **AND** no other planned grant names `tackler-web`
-
 ### Requirement: Stage 0's read-write identity can make the image repository
 The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the
 image repository and granting on it needs, on the seed project.
@@ -231,3 +220,15 @@ granted on the seed project without a condition.
 #### Scenario: The Cloud Run roles are granted without a condition
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** neither the grant of `tacklerRunDeployer` nor that of `tacklerRunLister` to `tackler-workloads-rw` has a condition
+
+### Requirement: The sign-in service's account reads the sign-in secret and lists the keys
+The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
+secret `github-app-signin` and to list the key ring's keys and their versions' states (the role
+`tacklerKeyLister` on the key ring), and SHALL hold no other access: no role on a project,
+folder, the organization or billing, no other secret, no use of a key, no bucket, and no other
+identity.
+
+#### Scenario: The service's account reads the sign-in secret and lists the keys
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin` and `projects/t49-seedaa/roles/tacklerKeyLister` on the key ring
+- **AND** no other planned grant names `tackler-web`

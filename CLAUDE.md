@@ -231,7 +231,8 @@ drift check: tackler#153.
   GitHub and sees the installed Apps; the sign-in under way sealed in its cookie, sessions in
   memory, the secret read per use, failed revocations tried again; `/setup` creates the
   sign-in App from `SIGNIN_MANIFEST`, `/setup?app=<name>` any other App from `APP_MANIFESTS`, and
-  shows `<App>:<code>` to import), logic in
+  shows `<App>:<code>` to import; signed in, each App's row says whether its key is imported,
+  read from Cloud KMS (`KEYRING`, `APP_KEYS`, `APP_IMPORT_URL`)), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line; `Span`, a run page's code span that a backtick can't break), `internal/runpage` (the one writer of the run page: `Append` writes a section to
@@ -252,7 +253,8 @@ drift check: tackler#153.
   `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath` (`StopFailingPath`),
   `RedirectPath`, `HangPath` never
   answers until the client gives up or the test ends), records requests), `internal/testsupport/metadataserver`
-  (fake metadata server for the sign-in service: `SetToken`, `Fail`) and `internal/testsupport/secretmanager`
+  (fake metadata server for the sign-in service: `SetToken`, `Fail`), `internal/testsupport/cloudkms`
+  (fake Cloud KMS for the sign-in service: `SetKey`, `Fail`, `Requests`) and `internal/testsupport/secretmanager`
   (one fake Secret Manager API for both: the sign-in service's latest version (`SetLatest`,
   `RemoveVersions`, `StopFailing`), app-import's permission test and `addVersion` (`SetSecret`, `Versions`,
   `RefuseAdd`, its `Token`); `Fail(code, status, message)`, records requests), `internal/testsupport/tofuplan`
