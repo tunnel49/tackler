@@ -93,14 +93,23 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var others []string
+	for _, m := range s.apps {
+		others = append(others, m["name"].(string))
+	}
 	createPage.Execute(w, createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
 		Manifest: s.manifest,
+		Others:   others,
 	})
 }
 
-// createForm is what the setup page shows: the form's action and the manifest it posts.
-type createForm struct{ Action, Manifest string }
+// createForm is what the setup page shows: the form's action, the manifest it posts, and the
+// names of the other Apps it links to.
+type createForm struct {
+	Action, Manifest string
+	Others           []string
+}
 
 var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <html lang="en">
@@ -112,7 +121,11 @@ var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <input type="hidden" name="manifest" value="{{.Manifest}}">
 <button type="submit">Create the App on GitHub</button>
 </form>
-</body>
+{{if .Others}}<p>Tackler's other Apps:</p>
+<ul>
+{{range .Others}}<li><a href="/setup?app={{.}}">{{.}}</a></li>
+{{end}}</ul>
+{{end}}</body>
 </html>
 `))
 
