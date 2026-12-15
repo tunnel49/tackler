@@ -453,3 +453,32 @@ func buildsTheImageBeforeSigningIn(t *testing.T, workflow, jobName string, setti
 		}
 	}
 }
+
+// --- Requirement: The Plan workflow keeps the steps issue
+// (openspec/changes/manual-steps-issue/specs/plan-run/spec.md) ---
+
+// Scenario: The workflow keeps the steps issue
+func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
+	text, lines := read(t, planWorkflow)
+	ss := steps(lines)
+	at := stepRunning(t, ss, "manual-issue")
+	upload := stepUsing(t, ss, "actions/upload-artifact")
+	if at < 0 || upload < 0 {
+		return
+	}
+	if at < upload {
+		t.Errorf("the step that runs manual-issue (line %d) comes before the one that keeps the sealed plan (line %d)", ss[at].start, ss[upload].start)
+	}
+	if v, ok := ss[at].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
+		t.Errorf("the step that runs manual-issue sets GITHUB_TOKEN to %q (set %v), want ${{ github.token }}", v, ok)
+	}
+	n := 0
+	for _, l := range strings.Split(text, "\n") {
+		if strings.Contains(strings.ReplaceAll(l, " ", ""), "github.token") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d lines contain github.token, want only the manual-issue step's", n)
+	}
+}
