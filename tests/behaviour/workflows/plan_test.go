@@ -106,7 +106,7 @@ func TestTheWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 		}
 		found++
 		if l.value != "" {
-			t.Errorf("line %d: permissions: %s, want only contents: read and id-token: write", l.n, l.value)
+			t.Errorf("line %d: permissions: %s, want only contents: read, id-token: write and issues: write", l.n, l.value)
 			continue
 		}
 		var got []string
@@ -114,12 +114,12 @@ func TestTheWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 			got = append(got, c.key+": "+c.value)
 		}
 		sort.Strings(got)
-		if strings.Join(got, "; ") != "contents: read; id-token: write" {
-			t.Errorf("line %d: permissions are %q, want only contents: read and id-token: write", l.n, got)
+		if strings.Join(got, "; ") != "contents: read; id-token: write; issues: write" {
+			t.Errorf("line %d: permissions are %q, want only contents: read, id-token: write and issues: write", l.n, got)
 		}
 	}
 	if found == 0 {
-		t.Errorf("no permissions: block; want only contents: read and id-token: write")
+		t.Errorf("no permissions: block; want only contents: read, id-token: write and issues: write")
 	}
 }
 
