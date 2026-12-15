@@ -128,3 +128,44 @@ func TestStage2NotReached(t *testing.T) {
 		t.Errorf("stdout doesn't say the issue is left as it is:\n%s", res.Stdout)
 	}
 }
+
+// stopped checks "Stopped" as the spec's conventions define it and returns the ::error:: line.
+func stopped(t *testing.T, res result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (stopped)\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	var lines []string
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) != 1 {
+		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	return lines[0]
+}
+
+func noRequest(t *testing.T, api *githubapi.Server) {
+	t.Helper()
+	if n := len(api.Requests()); n != 0 {
+		t.Errorf("%d requests made, want none: %+v", n, api.Requests())
+	}
+}
+
+// Requirement: Bad settings stop before any request
+
+// Scenario: A setting is missing
+func TestASettingIsMissing(t *testing.T) {
+	for _, name := range []string{"GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY"} {
+		t.Run(name, func(t *testing.T) {
+			api := newAPI(t, issueRun{})
+			res := runIssue(t, api, issueRun{unset: []string{name}})
+			if msg := stopped(t, res); !strings.Contains(msg, name) {
+				t.Errorf("the stop doesn't name %s: %s", name, msg)
+			}
+			noRequest(t, api)
+		})
+	}
+}
