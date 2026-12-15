@@ -118,9 +118,11 @@ func (s *Service) revokeAt(ctx context.Context, a app, token string) error {
 
 // installation is an App installed on the organization.
 type installation struct {
-	AppSlug             string    `json:"app_slug"`
-	RepositorySelection string    `json:"repository_selection"`
-	CreatedAt           time.Time `json:"created_at"`
+	ID                  int64             `json:"id"`
+	AppSlug             string            `json:"app_slug"`
+	Permissions         map[string]string `json:"permissions"`
+	RepositorySelection string            `json:"repository_selection"`
+	CreatedAt           time.Time         `json:"created_at"`
 }
 
 // installations are the organization's installed Apps, read with the user token token for as
