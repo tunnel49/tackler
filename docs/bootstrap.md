@@ -228,7 +228,8 @@ is created from the service's own `/setup` page, which offers GitHub the App's m
    on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the string the
    page shows (`t49-tackler-signin:<code>`). Its client ID and secret go into the secret;
    nothing else is kept.
-5. Install the App on the organization (the link is in the run's summary).
+5. Install the App on the organization (the link is on the setup page, in the run's summary,
+   and on the signed-in page while the App isn't installed).
 6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
 
 ## Untaint an object

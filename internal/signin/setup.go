@@ -127,6 +127,7 @@ var codePage = template.Must(template.New("code").Parse(`<!DOCTYPE html>
 <li>Open the repository's Actions and the workflow <a href="{{.Workflow}}">Setup · Import an App key</a>.</li>
 <li>Run it with the whole string.</li>
 <li>Do it within the hour: the code expires then.</li>
+<li>When the import has run, install the App on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</li>
 </ol>
 </body>
 </html>
