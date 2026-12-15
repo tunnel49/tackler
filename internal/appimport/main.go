@@ -141,8 +141,8 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
 	}
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's %s (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, stored, chosen)
+	if named != app.Slug {
+		report += fmt.Sprintf("\nThe string named %s, but the code was for %s. %s's %s (above); for %s, create it from the setup page and run the import again.\n", named, app.Slug, app.Slug, stored, named)
 	}
 	// The report is in the log as plain text, and on the run page when there is one.
 	if path := get("GITHUB_STEP_SUMMARY"); path == "" {
@@ -150,8 +150,8 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 	} else if err := runpage.Append(path, stdout, report); err != nil {
 		return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
 	}
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's %s, nothing for %s", chosen, app.Slug, app.Slug, stored, chosen))
+	if named != app.Slug {
+		return stop(stderr, fmt.Sprintf("the string named %s, but the code was for %s: %s's %s, nothing for %s", named, app.Slug, app.Slug, stored, named))
 	}
 	return 0
 }
