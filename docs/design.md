@@ -1123,6 +1123,10 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
   revocation, and are kept for no longer than the request. A new version applies at once; no
   version yet means "not set up", and GitHub isn't called.
+- **Look:** one stylesheet, `/style.css`, embedded in the binary and served by the service
+  (the policy's `style-src 'self'`; no third-party asset); every page links it, has a heading
+  and a viewport for phones; the Create page shows the App's name, description, permissions and
+  callback, with the full manifest folded in `<details>` (change `pages-look`).
 - **Log and pages:** plain lines on standard error: one per callback with the user ID when known
   and the result (signed in, refused, state refused, failed with the upstream reason); upstream
   text is quoted (`%q`), so it can't start a line; never a code, state, verifier, token, secret

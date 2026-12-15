@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -153,6 +154,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.callback(w, r)
 	case "/signout":
 		s.signOut(w, r)
+	case "/style.css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Write(styleSheet)
 	case "/setup":
 		// The Create form posts to GitHub: only that origin joins form-action, here only.
 		w.Header().Set("Content-Security-Policy", strings.Replace(securityHeaders["Content-Security-Policy"],
@@ -250,8 +254,9 @@ type problem struct {
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>{{.Message}}</p>
 {{if .Setup}}<p><a href="/setup?app={{.Setup}}">Create the sign-in App</a></p>
 {{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
@@ -293,9 +298,11 @@ func writeProblem(w http.ResponseWriter, status int, p problem) {
 
 const signInPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
-<p><a href="/signin">Sign in with GitHub</a></p>
+<header><h1>Tackler</h1></header>
+<p>Sign in as the approver to see each of Tackler's Apps and its next step.</p>
+<p class="cta"><a href="/signin">Sign in with GitHub</a></p>
 </body>
 </html>
 `
@@ -316,3 +323,8 @@ const maxAnswer = 1 << 20
 
 // limited is resp's body, cut at maxAnswer.
 func limited(resp *http.Response) io.Reader { return io.LimitReader(resp.Body, maxAnswer) }
+
+// styleSheet is the service's one stylesheet, /style.css (change pages-look).
+//
+//go:embed style.css
+var styleSheet []byte

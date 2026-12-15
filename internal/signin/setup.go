@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -128,29 +130,51 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	createPage.Execute(w, createForm{
+	form := createForm{
 		Action:   s.cfg.GitHubURL + "/organizations/" + url.PathEscape(s.org) + "/settings/apps/new?state=" + url.QueryEscape(state),
 		Manifest: offered,
 		Name:     name,
-	})
+	}
+	var m struct {
+		Description string            `json:"description"`
+		Permissions map[string]string `json:"default_permissions"`
+		Callbacks   []string          `json:"callback_urls"`
+	}
+	json.Unmarshal([]byte(offered), &m)
+	form.Description, form.Callbacks = m.Description, m.Callbacks
+	for _, p := range slices.Sorted(maps.Keys(m.Permissions)) {
+		form.Permissions = append(form.Permissions, p+": "+m.Permissions[p])
+	}
+	createPage.Execute(w, form)
 }
 
 // createForm is what the setup page shows: the form's action, the manifest it posts and the
 // App's name.
 type createForm struct {
-	Action, Manifest, Name string
+	Action, Manifest, Name, Description string
+	Permissions, Callbacks              []string
 }
 
 var createPage = template.Must(template.New("create").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler: create {{.Name}}</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler: create {{.Name}}</title></head>
 <body>
-<p>Create the App {{.Name}} on GitHub from this manifest. GitHub asks an owner of the organization to confirm, then sends you back here with a code to import.</p>
-<pre>{{.Manifest}}</pre>
+<header><h1>Tackler</h1></header>
+<h2>Create {{.Name}}</h2>
+<p>GitHub asks an owner of the organization to confirm, then sends you back here with a code to import.</p>
+<dl>
+<dt>App</dt><dd>{{.Name}}</dd>
+{{if .Description}}<dt>For</dt><dd>{{.Description}}</dd>
+{{end}}<dt>Permissions</dt><dd>{{range .Permissions}}<code>{{.}}</code><br>{{else}}none{{end}}</dd>
+{{if .Callbacks}}<dt>Callback</dt><dd>{{range .Callbacks}}<code>{{.}}</code><br>{{end}}</dd>
+{{end}}</dl>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="manifest" value="{{.Manifest}}">
-<button type="submit">Create the App on GitHub</button>
+<button class="primary" type="submit">Create the App on GitHub</button>
 </form>
+<details><summary>Full manifest</summary>
+<pre>{{.Manifest}}</pre>
+</details>
 </body>
 </html>
 `))
@@ -177,8 +201,9 @@ func (s *Service) setupStateValid(r *http.Request) (string, bool) {
 // unknownAppPage answers /setup?app= for a name that isn't one of Tackler's Apps.
 const unknownAppPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>That isn't one of Tackler's Apps.</p>
 <p><a href="/setup">Set up Tackler's Apps</a></p>
 </body>
@@ -187,8 +212,9 @@ const unknownAppPage = `<!DOCTYPE html>
 
 const refusedSetupPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>This setup can't be finished here: it didn't come back from GitHub with its own state, so its code isn't shown.</p>
 <p><a href="/setup">Set up the sign-in App</a></p>
 </body>
@@ -204,10 +230,11 @@ type codeShown struct{ Code, App, Workflow string }
 
 var codePage = template.Must(template.New("code").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler: import the sign-in App's key</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler: import the sign-in App's key</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>GitHub created the App {{.App}}. Copy this string; its code is valid for an hour and once:</p>
-<pre>{{.App}}:{{.Code}}</pre>
+<pre class="copy">{{.App}}:{{.Code}}</pre>
 <ol>
 <li>Open the repository's Actions and the workflow <a href="{{.Workflow}}">Setup · Import an App key</a>.</li>
 <li>Run it with the whole string.</li>

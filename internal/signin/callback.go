@@ -123,9 +123,10 @@ func (s *Service) refuseState(w http.ResponseWriter) {
 
 const signedInPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title>
 <meta http-equiv="refresh" content="0; url=/"></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>Signed in. <a href="/">Continue</a></p>
 </body>
 </html>
@@ -133,8 +134,9 @@ const signedInPage = `<!DOCTYPE html>
 
 const refusedStatePage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>This sign-in can't be finished: it didn't come back from GitHub with its own state.</p>
 <p><a href="/signin">Sign in with GitHub</a></p>
 </body>

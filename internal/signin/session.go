@@ -165,16 +165,17 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 
 var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
-<p>Signed in as {{.Login}}</p>
-<form method="post" action="/signout"><button type="submit">Sign out</button></form>
+<header><h1>Tackler</h1><form method="post" action="/signout"><span class="muted">Signed in as {{.Login}}</span> <button type="submit">Sign out</button></form></header>
 {{if .Failed}}<p>{{.Failed}}</p>
 {{end}}{{if .NotInstalled}}<p>{{.App}} isn't installed on the organization: <a href="https://github.com/apps/{{.App}}/installations/new">install {{.App}}</a>.</p>
-{{end}}<table>
+{{end}}<h2>Tackler's Apps</h2>
+<table>
 <tr><th>Tackler's App</th><th>Status</th><th>Next step</th><th>Blocks</th></tr>
 {{range .Tacklers}}<tr><td>{{.Name}}</td><td>{{.Status}}</td><td>{{range .Links}}<a href="{{.Href}}">{{.Text}}</a> {{end}}</td><td>{{if .Blocks}}Plan leaves out: {{.Blocks}}{{end}}</td></tr>
 {{end}}</table>
+<h2>Installed on the organization</h2>
 <table>
 <tr><th>App</th><th>Repositories</th><th>Installed</th></tr>
 {{range .Apps}}<tr><td>{{.AppSlug}}</td><td>{{.RepositorySelection}}</td><td>{{.CreatedAt.Format "2006-01-02"}}</td></tr>
