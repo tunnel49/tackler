@@ -62,7 +62,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		return stop(stderr, fmt.Sprintf("the string names the App %s, which isn't one of Tackler's Apps (named in %s/<role>.json): copy the whole string from the setup page", named, appsDir))
 	}
 	if !codeForm.MatchString(code) {
-		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
+		return stop(stderr, "the string's code part, after the colon, isn't a code from GitHub (letters and digits only): copy the whole string from the setup page")
 	}
 	ring := keyringForm.FindStringSubmatch(get("KEYRING"))
 	if ring == nil {
