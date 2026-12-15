@@ -251,3 +251,25 @@ func TestTheLabelDoesntExistYet(t *testing.T) {
 		t.Errorf("the repository has labels %+v, want none", labels)
 	}
 }
+
+// Requirement: Update the issue while modules are left out
+
+// Scenario: The issue is updated
+func TestTheIssueIsUpdated(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.SetIssue(repo, ours(7, "older"))
+	res := runIssue(t, api, issueRun{})
+	succeeded(t, res)
+	i := onlyIssue(t, api)
+	if i.Number != 7 || i.State != "open" || !slices.Equal(i.Labels, []string{label}) {
+		t.Errorf("issue = %+v, want issue 7, open, labelled %s", i, label)
+	}
+	if !hasLine(i.Body, "- `planning`: "+reason) || !strings.Contains(i.Body, runURL) {
+		t.Errorf("the body isn't the new steps:\n%s", i.Body)
+	}
+	for what, text := range map[string]string{"stdout": res.Stdout, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if !strings.Contains(text, issueAddress(7)) {
+			t.Errorf("%s doesn't name %s:\n%s", what, issueAddress(7), text)
+		}
+	}
+}
