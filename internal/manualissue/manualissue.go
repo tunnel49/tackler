@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 const usage = "usage: manual-issue"
@@ -48,8 +49,43 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	if len(missing) > 0 {
 		return stop(stderr, "missing settings: "+strings.Join(missing, ", "))
 	}
-	if _, err := parseSteps(data); err != nil {
+	steps, err := parseSteps(data)
+	if err != nil {
 		return stop(stderr, err.Error())
+	}
+	run := strings.TrimSuffix(get("GITHUB_SERVER_URL"), "/") + "/" + get("GITHUB_REPOSITORY") + "/actions/runs/" + get("GITHUB_RUN_ID")
+	c := newClient(get("GITHUB_API_URL"), get("GITHUB_REPOSITORY"), get("GITHUB_TOKEN"))
+	if _, err := c.find(); err != nil {
+		return stop(stderr, err.Error())
+	}
+	labelled, err := c.labelExists()
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	opened, err := c.open(body(steps, run), labelled)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	return report(get("GITHUB_STEP_SUMMARY"), stdout, stderr, "Opened the steps issue: "+opened.HTMLURL)
+}
+
+// body is the issue's text: a line per module left out, and the run it comes from.
+func body(steps []Step, run string) string {
+	var b strings.Builder
+	b.WriteString("Stage 2-workloads leaves out these modules until their Apps are ready. Each line says what is missing and what to do.\n\n")
+	for _, s := range steps {
+		fmt.Fprintf(&b, "- `%s`: %s\n", s.Module, s.Reason)
+	}
+	fmt.Fprintf(&b, "\nFrom Setup · Plan run %s. Setup · Plan keeps this issue: it updates it after each run that plans stage 2-workloads, and closes it once nothing is left out.\n", run)
+	return b.String()
+}
+
+// report says what was done on stdout and in the run page's section (and its log copy, on
+// stderr).
+func report(summary string, stdout, stderr io.Writer, what string) int {
+	fmt.Fprintln(stdout, what)
+	if err := runpage.Append(summary, stderr, "## Steps to take by hand\n\n"+what+"\n"); err != nil {
+		return stop(stderr, "can't write GITHUB_STEP_SUMMARY: "+err.Error())
 	}
 	return 0
 }
