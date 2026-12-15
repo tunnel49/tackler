@@ -44,3 +44,14 @@ func TestAStringWithoutItsCodeStopsBeforeAnyCall(t *testing.T) {
 	res, api := runImport(t, importRun{input: labelsName(t) + ":"})
 	stopsBeforeAnyCall(t, res, api, "copy the whole string from the setup page")
 }
+
+// Scenario: Spaces around the string are ignored
+func TestSpacesAroundTheStringAreIgnored(t *testing.T) {
+	res, _ := runImport(t, importRun{input: " " + labelsName(t) + ":" + code + " \n"})
+	if res.Code != 0 {
+		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if n := len(imports(res)); n != 1 {
+		t.Errorf("%d key imports, want 1", n)
+	}
+}
