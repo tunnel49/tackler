@@ -39,6 +39,11 @@ func readAppManifests(value string) ([]map[string]any, error) {
 	if json.Unmarshal([]byte(value), &apps) != nil {
 		return nil, errors.New("APP_MANIFESTS isn't a JSON array of App manifests")
 	}
+	for i, m := range apps {
+		if name, _ := m["name"].(string); name == "" {
+			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d has no name", i+1)
+		}
+	}
 	return apps, nil
 }
 
