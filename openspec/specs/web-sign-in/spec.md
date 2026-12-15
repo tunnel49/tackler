@@ -580,7 +580,7 @@ check's step comes first). Unknown (404): Created `✗`, and the row links to it
 
 #### Scenario: The sign-in App's row
 - **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-labels` installed, on all repositories, with the labels manifest's permissions, and GitHub knows `t49-tackler-signin`
-- **THEN** the row of `t49-tackler-signin` has `✓` under Created, `–` under Key imported, `✗` under Installed, and links to `https://github.com/apps/t49-tackler-signin/installations/new` only, and the row of `t49-tackler-labels` has `✓` under every check
+- **THEN** the row of `t49-tackler-signin` has `✓` under Created, `n/a` under Key imported, `✗` under Installed, and links to `https://github.com/apps/t49-tackler-signin/installations/new` only, and the row of `t49-tackler-labels` has `✓` under every check
 
 ### Requirement: An App on too few repositories links to its installation
 An installed App SHALL have `✓` under Right repositories when it is installed on the
@@ -705,14 +705,19 @@ the sign-in App's row SHALL name none.
 - **THEN** the row of `t49-tackler-labels` has `✓` under every check and names no module as blocked
 
 ### Requirement: Each check's cell holds a mark
-Each check's cell SHALL hold `✓` when the check passed, `✗` when it failed, `–` when it wasn't
-checked (it doesn't apply to the App, or needs an App that is created, or installed), or `?`
-followed by the upstream message when the answer couldn't be had. A row is ready when no cell
+Each check's cell SHALL hold `✓` when the check passed, `✗` when it failed, `n/a` when the
+check doesn't apply to the App, `–` when it wasn't checked because it needs an App that is
+created, or installed, or `?` followed by the upstream message when the answer couldn't be had.
+Under the table a legend SHALL say what each mark means. A row is ready when no cell
 holds `✗` or `?`.
 
 #### Scenario: Checks that can't be made
 - **WHEN** a signed-in browser asks for `GET /` and GitHub answers 404 for `t49-tackler-labels`
 - **THEN** the row of `t49-tackler-labels` has `✗` under Created and Installed, and `–` under Key imported, Right repositories and Permissions
+
+#### Scenario: The legend
+- **WHEN** a signed-in browser asks for `GET /`
+- **THEN** the page says, below the table of Tackler's Apps, what `✓`, `✗`, `–`, `n/a` and `?` mean
 
 ### Requirement: The service serves its own stylesheet
 `GET /style.css` SHALL answer 200 with `Content-Type: text/css; charset=utf-8` and the security
