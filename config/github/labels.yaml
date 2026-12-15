@@ -8,3 +8,6 @@ tackler:
   "tackler:smoke":
     color: "c5def5"
     description: "Created by tackler's first apply; safe to delete"
+  "tackler:manual":
+    color: "d93f0b"
+    description: "Steps only the owner can take, kept by Setup · Plan"

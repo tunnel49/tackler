@@ -18,7 +18,7 @@ import (
 // Requirement: Stage 2 makes each listed project in its unit's folder
 
 // Scenario: Main's unit lists no project
-// (The plan succeeds, and the objects it adds are the repository's label and the sign-in service
+// (The plan succeeds, and the objects it adds are the repository's labels and the sign-in service
 // (openspec/specs/signin-service): no project.)
 func TestMainsUnitListsNoProject(t *testing.T) {
 	t.Parallel()
@@ -29,7 +29,8 @@ func TestMainsUnitListsNoProject(t *testing.T) {
 		planRun: "mains_unit_lists_no_project",
 		want: []string{
 			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
-			"Plan: 2 to add, 0 to change, 0 to destroy.",
+			`# module.labels.github_label.this["tackler/tackler:manual"] will be created`,
+			"Plan: 3 to add, 0 to change, 0 to destroy.",
 		},
 	})
 }
@@ -201,7 +202,7 @@ func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 		file:    "listed-apis-on.tftest.hcl",
 		units:   "test-projects.units.yaml",
 		planRun: "the_listed_apis_are_turned_on",
-		want:    []string{"Plan: 8 to add, 0 to change, 0 to destroy."},
+		want:    []string{"Plan: 9 to add, 0 to change, 0 to destroy."},
 		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }

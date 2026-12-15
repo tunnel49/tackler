@@ -220,23 +220,29 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
-	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
-	var created *planChange
-	changes := s.changes("plan")
-	for i, c := range changes {
+	// The repository's labels: each created in tackler, and nothing else proposed.
+	want := map[string]string{
+		`module.labels.github_label.this["tackler/tackler:smoke"]`:  "tackler:smoke",
+		`module.labels.github_label.this["tackler/tackler:manual"]`: "tackler:manual",
+	}
+	created := map[string]bool{}
+	for _, c := range s.changes("plan") {
+		name, ok := want[c.Address]
 		switch {
-		case c.Address == smoke && slices.Equal(c.Change.Actions, []string{"create"}):
-			created = &changes[i]
+		case ok && slices.Equal(c.Change.Actions, []string{"create"}):
+			created[c.Address] = true
+			if c.Change.After["repository"] != "tackler" || c.Change.After["name"] != name {
+				t.Errorf("the plan creates %v in %v, want %s in tackler", c.Change.After["name"], c.Change.After["repository"], name)
+			}
 		case c.Address == signinService: // Google's, outside this scenario
 		default:
-			t.Errorf("the plan proposes %v for %s, want only tackler:smoke created", c.Change.Actions, c.Address)
+			t.Errorf("the plan proposes %v for %s, want only tackler:smoke and tackler:manual created", c.Change.Actions, c.Address)
 		}
 	}
-	if created == nil {
-		t.Fatalf("the plan does not create %s, want tackler:smoke created in tackler: %+v", smoke, changes)
-	}
-	if created.Change.After["repository"] != "tackler" || created.Change.After["name"] != "tackler:smoke" {
-		t.Errorf("the plan creates %v in %v, want tackler:smoke in tackler", created.Change.After["name"], created.Change.After["repository"])
+	for address := range want {
+		if !created[address] {
+			t.Errorf("the plan does not create %s", address)
+		}
 	}
 	if reqs := api.Requests(); len(reqs) != 0 {
 		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)

@@ -195,7 +195,12 @@ drift check: tackler#153.
   anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
   rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);
   `cmd/require-operator` (Admin or
-  Maintain only), logic in `internal/operator`; `cmd/cancel-plans` (run by Apply's first job,
+  Maintain only), logic in `internal/operator`; `cmd/manual-issue` (Plan's last step, with the
+  job's own `GITHUB_TOKEN`, `issues: write`: from `manual-steps.json`, which `stage plan-run`
+  leaves only when it planned stage 2 (the modules left out and why, `[]` when none), opens,
+  updates or closes the one issue "Tackler: steps to take by hand" opened by
+  `github-actions[bot]`, labelled `tackler:manual` once the label exists; no file: the issue is
+  left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
   `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
   passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/gcp-bootstrap` (the one-time bootstrap
@@ -247,6 +252,8 @@ drift check: tackler#153.
   workflow file and status, cancelled: 202, or 409 for a completed run) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
+  `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
+  edited; a label an issue names that the repository lacks is created, as GitHub does),
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's

@@ -170,7 +170,7 @@ func TestTheModulesLeftOutAreSealedForApply(t *testing.T) {
 
 // planningReason is the reason a sealed plan gives for leaving out module planning.
 const planningReason = "App `t49-tackler-tracking` isn't ready: config/github/apps/planning.client-id can't be read. " +
-	"Make the App from its manifest on the App bootstrap page, " + bootstrapPage + ", and commit its client ID."
+	"Create the App on the sign-in page, " + planningSetup + ", and commit its client ID."
 
 // sealedLeftOut are the files a sealed plan of stage 2 that left out modules places beside its
 // saved plan: its record of the modules left out, made as the Plan run makes it.
@@ -282,7 +282,7 @@ func TestApplysRunPageNamesTheModulesLeftOut(t *testing.T) {
 	wantStage2Applied(t, res)
 	inOrder(t, res.Summary, leftOutSection, wlApplied)
 	lines, _ := leftOutLines(t, res.Summary)
-	mentions(t, moduleLine(lines, "planning"), "config/github/apps/planning.client-id", bootstrapPage)
+	mentions(t, moduleLine(lines, "planning"), "config/github/apps/planning.client-id", planningSetup)
 	access := accessSection(t, res)
 	for _, line := range []string{"Write access: labels", "Read access only: repos"} {
 		if !hasLine(access, line) {

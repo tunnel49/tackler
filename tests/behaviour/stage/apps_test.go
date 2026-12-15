@@ -18,7 +18,11 @@ import (
 
 const (
 	leftOutSection = "## Stage 2-workloads: modules left out"
-	bootstrapPage  = "https://tunnel49.github.io/loom/tackler/apps/"
+	// signinPage is the sign-in page's address: the callback of main's sign-in App manifest
+	// without its path; planningSetup its page that creates planning's App.
+	signinPage    = "https://tackler-737222645890.europe-north1.run.app"
+	planningSetup = signinPage + "/setup?app=t49-tackler-tracking"
+	oldPage       = "tunnel49.github.io"
 )
 
 // appFiles are the App files of a valid run: main's manifests and a client ID for each App.
@@ -30,6 +34,7 @@ func appFiles(t *testing.T) map[string]string {
 		files["config/github/apps/"+role+".json"] = manifests[role]
 		files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
 	}
+	files["config/github/apps/signin.json"] = manifests["signin"]
 	return files
 }
 
@@ -254,10 +259,13 @@ func TestAModuleLeftOutForItsClientID(t *testing.T) {
 		t.Fatalf("no section %q right after ## Stage 2-workloads:\n%s", leftOutSection, res.Summary)
 	}
 	line := moduleLine(lines, "planning")
-	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", bootstrapPage)
+	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", planningSetup)
 	for _, l := range lines {
 		if strings.Contains(l, "repos") || strings.Contains(l, "labels") {
 			t.Errorf("a line names another module: %q", l)
+		}
+		if strings.Contains(l, oldPage) {
+			t.Errorf("a line names the old App bootstrap page: %q", l)
 		}
 	}
 }
@@ -267,7 +275,19 @@ func TestAModuleLeftOutForItsKey(t *testing.T) {
 	res := startWorkloads(t, run{answers: []fakecli.Rule{versionsOf("planning", "DISABLED")}})
 	wantLeftOut(t, res, "planning")
 	lines, _ := leftOutLines(t, res.Summary)
-	mentions(t, moduleLine(lines, "planning"), "tackler-role=app-planning", "no enabled version", "Setup · Import an App key", bootstrapPage)
+	mentions(t, moduleLine(lines, "planning"), "tackler-role=app-planning", "no enabled version", "Setup · Import an App key", planningSetup)
+}
+
+// Scenario: A module left out for its manifest
+func TestAModuleLeftOutForItsManifest(t *testing.T) {
+	res := startWorkloads(t, run{remove: []string{"config/github/apps/planning.json"}})
+	wantLeftOut(t, res, "planning")
+	lines, _ := leftOutLines(t, res.Summary)
+	line := moduleLine(lines, "planning")
+	mentions(t, line, "config/github/apps/planning.json", signinPage+"/setup")
+	if strings.Contains(line, "?app=") {
+		t.Errorf("the line names an App's own setup page: %q", line)
+	}
 }
 
 // Scenario: Modules left out for the read-only App
@@ -308,4 +328,12 @@ func TestTheAppKeysVersionsAreListedBeforeTheReadOnlyAccess(t *testing.T) {
 			t.Errorf("%s comes after the read-only access is obtained; calls:\n%s", c.Line(), callList(res))
 		}
 	}
+}
+
+// Requirement: The sign-in page's address comes from the sign-in App's manifest
+
+// Scenario: The sign-in page's address can't be read
+func TestTheSignInPagesAddressCantBeRead(t *testing.T) {
+	res := startWorkloads(t, run{remove: []string{"config/github/apps/planning.client-id", "config/github/apps/signin.json"}})
+	mentions(t, stopped(t, res, wlDir+"/plan.tfplan"), "config/github/apps/signin.json")
 }

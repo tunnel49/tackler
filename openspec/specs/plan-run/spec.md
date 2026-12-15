@@ -233,7 +233,7 @@ and SHALL then keep what the command sealed for Apply for one day.
 
 #### Scenario: The workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** it contains neither `secrets.` nor `create-github-app-token` nor `gandi` (any case), and its only permissions are `contents: read` and `id-token: write`
+- **THEN** it contains neither `secrets.` nor `create-github-app-token` nor `gandi` (any case), and its only permissions are `contents: read`, `id-token: write` and `issues: write`
 
 #### Scenario: The workflow runs the command once
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -458,3 +458,35 @@ missing or malformed. A valid run has `GITHUB_SERVER_URL=https://github.com` and
 - **WHEN** a valid run is made with `GITHUB_SERVER_URL` unset and `GITHUB_REPOSITORY=tackler`, or with `GITHUB_SERVER_URL=github.com` and `GITHUB_REPOSITORY` unset
 - **THEN** it stops with one message that names both `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`
 - **AND** it uses no stage, even when no stage would have changes
+
+### Requirement: The Plan workflow keeps the steps issue
+After keeping the sealed plan, `.github/workflows/plan.yaml` SHALL run `manual-issue` (spec
+`manual-steps-issue`) with the job's own GitHub token, in the directory where `stage plan-run`
+left `manual-steps.json`. Only that step SHALL get the GitHub token.
+
+#### Scenario: The workflow keeps the steps issue
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** exactly one step's `run:` contains `manual-issue`, after the step that keeps the sealed plan, with `GITHUB_TOKEN: ${{ github.token }}`
+- **AND** no other line contains `github.token`
+
+### Requirement: The run hands on stage 2's modules left out
+When the run planned stage `2-workloads`, it SHALL write `manual-steps.json` in its working
+directory: the modules stage 2 left out, each with the reason the run page gives, as a JSON list
+of objects with `module` and `reason` (`[]` when none was left out). Otherwise, and when the run
+stops, no `manual-steps.json` SHALL be left, not even an earlier run's.
+
+#### Scenario: Stage 2 planned with nothing left out
+- **WHEN** a valid run is made and no stage has changes
+- **THEN** `manual-steps.json` holds `[]`
+
+#### Scenario: Stage 2 planned with a module left out
+- **WHEN** a valid run is made of the repository's own `tofu/2-workloads/` with `config/github/apps/planning.client-id` missing, and stage `2-workloads` has changes in module `labels`
+- **THEN** `manual-steps.json` holds a list of one object with `module` `planning` and the reason the run page's line for `planning` gives
+
+#### Scenario: Stage 2 not reached
+- **WHEN** a valid run is made in which an earlier run left `manual-steps.json`, and stage `1-resman` has changes
+- **THEN** no `manual-steps.json` is left
+
+#### Scenario: A stopped run leaves no steps
+- **WHEN** a valid run is made in which an earlier run left `manual-steps.json`, and stage `2-workloads` can't be planned because OpenTofu fails
+- **THEN** the run stops and no `manual-steps.json` is left
