@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -181,5 +183,46 @@ func TestStepsThatCantBeRead(t *testing.T) {
 			}
 			noRequest(t, api)
 		})
+	}
+}
+
+// issueAddress is the address of issue n of the repository, as the fake gives it.
+func issueAddress(n int) string { return "https://github.com/" + repo + "/issues/" + strconv.Itoa(n) }
+
+// onlyIssue is the repository's one issue.
+func onlyIssue(t *testing.T, api *githubapi.Server) githubapi.Issue {
+	t.Helper()
+	issues := api.Issues(repo)
+	if len(issues) != 1 {
+		t.Fatalf("the repository has %d issues, want 1: %+v", len(issues), issues)
+	}
+	return issues[0]
+}
+
+func hasLine(text, line string) bool {
+	return slices.Contains(strings.Split(text, "\n"), line)
+}
+
+// Requirement: Open the issue when modules are left out
+
+// Scenario: No issue yet
+func TestNoIssueYet(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	res := runIssue(t, api, issueRun{})
+	succeeded(t, res)
+	i := onlyIssue(t, api)
+	if i.Title != title || i.User != bot || i.State != "open" || !slices.Equal(i.Labels, []string{label}) {
+		t.Errorf("issue = %+v, want open, %q, by %s, labelled %s", i, title, bot, label)
+	}
+	if line := "- `planning`: " + reason; !hasLine(i.Body, line) {
+		t.Errorf("the body has no line %q:\n%s", line, i.Body)
+	}
+	if !strings.Contains(i.Body, runURL) {
+		t.Errorf("the body doesn't hold the run's address %s:\n%s", runURL, i.Body)
+	}
+	for what, text := range map[string]string{"stdout": res.Stdout, "GITHUB_STEP_SUMMARY": res.Summary} {
+		if !strings.Contains(text, issueAddress(i.Number)) {
+			t.Errorf("%s doesn't name %s:\n%s", what, issueAddress(i.Number), text)
+		}
 	}
 }
