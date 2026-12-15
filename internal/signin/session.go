@@ -143,7 +143,7 @@ func (s *Service) home(w http.ResponseWriter, r *http.Request, se *session) {
 		Login, Failed, App string
 		NotInstalled       bool
 		Apps               []installation
-	}{se.login, failed, s.appName, !installed, list})
+	}{se.login, failed, s.appName, err == nil && !installed, list})
 }
 
 var homePage = template.Must(template.New("home").Parse(`<!DOCTYPE html>
