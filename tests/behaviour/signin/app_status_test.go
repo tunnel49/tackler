@@ -14,11 +14,10 @@ var tags = regexp.MustCompile(`<[^>]*>`)
 
 // cells are the texts of the cells of app's row in the table of Tackler's Apps, by column header.
 func cells(body, app string) map[string]string {
-	head, rest, ok := strings.Cut(body, "<th>Tackler's App</th>")
+	_, rest, ok := strings.Cut(body, "<th>Tackler's App</th>")
 	if !ok {
 		return nil
 	}
-	_ = head
 	header, rest, _ := strings.Cut(rest, "</tr>")
 	names := []string{"Tackler's App"}
 	for _, th := range strings.Split(header, "<th")[1:] {
@@ -214,7 +213,10 @@ func TestGitHubCantTell(t *testing.T) {
 		f.github.FailPath("GET", "/apps/t49-tackler-labels", 500, `{"message":"example-failure"}`)
 	})
 	p := s.get(t, "/", s.signedIn(t))
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "? example-failure…", "Key imported": "–"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "? …", "Key imported": "–"})
+	if !strings.Contains(cells(p.body, "t49-tackler-labels")["Created"], "example-failure") {
+		t.Errorf("t49-tackler-labels's Created cell doesn't hold example-failure:\n%s", p.body)
+	}
 	if !rowWith(p.body, "t49-tackler-labels", `href="/setup?app=t49-tackler-labels"`, `href="https://github.com/apps/t49-tackler-labels/installations/new"`) {
 		t.Errorf("no row of t49-tackler-labels holds example-failure with its setup and install pages:\n%s", p.body)
 	}
