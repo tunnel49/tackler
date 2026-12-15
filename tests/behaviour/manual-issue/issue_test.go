@@ -1,0 +1,130 @@
+// Behaviour tests for `manual-issue`, one per scenario of
+// openspec/changes/manual-steps-issue/specs/manual-steps-issue/spec.md. They call the command's
+// API in-process, manualissue.Main with its working directory, arguments, environment and
+// standard streams, against the fake GitHub API (internal/testsupport/githubapi) named by
+// GITHUB_API_URL.
+package manualissue_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/tackler/internal/manualissue"
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
+)
+
+// "A valid run", as the spec's conventions define it.
+const (
+	repo      = "tunnel49/tackler"
+	ghToken   = "ghs_example"
+	title     = "Tackler: steps to take by hand"
+	label     = "tackler:manual"
+	bot       = "github-actions[bot]"
+	runURL    = "https://github.com/tunnel49/tackler/actions/runs/555"
+	reason    = "App t49-tackler-tracking isn't ready: example-reason"
+	stepsFile = "manual-steps.json"
+	planning  = `[{"module":"planning","reason":"` + reason + `"}]`
+)
+
+// issueRun describes one run: a valid run unless changed.
+type issueRun struct {
+	steps   *string // manual-steps.json's content; nil: the valid run's; noFile: none
+	env     map[string]string
+	unset   []string
+	noLabel bool // the repository has no label tackler:manual
+}
+
+// noFile is a run with no manual-steps.json.
+var noFile = new(string)
+
+func steps(s string) *string { return &s }
+
+// result is what one run of manual-issue left.
+type result struct {
+	Code                    int
+	Stdout, Stderr, Summary string
+}
+
+// newAPI is the fake GitHub API of a valid run.
+func newAPI(t *testing.T, r issueRun) *githubapi.Server {
+	t.Helper()
+	api := githubapi.New(t)
+	api.SetRepo(repo)
+	if !r.noLabel {
+		api.SetLabel(repo, githubapi.Label{Name: label, Color: "ededed"})
+	}
+	return api
+}
+
+// runIssue runs manual-issue as r describes against api.
+func runIssue(t *testing.T, api *githubapi.Server, r issueRun) result {
+	t.Helper()
+	dir := t.TempDir()
+	content := planning
+	if r.steps != nil {
+		content = *r.steps
+	}
+	if r.steps != noFile {
+		if err := os.WriteFile(filepath.Join(dir, stepsFile), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	summary := filepath.Join(t.TempDir(), "summary")
+	env := map[string]string{
+		"GITHUB_REPOSITORY":   repo,
+		"GITHUB_API_URL":      api.URL(),
+		"GITHUB_TOKEN":        ghToken,
+		"GITHUB_SERVER_URL":   "https://github.com",
+		"GITHUB_RUN_ID":       "555",
+		"GITHUB_STEP_SUMMARY": summary,
+	}
+	for k, v := range r.env {
+		env[k] = v
+	}
+	for _, name := range r.unset {
+		delete(env, name)
+	}
+	var environ []string
+	for k, v := range env {
+		environ = append(environ, k+"="+v)
+	}
+	var stdout, stderr bytes.Buffer
+	code := manualissue.Main(dir, nil, environ, &stdout, &stderr)
+	page, _ := os.ReadFile(summary)
+	res := result{Code: code, Stdout: stdout.String(), Stderr: stderr.String(), Summary: string(page)}
+	if strings.Contains(res.Stdout+res.Stderr, ghToken) {
+		t.Errorf("the token is shown:\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	return res
+}
+
+// ours is the issue of a valid run: open, with the title, opened by the job's bot.
+func ours(number int, body string, labels ...string) githubapi.Issue {
+	return githubapi.Issue{Number: number, Title: title, Body: body, User: bot, Labels: labels}
+}
+
+func succeeded(t *testing.T, res result) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+}
+
+// Requirement: The issue is left alone when stage 2 wasn't planned
+
+// Scenario: Stage 2 not reached
+func TestStage2NotReached(t *testing.T) {
+	api := newAPI(t, issueRun{})
+	api.SetIssue(repo, ours(7, "older"))
+	res := runIssue(t, api, issueRun{steps: noFile})
+	succeeded(t, res)
+	if n := len(api.Requests()); n != 0 {
+		t.Errorf("%d requests made, want none: %+v", n, api.Requests())
+	}
+	if !strings.Contains(res.Stdout, "left as it is") {
+		t.Errorf("stdout doesn't say the issue is left as it is:\n%s", res.Stdout)
+	}
+}
