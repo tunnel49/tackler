@@ -63,3 +63,14 @@ func TestTheSignInAppIsInstalled(t *testing.T) {
 		t.Errorf("GET / = %d with\n%s\nwant 200 without an install link", p.status, p.body)
 	}
 }
+
+// Scenario: The installed Apps couldn't be read
+func TestTheInstalledAppsCouldntBeRead(t *testing.T) {
+	s := start(t)
+	cookie := s.signedIn(t)
+	s.github.FailPath("GET", "/orgs/tunnel49/installations", 502, `{"message":"Server Error"}`)
+	p := s.get(t, "/", cookie)
+	if !strings.Contains(p.body, "Server Error") || strings.Contains(p.body, "installations/new") {
+		t.Errorf("GET / = %d with\n%s\nwant GitHub's failure and no install link", p.status, p.body)
+	}
+}
