@@ -58,6 +58,9 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if !found || named == "" {
 		return stop(stderr, "that isn't the string from the setup page: copy the whole string from the setup page, <App name>:<code>")
 	}
+	if !tacklers(dir, named) {
+		return stop(stderr, fmt.Sprintf("the string names the App %s, which isn't one of Tackler's Apps (named in %s/<role>.json): copy the whole string from the setup page", named, appsDir))
+	}
 	if !codeForm.MatchString(code) {
 		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
 	}
@@ -168,6 +171,24 @@ func readCode(path string) (string, error) {
 		return "", errors.New("the run's event (GITHUB_EVENT_PATH) is not JSON")
 	}
 	return strings.Join(strings.Fields(event.Inputs.Code), ""), nil
+}
+
+// tacklers says whether name is the name of one of the manifests in dir.
+func tacklers(dir, name string) bool {
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var m struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(data, &m) == nil && m.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory

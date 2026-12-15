@@ -495,7 +495,7 @@ func chosen(t *testing.T, r importRun) string {
 
 // Scenario: An App other than the one chosen is imported and the run says so
 func TestAnAppOtherThanTheOneChosenIsImportedAndTheRunSaysSo(t *testing.T) {
-	res, _ := runImport(t, importRun{app: "t49-tackler-repos"})
+	res, _ := runImport(t, importRun{app: "t49-tackler-repos", manifests: []string{"labels", "repos"}})
 	if res.Code == 0 {
 		t.Errorf("exit 0, want a stop: the run is named after another App")
 	}
