@@ -196,10 +196,11 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
 https://tackler-737222645890.europe-north1.run.app, the page shows each App's status and its
-next step (not installed, too few repositories, permissions to approve). For each missing one:
+next step (not created, not installed, too few repositories, permissions to approve). For each
+App not created:
 
-1. Open https://tackler-737222645890.europe-north1.run.app/setup, follow the App's link
-   (`/setup?app=<name>`), press **Create** and confirm on GitHub. The page then shows one
+1. Follow its row's **create it** link (`/setup?app=<name>`), press **Create** and confirm on
+   GitHub. The page then shows one
    string to copy, `<App name>:<code>`. (Stage 2 gives the service every manifest in
    `config/github/apps/`, so a new or changed manifest reaches the page with the next stage 2
    Apply.)
