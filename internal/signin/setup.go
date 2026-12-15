@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 )
 
@@ -32,6 +33,9 @@ func readManifest(value, address string) (manifest, name string, err error) {
 	return string(b), name, err
 }
 
+// appNameForm is the form of an App's name: it goes into addresses and the string to copy.
+var appNameForm = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
 // readAppManifests are the other Apps' manifests in value, APP_MANIFESTS, or an error when
 // value isn't a JSON array of named Apps.
 func readAppManifests(value string) ([]map[string]any, error) {
@@ -40,8 +44,12 @@ func readAppManifests(value string) ([]map[string]any, error) {
 		return nil, errors.New("APP_MANIFESTS isn't a JSON array of App manifests")
 	}
 	for i, m := range apps {
-		if name, _ := m["name"].(string); name == "" {
+		name, _ := m["name"].(string)
+		if name == "" {
 			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d has no name", i+1)
+		}
+		if !appNameForm.MatchString(name) {
+			return nil, fmt.Errorf("APP_MANIFESTS: manifest %d's name %q isn't letters, digits and hyphens", i+1, name)
 		}
 	}
 	return apps, nil
