@@ -237,8 +237,9 @@ drift check: tackler#153.
   memory, the secret read per use, failed revocations tried again; `/setup?app=<name>` creates
   the sign-in App from `SIGNIN_MANIFEST` and any other App from `APP_MANIFESTS` (plain `/setup`
   leads to `/`), and
-  shows `<App>:<code>` to import; signed in, each App's row says whether its key is imported,
-  read from Cloud KMS (`KEYRING`, `APP_KEYS`, `APP_IMPORT_URL`)), logic in
+  shows `<App>:<code>` to import; signed in, each App's row has a `✓`/`✗` column per check (created, key imported
+  (read from Cloud KMS: `KEYRING`, `APP_KEYS`, `APP_IMPORT_URL`), installed, right
+  repositories, permissions)), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line; `Span`, a run page's code span that a backtick can't break), `internal/runpage` (the one writer of the run page: `Append` writes a section to

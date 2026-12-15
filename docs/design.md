@@ -1098,9 +1098,14 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
   call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
   context, at most 5 pages. From a complete list the page also shows a row per Tackler App (the
-  sign-in App, then `APP_MANIFESTS`'s): an App not installed is looked up on GitHub with the
+  sign-in App, then `APP_MANIFESTS`'s), one column per check: Created, Key imported, Installed,
+  Right repositories, Permissions, each `✓`, `✗`, `–` (not checked: doesn't apply, or the App
+  isn't created or installed) or `?` with the upstream message; the next step is the first failed
+  check's links, and a row is ready when no cell is `✗` or `?` (change `app-status-checks`).
+  Right repositories is all of them for an App of `APP_MANIFESTS`, any for the sign-in App. An
+  App not installed is looked up on GitHub with the
   user token (`GET /apps/<name>`, the same for every App; change `app-setup-from-github`):
-  known, "not installed" with its install page; 404, "not created" with its setup page
+  known, Created `✓`, Installed `✗` with its install page; 404, Created `✗` with its setup page
   (`/setup?app=<name>`); any other answer, GitHub's message with both. (GitHub
   may answer 404 for a private App to a user token; then an existing App is offered Create, and
   GitHub refuses a second App of that name.) Otherwise: a module App on selected repositories only, or permissions other than its
@@ -1114,7 +1119,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   imported), the key (change `app-key-readiness`): with the metadata server's token, got once per
   page, Cloud KMS lists `KEYRING`'s keys filtered by `labels.tackler-role=<APP_KEYS value>` (one,
   else the count is the row's problem) and that key's `ENABLED` versions (`pageSize=1`); none is
-  "key not imported", linking `APP_IMPORT_URL` and the App's advanced settings (to delete and
+  Key imported `✗`, linking `APP_IMPORT_URL` and the App's advanced settings (to delete and
   create it again once the code has expired); a failed answer is shown with the import link.
   `APP_KEYS` must name exactly `APP_MANIFESTS`'s Apps. When that list is complete and lacks the sign-in App, the page
   links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
