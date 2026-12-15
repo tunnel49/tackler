@@ -28,8 +28,12 @@ func (s *Service) statuses(list []installation) []appStatus {
 			rows = append(rows, appStatus{Name: name, Status: "ready"})
 			continue
 		}
+		setup := "/setup?app=" + name
+		if name == s.appName {
+			setup = "/setup"
+		}
 		rows = append(rows, appStatus{Name: name, Status: "not installed", Links: []link{
-			{"create it", "/setup?app=" + name},
+			{"create it", setup},
 			{"install it", "https://github.com/apps/" + name + "/installations/new"},
 		}})
 	}
