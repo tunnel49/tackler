@@ -141,7 +141,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   contact keeps the address in the state, but no plan text shows it.
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
-  (created from their manifests on the App bootstrap page; their keys go into Cloud KMS, and
+  (created from their manifests on the sign-in page's `/setup`; their keys go into Cloud KMS, and
   the sign-in App's client ID and secret into `github-app-signin`, through Setup · Import an
   App key, `cmd/app-import`; see "App import"), and on a new organization the three policies Google
   sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
@@ -367,10 +367,15 @@ impersonation; the job's sign-in itself is left as it is.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page, and for
   stage 2, when it left modules out, a section "## Stage 2-workloads: modules left out" with a
-  line per module: the App, what is missing and what to do (the App bootstrap page
-  https://tunnel49.github.io/loom/tackler/apps/ for a manifest or client ID, `Setup · Import an
-  App key` with that page's one-time code for a key). The saved plan is
-  `tofu/<stage>/plan.tfplan`, kept only when there are changes.
+  line per module: the App, what is missing and what to do (the sign-in page's
+  `/setup?app=<App>`, `/setup` when the manifest can't be read, for a manifest or client ID;
+  `Setup · Import an App key` with the string that page shows for a key). The sign-in page's
+  address is the callback of `config/github/apps/signin.json` without its path, read only when a
+  module is left out (it can't be read: the plan stops naming the file). The saved plan is
+  `tofu/<stage>/plan.tfplan`, kept only when there are changes. `stage plan-run`, when it planned
+  stage 2, also leaves `manual-steps.json` in its working directory (the modules left out with
+  their reasons, `[]` when none; removed at the start and on every stop, so it exists only when
+  this run planned stage 2) for the steps issue (below).
 - **Stops** (exit 1, one `::error::` line, no results, no saved plan): bad settings, unknown stage,
   a code file that can't be read, an `import` block Plan can't check, the key ring can't be
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
@@ -1283,3 +1288,18 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   out; an empty set is refused), so the run plans and applies only the bootstrap set and an
   assertion on anything outside it fails. A stale address would plan nothing and still succeed,
   so a text check compares each address with the stage's `resource` blocks.
+
+## The steps issue (`manual-issue`)
+
+Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
+`manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
+(`issues: write`, the only step that gets it; the token never reaches the step that runs
+OpenTofu). It reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
+stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
+replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is
+the open one titled "Tackler: steps to take by hand" opened by `github-actions[bot]` (listed with
+`creator=`, 100 a page), never one anyone else opened. It is labelled `tackler:manual` only when
+the repository already has that label: stage 2's `labels` module creates it, and it needs the
+very Apps the issue may report missing, while an issue naming a missing label would make GitHub
+create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
+

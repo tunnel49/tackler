@@ -30,10 +30,10 @@
 
 ## 4. The Plan workflow (plan-run)
 
-- [ ] 4.1 Scenario "The workflow holds no GitHub or Gandi credential" (`issues: write`)
-- [ ] 4.2 Scenario "The workflow keeps the steps issue"
+- [x] 4.1 Scenario "The workflow holds no GitHub or Gandi credential" (`issues: write`)
+- [x] 4.2 Scenario "The workflow keeps the steps issue"
 
 ## 5. The label and documentation
 
-- [ ] 5.1 Scenario "Stage 2 is planned with Tackler's provider and no network" (`tackler:manual` in `config/github/labels.yaml`)
-- [ ] 5.2 Update docs/design.md, docs/bootstrap.md and CLAUDE.md
+- [x] 5.1 Scenario "Stage 2 is planned with Tackler's provider and no network" (`tackler:manual` in `config/github/labels.yaml`)
+- [x] 5.2 Update docs/design.md, docs/bootstrap.md and CLAUDE.md
