@@ -109,7 +109,7 @@ instance and none when it takes no requests.
 
 #### Scenario: CPU is kept between requests
 - **WHEN** stage 2 is planned with the stage 2 test inputs
-- **THEN** the service's container has CPU idling off (`cpu_idle` false)
+- **THEN** the service's container has CPU idling off (`cpu_idle` false) and sets limits of `cpu` `1000m` and `memory` `512Mi` (without other resources, the provider sends no resources and Cloud Run idles the CPU)
 - **AND** its revision template's minimum instance count is 0 or unset
 
 ### Requirement: The App's callback is the service's own address

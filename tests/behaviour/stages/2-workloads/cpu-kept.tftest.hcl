@@ -1,5 +1,5 @@
 # Scenario: CPU is kept between requests
-# (openspec/changes/signin-cpu-kept-with-limits/specs/signin-service/spec.md: the limits are
+# (openspec/changes/archive/2026-12-15-signin-cpu-kept-with-limits/specs/signin-service/spec.md: the limits are
 # what makes the provider send the resources; it never sends cpu_idle false, run 49432524672.)
 
 mock_provider "github" {
