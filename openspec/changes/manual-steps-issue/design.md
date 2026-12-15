@@ -8,7 +8,7 @@ Stage 2's App readiness is only known inside `stage plan-run`, which runs OpenTo
 
 ### Decision 1: A separate command, with the job's own token, in its own step
 
-`stage plan-run` hands the modules left out on through `GITHUB_OUTPUT` (`manual-steps`, one line of JSON), and a later step runs `manual-issue` with `GITHUB_TOKEN: ${{ github.token }}`. The token never reaches the step that runs OpenTofu and gcloud, and `stage` gains no GitHub client. The job's token is enough: it only edits issues of its own repository (`issues: write`), it can't approve an Apply (Apply's approval is the `apply` environment's reviewer), and it is revoked when the job ends. A GitHub App token was rejected: it would need a new App and key for a job any repository token can do.
+`stage plan-run` hands the modules left out on in a file, `manual-steps.json`, and a later step runs `manual-issue` with `GITHUB_TOKEN: ${{ github.token }}`. The token never reaches the step that runs OpenTofu and gcloud, and `stage` gains no GitHub client. The job's token is enough: it only edits issues of its own repository (`issues: write`), it can't approve an Apply (Apply's approval is the `apply` environment's reviewer), and it is revoked when the job ends. A GitHub App token was rejected: it would need a new App and key for a job any repository token can do.
 
 Alternative rejected: `stage plan-run` opening the issue itself. It would put a GitHub token in the environment of the step that runs OpenTofu.
 
@@ -16,9 +16,9 @@ Alternative rejected: `stage plan-run` opening the issue itself. It would put a 
 
 The label `tackler:manual` is created by stage 2's `labels` module, which needs the labels App and the read-only App: the very Apps whose absence the issue reports. So the label can be missing when the issue is most needed. The command finds its issue among the open issues opened by `github-actions[bot]` (`creator=github-actions[bot]`) with the fixed title, and adds the label only when the repository already has it (asking for an issue with a label GitHub doesn't have would make GitHub create it, and stage 2's later create would then fail). Filtering by author also keeps a public repository's other users from steering the bot to edit or close their issue.
 
-### Decision 3: Absent output means "not reached"
+### Decision 3: A file, and its absence means "not reached"
 
-Plan stops at the first stage with changes, so stage 2 is often not planned. Then `manual-steps` isn't written, the step gets an empty `MANUAL_STEPS`, and the issue keeps whatever the last run that reached stage 2 said. `[]` means stage 2 was planned and nothing was left out, which closes the issue.
+Plan stops at the first stage with changes, so stage 2 is often not planned. Then no `manual-steps.json` is left (an earlier run's is removed at the start), and the issue keeps whatever the last run that reached stage 2 said. `[]` means stage 2 was planned and nothing was left out, which closes the issue. A file rather than a `GITHUB_OUTPUT` line because several specs fix the run's outputs to exactly four lines.
 
 ### Decision 4: The sign-in page's address comes from the sign-in App's manifest
 

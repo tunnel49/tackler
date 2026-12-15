@@ -647,7 +647,7 @@ func TestOutputsOfARunThatStopsAtAStage(t *testing.T) {
 func TestOutputsOfARunWithNothingToApply(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=", "changes=false", "modules=", "state-generation=", "manual-steps=[]")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=", "changes=false", "modules=", "state-generation=")
 }
 
 // Scenario: Run outputs are appended, not overwritten
