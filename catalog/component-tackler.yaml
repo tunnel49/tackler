@@ -1,0 +1,29 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler
+  title: Tackler stages
+  description: The OpenTofu stages and the Plan and Apply workflows that run them.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+    backstage.io/source-location: url:https://github.com/tunnel49/tackler/tree/main/
+  links:
+    - url: https://github.com/tunnel49/tackler/blob/main/docs/design.md
+      title: Design
+spec:
+  type: pipeline
+  lifecycle: production
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - component:tackler-github-provider
+    - resource:tackler-seed-project
+    - resource:tackler-state-bucket
+    - resource:tackler-key-ring
+    - resource:t49-tackler-plan
+    - resource:t49-tackler-labels
+    - resource:t49-tackler-repos
+    - resource:t49-tackler-tracking

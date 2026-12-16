@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: foundation
+  title: Folder foundation
+  description: Holds the seed project and the logs project (stage 0).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tunnel49-net

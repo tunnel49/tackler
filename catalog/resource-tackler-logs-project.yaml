@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-logs-project
+  title: Logs project
+  description: The organization's audit logs (bucket audit-logs) and the billing export.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: confidential
+spec:
+  type: gcp-project
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:foundation

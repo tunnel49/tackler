@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: t49-tackler-plan
+  title: App t49-tackler-plan
+  description: Read-only App for stage 2's Plan.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/tackler/blob/main/config/github/apps/readonly.json
+    tunnel49.net/client-id: Iv23li57O2MUcd2DNRUc
+    tunnel49.net/permission-ceiling: administration=read,issues=read,metadata=read,issue_types=read,organization_projects=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: kms
+spec:
+  type: github-app
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tackler-key-ring
