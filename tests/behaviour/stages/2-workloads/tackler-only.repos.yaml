@@ -1,0 +1,3 @@
+# The test repositories with loom taken out.
+tackler:
+  delete_branch_on_merge: true

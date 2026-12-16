@@ -71,6 +71,6 @@ Stage 2 SHALL plan its labels from the configuration and the state alone with Ta
 provider, with the placeholder token `none`, sending no request to GitHub.
 
 #### Scenario: Stage 2 is planned with Tackler's provider and no network
-- **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/labels.yaml` and `config/gcp/units.yaml`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
-- **THEN** the plan succeeds and proposes creating `tackler:smoke` and `tackler:manual` in `tackler` and nothing else
+- **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs and `none` as the `repos` module's token, the repository's `config/github/labels.yaml`, `config/github/repos.yaml` and `config/gcp/units.yaml`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
+- **THEN** the plan succeeds and proposes creating `tackler:smoke` and `tackler:manual` in `tackler`, the repository settings that `config/github/repos.yaml` lists, and nothing else
 - **AND** the fake GitHub API received no request

@@ -213,10 +213,10 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
-## Stage 2 (specs: `github-labels`, `unit-projects`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `github-repo-settings`, `unit-projects`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object (so far `modules/labels`), each unit's Google projects
+module per kind of object (so far `modules/labels` and `modules/repos`), each unit's Google projects
 (`modules/unit`, one per unit, calling `modules/project` once per project). DNS at Gandi was
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
 hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
@@ -260,9 +260,14 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
+- **Repository settings:** for each repository `config/github/repos.yaml` lists, one
+  `github_repository_settings` with its `delete_branch_on_merge` (`modules/repos`, keyed by
+  repository): today tackler, loom and temple, all on, so GitHub deletes a PR's branch once it
+  merges (tackler#125). A repository taken out is only forgotten: its settings stay on GitHub.
 - **One credential per module:** no default `github` provider configuration; the
-  labels module gets `github.labels`, whose token is `var.token_labels`, an ephemeral input
-  (`none` at Plan; at Apply the labels App's token). A text
+  labels module gets `github.labels`, whose token is `var.token_labels`, and the repos module
+  `github.repos`, whose token is `var.token_repos`, ephemeral inputs
+  (`none` at Plan; at Apply the module's App's token). A text
   check fails code where a module would borrow another's provider or token.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
   `billing_account`, `seed_project`, `seed_project_number`, `signin_image` (the sign-in
@@ -981,7 +986,7 @@ For an organization set up from main, at the cut-over:
 Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
 providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
-(the only Go code with dependencies). Stage 2's labels module uses it; the build for Plan and
+(the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".
 
 - **Source and installation:** `tunnel49.local/tackler/github`, a hostname no registry answers.
@@ -998,11 +1003,19 @@ Apply is in "Stage 2".
   request. A label not found is taken as gone only if its repository answers; a 404 for the
   repository too fails the read, so a repository the token can't see never empties the state.
   Delete takes a 404 as done. 401 and 403 are explained, the 403 naming what was attempted.
-- **No import:** the resource has no import, so OpenTofu refuses one before any call. Main's
+- **`github_repository_settings`:** `repository` and `delete_branch_on_merge`, `id` the
+  repository's name. Settings of an existing repository, never the repository itself: Create and
+  Update send one `PATCH` of the repository holding only `delete_branch_on_merge` (GitHub
+  answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
+  repository; Delete writes nothing. GitHub shows merge settings only to a token with the
+  contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
+  state's value: Plan can't see a change made by hand, and every apply that creates or updates
+  still writes it. A repository that answers 404 fails the read. A new `repository` replaces it.
+- **No import:** neither resource has an import, so OpenTofu refuses one before any call. Main's
   could be imported; adopting waits for the adopt mode (tackler#48).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
-  proxies and no credential, against the fake GitHub API's labels and issues. After every test,
+  proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)

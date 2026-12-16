@@ -703,43 +703,59 @@ func mentions(problems []string, s string) bool {
 // configuration it names, and the module's own source directory.)
 func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
 	t.Parallel()
+	holdsOnlyItsCredential(t, "labels")
+}
+
+// Scenario: The repos module holds only the repos credential
+// (read from the code as the labels module's.)
+func TestTheReposModuleHoldsOnlyTheReposCredential(t *testing.T) {
+	t.Parallel()
+	holdsOnlyItsCredential(t, "repos")
+}
+
+// holdsOnlyItsCredential checks that stage 2's module named module is given exactly
+// github.<module>, which no other module is given, whose token is var.token_<module> and owner
+// var.owner, and that the module's source declares no provider configuration of its own.
+func holdsOnlyItsCredential(t *testing.T, module string) {
+	t.Helper()
 	files := readStage(t, "2-workloads")
 	own, inModules := stageOwnFiles(files, "2-workloads")
-	var labels *hclBlock
+	alias := "github." + module
+	var called *hclBlock
 	for _, m := range hclBlocks(own, "module") {
 		given := githubConfigs(m.body)
-		if m.name == "labels" {
-			labels = &m
-			if len(given) != 1 || given[0] != "github.labels" {
-				t.Errorf("%s:%d: module \"labels\" is given the GitHub provider configurations %q, want exactly [github.labels]", m.file, m.line, given)
+		if m.name == module {
+			called = &m
+			if len(given) != 1 || given[0] != alias {
+				t.Errorf("%s:%d: module %q is given the GitHub provider configurations %q, want exactly [%s]", m.file, m.line, module, given, alias)
 			}
 			continue
 		}
-		if slices.Contains(given, "github.labels") {
-			t.Errorf("%s:%d: module %q is given github.labels, the labels module's configuration", m.file, m.line, m.name)
+		if slices.Contains(given, alias) {
+			t.Errorf("%s:%d: module %q is given %s, the %s module's configuration", m.file, m.line, m.name, alias, module)
 		}
 	}
-	if labels == nil {
-		t.Fatalf("tofu/2-workloads/ calls no module \"labels\"")
+	if called == nil {
+		t.Fatalf("tofu/2-workloads/ calls no module %q", module)
 	}
 	var config *hclBlock
 	for _, p := range hclBlocks(own, "provider") {
-		if p.name == "github" && attr(p.body, "alias") == `"labels"` {
+		if p.name == "github" && attr(p.body, "alias") == `"`+module+`"` {
 			config = &p
 		}
 	}
 	if config == nil {
-		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias "labels"`)
+		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias %q`, module)
 	}
-	if got := attr(config.body, "token"); got != "var.token_labels" {
-		t.Errorf("%s:%d: github.labels's token is %q, want var.token_labels", config.file, config.line, got)
+	if got := attr(config.body, "token"); got != "var.token_"+module {
+		t.Errorf("%s:%d: %s's token is %q, want var.token_%s", config.file, config.line, alias, got, module)
 	}
 	if got := attr(config.body, "owner"); got != "var.owner" {
-		t.Errorf("%s:%d: github.labels's owner is %q, want var.owner", config.file, config.line, got)
+		t.Errorf("%s:%d: %s's owner is %q, want var.owner", config.file, config.line, alias, got)
 	}
-	source := strings.Trim(attr(labels.body, "source"), `"`)
+	source := strings.Trim(attr(called.body, "source"), `"`)
 	if !strings.HasPrefix(source, "./modules/") {
-		t.Fatalf("%s:%d: module \"labels\" has source %q, want a directory under ./modules/", labels.file, labels.line, source)
+		t.Fatalf("%s:%d: module %q has source %q, want a directory under ./modules/", called.file, called.line, module, source)
 	}
 	dir := path.Join("tofu/2-workloads", source) + "/"
 	read := 0
@@ -749,11 +765,11 @@ func TestTheLabelsModuleHoldsOnlyTheLabelsCredential(t *testing.T) {
 		}
 		read++
 		for _, p := range hclBlocks([]codeFile{f}, "provider") {
-			t.Errorf("%s:%d: the labels module declares a provider %q configuration of its own", p.file, p.line, p.name)
+			t.Errorf("%s:%d: the %s module declares a provider %q configuration of its own", p.file, p.line, module, p.name)
 		}
 	}
 	if read == 0 {
-		t.Errorf("no .tf file read in %s, the labels module's source", dir)
+		t.Errorf("no .tf file read in %s, the %s module's source", dir, module)
 	}
 }
 
