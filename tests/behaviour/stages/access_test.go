@@ -190,7 +190,7 @@ func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testin
 		name:   "A run counts as approved only when the approver started its first attempt",
 		stage:  "0-bootstrap",
 		file:   "approved-run.tftest.hcl",
-		config: "approved-run.org.yaml",
+		config: "approved-run.org-setup",
 	})
 }
 
@@ -243,7 +243,7 @@ func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
 		name:   "Configured roles reach the read-write identities",
 		stage:  "0-bootstrap",
 		file:   "configured-roles.tftest.hcl",
-		config: "configured-roles.org.yaml",
+		config: "configured-roles.org-setup",
 	})
 }
 
@@ -256,11 +256,11 @@ func TestARoleForAReadOnlyIdentityIsRefused(t *testing.T) {
 		name:       "A role for a read-only identity is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-read-only-role.tftest.hcl",
-		config:     "refuse-read-only-role.org.yaml",
+		config:     "refuse-read-only-role.org-setup",
 		failingRun: "read_only_role_is_refused",
 		// design.md, Decision 8: the precondition's message.
 		want: []string{
-			"config/gcp/org.yaml gives bootstrap-ro a role under stages.seed_project",
+			"config/gcp/org-setup/projects/core/iac-0.yaml gives bootstrap-ro a role under stages",
 			"read-only identities hold no role",
 		},
 	})
@@ -273,11 +273,11 @@ func TestARoleForAnUnknownIdentityIsRefused(t *testing.T) {
 		name:       "A role for an unknown identity is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-unknown-identity.tftest.hcl",
-		config:     "refuse-unknown-identity.org.yaml",
+		config:     "refuse-unknown-identity.org-setup",
 		failingRun: "unknown_identity_is_refused",
 		// design.md, Decision 8: the precondition's message.
 		want: []string{
-			"config/gcp/org.yaml names audit-rw under stages.organization",
+			"config/gcp/org-setup/organization/.config.yaml names audit-rw under stages",
 			"not an identity of Tackler",
 		},
 	})
@@ -433,7 +433,7 @@ func TestTheCloudRunRolesAreGrantedWithoutACondition(t *testing.T) {
 }
 
 // Scenario: The workloads read-write identity manages Cloud Run
-// (with the repository's config/gcp/org.yaml; the run checks the custom role and its grant by
+// (with the repository's config/gcp/org-setup/; the run checks the custom role and its grant by
 // address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
 // prints, for a predefined Cloud Run role.)
 func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
@@ -461,7 +461,7 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 // Requirement: Stage 0's read-write identity can make the image repository
 
 // Scenario: The bootstrap read-write identity manages Artifact Registry
-// (with the repository's config/gcp/org.yaml)
+// (with the repository's config/gcp/org-setup/)
 func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -474,7 +474,7 @@ func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
 // Requirement: No read-only identity reaches the sign-in service's objects
 
 // Scenario: Nothing new for Plan
-// (with the repository's config/gcp/org.yaml; every planned grant, whatever its address, is
+// (with the repository's config/gcp/org-setup/; every planned grant, whatever its address, is
 // read from the plan `tofu test -verbose` prints. The check fails when it read no grant on one
 // of the objects or of the roles, so it can't rot into reading nothing.)
 func TestNothingNewForPlan(t *testing.T) {

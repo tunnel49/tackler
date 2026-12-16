@@ -1,6 +1,6 @@
 # Scenario: An address in the configuration is refused
 # (openspec/specs/organization-baseline/spec.md.)
-# Planned with the scenario's configuration (refuse-contact-address.org.yaml), which lists the
+# Planned with the scenario's configuration (refuse-contact-address.org-setup/), which lists the
 # contact alice@example.com. The run must fail; the Go test reads its message, which names the
 # entry, and a failed plan plans nothing.
 

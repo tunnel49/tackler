@@ -1,0 +1,6 @@
+contacts:
+  alice@example.com:
+  - SECURITY
+stages:
+  bootstrap-rw:
+  - roles/resourcemanager.organizationAdmin

@@ -1,0 +1,3 @@
+# Test configuration for the scenario "An address in the configuration is refused": the contact
+# alice@example.com under contacts:, where only alerts (the address the stage is given) may stand.
+approver_github_id: '97741965'

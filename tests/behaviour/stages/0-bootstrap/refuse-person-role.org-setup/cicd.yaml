@@ -1,0 +1,3 @@
+# Test configuration for the scenario "A role for a person is refused": user:alice@example.com
+# gets a role on the organization under groups:, where only a group's address may stand.
+approver_github_id: '97741965'

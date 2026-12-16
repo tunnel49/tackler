@@ -1,0 +1,6 @@
+# Folder units: what each stage's read-write service account may do there, beyond its state
+# (tofu/0-bootstrap/access.tf; read-write identities only, as in organization/.config.yaml).
+# Stage 1 is confined to this folder; stage 2 gets its roles on each unit folder from stage 1.
+stages:
+  resman-rw:
+    - roles/resourcemanager.folderAdmin

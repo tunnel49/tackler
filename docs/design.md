@@ -40,7 +40,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `tacklerKeyLister` first).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
-  `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
+  `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
   Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
@@ -58,9 +58,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
   (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
   `workloads-rw` reads `outputs/`; and the roles
-  `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
-  `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
-  makes).
+  `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
+  project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
+  `units` stage 0 makes; `billing-accounts/default.yaml`).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
   read-only identity, or for any name that is not one of the three read-write identities, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
@@ -115,7 +115,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   `units` and the object stage 0 hands on, the `outputs/` grants, App key grants, the app-import
   roles, the whole organization baseline). The bootstrap program's
   new-organization run applies it (below; `docs/bootstrap.md`).
-- **Organization baseline** (`organization.tf`, from `config/gcp/org.yaml`; main's names and
+- **Organization baseline** (`organization.tf`, from `config/gcp/org-setup/`; main's names and
   resource addresses, so the cut-over carries main's state entries over): folder `foundation`
   under the organization (`prevent_destroy`); the admin groups' roles on the organization and
   the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the

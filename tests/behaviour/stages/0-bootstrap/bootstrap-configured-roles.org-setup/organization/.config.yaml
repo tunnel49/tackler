@@ -1,0 +1,3 @@
+stages:
+  bootstrap-rw:
+  - roles/resourcemanager.organizationAdmin

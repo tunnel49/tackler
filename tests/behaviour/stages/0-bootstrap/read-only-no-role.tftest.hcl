@@ -1,6 +1,6 @@
 # Scenario: A read-only identity holds no role on a project, folder, the organization or billing
 # (openspec/specs/stage-access/spec.md.)
-# Runs with the repository's config/gcp/org.yaml.
+# Runs with the repository's config/gcp/org-setup/.
 
 mock_provider "google" {}
 

@@ -250,7 +250,7 @@ func TestARuleTakenOutIsLifted(t *testing.T) {
 		name:     "A rule taken out is lifted",
 		stage:    "0-bootstrap",
 		file:     "rule-lifted.tftest.hcl",
-		config:   "rule-lifted.org.yaml",
+		config:   "rule-lifted.org-setup",
 		policies: "rule-lifted.org-policies.yaml",
 		planRun:  "plan_with_the_rule_taken_out",
 		want:     []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
@@ -267,7 +267,7 @@ func TestConfiguredGroupRolesAreGrantedToTheGroup(t *testing.T) {
 		name:   "Configured group roles are granted to the group",
 		stage:  "0-bootstrap",
 		file:   "group-roles.tftest.hcl",
-		config: "group-roles.org.yaml",
+		config: "group-roles.org-setup",
 	})
 }
 
@@ -290,9 +290,9 @@ func TestARoleForAPersonIsRefused(t *testing.T) {
 		name:       "A role for a person is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-person-role.tftest.hcl",
-		config:     "refuse-person-role.org.yaml",
+		config:     "refuse-person-role.org-setup",
 		failingRun: "role_for_a_person_is_refused",
-		want:       []string{"config/gcp/org.yaml names user:alice@example.com under groups.organization"},
+		want:       []string{"config/gcp/org-setup/organization/.config.yaml names user:alice@example.com under groups"},
 	})
 }
 
@@ -316,9 +316,9 @@ func TestAnAddressInTheConfigurationIsRefused(t *testing.T) {
 		name:       "An address in the configuration is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-contact-address.tftest.hcl",
-		config:     "refuse-contact-address.org.yaml",
+		config:     "refuse-contact-address.org-setup",
 		failingRun: "address_in_the_configuration_is_refused",
-		want:       []string{"config/gcp/org.yaml names alice@example.com under contacts"},
+		want:       []string{"config/gcp/org-setup/organization/.config.yaml names alice@example.com under contacts"},
 	})
 }
 
@@ -361,7 +361,7 @@ func TestThePlanDoesntShowTheAddress(t *testing.T) {
 
 // Scenario: Only groups and the sink get the baseline's grants
 // (Every planned grant whose address isn't one of stage-access's in grantAddresses, code_test.go,
-// must name a group of the repository's configuration, config/gcp/org.yaml, or the sink's
+// must name a group of the repository's configuration, config/gcp/org-setup/, or the sink's
 // identity, the stand-in the scenario file gives it.)
 func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
 	t.Parallel()

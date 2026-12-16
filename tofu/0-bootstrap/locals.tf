@@ -1,7 +1,33 @@
 locals {
-  # What to grant beyond each stage's state (config/gcp/org.yaml): read from the repository,
-  # not from Google Cloud.
-  org = yamldecode(file("${path.module}/../../config/gcp/org.yaml"))
+  # The organization's configuration, read from the repository, not from Google Cloud: files of
+  # FAST's dataset (FAST v61.0.0) under config/gcp/org-setup/, one per object. A file left out
+  # holds nothing. `org` gathers them, by scope.
+  setup = "${path.module}/../../config/gcp/org-setup"
+  setup_files = {
+    cicd            = "cicd.yaml"
+    logs            = "projects/core/log-0.yaml"
+    organization    = "organization/.config.yaml"
+    seed_project    = "projects/core/iac-0.yaml"
+    units_folder    = "folders/units/.config.yaml"
+    billing_account = "billing-accounts/default.yaml"
+  }
+  setup_data = {
+    for k, f in local.setup_files : k => yamldecode(file("${local.setup}/${f}")) if fileexists("${local.setup}/${f}")
+  }
+  org = {
+    approver_github_id = local.setup_data.cicd.approver_github_id
+    logs = {
+      project        = local.setup_data.logs.name
+      retention_days = local.setup_data.logs.log_buckets["audit-logs"].retention
+    }
+    contacts = try(local.setup_data.organization.contacts, {})
+    groups = {
+      for scope in ["organization", "billing_account"] : scope => try(local.setup_data[scope].groups, {})
+    }
+    stages = {
+      for scope in ["seed_project", "organization", "units_folder", "billing_account"] : scope => try(local.setup_data[scope].stages, {})
+    }
+  }
 
   # The organization policies, in FAST's form (FAST v61.0.0): one file per service under
   # config/gcp/org-setup/organization/org-policies/, each constraint -> rules. A rule
@@ -40,7 +66,7 @@ locals {
   }
 
   # attribute.approved (seed.tf): "<owner>/<repo>:<environment>" only for a first attempt of a
-  # manual run, started by the approver (config/gcp/org.yaml), of the workflow named after the
+  # manual run, started by the approver (config/gcp/org-setup/cicd.yaml), of the workflow named after the
   # environment (apply.yaml for apply, app-import.yaml for app-import) on main; "none" for
   # anything else. GitHub signs these claims, so a scheduled or pushed run, another workflow
   # naming the environment, a job of a reusable workflow it calls (job_workflow_ref), someone

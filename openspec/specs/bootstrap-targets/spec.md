@@ -43,7 +43,7 @@ each read-only identity's access to its own state.
 Planning and applying stage 0 limited to the bootstrap set SHALL create everything Apply of
 stage 0 needs to apply the rest of stage 0: approved Apply runs acting as the read-write
 identities and listing the key ring, each read-write identity's access to its own state, and
-every role `config/gcp/org.yaml` gives `tackler-bootstrap-rw`.
+every role `config/gcp/org-setup/` gives `tackler-bootstrap-rw`.
 
 #### Scenario: Approved Apply runs act as the read-write identities and find the keys
 - **WHEN** stage 0 is planned and applied with stand-in providers and the test inputs, limited to the addresses in `bootstrap.targets`

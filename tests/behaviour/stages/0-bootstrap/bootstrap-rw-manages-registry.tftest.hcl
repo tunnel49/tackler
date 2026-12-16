@@ -1,5 +1,5 @@
 # Scenario: The bootstrap read-write identity manages Artifact Registry
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org.yaml.)
+# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org-setup/.)
 
 mock_provider "google" {}
 

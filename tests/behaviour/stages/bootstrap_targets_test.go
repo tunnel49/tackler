@@ -189,7 +189,7 @@ func TestTheBootstrapReadWriteIdentityGetsItsConfiguredRoles(t *testing.T) {
 		name:   "The bootstrap read-write identity gets its configured roles",
 		stage:  "0-bootstrap",
 		file:   "bootstrap-configured-roles.tftest.hcl",
-		config: "bootstrap-configured-roles.org.yaml",
+		config: "bootstrap-configured-roles.org-setup",
 	})
 }
 
@@ -226,9 +226,9 @@ func TestARoleForAReadOnlyIdentityIsRefusedInALimitedPlan(t *testing.T) {
 		name:       "A role for a read-only identity is refused in a limited plan",
 		stage:      "0-bootstrap",
 		file:       "bootstrap-refuse-read-only-role.tftest.hcl",
-		config:     "refuse-read-only-role.org.yaml",
+		config:     "refuse-read-only-role.org-setup",
 		failingRun: "read_only_role_is_refused_in_a_limited_plan",
-		want:       []string{"config/gcp/org.yaml gives bootstrap-ro a role under stages.seed_project"},
+		want:       []string{"config/gcp/org-setup/projects/core/iac-0.yaml gives bootstrap-ro a role under stages"},
 	})
 }
 

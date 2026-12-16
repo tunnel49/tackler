@@ -1,0 +1,13 @@
+# The seed project (FAST's iac-0): what each stage's read-write service account may do there,
+# beyond its state (tofu/0-bootstrap/access.tf; read-write identities only, as in
+# organization/.config.yaml).
+stages:
+  bootstrap-rw:
+    - roles/cloudkms.admin
+    - roles/iam.workloadIdentityPoolAdmin
+    - roles/iam.serviceAccountAdmin
+    - roles/secretmanager.admin
+    - roles/iam.roleAdmin
+    - roles/storage.admin
+    - roles/serviceusage.serviceUsageAdmin
+    - roles/artifactregistry.admin   # the sign-in service's image repository and its grant

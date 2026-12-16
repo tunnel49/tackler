@@ -1,0 +1,3 @@
+# Test configuration for the scenario "A run counts as approved only when the approver started
+# its first attempt": an approver ID that is not main's, so the test sees it comes from here.
+approver_github_id: '424242'

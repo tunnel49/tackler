@@ -134,7 +134,7 @@ narrowed (it now writes only `outputs/1-resman.json` and reads `outputs/0-bootst
 1's first Plan shows a folder inside `units` for each unit in `config/gcp/units.yaml` (`weave`),
 its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
 
-Stage 0's first Plan also shows the organization baseline (`config/gcp/org.yaml`): folder
+Stage 0's first Plan also shows the organization baseline (`config/gcp/org-setup/`): folder
 `foundation`, the admin groups' roles, the organization policies, the logs project
 (`t49-<6>`, named `t49-logs`) with its log bucket `audit-logs`, the organization sink and its
 grant, the dataset `billing_export` and the essential contact. The Cloud Identity groups it

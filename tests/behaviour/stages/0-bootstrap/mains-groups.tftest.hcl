@@ -1,6 +1,6 @@
 # Scenario: Main's groups keep their roles
 # (openspec/specs/organization-baseline/spec.md.)
-# Planned with the repository's configuration (config/gcp/org.yaml, its `groups:`). The group
+# Planned with the repository's configuration (config/gcp/org-setup/, its `groups:`). The group
 # grants are read at main's addresses, google_organization_iam_member.groups and
 # google_billing_account_iam_member.groups (some other grants' objects are unknown at plan, which
 # would leave a comparison over every grant unknown), and main's eight must be among them.

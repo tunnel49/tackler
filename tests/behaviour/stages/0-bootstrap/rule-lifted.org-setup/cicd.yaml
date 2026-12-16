@@ -1,0 +1,3 @@
+# Test configuration for the scenario "A rule taken out is lifted", as the repository's
+# configuration has it; its policies are rule-lifted.org-policies.yaml.
+approver_github_id: '97741965'
