@@ -32,7 +32,7 @@ old implementation, which still owns the live state until the cut-over.
 .github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
-config/              what to manage, as data: github/ (repos, labels.yaml (exists),
+config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
                      apps/<module>.json),
                      gcp/: two datasets in FAST's layout (v61.0.0), nothing else:
                      org-setup/ (stage 0: defaults.yaml `tackler.approver_github_id`;
@@ -61,7 +61,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      exists (versions, variables, providers (github one per module, no
                      default), main (reads outputs/1-resman.json), maintenance, signin (the
                      Cloud Run service) .tf;
-                     modules/labels, modules/unit, modules/project; lock file
+                     modules/labels, modules/repos, modules/unit, modules/project; lock file
                      committed: Tackler's provider version only, no hashes; google and random
                      with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
                      back in Cloud DNS)
@@ -94,13 +94,17 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 
 Follow Google's Cloud Foundation Fabric FAST
 (https://github.com/GoogleCloudPlatform/cloud-foundation-fabric/tree/master/fast) for naming and
-layout: anything new (a stage, a config file or folder, a project, service account, bucket, label
-or tag) takes FAST's name and place, checked against FAST's current release, not memory. Where
-Tackler deviates, say so in the change (what, and why) rather than deviating quietly. Don't rename
-what already exists to match FAST inside another change: GCP names and IDs (projects, service
-accounts, key rings, state prefixes) are expensive or impossible to change, so a rename is
-proposed on its own with its reason and cost, and the owner decides. Known differences and the
-drift check: tackler#153.
+layout: anything new (a stage, a config file or folder, a service account, a project's display
+name, a label or tag) takes FAST's name and place, checked against FAST's current release, not
+memory. Except where `docs/fast.md` keeps Tackler's own way; read it first. Above all, IDs that
+are global and permanent (projects, the state bucket, the key ring and keys) are opaque and
+random by design, `t49-` and six random characters, never FAST's meaningful names (specs
+`unit-projects`, `organization-baseline`, `bootstrap-program`). Where Tackler deviates, say so
+in the change (what, and why) rather than deviating quietly, and add it to `docs/fast.md`.
+Don't rename what already exists to match FAST inside another change: GCP names and IDs
+(projects, service accounts, key rings, state prefixes) are expensive or impossible to change,
+so a rename is proposed on its own with its reason and cost, and the owner decides. Open
+differences and the plan: tackler#153.
 
 ## Rules
 
@@ -231,7 +235,9 @@ drift check: tackler#153.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resource `github_label` only, no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
+  installed from a filesystem mirror; resources `github_label` and `github_repository_settings` (an existing repository's
+  `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
+  setting GitHub leaves out of its answer keeps the state's value), no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
@@ -247,8 +253,8 @@ drift check: tackler#153.
   the sign-in App from `SIGNIN_MANIFEST` and any other App from `APP_MANIFESTS` (plain `/setup`
   leads to `/`), and
   shows `<App>:<code>` to import; signed in, each App's row has a `✓`/`✗` column per check (created, key imported
-  (read from Cloud KMS: `KEYRING`, `APP_KEYS`, `APP_IMPORT_URL`), installed, right
-  repositories, permissions)), logic in
+  (read from Cloud KMS: `KEYRING`, `APP_KEYS`, `APP_IMPORT_URL`), installed (`⚠` on
+  too few repositories), permissions)), logic in
   `internal/signin` (`signin.New(Config)`, an `http.Handler` with `Sweep`, `Stop` and `Server`); `internal/run` runs an external command (`run.Runner`; `run.Exec` starts the real program, `Command.Stdin` its standard input;
   `Result.Failed` carries its standard error); `internal/annotate` (`::error::` lines that keep
   every line; `Span`, a run page's code span that a backtick can't break), `internal/runpage` (the one writer of the run page: `Append` writes a section to
@@ -262,7 +268,8 @@ drift check: tackler#153.
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs (`SetRun`; listed by
   workflow file and status, cancelled: 202, or 409 for a completed run) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
-  repositories, labels and issues (`SetRepo`, `SetLabel`, `LabelIssue`, `IssueLabels`,
+  repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
+  `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
@@ -318,6 +325,7 @@ drift check: tackler#153.
   stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
   `maintenance.tf`;
+  repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
   projects from `config/gcp/project-factory/projects/`, `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,

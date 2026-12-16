@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-state-bucket
+  title: State bucket
+  description: The three stages' OpenTofu states, each encrypted with its stage's own key.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: confidential
+spec:
+  type: gcs-bucket
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project
+    - resource:tackler-key-ring

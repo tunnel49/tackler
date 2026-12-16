@@ -95,6 +95,9 @@ type scenario struct {
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/labels.yaml; "" keeps the repository's.
 	labels string
+	// repos is the repositories file under tests/behaviour/stages/<stage>/ that replaces
+	// config/github/repos.yaml; "" keeps the repository's.
+	repos string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
 	// planRun, when set (with failingRun ""), is a run whose plan want and wantRE check:
@@ -442,6 +445,15 @@ func prepare(t *testing.T, sc scenario) string {
 			t.Fatalf("test labels: %v", err)
 		}
 		if err := os.WriteFile(filepath.Join(tree, "config", "github", "labels.yaml"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sc.repos != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.repos))
+		if err != nil {
+			t.Fatalf("test repositories: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "config", "github", "repos.yaml"), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

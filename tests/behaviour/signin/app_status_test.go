@@ -49,7 +49,7 @@ func cells(body, app string) map[string]string {
 }
 
 // checks are the check columns, in order.
-var checks = []string{"Created", "Key imported", "Installed", "Right repositories", "Permissions"}
+var checks = []string{"Created", "Key imported", "Installed", "Permissions"}
 
 // marked says whether app's row has, under each column named in want, the cell text there; a
 // want ending in "…" matches a cell that starts with it.
@@ -89,7 +89,7 @@ func TestAnAppThatIsntCreated(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	})
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Key imported": "–", "Installed": "✗", "Right repositories": "–", "Permissions": "–"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Key imported": "–", "Installed": "✗", "Permissions": "–"})
 	if !rowWith(p.body, "t49-tackler-labels", `href="/setup?app=t49-tackler-labels"`) || rowWith(p.body, "t49-tackler-labels", "/installations/new") {
 		t.Errorf("no row says t49-tackler-labels is not created, with its setup page alone:\n%s", p.body)
 	}
@@ -100,7 +100,7 @@ func TestAnAppThatIsntInstalled(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	}, "t49-tackler-labels")
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✓", "Key imported": "✓", "Installed": "✗", "Right repositories": "–", "Permissions": "–"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✓", "Key imported": "✓", "Installed": "✗", "Permissions": "–"})
 	if !rowWith(p.body, "t49-tackler-labels", `href="https://github.com/apps/t49-tackler-labels/installations/new"`) || rowWith(p.body, "t49-tackler-labels", "/setup?app=") {
 		t.Errorf("no row says t49-tackler-labels is not installed, with its install page alone:\n%s", p.body)
 	}
@@ -112,7 +112,7 @@ func TestTheSignInAppsRow(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	}, "t49-tackler-signin")
-	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✓", "Key imported": "–", "Installed": "✗"})
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Created": "✓", "Key imported": "n/a", "Installed": "✗"})
 	if !rowWith(p.body, "t49-tackler-signin", `href="https://github.com/apps/t49-tackler-signin/installations/new"`) || rowWith(p.body, "t49-tackler-signin", "/setup") {
 		t.Errorf("the sign-in App's row doesn't link to its install page alone:\n%s", p.body)
 	}
@@ -126,6 +126,9 @@ func TestAReadyApp(t *testing.T) {
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
 	marked(t, p.body, "t49-tackler-labels", every("✓"))
+	if got := cells(p.body, "t49-tackler-labels"); len(got) != len(checks)+3 {
+		t.Errorf("t49-tackler-labels's row has the columns %v, want the App, %v, Next step and Blocks", got, checks)
+	}
 	if rowWith(p.body, "t49-tackler-labels", "href=") {
 		t.Errorf("t49-tackler-labels's row holds a link:\n%s", p.body)
 	}
@@ -140,7 +143,7 @@ func TestAnAppOnSelectedRepositoriesOnly(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "selected", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "write", "metadata": "read"}},
 	})
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Right repositories": "✗", "Permissions": "✓"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Installed": "⚠", "Permissions": "✓"})
 	if !rowWith(p.body, "t49-tackler-labels", installation7) {
 		t.Errorf("t49-tackler-labels's row doesn't say selected repositories only with a link to its installation:\n%s", p.body)
 	}
@@ -152,7 +155,7 @@ func TestAnAppBehindItsManifestsPermissions(t *testing.T) {
 		{ID: 7, AppSlug: "t49-tackler-labels", RepositorySelection: "all", CreatedAt: "2026-12-01T10:00:00Z",
 			Permissions: map[string]string{"issues": "read", "metadata": "read"}},
 	})
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Right repositories": "✓", "Permissions": "✗"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Installed": "✓", "Permissions": "✗"})
 	if !rowWith(p.body, "t49-tackler-labels", installation7) {
 		t.Errorf("t49-tackler-labels's row doesn't say its permissions differ, with a link to its installation:\n%s", p.body)
 	}
@@ -229,7 +232,7 @@ func TestChecksThatCantBeMade(t *testing.T) {
 	p := homeWith(t, []githubapi.Installation{
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z"},
 	})
-	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Installed": "✗", "Key imported": "–", "Right repositories": "–", "Permissions": "–"})
+	marked(t, p.body, "t49-tackler-labels", map[string]string{"Created": "✗", "Installed": "✗", "Key imported": "–", "Permissions": "–"})
 }
 
 // Scenario: The sign-in App on selected repositories
@@ -238,5 +241,21 @@ func TestTheSignInAppOnSelectedRepositories(t *testing.T) {
 		{ID: 2, AppSlug: "t49-tackler-signin", RepositorySelection: "selected", CreatedAt: "2026-12-10T16:30:00Z",
 			Permissions: map[string]string{"organization_administration": "read", "metadata": "read"}},
 	})
-	marked(t, p.body, "t49-tackler-signin", map[string]string{"Right repositories": "✓"})
+	marked(t, p.body, "t49-tackler-signin", map[string]string{"Installed": "✓"})
+}
+
+// Scenario: The legend
+func TestTheLegend(t *testing.T) {
+	p := homeWith(t, []githubapi.Installation{labelsInstalled[1]})
+	_, after, ok := strings.Cut(p.body, "<th>Tackler's App</th>")
+	if !ok {
+		t.Fatalf("no table of Tackler's Apps:\n%s", p.body)
+	}
+	_, after, _ = strings.Cut(after, "</table>")
+	after, _, _ = strings.Cut(after, "<table")
+	for _, mark := range []string{"✓", "✗", "⚠", "–", "n/a", "?"} {
+		if !strings.Contains(after, mark) {
+			t.Errorf("the legend below the table doesn't explain %q:\n%s", mark, after)
+		}
+	}
 }

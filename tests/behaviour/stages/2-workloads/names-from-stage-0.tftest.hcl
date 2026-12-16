@@ -6,6 +6,10 @@ mock_provider "github" {
   alias = "labels"
 }
 
+mock_provider "github" {
+  alias = "repos"
+}
+
 mock_provider "google" {}
 
 # The stage 2 test inputs (openspec/changes/signin-deploy/specs/signin-service/spec.md): owner
@@ -15,6 +19,7 @@ mock_provider "google" {}
 variables {
   owner               = "tunnel49"
   token_labels        = "none"
+  token_repos         = "none"
   state_bucket        = "example-state"
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"

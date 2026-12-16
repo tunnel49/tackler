@@ -48,6 +48,10 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 It creates nothing itself: every object comes from stage 0's code, the stages' states from
 OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main).
 
+You make the seed project yourself, before the run. Give it the display name `t49-seed` and an
+opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler project ID is
+(docs/fast.md, "Opaque, random IDs").
+
 ### How to run it
 
 Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
@@ -196,7 +200,8 @@ from what the work directory and the bucket hold.
 
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
 https://tackler-737222645890.europe-north1.run.app, the page shows each App's checks, one column each with
-`✓` or `✗` (Created, Key imported, Installed, Right repositories, Permissions), and the next
+`✓` or `✗` (Created, Key imported, Installed, Permissions; `⚠` under Installed for an App on
+selected repositories only), and the next
 step for the first that failed. For each App not created:
 
 1. Follow its row's **create it** link (`/setup?app=<name>`), press **Create** and confirm on

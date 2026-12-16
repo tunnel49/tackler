@@ -20,16 +20,18 @@ type link struct{ Text, Href string }
 type mark struct{ Class, Text string }
 
 var (
-	yes = mark{"yes", "✓"}
-	no  = mark{"no", "✗"}
-	na  = mark{"na", "–"}
+	yes  = mark{"yes", "✓"}
+	no   = mark{"no", "✗"}
+	warn = mark{"warn", "⚠"} // passed with a warning: the App works but needs attention
+	na   = mark{"na", "–"}   // not checked yet: needs an App that is created, or installed
+	nap  = mark{"na", "n/a"} // doesn't apply to the App
 )
 
 // unknown is the cell of a check whose answer couldn't be had, holding the upstream message.
 func unknown(err error) mark { return mark{"unknown", "? " + err.Error()} }
 
 // appStatus is one row of Tackler's Apps: its name, one mark per check (Created, Key imported,
-// Installed, Right repositories, Permissions), the first failed check's next steps, and the
+// Installed, Permissions), the first failed check's next steps, and the
 // stage 2 modules Plan leaves out while the App isn't ready.
 type appStatus struct {
 	Name   string
@@ -86,7 +88,9 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 		}
 
 		key := na
-		if name != s.appName && created == yes {
+		if name == s.appName {
+			key = nap
+		} else if created == yes {
 			importIt := link{"import its key", s.importAt}
 			switch ok, err := imported(s.appKeys[name]); {
 			case err != nil:
@@ -100,13 +104,12 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 			}
 		}
 
-		inst, repos, perms := no, na, na
+		inst, perms := no, na
 		if isInstalled {
 			inst = yes
 			settings := link{"its installation", fmt.Sprintf("https://github.com/organizations/%s/settings/installations/%d", url.PathEscape(s.org), in.ID)}
-			repos = yes
 			if name != s.appName && in.RepositorySelection != "all" {
-				repos = no
+				inst = warn
 				step(settings)
 			}
 			perms = yes
@@ -117,7 +120,7 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 		} else if created == yes {
 			step(install)
 		}
-		row.Checks = []mark{created, key, inst, repos, perms}
+		row.Checks = []mark{created, key, inst, perms}
 		rows = append(rows, row)
 	}
 	for i, row := range rows {

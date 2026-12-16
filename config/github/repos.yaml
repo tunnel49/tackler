@@ -1,0 +1,10 @@
+# Repositories and the settings stage 2 sets on them (module repos, github_repository_settings).
+# Setting a repository's settings never creates it; taking a repository out of this file leaves
+# it and its settings on GitHub as they are (Tackler only forgets them).
+# delete_branch_on_merge: GitHub deletes a PR's head branch once the PR merges (tackler#125).
+tackler:
+  delete_branch_on_merge: true
+loom:
+  delete_branch_on_merge: true
+temple:
+  delete_branch_on_merge: true

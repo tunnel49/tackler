@@ -151,6 +151,36 @@
         "name": "tackler:smoke",
         "repository": "tackler"
       }
+    },
+    {
+      "address": "module.repos.github_repository_settings.this[\"loom\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "delete_branch_on_merge": true,
+        "repository": "loom"
+      }
+    },
+    {
+      "address": "module.repos.github_repository_settings.this[\"tackler\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "delete_branch_on_merge": true,
+        "repository": "tackler"
+      }
+    },
+    {
+      "address": "module.repos.github_repository_settings.this[\"temple\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "delete_branch_on_merge": true,
+        "repository": "temple"
+      }
     }
   ]
 }

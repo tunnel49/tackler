@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tackler-key-ring
+  title: Key ring
+  description: The stages' state keys and the GitHub Apps' signing keys, in Cloud KMS.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: restricted
+spec:
+  type: kms-key-ring
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project

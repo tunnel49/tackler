@@ -1,6 +1,7 @@
 locals {
   # What to manage, as data: config/github/ and config/gcp/, read from the repository.
   labels = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
+  repos  = yamldecode(file("${path.module}/../../config/github/repos.yaml"))
 
   # The units' projects: the project-factory dataset's files projects/<unit>/<name>.yaml (in
   # FAST's 2-project-factory layout), the project's APIs under services and its classes as the
@@ -56,6 +57,13 @@ module "labels" {
   providers = { github = github.labels }
 
   labels = local.labels
+}
+
+module "repos" {
+  source    = "./modules/repos"
+  providers = { github = github.repos }
+
+  repos = local.repos
 }
 
 # What stage 1 hands on (tofu/1-resman/units.tf: the unit folders' IDs), read from the state bucket.

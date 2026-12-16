@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: units
+  title: Folder units
+  description: Holds one folder per unit (stage 0 makes it, stage 1 the unit folders inside).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+spec:
+  type: gcp-folder
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tunnel49-net

@@ -9,6 +9,10 @@ mock_provider "github" {
   alias = "labels"
 }
 
+mock_provider "github" {
+  alias = "repos"
+}
+
 mock_provider "google" {}
 
 # The test inputs: owner tunnel49, the placeholder token none for every module, state bucket
@@ -17,6 +21,7 @@ mock_provider "google" {}
 variables {
   owner               = "tunnel49"
   token_labels        = "none"
+  token_repos         = "none"
   state_bucket        = "example-state"
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"

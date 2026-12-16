@@ -1,0 +1,47 @@
+## ADDED Requirements
+
+### Requirement: Stage 2 plans the configured repository settings
+For each repository that `config/github/repos.yaml` lists, the `repos` module of stage 2 SHALL
+plan exactly one `github_repository_settings` with the listed `delete_branch_on_merge`, and no
+other. (In the scenarios, "the test inputs" are `github-labels`' with `none` as the `repos`
+token too; "the test repositories" list `tackler` with it `true` and `loom` with it `false`;
+"planned" and "applied" use a stand-in GitHub provider unless a scenario says otherwise.)
+
+#### Scenario: Each configured repository's settings are planned
+- **WHEN** stage 2 is planned with the test inputs and the test repositories
+- **THEN** exactly two repository settings are planned: for `tackler` with `delete_branch_on_merge` true, and for `loom` with `delete_branch_on_merge` false
+- **AND** each sets only its repository and `delete_branch_on_merge`
+
+#### Scenario: Every repository deletes merged branches
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** exactly three repository settings are planned, for `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
+
+### Requirement: A changed setting is corrected in place
+When a configured repository's setting changes, stage 2 SHALL plan to update that repository's
+settings in place, and nothing else.
+
+#### Scenario: A turned-off setting updates in place
+- **WHEN** stage 2 is applied with the test inputs and the test repositories, then planned again with `tackler`'s `delete_branch_on_merge` changed to `false`
+- **THEN** the plan updates the settings of `tackler` in place, changing `delete_branch_on_merge` only, and proposes no other change
+
+### Requirement: A repository taken out of the configuration is left as it is
+Stage 2 SHALL plan to destroy a repository's settings only when they are in the stage's state
+and the repository is no longer in the configuration, and that destroy SHALL leave the
+repository and its settings on GitHub unchanged.
+
+#### Scenario: A repository taken out is destroyed in the plan, the others kept
+- **WHEN** stage 2 is applied with the test inputs and the test repositories, then planned again with `loom` taken out of the configuration
+- **THEN** the plan destroys the settings of `loom` and proposes no other change
+
+#### Scenario: A repository taken out is left untouched on GitHub
+- **WHEN** stage 2 is applied with Tackler's provider against the fake GitHub API (in which `tunnel49/tackler` and `tunnel49/loom` exist) with the test repositories, then applied again with `loom` taken out of the configuration
+- **THEN** the second apply made no write, `tunnel49/loom` keeps the setting it had, and the state no longer holds `loom`'s settings
+
+### Requirement: Stage 2 plans repository settings without GitHub
+Stage 2 SHALL plan its repository settings from the configuration and the state alone with
+Tackler's own provider, with the placeholder token `none`, sending no request to GitHub.
+
+#### Scenario: Repository settings are planned with no request to GitHub
+- **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/repos.yaml`, `config/github/labels.yaml` and `config/gcp/units.yaml`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
+- **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
+- **AND** the fake GitHub API received no request
