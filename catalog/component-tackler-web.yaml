@@ -1,0 +1,23 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tackler-web
+  title: Tackler sign-in page
+  description: The page where only the approver signs in with GitHub and sets up Tackler's Apps, on Cloud Run.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: internal
+  annotations:
+    github.com/project-slug: tunnel49/tackler
+    backstage.io/source-location: url:https://github.com/tunnel49/tackler/tree/main/internal/signin/
+  links:
+    - url: https://tackler-737222645890.europe-north1.run.app
+      title: Sign-in page
+spec:
+  type: website
+  lifecycle: production
+  owner: group:maintainers
+  system: tackler
+  dependsOn:
+    - resource:tackler-seed-project
+    - resource:t49-tackler-signin
