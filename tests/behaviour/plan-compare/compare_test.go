@@ -408,3 +408,21 @@ func TestAStageTheHeadCantPlan(t *testing.T) {
 	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead})
 	fails(t, scenario, res, "1-demo can't be planned at the head", "Reference to undeclared input variable")
 }
+
+// Spec upstream-errors: when git fails, the comparison stops with git's own message.
+func TestGitFailingStopsWithGitsOwnMessage(t *testing.T) {
+	const scenario = "git fails (spec upstream-errors)"
+	t.Run("merge base", func(t *testing.T) {
+		res := compare(t, comparison{title: "feat: x", rules: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stderr: "fatal: Not a valid commit name 1111\n", Exit: 128}, "git", "merge-base"),
+		}})
+		fails(t, scenario, res, "fatal: Not a valid commit name 1111")
+	})
+	t.Run("archive", func(t *testing.T) {
+		atBase, atHead := changesOne()
+		res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead, rules: []fakecli.Rule{
+			fakecli.Prefix(fakecli.Answer{Stderr: "fatal: not a tree object: 2222\n", Exit: 128}, "git", "archive").Ending(head),
+		}})
+		fails(t, scenario, res, "fatal: not a tree object: 2222")
+	})
+}

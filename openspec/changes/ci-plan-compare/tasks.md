@@ -15,7 +15,7 @@
 - [x] 1.11 Scenario "A refactor whose stage the merge base can't plan" (new stage; scenario doesn't fit)
 - [x] 1.12 Scenario "A stage without a planning scenario"
 - [x] 1.13 Scenario "A stage the head can't plan"
-- [ ] 1.14 git failing (merge base, archive) stops with git's own message (spec upstream-errors)
+- [x] 1.14 git failing (merge base, archive) stops with git's own message (spec upstream-errors)
 
 ## 2. The repository's stages and ci
 
