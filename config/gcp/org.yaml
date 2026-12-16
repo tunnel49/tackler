@@ -16,27 +16,6 @@ logs:
   # How long the log bucket audit-logs keeps the organization's audit logs, in days.
   retention_days: 365
 
-# Organization policies (tofu/0-bootstrap/organization.tf), each on the organization.
-policies:
-  # On/off rules, enforced organization-wide (FAST's baseline, minus what needs a decision
-  # first, such as domain-restricted sharing).
-  # iam.disableCrossProjectServiceAccountUsage is not listed: Google enforces it by default, and
-  # creating a policy for it on the organization answers 404 (security review M7 is met by that default).
-  enforce:
-    - iam.disableServiceAccountKeyCreation
-    - iam.disableServiceAccountKeyUpload
-    - iam.automaticIamGrantsForDefaultServiceAccounts
-    - compute.skipDefaultNetworkCreation
-    - compute.requireOsLogin
-    - compute.disableSerialPortAccess
-    - storage.uniformBucketLevelAccess
-    - storage.publicAccessPrevention
-    - sql.restrictPublicIp
-  # List rules: constraint -> the only values allowed.
-  allow:
-    gcp.resourceLocations:
-      - in:eu-locations
-
 # Cloud Identity groups, made by hand (docs/bootstrap.md). Roles go to groups only, and only
 # admin accounts are members: any member gets the group's roles. Group addresses only: stage 0
 # grants each as group:<address> (tofu/0-bootstrap/organization.tf).

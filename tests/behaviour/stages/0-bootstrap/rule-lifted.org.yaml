@@ -1,16 +1,10 @@
-# Test configuration for the scenario "A rule taken out is lifted": two on/off rules enforced,
-# compute.requireOsLogin and sql.restrictPublicIp, and no list rule; the rest as the
-# repository's configuration has it.
+# Test configuration for the scenario "A rule taken out is lifted", as the repository's
+# configuration has it; its policies are rule-lifted.org-policies.yaml.
 approver_github_id: "97741965"
 
 logs:
   project: t49-logs
   retention_days: 365
-
-policies:
-  enforce:
-    - compute.requireOsLogin
-    - sql.restrictPublicIp
 
 stages:
   organization:

@@ -7,7 +7,8 @@ admin groups' roles, the organization policies, the logs project with its audit 
 sink and billing export dataset, and who gets Google's mail, under main's names and IDs.
 
 In the scenarios, "the test inputs" are stage 0's test inputs (spec `stage-code`) with the alert
-address `alerts@example.com`, and "the repository's configuration" is `config/gcp/org.yaml`.
+address `alerts@example.com`, and "the repository's configuration" is `config/gcp/org.yaml` with the organization policies in
+`config/gcp/org-setup/organization/org-policies/`.
 
 ## Requirements
 
@@ -42,7 +43,9 @@ group's at plan time).
 
 ### Requirement: The configured organization policies are in force
 Stage 0 SHALL enforce organization-wide each on/off rule the configuration lists, and for each
-list rule it lists SHALL allow only the listed values. A rule taken out of the configuration
+list rule it lists SHALL allow only the listed values. The configuration's policies are the files
+`config/gcp/org-setup/organization/org-policies/<service>.yaml`, in Fabric FAST's form
+(constraint → `rules`: `enforce: true`, or `allow` with `values`). A rule taken out of the configuration
 SHALL show in the plan as that rule lifted.
 
 #### Scenario: Main's rules are in force

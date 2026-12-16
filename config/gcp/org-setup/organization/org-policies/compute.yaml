@@ -1,0 +1,13 @@
+# Organization policies for Compute Engine, in FAST's form: constraint -> rules.
+
+compute.skipDefaultNetworkCreation:
+  rules:
+    - enforce: true
+
+compute.requireOsLogin:
+  rules:
+    - enforce: true
+
+compute.disableSerialPortAccess:
+  rules:
+    - enforce: true

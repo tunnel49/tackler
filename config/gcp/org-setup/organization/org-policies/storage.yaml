@@ -1,0 +1,9 @@
+# Organization policies for Cloud Storage, in FAST's form: constraint -> rules.
+
+storage.uniformBucketLevelAccess:
+  rules:
+    - enforce: true
+
+storage.publicAccessPrevention:
+  rules:
+    - enforce: true

@@ -35,8 +35,10 @@ old implementation, which still owns the live state until the cut-over.
 config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
                      apps/<module>.json),
                      gcp/ (org.yaml: approver_github_id, stages: (the
-                     read-write identities' roles) and stage 0's baseline: logs, policies,
-                     groups, contacts; units.yaml: the units, stage 1's folders)
+                     read-write identities' roles) and stage 0's baseline: logs,
+                     groups, contacts; org-setup/organization/org-policies/<service>.yaml:
+                     the organization policies in FAST's form; units.yaml: the units, stage
+                     1's folders)
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
