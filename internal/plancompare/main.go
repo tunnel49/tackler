@@ -28,13 +28,13 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if get("GITHUB_EVENT_NAME") != "pull_request" {
 		return 0
 	}
-	differing, err := compare(r, dir, env, stderr)
+	findings, err := compare(r, dir, env, stderr)
 	if err != nil {
 		annotate.Error(stderr, err.Error())
 		return 1
 	}
-	if refactor.MatchString(get("PR_TITLE")) && len(differing) > 0 {
-		annotate.Error(stderr, "A refactor plans nothing different from its merge base, but:\n"+strings.Join(differing, "\n"))
+	if refactor.MatchString(get("PR_TITLE")) && len(findings) > 0 {
+		annotate.Error(stderr, "A refactor plans nothing different from its merge base, but:\n"+strings.Join(findings, "\n"))
 		return 1
 	}
 	return 0
@@ -66,7 +66,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 	if err != nil {
 		return nil, err
 	}
-	var differing []string
+	var findings []string
 	var b strings.Builder
 	fmt.Fprintf(&b, "### ci: how this pull request changes each stage's plan\n\nCompared with its merge base %s.\n\n", annotate.Span(mergeBase))
 	if err := os.MkdirAll(filepath.Join(work, "plugins"), 0o755); err != nil {
@@ -85,13 +85,13 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 		fmt.Fprintf(&b, "#### %s\n\n", s)
 		if info, err := os.Stat(filepath.Join(baseTree, "tofu", s)); err != nil || !info.IsDir() {
 			fmt.Fprintf(&b, "%s doesn't exist at the merge base: nothing to compare.\n\n", s)
-			differing = append(differing, s+" doesn't exist at the merge base")
+			findings = append(findings, s+" doesn't exist at the merge base")
 			continue
 		}
 		atBase, err := p.plan(baseTree, "base", s, scenario)
 		if err != nil {
 			fmt.Fprintf(&b, "%s can't be planned at the merge base with the head's scenario: nothing to compare.\n\n%s\n", s, codeBlock(err.Error()))
-			differing = append(differing, s+" can't be planned at the merge base (see the run page)")
+			findings = append(findings, s+" can't be planned at the merge base (see the run page)")
 			continue
 		}
 		diffs := differences(atBase, atHead)
@@ -106,7 +106,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 			}
 			fmt.Fprintf(&b, "Run %s:\n\n", annotate.Span(d.run))
 			for _, a := range d.addresses {
-				differing = append(differing, fmt.Sprintf("%s plans %s otherwise (run %s)", s, a, d.run))
+				findings = append(findings, fmt.Sprintf("%s plans %s otherwise (run %s)", s, a, d.run))
 			}
 			for _, l := range d.lines {
 				fmt.Fprintf(&b, "- %s in run %s\n", l, annotate.Span(d.run))
@@ -114,7 +114,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 			b.WriteString("\n")
 		}
 	}
-	return differing, runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
+	return findings, runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
 }
 
 // lookup reads a setting from env (the last entry wins).
