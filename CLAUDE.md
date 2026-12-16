@@ -85,13 +85,17 @@ Names: "stage", not "root", for a numbered `tofu/<n>-<name>/` directory.
 
 Follow Google's Cloud Foundation Fabric FAST
 (https://github.com/GoogleCloudPlatform/cloud-foundation-fabric/tree/master/fast) for naming and
-layout: anything new (a stage, a config file or folder, a project, service account, bucket, label
-or tag) takes FAST's name and place, checked against FAST's current release, not memory. Where
-Tackler deviates, say so in the change (what, and why) rather than deviating quietly. Don't rename
-what already exists to match FAST inside another change: GCP names and IDs (projects, service
-accounts, key rings, state prefixes) are expensive or impossible to change, so a rename is
-proposed on its own with its reason and cost, and the owner decides. Known differences and the
-drift check: tackler#153.
+layout: anything new (a stage, a config file or folder, a service account, a project's display
+name, a label or tag) takes FAST's name and place, checked against FAST's current release, not
+memory. Except where `docs/fast.md` keeps Tackler's own way; read it first. Above all, IDs that
+are global and permanent (projects, the state bucket, the key ring and keys) are opaque and
+random by design, `t49-` and six random characters, never FAST's meaningful names (specs
+`unit-projects`, `organization-baseline`, `bootstrap-program`). Where Tackler deviates, say so
+in the change (what, and why) rather than deviating quietly, and add it to `docs/fast.md`.
+Don't rename what already exists to match FAST inside another change: GCP names and IDs
+(projects, service accounts, key rings, state prefixes) are expensive or impossible to change,
+so a rename is proposed on its own with its reason and cost, and the owner decides. Open
+differences and the plan: tackler#153.
 
 ## Rules
 
