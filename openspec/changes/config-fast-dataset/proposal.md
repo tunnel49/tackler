@@ -33,7 +33,8 @@ None.
 - `signin-service`: modifies "The service is given its settings and no secret" (the approver from `defaults.yaml`).
 - `unit-folders`: modifies "Stage 1 makes a folder for each unit" (a unit is a folder of the project-factory dataset); adds "A unit folder's file names its own folder inside `units`".
 - `unit-projects`: modifies "Stage 2 makes each listed project in its unit's folder" and "A project entry that breaks the rules is refused" (a project is a file `projects/<unit>/<name>.yaml`, its classes its labels).
-- `github-labels`: modifies "Stage 2 is planned without GitHub" (its scenario names the project-factory dataset).
+- `github-labels`: modifies "Stage 2 is planned without GitHub" (its scenario names `config/gcp/` in place of `units.yaml`).
+- `github-repo-settings`: modifies "Stage 2 plans repository settings without GitHub" (likewise).
 
 ## Impact
 

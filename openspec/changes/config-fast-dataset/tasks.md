@@ -72,6 +72,7 @@
 - [x] 4.13 Scenario "The service's settings" (the approver from `defaults.yaml`)
 - [x] 4.14 Scenario "Stage 2 is planned with Tackler's provider and no network"
 - [x] 4.15 Scenario "Stage 2 plans what it planned before the move"
+- [x] 4.16 Scenario "Repository settings are planned with no request to GitHub" and "Stage 2 is planned with Tackler's provider and no network" (deltas rebased on main's text after main was merged in: the `repos` module, `config/github/repos.yaml`, `config/gcp/`)
 
 ## 5. The old files go (stage-code)
 
