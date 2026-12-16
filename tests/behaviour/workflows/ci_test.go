@@ -139,3 +139,45 @@ func TestTheCommitsReachTheDecisionOnlyThroughTheEnvironment(t *testing.T) {
 		t.Errorf("the checkout has fetch-depth: %q, want 0: the merge base of the pull request's commits must be in the history", depth)
 	}
 }
+
+// Scenario: The comparison step in ci
+// (spec plan-compare, Requirement "ci runs the comparison on a pull request's normal track".)
+func TestTheComparisonStepInCi(t *testing.T) {
+	_, lines := read(t, ciWorkflow)
+	ss := steps(lines)
+	decide := trackStep(t, ss)
+	compare := stepRunning(t, ss, "./cmd/plan-compare")
+	if decide < 0 || compare < 0 {
+		t.FailNow()
+	}
+	if compare < decide {
+		t.Errorf("the comparison (line %d) comes before the track's step (line %d)", ss[compare].start, ss[decide].start)
+	}
+	cond, _ := ss[compare].field("if")
+	want := "github.event_name == 'pull_request' && steps." + id(t, ss[decide]) + ".outputs.track != 'maintenance'"
+	if got := strings.TrimSuffix(strings.TrimPrefix(expr(cond), "${{ "), " }}"); got != want {
+		t.Errorf("the comparison (line %d) has if: %q, want %q", ss[compare].start, cond, want)
+	}
+	env := ss[compare].entries("env")
+	for name, want := range map[string]string{
+		"BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+		"HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+		"PR_TITLE": "${{ github.event.pull_request.title }}",
+	} {
+		if got := expr(env[name]); got != want {
+			t.Errorf("the comparison has env %s: %q, want %q", name, env[name], want)
+		}
+	}
+	if run, _ := ss[compare].field("run"); strings.Contains(run, "${{") {
+		t.Errorf("the comparison's run: holds an expression (the title reaches it only through the environment): %q", run)
+	}
+	var perms []string
+	for i, l := range lines {
+		if l.key == "permissions" {
+			perms = append(perms, strings.Join(permissionsOf(t, lines, i), "; "))
+		}
+	}
+	if strings.Join(perms, " | ") != "contents: read" {
+		t.Errorf("the workflow's permissions: blocks are %q, want only the workflow's contents: read", perms)
+	}
+}

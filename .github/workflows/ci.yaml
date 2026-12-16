@@ -4,6 +4,8 @@
 # files under tofu/ takes the maintenance track, which checks those blocks and skips the heavy
 # steps (unit and behaviour tests, OpenSpec validation, actionlint); anything else takes the
 # normal track and runs everything. Job ci, the required check, always runs and reports.
+# On a pull request's normal track, ci also compares what each stage plans at the merge base
+# and at the head (spec plan-compare).
 name: "Check · Lint and test"
 
 on:
@@ -111,6 +113,17 @@ jobs:
         run: |
           if [ ! -d tests ]; then echo "no behaviour tests yet"; exit 0; fi
           env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test ./tests/...
+
+      # What each stage plans at the pull request's merge base and at its head, with the test
+      # inputs and stand-in providers (cmd/plan-compare, spec plan-compare): listed on the run
+      # page; a refactor fails when any stage plans differently. The title only through env.
+      - name: Compare each stage's plan with the merge base's
+        if: github.event_name == 'pull_request' && steps.track.outputs.track != 'maintenance'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: go run ./cmd/plan-compare
 
       - name: actionlint
         if: steps.track.outputs.track != 'maintenance'
