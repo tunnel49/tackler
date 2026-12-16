@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -41,7 +42,8 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(work)
-	if _, err := checkout(r, dir, env, work, "base", mergeBase); err != nil {
+	baseTree, err := checkout(r, dir, env, work, "base", mergeBase)
+	if err != nil {
 		return err
 	}
 	headTree, err := checkout(r, dir, env, work, "head", get("HEAD_SHA"))
@@ -54,8 +56,30 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "### ci: how this pull request changes each stage's plan\n\nCompared with its merge base %s.\n\n", annotate.Span(mergeBase))
+	p := planner{r: r, env: tofuEnv(env, work), work: work}
 	for _, s := range stages {
-		fmt.Fprintf(&b, "#### %s\n\n%s plans the same at the merge base and at the head.\n\n", s, s)
+		scenario, err := os.ReadFile(filepath.Join(headTree, filepath.FromSlash(scenarioPath(s))))
+		if err != nil {
+			return err
+		}
+		atHead, err := p.plan(headTree, "head", s, scenario)
+		if err != nil {
+			return err
+		}
+		atBase, err := p.plan(baseTree, "base", s, scenario)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "#### %s\n\n", s)
+		lines := differences(atBase, atHead)
+		if len(lines) == 0 {
+			fmt.Fprintf(&b, "%s plans the same at the merge base and at the head.\n\n", s)
+			continue
+		}
+		for _, l := range lines {
+			fmt.Fprintf(&b, "- %s\n", l)
+		}
+		b.WriteString("\n")
 	}
 	return runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
 }

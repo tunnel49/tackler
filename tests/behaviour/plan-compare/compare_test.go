@@ -175,3 +175,54 @@ func TestAPullRequestThatChangesNoPlannedObject(t *testing.T) {
 		t.Errorf("Scenario %q: the run page doesn't say for each of the two stages that it plans the same:\n%s", scenario, res.Summary)
 	}
 }
+
+// lineWith is the first line of text that holds s, "" when none does.
+func lineWith(text, s string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if strings.Contains(l, s) {
+			return l
+		}
+	}
+	return ""
+}
+
+// listed fails the test unless the run page and the log each have a line naming address that
+// also says how it differs (added, removed or changed).
+func listed(t *testing.T, scenario string, res inproc.Result, address, how string) {
+	t.Helper()
+	for where, text := range map[string]string{"run page": res.Summary, "log": res.Stderr} {
+		l := lineWith(text, address)
+		if !strings.Contains(strings.ToLower(l), how) {
+			t.Errorf("Scenario %q: the %s doesn't list %s as %s:\n%s", scenario, where, address, how, text)
+		}
+	}
+}
+
+// Scenario: A pull request that adds, removes and changes planned objects
+func TestAPullRequestThatAddsRemovesAndChangesPlannedObjects(t *testing.T) {
+	const scenario = "A pull request that adds, removes and changes planned objects"
+	res := compare(t, comparison{
+		title: "feat: more",
+		atBase: tree(map[string]string{
+			"1-demo": `
+resource "terraform_data" "kept" { input = "x" }
+resource "terraform_data" "gone" { input = "y" }
+resource "terraform_data" "other" { input = "z" }
+`,
+		}),
+		atHead: tree(map[string]string{
+			"1-demo": `
+resource "terraform_data" "kept" { input = "x" }
+resource "terraform_data" "other" { input = "z2" }
+resource "terraform_data" "new" { input = "w" }
+`,
+		}),
+	})
+	passes(t, scenario, res)
+	listed(t, scenario, res, "terraform_data.new", "added")
+	listed(t, scenario, res, "terraform_data.gone", "removed")
+	listed(t, scenario, res, "terraform_data.other", "changed")
+	if strings.Contains(res.Summary, "terraform_data.kept") || strings.Contains(res.Summary, "plans the same at the merge base") {
+		t.Errorf("Scenario %q: the run page lists an object that plans the same, or says the stage plans the same:\n%s", scenario, res.Summary)
+	}
+}

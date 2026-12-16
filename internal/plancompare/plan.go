@@ -1,0 +1,207 @@
+package plancompare
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/tunnel49/tackler/internal/run"
+)
+
+// scenarioPath is a stage's planning scenario in a tree (slash path), and scenarioName its
+// name in the stage copy's tests/.
+func scenarioPath(stage string) string {
+	return "tests/behaviour/stages/" + stage + "/whole-plan.tftest.hcl"
+}
+
+const scenarioName = "whole-plan.tftest.hcl"
+
+// object is one planned object: its actions and the values its block sets.
+type object struct {
+	Actions []string       `json:"actions"`
+	Values  map[string]any `json:"values"`
+}
+
+// runs are a scenario's plans: run name -> address -> object.
+type runs map[string]map[string]object
+
+// planner plans stages under work with tofu, in the environment env.
+type planner struct {
+	r    run.Runner
+	env  []string
+	work string
+}
+
+// plan plans stage of tree with the scenario (its content) under `tofu test` and returns each
+// run's planned objects; the error holds tofu's own message.
+func (p planner) plan(tree, name, stage string, scenario []byte) (runs, error) {
+	root := filepath.Join(p.work, "plan", name, stage)
+	dir := filepath.Join(root, "tofu", stage)
+	if err := copyDir(filepath.Join(tree, "tofu", stage), dir); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(tree, "config")); err == nil {
+		if err := copyDir(filepath.Join(tree, "config"), filepath.Join(root, "config")); err != nil {
+			return nil, err
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tests", scenarioName), scenario, 0o644); err != nil {
+		return nil, err
+	}
+	if _, err := p.tofu(dir, p.env, "init", "-backend=false", "-input=false", "-no-color"); err != nil {
+		return nil, err
+	}
+	out, err := p.tofu(dir, offline(p.env), "test", "-no-color", "-json", "-verbose", "-filter=tests/"+scenarioName)
+	if err != nil {
+		return nil, err
+	}
+	return plansOf(out)
+}
+
+// tofu runs tofu in dir; the error carries tofu's own message (its diagnostics, which
+// `tofu test -json` writes as JSON lines on standard output, reduced to their text).
+func (p planner) tofu(dir string, env []string, args ...string) (string, error) {
+	res, err := p.r.Run(run.Command{Name: "tofu", Dir: dir, Env: env, Args: args})
+	if err != nil {
+		return "", fmt.Errorf("tofu %s: %w", args[0], err)
+	}
+	if res.Code != 0 {
+		return "", fmt.Errorf("tofu %s exited %d: %s", args[0], res.Code, strings.TrimSpace(res.Stderr))
+	}
+	return res.Stdout, nil
+}
+
+// plansOf reads each run's plan from `tofu test -json -verbose`'s lines.
+func plansOf(out string) (runs, error) {
+	got := runs{}
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 1<<20), 256<<20)
+	for sc.Scan() {
+		var line struct {
+			Type string          `json:"type"`
+			Run  string          `json:"@testrun"`
+			Plan json.RawMessage `json:"test_plan"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) != nil || line.Type != "test_plan" {
+			continue
+		}
+		objects, err := configuredObjects(line.Plan)
+		if err != nil {
+			return nil, err
+		}
+		got[line.Run] = objects
+	}
+	return got, sc.Err()
+}
+
+// planDoc is the part of a JSON plan read here.
+type planDoc struct {
+	ResourceChanges []struct {
+		ModuleAddress string `json:"module_address"`
+		Address       string `json:"address"`
+		Mode          string `json:"mode"`
+		Type          string `json:"type"`
+		Name          string `json:"name"`
+		Change        struct {
+			Actions []string       `json:"actions"`
+			After   map[string]any `json:"after"`
+		} `json:"change"`
+	} `json:"resource_changes"`
+	Configuration struct {
+		RootModule configModule `json:"root_module"`
+	} `json:"configuration"`
+}
+
+type configModule struct {
+	Resources []struct {
+		Address     string                     `json:"address"`
+		Expressions map[string]json.RawMessage `json:"expressions"`
+	} `json:"resources"`
+	ModuleCalls map[string]struct {
+		Module configModule `json:"module"`
+	} `json:"module_calls"`
+}
+
+var instanceKey = regexp.MustCompile(`\[[^\]]*\]`)
+
+// configuredObjects is the plan's objects with, of each, only the attributes its block sets
+// (design.md, Decision 5): the others are what a stand-in provider makes up.
+func configuredObjects(raw json.RawMessage) (map[string]object, error) {
+	var plan planDoc
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		return nil, fmt.Errorf("the plan tofu test printed: %w", err)
+	}
+	configured := map[string]map[string]json.RawMessage{}
+	var walk func(prefix string, m configModule)
+	walk = func(prefix string, m configModule) {
+		for _, r := range m.Resources {
+			configured[prefix+r.Address] = r.Expressions
+		}
+		for name, call := range m.ModuleCalls {
+			walk(prefix+"module."+name+".", call.Module)
+		}
+	}
+	walk("", plan.Configuration.RootModule)
+	objects := map[string]object{}
+	for _, rc := range plan.ResourceChanges {
+		block := rc.Type + "." + rc.Name
+		if rc.Mode == "data" {
+			block = "data." + block
+		}
+		if rc.ModuleAddress != "" {
+			block = instanceKey.ReplaceAllString(rc.ModuleAddress, "") + "." + block
+		}
+		values := map[string]any{}
+		for k := range configured[block] {
+			if v, ok := rc.Change.After[k]; ok {
+				values[k] = v
+			}
+		}
+		objects[rc.Address] = object{Actions: rc.Change.Actions, Values: values}
+	}
+	return objects, nil
+}
+
+// copyDir copies the directory src to dst, leaving out .terraform/.
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			if d.Name() == ".terraform" {
+				return filepath.SkipDir
+			}
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+}
+
+// same reports whether two objects plan the same.
+func same(a, b object) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
+}
