@@ -1,6 +1,6 @@
 # Scenario: The listed APIs are turned on
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml): weave's example lists
+# Runs with the test projects (datasets/test-projects/): weave's example lists
 # run.googleapis.com and storage.googleapis.com, lab's trial lists none. The Go test reads the
 # plan (tofu test -verbose prints it).
 

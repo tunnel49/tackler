@@ -1,8 +1,8 @@
 # Scenario: A project taken out of the configuration
 # (openspec/specs/unit-projects/spec.md.)
-# Run 1 applies stage 2 with the test projects (test-projects.units.yaml). Run 2 applies the
-# helper module set-units/, which writes the copy's units.yaml with lab's trial taken out (lab
-# still listed, with no project). Run 3 plans stage 2 again on run 1's state: that plan must
+# Run 1 applies stage 2 with the test projects (datasets/test-projects/). Run 2 applies the
+# helper module set-projects/, which removes the copy's project file lab/trial.yaml (so lab has
+# no project left). Run 3 plans stage 2 again on run 1's state: that plan must
 # fail. The Go test reads its message, which must name trial.
 
 # Tackler's provider, stood in for, under the local name the stage gives the labels module.
@@ -42,21 +42,11 @@ run "take_trial_out" {
   command = apply
 
   module {
-    source = "./tests/set-units"
+    source = "./tests/set-projects"
   }
 
   variables {
-    units = <<-YAML
-      weave:
-        projects:
-          example:
-            apis:
-              - run.googleapis.com
-              - storage.googleapis.com
-            integrity_tier: product
-            data_class: internal
-      lab: {}
-    YAML
+    remove = ["lab/trial.yaml"]
   }
 }
 

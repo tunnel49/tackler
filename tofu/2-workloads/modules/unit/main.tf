@@ -15,7 +15,7 @@ variable "billing_account" {
 }
 
 variable "projects" {
-  description = "name → { apis, integrity_tier, data_class }, from config/gcp/units.yaml."
+  description = "name → { apis, integrity_tier, data_class }, from config/gcp/project-factory/projects/<unit>/<name>.yaml (services, labels)."
   type = map(object({
     apis           = optional(list(string), [])
     integrity_tier = string

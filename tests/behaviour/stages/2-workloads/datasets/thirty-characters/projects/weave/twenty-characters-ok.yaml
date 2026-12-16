@@ -1,0 +1,5 @@
+# The test projects (openspec/specs/unit-projects/spec.md), plus a project in weave whose display
+# name (t49-weave-twenty-characters-ok) is exactly 30 characters long.
+labels:
+  integrity-tier: sandbox
+  data-class: public

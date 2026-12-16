@@ -1,6 +1,6 @@
 # Scenario: No warning when every unit is handed on
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml) and a stand-in outputs/1-resman.json that
+# Runs with the test projects (datasets/test-projects/) and a stand-in outputs/1-resman.json that
 # hands on both units. In a plan a failed check block is a warning, but tofu test fails the run
 # with it: the run expects no failure, so it passes only if the check that names a unit not yet
 # handed on (check.units_handed_on) holds.

@@ -1,0 +1,4 @@
+# The test projects (openspec/specs/unit-projects/spec.md), but example without the label data-class.
+labels:
+  integrity-tier: sandbox
+  data-class: public

@@ -1,0 +1,4 @@
+# The test projects (openspec/specs/unit-projects/spec.md) with weave's example renamed to demo.
+labels:
+  integrity-tier: sandbox
+  data-class: public

@@ -57,21 +57,21 @@
 
 ## 4. Stage 2 reads `config/gcp/project-factory/projects/` and the approver (unit-projects, signin-service, github-labels)
 
-- [ ] 4.1 Move stage 2's `*.units.yaml` fixtures and the helper module `set-units` to project files
-- [ ] 4.2 Scenario "Each listed project is planned in its unit's folder"
-- [ ] 4.3 Scenario "Main's unit lists no project"
-- [ ] 4.4 Scenario "A project without a data class is refused"
-- [ ] 4.5 Scenario "A class outside the allowed values is refused"
+- [x] 4.1 Move stage 2's `*.units.yaml` fixtures and the helper module `set-units` to project files
+- [x] 4.2 Scenario "Each listed project is planned in its unit's folder"
+- [x] 4.3 Scenario "Main's unit lists no project"
+- [x] 4.4 Scenario "A project without a data class is refused"
+- [x] 4.5 Scenario "A class outside the allowed values is refused"
 - [ ] 4.6 Scenario "Another label is refused"
-- [ ] 4.7 Scenario "A name that doesn't fit is refused"
-- [ ] 4.8 Scenario "A display name of 30 characters is accepted"
-- [ ] 4.9 Scenario "A changed class changes the labels in place" and "The ID is kept" (the label changed in the project file)
-- [ ] 4.10 Scenarios "A project taken out of the configuration", "A rename with its moved block keeps the project" and "A rename without its moved block fails" (a project file removed or renamed)
-- [ ] 4.11 Scenario "A unit not yet handed on is named"
+- [x] 4.7 Scenario "A name that doesn't fit is refused"
+- [x] 4.8 Scenario "A display name of 30 characters is accepted"
+- [x] 4.9 Scenario "A changed class changes the labels in place" and "The ID is kept" (the label changed in the project file)
+- [x] 4.10 Scenarios "A project taken out of the configuration", "A rename with its moved block keeps the project" and "A rename without its moved block fails" (a project file removed or renamed)
+- [x] 4.11 Scenario "A unit not yet handed on is named"
 - [ ] 4.12 Scenario "A project key Tackler doesn't apply is refused"
 - [ ] 4.13 Scenario "The service's settings" (the approver from `defaults.yaml`)
-- [ ] 4.14 Scenario "Stage 2 is planned with Tackler's provider and no network"
-- [ ] 4.15 Scenario "Stage 2 plans what it planned before the move"
+- [x] 4.14 Scenario "Stage 2 is planned with Tackler's provider and no network"
+- [x] 4.15 Scenario "Stage 2 plans what it planned before the move"
 
 ## 5. The old files go (stage-code)
 

@@ -1,6 +1,6 @@
 # Scenario: Display name and labels of a planned project
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml).
+# Runs with the test projects (datasets/test-projects/).
 
 mock_provider "github" {
   alias = "labels"

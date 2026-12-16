@@ -5,9 +5,7 @@
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace the dataset config/gcp/org-setup/ when the scenario
 // names its own (a directory of tests/behaviour/stages/<stage>/datasets/), likewise
-// config/gcp/project-factory/, config/gcp/units.yaml
-// when it names its own units and config/github/labels.yaml when it
-// names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
+// config/gcp/project-factory/, and config/github/labels.yaml when it names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
 // test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
 // directory there, a helper module a run names as `./tests/<dir>`), run `tofu init
 // -backend=false` and `tofu test` on that one file, and read the exit status and output. Nothing here calls
@@ -91,9 +89,6 @@ type scenario struct {
 	// projectFactory is the dataset directory under tests/behaviour/stages/<stage>/datasets/
 	// that replaces config/gcp/project-factory/; "" keeps the repository's.
 	projectFactory string
-	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
-	// config/gcp/units.yaml; "" keeps the repository's.
-	units string
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/labels.yaml; "" keeps the repository's.
 	labels string
@@ -428,15 +423,6 @@ func prepare(t *testing.T, sc scenario) string {
 	}
 	if sc.projectFactory != "" {
 		withDataset(t, filepath.Join(sc.stage, datasetsDir, sc.projectFactory), filepath.Join(tree, "config", "gcp", "project-factory"))
-	}
-	if sc.units != "" {
-		data, err := os.ReadFile(filepath.Join(sc.stage, sc.units))
-		if err != nil {
-			t.Fatalf("test units: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(tree, "config", "gcp", "units.yaml"), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if sc.labels != "" {
 		data, err := os.ReadFile(filepath.Join(sc.stage, sc.labels))
@@ -933,6 +919,13 @@ func (s *liveStage) plant(stage, name, path string) {
 	if err := os.WriteFile(filepath.Join(s.tree, filepath.FromSlash(path)), data, 0o644); err != nil {
 		s.t.Fatal(err)
 	}
+}
+
+// plantDataset replaces the tree's dataset directory path (such as
+// config/gcp/project-factory) with the dataset tests/behaviour/stages/<stage>/datasets/<name>/.
+func (s *liveStage) plantDataset(stage, name, path string) {
+	s.t.Helper()
+	withDataset(s.t, filepath.Join(stage, datasetsDir, name), filepath.Join(s.tree, filepath.FromSlash(path)))
 }
 
 // must runs tofu in the stage copy and fails the test unless it exits 0.

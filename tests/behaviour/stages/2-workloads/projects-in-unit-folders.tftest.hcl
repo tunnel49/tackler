@@ -1,6 +1,6 @@
 # Scenario: Each listed project is planned in its unit's folder
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml).
+# Runs with the test projects (datasets/test-projects/).
 
 mock_provider "github" {
   alias = "labels"

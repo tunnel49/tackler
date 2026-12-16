@@ -39,10 +39,10 @@ func TestMainsUnitListsNoProject(t *testing.T) {
 func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Each listed project is planned in its unit's folder",
-		stage: "2-workloads",
-		file:  "projects-in-unit-folders.tftest.hcl",
-		units: "test-projects.units.yaml",
+		name:           "Each listed project is planned in its unit's folder",
+		stage:          "2-workloads",
+		file:           "projects-in-unit-folders.tftest.hcl",
+		projectFactory: "test-projects",
 	})
 }
 
@@ -52,28 +52,28 @@ func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
 func TestANewProjectGetsARandomID(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A new project gets a random ID",
-		stage: "2-workloads",
-		file:  "project-random-id.tftest.hcl",
-		units: "test-projects.units.yaml",
+		name:           "A new project gets a random ID",
+		stage:          "2-workloads",
+		file:           "project-random-id.tftest.hcl",
+		projectFactory: "test-projects",
 	})
 }
 
 // Scenario: The ID is kept
-// (Stage 2 reads its projects with file(), so the scenario file's helper module set-units/
-// writes the stage copy's units.yaml between the apply and the plan; see id-kept.tftest.hcl.
+// (Stage 2 reads its projects with file(), so the scenario file's helper module set-projects/
+// rewrites the stage copy's project files between the apply and the plan; see id-kept.tftest.hcl.
 // The file checks that both IDs are known in the new plan, kept from the apply; the plan is read
 // as `tofu test -verbose` prints it: it adds and destroys nothing, so no project or ID is
 // replaced.)
 func TestTheIDIsKept(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "The ID is kept",
-		stage:   "2-workloads",
-		file:    "id-kept.tftest.hcl",
-		units:   "test-projects.units.yaml",
-		planRun: "plan_with_example_confidential",
-		wantRE:  []string{`Plan: 0 to add, \d+ to change, 0 to destroy\.`},
+		name:           "The ID is kept",
+		stage:          "2-workloads",
+		file:           "id-kept.tftest.hcl",
+		projectFactory: "test-projects",
+		planRun:        "plan_with_example_confidential",
+		wantRE:         []string{`Plan: 0 to add, \d+ to change, 0 to destroy\.`},
 	})
 }
 
@@ -83,26 +83,26 @@ func TestTheIDIsKept(t *testing.T) {
 func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Display name and labels of a planned project",
-		stage: "2-workloads",
-		file:  "project-display-name-and-labels.tftest.hcl",
-		units: "test-projects.units.yaml",
+		name:           "Display name and labels of a planned project",
+		stage:          "2-workloads",
+		file:           "project-display-name-and-labels.tftest.hcl",
+		projectFactory: "test-projects",
 	})
 }
 
 // Scenario: A changed class changes the labels in place
-// (As "The ID is kept": the helper module set-units/ writes the stage copy's units.yaml between
+// (As "The ID is kept": the helper module set-projects/ rewrites the stage copy's project files between
 // the apply and the plan; see changed-class.tftest.hcl. The plan is read as `tofu test -verbose`
 // prints it: an update in place of t49-weave-example that changes its label data-class, and
 // nothing else.)
 func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "A changed class changes the labels in place",
-		stage:   "2-workloads",
-		file:    "changed-class.tftest.hcl",
-		units:   "test-projects.units.yaml",
-		planRun: "plan_with_example_confidential",
+		name:           "A changed class changes the labels in place",
+		stage:          "2-workloads",
+		file:           "changed-class.tftest.hcl",
+		projectFactory: "test-projects",
+		planRun:        "plan_with_example_confidential",
 		want: []string{
 			`# module.unit["weave"].module.project["example"].google_project.this will be updated in-place`,
 			`~ "data-class" = "internal" -> "confidential"`,
@@ -118,12 +118,12 @@ func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
 func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:       "A project without a data class is refused",
-		stage:      "2-workloads",
-		file:       "no-data-class.tftest.hcl",
-		units:      "no-data-class.units.yaml",
-		failingRun: "plan_example_without_data_class",
-		wantRE:     []string{`Error: [^!]*\bweave\b[^!]*\bexample\b|Error: [^!]*\bexample\b[^!]*\bweave\b`},
+		name:           "A project without a data class is refused",
+		stage:          "2-workloads",
+		file:           "no-data-class.tftest.hcl",
+		projectFactory: "no-data-class",
+		failingRun:     "plan_example_without_data_class",
+		wantRE:         []string{`Error: [^!]*\bweave\b[^!]*\bexample\b|Error: [^!]*\bexample\b[^!]*\bweave\b`},
 	})
 }
 
@@ -132,16 +132,16 @@ func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
 // trial's integrity tier critical, once with its data class secret.)
 func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 	t.Parallel()
-	for _, units := range []string{"critical-tier.units.yaml", "secret-class.units.yaml"} {
-		t.Run(units, func(t *testing.T) {
+	for _, dataset := range []string{"critical-tier", "secret-class"} {
+		t.Run(dataset, func(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
-				name:       "A class outside the allowed values is refused",
-				stage:      "2-workloads",
-				file:       "class-outside-allowed.tftest.hcl",
-				units:      units,
-				failingRun: "plan_with_a_class_outside_the_allowed_values",
-				wantRE:     []string{`Error: [^!]*\blab\b[^!]*\btrial\b|Error: [^!]*\btrial\b[^!]*\blab\b`},
+				name:           "A class outside the allowed values is refused",
+				stage:          "2-workloads",
+				file:           "class-outside-allowed.tftest.hcl",
+				projectFactory: dataset,
+				failingRun:     "plan_with_a_class_outside_the_allowed_values",
+				wantRE:         []string{`Error: [^!]*\blab\b[^!]*\btrial\b|Error: [^!]*\btrial\b[^!]*\blab\b`},
 			})
 		})
 	}
@@ -152,19 +152,19 @@ func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 // project named Example in weave, once with one whose display name is 31 characters long.)
 func TestANameThatDoesntFitIsRefused(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ units, project string }{
-		{"upper-name.units.yaml", "Example"},
-		{"long-name.units.yaml", "twenty-one-characters"},
+	for _, c := range []struct{ dataset, project string }{
+		{"upper-name", "Example"},
+		{"long-name", "twenty-one-characters"},
 	} {
-		t.Run(c.units, func(t *testing.T) {
+		t.Run(c.dataset, func(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
-				name:       "A name that doesn't fit is refused",
-				stage:      "2-workloads",
-				file:       "name-does-not-fit.tftest.hcl",
-				units:      c.units,
-				failingRun: "plan_with_a_name_that_does_not_fit",
-				wantRE:     []string{`Error: [^!]*\bweave\b[^!]*\b` + c.project + `\b|Error: [^!]*\b` + c.project + `\b[^!]*\bweave\b`},
+				name:           "A name that doesn't fit is refused",
+				stage:          "2-workloads",
+				file:           "name-does-not-fit.tftest.hcl",
+				projectFactory: c.dataset,
+				failingRun:     "plan_with_a_name_that_does_not_fit",
+				wantRE:         []string{`Error: [^!]*\bweave\b[^!]*\b` + c.project + `\b|Error: [^!]*\b` + c.project + `\b[^!]*\bweave\b`},
 			})
 		})
 	}
@@ -174,10 +174,10 @@ func TestANameThatDoesntFitIsRefused(t *testing.T) {
 func TestADisplayNameOf30CharactersIsAccepted(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A display name of 30 characters is accepted",
-		stage: "2-workloads",
-		file:  "thirty-characters.tftest.hcl",
-		units: "thirty-characters.units.yaml",
+		name:           "A display name of 30 characters is accepted",
+		stage:          "2-workloads",
+		file:           "thirty-characters.tftest.hcl",
+		projectFactory: "thirty-characters",
 	})
 }
 
@@ -197,13 +197,13 @@ func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 		return weaveExampleAPI + ` will be created [^#]*? service = "` + regexp.QuoteMeta(name) + `"`
 	}
 	runScenario(t, scenario{
-		name:    "The listed APIs are turned on",
-		stage:   "2-workloads",
-		file:    "listed-apis-on.tftest.hcl",
-		units:   "test-projects.units.yaml",
-		planRun: "the_listed_apis_are_turned_on",
-		want:    []string{"Plan: 9 to add, 0 to change, 0 to destroy."},
-		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
+		name:           "The listed APIs are turned on",
+		stage:          "2-workloads",
+		file:           "listed-apis-on.tftest.hcl",
+		projectFactory: "test-projects",
+		planRun:        "the_listed_apis_are_turned_on",
+		want:           []string{"Plan: 9 to add, 0 to change, 0 to destroy."},
+		wantRE:         []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }
 
@@ -221,44 +221,44 @@ func TestAnAPITakenOutStaysOn(t *testing.T) {
 		}
 	}
 	runScenario(t, scenario{
-		name:    "An API taken out stays on",
-		stage:   "2-workloads",
-		file:    "api-stays-on.tftest.hcl",
-		units:   "test-projects.units.yaml",
-		planRun: "an_api_taken_out_stays_on",
-		wantRE:  wantRE,
+		name:           "An API taken out stays on",
+		stage:          "2-workloads",
+		file:           "api-stays-on.tftest.hcl",
+		projectFactory: "test-projects",
+		planRun:        "an_api_taken_out_stays_on",
+		wantRE:         wantRE,
 	})
 }
 
 // Requirement: A plan never deletes or replaces a project
 
 // Scenario: A project taken out of the configuration
-// (The helper module set-units/ writes the stage copy's units.yaml between the apply and the
+// (The helper module set-projects/ rewrites the stage copy's project files between the apply and the
 // plan; see project-taken-out.tftest.hcl. The plan fails, and its error names trial.)
 func TestAProjectTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:       "A project taken out of the configuration",
-		stage:      "2-workloads",
-		file:       "project-taken-out.tftest.hcl",
-		units:      "test-projects.units.yaml",
-		failingRun: "plan_without_trial",
-		wantRE:     []string{`Error: [^!]*\btrial\b`},
+		name:           "A project taken out of the configuration",
+		stage:          "2-workloads",
+		file:           "project-taken-out.tftest.hcl",
+		projectFactory: "test-projects",
+		failingRun:     "plan_without_trial",
+		wantRE:         []string{`Error: [^!]*\btrial\b`},
 	})
 }
 
 // Scenario: A rename without its moved block fails
-// (The helper module set-units/ writes the stage copy's units.yaml between the apply and the
+// (The helper module set-projects/ rewrites the stage copy's project files between the apply and the
 // plan; see rename-without-moved.tftest.hcl. The plan fails, and its error names example.)
 func TestARenameWithoutItsMovedBlockFails(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:       "A rename without its moved block fails",
-		stage:      "2-workloads",
-		file:       "rename-without-moved.tftest.hcl",
-		units:      "test-projects.units.yaml",
-		failingRun: "plan_with_demo_and_no_moved_block",
-		wantRE:     []string{`Error: [^!]*\bexample\b`},
+		name:           "A rename without its moved block fails",
+		stage:          "2-workloads",
+		file:           "rename-without-moved.tftest.hcl",
+		projectFactory: "test-projects",
+		failingRun:     "plan_with_demo_and_no_moved_block",
+		wantRE:         []string{`Error: [^!]*\bexample\b`},
 	})
 }
 
@@ -277,12 +277,12 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 	testInputs := append([]string{"-input=false"}, stage2Inputs...)
 
 	// Applied with the test inputs and the test projects.
-	s.plant("2-workloads", "test-projects.units.yaml", "config/gcp/units.yaml")
+	s.plantDataset("2-workloads", "test-projects", "config/gcp/project-factory")
 	s.must(append([]string{"apply", "-auto-approve", "-target=module.labels"}, testInputs...)...)
 	appliedTestProjects(t, s)
 
 	// Planned again with example renamed to demo and the moved block.
-	s.plant("2-workloads", "demo-and-trial.units.yaml", "config/gcp/units.yaml")
+	s.plantDataset("2-workloads", "demo-and-trial", "config/gcp/project-factory")
 	s.plant("2-workloads", "rename-example-to-demo.moved.tf", "tofu/2-workloads/maintenance.tf")
 	s.must(append([]string{"plan", "-refresh=false", "-out=rename"}, testInputs...)...)
 
@@ -427,12 +427,12 @@ func stateResource(module, typ, name, provider string, schemaVersion int, attrib
 func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:       "A unit not yet handed on is named",
-		stage:      "2-workloads",
-		file:       "unit-not-handed-on.tftest.hcl",
-		units:      "test-projects.units.yaml",
-		failingRun: "warning_names_lab",
-		want:       []string{"1 passed, 1 failed"},
+		name:           "A unit not yet handed on is named",
+		stage:          "2-workloads",
+		file:           "unit-not-handed-on.tftest.hcl",
+		projectFactory: "test-projects",
+		failingRun:     "warning_names_lab",
+		want:           []string{"1 passed, 1 failed"},
 		wantRE: []string{
 			`Error: Check block assertion failed [^!]*\blab\b[^!]*\bnot (yet )?handed\b|Error: Check block assertion failed [^!]*\bnot (yet )?handed\b[^!]*\blab\b`,
 		},
@@ -445,9 +445,9 @@ func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
 func TestNoWarningWhenEveryUnitIsHandedOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "No warning when every unit is handed on",
-		stage: "2-workloads",
-		file:  "every-unit-handed-on.tftest.hcl",
-		units: "test-projects.units.yaml",
+		name:           "No warning when every unit is handed on",
+		stage:          "2-workloads",
+		file:           "every-unit-handed-on.tftest.hcl",
+		projectFactory: "test-projects",
 	})
 }

@@ -1,7 +1,7 @@
 # Scenario: A rename without its moved block fails
 # (openspec/specs/unit-projects/spec.md.)
-# Run 1 applies stage 2 with the test projects (test-projects.units.yaml). Run 2 applies the
-# helper module set-units/, which writes the copy's units.yaml with weave's example renamed to
+# Run 1 applies stage 2 with the test projects (datasets/test-projects/). Run 2 applies the
+# helper module set-projects/, which rewrites the copy's project files with weave's example renamed to
 # demo, and no moved block in the stage. Run 3 plans stage 2 again on run 1's state: that plan
 # must fail. The Go test reads its message, which must name example.
 
@@ -42,25 +42,21 @@ run "rename_example_to_demo" {
   command = apply
 
   module {
-    source = "./tests/set-units"
+    source = "./tests/set-projects"
   }
 
   variables {
-    units = <<-YAML
-      weave:
-        projects:
-          demo:
-            apis:
-              - run.googleapis.com
-              - storage.googleapis.com
-            integrity_tier: product
-            data_class: internal
-      lab:
-        projects:
-          trial:
-            integrity_tier: sandbox
-            data_class: public
-    YAML
+    remove = ["weave/example.yaml"]
+    write = {
+      "weave/demo.yaml" = <<-YAML
+        services:
+          - run.googleapis.com
+          - storage.googleapis.com
+        labels:
+          integrity-tier: product
+          data-class: internal
+      YAML
+    }
   }
 }
 

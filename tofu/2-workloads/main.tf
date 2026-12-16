@@ -1,7 +1,29 @@
 locals {
   # What to manage, as data: config/github/ and config/gcp/, read from the repository.
   labels = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
-  units  = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
+
+  # The units' projects: the project-factory dataset's files projects/<unit>/<name>.yaml (in
+  # FAST's 2-project-factory layout), the project's APIs under services and its classes as the
+  # labels integrity-tier and data-class (absent: "", which modules/unit refuses).
+  projects_dir = "${path.module}/../../config/gcp/project-factory/projects"
+  project_files = {
+    for f in fileset(local.projects_dir, "*/*.yaml") : f => {
+      unit   = dirname(f)
+      name   = trimsuffix(basename(f), ".yaml")
+      config = yamldecode(file("${local.projects_dir}/${f}"))
+    }
+  }
+  units = {
+    for unit in distinct([for p in local.project_files : p.unit]) : unit => {
+      projects = {
+        for p in local.project_files : p.name => {
+          apis           = try(p.config.services, [])
+          integrity_tier = try(p.config.labels["integrity-tier"], "")
+          data_class     = try(p.config.labels["data-class"], "")
+        } if p.unit == unit
+      }
+    }
+  }
 
   # The unit folders' IDs, as stage 1 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units

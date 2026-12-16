@@ -1,6 +1,6 @@
 # Scenario: Main's unit lists no project
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the repository's config/gcp/units.yaml (and config/github/labels.yaml). The Go test
+# Runs with the repository's config/gcp/project-factory/ (and config/github/labels.yaml). The Go test
 # reads the plan (tofu test -verbose prints it): its only addition is the repository's label.
 
 mock_provider "github" {

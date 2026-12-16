@@ -1,0 +1,7 @@
+# The test projects (openspec/specs/unit-projects/spec.md), but trial's label data-class secret.
+services:
+- run.googleapis.com
+- storage.googleapis.com
+labels:
+  integrity-tier: product
+  data-class: internal

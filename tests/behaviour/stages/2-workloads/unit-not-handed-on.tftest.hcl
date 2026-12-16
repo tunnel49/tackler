@@ -1,6 +1,6 @@
 # Scenario: A unit not yet handed on is named
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml) but a stand-in outputs/1-resman.json that
+# Runs with the test projects (datasets/test-projects/) but a stand-in outputs/1-resman.json that
 # hands on weave only. In a plan a failed check block is a warning, but tofu test fails the run
 # with it: the first run expects it (check.units_handed_on) and checks that the plan otherwise
 # succeeds with t49-weave-example only; the second doesn't expect it, and the Go test reads its

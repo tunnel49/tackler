@@ -1,7 +1,7 @@
 # Scenario: A display name of 30 characters is accepted
 # (openspec/specs/unit-projects/spec.md.)
 # Runs with the test projects plus a project in weave whose display name is exactly 30
-# characters long (thirty-characters.units.yaml): the plan succeeds and plans that project.
+# characters long (datasets/thirty-characters/): the plan succeeds and plans that project.
 
 mock_provider "github" {
   alias = "labels"
