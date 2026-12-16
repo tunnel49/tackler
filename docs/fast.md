@@ -45,7 +45,7 @@ Tackler does today, not kept differences.
 | IaC service accounts | `tackler-<stage>-rw`/`-ro`, `tackler-web` | `iac-<stage>-rw`/`-ro` |
 | State | one bucket, a prefix per stage | one bucket for stage 0, one for later stages with a managed folder each, one for the files handed on |
 | Handed-on files | `outputs/<stage>.json`, read by Tackler's commands | `<stage>.auto.tfvars` and `<stage>-providers.tf`, copied by people |
-| Folders | `foundation` (seed and logs projects), `units` | core projects at the organization root; `Networking`, `Security`, `Teams` |
+| Folders | `foundation` (seed and logs projects; no grants or policies of its own), `units` | core projects at the organization root by default (a folder `parent` is allowed); `Networking`, `Security`, `Teams` |
 | Display names | `t49-seed`, `t49-logs` | `prod-iac-core-0`, `prod-audit-logs-0` |
 | Classification | labels `managed-by`, `tackler-*` | resource-manager tags for scope |
 | First run | stage 0 limited to `bootstrap.targets` | the whole stage 0 ([tackler#155](https://github.com/tunnel49/tackler/issues/155)) |
