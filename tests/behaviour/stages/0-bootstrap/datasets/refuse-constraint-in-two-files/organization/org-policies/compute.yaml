@@ -1,0 +1,6 @@
+compute.requireOsLogin:
+  rules:
+    - enforce: true
+sql.restrictPublicIp:
+  rules:
+    - enforce: true

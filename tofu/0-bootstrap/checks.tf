@@ -31,6 +31,9 @@ locals {
   # An org policy rule Tackler doesn't apply (FAST's deny, allow all, condition, parameters,
   # several rules, enforce: false) would be left out silently.
   other_rules = [for e in local.policy_entries : e if !e.enforce && e.allow == null]
+  # A constraint is one policy: listed in two files, one would hide the other.
+  constraint_files = { for e in local.policy_entries : e.constraint => e.file... }
+  repeated_constraints = { for c, files in local.constraint_files : c => files if length(files) > 1 }
   # The only contact is $email_addresses:alerts, which stands for the address the stage is given.
   other_contacts = [for c, _ in local.org.contacts : c if c != "alerts"]
 }
@@ -58,6 +61,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = length(local.other_rules) == 0
       error_message = join("\n", [for e in local.other_rules : "${local.dataset_name}/${e.file}: ${e.constraint} is not one rule `enforce: true` or `allow: { values: [...] }`, the only rules stage 0 applies"])
+    }
+    precondition {
+      condition     = length(local.repeated_constraints) == 0
+      error_message = join("\n", [for c, files in local.repeated_constraints : "${c} is in more than one file: ${join(", ", [for f in files : "${local.dataset_name}/${f}"])}"])
     }
     precondition {
       condition     = length(local.other_contacts) == 0

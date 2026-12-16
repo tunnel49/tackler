@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A constraint in two files is refused":
+# sql.restrictPublicIp is enforced in both sql.yaml and compute.yaml.
+tackler:
+  approver_github_id: '97741965'

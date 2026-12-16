@@ -286,6 +286,23 @@ func TestAConditionalRuleIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: A constraint in two files is refused
+func TestAConstraintInTwoFilesIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A constraint in two files is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-constraint-in-two-files.tftest.hcl",
+		orgSetup:   "refuse-constraint-in-two-files",
+		failingRun: "constraint_in_two_files_is_refused",
+		want: []string{
+			"sql.restrictPublicIp",
+			"config/gcp/org-setup/organization/org-policies/compute.yaml",
+			"config/gcp/org-setup/organization/org-policies/sql.yaml",
+		},
+	})
+}
+
 // Requirement: The admin groups get their configured roles, as groups only
 
 // Scenario: Configured group roles are granted to the group
