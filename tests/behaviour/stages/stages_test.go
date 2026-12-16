@@ -89,7 +89,7 @@ type scenario struct {
 	// projectFactory is the dataset directory under tests/behaviour/stages/<stage>/datasets/
 	// that replaces config/gcp/project-factory/; "" keeps the repository's.
 	projectFactory string
-	// plant maps a path in the tree (such as config/gcp/org.yaml) to a file under
+	// plant maps a path in the tree (such as a file in config/gcp/) to a file under
 	// tests/behaviour/stages/<stage>/ written there.
 	plant map[string]string
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces

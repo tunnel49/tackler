@@ -51,7 +51,7 @@ locals {
     for f in keys(local.dataset) : f
     if !contains(keys(local.applied_keys), f) && !contains(local.policy_files, f)
   ]
-  # config/gcp/ holds the two datasets and nothing else (such as the old org.yaml or units.yaml).
+  # config/gcp/ holds the two datasets and nothing else (such as the files they replaced).
   gcp_files = [
     for f in fileset("${path.module}/../../config/gcp", "**") : f
     if !startswith(f, "org-setup/") && !startswith(f, "project-factory/")

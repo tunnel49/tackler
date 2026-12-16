@@ -2,7 +2,8 @@
 
 ## Purpose
 
-Stage `2-workloads`' Google part: the projects each unit lists in `config/gcp/units.yaml`, made in
+Stage `2-workloads`' Google part: each unit's projects, the files
+`config/gcp/project-factory/projects/<unit>/<name>.yaml`, made in
 the unit's folder that stage 1 hands on, with a kept random ID, labels that say what they are,
 their APIs turned on, and never deleted by a plan.
 

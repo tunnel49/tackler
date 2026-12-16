@@ -7,7 +7,7 @@ admin groups' roles, the organization policies, the logs project with its audit 
 sink and billing export dataset, and who gets Google's mail, under main's names and IDs.
 
 In the scenarios, "the test inputs" are stage 0's test inputs (spec `stage-code`) with the alert
-address `alerts@example.com`, and "the repository's configuration" is `config/gcp/org.yaml`.
+address `alerts@example.com`, and "the repository's configuration" is the org-setup dataset `config/gcp/org-setup/`.
 
 ## Requirements
 

@@ -7,7 +7,8 @@ may do there, and the unit folders' IDs handed on to stage 2, without ever delet
 
 In the scenarios, "the test inputs" are seed project `example-seed` and state bucket
 `example-state`, with a stand-in `outputs/0-bootstrap.json` handing on the `units` folder
-`111111111111`; "units `weave` and `lab`" is a units configuration naming those two units.
+`111111111111`; "units `weave` and `lab`" is a project-factory dataset
+(`config/gcp/project-factory/`) whose folders are those two units.
 
 ## Requirements
 

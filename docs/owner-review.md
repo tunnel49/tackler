@@ -93,7 +93,8 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 ## Change stage-1-unit-folders
 
 - **A plan never deletes a unit folder** (A7; spec `unit-folders`): unit folders have
-  `prevent_destroy`, so taking a unit out of `config/gcp/units.yaml` makes stage 1's plan fail,
+  `prevent_destroy`, so taking a unit out of the configuration (now its directory in
+  `config/gcp/project-factory/folders/`) makes stage 1's plan fail,
   naming the unit. Main would have deleted the folder. Removing a unit is by hand: a person
   deletes the folder and removes it from stage 1's state. Alternative: main's behaviour.
 - **`tackler-workloads-ro`'s viewer roles on the unit folders are gone**: main gave it three on
@@ -105,10 +106,11 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
 - **`tackler-resman-rw` reads `outputs/0-bootstrap.json`** (Decision 2): Apply plans stage 1
   again as `resman-rw`, and that plan reads the object, so narrowing its write to
   `outputs/1-resman.json` keeps this read. It writes only its own object.
-- **A test helper module rewrites `units.yaml` inside a test copy** (scenario "A unit taken out
+- **A test helper module changes the units inside a test copy** (scenario "A unit taken out
   of the configuration"): stage 1 reads its units with `file()`, not from an input, so the test
-  applies `tests/behaviour/stages/1-resman/take-lab-out/` between two runs, which writes the
-  temporary copy's `config/gcp/units.yaml` with a `local-exec`. Alternative: the units as
+  applies a helper module between two runs (since change `config-fast-dataset`,
+  `tests/behaviour/stages/1-resman/remove-unit/`, which removes the temporary copy's unit
+  directory with a `local-exec`). Alternative: the units as
   an input, which the stage command would fill.
 
 ## Change github-provider-labels
@@ -175,7 +177,8 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   the state, so from the first real project on, a lost or restarted state can't plan the
   projects again without adopting them.
 - **Projects are never deleted by a plan**: `prevent_destroy`, as stage 1's unit folders; a
-  project taken out of `units.yaml` fails the plan, naming it. Removing one is by hand.
+  project taken out of the configuration (now its file in
+  `config/gcp/project-factory/projects/<unit>/`) fails the plan, naming it. Removing one is by hand.
 
 ## Change stage-2-dns-records
 
@@ -527,3 +530,25 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   Google's can't be without credentials): a virtual field set on import, or provider data kept
   in `private`, would make Apply refuse for a difference, which is safe. If it does, a
   description must hold those fields as the provider writes them on import.
+
+## Change config-fast-dataset
+
+- **Two datasets under `config/gcp/`, not FAST's `tofu/<stage>/datasets/classic/`** (design.md,
+  Decision 1): `org-setup/` and `project-factory/`, named after the FAST stages that own the data
+  without their numbers, since Tackler's stages differ from FAST's until the renames (tackler#171
+  to #177). Alternative: one dataset at `config/gcp/`, or the data inside each stage.
+- **The approver under `tackler:` in `defaults.yaml`** (Decision 3): FAST has no place for a
+  GitHub user; `defaults.yaml` can't be schema-valid in Tackler anyway. Alternative: `cicd.yaml`
+  or a file of Tackler's own.
+- **`iam_by_principals` everywhere, read as additive grants** (Decision 4): FAST's key is
+  authoritative and its billing account file uses `iam_bindings_additive`; Tackler grants one
+  member at a time (spec `object-writes`).
+- **A project's unit is its directory, its classes its labels** (Decisions 2 and 6):
+  `projects/<unit>/<name>.yaml` (FAST keeps `projects/` flat with `parent:`), the classes as the
+  labels `integrity-tier` and `data-class` they already become.
+- **What a stage doesn't apply is refused, no FAST schema validation** (Decision 7): a file or key
+  a stage doesn't apply fails its plan, naming both. Validating against FAST's vendored JSON
+  schemas was left as an option.
+- **A unit with no project no longer shows the "not handed on" warning in stage 2**: stage 2's
+  units are now the directories of `projects/`, so a unit whose folder stage 1 hasn't handed on
+  yet is named only once it has a project file (it gets no projects either way).

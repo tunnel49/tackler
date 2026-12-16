@@ -39,8 +39,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   bootstrap program's access sweep removes that viewer role afterwards (it grants
   `tacklerKeyLister` first).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
-  run approved only when it is the approver's own (`approver_github_id` in
-  `config/gcp/org.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
+  run approved only when it is the approver's own (`tackler.approver_github_id` in
+  `config/gcp/org-setup/defaults.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
   Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
@@ -57,14 +57,26 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
   `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
   (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
-  `workloads-rw` reads `outputs/`; and the roles
-  `config/gcp/org.yaml` gives them under `stages:` (scopes `seed_project`, `organization`,
-  `units_folder`, `billing_account`; `units_folder` roles go on the folder `units` stage 0
-  makes).
-- **The configuration can't widen a read-only identity:** an entry under `stages:` for a
-  read-only identity, or for any name that is not one of the three read-write identities, fails
-  the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
-  with a message naming the entry.
+  `workloads-rw` reads `outputs/`; and the roles that `iam_by_principals` gives
+  `$iam_principals:service_accounts/iac-0/tackler-<stage>-rw` in the org-setup dataset
+  (`config/gcp/org-setup/`, FAST's layout): `projects/core/iac-0.yaml` (the seed project),
+  `organization/.config.yaml`, `folders/units/.config.yaml` (the folder `units` stage 0 makes)
+  and `billing-accounts/default.yaml`, granted additively, one member at a time (FAST's
+  `iam_by_principals` is authoritative; Tackler's isn't). Stage 0 reads the dataset into the
+  shape its addresses are keyed by (`local.org`), so moving the configuration from
+  `org.yaml` changed no address (change `config-fast-dataset`).
+- **The configuration can't widen a read-only identity:** an entry under `iam_by_principals`
+  for a read-only identity, or for any account that is not one of the three read-write
+  identities, fails the plan before anything is planned (`checks.tf`, a precondition on
+  `terraform_data.config`), with a message naming the file and the entry. So does any entry
+  that is neither one of them nor a group (`group:<address>`), and a group anywhere but the
+  organization's and the billing account's files.
+- **The dataset says only what stage 0 does:** a file stage 0 doesn't read (FAST has many), a
+  key it doesn't apply, an org policy rule other than one `enforce: true` or one
+  `allow: { values: [...] }`, a constraint in two files, a units folder file named other than
+  `units`, and a file in `config/gcp/` outside the two datasets (the old `org.yaml` and
+  `units.yaml`) each fail the plan, naming the file and key (`checks.tf`). No FAST schema
+  validation (an option recorded in the change's design.md, not adopted).
 
 Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the seed project,
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
@@ -115,23 +127,25 @@ project's APIs those objects use, the folder `units` under the organization, and
   `units` and the object stage 0 hands on, the `outputs/` grants, App key grants, the app-import
   roles, the whole organization baseline). The bootstrap program's
   new-organization run applies it (below; `docs/bootstrap.md`).
-- **Organization baseline** (`organization.tf`, from `config/gcp/org.yaml`; main's names and
+- **Organization baseline** (`organization.tf`, from `config/gcp/org-setup/`; main's names and
   resource addresses, so the cut-over carries main's state entries over): folder `foundation`
   under the organization (`prevent_destroy`); the admin groups' roles on the organization and
-  the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
-  organization policies (`policies:`, one `google_org_policy_policy` per rule: `enforce` on/off
-  rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  the billing account (`group:<address>` under `iam_by_principals` in
+  `organization/.config.yaml` and `billing-accounts/default.yaml`); the organization policies
+  (`organization/org-policies/<service>.yaml`, one `google_org_policy_policy` per constraint:
+  `rules: [ { enforce: true } ]` on/off rules, `rules: [ { allow: { values: [...] } } ]` list
+  rules; which file holds a constraint changes nothing; a rule taken out is lifted); the logs project in `foundation`,
   linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
-  `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
+  `audit-logs` (`log_buckets.audit-logs.retention` in `projects/core/log-0.yaml`, 365) and the organization sink `audit-logs` sending every
   project's audit logs there (data-access logs stay off), whose identity holds
   `roles/logging.bucketWriter` on the logs project (main's grant); the dataset `billing_export`
   (EU, no access entries, so its ACL is Google's default and never written whole); and the
-  essential contacts (`contacts:` takes only `alerts`, the address from the input
-  `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
+  essential contacts (`contacts` in `organization/.config.yaml` takes only
+  `$email_addresses:alerts`, the address from the input `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state, the one `random_` resource in stage 0;
-  the display name (`logs.project`, `t49-logs`) and labels (`tackler-role=audit-logs`,
+  the display name (`descriptive_name` in `log-0.yaml`, `t49-logs`) and labels (`tackler-role=audit-logs`,
   `integrity-tier=control`, `data-class=confidential`) say what it is. `prevent_destroy` and
   `deletion_policy = "PREVENT"`.
 - **The alert address:** `alert_email` is sensitive and has a null default; the contact's
@@ -182,9 +196,13 @@ project's APIs those objects use, the folder `units` under the organization, and
 `tofu/1-resman/` decides where each unit lives and what stage 2 may do there. Planned as
 `tackler-resman-ro`, applied as `tackler-resman-rw`, like stage 0.
 
-- **Folders:** one `google_folder.unit` per unit in `config/gcp/units.yaml` (read with `file()`,
-  from the repository, not from Google Cloud), directly inside the folder `units`, the unit's
-  name as display name. Main's one unit, `weave`, stays.
+- **Folders:** one `google_folder.unit` per unit, a directory
+  `config/gcp/project-factory/folders/<unit>/` with a `.config.yaml` (FAST's project-factory
+  layout; read with `fileset()` and `file()`, from the repository, not from Google Cloud),
+  directly inside the folder `units`, the unit's name as display name. The file holds FAST's
+  `name` (the directory) and `parent` (`$folder_ids:units`); another name or parent, a folder
+  inside a unit or any other file is refused, naming the file (preconditions on the hand-on
+  object, so nothing is planned). Main's one unit, `weave`, stays.
 - **The `units` folder's ID, from stage 0:** a data source reads `outputs/0-bootstrap.json` from
   the state bucket (`google_storage_bucket_object_content`, the stage's only data source), as
   main's stage 2 reads what stage 1 hands on. Not an input the command passes: the code can read
@@ -201,7 +219,7 @@ project's APIs those objects use, the folder `units` under the organization, and
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage 2 reads it.
 - **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
-  one (a unit taken out of `units.yaml`) fails, naming it. New compared with main. Removing a
+  one (a unit's directory taken out) fails, naming it. New compared with main. Removing a
   unit is by hand: a person deletes the folder and removes it from stage 1's state; there is no
   exception path in the code.
 - **Labels:** stage 1 makes nothing that takes labels (folders take none).
@@ -221,15 +239,18 @@ module per kind of object (so far `modules/labels`), each unit's Google projects
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
 hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
 
-- **Projects:** for each project a unit lists in `config/gcp/units.yaml` (`projects:` name →
-  `apis`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
+- **Projects:** for each file `config/gcp/project-factory/projects/<unit>/<name>.yaml` (FAST's
+  project-factory layout, grouped by unit: `services`, and the classes as the `labels`
+  `integrity-tier` and `data-class`), one `google_project` in the unit's folder, linked to
   `var.billing_account`; display name `t49-<unit>-<name>` (at most 30 characters); labels
   `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit`, `tackler-role` (the name),
   `integrity-tier`, `data-class`. Main's classes only (integrity tier `control`, `product`,
   `sandbox`; data class `public`, `internal`, `confidential`, `restricted`); a missing or other
   class, or a name that isn't lowercase letters, digits and dashes starting with a letter, is
   refused by `modules/unit`'s input validation, naming unit and project; a display name over 30
-  characters by the Google provider's own check of `google_project`. Main's unit lists none.
+  characters by the Google provider's own check of `google_project`. Another label or another
+  key (FAST's `iam`, `org_policies`, …) is refused, naming the file (preconditions on the data
+  source that reads stage 1's hand-on, so nothing is planned). Main's unit lists none.
 - **A random ID, kept:** `t49-` and main's `random_string` (six lowercase letters or digits,
   `hashicorp/random`), made at the first apply and kept in stage 2's state for the project's
   life; what a project is for goes in its display name and labels. Redoing stage 2's state
@@ -237,7 +258,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **APIs:** one `google_project_service` per listed API, with `disable_on_destroy` and
   `disable_dependent_services` false: taking one out never turns it off.
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
-  would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
+  would destroy or replace one (its file taken out, or renamed without its `moved`
   block) fails, naming it. A rename takes one `moved` block for the entry
   (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
@@ -1302,11 +1323,15 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
-  name its own `units.yaml` (stage 1), which replaces the copy's `config/gcp/units.yaml`; a
-  directory beside its `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). Stage 1
-  reads its units with `file()`, not from an input, so "A unit taken out of the configuration"
-  applies the helper module `take-lab-out/` between two runs of the stage: it rewrites the test
-  copy's `units.yaml` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by
+  name its own dataset (`<stage>/datasets/<name>/`), which replaces the copy's
+  `config/gcp/org-setup/` or `config/gcp/project-factory/` whole; any other directory beside its
+  `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). The stages read the datasets
+  with `file()`, not from an input, so a scenario that changes them between two runs applies a
+  helper module (`remove-unit/`, `remove-policy-files/`, `set-logs-project/`, `set-projects/`)
+  that changes the test copy's files (built-in `terraform_data` with a `local-exec`, never the
+  repository's). Each stage's plan with the repository's configuration is compared, address by
+  address and value by value, with the plan recorded before the move into the datasets
+  (`<stage>/before-move.plan.json`, `before_move_test.go`; `TACKLER_RECORD_PLANS=1` records). The stage's own mechanics tests (input validations, custom roles, grants by
   reference with stand-ins no input could build, the APIs' `depends_on`) are
   `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
 - Stage 2's: the harness builds Tackler's provider once per run into an unpacked mirror and

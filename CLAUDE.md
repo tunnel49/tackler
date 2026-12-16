@@ -34,9 +34,16 @@ old implementation, which still owns the live state until the cut-over.
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos, labels.yaml (exists),
                      apps/<module>.json),
-                     gcp/ (org.yaml: approver_github_id, stages: (the
-                     read-write identities' roles) and stage 0's baseline: logs, policies,
-                     groups, contacts; units.yaml: the units, stage 1's folders)
+                     gcp/: two datasets in FAST's layout (v61.0.0), nothing else:
+                     org-setup/ (stage 0: defaults.yaml `tackler.approver_github_id`;
+                     organization/.config.yaml contacts and iam_by_principals,
+                     organization/org-policies/<service>.yaml, billing-accounts/default.yaml,
+                     folders/units/.config.yaml, projects/core/iac-0.yaml (the seed's roles),
+                     projects/core/log-0.yaml; groups `group:<address>`, Tackler's identities
+                     `$iam_principals:service_accounts/iac-0/tackler-<stage>-rw`, grants
+                     additive), project-factory/ (folders/<unit>/.config.yaml: stage 1's
+                     folders; projects/<unit>/<name>.yaml: stage 2's projects, `services` and
+                     the labels `integrity-tier`, `data-class`))
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
@@ -73,8 +80,10 @@ tests/behaviour/build-signin-image/  the sign-in image's build with real Go and 
                             registry serving the base
 tests/behaviour/object-writes/  text checks: no whole-policy call, no `PUT` but the image push's
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
-                            (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
-                            in directories beside them), plus text checks of tofu/<stage>/*.tf
+                            (<stage>/*.tftest.hcl, a scenario's own dataset in
+                            <stage>/datasets/<name>/, helper modules in the other directories
+                            beside them; <stage>/before-move.plan.json: plans recorded before
+                            config-fast-dataset), plus text checks of tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
 docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
                      made without the owner, to review)
@@ -281,8 +290,13 @@ drift check: tackler#153.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
   baseline; no data source, every name from an input or main's fixed name but the logs
   project's `random_string.logs`, `alert_email` sensitive with a null default (the contact
-  refuses a plan without it, the bootstrap set needs none), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
-  tested only until request 6 adopts it); `tofu/1-resman/` (unit folders; its only data source
+  refuses a plan without it, the bootstrap set needs none), grants refer to stage 0's resources (`.email`, `.id`, `.name`), reads
+  `config/gcp/org-setup/` into the shape its addresses are keyed by (`local.org`) and refuses,
+  in `checks.tf`, a file or key it doesn't apply, a rule other than one `enforce: true` or one
+  allow list, a file in `config/gcp/` outside the two datasets, built and
+  tested only until request 6 adopts it); `tofu/1-resman/` (unit folders from
+  `config/gcp/project-factory/folders/`, a file other than `<unit>/.config.yaml` or one whose
+  `name`/`parent` isn't its own refused; its only data source
   reads `outputs/0-bootstrap.json`, unit folders have `prevent_destroy`). Their tests run under
   `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
   tree, runs `tofu init -backend=false` once (provider `hashicorp/google` from the registry,
@@ -305,7 +319,7 @@ drift check: tackler#153.
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
   `maintenance.tf`;
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
-  projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
+  projects from `config/gcp/project-factory/projects/`, `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
   a unit not handed on is a named warning): the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
