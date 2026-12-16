@@ -38,7 +38,7 @@
 - [x] 2.30 Scenario "A run counts as approved only when the approver started its first attempt" (the approver from `defaults.yaml`)
 - [x] 2.31 Scenario "The baseline's objects have main's names"
 - [x] 2.32 Scenario "Another name for the units folder is refused"
-- [ ] 2.33 Scenario "A FAST key Tackler doesn't apply is refused"
+- [x] 2.33 Scenario "A FAST key Tackler doesn't apply is refused"
 - [ ] 2.34 Scenario "A FAST file Tackler doesn't read is refused"
 - [ ] 2.35 Scenario "Stage 0 plans what it planned before the move"
 - [ ] 2.36 Scenario "The bootstrap set is the same"

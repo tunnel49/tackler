@@ -1,0 +1,19 @@
+// Behaviour tests for the requirement "The configuration is FAST's dataset and nothing else"
+// (openspec/changes/config-fast-dataset/specs/stage-code/spec.md): a stage refuses a file it
+// doesn't read and a key it doesn't apply in the part of a dataset it reads, naming both.
+package stages_test
+
+import "testing"
+
+// Scenario: A FAST key Tackler doesn't apply is refused
+func TestAFASTKeyTacklerDoesntApplyIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A FAST key Tackler doesn't apply is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-fast-key.tftest.hcl",
+		orgSetup:   "logs-project-with-services",
+		failingRun: "fast_key_is_refused",
+		want:       []string{"config/gcp/org-setup/projects/core/log-0.yaml holds services"},
+	})
+}

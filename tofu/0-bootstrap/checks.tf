@@ -37,6 +37,27 @@ locals {
   # The folder units is stage 0's, named units: its file can't rename it.
   units_folder_file = "folders/units/.config.yaml"
   units_folder_name = contains(keys(local.dataset), local.units_folder_file) ? try(tostring(local.dataset[local.units_folder_file].name), "nothing") : "units"
+  # The files stage 0 reads and the keys it applies in each (a.b: the key b under a); FAST has
+  # many more, which would show a configuration that isn't in force.
+  applied_keys = {
+    "defaults.yaml"                 = ["tackler", "tackler.approver_github_id"]
+    "organization/.config.yaml"     = ["contacts", "iam_by_principals"]
+    "billing-accounts/default.yaml" = ["iam_by_principals"]
+    "folders/units/.config.yaml"    = ["name", "iam_by_principals"]
+    "projects/core/iac-0.yaml"      = ["iam_by_principals"]
+    "projects/core/log-0.yaml"      = ["descriptive_name", "log_buckets", "log_buckets.audit-logs", "log_buckets.audit-logs.retention"]
+  }
+  key_paths = {
+    for f in keys(local.applied_keys) : f => concat(
+      try(keys(local.dataset[f]), []),
+      [for k in try(keys(local.dataset[f].tackler), []) : "tackler.${k}"],
+      [for k in try(keys(local.dataset[f].log_buckets), []) : "log_buckets.${k}"],
+      [for k in try(keys(local.dataset[f].log_buckets["audit-logs"]), []) : "log_buckets.audit-logs.${k}"],
+    )
+  }
+  unapplied_keys = flatten([
+    for f, paths in local.key_paths : [for p in paths : { file = f, key = p } if !contains(local.applied_keys[f], p)]
+  ])
   # The only contact is $email_addresses:alerts, which stands for the address the stage is given.
   other_contacts = [for c, _ in local.org.contacts : c if c != "alerts"]
 }
@@ -72,6 +93,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = local.units_folder_name == "units"
       error_message = "${local.dataset_name}/${local.units_folder_file} names the folder ${local.units_folder_name}: the folder is units, made by stage 0"
+    }
+    precondition {
+      condition     = length(local.unapplied_keys) == 0
+      error_message = join("\n", [for e in local.unapplied_keys : "${local.dataset_name}/${e.file} holds ${e.key}: a key stage 0 doesn't apply"])
     }
     precondition {
       condition     = length(local.other_contacts) == 0

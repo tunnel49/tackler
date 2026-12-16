@@ -1,0 +1,6 @@
+descriptive_name: t49-logs
+log_buckets:
+  audit-logs:
+    retention: 365
+services:
+  - logging.googleapis.com
