@@ -1,0 +1,3 @@
+# Unit lab, but its file gives name: Lab (scenario "A unit file with another name is refused").
+name: Lab
+parent: $folder_ids:units

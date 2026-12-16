@@ -165,3 +165,19 @@ func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
 		want:           []string{`google_folder.unit["lab"]`},
 	})
 }
+
+// Requirement: A unit folder's file names its own folder inside `units`
+// (openspec/changes/config-fast-dataset/specs/unit-folders/spec.md.)
+
+// Scenario: A unit file with another name is refused
+func TestAUnitFileWithAnotherNameIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "A unit file with another name is refused",
+		stage:          "1-resman",
+		file:           "refuse-unit-name.tftest.hcl",
+		projectFactory: "lab-named-Lab",
+		failingRun:     "unit_name_is_refused",
+		want:           []string{"config/gcp/project-factory/folders/lab/.config.yaml"},
+	})
+}
