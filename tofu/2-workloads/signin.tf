@@ -15,7 +15,7 @@ locals {
   signin_repository = "${var.location}-docker.pkg.dev/${var.seed_project}/tackler"
   signin_account    = "tackler-web@${var.seed_project}.iam.gserviceaccount.com"
   # What the sign-in program reads (internal/signin): the approver from the repository's
-  # config/gcp/org.yaml, as stage 0 reads it; the service's own address, Cloud Run's
+  # config/gcp/org-setup/defaults.yaml (tackler.approver_github_id), as stage 0 reads it; the service's own address, Cloud Run's
   # deterministic URL, so the App's callback is known before anything is deployed; the secret's
   # resource name, never its value; the sign-in App's manifest and the other Apps' (no secret
   # in them), which the service's /setup page offers to GitHub.
@@ -23,7 +23,7 @@ locals {
   # label (stage 0 labels an App's key tackler-role=app-<role>) and the page of the workflow that
   # imports a key. Stage 2 has no input with the repository's name; this code lives in tackler.
   signin_settings = {
-    APPROVER_GITHUB_ID = yamldecode(file("${path.module}/../../config/gcp/org.yaml")).approver_github_id
+    APPROVER_GITHUB_ID = yamldecode(file("${path.module}/../../config/gcp/org-setup/defaults.yaml")).tackler.approver_github_id
     GITHUB_ORG         = var.owner
     SERVICE_URL        = local.signin_url
     SIGNIN_SECRET      = "projects/${var.seed_project}/secrets/github-app-signin"
