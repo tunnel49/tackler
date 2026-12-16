@@ -192,7 +192,7 @@ resource "google_storage_bucket_iam_member" "handed_on" {
   }
 }
 
-# What each stage's read-write service account may do beyond its state (config/gcp/org.yaml,
+# What each stage's read-write service account may do beyond its state (config/gcp/org-setup/,
 # stages:). checks.tf refuses an entry for a read-only or unknown identity before anything is
 # planned. Roles for resman and workloads on their own folders are granted where those folders
 # are made.

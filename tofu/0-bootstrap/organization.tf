@@ -110,8 +110,9 @@ resource "google_org_policy_policy" "list" {
   }
 }
 
-# The admin groups (config/gcp/org.yaml, groups:; made by hand in Cloud Identity): roles go to
-# groups, never to a person, so a second admin is a group membership.
+# The admin groups (groups: in config/gcp/org-setup/organization/.config.yaml and
+# billing-accounts/default.yaml; made by hand in Cloud Identity): roles go to groups, never to a
+# person, so a second admin is a group membership.
 resource "google_organization_iam_member" "groups" {
   for_each = merge([
     for g, roles in try(local.org.groups.organization, {}) : { for r in roles : "${g} ${r}" => { group = g, role = r } }
@@ -130,8 +131,9 @@ resource "google_billing_account_iam_member" "groups" {
   member             = "group:${each.value.group}"
 }
 
-# Who gets Google's mail for the organization (config/gcp/org.yaml, contacts:). `alerts` stands
-# for the address the stage is given as a setting (input alert_email).
+# Who gets Google's mail for the organization (contacts: in
+# config/gcp/org-setup/organization/.config.yaml). `alerts` stands for the address the stage is
+# given as a setting (input alert_email).
 resource "google_essential_contacts_contact" "org" {
   for_each                            = try(local.org.contacts, {})
   parent                              = "organizations/${var.org_id}"

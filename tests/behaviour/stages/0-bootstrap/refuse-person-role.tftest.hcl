@@ -1,6 +1,6 @@
 # Scenario: A role for a person is refused
 # (openspec/specs/organization-baseline/spec.md.)
-# Planned with the scenario's configuration (refuse-person-role.org.yaml), which gives
+# Planned with the scenario's configuration (refuse-person-role.org-setup/), which gives
 # user:alice@example.com a role on the organization. The run must fail; the Go test reads its
 # message, which names the entry, and a failed plan plans nothing.
 

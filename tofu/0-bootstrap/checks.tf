@@ -1,7 +1,7 @@
 # The configuration can't widen a read-only identity (docs/design.md, Access): every identity
-# named under stages: in config/gcp/org.yaml must be one of the three read-write identities. Nor
-# can it give a person a role: every entry under groups: is a group's address. Nor can it hold
-# an address: the only entry under contacts: is alerts.
+# named under stages: in config/gcp/org-setup/ must be one of the three read-write identities.
+# Nor can it give a person a role: every entry under groups: is a group's address. Nor can it
+# hold an address: the only entry under contacts: is alerts. Messages name the file.
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
@@ -36,19 +36,19 @@ resource "terraform_data" "config" {
   lifecycle {
     precondition {
       condition     = length(local.read_only_entries) == 0
-      error_message = join("\n", [for e in local.read_only_entries : "config/gcp/org.yaml gives ${e.identity} a role under stages.${e.scope}: read-only identities hold no role beyond their own state"])
+      error_message = join("\n", [for e in local.read_only_entries : "config/gcp/org-setup/${local.setup_files[e.scope]} gives ${e.identity} a role under stages: read-only identities hold no role beyond their own state"])
     }
     precondition {
       condition     = length(local.unknown_entries) == 0
-      error_message = join("\n", [for e in local.unknown_entries : "config/gcp/org.yaml names ${e.identity} under stages.${e.scope}: not an identity of Tackler"])
+      error_message = join("\n", [for e in local.unknown_entries : "config/gcp/org-setup/${local.setup_files[e.scope]} names ${e.identity} under stages: not an identity of Tackler"])
     }
     precondition {
       condition     = length(local.typed_group_entries) == 0
-      error_message = join("\n", [for e in local.typed_group_entries : "config/gcp/org.yaml names ${e.group} under groups.${e.scope}: roles go to a group, named by its address only"])
+      error_message = join("\n", [for e in local.typed_group_entries : "config/gcp/org-setup/${local.setup_files[e.scope]} names ${e.group} under groups: roles go to a group, named by its address only"])
     }
     precondition {
       condition     = length(local.other_contacts) == 0
-      error_message = join("\n", [for c in local.other_contacts : "config/gcp/org.yaml names ${c} under contacts: the only contact is alerts, the address the stage is given"])
+      error_message = join("\n", [for c in local.other_contacts : "config/gcp/org-setup/organization/.config.yaml names ${c} under contacts: the only contact is alerts, the address the stage is given"])
     }
   }
 }

@@ -78,13 +78,13 @@ invoker check off, and no stage SHALL grant anything to `allUsers` or `allAuthen
 
 ### Requirement: The service is given its settings and no secret
 The service SHALL be given, under the names the sign-in program reads (change
-`signin-web-service`), the approver's GitHub ID from `config/gcp/org.yaml`, the organization
+`signin-web-service`), the approver's GitHub ID from `config/gcp/org-setup/cicd.yaml`, the organization
 (`owner`), its own address, the sign-in secret's name and the sign-in App's manifest
 (`config/github/apps/signin.json`, which holds no secret), and SHALL be given no secret's
 value.
 
 #### Scenario: The service's settings
-- **WHEN** stage 2 is planned with the stage 2 test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 2 is planned with the stage 2 test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** the service's container is given `97741965` as the approver, `tunnel49` as the organization, `https://tackler-123456789012.europe-north1.run.app` as its own address and `projects/t49-seedaa/secrets/github-app-signin` as the secret's name
 
 #### Scenario: The service is given the App's manifest

@@ -242,7 +242,7 @@ resource "google_project_iam_custom_role" "run_lister" {
 # applied). Stage 2 names them from these fixed names. The repository (and so its grant,
 # access.tf) waits for the seed project's configured grants: among them
 # roles/artifactregistry.admin for tackler-bootstrap-rw, who applies this stage and may get it
-# in the same run (config/gcp/org.yaml).
+# in the same run (config/gcp/org-setup/).
 resource "google_artifact_registry_repository" "tackler" {
   project       = var.seed_project
   location      = var.location

@@ -50,7 +50,7 @@ func newUnitRun(t *testing.T) *unitRun {
 		"tofu/0-bootstrap/bootstrap.targets":      "# set\ngoogle_kms_key_ring.tackler\n",
 		"tofu/0-bootstrap/.terraform/providers/x": "cached\n",
 		"tofu/0-bootstrap/.terraform.lock.hcl":    "lock\n",
-		"config/gcp/org.yaml":                     "approver_github_id: 1\n",
+		"config/gcp/org-setup/cicd.yaml":          "approver_github_id: 1\n",
 	}
 	for name, content := range files {
 		p := filepath.Join(clone, filepath.FromSlash(name))
@@ -240,7 +240,7 @@ func TestNewOrgStoppedApplyKeepsWorkDirectory(t *testing.T) {
 	if err != nil || string(override) != want {
 		t.Errorf("override = %q %v, want %q", override, err, want)
 	}
-	for _, p := range []string{"versions.tf", "bootstrap.targets", ".terraform.lock.hcl", "../../config/gcp/org.yaml"} {
+	for _, p := range []string{"versions.tf", "bootstrap.targets", ".terraform.lock.hcl", "../../config/gcp/org-setup/cicd.yaml"} {
 		if _, err := os.Stat(filepath.Join(code0, p)); err != nil {
 			t.Errorf("not copied: %s", p)
 		}

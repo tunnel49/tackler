@@ -1,0 +1,11 @@
+# The billing account: the groups' roles (group addresses only, as in
+# organization/.config.yaml) and what each stage's read-write service account may do there
+# (read-write identities only).
+groups:
+  gcp-billing-admins@tunnel49.net:
+    - roles/billing.admin
+stages:
+  bootstrap-rw:
+    - roles/billing.admin
+  workloads-rw:
+    - roles/billing.user   # link unit projects to billing

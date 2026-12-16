@@ -1,0 +1,42 @@
+# The Google Cloud organization tunnel49.net, as stage 0 (tofu/0-bootstrap) grants access to it.
+# Edit here, not in the .tf files. docs/design.md, Access. Grants are added members, never a
+# whole policy (spec object-writes), so the keys are Tackler's own, not FAST's authoritative
+# iam_by_principals (docs/fast.md).
+
+# Essential contacts: who gets Google's security, billing and outage mail
+# (tofu/0-bootstrap/organization.tf). `alerts`, the only key allowed, stands for the address in
+# the repository variable GCP_ALERT_EMAIL (setting ALERT_EMAIL), which keeps a personal address
+# out of the repository. An outside address, not a group: Cloud Identity Free has no mailboxes,
+# and a group member would get the group's roles.
+contacts:
+  alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
+
+# Cloud Identity groups' roles on the organization. The groups are made by hand
+# (docs/bootstrap.md). Roles go to groups only, and only admin accounts are members: any member
+# gets the group's roles. Group addresses only: stage 0 grants each as group:<address>.
+groups:
+  gcp-organization-admins@tunnel49.net:
+    - roles/resourcemanager.organizationAdmin
+    - roles/orgpolicy.policyAdmin
+    - roles/resourcemanager.folderAdmin
+    - roles/resourcemanager.projectCreator
+    - roles/billing.user
+    - roles/iam.securityAdmin
+  gcp-billing-admins@tunnel49.net:
+    - roles/billing.viewer
+
+# What each stage's read-write service account may do on the organization, beyond its state
+# (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
+# workloads-rw) may be named under stages:, here and in the other files: a read-only identity
+# holds nothing beyond its own state, and stage 0 refuses an entry for one
+# (tofu/0-bootstrap/checks.tf). Stage 0 is the only one with organization-wide power.
+stages:
+  bootstrap-rw:
+    - roles/resourcemanager.organizationAdmin
+    - roles/resourcemanager.folderAdmin
+    - roles/resourcemanager.projectCreator
+    - roles/orgpolicy.policyAdmin
+    - roles/logging.admin
+    - roles/essentialcontacts.admin
+    - roles/bigquery.admin
+    - roles/serviceusage.serviceUsageAdmin

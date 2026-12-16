@@ -1,6 +1,6 @@
 # Scenario: A role for a read-only identity is refused
 # (openspec/specs/stage-access/spec.md.)
-# Runs with refuse-read-only-role.org.yaml. The plan must fail: the Go test checks the message
+# Runs with refuse-read-only-role.org-setup/. The plan must fail: the Go test checks the message
 # (expect_failures can't check one).
 
 mock_provider "google" {}

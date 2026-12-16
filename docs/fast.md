@@ -64,6 +64,15 @@ follows FAST: the bucket for handed-on files.
 Classification uses labels (`managed-by`, `tackler-*`). FAST's resource-manager tags come in
 when a feature needs scoping, not as a rename.
 
+### Grants under Tackler's own keys
+
+The dataset files under `config/gcp/org-setup/` follow FAST's places and names, but the grants
+in them keep Tackler's keys: `groups:` (a Cloud Identity group's address and its roles) and
+`stages:` (a stage's read-write identity and its roles). FAST's `iam_by_principals` is
+authoritative, a whole policy per principal; Tackler only adds members (spec `object-writes`),
+so FAST's key would promise something Tackler doesn't do. The approver's GitHub ID,
+`approver_github_id` in `cicd.yaml`, has no FAST counterpart.
+
 ### No drift check for now
 
 This page pins the FAST release compared with. When FAST releases again, compare by hand and
@@ -78,7 +87,7 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | Unit projects | in `2-workloads` | their own stage, `2-project-factory` |
-| Configuration | `config/gcp/org.yaml`, `config/gcp/units.yaml` | a dataset tree (`defaults.yaml`, `organization/org-policies/<service>.yaml`, `folders/`, `projects/`) |
+| Configuration | `config/gcp/units.yaml` (the rest is in FAST's dataset tree, `config/gcp/org-setup/`) | the project factory's dataset |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` | `iac-<stage>-rw`/`-ro` |
 | State | one bucket, a prefix per stage | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |

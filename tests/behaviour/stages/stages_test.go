@@ -3,7 +3,7 @@
 // copy of the repository's stage and configuration, and reads the stage's code as text.
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
-// and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
+// and config/ into a temporary tree, replace config/gcp/org-setup/ when the scenario names its
 // own (leaving out the repository's organization policies), the policy files with the scenario's own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
 // names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
 // test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
@@ -83,8 +83,8 @@ type scenario struct {
 	stage string
 	// file is the .tftest.hcl under tests/behaviour/stages/<stage>/.
 	file string
-	// config is the org.yaml under tests/behaviour/stages/<stage>/ that replaces
-	// config/gcp/org.yaml, and with it the organization policies: the repository's
+	// config is the directory under tests/behaviour/stages/<stage>/ (<name>.org-setup) that
+	// replaces config/gcp/org-setup/, and with it the organization policies: the repository's
 	// config/gcp/org-setup/organization/org-policies/ is left out; "" keeps the repository's.
 	config string
 	// policies is a policy file (FAST's form) under tests/behaviour/stages/<stage>/ that becomes
@@ -422,22 +422,18 @@ func prepare(t *testing.T, sc scenario) string {
 
 	tree := t.TempDir()
 	dir := buildTree(t, src, tree, sc.stage)
-	orgYAML := filepath.Join(tree, "config", "gcp", "org.yaml")
+	orgSetup := filepath.Join(tree, "config", "gcp", "org-setup")
 	if sc.config != "" {
-		data, err := os.ReadFile(filepath.Join(sc.stage, sc.config))
-		if err != nil {
+		if err := os.RemoveAll(orgSetup); err != nil {
+			t.Fatal(err)
+		}
+		if err := copyDir(filepath.Join(sc.stage, sc.config), orgSetup, false); err != nil {
 			t.Fatalf("test configuration: %v", err)
 		}
-		if err := os.MkdirAll(filepath.Dir(orgYAML), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(orgYAML, data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	} else if _, err := os.Stat(orgYAML); err != nil {
-		t.Fatalf("config/gcp/org.yaml doesn't exist in the repository: the scenario runs with it")
+	} else if _, err := os.Stat(orgSetup); err != nil {
+		t.Fatalf("config/gcp/org-setup/ doesn't exist in the repository: the scenario runs with it")
 	}
-	policyDir := filepath.Join(tree, "config", "gcp", "org-setup", "organization", "org-policies")
+	policyDir := filepath.Join(orgSetup, "organization", "org-policies")
 	if sc.config != "" || sc.policies != "" {
 		if err := os.RemoveAll(policyDir); err != nil {
 			t.Fatal(err)

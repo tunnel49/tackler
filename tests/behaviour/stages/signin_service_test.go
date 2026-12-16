@@ -294,7 +294,7 @@ func publicAccess(repo string) []string {
 // Requirement: The service is given its settings and no secret
 
 // Scenario: The service's settings
-// (with the repository's config/gcp/org.yaml)
+// (with the repository's config/gcp/org-setup/)
 func TestTheServicesSettings(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{

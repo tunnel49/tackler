@@ -23,7 +23,7 @@ unit projects have. Stage 2's random project IDs (spec `unit-projects`) are inte
 - **THEN** the accounts are `tackler-<bootstrap|resman|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: The baseline's objects have main's names
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** the folder is `foundation`, the logs project's display name `t49-logs`, the log bucket and the organization sink `audit-logs`, and the dataset `billing_export`
 
 #### Scenario: The logs project's ID is the only random name
@@ -83,7 +83,7 @@ a plan of stage 0 SHALL never turn an API off.
 
 ### Requirement: Stage 0 makes the `units` folder
 Stage 0 SHALL make the folder `units` directly under the organization its inputs name, and
-SHALL grant the roles `config/gcp/org.yaml` gives under `units_folder` on that folder. It SHALL
+SHALL grant the roles `config/gcp/org-setup/folders/units/.config.yaml` gives under `stages` on that folder. It SHALL
 take no input naming the folder.
 
 #### Scenario: The units folder is made under the organization

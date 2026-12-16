@@ -1,0 +1,5 @@
+stages:
+  bootstrap-ro:
+  - roles/viewer
+  bootstrap-rw:
+  - roles/cloudkms.admin
