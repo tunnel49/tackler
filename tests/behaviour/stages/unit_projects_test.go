@@ -47,6 +47,19 @@ func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
 	})
 }
 
+// Scenario: Projects of a unit the configuration doesn't list are refused
+func TestProjectsOfAUnitTheConfigurationDoesntListAreRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "Projects of a unit the configuration doesn't list are refused",
+		stage:          "2-workloads",
+		file:           "refuse-projects-without-unit.tftest.hcl",
+		projectFactory: "project-without-unit",
+		failingRun:     "projects_without_unit_are_refused",
+		want:           []string{"config/gcp/project-factory/projects/loom/"},
+	})
+}
+
 // Requirement: A project's ID is random and kept for its life
 
 // Scenario: A new project gets a random ID

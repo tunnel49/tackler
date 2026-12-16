@@ -118,7 +118,9 @@ provider makes up are left out) as test fixtures; the test compares the new plan
 Units are the directories `project-factory/folders/<unit>/` holding a `.config.yaml`, as FAST
 maps folders; a project's unit is its directory under `projects/` (FAST's project factory keeps
 `projects/` flat with a `parent:` key; the issue's `projects/<group>/<project>.yaml` and
-Tackler's specs group by unit). The folder files carry FAST's `name` and `parent`, fixed to the
+Tackler's specs group by unit). Stage 2's units are the folders, so a unit with no projects is
+still named when stage 1 hasn't handed it on, and a `projects/<x>/` with no folder `<x>` is
+refused rather than waiting forever for a folder no stage makes. The folder files carry FAST's `name` and `parent`, fixed to the
 directory and `$folder_ids:units`, so the file can't say something the stage doesn't do.
 
 ### 7. What a stage doesn't apply is refused; schema validation is an option, not adopted

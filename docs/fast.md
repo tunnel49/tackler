@@ -81,7 +81,7 @@ with these differences:
 - **Classes as labels:** a project's `integrity-tier` and `data-class` are its `labels`; FAST
   has no classes.
 - **A project's unit is its directory** (`projects/<unit>/<name>.yaml`); FAST keeps
-  `projects/` flat with a `parent:` key.
+  `projects/` flat with a `parent:` key. The directory must be a unit (`folders/<unit>/`).
 - **No `name` for core projects:** their IDs are random, so the files hold only
   `descriptive_name`.
 - **No schema validation:** the files aren't checked against FAST's JSON schemas. Instead each

@@ -327,7 +327,7 @@ differences and the plan: tackler#153.
   `maintenance.tf`;
   repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
-  projects from `config/gcp/project-factory/projects/`, `modules/unit` → `modules/project` (random kept ID,
+  projects from `config/gcp/project-factory/projects/<unit>/` (a unit is a `folders/<unit>/`), `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
   a unit not handed on is a named warning): the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration

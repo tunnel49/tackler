@@ -22,12 +22,13 @@ locals {
       config = yamldecode(text)
     } if !contains(local.not_mappings, f)
   }
+
   # The units: the project-factory dataset's folders (folders/<unit>/.config.yaml, which stage 1
   # reads and checks), with or without projects.
   folders_dir  = "${path.module}/../../config/gcp/project-factory/folders"
   folder_units = [for f in fileset(local.folders_dir, "*/.config.yaml") : dirname(f)]
   units = {
-    for unit in distinct(concat(local.folder_units, [for p in local.project_files : p.unit])) : unit => {
+    for unit in local.folder_units : unit => {
       projects = {
         for p in local.project_files : p.name => {
           apis           = try(p.config.services, [])
@@ -48,6 +49,10 @@ locals {
       if !contains(local.project_labels, l)
     ]
   ])
+
+  # A project's directory is a unit: projects/<x>/ with no folders/<x>/ is refused (rather than
+  # said to be not handed on yet, which it never would be).
+  unlisted_units = sort(setsubtract(distinct([for f in keys(local.project_text) : dirname(f)]), local.folder_units))
 
   # Stage 2 reads only projects/<unit>/<name>.yaml: a file directly in projects/, deeper, or not
   # ending in .yaml (such as .yml) is refused.
@@ -93,6 +98,10 @@ data "google_storage_bucket_object_content" "handed_on" {
     precondition {
       condition     = length(local.unread_files) == 0
       error_message = join("\n", [for f in local.unread_files : "${local.projects_name}/${f}: a file stage 2 doesn't read (a project is projects/<unit>/<name>.yaml)"])
+    }
+    precondition {
+      condition     = length(local.unlisted_units) == 0
+      error_message = join("\n", [for u in local.unlisted_units : "${local.projects_name}/${u}/: ${u} is not a unit (no config/gcp/project-factory/folders/${u}/.config.yaml), so its projects have no folder"])
     }
     precondition {
       condition     = length(local.not_mappings) == 0

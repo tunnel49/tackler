@@ -242,7 +242,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Projects:** for each file `config/gcp/project-factory/projects/<unit>/<name>.yaml` (FAST's
   project-factory layout, grouped by unit: `services`, and the classes as the `labels`
   `integrity-tier` and `data-class`), one `google_project` in the unit's folder, linked to
-  `var.billing_account`; display name `t49-<unit>-<name>` (at most 30 characters); labels
+  `var.billing_account` (the units are the folders `project-factory/folders/<unit>/`; a
+  directory `projects/<x>/` with no unit `<x>` is refused, naming it); display name `t49-<unit>-<name>` (at most 30 characters); labels
   `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit`, `tackler-role` (the name),
   `integrity-tier`, `data-class`. Main's classes only (integrity tier `control`, `product`,
   `sandbox`; data class `public`, `internal`, `confidential`, `restricted`); a missing or other

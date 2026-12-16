@@ -549,6 +549,3 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **What a stage doesn't apply is refused, no FAST schema validation** (Decision 7): a file or key
   a stage doesn't apply fails its plan, naming both. Validating against FAST's vendored JSON
   schemas was left as an option.
-- **A unit with no project no longer shows the "not handed on" warning in stage 2**: stage 2's
-  units are now the directories of `projects/`, so a unit whose folder stage 1 hasn't handed on
-  yet is named only once it has a project file (it gets no projects either way).
