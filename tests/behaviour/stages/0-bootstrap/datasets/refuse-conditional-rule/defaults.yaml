@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A conditional rule is refused":
+# compute.yaml enforces compute.requireOsLogin with a condition.
+tackler:
+  approver_github_id: '97741965'

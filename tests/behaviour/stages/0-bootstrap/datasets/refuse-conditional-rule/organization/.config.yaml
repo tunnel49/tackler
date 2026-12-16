@@ -1,0 +1,3 @@
+iam_by_principals:
+  $iam_principals:service_accounts/iac-0/tackler-bootstrap-rw:
+    - roles/resourcemanager.organizationAdmin

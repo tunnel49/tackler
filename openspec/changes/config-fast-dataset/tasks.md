@@ -28,7 +28,7 @@
 - [x] 2.20 Scenario "A service account is used only in its own project"
 - [x] 2.21 Scenario "A rule taken out is lifted"
 - [x] 2.22 Scenario "A deny rule is refused"
-- [ ] 2.23 Scenario "A conditional rule is refused"
+- [x] 2.23 Scenario "A conditional rule is refused"
 - [ ] 2.24 Scenario "A constraint in two files is refused"
 - [x] 2.25 Scenario "The logs project is planned in foundation"
 - [x] 2.26 Scenario "The audit bucket keeps logs for the configured days"

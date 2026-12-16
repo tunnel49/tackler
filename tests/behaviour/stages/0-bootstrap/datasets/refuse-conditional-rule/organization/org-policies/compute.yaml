@@ -1,0 +1,6 @@
+compute.requireOsLogin:
+  rules:
+    - enforce: true
+      condition:
+        title: Only tagged projects
+        expression: resource.matchTag('100000000001/os-login', 'required')

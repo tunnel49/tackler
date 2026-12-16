@@ -273,6 +273,19 @@ func TestADenyRuleIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: A conditional rule is refused
+func TestAConditionalRuleIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A conditional rule is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-conditional-rule.tftest.hcl",
+		orgSetup:   "refuse-conditional-rule",
+		failingRun: "conditional_rule_is_refused",
+		want:       []string{"config/gcp/org-setup/organization/org-policies/compute.yaml: compute.requireOsLogin"},
+	})
+}
+
 // Requirement: The admin groups get their configured roles, as groups only
 
 // Scenario: Configured group roles are granted to the group
