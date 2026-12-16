@@ -273,3 +273,39 @@ func TestAStagesScenarioWithSeveralRuns(t *testing.T) {
 		}
 	}
 }
+
+// fails fails the test unless the comparison failed with an error that holds each text.
+func fails(t *testing.T, scenario string, res inproc.Result, texts ...string) {
+	t.Helper()
+	if res.Code == 0 {
+		t.Fatalf("Scenario %q: exit 0, want a failure; stderr:\n%s", scenario, res.Stderr)
+	}
+	var errs []string
+	for _, l := range strings.Split(res.Stderr, "\n") {
+		if strings.HasPrefix(l, "::error") {
+			errs = append(errs, l)
+		}
+	}
+	all := strings.Join(errs, "\n")
+	for _, w := range texts {
+		if !strings.Contains(all, w) {
+			t.Errorf("Scenario %q: no error says %q; errors:\n%s\nstderr:\n%s", scenario, w, all, res.Stderr)
+		}
+	}
+}
+
+// changesOne is a merge base and a head of one stage, 1-demo, whose object
+// terraform_data.c's input differs.
+func changesOne() (atBase, atHead map[string]string) {
+	return tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x" }`}),
+		tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x2" }`})
+}
+
+// Scenario: A refactor that changes a planned object fails
+func TestARefactorThatChangesAPlannedObjectFails(t *testing.T) {
+	const scenario = "A refactor that changes a planned object fails"
+	atBase, atHead := changesOne()
+	res := compare(t, comparison{title: "refactor(stages)!: tidy", atBase: atBase, atHead: atHead})
+	fails(t, scenario, res, "1-demo", "terraform_data.c")
+	listed(t, scenario, res, "terraform_data.c", "changed")
+}

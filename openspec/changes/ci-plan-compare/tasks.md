@@ -7,7 +7,7 @@
 - [x] 1.3 Scenario "A pull request that adds, removes and changes planned objects"
 - [x] 1.4 Scenario "A changed object names the attributes that differ" (no value on the run page or in the log)
 - [x] 1.5 Scenario "A stage's scenario with several runs"
-- [ ] 1.6 Scenario "A refactor that changes a planned object fails"
+- [x] 1.6 Scenario "A refactor that changes a planned object fails"
 - [ ] 1.7 Scenario "A refactor that plans the same passes"
 - [ ] 1.8 Scenario "Another type only reports" (feat, fix naming refactor, refactoring)
 - [ ] 1.9 Scenario "A new stage"

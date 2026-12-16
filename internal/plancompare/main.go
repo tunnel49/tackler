@@ -23,55 +23,63 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if get("GITHUB_EVENT_NAME") != "pull_request" {
 		return 0
 	}
-	if err := compare(r, dir, env, stderr); err != nil {
+	differing, err := compare(r, dir, env, stderr)
+	if err != nil {
 		annotate.Error(stderr, err.Error())
+		return 1
+	}
+	if strings.HasPrefix(get("PR_TITLE"), "refactor") && len(differing) > 0 {
+		annotate.Error(stderr, "A refactor plans nothing different, but these planned objects differ from the merge base's:\n"+strings.Join(differing, "\n"))
 		return 1
 	}
 	return 0
 }
 
-func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
+// compare writes the comparison on the run page and in the log, and returns a line per
+// object that differs (stage, run and address).
+func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string, error) {
 	get := lookup(env)
 	out, err := git(r, dir, env, "merge-base", get("BASE_SHA"), get("HEAD_SHA"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	mergeBase := strings.TrimSpace(out)
 	work, err := os.MkdirTemp(get("RUNNER_TEMP"), "tackler-plan-compare-")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(work)
 	baseTree, err := checkout(r, dir, env, work, "base", mergeBase)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	headTree, err := checkout(r, dir, env, work, "head", get("HEAD_SHA"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stages, err := stagesOf(headTree)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var differing []string
 	var b strings.Builder
 	fmt.Fprintf(&b, "### ci: how this pull request changes each stage's plan\n\nCompared with its merge base %s.\n\n", annotate.Span(mergeBase))
 	if err := os.MkdirAll(filepath.Join(work, "plugins"), 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	p := planner{r: r, env: tofuEnv(env, work), work: work}
 	for _, s := range stages {
 		scenario, err := os.ReadFile(filepath.Join(headTree, filepath.FromSlash(scenarioPath(s))))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		atHead, err := p.plan(headTree, "head", s, scenario)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		atBase, err := p.plan(baseTree, "base", s, scenario)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		fmt.Fprintf(&b, "#### %s\n\n", s)
 		diffs := differences(atBase, atHead)
@@ -85,13 +93,16 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
 				continue
 			}
 			fmt.Fprintf(&b, "Run %s:\n\n", annotate.Span(d.run))
+			for _, a := range d.addresses {
+				differing = append(differing, fmt.Sprintf("%s: %s (run %s)", s, a, d.run))
+			}
 			for _, l := range d.lines {
 				fmt.Fprintf(&b, "- %s in run %s\n", l, annotate.Span(d.run))
 			}
 			b.WriteString("\n")
 		}
 	}
-	return runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
+	return differing, runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
 }
 
 // lookup reads a setting from env (the last entry wins).

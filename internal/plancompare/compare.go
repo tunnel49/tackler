@@ -11,8 +11,9 @@ import (
 // runDiff is one run's differences: a line per object the head plans that the merge base
 // doesn't (added), the other way round (removed) or both plan otherwise (changed), by address.
 type runDiff struct {
-	run   string
-	lines []string
+	run       string
+	lines     []string
+	addresses []string // the objects that differ
 }
 
 // differences is each run's differences, by run name.
@@ -26,11 +27,14 @@ func differences(atBase, atHead runs) []runDiff {
 			ho, inHead := h[a]
 			switch {
 			case !inBase:
+				d.addresses = append(d.addresses, a)
 				d.lines = append(d.lines, "Added: "+annotate.Span(a))
 			case !inHead:
+				d.addresses = append(d.addresses, a)
 				d.lines = append(d.lines, "Removed: "+annotate.Span(a))
 			default:
 				if names := differing(bo, ho); len(names) > 0 {
+					d.addresses = append(d.addresses, a)
 					d.lines = append(d.lines, "Changed: "+annotate.Span(a)+" ("+strings.Join(names, ", ")+")")
 				}
 			}
