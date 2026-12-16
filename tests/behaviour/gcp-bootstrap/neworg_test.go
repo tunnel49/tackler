@@ -48,9 +48,9 @@ func TestSweepRunsOnlyWhenAskedFor(t *testing.T) {
 
 // Scenario: Missing settings stop it before any call
 func TestMissingNewOrgSettingsStopBeforeAnyCall(t *testing.T) {
-	res := runNew(t, newOrg{unset: []string{"REPO_ID", "OWNER_ID"}})
+	res := runNew(t, newOrg{unset: []string{"REPO_ID", "OWNER_ID", "ALERT_EMAIL"}})
 	exitNonZero(t, res.Result)
-	mentions(t, res.Result, "REPO_ID", "OWNER_ID")
+	mentions(t, res.Result, "REPO_ID", "OWNER_ID", "ALERT_EMAIL")
 	noCalls(t, res)
 	noDownload(t, res)
 }

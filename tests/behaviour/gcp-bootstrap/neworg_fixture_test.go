@@ -42,11 +42,13 @@ import (
 
 // Values of the new organization (the spec's own example where it gives one).
 const (
-	newSeed     = "t49-abc123"
-	newNumber   = "123456789012"
-	otherSeed   = "t49-def456"
-	repoID      = "900000000001"
-	ownerID     = "900000000002"
+	newSeed   = "t49-abc123"
+	newNumber = "123456789012"
+	otherSeed = "t49-def456"
+	repoID    = "900000000001"
+	ownerID   = "900000000002"
+	// alertEmail is ALERT_EMAIL, the essential contacts' address.
+	alertEmail  = "alerts@example.com"
 	newRepo     = "example/tackler"
 	accessToken = "ya29.fake-operator-access-token"
 	planMarker  = "Plan: 23 to add, 0 to change, 0 to destroy."
@@ -458,6 +460,7 @@ func runNew(t *testing.T, r newOrg) newRun {
 		"REPO":                  newRepo,
 		"REPO_ID":               repoID,
 		"OWNER_ID":              ownerID,
+		"ALERT_EMAIL":           alertEmail,
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}

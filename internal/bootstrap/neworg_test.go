@@ -106,7 +106,7 @@ func startCalls(bucket string) []string {
 
 func (u *unitRun) run(t *testing.T, plan bool) (int, string, string) {
 	t.Helper()
-	env := []string{"PROJECT=" + uProject, "ORG=100", "BILLING=AAAAAA-BBBBBB-CCCCCC", "REPO_ID=11", "OWNER_ID=22",
+	env := []string{"PROJECT=" + uProject, "ORG=100", "BILLING=AAAAAA-BBBBBB-CCCCCC", "REPO_ID=11", "OWNER_ID=22", "ALERT_EMAIL=a@example.com",
 		"HOME=" + u.home, "TACKLER_TOFU_RELEASES=" + u.srv.URL}
 	if plan {
 		env = append(env, "PLAN=1")

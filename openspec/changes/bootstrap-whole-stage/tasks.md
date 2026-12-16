@@ -1,6 +1,6 @@
 ## 1. The new-organization run applies the whole of stage 0
 
-- [ ] 1.1 Scenario "Missing settings stop it before any call": `ALERT_EMAIL` missing is named, nothing is called
+- [x] 1.1 Scenario "Missing settings stop it before any call": `ALERT_EMAIL` missing is named, nothing is called
 - [ ] 1.2 Scenario "Stage 0 is applied whole": no target in the plan or apply, `alert_email` given as an input
 - [ ] 1.3 Scenario "The preview shows the plan and applies nothing": the preview plans the whole stage
 - [ ] 1.4 Scenario "The alert address is never printed": not in the output, not in an argument
