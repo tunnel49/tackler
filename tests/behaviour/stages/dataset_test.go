@@ -56,3 +56,20 @@ func TestTheOldConfigurationFileIsRefused(t *testing.T) {
 		want:       []string{"config/gcp/org.yaml"},
 	})
 }
+
+// Scenario: The repository's configuration is read whole
+// (Each stage planned with its test inputs and the repository's config/gcp/: the files that also
+// compare the plans with those recorded before the move, before_move_test.go.)
+func TestTheRepositorysConfigurationIsReadWhole(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			runScenario(t, scenario{
+				name:  "The repository's configuration is read whole",
+				stage: stage,
+				file:  "before-move.tftest.hcl",
+			})
+		})
+	}
+}

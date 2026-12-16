@@ -76,7 +76,7 @@
 ## 5. The old files go (stage-code)
 
 - [x] 5.1 Remove `config/gcp/org.yaml` and `config/gcp/units.yaml`; Scenario "The old configuration file is refused"
-- [ ] 5.2 Scenario "The repository's configuration is read whole"; `go test ./...` and `openspec validate --all --strict` pass
+- [x] 5.2 Scenario "The repository's configuration is read whole"; `go test ./...` and `openspec validate --all --strict` pass
 
 ## 6. Documentation
 
