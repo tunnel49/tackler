@@ -21,7 +21,7 @@ account, no bucket settings, no other stage's state or key, and no create, repla
 - **AND** with no other state key
 
 #### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** no planned grant on a project, folder, the organization or the billing account names any read-only identity
 
 #### Scenario: A read-only identity can't read the bucket's settings or another stage's state
@@ -108,9 +108,11 @@ environment.
 - **THEN** the identity provider accepts only tokens of the test repository with the test repository and owner IDs on `refs/heads/main`
 
 ### Requirement: Read-write identities keep main's access
-Each stage's read-write identity SHALL keep the access main gives it: read and write its own
-stage's state (lock included) with its own key, stage 2's read of the handed-on values, and the
-roles `config/gcp/org.yaml` gives it. Stage 1's read-write identity SHALL write under `outputs/`
+Each stage's read-write identity SHALL keep main's access: its own stage's state (lock
+included) with its own key, stage 2's read of the handed-on values, and the roles that
+`iam_by_principals` in `config/gcp/org-setup/` gives
+`$iam_principals:service_accounts/iac-0/tackler-<stage>-rw`, on the object of each file.
+Stage 1's read-write identity SHALL write under `outputs/`
 only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0 hands on.
 
 #### Scenario: A read-write identity reads and writes its own state
@@ -127,26 +129,27 @@ only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0
 - **THEN** `tackler-resman-rw` may read the object `outputs/0-bootstrap.json`, and no other object under `outputs/` but `outputs/1-resman.json`
 
 #### Scenario: Configured roles reach the read-write identities
-- **WHEN** stage 0 is planned with the test inputs and a configuration giving `bootstrap-rw` one role on the seed project, one on the organization and one on the billing account, and `resman-rw` one on the `units` folder
-- **THEN** exactly those four grants are planned, the first three each on the object the test inputs name and `resman-rw`'s on the `units` folder stage 0 makes
+- **WHEN** stage 0 is planned with the test inputs and a configuration whose seed project, organization and billing account files each give `$iam_principals:service_accounts/iac-0/tackler-bootstrap-rw` one role, and whose `units` folder file gives `$iam_principals:service_accounts/iac-0/tackler-resman-rw` one role
+- **THEN** exactly those four grants are planned, the first three each to `tackler-bootstrap-rw` on the object the test inputs name and the fourth to `tackler-resman-rw` on the `units` folder stage 0 makes
 
 ### Requirement: The configuration cannot widen a read-only identity
-An entry in `config/gcp/org.yaml` that would give a read-only identity, or an identity that is not
-one of the six, a role SHALL be refused when the stage is checked, naming the entry, and nothing
+An entry under `iam_by_principals` in the org-setup dataset (`config/gcp/org-setup/`) that would
+give a read-only identity, or a service account that is not one of the six identities, a role
+SHALL be refused when the stage is checked, naming the entry, and nothing
 SHALL be planned.
 
 #### Scenario: A role for a read-only identity is refused
-- **WHEN** stage 0 is planned with a configuration giving `bootstrap-ro` a role on the seed project
-- **THEN** the plan fails with a message that names `bootstrap-ro` and says read-only identities get no role
+- **WHEN** stage 0 is planned with a configuration whose seed project file gives `$iam_principals:service_accounts/iac-0/tackler-bootstrap-ro` a role
+- **THEN** the plan fails with a message that names `tackler-bootstrap-ro` and says read-only identities get no role
 - **AND** nothing is planned
 
 #### Scenario: A role for an unknown identity is refused
-- **WHEN** stage 0 is planned with a configuration giving `audit-rw` a role on the organization
-- **THEN** the plan fails with a message that names `audit-rw`
+- **WHEN** stage 0 is planned with a configuration whose organization file gives `$iam_principals:service_accounts/iac-0/tackler-audit-rw` a role
+- **THEN** the plan fails with a message that names `tackler-audit-rw`
 - **AND** nothing is planned
 
 #### Scenario: The repository's configuration gives no read-only identity a role
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** the plan succeeds
 
 ### Requirement: Stage 0 hands on to stage 1 alone
@@ -165,25 +168,25 @@ of one member, limited by its condition to that object.
 - **THEN** `tackler-resman-ro` may read the object `outputs/0-bootstrap.json` in the state bucket, with `roles/storage.objectViewer` limited by its condition to that object
 
 ### Requirement: Stage 0's read-write identity can manage the organization baseline
-The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the roles that making
+The repository's org-setup dataset (`config/gcp/org-setup/`) SHALL give `tackler-bootstrap-rw` the roles that making
 and changing the organization baseline (spec `organization-baseline`) needs, and no read-only
 identity SHALL gain any access through the baseline.
 
 #### Scenario: The bootstrap read-write identity holds the baseline's roles
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** `tackler-bootstrap-rw` holds on the organization `roles/resourcemanager.organizationAdmin`, `roles/resourcemanager.folderAdmin`, `roles/resourcemanager.projectCreator`, `roles/orgpolicy.policyAdmin`, `roles/logging.admin`, `roles/essentialcontacts.admin`, `roles/bigquery.admin` and `roles/serviceusage.serviceUsageAdmin`
 - **AND** `roles/billing.admin` on the billing account the inputs name
 
 #### Scenario: No read-only identity gains access through the baseline
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** no planned grant on the organization, the billing account, the folder `foundation` or the logs project names a read-only identity or the `plan` environment
 
 ### Requirement: Stage 0's read-write identity can make the image repository
-The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the
+The repository's org-setup dataset (`config/gcp/org-setup/`) SHALL give `tackler-bootstrap-rw` the role that making the
 image repository and granting on it needs, on the seed project.
 
 #### Scenario: The bootstrap read-write identity manages Artifact Registry
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** `tackler-bootstrap-rw` holds `roles/artifactregistry.admin` on the seed project the inputs name
 
 ### Requirement: No read-only identity reaches the sign-in service's objects
@@ -192,7 +195,7 @@ repository, the service's account or the sign-in secret, so Plan can't push an i
 read the App's secret.
 
 #### Scenario: Nothing new for Plan
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run role (`tacklerRunDeployer` included) or Artifact Registry role names a read-only identity or the `plan` environment
 
 ### Requirement: Stage 2's read-write identity deploys the sign-in service
@@ -211,7 +214,7 @@ granted on the seed project without a condition.
 - **THEN** `tackler-workloads-rw` holds `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
 
 #### Scenario: The workloads read-write identity manages Cloud Run
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
 - **AND** `tacklerRunDeployer` holds exactly `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
 - **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.services.create`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list` and `run.locations.list`
