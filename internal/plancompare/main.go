@@ -73,7 +73,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 	if err := os.MkdirAll(filepath.Join(work, "plugins"), 0o755); err != nil {
 		return nil, err
 	}
-	p := planner{r: r, env: tofuEnv(env, work), work: work}
+	p := planner{r: r, env: tofuEnv(env, work), goEnv: env, work: work, configs: map[string]string{}}
 	for _, s := range stages {
 		scenario, err := os.ReadFile(filepath.Join(headTree, filepath.FromSlash(scenarioPath(s))))
 		if errors.Is(err, os.ErrNotExist) {

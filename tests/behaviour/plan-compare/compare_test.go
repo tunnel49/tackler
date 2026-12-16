@@ -3,8 +3,9 @@
 // scenario. They call the command's API in-process, plancompare.Main, in a fresh working
 // directory that stands for ci's checkout. git is faked in-process (fakecli.InProcess): it
 // answers the merge base and writes each commit's tree, which the test gives as files, as the
-// archive the command asks for. tofu is the real one (design.md, Decision 3), planning small
-// stages of terraform_data, which is built in: nothing is downloaded.
+// archive the command asks for. The Go toolchain is faked too. tofu is the real one (design.md,
+// Decision 3), planning small stages of terraform_data, which is built in: nothing is
+// downloaded.
 package plancompare_test
 
 import (
@@ -37,15 +38,15 @@ type comparison struct {
 	// atBase and atHead are the files of the merge base's tree and the head's (slash path ->
 	// content).
 	atBase, atHead map[string]string
-	// rules are more answers of the fake git, tried before the default ones.
+	// rules are more answers of the fake programs (git, go), tried before the default ones.
 	rules []fakecli.Rule
 }
 
-// gitOnly sends git to the fake and every other program (tofu) to the real one.
-type gitOnly struct{ fake run.Runner }
+// realTofu sends tofu to the real one and every other program (git, go) to the fake.
+type realTofu struct{ fake run.Runner }
 
-func (g gitOnly) Run(c run.Command) (run.Result, error) {
-	if filepath.Base(c.Name) == "git" {
+func (g realTofu) Run(c run.Command) (run.Result, error) {
+	if filepath.Base(c.Name) != "tofu" {
 		return g.fake.Run(c)
 	}
 	return run.Exec{}.Run(c)
@@ -74,7 +75,7 @@ func compare(t *testing.T, c comparison) inproc.Result {
 	}
 	return inproc.Invoke(t, inproc.Invocation{Env: env, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
-			return plancompare.Main(gitOnly{fake.Runner()}, dir, env, stdout, stderr)
+			return plancompare.Main(realTofu{fake.Runner()}, dir, env, stdout, stderr)
 		})
 }
 
@@ -425,4 +426,38 @@ func TestGitFailingStopsWithGitsOwnMessage(t *testing.T) {
 		}})
 		fails(t, scenario, res, "fatal: not a tree object: 2222")
 	})
+}
+
+// requiresTacklersProvider is a stage 2 versions.tf that requires Tackler's provider.
+const requiresTacklersProvider = `terraform {
+  required_providers {
+    github = {
+      source  = "tunnel49.local/tackler/github"
+      version = "0.0.1"
+    }
+  }
+}
+`
+
+// Tackler's provider is built from each tree's own code for a stage that requires it
+// (design.md, Decision 4); a build that fails at the head fails with Go's own message.
+func TestTacklersProviderIsBuiltFromTheTreesCode(t *testing.T) {
+	const scenario = "A stage the head can't plan"
+	atBase := tree(map[string]string{"2-workloads": `resource "terraform_data" "c" { input = "x" }`})
+	atHead := tree(map[string]string{"2-workloads": `resource "terraform_data" "c" { input = "x" }`})
+	atHead["tofu/2-workloads/versions.tf"] = requiresTacklersProvider
+	atHead["cmd/terraform-provider-github/main.go"] = "package main\n"
+	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead, rules: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "main.go:1: syntax error near provider\n", Exit: 1}, "go", "build"),
+	}})
+	fails(t, scenario, res, "2-workloads can't be planned at the head", "syntax error near provider")
+	built := false
+	for _, c := range res.Calls {
+		if c.Program == "go" && strings.HasSuffix(filepath.ToSlash(c.Dir), "/head/cmd/terraform-provider-github") {
+			built = true
+		}
+	}
+	if !built {
+		t.Errorf("Scenario %q: the provider was not built from the head's cmd/terraform-provider-github: %v", scenario, res.Calls)
+	}
 }

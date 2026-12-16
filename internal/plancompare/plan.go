@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/providerbuild"
 	"github.com/tunnel49/tackler/internal/run"
 )
 
@@ -30,11 +31,15 @@ type object struct {
 // runs are a scenario's plans: run name -> address -> object.
 type runs map[string]map[string]object
 
-// planner plans stages under work with tofu, in the environment env.
+// planner plans stages under work with tofu, in the environment env; goEnv is the Go
+// toolchain's, which builds Tackler's provider.
 type planner struct {
-	r    run.Runner
-	env  []string
-	work string
+	r     run.Runner
+	env   []string
+	goEnv []string
+	work  string
+	// configs are the CLI configurations of the providers built so far, by tree name.
+	configs map[string]string
 }
 
 // plan plans stage of tree with the scenario (its content) under `tofu test` and returns each
@@ -56,14 +61,59 @@ func (p planner) plan(tree, name, stage string, scenario []byte) (runs, error) {
 	if err := os.WriteFile(filepath.Join(dir, "tests", scenarioName), scenario, 0o644); err != nil {
 		return nil, err
 	}
-	if _, err := p.tofu(dir, p.env, "init", "-backend=false", "-input=false", "-no-color"); err != nil {
+	env := p.env
+	uses, err := usesTacklersProvider(dir)
+	if err != nil {
 		return nil, err
 	}
-	out, err := p.tofu(dir, offline(p.env), "test", "-no-color", "-json", "-verbose", "-filter=tests/"+scenarioName)
+	if uses {
+		rc, err := p.provider(tree, name)
+		if err != nil {
+			return nil, err
+		}
+		env = append(append([]string{}, env...), "TF_CLI_CONFIG_FILE="+rc)
+	}
+	if _, err := p.tofu(dir, env, "init", "-backend=false", "-input=false", "-no-color"); err != nil {
+		return nil, err
+	}
+	out, err := p.tofu(dir, offline(env), "test", "-no-color", "-json", "-verbose", "-filter=tests/"+scenarioName)
 	if err != nil {
 		return nil, err
 	}
 	return plansOf(out)
+}
+
+// provider builds Tackler's provider from the tree's own code, once per tree (design.md,
+// Decision 4), and returns the CLI configuration that installs it.
+func (p planner) provider(tree, name string) (string, error) {
+	if rc, ok := p.configs[name]; ok {
+		return rc, nil
+	}
+	rc, err := providerbuild.Build(p.r, tree, filepath.Join(p.work, "provider", name), p.goEnv)
+	if err != nil {
+		return "", fmt.Errorf("Tackler's provider: %w", err)
+	}
+	p.configs[name] = rc
+	return rc, nil
+}
+
+// usesTacklersProvider reports whether a stage's code (its .tf files) requires Tackler's
+// provider.
+func usesTacklersProvider(dir string) (bool, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.tf"))
+	if err != nil {
+		return false, err
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return false, err
+		}
+		if strings.Contains(string(data), `"`+providerbuild.Source+`"`) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // tofu runs tofu in dir; the error carries tofu's own message (its diagnostics, which
