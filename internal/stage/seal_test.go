@@ -16,7 +16,8 @@ import (
 const runCommit = "aaaabbbbccccddddeeeeffff0000111122223333"
 
 func runSettings() map[string]string {
-	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit}
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit,
+		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "tunnel49/tackler"}
 }
 
 // sealFake is runFake with extra answers tried first.
@@ -39,9 +40,10 @@ func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 	for k, v := range c.env {
 		env[k] = v
 	}
+	files := appFiles(t)
+	files["sealed-plan/plan-meta.json"], files["sealed-plan/1-resman/plan.tfplan"] = "stale", "stale"
 	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"},
-		Files: map[string]string{"sealed-plan/plan-meta.json": "stale", "sealed-plan/1-resman/plan.tfplan": "stale"}}})
+		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: files}})
 }
 
 // Scenario: The stage to apply is sealed
@@ -110,8 +112,8 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "## Stage to apply: 2-workloads\n\nModules that need write access at Apply: none\n\n" +
-		"Plan ID: `555-" + hash + "`\n\n" +
-		"To apply it, start Setup · Apply with this plan ID. Starting that run is the approval.\n" +
+		"Plan ID:\n\n```\n555-" + hash + "\n```\n\n" +
+		"To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n" +
 		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {
 		t.Errorf("run page:\n%s\nwant it to end with:\n%s", res.Summary, want)

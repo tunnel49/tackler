@@ -222,6 +222,215 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   GitHub Apps and their keys, the Gandi tokens' values, and what isn't taken over yet (today's
   DNS records, Loom's labels).
 
+## Change missing-app-blocks-only-its-modules
+
+- **Two keys labelled for one App leave its modules out** at Plan, like no key, rather than
+  stopping the plan (the spec asks for "the one key"; Apply stops on a doubled key, but Plan
+  can't tell which to use and nothing else is blocked).
+- **The access sweep accepts only the new `tacklerKeyLister`** (`cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`): it runs after stage 0's first apply, which makes the role
+  with both; a role with only the first now stops it, naming the second.
+- **A changed project counts as a module to write at Apply** (`modules=unit`, "Modules that
+  need write access at Apply: unit"), as `modules` already lists every top-level module a plan
+  changes; the proposal's scenario said `none` and was corrected to match.
+- **Plan reads each App key's versions' states unfiltered** (`--format=value(state)`), so a
+  version pending import, disabled or destroyed is seen as not enabled.
+- **Not decided here** (proposal, Open question): tracking the Apps needed outside the run page,
+  as an issue or a published page.
+
+## Change signin-deploy
+
+- **Custom role `tacklerRunDeployer` for `tackler-workloads-rw` on the seed project**
+  (design.md, Decision 7), instead of `roles/run.admin`: turning the invoker check off
+  (`invoker_iam_disabled`) needs `run.services.setIamPolicy`, which `run.developer` lacks, and
+  `run.admin` also covers jobs, worker pools and domain mappings. The role holds
+  `run.services.{create,get,list,update,delete,getIamPolicy,setIamPolicy}`,
+  `run.operations.{get,list}`, `run.revisions.{get,list}`, `run.configurations.{get,list}`,
+  `run.routes.{get,list}` and `run.locations.list`. Google's role reference couldn't be reached
+  when it was written; the list is kept to permissions known to be in `run.admin`. It still
+  covers every Cloud Run service in the seed project and their IAM (the seed project holds only
+  this one; an IAM condition on the service's name can narrow it later). It sits on the project
+  because the service doesn't exist before stage 2 makes it.
+- **Base image `gcr.io/distroless/static-debian12`**, its linux/amd64 manifest pinned by digest
+  in `internal/signinimage/base-image` (Decision 4): CA certificates, time zones, no shell.
+  Plan and Apply read it anonymously from gcr.io; a bump changes the digest, so the next Plan
+  proposes a new revision. The build keeps the base's `history` entries and adds one, with no time,
+  for the program's layer.
+- **Untagged pushes** (Decision 6, spec `object-writes`): Apply puts the manifest by its digest
+  only, so the repository's images carry no tag; old images stay (no cleanup policy). The push
+  is the one `PUT` the object-writes check allows.
+- **The registry's address is an argument of `stage.Main`** (not a setting): `""` in the
+  command, so the token can only go to `https://<the image's host>`, and an upload address on
+  another host is refused.
+
+## Change signin-review-fixes
+
+- **Upstream text only for the signed-in approver** (narrows `upstream-errors`): a visitor
+  without a session sees "sign-in isn't available" and a reference (time and a count) to look up
+  in the log, not Google's or GitHub's message. The service's own texts (the App isn't set up,
+  naming the import workflow) still show.
+- **A state stays single-use** (design.md Decision 2): the hashes of used states are kept up to
+  10 minutes, rather than relying on GitHub's single-use code alone.
+- **At most 5 pages (500) of installed Apps** are read, so the page fits the 60-second write
+  limit; the review suggested 20.
+- **Failed revocations are tried again until the token's 8 hours are over**, then given up with
+  a log line; a secret that now names another App counts as a failure, not as a reason to revoke
+  under the new App.
+
+## Change signin-deploy-review-fixes
+
+- **Cloud Run access in two roles** (design.md, Decision 1): `tacklerRunDeployer` (the
+  service's own permissions) is granted with an IAM condition limiting it to
+  `projects/<seed>/locations/<location>/services/tackler` and the objects under it;
+  `tacklerRunLister` (`run.services.list`, `run.locations.list`, `run.operations.get`,
+  `run.operations.list`) without one, because Cloud Run checks those on the project, location or
+  operation. `run.services.create` was first kept conditioned; stage 2's first Apply showed a
+  create isn't allowed through the name condition, so change
+  `2026-12-14-cloud-run-create-unconditioned` moved `run.services.create` and
+  `run.services.setIamPolicy` (the invoker setting, checked at the create) to `tacklerRunLister`:
+  workloads-rw can create a service of any name in the seed project and set its IAM, but update or
+  delete only `tackler`; Apply still refuses any other Cloud Run type.
+  Then the Apply that created the service couldn't read it back (`run.services.get` denied):
+  the condition on the service's name didn't match it, so change
+  `2026-12-14-cloud-run-roles-unconditioned` grants `tacklerRunDeployer` without a condition
+  too. workloads-rw can act on any Cloud Run service in the seed project, where `tackler` is the
+  only one. A condition could come back once Cloud Run's resource name form in conditions is
+  confirmed.
+- **The callback is checked at Plan**: stage 2 fails when `config/github/apps/signin.json`'s
+  callback isn't `https://tackler-<seed number>.<location>.run.app/callback`. The stage tests
+  give their copy of the manifest the test inputs' callback (Decision 2).
+- **Other Cloud Run types are refused** both by a stage text check and at Apply (Decision 3);
+  only a create or update stops Apply, a delete of another type doesn't.
+- **`iam.disableCrossProjectServiceAccountUsage` left to Google's default**, which enforces it
+  (change `2026-12-14-cross-project-sa-by-google-default`): the first Apply's policy create on the
+  organization answered 404. Nothing in stages 0-2 attaches a service account across projects.
+- **The sign-in App is created from the service's `/setup` page**, not from loom's App bootstrap
+  page (loom PR 165 closed); stage 2 is applied before the App exists (docs/bootstrap.md).
+
+## Change maintenance-blocks
+
+- **The dated comment is the first line of the comment run directly above a block**; more
+  comment lines may follow it, and a file's header comment must be set apart by a blank line.
+- **A line added inside a block already there is refused**: each run of added lines must be
+  whole `import`/`moved`/`removed` blocks with their comments, read on its own.
+- **The maintenance track has OpenTofu read each `maintenance.tf`** (`tofu fmt` without writing:
+  a syntax error fails, formatting doesn't) and **checks every `maintenance.tf` under `tofu/`**,
+  not only the changed ones. The rules and OpenTofu read the files as checked out (on a pull
+  request, GitHub's merge of the head into the base); the diff, its line numbers and the listed
+  blocks come from git's comparison of the head with the merge base.
+- **A pull request that changes no file takes the normal track; one that only removes blocks
+  fails the maintenance track** (cleanup deferred); blocks are removed in a normal pull request.
+- **A `removed` block can't name one instance of a `for_each`** (OpenTofu 1.13.11 refuses
+  `from` with a key): forgetting one label or project alone isn't possible with a block.
+- **Spec `stage-plan` is left as it is**: Plan refuses an adoption wherever the `import` is.
+- **A forgetting `removed` block keeps OpenTofu's forget notice**: OpenTofu 1.13.11 prints
+  "Warning: Resource will be removed from the state" for every `removed` block, also with
+  `lifecycle { destroy = false }`. Forgetting an object is an unusual step, so this notice is
+  taken as expected; the scenario checks only that "Missing lifecycle from the removed block"
+  never shows.
+- **The command is `cmd/ci-track`** (logic in `internal/citrack`), and it reads
+  `GITHUB_EVENT_NAME`, `BASE_SHA` and `HEAD_SHA`.
+
+## Change sealed-untaint
+
+- **Apply untaints the real state before its new plan** (design.md, Decision 2), once every
+  check has passed and stage 2's read credentials are got, instead of planning first against an
+  untainted copy and untainting only once the plans agree. The untaint changes only the state, is
+  exactly what was approved and can be undone (`tofu taint`), and the alternative would refresh
+  every live object twice. Consequence: plans that disagree leave the objects untainted; Apply's
+  message and run page say so and ask for a new Plan, which plans against the untainted state
+  with no untaint inputs.
+- **An earlier stage with changes stops the untaint run** (Decision 4) instead of being sealed
+  with a note that the untaint waits: an approver could apply it believing the untaint was in
+  it. Apply the earlier stage first (Plan without the untaint inputs), then Plan again with them.
+
+## Change apply-cancels-plan
+
+- **The operator is checked before the Plans are cancelled**: Apply's first job runs
+  `require-operator` too, so someone who may start the workflow but isn't an Admin or Maintainer
+  cancels nothing. The job `apply` still checks again (a separate job, a separate token).
+- **`actions: write` in Apply's first job only**: that job's token may cancel or re-run any
+  workflow run of the repository; the job has no environment and no Google sign-in and runs only
+  the two commands from the checked-out code. The job `apply` keeps `actions: read`.
+- **A refused cancel stops the Apply** (the job `apply` `needs:` the first job): rather than wait
+  for a Plan it was meant to stop. A 409 (the Plan finished meanwhile) is not a refusal.
+- **Unchanged, GitHub's own rule**: in a concurrency group a newly pending run replaces the one
+  already pending. So an Apply waiting behind another Apply is cancelled by GitHub if a Plan
+  (such as a push to main) starts meanwhile, as before this change.
+
+## Change apply-records-live-state
+
+- **Apply writes the refreshed state without a separate approval** (design.md, Decision 2): when
+  the plans disagree, Apply records the live objects in the state with a refresh-only apply. The
+  approver started the run, only live truth is recorded (no live object changes), and the change
+  the objects need is shown by the next Plan and applied only with its own plan ID. A separate
+  approval would bring back the loop where every Plan seals the same stale plan. Alternative: an
+  approved refresh-only mode of Setup · Apply.
+- **Only a disagreement records the state**: an `import` in a plan, a moved state generation or
+  any earlier failure still writes nothing.
+- To check on the next real disagreement: that the refresh-only apply, with stage 2's read
+  tokens for the GitHub modules, writes the state and that the next Plan then shows the sign-in
+  service's `template` update.
+
+## Change import-declared-state
+
+- **A description is a JSON file per object in the stage's `imports/` directory, paired with
+  its `import` block by address** (design.md, Decision 1): `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json`
+  with exactly `to`, `id`, `provider`, `schema_version` and `attributes` (an instance's
+  attributes as OpenTofu's state holds them); the block's `id` must be one literal string equal
+  to the description's. Rejected: a comment in the block naming the file, a file named after the
+  address, one file per stage.
+- **A type with any sensitive attribute is refused**: a description is public, so such an
+  object (a service account key, a secret version) can't be imported this way. Rejected: leaving
+  sensitive attributes out and skipping them at Apply (the description would not be complete).
+- **The description gives its `provider`, checked at Apply** against the provider the new plan
+  used, rather than resolved from the code by Plan (that would reimplement OpenTofu's provider
+  inheritance in a text reader).
+- **Plan checks each description against the providers' schema** (Decision 3), offline after
+  `tofu init`: the type, its schema version, exactly its attribute names, no sensitive
+  attribute. A wrong description never reaches the approver.
+- **`plan-id open` checks the descriptions' hashes** (Decision 4) against the record, though the
+  commit check already makes the checkout the planned one (defence in depth).
+- **`null` and empty are different when a live object is compared with its description**
+  (Decision 5), unlike the plan comparison, where `null`, `{}`, `[]` and absent are the same: a
+  description must say exactly what OpenTofu will record.
+- **Two `import` blocks for one object stop Plan before any call**, as any pairing problem.
+- **`stage plan-run` reads every stage's descriptions before its first call**, so a wrong
+  description in a stage the run won't reach still stops it.
+- **Plan pulls the state (`tofu state pull`) for any stage with `import` blocks**, even when
+  every block's object is already in the state, to tell which need a description.
+- **The run page says `Changes: untaint and import only`** when a stage has both and no other
+  change.
+- **The run page and the record list the imports in pairing order**, which is by address.
+- **Apply makes no refresh-only record when a live object differs from its description**: it
+  writes nothing, so the next Plan still plans the import from the description; only a plain
+  disagreement of the plans records the live objects.
+- **A sealed import that the new plan makes with another ID stops Apply** ("run Setup · Plan
+  again"), as one it doesn't make.
+- **An untaint in the same stage is written before Apply's import checks**: Apply untaints
+  before its new plan (as `sealed-untaint` decided), so a stop for a live object that differs
+  from its description comes after the untaint; the stop says what was untainted and that
+  nothing was imported. Accepted rather than moving the untaint after the checks (the untaint is
+  part of the approved plan, and the new plan must be made against the untainted state).
+- **Apply runs the text checks of import blocks and descriptions on every Apply**, also with no
+  sealed import, so a broken pairing in the checkout stops it before any call.
+
+## Change summaries-in-the-log
+
+- **The log copy is rendered from the run page's Markdown, not written beside it** (design.md,
+  Decisions 1 and 2): one writer (`internal/runpage`) writes every run page section and its log
+  copy, so they can't drift. Tables become one line per row (`Column: value; …`), headings,
+  code blocks, code spans and links plain text.
+- **The log copy is fenced by `::stop-commands::`** (Decision 3), a random token per copy, so a
+  plan line like `::error::` or an App name can't act as a workflow command.
+- **The Plan run's log now holds each plan's text**, as the run page already did (OpenTofu's
+  plan output, sensitive values masked).
+- **Streams** (Decision 4): `stage` and `ci-track` write the copy to standard error,
+  `app-import` to standard output (its report was already there, as raw Markdown).
+- **Apply's differences are listed twice in the log when the plans disagree**: the run page's
+  table rows, then `apply-records-live-state`'s list just above the stop. Kept, as that list
+  has its own scenario.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -229,6 +438,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change 1: a stage without state stops; the "matched no objects" text that marks a
   missing state.
 - Apply runs without `tofu init` (fallback: change 4's read-only `init`).
+- Apply's first job cancels a queued and a running Plan with the job token's `actions: write`
+  (the list per status and the cancel's 202).
 - Whether a GitHub App token made without naming repositories covers a repository created
   earlier in the same apply; whether GitHub accepts the client ID as the JWT's `iss` and the
   `issue_types` permission name; a saved plan applied with other values for the Gandi
@@ -279,3 +490,40 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   only the in-place label changes and `disable_dependent_services` (design.md, Migration Plan);
   that the sink's `writer_identity` has the form the grant accepts; the billing export's Console
   steps in `docs/bootstrap.md`.
+- From change `missing-app-blocks-only-its-modules`: that `gcloud kms keys versions list` works
+  with only `tacklerKeyLister` on the ring and prints one state per line with
+  `--format=value(state)`; that `tofu plan -exclude=module.<name>` of a module the stage doesn't
+  have yet (`repos`, `planning`) is accepted (checked with tofu 1.13.11 locally); that applying a
+  saved plan made with `-exclude` leaves the module's objects as they are.
+
+- From change `signin-app-secret`: GitHub's documented manifest-conversion answer (`POST /app-manifests/{code}/conversions`:
+  the App's id, slug, node_id, client_id, owner, name, description, external_url, html_url,
+  created_at, updated_at, permissions, events, installations_count, plus client_secret,
+  webhook_secret and pem) holds no `public`, webhook URL, `callback_urls` or `redirect_url`, so
+  the import's M3 checks compare those only if GitHub ever sends them and protect nothing today.
+  By the owner's decision the sign-in App's key is never used, not even to read the App's
+  settings, so the App's settings page is the only place to confirm them after creating it.
+  The Secret Manager check and version go through the REST API (gcloud has no permission test
+  for a secret); `SECRETMANAGER_API_URL` is unset in the workflow, so Google's address is used.
+- From change `signin-deploy`: that Artifact Registry accepts a manifest put by digest with no
+  tag (fallback: a tag derived from the digest, a spec change), the blob upload in one `PUT`
+  after the `POST`, and `oauth2accesstoken` with the impersonated read-write token; that
+  `tacklerRunDeployer` suffices to make the service and set `invoker_iam_disabled`; that the service's address is
+  `https://tackler-<seed project number>.europe-north1.run.app`, as the App's callback says; and
+  that Apply's build gives Plan's digest on another runner (if not, Apply is refused for a
+  difference, which is safe).
+- From the follow-up to `signin-deploy`: the image repository waits for stage 0's own grant of
+  `roles/artifactregistry.admin`, but IAM can take up to a few minutes to apply; if stage 0's
+  first Apply still stops with a permission error on the repository, Plan and Apply stage 0 again.
+- From change `signin-deploy-review-fixes`: (done: the create was refused through the
+  condition; see `2026-12-14-cloud-run-create-unconditioned` above) also
+  that revisions are named under the service, as the condition assumes, and that
+  `cpu_idle = false` with no CPU limit set is accepted.
+- From change `maintenance-blocks`: that `actions/checkout` with `fetch-depth: 0` on a pull
+  request has both the base and the head commit, so `git diff <base>...<head>` finds their merge
+  base.
+- From change `import-declared-state`: that a state seeded from a description plans with
+  `hashicorp/google` as the imported object does (Tackler's provider is shown by a stage test;
+  Google's can't be without credentials): a virtual field set on import, or provider data kept
+  in `private`, would make Apply refuse for a difference, which is safe. If it does, a
+  description must hold those fields as the provider writes them on import.

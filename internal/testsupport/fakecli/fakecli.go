@@ -72,7 +72,9 @@ type Rule struct {
 	// Dir, when set, makes the rule match only calls whose working directory ends with this
 	// slash-separated path, compared by whole path elements ("tofu/1-resman" matches
 	// /w/tofu/1-resman, not /w/tofu/11-resman). Empty matches any directory.
-	Dir    string `json:"dir,omitempty"`
+	Dir string `json:"dir,omitempty"`
+	// Last, when set, makes the rule match only calls whose last argument is Last.
+	Last   string `json:"last,omitempty"`
 	Answer Answer `json:"answer"`
 }
 
@@ -82,12 +84,21 @@ func (r Rule) In(dir string) Rule {
 	return r
 }
 
+// Ending returns a copy of the rule that matches only calls whose last argument is arg.
+func (r Rule) Ending(arg string) Rule {
+	r.Last = arg
+	return r
+}
+
 // Matches reports whether the rule matches a call of program with args, made in dir.
 func (r Rule) Matches(program string, args []string, dir string) bool {
 	if r.Program != program {
 		return false
 	}
 	if r.Dir != "" && !dirEndsWith(dir, r.Dir) {
+		return false
+	}
+	if r.Last != "" && (len(args) == 0 || args[len(args)-1] != r.Last) {
 		return false
 	}
 	if r.Prefix {
@@ -117,6 +128,8 @@ type Call struct {
 	// ArgFileContents are the files the matching answer's ReadArgFiles named, as they were
 	// when the call was made (prefix -> content; bytes, as a key file is binary).
 	ArgFileContents map[string][]byte `json:"arg_file_contents,omitempty"`
+	// Stdin is what the call was given on standard input (Command.Stdin), read in full.
+	Stdin string `json:"stdin,omitempty"`
 }
 
 // Line is the call as a command line: the program and its arguments joined by spaces.
@@ -327,8 +340,8 @@ func respond(call Call, script func() []Rule, logPath string, stdout, stderr io.
 // Runner is a run.Runner that answers in-process: the program
 // is the base name of Command.Name, the call is recorded in Calls with Command's argv,
 // directory (the current one when empty) and environment, refused or answered from the rules,
-// with the answer's output also passed on to Command.Stdout and Command.Stderr. Command.Stdin
-// is not read. Its error is only for a directory that can't be found.
+// with the answer's output also passed on to Command.Stdout and Command.Stderr. Command.Stdin,
+// when set, is read in full and recorded in Call.Stdin. Its error is only for a directory that can't be found.
 func (f *Fake) Runner() run.Runner { return runner{f} }
 
 type runner struct{ f *Fake }
@@ -353,6 +366,13 @@ func (r runner) Run(c run.Command) (run.Result, error) {
 		return run.Result{}, fmt.Errorf("fakecli: %s: no such directory", dir)
 	}
 	call := Call{Program: filepath.Base(c.Name), Args: append([]string{}, c.Args...), Dir: dir, Env: append([]string{}, c.Env...)}
+	if c.Stdin != nil {
+		in, err := io.ReadAll(c.Stdin)
+		if err != nil {
+			return run.Result{}, err
+		}
+		call.Stdin = string(in)
+	}
 	script := func() []Rule {
 		r.f.mu.Lock()
 		defer r.f.mu.Unlock()

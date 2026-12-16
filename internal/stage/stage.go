@@ -2,6 +2,9 @@
 package stage
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/tunnel49/tackler/internal/annotate"
@@ -13,8 +16,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 var (
@@ -25,6 +30,10 @@ var (
 var (
 	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	// serverForm is GITHUB_SERVER_URL: https:// and a host, nothing after it.
+	serverForm = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
+	// repositoryForm is GITHUB_REPOSITORY: an owner and a repository name.
+	repositoryForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 )
 
 var stageForm = regexp.MustCompile(`^[0-9]+-[a-z][a-z0-9-]*$`)
@@ -45,9 +54,10 @@ var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-workloads": "1-re
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
-// exit code.
-func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer) int {
-	j := job{r: r, root: dir}
+// exit code. registry, when not "", is the address every image registry request goes to
+// instead of https://<the image's registry> (tests).
+func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr io.Writer) int {
+	j := job{r: r, root: dir, registry: registry}
 	if len(args) > 0 && args[0] == "plan-run" {
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, runUsage)
@@ -91,7 +101,7 @@ func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer
 	if err := appendTo(j.path(cfg.output), fmt.Sprintf("changes=%t\nmodules=%s\nstate-generation=%s\n", p.changes, p.modules, p.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if err := appendTo(j.path(cfg.summary), p.section()); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, p.section()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
@@ -99,6 +109,9 @@ func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer
 
 // stages are the stages the Plan run plans, in order.
 var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+
+// manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
+const manualStepsFile = "manual-steps.json"
 
 // planRun plans the stages in order and stops at the first with changes.
 func (j job) planRun(env []string, stdout, stderr io.Writer) int {
@@ -108,20 +121,33 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	if len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	// No saved plan from an earlier run survives, and a stop leaves none in any stage: it would
-	// pass for this run's. Removing a file in a later stage's directory is not using that stage.
+	// No saved plan or handed-on steps from an earlier run survive, and a stop leaves none: they
+	// would pass for this run's. Removing a file in a later stage's directory is not using that stage.
 	removeSaved := func() {
 		for _, stage := range stages {
 			_ = os.Remove(j.path(savedPlan(stage)))
 		}
 		_ = os.RemoveAll(j.path(sealedDir))
+		_ = os.Remove(j.path(manualStepsFile))
 	}
 	removeSaved()
 	discard := func(msg string) int {
 		removeSaved()
 		return stop(stderr, msg)
 	}
-	var apply planned // the stage with changes, if any
+	// Every stage's descriptions are read as text before anything is called (spec
+	// stage-import, design.md Decision 3 of import-declared-state).
+	for _, stage := range stages {
+		if !j.known(stage) {
+			continue
+		}
+		if _, msg := j.descriptions(stage); msg != "" {
+			return discard(msg)
+		}
+	}
+	var apply planned  // the stage with changes, if any
+	var left []LeftOut // the modules stage 2 left out
+	workloadsPlanned := false
 	var page strings.Builder
 	for _, stage := range stages {
 		if !j.known(stage) {
@@ -132,6 +158,13 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		page.WriteString(p.section())
+		left = p.left
+		workloadsPlanned = workloadsPlanned || stage == workloads
+		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
+			// An earlier stage is never sealed in place of the untaint (Decision 4).
+			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
+				" is applied: apply the plan of stage " + stage + " first (run Setup · Plan without the untaint inputs), then run Setup · Plan again with them")
+		}
 		if p.changes {
 			apply = p
 			break
@@ -143,9 +176,20 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if apply.modules != "" {
 			modules = strings.Split(apply.modules, ",")
 		}
-		var err error
+		var extra []planid.File
+		if len(apply.left) > 0 {
+			data, err := json.MarshalIndent(apply.left, "", "  ")
+			if err != nil {
+				return discard("can't seal stage " + apply.stage + ": " + err.Error())
+			}
+			extra = append(extra, planid.File{Path: planid.LeftOutName, Content: append(data, '\n')})
+		}
+		imports, err := sealedImports(j, apply.imports)
+		if err != nil {
+			return discard("can't seal stage " + apply.stage + ": " + err.Error())
+		}
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules})
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -154,21 +198,58 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	page.WriteString(toApply(apply, id.String(), cfg.commit))
-	if err := appendTo(j.path(cfg.summary), page.String()); err != nil {
+	if workloadsPlanned {
+		// The steps issue's input (spec manual-steps-issue).
+		steps, err := json.Marshal(append([]LeftOut{}, left...))
+		if err == nil {
+			err = os.WriteFile(j.path(manualStepsFile), append(steps, '\n'), 0o644)
+		}
+		if err != nil {
+			return discard("can't write " + manualStepsFile + ": " + err.Error())
+		}
+	}
+	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
+	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
 	return 0
+}
+
+// sealedImports are the record's objects to import (design.md Decision 4 of
+// import-declared-state): each description's object, ID, path and the SHA-256 of its bytes as
+// the checkout holds them, sorted by address.
+func sealedImports(j job, descs []importdesc.Description) ([]planid.Import, error) {
+	imports := []planid.Import{}
+	for _, d := range descs {
+		data, err := os.ReadFile(j.path(d.Path))
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(data)
+		imports = append(imports, planid.Import{To: d.To, ID: d.ID, Description: d.Path, SHA256: hex.EncodeToString(sum[:])})
+	}
+	slices.SortFunc(imports, func(a, b planid.Import) int { return strings.Compare(a.To, b.To) })
+	return imports, nil
 }
 
 // planned is the result of one stage's plan.
 type planned struct {
 	stage, modules, generation, text string
 	changes                          bool
+	left                             []LeftOut // stage 2's modules left out
+	// untaint are the objects Apply untaints (the stage named to untaint in), and untaintOnly
+	// says that the untaint is the plan's only change.
+	untaint     []string
+	untaintOnly bool
+	// imports are the objects Apply imports (spec stage-import): the descriptions of objects
+	// not in the state, and importOnly says that the import is the plan's only change.
+	imports    []importdesc.Description
+	importOnly bool
 }
 
+// section is the run page section of the plan, and of the modules it left out.
 func (p planned) section() string {
-	return summary(p.stage, p.changes, p.modules, p.generation, p.text)
+	return summary(p) + leftOutSection(p.left)
 }
 
 // sealedDir is where the run seals the stage to apply for Apply.
@@ -183,6 +264,7 @@ var inputs = []struct{ input, setting string }{
 	{"billing_account", "BILLING_ACCOUNT"}, {"alert_email", "ALERT_EMAIL"},
 	{"repo_id", "GITHUB_REPOSITORY_ID"},
 	{"owner_id", "GITHUB_REPOSITORY_OWNER_ID"}, {"owner", "GITHUB_REPOSITORY_OWNER"},
+	{"signin_image", "SIGNIN_IMAGE"},
 }
 
 // withSettings is tofuEnv with the inputs of the table set from their settings: those declared
@@ -227,11 +309,11 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if err != nil {
 		return planned{}, "can't read the code of stage " + stage + ": " + err.Error()
 	}
-	for _, b := range imports {
-		if b.ForEach || !LiteralAddress(b.To) {
-			return planned{}, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
-				"write each object to adopt in its own import block, with to set to one literal address", stage, b.File, b.Line)
-		}
+	// Blocks and descriptions are paired as text; a block without a description is an
+	// adoption only when its object is not in the state, which is read later.
+	pairs, undescribed, msg := j.pairedImports(stage, imports)
+	if msg != "" {
+		return planned{}, msg
 	}
 	declared, err := FindVariables(j.path(dir))
 	if err != nil {
@@ -245,9 +327,19 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, byRole, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return planned{}, err.Error()
+	}
+	// Stage 2's Apps are checked with the job's own sign-in too, before the read-only access
+	// (design.md of missing-app-blocks-only-its-modules, Decision 2).
+	var left []LeftOut
+	if stage == workloads {
+		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
+		if err != nil {
+			return planned{}, err.Error()
+		}
+		left = leftOut(why)
 	}
 	_, name, _ := strings.Cut(stage, "-")
 	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
@@ -287,33 +379,70 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
-	if len(imports) > 0 {
-		// The state holds values: it is read, never printed.
-		shown, err := j.run(run.Command{Name: "tofu", Args: []string{"show", "-json"}, Dir: dir, Env: tofuEnv})
-		if f := shown.Failed(err); f != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + f.Error()
+	// The state is read once, never printed (design.md Decision 2 of import-declared-state):
+	// for the objects to untaint and for those the code would adopt.
+	var pulled []byte
+	var needed []importdesc.Description // the descriptions of objects not in the state
+	if stage == cfg.untaintStage || len(imports) > 0 {
+		var objects map[string]bool
+		var msg string
+		if pulled, objects, msg = j.pullState(stage, tofuEnv); msg != "" {
+			return planned{}, msg
 		}
-		inState, err := StateAddresses([]byte(shown.Stdout))
-		if err != nil {
-			return planned{}, "can't read the state of stage " + stage + ": " + err.Error()
-		}
-		var adopt []string
-		for _, b := range imports {
-			if !inState[b.To] {
-				adopt = append(adopt, b.To)
+		if stage == cfg.untaintStage {
+			if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+				return planned{}, msg
 			}
 		}
-		slices.Sort(adopt)
-		adopt = slices.Compact(adopt)
+		var adopt []string
+		for _, to := range undescribed {
+			if _, ok := objects[to]; !ok {
+				adopt = append(adopt, to)
+			}
+		}
 		if len(adopt) > 0 {
-			return planned{}, adoptMessage(stage, adopt)
+			return planned{}, undescribedMessage(stage, adopt)
+		}
+		// The descriptions of objects not in the state are checked against the providers'
+		// schema, read offline (design.md Decision 3 of import-declared-state).
+		for _, p := range pairs {
+			if _, ok := objects[p.Description.To]; !ok {
+				needed = append(needed, p.Description)
+			}
+		}
+		if msg := j.checkSchemas(stage, needed, tofuEnv); msg != "" {
+			return planned{}, msg
 		}
 	}
-	plan, err := tofu("plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan")
-	if err != nil || (plan.Code != 0 && plan.Code != 2) {
-		return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+	planArgs := append([]string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false", "-detailed-exitcode", "-out=plan.tfplan"},
+		excludeArgs(left)...)
+	var plan run.Result
+	if stage == cfg.untaintStage || len(needed) > 0 {
+		// One copy of the state, with the objects to untaint untainted and the described objects
+		// added (design.md Decision 2 of import-declared-state).
+		var untaint []string
+		if stage == cfg.untaintStage {
+			untaint = cfg.untaint
+		}
+		var msg string
+		if plan, msg = j.planCopy(stage, pulled, untaint, needed, planArgs, tofuEnv, stdout, stderr); msg != "" {
+			return planned{}, msg
+		}
+	} else {
+		plan, err = tofu(planArgs...)
+		if err != nil || (plan.Code != 0 && plan.Code != 2) {
+			return planned{}, "tofu plan failed for stage " + stage + ": " + plan.Failed(err).Error()
+		}
 	}
-	p := planned{stage: stage, changes: plan.Code == 2, generation: generation, text: plan.Stdout}
+	// The untaint and the imports are changes of their own: the stage is sealed even when its
+	// plan has no other (spec stage-import).
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0, generation: generation, text: plan.Stdout, left: left}
+	if stage == cfg.untaintStage {
+		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
+	}
+	if len(needed) > 0 {
+		p.imports, p.importOnly = needed, plan.Code == 0
+	}
 	if !p.changes {
 		_ = os.Remove(j.path(savedPlan(stage))) // a plan without changes leaves no saved plan behind
 		return p, ""
@@ -343,6 +472,102 @@ func adoptMessage(stage string, addresses []string) string {
 		" (not in its state yet); Plan does not adopt objects: the stage needs an approved run that reads the live objects (not built yet)"
 }
 
+// descriptions reads stage's descriptions of objects to import (tofu/<stage>/imports/, spec
+// stage-import) as text, or says why it can't: every file not in a description's place and
+// form is named.
+func (j job) descriptions(stage string) ([]importdesc.Description, string) {
+	descs, problems, err := importdesc.Read(j.root, "tofu/"+stage)
+	if err != nil {
+		return nil, "can't read the descriptions of stage " + stage + ": " + err.Error()
+	}
+	if len(problems) == 0 {
+		return descs, ""
+	}
+	msgs := make([]string, len(problems))
+	for i, p := range problems {
+		msgs[i] = p.Error()
+		if !strings.HasPrefix(msgs[i], "can't read the description ") {
+			msgs[i] = "can't read the description " + msgs[i]
+		}
+	}
+	return nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// pairedImports checks stage's import blocks and its descriptions as text and pairs them
+// (pairImports), or says why it stops.
+func (j job) pairedImports(stage string, imports []ImportBlock) ([]importdesc.Paired, []string, string) {
+	for _, b := range imports {
+		if _, literalID := importdesc.Literal(b.ID); b.ForEach || !LiteralAddress(b.To) || !literalID {
+			return nil, nil, fmt.Sprintf("stage %s has an import block Plan can't check (%s line %d); "+
+				"write each object to adopt in its own import block, with to set to one literal address and id to one literal string", stage, b.File, b.Line)
+		}
+	}
+	descs, msg := j.descriptions(stage)
+	if msg != "" {
+		return nil, nil, msg
+	}
+	return pairImports(stage, imports, descs)
+}
+
+// pairImports pairs stage's import blocks with its descriptions (design.md Decision 1 of
+// import-declared-state). It returns the pairs, the addresses, sorted, of the blocks without a
+// description, and why it stops for any other problem.
+func pairImports(stage string, imports []ImportBlock, descs []importdesc.Description) ([]importdesc.Paired, []string, string) {
+	blocks := make([]importdesc.Block, len(imports))
+	for i, b := range imports {
+		blocks[i] = importdesc.Block{File: "tofu/" + stage + "/" + b.File, Line: b.Line, To: b.To, ID: b.ID}
+	}
+	pairs, problems := importdesc.Pair(blocks, descs)
+	var undescribed, msgs []string
+	for _, err := range problems {
+		var p *importdesc.Problem
+		if errors.As(err, &p) && p.Kind == importdesc.NoDescription {
+			undescribed = append(undescribed, p.To)
+			continue
+		}
+		msgs = append(msgs, err.Error())
+	}
+	if len(msgs) > 0 {
+		return nil, nil, "stage " + stage + ": " + strings.Join(msgs, "; ")
+	}
+	return pairs, undescribed, ""
+}
+
+// checkSchemas checks descs against the schema of stage's providers, initialised in its
+// directory, and says why it stops, or "" when every description is complete. With no
+// description it reads nothing.
+func (j job) checkSchemas(stage string, descs []importdesc.Description, tofuEnv []string) string {
+	if len(descs) == 0 {
+		return ""
+	}
+	res, err := j.run(run.Command{Name: "tofu", Args: []string{"providers", "schema", "-json"}, Dir: filepath.Join("tofu", stage), Env: tofuEnv})
+	if f := res.Failed(err); f != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + f.Error()
+	}
+	schemas, err := ParseSchemas([]byte(res.Stdout))
+	if err != nil {
+		return "can't read the providers' schema of stage " + stage + ": " + err.Error()
+	}
+	var msgs []string
+	for _, d := range descs {
+		if err := schemas.Check(d); err != nil {
+			msgs = append(msgs, err.Error())
+		}
+	}
+	if len(msgs) == 0 {
+		return ""
+	}
+	return "stage " + stage + ": " + strings.Join(msgs, "; ")
+}
+
+// undescribedMessage is Plan's stop for a stage whose code would adopt the objects at
+// addresses, which no description describes (spec stage-import).
+func undescribedMessage(stage string, addresses []string) string {
+	return "stage " + stage + " would adopt " + strings.Join(addresses, ", ") +
+		" (not in its state yet) with no description: describe each object to import in its own file of tofu/" + stage +
+		"/imports/ (<YYYY-MM-DD>-<name>.json), beside its import block"
+}
+
 // known reports whether stage names a stage directory under tofu/.
 func (j job) known(stage string) bool {
 	if !stageForm.MatchString(stage) {
@@ -356,6 +581,10 @@ func (j job) known(stage string) bool {
 type config struct {
 	seed, bucket, keyring, output, summary string
 	runID, commit                          string // the Plan run's only
+	server, repository                     string // the Plan run's only: the repository's address
+	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
+	untaintStage string
+	untaint      []string // the Plan run's addresses to untaint, in the order given
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
@@ -364,14 +593,16 @@ func settings(env []string, single bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
-		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA")}
+		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA"),
+		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
 		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
+		{"GITHUB_SERVER_URL", c.server}, {"GITHUB_REPOSITORY", c.repository},
 	} {
-		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA") {
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
 			continue
 		}
 		if s.value == "" {
@@ -396,6 +627,17 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
+	}
+	if !single && c.server != "" && !serverForm.MatchString(c.server) {
+		problems = append(problems, fmt.Sprintf("GITHUB_SERVER_URL is not https:// and a host: %q", c.server))
+	}
+	if !single && c.repository != "" && !repositoryForm.MatchString(c.repository) {
+		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %q", c.repository))
+	}
+	if !single {
+		var untaint []string
+		c.untaintStage, c.untaint, untaint = untaintSettings(get)
+		problems = append(problems, untaint...)
 	}
 	return c, problems
 }
@@ -448,6 +690,8 @@ func appendTo(path, text string) error {
 type job struct {
 	r    run.Runner
 	root string
+	// registry, when not "", is the address every image registry request goes to.
+	registry string
 }
 
 // path is p as seen from the working directory.

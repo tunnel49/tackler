@@ -380,24 +380,31 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 // (design.md, Decision 3), and the organization baseline's grants
 // (openspec/changes/archive/2026-12-13-stage-0-organization-baseline), each with the spec whose grants it holds.
 var grantAddresses = map[string]string{
-	"google_service_account_iam_member.impersonate": "stage-access",
-	"google_kms_crypto_key_iam_member.state":        "stage-access",
-	"google_kms_crypto_key_iam_member.app_sign":     "stage-access",
-	"google_kms_crypto_key_iam_member.app_import":   "stage-access",
-	"google_storage_bucket_iam_member.state":        "stage-access",
-	"google_storage_bucket_iam_member.outputs":      "stage-access",
-	"google_storage_bucket_iam_member.handed_on":    "stage-access",
-	"google_kms_key_ring_iam_member.find_keys":      "stage-access",
-	"google_kms_key_ring_iam_member.app_import":     "stage-access",
-	"google_kms_key_ring_iam_member.list_keys":      "stage-access",
-	"google_secret_manager_secret_iam_member.gandi": "stage-access",
-	"google_project_iam_member.stage":               "stage-access",
-	"google_organization_iam_member.stage":          "stage-access",
-	"google_folder_iam_member.stage":                "stage-access",
-	"google_billing_account_iam_member.stage":       "stage-access",
-	"google_project_iam_member.audit_sink":          "organization-baseline",
-	"google_organization_iam_member.groups":         "organization-baseline",
-	"google_billing_account_iam_member.groups":      "organization-baseline",
+	"google_service_account_iam_member.act_as_web":        "stage-access",
+	"google_service_account_iam_member.impersonate":       "stage-access",
+	"google_kms_crypto_key_iam_member.state":              "stage-access",
+	"google_kms_crypto_key_iam_member.app_sign":           "stage-access",
+	"google_kms_crypto_key_iam_member.app_import":         "stage-access",
+	"google_storage_bucket_iam_member.state":              "stage-access",
+	"google_storage_bucket_iam_member.outputs":            "stage-access",
+	"google_storage_bucket_iam_member.handed_on":          "stage-access",
+	"google_kms_key_ring_iam_member.find_keys":            "stage-access",
+	"google_kms_key_ring_iam_member.app_import":           "stage-access",
+	"google_kms_key_ring_iam_member.list_keys":            "stage-access",
+	"google_kms_key_ring_iam_member.web_list_keys":        "stage-access",
+	"google_secret_manager_secret_iam_member.gandi":       "stage-access",
+	"google_secret_manager_secret_iam_member.signin":      "stage-access",
+	"google_secret_manager_secret_iam_member.web":         "stage-access",
+	"google_artifact_registry_repository_iam_member.push": "stage-access",
+	"google_project_iam_member.stage":                     "stage-access",
+	"google_project_iam_member.run_deployer":              "stage-access",
+	"google_project_iam_member.run_lister":                "stage-access",
+	"google_organization_iam_member.stage":                "stage-access",
+	"google_folder_iam_member.stage":                      "stage-access",
+	"google_billing_account_iam_member.stage":             "stage-access",
+	"google_project_iam_member.audit_sink":                "organization-baseline",
+	"google_organization_iam_member.groups":               "organization-baseline",
+	"google_billing_account_iam_member.groups":            "organization-baseline",
 }
 
 // Scenario: The stage tests run without credentials
@@ -1037,4 +1044,97 @@ func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 	for name := range missing {
 		t.Errorf("tofu/2-workloads/ declares no variable %q", name)
 	}
+}
+
+// Requirement: Stage 0 makes the sign-in App's secret, never a version
+
+// Scenario: The sign-in secret is planned without a value
+// (the run checks the secret; the plan `tofu test -verbose` prints holds no secret version.)
+func TestTheSignInSecretIsPlannedWithoutAValue(t *testing.T) {
+	t.Parallel()
+	name := "The sign-in secret is planned without a value"
+	runScenario(t, scenario{
+		name:    name,
+		stage:   "0-bootstrap",
+		file:    "signin-secret-no-value.tftest.hcl",
+		planRun: "the_sign_in_secret_is_planned_without_a_value",
+		check: func(t *testing.T, plan string) {
+			for _, o := range plannedObjects(plan) {
+				if strings.HasPrefix(o.addr, "google_secret_manager_secret_version.") {
+					t.Errorf("Scenario %q: secret version %s is planned", name, o.addr)
+				}
+			}
+		},
+	})
+}
+
+// Scenario: Stage code declares no secret version
+// (read from the code of tofu/0-bootstrap/, modules included; seen failing on a copy with a
+// planted version, or a planted input for a secret's value, so it can't rot into reading
+// nothing.)
+func TestStageCodeDeclaresNoSecretVersion(t *testing.T) {
+	t.Parallel()
+	t.Run("stage 0 as it is", func(t *testing.T) {
+		t.Parallel()
+		for _, problem := range secretValues(root) {
+			t.Error(problem)
+		}
+	})
+	for _, c := range []struct{ name, file, code, want string }{
+		{"a secret version", "planted.tf",
+			`resource "google_secret_manager_secret_version" "planted" {}`, "google_secret_manager_secret_version"},
+		{"a secret version, google-beta", "planted.tf",
+			`resource "google-beta_secret_manager_secret_version" "planted" {}`, "google-beta_secret_manager_secret_version"},
+		{"a regional secret version", "planted.tf",
+			`resource "google_secret_manager_regional_secret_version" "planted" {}`, "google_secret_manager_regional_secret_version"},
+		{"a secret version in a module", "modules/planted/main.tf",
+			`resource "google_secret_manager_secret_version" "planted" {}`, "google_secret_manager_secret_version"},
+		{"an input for a client secret", "planted.tf",
+			`variable "client_secret" {}`, "client_secret"},
+		{"an input for a token", "planted.tf",
+			`variable "gandi_token" {}`, "gandi_token"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			copied := t.TempDir()
+			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
+			plant(t, filepath.Join(copied, "tofu", "0-bootstrap", filepath.FromSlash(c.file)), "\n"+c.code+"\n")
+			if problems := secretValues(copied); !mentions(problems, c.want) {
+				t.Errorf("planted %s in tofu/0-bootstrap/%s; the check found %q, want a problem naming %s", c.code, c.file, problems, c.want)
+			}
+		})
+	}
+}
+
+// secretVersion is a Secret Manager secret version resource type, regional or not, of either
+// Google provider.
+var secretVersion = regexp.MustCompile(`^google(-beta)?_secret_manager_(regional_)?secret_version$`)
+
+// secretInput is the name of an input that would hold a secret's value (state_keys and app_keys
+// name keys, they hold no key material).
+var secretInput = regexp.MustCompile(`secret|token|password|passphrase|private`)
+
+// secretValues reads tofu/0-bootstrap/ under repo (modules included) as text, comments blanked
+// out, and returns a problem for each secret version resource and each input named for a
+// secret's value, plus one when it read no .tf file.
+func secretValues(repo string) []string {
+	files, err := readStageAt(repo, "0-bootstrap")
+	if err != nil {
+		return []string{fmt.Sprintf("read tofu/0-bootstrap/: %v", err)}
+	}
+	if len(files) == 0 {
+		return []string{"tofu/0-bootstrap/ has no .tf file"}
+	}
+	var problems []string
+	for _, b := range blocks(files) {
+		if b.kind == "resource" && secretVersion.MatchString(b.typ) {
+			problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q puts a secret's value in the plan and state", b.file, b.line, b.typ, b.name))
+		}
+	}
+	for _, v := range hclBlocks(files, "variable") {
+		if secretInput.MatchString(v.name) {
+			problems = append(problems, fmt.Sprintf("%s:%d: variable %q would hold a secret's value", v.file, v.line, v.name))
+		}
+	}
+	return problems
 }

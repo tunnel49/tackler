@@ -24,18 +24,19 @@ func TestCheckKeyListerDeleted(t *testing.T) {
 	}
 }
 
-// Scenario: A key listing role that allows more stops it (exactly cloudkms.cryptoKeys.list
-// passes; any other permission is named, as is a missing listing).
+// Scenario: A key listing role that allows more stops it (exactly cloudkms.cryptoKeys.list and
+// cloudkms.cryptoKeyVersions.list pass; any other permission is named, as is a missing one).
 func TestCheckKeyListerPermissions(t *testing.T) {
 	for _, c := range []struct {
 		name, perms string
 		ok          bool
 		names       []string
 	}{
-		{"exact", `["cloudkms.cryptoKeys.list"]`, true, nil},
-		{"extra", `["cloudkms.cryptoKeys.list","cloudkms.cryptoKeys.get","cloudkms.keyRings.get"]`, false, []string{"cloudkms.cryptoKeys.get", "cloudkms.keyRings.get"}},
-		{"other only", `["cloudkms.cryptoKeys.get"]`, false, []string{"cloudkms.cryptoKeys.get", "cloudkms.cryptoKeys.list"}},
-		{"none", `[]`, false, []string{"cloudkms.cryptoKeys.list"}},
+		{"exact", `["cloudkms.cryptoKeys.list","cloudkms.cryptoKeyVersions.list"]`, true, nil},
+		{"extra", `["cloudkms.cryptoKeys.list","cloudkms.cryptoKeyVersions.list","cloudkms.cryptoKeys.get","cloudkms.keyRings.get"]`, false, []string{"cloudkms.cryptoKeys.get", "cloudkms.keyRings.get"}},
+		{"other only", `["cloudkms.cryptoKeys.get"]`, false, []string{"cloudkms.cryptoKeys.get", "cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"}},
+		{"keys only", `["cloudkms.cryptoKeys.list"]`, false, []string{"cloudkms.cryptoKeyVersions.list"}},
+		{"none", `[]`, false, []string{"cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := bootstrap.CheckKeyLister("p", `{"name":"projects/p/roles/tacklerKeyLister","includedPermissions":`+c.perms+`}`)

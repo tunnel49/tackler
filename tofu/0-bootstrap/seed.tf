@@ -28,6 +28,8 @@ resource "google_project_service" "seed" {
     "orgpolicy.googleapis.com",
     "logging.googleapis.com",
     "essentialcontacts.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "run.googleapis.com",
   ])
   project                    = var.seed_project
   service                    = each.key
@@ -144,6 +146,21 @@ resource "google_secret_manager_secret" "gandi" {
   depends_on = [google_project_service.seed]
 }
 
+# The sign-in App's client ID and secret (one JSON version, added by approved app-import runs).
+# Stage code never declares a version, so no secret's value is in a plan or state.
+resource "google_secret_manager_secret" "signin" {
+  project   = var.seed_project
+  secret_id = "github-app-signin"
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+  depends_on = [google_project_service.seed]
+}
+
 resource "google_service_account" "tackler" {
   for_each     = local.service_accounts
   project      = var.seed_project
@@ -181,7 +198,65 @@ resource "google_project_iam_custom_role" "key_lister" {
   project     = var.seed_project
   role_id     = "tacklerKeyLister"
   title       = "tackler key lister"
-  description = "List the keys of the key ring with their labels; no key versions, no key material, no use of a key"
-  permissions = ["cloudkms.cryptoKeys.list"]
+  description = "List the keys of the key ring with their labels, and their versions' states; no key material, no use of a key"
+  permissions = ["cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"]
   depends_on  = [google_project_service.seed]
+}
+
+# Deploying the sign-in service (stage 2, as workloads-rw), in two roles (design.md Decision 1
+# of signin-deploy-review-fixes): run_deployer acts on the existing service (read, changed and
+# deleted) and is granted limited to the service tackler (access.tf); run_lister holds what
+# Cloud Run checks on the project or location (listing, operations) or before the service
+# exists (its create, with its invoker check off: run.services.setIamPolicy; change
+# cloud-run-create-unconditioned: a create isn't allowed through the name condition), so it is
+# granted without a condition. Nothing else of Cloud Run (no
+# jobs, worker pools or domain mappings).
+resource "google_project_iam_custom_role" "run_deployer" {
+  project     = var.seed_project
+  role_id     = "tacklerRunDeployer"
+  title       = "tackler run deployer"
+  description = "Read, update and delete the Cloud Run service; nothing else of Cloud Run"
+  permissions = [
+    "run.services.get", "run.services.update", "run.services.delete",
+    "run.services.getIamPolicy",
+    "run.revisions.get", "run.revisions.list", "run.configurations.get", "run.configurations.list",
+    "run.routes.get", "run.routes.list",
+  ]
+  depends_on = [google_project_service.seed]
+}
+
+resource "google_project_iam_custom_role" "run_lister" {
+  project     = var.seed_project
+  role_id     = "tacklerRunLister"
+  title       = "tackler run lister"
+  description = "List Cloud Run services and locations, read their operations, create a service with its invoker setting"
+  permissions = [
+    "run.services.list", "run.services.create", "run.services.setIamPolicy",
+    "run.operations.get", "run.operations.list", "run.locations.list",
+  ]
+  depends_on = [google_project_service.seed]
+}
+
+# The sign-in service (openspec/specs/signin-service): its image repository and its own account,
+# both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
+# applied). Stage 2 names them from these fixed names. The repository (and so its grant,
+# access.tf) waits for the seed project's configured grants: among them
+# roles/artifactregistry.admin for tackler-bootstrap-rw, who applies this stage and may get it
+# in the same run (config/gcp/org.yaml).
+resource "google_artifact_registry_repository" "tackler" {
+  project       = var.seed_project
+  location      = var.location
+  repository_id = "tackler"
+  format        = "DOCKER"
+  mode          = "STANDARD_REPOSITORY"
+  description   = local.description
+  depends_on    = [google_project_service.seed, google_project_iam_member.stage]
+}
+
+resource "google_service_account" "web" {
+  project      = var.seed_project
+  account_id   = "tackler-web"
+  display_name = "Tackler sign-in service"
+  description  = local.description
+  depends_on   = [google_project_service.seed]
 }

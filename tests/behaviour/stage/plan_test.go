@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	tackler "github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
@@ -122,6 +123,7 @@ var (
 func defaults(acct string) []fakecli.Rule {
 	return []fakecli.Rule{
 		listing(validRing()),
+		versionsEnabled,
 		fakecli.Prefix(fakecli.Answer{Stdout: acct + "\n"}, "gcloud", "auth", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Prefix(fakecli.Answer{Stdout: token + "\n"}, "gcloud", "auth", "print-access-token"),
@@ -135,7 +137,7 @@ func defaults(acct string) []fakecli.Rule {
 // generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
 // access only when the command acts as it (access_test.go).
 func readOnlyDefaults() []fakecli.Rule {
-	rules := []fakecli.Rule{listing(validRing())}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
@@ -166,7 +168,8 @@ type run struct {
 	account string            // default: the -ro account of 1-resman
 	env     map[string]string // added to (or replacing) the valid settings
 	unset   []string
-	files   map[string]string
+	files   map[string]string // added to (or replacing) the valid files (appFiles)
+	remove  []string          // files of the valid run left out
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
@@ -189,6 +192,13 @@ func start(t *testing.T, r run) inproc.Result {
 	for k, v := range r.env {
 		env[k] = v
 	}
+	files := appFiles(t)
+	for k, v := range r.files {
+		files[k] = v
+	}
+	for _, f := range r.remove {
+		delete(files, f)
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	if r.readOnly {
@@ -200,19 +210,42 @@ func start(t *testing.T, r run) inproc.Result {
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    r.dirs,
-		Files:   r.files,
+		Files:   files,
 		Output:  r.output,
 		Summary: r.summary,
 	})
 }
 
-// runStage calls stage.Main in-process with args, fake's runner and inv.
+// runStage calls stage.Main in-process with args, fake's runner and inv, and no registry.
 func runStage(t *testing.T, fake *fakecli.Fake, args []string, inv inproc.Invocation) inproc.Result {
 	t.Helper()
+	return runStageWith(t, fake, "", nil, args, inv)
+}
+
+// runStageWith calls stage.Main in-process as runStage does, with registry (a stand-in
+// registry's URL) as the address of every image registry request, and observe (when not nil)
+// told of each program call before the fake answers it.
+func runStageWith(t *testing.T, fake *fakecli.Fake, registry string, observe func(cmdrun.Command), args []string, inv inproc.Invocation) inproc.Result {
+	t.Helper()
 	inv.Fake = fake
+	var r cmdrun.Runner = fake.Runner()
+	if observe != nil {
+		r = observed{r, observe}
+	}
 	return inproc.Invoke(t, inv, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return tackler.Main(fake.Runner(), dir, args, env, stdout, stderr)
+		return tackler.Main(r, registry, dir, args, env, stdout, stderr)
 	})
+}
+
+// observed is a runner that tells observe of each call before r runs it.
+type observed struct {
+	r       cmdrun.Runner
+	observe func(cmdrun.Command)
+}
+
+func (o observed) Run(c cmdrun.Command) (cmdrun.Result, error) {
+	o.observe(c)
+	return o.r.Run(c)
 }
 
 // startRO starts r with readOnly set.

@@ -2,18 +2,26 @@ package stage
 
 import (
 	"fmt"
+	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
+	"github.com/tunnel49/tackler/internal/importdesc"
+	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
+	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
 // apply applies one stage from the sealed plan `plan-id open` placed in it
 // (openspec/specs/stage-apply).
 func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
+	// stop is replaced once the state has changed (after an untaint).
+	stop := stop
 	if !j.known(stage) {
 		return stop(stderr, "unknown stage "+stage)
 	}
@@ -37,12 +45,18 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return stop(stderr, msg)
 	}
+	// The sealed objects to import are found in the checkout's code and descriptions, checked
+	// as Plan checks them, before any call (design.md Decision 4 of import-declared-state).
+	toImport, msg := j.importsToApply(stage, cfg.imports)
+	if msg != "" {
+		return stop(stderr, msg)
+	}
 	seed, bucket := cfg.seed, cfg.bucket
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
 	}
-	keys, err := listKeys(cfg.keyring, stage, gcloud)
+	keys, _, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
@@ -90,17 +104,52 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	var creds *credentials
 	var write []string
 	var readCreds map[string]string
+	var left []LeftOut // the modules the approved plan left out, left out again
 	if stage == workloads {
+		if left, err = readLeftOut(j.path(filepath.Join(dir, planid.LeftOutName))); err != nil {
+			return stop(stderr, cantRead+": "+err.Error())
+		}
 		if write, err = WriteSet(approved); err != nil {
 			return stop(stderr, cantRead+": "+err.Error())
 		}
 		creds = newCredentials(j, cfg, gcloudEnv, stdout, stderr)
 		defer creds.revoke()
-		if readCreds, err = creds.read(); err != nil {
+		if readCreds, err = creds.read(left); err != nil {
 			return stop(stderr, err.Error())
 		}
 	}
-	plan, err := tofuWith(readCreds, nil, stderr, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan")
+	// The objects to untaint are checked again against the state, once everything else that can
+	// fail first has been (design.md Decision 2 of sealed-untaint).
+	if len(cfg.untaint) > 0 {
+		_, objects, msg := j.pullState(stage, withSettings(TofuEnvironment(env, token, keys, nil), declared, get))
+		if msg != "" {
+			return stop(stderr, msg)
+		}
+		if msg := refusedUntaint(stage, cfg.untaint, objects); msg != "" {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+		}
+	}
+	for i, address := range cfg.untaint {
+		if res, err := tofu(stdout, stderr, "untaint", "-no-color", address); res.Failed(err) != nil {
+			msg := "tofu untaint failed for stage " + stage + " (" + address + "): " + res.Failed(err).Error()
+			if i > 0 {
+				msg += "; " + wereUntainted(cfg.untaint[:i]) + ": the state has changed, run Setup · Plan again"
+			}
+			return stop(stderr, msg)
+		}
+	}
+	if len(cfg.untaint) > 0 {
+		if err := runpage.Append(j.path(cfg.summary), stderr, untainted(stage, cfg.untaint)); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+wereUntainted(cfg.untaint)+", but the run page can't be written: "+oneLine(err)+"; run Setup · Plan again")
+		}
+		// From here every stop says the state changed: the same plan ID can't be applied again.
+		stopped := stop
+		stop = func(stderr io.Writer, msg string) int {
+			return stopped(stderr, msg+"; "+wereUntainted(cfg.untaint)+" before this stop, so the state has changed: run Setup · Plan again")
+		}
+	}
+	plan, err := tofuWith(readCreds, nil, stderr, append([]string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"},
+		excludeArgs(left)...)...)
 	if err != nil || (plan.Code != 0 && plan.Code != 2) {
 		return stop(stderr, "tofu plan failed for stage "+stage+": "+plan.Failed(err).Error())
 	}
@@ -112,42 +161,103 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 		fresh = []byte(shown.Stdout)
 	}
-	// Apply adopts nothing (plan-refuses-adoption, Decision 7): a plan that imports stops here,
+	// Apply adopts only the sealed imports (spec stage-import): any other import stops here,
 	// before the comparison and before any write access.
-	adopt, err := importedBy(approved, fresh)
+	sealed := map[string]string{}
+	for _, d := range toImport {
+		sealed[d.To] = d.ID
+	}
+	adopt, err := importedBy(approved)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
+	imported, err := ImportIDs(fresh)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	for a := range imported {
+		if _, ok := sealed[a]; !ok {
+			adopt = append(adopt, a)
+		}
+	}
+	slices.Sort(adopt)
+	adopt = slices.Compact(adopt)
 	if len(adopt) > 0 {
 		return stop(stderr, "nothing was applied to stage "+stage+": the plan would adopt "+strings.Join(adopt, ", ")+
-			"; Apply does not adopt objects: adopting needs an approved run that reads the live objects (not built yet)")
+			" (not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/"+stage+
+			"/imports/ beside its import block, and a new Setup · Plan")
 	}
-	diffs, err := ComparePlans(approved, fresh)
+	if msg := unmadeImports(toImport, imported); msg != "" {
+		return stop(stderr, "nothing was applied to stage "+stage+": "+msg+"; run Setup · Plan again")
+	}
+	// Each object to import must be, live, exactly as described; else nothing is written, not
+	// even the live objects' record (spec stage-import).
+	live, err := LiveDifferences(fresh, toImport)
+	if err != nil {
+		return stop(stderr, cantRead+": "+err.Error())
+	}
+	if len(live) > 0 {
+		msg := "nothing was applied to stage " + stage + ": " + liveMessage(live) +
+			"; nothing was imported and the live objects were not recorded in the state: describe each object as it is in a new pull request, then run Setup · Plan again"
+		if err := runpage.Append(j.path(cfg.summary), stderr, notImported(stage, live)); err != nil {
+			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		}
+		return stop(stderr, msg)
+	}
+	diffs, err := CompareImporting(approved, fresh, sealed)
 	if err != nil {
 		return stop(stderr, cantRead+": "+err.Error())
 	}
 	if len(diffs) > 0 {
-		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed on the run page). " +
-			"If a data source or the code it reads changed, run Setup · Plan again. " +
-			"If the objects were changed outside Tackler, set them back to what the approved plan expects and start Setup · Apply again with the same plan ID."
-		if err := appendTo(j.path(cfg.summary), notApplied(stage, diffs)); err != nil {
-			msg += " (the run page can't be written: " + oneLine(err) + ")"
+		// The live objects the new plan read are recorded in the state, with the new plan's
+		// access; no live object changes (design.md Decision 1 of apply-records-live-state).
+		// Its standard output can hold the live values: it is not shown.
+		refresh, err := tofuWith(readCreds, nil, nil, append([]string{"apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"},
+			excludeArgs(left)...)...)
+		failed := refresh.Failed(err)
+		// The run page's section and its log copy, then the differences again, just before the
+		// stop that refers to them.
+		pageErr := runpage.Append(j.path(cfg.summary), stderr, notApplied(stage, diffs, cfg.untaint, failed == nil))
+		fmt.Fprint(stderr, differencesLog(stage, diffs))
+		msg := "nothing was applied to stage " + stage + ": the live objects need other changes than the plan you approved (listed above and on the run page); "
+		if len(cfg.untaint) > 0 {
+			// The untaint stays (design.md Decision 2 of sealed-untaint).
+			msg += wereUntainted(cfg.untaint) + " before the plans were compared, "
 		}
-		return stop(stderr, msg)
+		if failed != nil {
+			msg += "nothing live was changed, but recording the live objects in the state of stage " + stage + " failed, so the state may not have been updated: " +
+				failed.Error() + "; run Setup · Plan again."
+		} else {
+			msg += "nothing live was changed, and the state of stage " + stage + " now records the live objects, so this plan ID can't be applied: " +
+				"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
+		}
+		if pageErr != nil {
+			msg += " (the run page can't be written: " + oneLine(pageErr) + ")"
+		}
+		// The message says the untaint itself; the replaced stop would say it twice.
+		annotate.Error(stderr, msg)
+		return 1
+	}
+	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
+	// read-write access (design.md Decision 6 of signin-deploy).
+	if stage == workloads {
+		if err := pushImages(fresh, cfg.image, seed, j.registry, token); err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+		}
 	}
 	applyCreds := readCreds
 	if creds != nil {
 		if applyCreds, err = creds.write(write, readCreds); err != nil {
 			return stop(stderr, err.Error())
 		}
-		if err := appendTo(j.path(cfg.summary), writeAccess(write)); err != nil {
+		if err := runpage.Append(j.path(cfg.summary), stderr, leftOutSection(left)+writeAccess(write, left)); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": the run page can't be written: "+oneLine(err))
 		}
 	}
 	if res, err := tofuWith(applyCreds, stdout, stderr, "apply", "-input=false", "-no-color", "fresh.tfplan"); res.Failed(err) != nil {
 		return stop(stderr, "tofu apply failed for stage "+stage+": "+res.Failed(err).Error()+"; the state records what was done. Run Setup · Plan again to see what is left.")
 	}
-	if err := appendTo(j.path(cfg.summary), applied(stage)); err != nil {
+	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage, toImport)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	return 0
@@ -158,8 +268,11 @@ type applyConfig struct {
 	seed, bucket, keyring, generation, summary string
 	// Stage 2's only.
 	api, owner  string
+	image       signinimage.Layout      // the built sign-in image
 	apps        map[string]apptoken.App // by role
 	permissions map[string]map[string]string
+	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
+	imports     []string // the sealed objects to import (spec stage-import)
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -175,8 +288,9 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	}
 	if stage == workloads {
 		c.api, c.owner = get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
+		c.image.Dir, c.image.Digest = get("SIGNIN_IMAGE_LAYOUT"), get("SIGNIN_IMAGE")
 		required = append(required, []struct{ name, value string }{
-			{"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}}...)
+			{"GITHUB_API_URL", c.api}, {"GITHUB_REPOSITORY_OWNER", c.owner}, {"SIGNIN_IMAGE_LAYOUT", c.image.Dir}}...)
 	}
 	for _, s := range required {
 		if s.value == "" {
@@ -198,6 +312,11 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
 	}
+	var bad []string
+	c.untaint, bad = untaintAddresses(get)
+	problems = append(problems, bad...)
+	c.imports, bad = addressList(get, "IMPORTS")
+	problems = append(problems, bad...)
 	if stage == workloads {
 		problems = append(problems, c.checkStage2(root)...)
 	}
@@ -207,4 +326,60 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 // oneLine is err's message on one line.
 func oneLine(err error) string {
 	return strings.Join(strings.Fields(err.Error()), " ")
+}
+
+// importsToApply are the descriptions of the sealed objects to import at addresses, read from
+// stage's code and descriptions with the text checks Plan makes, or why Apply stops.
+func (j job) importsToApply(stage string, addresses []string) ([]importdesc.Description, string) {
+	blocks, err := FindImports(j.path(filepath.Join("tofu", stage)))
+	if err != nil {
+		return nil, "can't read the code of stage " + stage + ": " + err.Error()
+	}
+	pairs, undescribed, msg := j.pairedImports(stage, blocks)
+	if msg != "" {
+		return nil, msg
+	}
+	var descs []importdesc.Description
+	var problems []string
+	for _, a := range addresses {
+		i := slices.IndexFunc(pairs, func(p importdesc.Paired) bool { return p.Description.To == a })
+		switch {
+		case i >= 0:
+			descs = append(descs, pairs[i].Description)
+		case slices.Contains(undescribed, a):
+			problems = append(problems, a+" has no description in tofu/"+stage+"/imports/")
+		default:
+			problems = append(problems, a+" has no import block in tofu/"+stage+"/ and no description in tofu/"+stage+"/imports/")
+		}
+	}
+	if len(problems) > 0 {
+		return nil, "nothing was applied to stage " + stage + ": the sealed objects to import (IMPORTS) can't be found in the checkout: " +
+			strings.Join(problems, "; ") + "; run Setup · Plan again"
+	}
+	return descs, ""
+}
+
+// unmadeImports says which sealed imports the new plan, importing the objects in imported
+// (address to ID), doesn't make, or makes with another ID; "" when it makes each.
+func unmadeImports(sealed []importdesc.Description, imported map[string]string) string {
+	var problems []string
+	for _, d := range sealed {
+		id, ok := imported[d.To]
+		switch {
+		case !ok:
+			problems = append(problems, "the new plan doesn't import "+d.To+", which was sealed to import")
+		case id != d.ID:
+			problems = append(problems, "the new plan imports "+d.To+" with another ID than the sealed "+d.ID)
+		}
+	}
+	return strings.Join(problems, "; ")
+}
+
+// liveMessage names each object that differs from its description, with the attribute names.
+func liveMessage(live []LiveDifference) string {
+	parts := make([]string, len(live))
+	for i, d := range live {
+		parts[i] = d.Object + " differs from its description (" + d.Description + ") in " + strings.Join(d.Attributes, ", ")
+	}
+	return strings.Join(parts, "; ")
 }

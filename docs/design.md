@@ -30,9 +30,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   that object's name only), and `tackler-workloads-ro` reads `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  three read-only identities and list the key ring's keys with their labels (custom role
-  `tacklerKeyLister`, only `cloudkms.cryptoKeys.list`, on the ring; Plan finds each stage's key
-  by label), and nothing else: no key versions, no use of any key, no App key (the read-only
+  three read-only identities and list the key ring's keys with their labels and their versions'
+  states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
+  stage 2 whether each App key has an enabled version), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
   bootstrap program's access sweep removes that viewer role afterwards (it grants
@@ -44,8 +45,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
   Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
-  the ring, use import jobs on it (custom role `tacklerImportJobs`) and add versions to the four
-  App keys (`tacklerKeyImporter`); never a state key, a secret or an identity.
+  the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
+  App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
+  (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
+  secret or an identity.
 - **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
   their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
   names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
@@ -78,7 +81,8 @@ identities and of the `plan` environment by the bootstrap program's access sweep
 `tofu/0-bootstrap/` holds only what says who may do what: the six service accounts, the
 identity pool `github` and its provider `tackler`, the key ring with the three state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
-`gandi-read` and `gandi-write`, the two custom roles app-import uses, the custom role
+`gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
+and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization, and the object
 `outputs/0-bootstrap.json` it hands on to stage 1; and the organization baseline (spec
@@ -137,8 +141,9 @@ project's APIs those objects use, the folder `units` under the organization, and
   contact keeps the address in the state, but no plan text shows it.
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
-  (created from their manifests on the App bootstrap page; their keys go into Cloud KMS through
-  Setup · Import an App key, `cmd/app-import`, change `app-key-import`), and on a new organization the three policies Google
+  (created from their manifests on the sign-in page's `/setup`; their keys go into Cloud KMS, and
+  the sign-in App's client ID and secret into `github-app-signin`, through Setup · Import an
+  App key, `cmd/app-import`; see "App import"), and on a new organization the three policies Google
   sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
@@ -234,7 +239,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
   would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
   block) fails, naming it. A rename takes one `moved` block for the entry
-  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `moved.tf`),
+  (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
   source (`google_storage_bucket_object_content`, stage 2's only one), as stage 1 reads stage
@@ -251,7 +256,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
   only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
   Taking a label out deletes it; a rename needs a `moved` block in the same change
-  (`tofu/2-workloads/moved.tf` holds the commented example, `labels.yaml` says so), or the
+  (`tofu/2-workloads/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
@@ -260,7 +265,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   (`none` at Plan; at Apply the labels App's token). A text
   check fails code where a module would borrow another's provider or token.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
-  `billing_account` and the module tokens (`token_labels`).
+  `billing_account`, `seed_project`, `seed_project_number`, `signin_image` (the sign-in
+  service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
+  (`token_labels`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
   `versions.tf` (its one source), `hashicorp/google` 8.12.0, and `hashicorp/random` 3.9.1, `backend "gcs"` with prefix `2-workloads`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
@@ -300,7 +307,8 @@ impersonation; the job's sign-in itself is left as it is.
   ← `KEYRING`, `org_id` ← `ORG_ID`, `billing_account` ← `BILLING_ACCOUNT`, `alert_email` ← `ALERT_EMAIL`, `repo_id` ←
   `GITHUB_REPOSITORY_ID`, `owner_id` ← `GITHUB_REPOSITORY_OWNER_ID`, `owner` ←
   `GITHUB_REPOSITORY_OWNER` (the last three are the runner's own, which a workflow can't
-  override; `owner` is stage 2's, the owner Apply makes App tokens on). An input the stage doesn't declare gets
+  override; `owner` is stage 2's, the owner Apply makes App tokens on), `signin_image` ←
+  `SIGNIN_IMAGE` (stage 2's, which the image build hands on; see "Sign-in service"). An input the stage doesn't declare gets
   nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
   A declared setting that is missing or empty stops before any call, every such setting named in
   one message; one the stage doesn't declare may be missing. The values' form is checked by the
@@ -321,17 +329,23 @@ impersonation; the job's sign-in itself is left as it is.
   stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
   (what stage 0 hands on), for `2-workloads` of `outputs/1-resman.json` (what stage 1 hands
   on), impersonating the same account, then
-  in `tofu/<stage>/` `tofu init`, `tofu show -json` of the state (no plan file; only when the
-  code has `import` blocks), `tofu plan -refresh=false -lock=false`, and `tofu show -json
-  plan.tfplan` when there are changes. Nothing else. `gcloud` gets the job's environment without
+  in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
+  the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
+  description of an object not in the state), then either `tofu plan -refresh=false
+  -lock=false` or, with objects to untaint or import, the scratch copy's `init`, `state push`
+  and `plan` (see "Untaint" and "Import"), and `tofu show -json plan.tfplan` when there are
+  changes. Nothing else. `gcloud` gets the job's environment without
   any `STATE_KEY*` setting.
-- **Adoption:** an `import` block whose `to` is not among the state's managed resource addresses
-  stops Plan before `tofu plan`: "stage <stage> would adopt <addr>, … (not in its state yet);
-  Plan does not adopt objects: the stage needs an approved run that reads the live objects (not
-  built yet)", the addresses sorted, once each. A block for an object already in the state is
-  inert, as OpenTofu treats it. The state's addresses are read only from the state, through the
-  backend, with no lock. As a backstop, a saved plan whose `tofu show -json` has any change with
-  a non-null `importing` stops Plan with the same message, and the saved plan is removed.
+- **Adoption:** an `import` block is paired by its `to` with a description in
+  `tofu/<stage>/imports/` (see "Import"), as text before any call. A block with no description
+  whose `to` is not among the state's managed resource addresses stops Plan before `tofu plan`:
+  "stage <stage> would adopt <addr>, … (not in its state yet) with no description: describe
+  each object to import in its own file of tofu/<stage>/imports/ …", the addresses sorted, once
+  each. A block for an object already in the state is inert, as OpenTofu treats it. The state's
+  addresses are read only from the state, through the backend, with no lock. A described object
+  not in the state is planned from a seeded copy of the state (see "Import"), so the plan never
+  imports. As a backstop, a saved plan whose `tofu show -json` has any change with a non-null
+  `importing` stops Plan ("would adopt"), and the saved plan is removed.
 - **OpenTofu's environment:** the access token as `GOOGLE_OAUTH_ACCESS_TOKEN`, an enforced
   AES-GCM `TF_ENCRYPTION` with the stage key for state and plan; every other `GOOGLE_*`,
   `CLOUDSDK_*`, `ACTIONS_ID_TOKEN_REQUEST_*`, `TF_CLI_ARGS*`, `STATE_KEY*` and a caller's
@@ -339,9 +353,29 @@ impersonation; the job's sign-in itself is left as it is.
   last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
   `TF_VAR_token_labels` and `TF_VAR_token_planning` are set to `none`.
+- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-workloads`, after
+  the ring's listing and before the `-ro` access, the command checks each App (`readonly`,
+  `repos`, `labels`, `planning`) as far as it can without signing: its manifest and client ID in
+  `config/github/apps/`, exactly one key labelled `tackler-role=app-<role>` in the listing, and
+  that key's versions (`gcloud kms keys versions list --key=<id> … --format=value(state)`, the
+  job's own sign-in) holding one `ENABLED`. A module with a credential whose own App or the
+  read-only App isn't ready is left out with OpenTofu's `-exclude=module.<name>` (Decision 1 of
+  that change: nothing in it is planned or touched, its objects stay in the state as they are;
+  `count = 0` would destroy them, `-target` would need every other address); the rest is planned.
+  A version listing that fails stops the plan with gcloud's reason, never leaves a module out.
+  Plan can't see whether an App is installed: Apply still finds that.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
-  `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page. The saved
-  plan is `tofu/<stage>/plan.tfplan`, kept only when there are changes.
+  `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page, and for
+  stage 2, when it left modules out, a section "## Stage 2-workloads: modules left out" with a
+  line per module: the App, what is missing and what to do (the sign-in page's
+  `/setup?app=<App>`, `/setup` when the manifest can't be read, for a manifest or client ID;
+  `Setup · Import an App key` with the string that page shows for a key). The sign-in page's
+  address is the callback of `config/github/apps/signin.json` without its path, read only when a
+  module is left out (it can't be read: the plan stops naming the file). The saved plan is
+  `tofu/<stage>/plan.tfplan`, kept only when there are changes. `stage plan-run`, when it planned
+  stage 2, also leaves `manual-steps.json` in its working directory (the modules left out with
+  their reasons, `[]` when none; removed at the start and on every stop, so it exists only when
+  this run planned stage 2) for the steps issue (below).
 - **Stops** (exit 1, one `::error::` line, no results, no saved plan): bad settings, unknown stage,
   a code file that can't be read, an `import` block Plan can't check, the key ring can't be
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
@@ -356,12 +390,14 @@ impersonation; the job's sign-in itself is left as it is.
   a provider error from the stage's code.
 
 What Plan never does, and why: it never reads the objects Tackler manages (refresh is always off
-and nothing can turn it on), lists the ring's keys (names and labels), nothing more of the ring,
+and nothing can turn it on), lists the ring's keys (names and labels) and, at stage 2, the App
+keys' versions (states only), nothing more of the ring,
 never reads the bucket's settings, and creates
 nothing, not even a lock or a first state. It never adopts an object: an `import` block for an
 object not in the state would make `tofu plan` read the live object even with refresh off, so
-Plan stops before OpenTofu plans. A stage without state, or one that would adopt, needs an
-approved run that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
+Plan either stops before OpenTofu plans (no description) or plans a copy of the state that
+already holds the described object (see "Import"). A stage without state needs an approved run
+that reads the live objects, which isn't built yet. The `-ro` accounts can therefore stay limited to
 their own state and what is handed on to their stage.
 
 Decided: each stage acts as its `-ro` account by impersonation, as main does; keys are found on
@@ -378,8 +414,9 @@ most one stage is reported to apply, and a later stage is planned only against a
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
 by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
-Tackler's provider (before the sign-in; see "Stage 2"), signs in once and runs it, with no
-inputs and no conditions.
+Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
+service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
+inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
@@ -402,13 +439,19 @@ inputs and no conditions.
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
   `2-workloads`, the modules that need write access at Apply, then the plan ID with how to
-  apply it (see "Seal and plan ID"); or "Nothing to apply". Only the stopping stage keeps its
+  apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
+  shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
+  `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
+  the ID is pasted there); or "Nothing to apply". When stage 2 left modules out, that
+  last section also says "Left out until their Apps are ready: <modules>", whether or not there
+  is a stage to apply; leaving every module with a credential out is a valid run. Only the stopping stage keeps its
   saved plan. The plan ID is shown once, on the run page, and is not an output.
 - **Stops:** any stage that can't be planned fails the run, with no results, no saved plan and
   no `sealed-plan/`, even when an earlier stage was planned. That includes a reached stage whose
-  code would adopt an object or whose saved plan imports one, so nothing that adopts is ever
-  sealed. A stage the run doesn't reach is not looked at: an `import` block in a later stage
-  waits until the run reaches it.
+  code would adopt an object with no description or whose saved plan imports one, so no plan
+  that imports is ever sealed. Every stage's descriptions are read as text before the run's
+  first call, so a wrong description in a later stage stops the run at once; anything else in a
+  stage the run doesn't reach waits until the run reaches it.
 
 Not carried over from main: choosing stages by hand, the refresh setting, planning stages after
 one with changes, read-only App tokens and the Gandi read token in Plan.
@@ -422,9 +465,15 @@ binaries that made it, the commit and the state generation.
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
   `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
+  `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
+  `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
-  `.terraform.lock.hcl` and every file under `.terraform/` (links followed). Nothing of an
-  earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
+  `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
+  `2-workloads`, when it left modules out, `left-out.json` (each module left out with the reason
+  its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
+  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-workloads/`. Nothing
+  of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
 - **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
@@ -450,7 +499,12 @@ binaries that made it, the commit and the state generation.
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
   malformed record; a record of another run or commit. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
-  `modules` to `GITHUB_OUTPUT`. A refusal writes nothing, places nothing and never shows the
+  `modules`, `untaint` and `imports` (each the addresses separated by single spaces, empty when
+  none) to `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a
+  list of strings, or holds anything but distinct literal resource addresses without white
+  space, and an imports list that is missing or not well formed. Each recorded description must
+  be in the checkout, in the stage's `imports/`, and hash to the record (defence in depth: the
+  commit check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
@@ -469,11 +523,28 @@ workflow step behind an `if:`. The choices made without the owner are listed in
 Starting "Setup · Apply" (`.github/workflows/apply.yaml`, by hand, input `plan`, environment
 `apply`) with a plan ID is the approval. The workflow decides nothing (no `if:`, no input in a
 shell line, no step that gets an App or DNS token, no secret; only `stage apply` obtains module
-credentials); it runs the commands in this order, and a step that fails stops the job:
+credentials); it runs the commands in this order, and a step that fails stops the run.
+
+Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google sign-in, no
+concurrency group; the job token with `contents: read` and `actions: write`, the only job that may
+write Actions), runs `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
+logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
+checked first; no argument): it lists the Plan runs
+(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
+`requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
+time; the group lets at most one Plan run and one wait, so the first page holds them all) and
+cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
+meantime) is said and passed over; any other answer, or GitHub out of reach, stops it with
+GitHub's message (`ghanswer`) or the transport's reason, and the job `apply` doesn't start. An
+Apply would leave a running Plan's seal out of date, so it doesn't wait for it (tackler#127);
+GitHub's `cancel-in-progress` can't do this, since it can't tell a Plan from an Apply in one
+group and must never cancel an Apply mid-way.
+
+The job `apply` `needs: cancel-plans` and then runs:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
-   the toolchain and the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
-   init` fails): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
+   the toolchain, the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
+   init` fails) and the sign-in image build (as Plan's, see "Sign-in service"): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
    re-run checks the re-runner), `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN` (the
    job's). A name that is not a GitHub login (a bot's) is role `none` without a request;
    otherwise one request, `GET /repos/<repo>/collaborators/<login>/permission`, read as
@@ -483,14 +554,18 @@ credentials); it runs the commands in this order, and a step that fails stops th
 2. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
    **`plan-id open`** on it (see "Seal and plan ID").
 3. **The Google sign-in**, once, with the workload identity provider only.
-4. **`stage apply "$STAGE"`**, told the stage and `PLANNED_GENERATION` by `plan-id open`'s
-   outputs through `env:` (not its output `modules`), with the same repository variables as
+4. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
+   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
    Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
-`apply.yaml` and `plan.yaml` share `concurrency: tackler-state` (no cancelling), so a Plan and an
-Apply never run at once.
+`plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
+job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
+(no cancelling), so a Plan and an Apply never run at once: an Apply waits for another Apply, and
+a Plan started while an Apply runs waits for it, so it reads the state as the Apply left it. A
+Plan started between the cancel and the job `apply` taking the group is still waited for; that
+window is short.
 
 `stage apply <stage>` (`internal/stage`):
 
@@ -501,7 +576,8 @@ Apply never run at once.
   https) and `GITHUB_REPOSITORY_OWNER` (a GitHub login) and, for each App `readonly`, `repos`,
   `labels` and `planning`, its manifest `config/github/apps/<role>.json` (main's: `name`
   `t49-tackler-<name>` (the name in the manifest), a non-empty `default_permissions` of `read`/`write`) and its client
-  ID `config/github/apps/<role>.client-id` (one token), every problem in one message;
+  ID `config/github/apps/<role>.client-id` (one token), and `SIGNIN_IMAGE_LAYOUT`, an OCI image
+  layout whose index names the image `SIGNIN_IMAGE` gives, every problem in one message;
   `tofu/<stage>/plan.tfplan` present; the settings of the inputs the stage declares, as Plan
   (see "The settings a stage declares"), which reach OpenTofu in every `tofu` call. A
   `tofu/<stage>/fresh.tfplan` is removed once the stage is known, and whatever the outcome.
@@ -528,30 +604,65 @@ Apply never run at once.
   open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
-- **Apply adopts nothing:** when the approved plan or the new plan has any change with a
-  non-null `importing`, Apply stops after reading both and before comparing them, so before any
-  write credential (stage 2) and before `tofu apply`: "nothing was applied to stage <S>: the
-  plan would adopt <addr>, …; Apply does not adopt objects: adopting needs an approved run that
-  reads the live objects (not built yet)", the addresses from both plans, sorted, once each.
-  The run page gets nothing; stage 2's read tokens are revoked as on every stop.
-- **The comparison** (`stage.ComparePlans`; a plan that imports never reaches it, see above,
-  though the code still compares import IDs): the plans agree when they have the same changes
+- **Apply adopts only the sealed imports:** when the approved plan imports anything, or the new
+  plan imports an object not in `IMPORTS`, Apply stops after reading both and before comparing
+  them, so before any write credential (stage 2) and before `tofu apply`: "nothing was applied
+  to stage <S>: the plan would adopt <addr>, … (not sealed with the plan you approved) …", the
+  addresses sorted, once each. Then a sealed import the new plan doesn't make, or makes with
+  another ID, and a live object that differs from its description stop it (see "Import"). The
+  run page gets nothing but, for a live difference, its "not imported" section; stage 2's read
+  tokens are revoked as on every stop.
+- **The comparison** (`stage.CompareImporting`, `stage.ComparePlans` without imports; a sealed
+  import's `importing` with the sealed ID is no difference): the plans agree when they have the same changes
   (managed objects, by address and deposed key, whose actions are not no-op or read, or that are
   moved), each with the same actions (exact order), previous address,
   the same set of changed attribute paths and the same planned value at each (or both known
   only after apply), and the same output changes. Before values and attributes neither plan
   changes don't count; `null`, `{}`, `[]` and absent are the same, so issue 35's empty `labels`
   map where the state had none doesn't stop Apply. An outside change to something the code sets
-  adds a changed path to the new plan and stops it, in either direction.
-- **What is shown on a difference:** nothing is applied; the run page gets
-  "## Stage <S>: not applied" with a table of each differing object (or output), its action in
-  each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`, joined with
-  `+`, or `none`) and the top-level names of the differing attributes (never a map key, never a
-  value), and the message says what next: plan again if a data source or the code changed, or
-  set the objects back and start Apply again with the same plan ID. Every other stop writes
-  nothing to the run page.
+  adds a changed path to the new plan and stops it, in either direction. An update whose every
+  changed path is known only after apply is no change (change `fill-in-update-agrees`): an
+  object never read back after its create (stage 2's sign-in service, Apply run 49326594359)
+  makes the state-only Plan seal such an update, while Apply's refreshed plan sees the values
+  already there; Apply then applies its own plan, which writes them into the state.
+- **What is shown on a difference:** nothing is applied; the log (before the `::error::` line)
+  and the run page's "## Stage <S>: not applied" list each differing object (or output), its
+  action in each plan (`create`, `update`, `delete`, `replace`, `import`, `move`, `forget`,
+  joined with `+`, or `none`) and the top-level names of the differing attributes (never a map
+  key, never a value): the run page is the overview, the log carries everything needed to
+  troubleshoot. Every other stop writes nothing to the run page but, once objects were
+  untainted, the section that lists them.
+- **The live objects are recorded on a difference** (change `apply-records-live-state`): Plan
+  never reads the live objects, so a live object that differs from its state (stage 2's sign-in
+  service, whose live `template` was not the create-time value the state held) would make every
+  Plan seal the same plan and every Apply refuse it. On a difference Apply runs `tofu apply
+  -refresh-only -auto-approve -input=false -no-color` with the new plan's environment (the
+  read-write access, the stage's key, stage 2's read credentials; no write token; the modules the sealed plan left out left out
+  again with the same `-exclude` arguments, since no credential is made for them), which writes
+  only the state, under the lock, and changes no live object; its standard output (values of the
+  objects changed outside OpenTofu, and outputs) is discarded. The message and run page say that
+  nothing live was changed, that the state now records the live objects, so the plan ID can't be
+  applied, and that the next Setup · Plan shows the change they need (after an untaint, also
+  what was untainted). When the refresh fails the stop holds OpenTofu's standard error and says
+  the state may not have been updated. No other stop runs it: the adopt and import checks, a
+  live object that differs from its description, the generation check and every earlier failure
+  write nothing.
+- **The image push (stage 2):** once the plans agree and before the write credentials and
+  `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
+  updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
+  by the digest `SIGNIN_IMAGE` gives, or Apply stops before any write ("nothing was applied to
+  stage 2-workloads: the plan deploys the image …"). Then the built image is pushed from
+  `SIGNIN_IMAGE_LAYOUT` (`signinimage.Push`) with the read-write token as the password of
+  `oauth2accesstoken`: each blob the repository doesn't hold (`HEAD` 404) is uploaded (`POST`,
+  then `PUT` with `?digest=` to the address given, which must be on the same host), then the
+  manifest is put by its digest, never a tag. A refusal stops with the registry's status and
+  body; nothing is applied. A plan that deploys no image pushes nothing; stages 0 and 1 never
+  push. `stage.Main` takes the registry's address as an argument (`""` is
+  `https://<the image's host>`), so tests point it at the stand-in registry.
 - **Applying:** the new plan, `fresh.tfplan`, never the sealed one, with OpenTofu's lock held;
-  its output is passed through. Success appends "## Stage <S>: applied". A failed apply says
+  its output is passed through, and it performs the sealed imports. Success appends "## Stage
+  <S>: applied", with `Imported:` and each imported object's address and ID when there are
+  any. A failed apply says
   "tofu apply failed for stage <S>; the state records what was done", and to plan again.
 - **Stage 2's module credentials** (`internal/stage`, `internal/apptoken`), obtained, scoped
   and revoked by `stage apply` itself:
@@ -566,7 +677,10 @@ Apply never run at once.
   the module's manifest as `read`. Order: after the approved plan is read, the write set is
   `stage.WriteSet` of it (the modules of the table it changes; nothing set, typed or inherited
   can widen it), then the read credentials (one readonly login, tokens for `labels`,
-  `planning`, `repos`); the new plan is made with them; only once the plans
+  `planning`, `repos`, but none for a module the sealed `left-out.json` names); the new plan is
+  made with them, with `-exclude=module.<name>` for each module left out at Plan, whatever its
+  App's state now (the apply of that saved plan carries the exclusion; a seal without the record
+  leaves nothing out); a module left out gets `none` as its token; only once the plans
   agree are the write credentials got (each changed module's own App login and token), and `tofu apply` gets them, the other modules keeping
   their read credential. `tofu show` gets `none` for every module. A refused comparison makes
   no write credential.
@@ -592,9 +706,10 @@ Apply never run at once.
   the installation of / a token of …, GitHub can't be reached for …, GitHub gave other
   permissions than asked, the secret <name> can't be read); never a credential, a response body
   or gcloud's words. A readonly login that fails names the first module, `labels`.
-- **The run page** gets, once the write credentials are got and before `tofu apply`, "## Stage
-  2-workloads: write access" with "Write access: …" and "Read access only: …" (sorted, `none`
-  when empty); it stays when the apply fails. A run page that can't be written then stops
+- **The run page** gets, once the write credentials are got and before `tofu apply`, the
+  sealed plan's "## Stage 2-workloads: modules left out" section (when it left any out, with the
+  reasons the Plan run's page gave), then "## Stage 2-workloads: write access" with "Write
+  access: …" and "Read access only: …" (sorted, `none` when empty, a module left out in neither); it stays when the apply fails. A run page that can't be written then stops
   before anything is applied.
 
 Not carried over from main: the refresh-only drift check and its messages, the "undo them" and
@@ -603,6 +718,149 @@ giving unchanged modules no credential, minting read tokens in Plan, main's comp
 `mint-app-token`, `mint-read-only-tokens`, `fetch-gandi-token` and `revoke-app-tokens` (and
 minting in workflow steps behind `if:` conditions), and the `<MODULE>_KEY_VERSION` variables.
 The choices made without the owner are listed in `docs/owner-review.md` (Changes 4 and 4b).
+
+## Untaint (spec: `stage-untaint`)
+
+A create that fails after the object exists leaves it tainted in the state, and every later plan
+replaces it (tackler#132: `google_cloud_run_v2_service.tackler` in stage 2). Clearing the taint
+goes through the same gate as any change: given to Plan, checked and sealed with the plan,
+carried out by Apply only in the approver's own run, from the plan ID. No unsealed untaint run,
+no access change.
+
+- **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
+  `untaint-stage` (a choice of `none`, `0-bootstrap`, `1-resman`, `2-workloads`, default `none`)
+  and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
+  as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
+  addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
+  each address one literal resource address (as an `import` block's `to`; no `data.`, no
+  module alone, no `[*]`, no flag) given once, and both or neither. A resource whose index key
+  holds white space can't be given (none of Tackler's do), and `plan-id` refuses such an address
+  in a record.
+- **Earlier stages** (Decision 4): planned as always; one with changes stops the run ("can't
+  untaint in stage … before stage … is applied"), sealing nothing, so an approver can't apply
+  the earlier stage believing the untaint is in it.
+- **The named stage** (Decision 1): with its read-only access, `tofu state pull` (the state
+  decrypted, in memory only, never printed or written in plain text) checks that each address is
+  a managed object of the state and tainted, every refused address named in one message. Then a
+  scratch copy of the stage beside it under `tofu/` (so `../../config/…` still resolves) gets an
+  override with `backend "local"`, `tofu init -reconfigure`, `tofu state push` of the pulled
+  state with those instances' `status` removed (on standard input, encrypted under the stage's
+  `TF_ENCRYPTION`), and `tofu plan -refresh=false -lock=false`; the saved plan becomes the
+  stage's `plan.tfplan`, sealed from the real stage directory as any plan. The copy is removed
+  on every exit. The real state is neither written nor locked. The stage is sealed even when
+  the plan has no other change; the run stops there.
+- **Run page and record:** the stage's section says `Changes: untaint only` (or `yes …`) and
+  lists "Objects Apply will untaint:" before the plan's text; the record's `untaint` holds the
+  addresses in the order given, so the plan ID covers them and their order.
+- **Apply** (Decision 2): `UNTAINT`, from `plan-id open` only, is checked with the settings
+  (same form as Plan's). After every existing check (key, read-write access, state generation)
+  and, for stage 2, the module read credentials, `tofu state pull` checks again that each address
+  is in the state and tainted ("… run Setup · Plan again", nothing changed); then `tofu untaint`
+  once per address, in order, with the read-write access and the stage's key, holding the lock;
+  the run page gets "## Stage <S>: untainted" listing them; then the new plan and comparison as
+  always. Plans that disagree leave the objects untainted: the message and the "not applied"
+  section say what was untainted and that the state changed, so a new Plan is needed (it plans
+  against the untainted state with no untaint inputs). A later `tofu untaint` that fails names
+  its address, OpenTofu's error and the objects already untainted, and no plan is made.
+
+The choices made without the owner are listed in `docs/owner-review.md` (`sealed-untaint`).
+
+## Import (spec: `stage-import`)
+
+An existing object is brought into a stage's state only from a committed description of it,
+through the same seal and approval as any other change (change `import-declared-state`). Plan
+stays state-only: it never reads a live object. The owner's rule: if we don't know what we are
+importing, we have no business importing it.
+
+- **The description** (Decision 1): `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json`, one per
+  object, beside its `import` block in the stage's `maintenance.tf`; a JSON object with exactly
+  `to` (one literal address), `id` (the import ID), `provider` (the provider configuration
+  address as the state writes it, `provider["<source>"]`, `.<alias>` for an alias, the root's
+  for a module's resource), `schema_version` and `attributes`: an instance's attributes exactly
+  as a state file (format 4) holds them, every attribute and nested block, nulls included. So a
+  description can be cut from a state, and compared with what `tofu show -json` reads. A
+  directory, so OpenTofu never reads it; the date is for cleanup. Pairing is by `to`: one
+  block, one description, the same `id`, which must be one literal string in the block; two
+  blocks for one object stop Plan before any call. A type with a sensitive attribute can't be
+  described (a description is public). `internal/importdesc` reads and pairs them (messages name
+  files, addresses and attribute names, never a value); ci's rules, Plan and Apply use it.
+- **Seeding** (Decision 2): Plan reads the state once (`tofu state pull`, as for an untaint,
+  never shown) for a stage with `import` blocks. An object already in the state is never seeded
+  (its block is inert). Each described object not in the state is added by `stage.Seed`:
+  joined to its resource when the state has it (another key of the same `for_each`), else a new
+  resource (`mode`, `type`, `name`, `module` from `to`, `provider` from the description; no
+  `each`, which OpenTofu 1.13 doesn't write either); the instance gets `index_key` from `to`,
+  `schema_version` and `attributes` from the description, `sensitive_attributes` `[]`, no
+  `private`, `dependencies` or `status`. The lineage is kept and the serial raised by one. The
+  result is pushed into the scratch copy (with any untaint applied to the same copy) and planned
+  there with refresh off and the `import` blocks present, so OpenTofu still checks each `to`
+  and the plan imports nothing. A real-OpenTofu stage test (`seeded_import_test.go`) shows a
+  label seeded this way plans as the one OpenTofu recorded.
+- **The schema check** (Decision 3): after `tofu init`, `tofu providers schema -json` (offline,
+  no credential); for each needed description the type must be in the named provider's schema,
+  `schema_version` its `version`, the attribute names exactly the schema's attributes and block
+  types, and no attribute (nested too) `sensitive`. A missing attribute would otherwise be
+  seeded as null and show the approver a change the live object doesn't need.
+- **Run page and seal** (Decision 4): the imports alone make the stage one to apply (`Changes:
+  import only`, `untaint and import only`); the stage's section lists "Objects Apply will
+  import:" (address and ID) above the plan, in the order blocks and descriptions pair. The
+  record's `imports` holds each with its description's path and SHA-256 (see "Seal and plan
+  ID"); `plan-id open` checks them and writes `imports`; apply.yaml passes it to `stage apply`
+  as `IMPORTS` through `env:`.
+- **Apply's order** (Decision 5): (1) before any call, with the settings: `IMPORTS`' form, then
+  the stage's import blocks and descriptions with Plan's text checks (on every Apply, with
+  imports or not) and each sealed address's description found ("… can't be found in the
+  checkout … run Setup · Plan again"); (2) as always the key, the read-write access, the state
+  generation, stage 2's read credentials and any untaint; (3) the new plan, refresh on, from
+  the checkout's code with its `import` blocks: OpenTofu imports and reads each object while
+  planning and writes nothing (no `tofu import` before, which would write the state before the
+  checks); (4) the imports: the approved plan imports nothing, the new plan imports no object
+  not sealed, and makes each sealed import with the sealed ID; (5) each imported object live
+  against its description: the plan's `provider_name` against the description's provider
+  source, the keys of `change.before` against the attribute names, each value as JSON (objects
+  by key, lists in order, numbers by value, `null` unlike `{}`, `[]` and `""`); differences are
+  named by top-level attribute only, in the log and the run page's "not imported" section, and
+  nothing is written, not even the refresh-only record; (6) the comparison as always, a sealed
+  import counting as agreeing; a plain disagreement records the live objects (see "Apply");
+  (7) stage 2's write credentials (modules with changes only), the image push, `tofu apply` of
+  `fresh.tfplan`, which writes the imports with the rest.
+
+Not done here: making descriptions (by hand, or a later helper); import in Tackler's provider
+(`github_label` has none, so Apply's plan fails with OpenTofu's error, nothing written);
+`import` with `for_each`; removing applied blocks and descriptions. The choices made without the
+owner are listed in `docs/owner-review.md` (`import-declared-state`).
+
+## App import (spec: `app-key-import`)
+
+"Setup · Import an App key" runs `cmd/app-import` (logic in `internal/appimport`) with the one
+string the setup page shows after GitHub creates an App from one of
+`config/github/apps/<role>.json`: `<App name>:<one-time code>`, split at the first colon. A
+string without an App part, an App part that no manifest names, or a code part that isn't
+letters and digits stops it before any call; the App's name is then the log's first line (the
+run name is fixed: it can't be taken from the string, and must not hold the code). Before the
+code is redeemed, everything on Google's side is checked, whichever App the string names
+(GitHub's answer says which App the code is really for; a different one still gets its key, then
+the run stops naming both): one key
+labelled `tackler-role=app-<role>` for every manifest but the sign-in App's, an active import
+job, and Secret Manager's permission test (`testIamPermissions`, REST, with the job's token
+from `gcloud auth print-access-token`) saying the run may add a version to
+`github-app-signin`. A failure stops with Google's reason and keeps the code.
+
+GitHub's answer is then checked against the App's manifest: name and owner, permissions and
+events, and, only when the answer holds them, `public`, a webhook URL (`hook_attributes`),
+`callback_urls` and `redirect_url` (review finding M3). GitHub's documented conversion answer
+holds none of these four, so today they don't protect anything (`docs/owner-review.md`).
+
+Two outcomes:
+
+- **An App with a key** (every App but the sign-in App): the PEM becomes PKCS #8 DER in one
+  private temporary file, imported as a new version of its Cloud KMS key and removed; the
+  report asks for `config/github/apps/<role>.client-id`.
+- **The sign-in App** (`signin`, `t49-tackler-signin`): one new version of `github-app-signin`
+  holding `{"client_id", "client_secret"}`, sent to Secret Manager's `addVersion` from memory
+  (no file, no program, no argument). Its private key and webhook secret are dropped unused:
+  nothing ever signs as the sign-in App. No client-id file. A refused version stops with
+  Google's status and message and says the code is used up.
 
 ## Bootstrap program (spec: `bootstrap-program`)
 
@@ -699,7 +957,8 @@ For an organization set up from main, at the cut-over:
   and condition. Other members are never touched, and no `-rw` account's policy is read.
 - **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
   describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
-  but `cloudkms.cryptoKeys.list`, or that one missing, stops it naming them), finds the ring
+  but `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or one of those missing,
+  stops it naming them), finds the ring
   (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
   folder `units` (by name under the organization, as main did), reads every policy, and only then
   changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account
@@ -760,8 +1019,11 @@ Four checks hold the rule:
   `local-exec` could call `gcloud`). No file holds `set-iam-policy` or `setIamPolicy`; no Go file
   holds `http.MethodPut` or `"PUT"`, and no workflow or action `-X PUT`, `--method PUT`,
   `--method=PUT` or `--request PUT` (any case). `PUT` is banned outright, not by a list of
-  whole-object endpoints: such a list silently misses an endpoint not on it, and today nothing
-  sends a `PUT`. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
+  whole-object endpoints: such a list silently misses an endpoint not on it. The one exception
+  is the sign-in image's push (`internal/signinimage/push.go`): exactly its two `PUT`s, a blob
+  upload with `?digest=` and the manifest by digest, which write content-addressed objects to a
+  registry and replace nothing; any other `PUT` there, or a mention of the GitHub API, still
+  fails. GitHub also uses `PUT` for some per-item calls (add a collaborator, set a
   secret); the first change that needs one narrows the check to allowed paths. Each check fails
   if it read no `.go` file or no workflow, and planted violations in temporary copies keep it
   from rotting into reading nothing.
@@ -778,6 +1040,206 @@ Four checks hold the rule:
 
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.
+
+## Sign-in service (spec: `web-sign-in`)
+
+A small web service where only the approver signs in with GitHub and sees the organization's
+installed Apps (tackler#106). `cmd/signin` is the binary (listens on `PORT`, runs the sweep each
+minute, stops on SIGTERM), `internal/signin` the logic: `signin.New(Config)` is an
+`http.Handler` with `Sweep` and `Stop`, given every upstream's base URL, the environment, the
+log, a random source, a clock, the time a call may take (10 seconds) and the time `Stop` may
+take (4 seconds: Cloud Run leaves 10 after SIGTERM, 5 of which go to requests under way). The
+App and its secret come from change `signin-app-secret`; its deploy is described under
+"Deploy" below.
+
+- **Settings:** `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL` (the one `redirect_uri` is
+  `<SERVICE_URL>/callback`), `SIGNIN_SECRET` (`projects/<p>/secrets/<name>`) and
+  `SIGNIN_MANIFEST` (the JSON of the sign-in App's manifest, `config/github/apps/signin.json`)
+  and `APP_MANIFESTS` (a JSON array of every other `config/github/apps/*.json`);
+  one missing stops it before it listens, naming it, and so does a manifest that isn't a JSON
+  object or whose `callback_urls` isn't exactly `[<SERVICE_URL>/callback]`, or an
+  `APP_MANIFESTS` that isn't an array of Apps named once each (letters, digits, hyphens), none
+  of them the sign-in App.
+- **Setup page (`/setup?app=<name>`, no sign-in):** every App, the sign-in App included, is
+  created from the service's own origin, not loom's shared-origin bootstrap page (review finding
+  M1): `/setup?app=<name>` offers that App's manifest (an unknown name is 404, no cookie). Plain
+  `/setup` redirects to `/`, signed in or not (change `setup-starts-at-sign-in`): a failed
+  sign-in ("isn't set up") is what says the sign-in App is missing, and its page links to
+  `/setup?app=<the sign-in App>`. The App a setup is for is sealed in the setup cookie
+  next to its state (none for the sign-in App), so the return names it whatever its address
+  says. The page shows the manifest, with `redirect_url` set to `<SERVICE_URL>/setup`, and a Create form that posts it
+  (field `manifest`) to `https://github.com/organizations/<GITHUB_ORG>/settings/apps/new?state=…`;
+  the state is sealed like the sign-in's, in `__Host-setup` (`SameSite=Lax`, an hour). The
+  cookie's name is the seal's additional data, so neither cookie opens as the other. GitHub's
+  return `GET /setup?code=…&state=…` with that state shows `<App name>:<code>` as text to copy, the steps and a
+  link to `Setup · Import an App key`; the service never redeems or logs the code. Only
+  `/setup`'s policy has `form-action https://github.com` (GitHub's web address) instead of
+  `'self'`. The "isn't set up" page of `/signin` links to it.
+- **Sign-in:** GitHub's web flow for a user access token, on the server: random `state` and PKCE
+  S256, sealed with the start time in the `__Host-` pre-sign-in cookie (AES-256-GCM under a key
+  made from the random source at start; `SameSite=Lax`, so it comes back from github.com; 10
+  minutes). Nothing is kept before the callback, so no number of sign-ins started blocks the
+  approver's; a restart cancels those under way. A state is used once: the SHA-256 of each used
+  state is kept until it would have expired, and the sweep forgets it. After the exchange
+  `GET /user`; anyone but the approver, a failed lookup, a session ID that can't be made, or a
+  callback once `Stop` was called has the token revoked at once. A refresh token is dropped.
+- **Same-site end of the callback:** the callback answers 200 with a page that refreshes to `/`
+  (no script, no 302), so the next hop is same-site and carries the `SameSite=Strict` session
+  cookie.
+- **Sessions in memory, one instance:** the token stays in the process under a random session
+  ID (the cookie holds only that ID) with the client ID it was got under. A session ends after
+  an idle hour, after 8 hours, on sign-out (`POST`, refused with 403 when `Sec-Fetch-Site` isn't
+  `same-origin` or `Origin` isn't `SERVICE_URL`) and on stop, and its token is revoked. A
+  revocation that fails (also for want of the secret, or when the secret now names another App)
+  is logged with the reason and tried again at each sweep and at stop until the token's 8 hours
+  are over; a sign-out whose revocation failed says so. Stop gives up after 4 seconds. Nothing is
+  written to disk, so a restart ends every session and Cloud Run must run one instance.
+- **Server and calls:** `Service.Server(addr)` is the `http.Server` (headers 10 s, request 15 s,
+  write 60 s, idle 120 s, headers 16 KiB). Outgoing calls follow no redirect (a 3xx fails the
+  call) and read at most 1 MiB of an answer; the installed Apps are read under the request's
+  context, at most 5 pages. From a complete list the page also shows a row per Tackler App (the
+  sign-in App, then `APP_MANIFESTS`'s), one column per check: Created, Key imported, Installed,
+  Permissions, each `✓`, `✗`, `⚠` (works, needs attention), `–` (not checked yet: the App isn't created
+  or installed), `n/a` (doesn't apply: the sign-in App's key) or `?` with the upstream message,
+  explained by a legend under the table (change `app-status-na`); the next step is the first failed
+  check's links, and a row is ready when no cell is `✗` or `?` (change `app-status-checks`).
+  Installed is `⚠` for an App of `APP_MANIFESTS` on selected repositories only (it needs all;
+  the sign-in App any), which doesn't stop the row being ready (change `app-installed-warning`). An
+  App not installed is looked up on GitHub with the
+  user token (`GET /apps/<name>`, the same for every App; change `app-setup-from-github`):
+  known, Created `✓`, Installed `✗` with its install page; 404, Created `✗` with its setup page
+  (`/setup?app=<name>`); any other answer, GitHub's message with both. (GitHub
+  may answer 404 for a private App to a user token; then an existing App is offered Create, and
+  GitHub refuses a second App of that name.) Otherwise: a module App on selected repositories only, or permissions other than its
+  manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
+  settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
+  A row that isn't ready, but the sign-in App's, names the modules Plan leaves out for it
+  ("Plan leaves out: …"), by Plan's own rule, `stage.BlockedBy(<role>)` (the role from its
+  `APP_KEYS` label `app-<role>`): every module for the read-only App, else its own module
+  (change `app-blocked-modules`).
+  Before those, for every App GitHub knows but the sign-in App (signing in shows its secret is
+  imported), the key (change `app-key-readiness`): with the metadata server's token, got once per
+  page, Cloud KMS lists `KEYRING`'s keys filtered by `labels.tackler-role=<APP_KEYS value>` (one,
+  else the count is the row's problem) and that key's `ENABLED` versions (`pageSize=1`); none is
+  Key imported `✗`, linking `APP_IMPORT_URL` and the App's advanced settings (to delete and
+  create it again once the code has expired); a failed answer is shown with the import link.
+  `APP_KEYS` must name exactly `APP_MANIFESTS`'s Apps. When that list is complete and lacks the sign-in App, the page
+  links to its install page (`https://github.com/apps/<name>/installations/new`); `/setup`
+  shows the same link after the code. Links only: the service writes nothing to GitHub.
+- **The secret is read per use:** the App's client ID and secret come from Secret Manager
+  (`versions/latest:access`, with a metadata-server token) at each `/signin`, callback and
+  revocation, and are kept for no longer than the request. A new version applies at once; no
+  version yet means "not set up", and GitHub isn't called.
+- **Look:** one stylesheet, `/style.css`, embedded in the binary and served by the service
+  (the policy's `style-src 'self'`; no third-party asset); every page links it, has a heading
+  and a viewport for phones; the Create page shows the App's name, description, permissions and
+  callback, with the full manifest folded in `<details>` (change `pages-look`).
+- **Log and pages:** plain lines on standard error: one per callback with the user ID when known
+  and the result (signed in, refused, state refused, failed with the upstream reason); upstream
+  text is quoted (`%q`), so it can't start a line; never a code, state, verifier, token, secret
+  or session ID. A page for a visitor without a session holds no upstream text, only a reference
+  (the time and a count) that the log line holds too; the signed-in page shows GitHub's message.
+- **Tests:** `tests/behaviour/signin/` serves the handler with `httptest` against the fake GitHub
+  API's web flow (`githubapi`: `SetSignIn` with the web flow on its own address, installations,
+  user-token revocation, `HangPath`, `RedirectPath`, `StopFailingPath`), the fake
+  metadata server (`internal/testsupport/metadataserver`) and the fake Secret Manager
+  (`internal/testsupport/secretmanager`, the same fake `app-import`'s tests use: `SetLatest`,
+  `RemoveVersions`, `StopFailing`; its latest-version access takes any token, which the tests read back)
+  and the fake Cloud KMS (`internal/testsupport/cloudkms`: `SetKey` with a label and versions'
+  states, the two filtered lists, `Fail`).
+
+### Deploy (specs: `signin-image`, `signin-service`)
+
+- **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
+  repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
+  reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
+  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw` writes to the repository
+  (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
+  `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
+  `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
+  setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on
+  it without a condition (services and locations listed, operations read); no jobs, worker
+  pools or domain mappings; `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
+  before the stage that deploys is applied, and stage 0 is always applied first.
+- **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
+  (`tofu/2-workloads/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
+  as `tackler-web`, at most one instance (the service's and the template's limit), with
+  `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
+  grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
+  (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
+  address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
+  JSON of `config/github/apps/signin.json`, for the `/setup` page), `APP_MANIFESTS` (the
+  other manifests, `fileset` over `config/github/apps/*.json` in file-name order), CPU kept between requests
+  (`cpu_idle = false`, so the minute sweep runs), and deletion protection on. Its plan fails
+  when the manifest's callback isn't `SERVICE_URL` + `/callback`. Stage 2 names stage 0's objects from fixed names and its inputs `seed_project`,
+  `seed_project_number`, `location`; nothing is handed on for them.
+- **The image is built, not pulled:** `go run ./cmd/build-signin-image` (logic in
+  `internal/signinimage`), a step of Plan and of Apply after install-toolchain and before the
+  Google sign-in. It builds `cmd/signin` for linux/amd64 (`-trimpath`, no VCS stamp, and a fixed
+  Go environment: no `GOENV` file, `GOFLAGS`, `GOEXPERIMENT` or cgo, `GOFIPS140=off`,
+  `GOAMD64=v1`, `GOTOOLCHAIN=local`; of the caller's only `PATH`, `HOME`, caches and module
+  settings), puts it in one gzip tar layer with fixed times, owners and modes on top of the base
+  image pinned by digest in `internal/signinimage/base-image` (user set to `65532`, distroless's
+  `nonroot`, whatever the base names; distroless
+  `static-debian12`, read anonymously over the registry API and checked part by part against
+  its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the
+  manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to `GITHUB_ENV`. The same commit gives the same
+  digest; the build writes to no registry.
+- **The digest is a setting:** stage 2 declares `signin_image`, from `SIGNIN_IMAGE` (see "The
+  settings a stage declares"), so the sealed plan names the exact image. Apply's own build
+  must give the same digest, or its new plan differs and Apply is refused: reproducibility is
+  checked, not trusted.
+- **Apply pushes it** (see "Apply", "The image push"), with stage 2's read-write access, only
+  after the plans agree. Apply stops before the push when the plan creates or updates a Cloud
+  Run resource of another type than `google_cloud_run_v2_service`, or a service whose image is
+  known only after apply; the stage check refuses declaring another Cloud Run type. Old images stay in the repository (content-addressed, harmless); no
+  cleanup policy yet.
+
+## State maintenance and ci's tracks (spec: `state-maintenance`)
+
+Bringing an object into a stage's state, moving an address and forgetting an object are
+committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenance.tf` files.
+
+- **Where:** a `maintenance.tf` in a stage directory (`tofu/<n>-<name>/`) or a module directory
+  under it (`modules/…`), never in a stage's `tests/` or elsewhere, and no such block in any
+  other file. A `maintenance.tf` holds only those blocks, comments and blank lines. `import`
+  only in the stage's own `maintenance.tf` (OpenTofu refuses it in a module), each, for an
+  object not yet in the state, with its description in `tofu/<n>-<name>/imports/` (see
+  "Import"). `Check` also reads every description (`importdesc.ReadAll`): a file under an
+  `imports/` directory that isn't a description in its place and form, a description without
+  its block, or a block without its description is a problem.
+- **What each says:** a comment directly above the block whose first line is
+  `# YYYY-MM-DD: <why>` (a real date, a reason; more comment lines may follow); a `removed`
+  block always `lifecycle { destroy = false }`: Tackler forgets, never destroys, through it.
+  OpenTofu (1.13.11) can't forget one instance of a `for_each` this way (`from` takes no key).
+- **The check:** `internal/citrack`'s `Check(root)` reads `tofu/**/*.tf` as text (standard
+  library only, so no HCL parser): top-level blocks found with comments, strings and heredocs
+  taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
+  text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
+  normal ci run checks the rules; the maintenance track runs it on the checkout.
+- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+  history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
+  with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
+  `pull_request` it lists the changed files with `git diff --raw -z --find-renames
+  <base>...<head>` (from the merge base, so the base branch's later changes don't count; NUL-
+  separated, so no name is quoted): at least one changed file and all of them `maintenance.tf`
+  under `tofu/` or descriptions in a stage's `imports/` → the maintenance track; anything else →
+  normal. On the maintenance track it
+  refuses a deleted or renamed file and a changed mode, reads the patch
+  (`git diff --find-renames --unified=0`) for the listed files only and stops on a file header
+  it can't read (a name git quotes); it refuses a removed or changed line, a run of added lines
+  that starts or ends inside a block of the head's file, and a run that isn't whole
+  `import`/`moved`/`removed` blocks with their comments, and a description that isn't a new
+  file; runs `Check` on the checkout; has OpenTofu read each `maintenance.tf` under
+  `tofu/` (`tofu fmt -write=false -list=false`, which fails on a syntax error, not on
+  formatting); and writes the added blocks (file and line, kind, address(es), dated comment)
+  and descriptions (path, `to` and `id`, never an attribute) to the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
+  program's own standard error, and no track is handed on: the job fails. The OpenSpec
+  validation, Node's set-up, the unit tests, the behaviour tests and actionlint have
+  `if: steps.track.outputs.track != 'maintenance'`.
+- **Not yet:** a pull request that only removes applied blocks fails the maintenance track
+  (cleanup deferred); blocks and descriptions are removed in a normal pull request.
 
 ## Tests
 
@@ -797,7 +1259,10 @@ with its etag: they change one binding and fail on a concurrent change rather th
   `inproc.Invocation.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
-  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`). Stage 2's use its
+  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
+  (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
+  status and cancelled (202, then completed and cancelled; 409 for a completed run), with
+  `FailPath` for GitHub's refusals. Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
@@ -815,6 +1280,10 @@ with its etag: they change one binding and fail on a concurrent change rather th
   stage's state) is sent by the fixture's runner to a directory a `Rule.Dir` matches; a stopped
   run is a run with a failing answer, then another with the same `HOME`. Command forms, call order, `TF_ENCRYPTION` texts, the comparison
   and the endings are unit tests in `internal/bootstrap`.
+- `app-import`'s behaviour tests use the fake GitHub API's manifest conversions
+  (`githubapi.SetConversion`) and a fake Secret Manager API
+  (`internal/testsupport/secretmanager`: the permission test and `addVersion` for the secrets
+  a test sets, `Versions`, `Fail`, `RefuseAdd`), whose address `SECRETMANAGER_API_URL` names.
 - Workflow tests in `tests/behaviour/workflows/` read the workflow files as text.
 - `build-provider`'s behaviour tests (`tests/behaviour/build-provider/`) run the built command
   with real Go, then real `tofu init` of a copy of stage 2 with only the settings it handed on
@@ -854,3 +1323,18 @@ with its etag: they change one binding and fail on a concurrent change rather th
   out; an empty set is refused), so the run plans and applies only the bootstrap set and an
   assertion on anything outside it fails. A stale address would plan nothing and still succeed,
   so a text check compares each address with the stage's `resource` blocks.
+
+## The steps issue (`manual-issue`)
+
+Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
+`manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
+(`issues: write`, the only step that gets it; the token never reaches the step that runs
+OpenTofu). It reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
+stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
+replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is
+the open one titled "Tackler: steps to take by hand" opened by `github-actions[bot]` (listed with
+`creator=`, 100 a page), never one anyone else opened. It is labelled `tackler:manual` only when
+the repository already has that label: stage 2's `labels` module creates it, and it needs the
+very Apps the issue may report missing, while an issue naming a missing label would make GitHub
+create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
+

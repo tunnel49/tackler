@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -137,11 +138,22 @@ func tofuIn(res inproc.Result, s roStage) []fakecli.Call {
 	return out
 }
 
-// planned are the stages planned, in order: those OpenTofu planned in their directory.
+// planned are the stages planned, in order: those OpenTofu planned in their directory, and,
+// for a plan made elsewhere (change sealed-untaint: against an untainted copy), the stage whose
+// key encrypts it.
 func planned(res inproc.Result) []string {
 	var out []string
 	for _, c := range calls(res, "tofu", "plan") {
-		out = append(out, strings.TrimPrefix(res.Rel(c.Dir), "tofu/"))
+		name := strings.TrimPrefix(res.Rel(c.Dir), "tofu/")
+		if !slices.ContainsFunc(roStages, func(s roStage) bool { return s.name == name }) {
+			enc, _ := c.Getenv("TF_ENCRYPTION")
+			for _, s := range roStages {
+				if strings.Contains(enc, `"`+s.key+`"`) {
+					name = s.name
+				}
+			}
+		}
+		out = append(out, name)
 	}
 	return out
 }
@@ -242,6 +254,7 @@ var readOnlyGcloud = [][]string{
 	{"auth", "print-access-token"},
 	{"auth", "list"},
 	{"kms", "keys", "list"},
+	{"kms", "keys", "versions", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
 	{"storage", "ls"},
@@ -257,9 +270,17 @@ func onlyReads(t *testing.T, res inproc.Result) {
 	t.Helper()
 	allowed := map[string][][]string{
 		"gcloud": readOnlyGcloud,
-		"tofu":   {{"init"}, {"plan"}, {"show"}},
+		// The stage's state is read with `tofu state pull` for an import block, and the
+		// providers' schema for a description (design.md Decisions 2 and 3 of
+		// import-declared-state, spec stage-plan "No writing command is called").
+		"tofu": {{"init"}, {"plan"}, {"show"}, {"state", "pull"}, {"providers", "schema"}},
 	}
 	for _, c := range res.Calls {
+		// The seeded copy is written only to the scratch copy's own state, never in a stage's
+		// directory (stateLeftAsItWas checks its backend is local).
+		if c.Is("tofu", "state", "push") && !slices.ContainsFunc(roStages, func(s roStage) bool { return res.Rel(c.Dir) == s.dir() }) {
+			continue
+		}
 		ok := false
 		for _, prefix := range allowed[c.Program] {
 			ok = ok || c.Is(c.Program, prefix...)
@@ -312,7 +333,7 @@ func (s scratch) env(env map[string]string) map[string]string {
 // live outside the working directory): nothing in its home or temporary directory and nothing
 // new in its working directory but tofu/<stage>/plan.tfplan and, from change seal-the-plan on,
 // what a run with a stage to apply seals under sealed-plan/ (whose contents seal_test.go
-// checks).
+// checks), and, from change manual-steps-issue on, manual-steps.json.
 func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string) {
 	t.Helper()
 	for what, dir := range map[string]string{"home": s.home, "temporary directory": s.tmp} {
@@ -328,10 +349,16 @@ func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string)
 		if had[f] {
 			continue
 		}
+		if strings.HasPrefix(f, "config/github/apps/") { // the valid run's App files (apps_test.go)
+			continue
+		}
 		if strings.HasPrefix(f, "tofu/") && strings.HasSuffix(f, "/plan.tfplan") && strings.Count(f, "/") == 2 {
 			continue
 		}
 		if strings.HasPrefix(f, "sealed-plan/") {
+			continue
+		}
+		if f == manualSteps { // the steps the Plan run hands on (manualsteps_test.go)
 			continue
 		}
 		t.Errorf("file written in the working directory: %s", f)

@@ -252,7 +252,8 @@ func fullListing() string {
 
 // runRules are runFake's answers.
 func runRules(changed string) []fakecli.Rule {
-	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...)}
+	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
+		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
 	for n, name := range []string{"bootstrap", "resman", "workloads"} {
 		stage := fmt.Sprintf("%d-%s", n, name)
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
@@ -278,7 +279,7 @@ func runRules(changed string) []fakecli.Rule {
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	res := runStage(t, runFake(t, "1-resman"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}}})
+		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: appFiles(t)}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

@@ -1,8 +1,10 @@
 // Package appimport imports a GitHub App's private key into Cloud KMS from the one-time code
-// the App bootstrap page shows (openspec/specs/app-key-import).
+// the App bootstrap page shows, or, for the sign-in App, its client ID and secret into the
+// Secret Manager secret github-app-signin (openspec/specs/app-key-import).
 package appimport
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -20,10 +22,19 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 // appsDir holds each App's manifest, <role>.json.
 const appsDir = "config/github/apps"
+
+// signinRole is the sign-in App's role: it has no Cloud KMS key, its client ID and secret go
+// into a Secret Manager secret.
+const signinRole = "signin"
+
+// signinSecret is the Secret Manager secret, in the key ring's project, that holds the
+// sign-in App's client ID and secret.
+const signinSecret = "github-app-signin"
 
 var (
 	codeForm    = regexp.MustCompile(`^[A-Za-z0-9]+$`)
@@ -34,17 +45,25 @@ var (
 // wait is how long to wait between looks at a new import job, and how many looks to take.
 var wait, looks = 5 * time.Second, 60
 
-// Main imports the key of the App whose code is the manual run's input `code`
-// (GITHUB_EVENT_PATH), in working directory dir with environment env, and returns the exit
+// Main imports the key of the App whose code is in the manual run's input `code`
+// (GITHUB_EVENT_PATH), the setup page's string <App name>:<code>, in working directory dir with environment env, and returns the exit
 // code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
-	code, err := readCode(get("GITHUB_EVENT_PATH"))
+	input, err := readCode(get("GITHUB_EVENT_PATH"))
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	named, code, found := strings.Cut(input, ":")
+	if !found || named == "" {
+		return stop(stderr, "that isn't the string from the setup page: copy the whole string from the setup page, <App name>:<code>")
+	}
+	if !tacklers(dir, named) {
+		return stop(stderr, fmt.Sprintf("the string names the App %s, which isn't one of Tackler's Apps (named in %s/<role>.json): copy the whole string from the setup page", named, appsDir))
+	}
+	fmt.Fprintf(stdout, "Importing the code for %s.\n", named)
 	if !codeForm.MatchString(code) {
-		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
+		return stop(stderr, "the string's code part, after the colon, isn't a code from GitHub (letters and digits only): copy the whole string from the setup page")
 	}
 	ring := keyringForm.FindStringSubmatch(get("KEYRING"))
 	if ring == nil {
@@ -66,6 +85,17 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error()+keepCode)
 	}
+	sm := secrets{api: strings.TrimSuffix(get("SECRETMANAGER_API_URL"), "/"), project: ring[1]}
+	if sm.api == "" {
+		sm.api = "https://secretmanager.googleapis.com"
+	}
+	if sm.token, err = k.accessToken(); err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+sm.token)
+	if err := sm.mayAddVersion(signinSecret); err != nil {
+		return stop(stderr, err.Error()+keepCode)
+	}
 
 	app, err := convert(api, code)
 	if err != nil {
@@ -75,45 +105,59 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	der, err := app.pkcs8()
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
-	label := "tackler-role=app-" + role
-	key := keys[role]
-	version, err := k.importKey(key, job, der)
-	if err != nil {
-		return stop(stderr, err.Error())
-	}
+	var report, stored string
+	if role == signinRole {
+		value, _ := json.Marshal(struct {
+			ClientID     string `json:"client_id"`
+			ClientSecret string `json:"client_secret"`
+		}{app.ClientID, app.ClientSecret})
+		version, err := sm.addVersion(signinSecret, value)
+		if err != nil {
+			return stop(stderr, err.Error()+". The code is used up: delete the App and create it again from the bootstrap page")
+		}
+		stored = "client ID and secret are stored"
+		report = fmt.Sprintf(`## %s: client ID and secret stored
 
-	report := fmt.Sprintf(`## %s: key imported
+The client ID and client secret are now version %s of Secret Manager secret %s (project %s). They were never stored in GitHub; the App's private key and webhook secret were dropped, never stored.
+
+1. Install the App on the organization: https://github.com/apps/%s/installations/new
+`, app.Slug, version, signinSecret, sm.project, app.Slug)
+	} else {
+		der, err := app.pkcs8()
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		label := "tackler-role=app-" + role
+		key := keys[role]
+		version, err := k.importKey(key, job, der)
+		if err != nil {
+			return stop(stderr, err.Error())
+		}
+		stored = "key is imported"
+		report = fmt.Sprintf(`## %s: key imported
 
 The private key is now version %s of Cloud KMS key %s (label %s). It was never stored in GitHub.
 
 1. Install the App on all repositories: https://github.com/apps/%s/installations/new
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's key is imported (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, chosen)
 	}
-	fmt.Fprint(stdout, report)
-	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
-		if err == nil {
-			_, err = io.WriteString(f, report)
-			err = errors.Join(err, f.Close())
-		}
-		if err != nil {
-			return stop(stderr, "the key is imported, but the run summary can't be written; the log above has the same lines")
-		}
+	if named != app.Slug {
+		report += fmt.Sprintf("\nThe string named %s, but the code was for %s. %s's %s (above); for %s, create it from the setup page and run the import again.\n", named, app.Slug, app.Slug, stored, named)
 	}
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's key is imported, %s's is not", chosen, app.Slug, app.Slug, chosen))
+	// The report is in the log as plain text, and on the run page when there is one.
+	if path := get("GITHUB_STEP_SUMMARY"); path == "" {
+		_ = runpage.Log(stdout, report)
+	} else if err := runpage.Append(path, stdout, report); err != nil {
+		return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
+	}
+	if named != app.Slug {
+		return stop(stderr, fmt.Sprintf("the string named %s, but the code was for %s: %s's %s, nothing for %s", named, app.Slug, app.Slug, stored, named))
 	}
 	return 0
 }
 
-// readCode is the manual run's input `code`, from the event file.
+// readCode is the manual run's input `code`, from the event file, without white space.
 func readCode(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -130,8 +174,27 @@ func readCode(path string) (string, error) {
 	return strings.Join(strings.Fields(event.Inputs.Code), ""), nil
 }
 
+// tacklers says whether name is the name of one of the manifests in dir.
+func tacklers(dir, name string) bool {
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var m struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(data, &m) == nil && m.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory
-// and, for the key, in one private file the import removes.
+// and, for the key of an App but the sign-in App, in one private file the import removes. The
+// sign-in App's key and the webhook secret are never used.
 type app struct {
 	Slug     string `json:"slug"`
 	ClientID string `json:"client_id"`
@@ -141,6 +204,19 @@ type app struct {
 	Permissions map[string]string `json:"permissions"`
 	Events      []string          `json:"events"`
 	PEM         string            `json:"pem"`
+	// ClientSecret is kept only for the sign-in App, whose secret version holds it.
+	ClientSecret string `json:"client_secret"`
+	// Public is compared with the manifest only when GitHub's answer holds it (it isn't in
+	// GitHub's documented answer).
+	Public *bool `json:"public"`
+	// HookAttributes is the App's webhook, compared only when GitHub's answer holds it.
+	HookAttributes *struct {
+		URL string `json:"url"`
+	} `json:"hook_attributes"`
+	// CallbackURLs are compared only when GitHub's answer holds them.
+	CallbackURLs []string `json:"callback_urls"`
+	// RedirectURL is compared only when GitHub's answer holds one.
+	RedirectURL string `json:"redirect_url"`
 }
 
 // convert turns the code into the App's details and private key.
@@ -174,7 +250,8 @@ func convert(api, code string) (app, error) {
 
 // check is the App's role when it is one of Tackler's Apps (the name of a manifest
 // config/github/apps/<role>.json), owned by owner, with exactly that manifest's permissions and
-// events.
+// events, not public, with no webhook URL and that manifest's callback and redirect URLs. A
+// field GitHub's answer doesn't hold is not compared.
 func (a app) check(dir, owner string) (string, error) {
 	notOurs := fmt.Errorf("App %s (owner %s) is not one of Tackler's Apps (named in %s/<role>.json, owned by %s)", a.Slug, a.Owner.Login, appsDir, owner)
 	if !strings.EqualFold(a.Owner.Login, owner) {
@@ -191,17 +268,34 @@ func (a app) check(dir, owner string) (string, error) {
 			Name        string            `json:"name"`
 			Permissions map[string]string `json:"default_permissions"`
 			Events      []string          `json:"default_events"`
+			Callbacks   []string          `json:"callback_urls"`
+			Redirect    string            `json:"redirect_url"`
 		}
 		if json.Unmarshal(data, &m) != nil || m.Name != a.Slug {
 			continue
 		}
 		if !maps.Equal(withMetadata(m.Permissions), withMetadata(a.Permissions)) || !slices.Equal(sorted(m.Events), sorted(a.Events)) {
-			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. Delete the App and create it again from the bootstrap page", a.Slug, appsDir, role)
+			return "", fmt.Errorf("App %s has permissions or events that differ from %s/%s.json. "+recreate, a.Slug, appsDir, role)
+		}
+		if a.Public != nil && *a.Public {
+			return "", fmt.Errorf("App %s: GitHub shows the App as public (public: true); Tackler's Apps are private. "+recreate, a.Slug)
+		}
+		if a.HookAttributes != nil && a.HookAttributes.URL != "" {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the webhook URL %s; Tackler's Apps have no webhook. "+recreate, a.Slug, a.HookAttributes.URL)
+		}
+		if a.CallbackURLs != nil && !slices.Equal(sorted(a.CallbackURLs), sorted(m.Callbacks)) {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the callback URLs %v, %s/%s.json has %v. "+recreate, a.Slug, a.CallbackURLs, appsDir, role, m.Callbacks)
+		}
+		if a.RedirectURL != "" && a.RedirectURL != m.Redirect {
+			return "", fmt.Errorf("App %s: GitHub's answer holds the redirect URL %s, %s/%s.json has %q. "+recreate, a.Slug, a.RedirectURL, appsDir, role, m.Redirect)
 		}
 		return role, nil
 	}
 	return "", notOurs
 }
+
+// recreate ends a refusal of an App whose settings differ from its manifest.
+const recreate = "Delete the App and create it again from the bootstrap page"
 
 // withMetadata is p with metadata read, which every App has.
 func withMetadata(p map[string]string) map[string]string {
@@ -249,7 +343,7 @@ func (k kms) gcloud(args ...string) (run.Result, error) {
 const keepCode = ". The code was not used: once this is fixed, run the import again with the same code (it expires an hour after the App was created)"
 
 // appKeys is the name of the one key labelled tackler-role=app-<role> for each App manifest
-// config/github/apps/<role>.json (role -> key name).
+// config/github/apps/<role>.json but the sign-in App's (role -> key name).
 func (k kms) appKeys(dir string) (map[string]string, error) {
 	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
 	if len(paths) == 0 {
@@ -258,6 +352,9 @@ func (k kms) appKeys(dir string) (map[string]string, error) {
 	keys := map[string]string{}
 	for _, p := range paths {
 		role := strings.TrimSuffix(filepath.Base(p), ".json")
+		if role == signinRole {
+			continue
+		}
 		label := "tackler-role=app-" + role
 		res, err := k.gcloud("kms", "keys", "list", "--filter=labels."+label, "--format=value(name)")
 		if f := res.Failed(err); f != nil {
@@ -270,6 +367,19 @@ func (k kms) appKeys(dir string) (map[string]string, error) {
 		keys[role] = names[0][strings.LastIndex(names[0], "/")+1:]
 	}
 	return keys, nil
+}
+
+// accessToken is the job's Google access token, for the Secret Manager API.
+func (k kms) accessToken() (string, error) {
+	res, err := k.r.Run(run.Command{Name: "gcloud", Args: []string{"auth", "print-access-token"}, Dir: k.dir, Env: k.env})
+	token := strings.TrimSpace(res.Stdout)
+	if f := res.Failed(err); f != nil {
+		return "", fmt.Errorf("no Google access token to check secret %s: %w", signinSecret, f)
+	}
+	if token == "" {
+		return "", fmt.Errorf("no Google access token to check secret %s: gcloud printed none", signinSecret)
+	}
+	return token, nil
 }
 
 // importJob makes a new import job on the ring and waits until it is active.
@@ -316,6 +426,86 @@ func (k kms) importKey(key, job string, der []byte) (string, error) {
 	}
 	name := strings.TrimSpace(res.Stdout)
 	return name[strings.LastIndex(name, "/")+1:], nil
+}
+
+// secrets calls the Secret Manager API on one project.
+type secrets struct {
+	api, project, token string
+}
+
+// mayAddVersion asks Google whether the run may add a version to secret, without adding one.
+func (s secrets) mayAddVersion(secret string) error {
+	const add = "secretmanager.versions.add"
+	body, err := s.call(secret, "testIamPermissions", map[string]any{"permissions": []string{add}}, "check")
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		Permissions []string `json:"permissions"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	if !slices.Contains(answer.Permissions, add) {
+		return fmt.Errorf("this run may not add a version to secret %s in project %s; stage 0 makes it and lets environment app-import add versions", secret, s.project)
+	}
+	return nil
+}
+
+// addVersion adds value as a new version of secret and returns the version's number.
+func (s secrets) addVersion(secret string, value []byte) (string, error) {
+	body, err := s.call(secret, "addVersion", map[string]any{"payload": map[string][]byte{"data": value}}, "add a version to")
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(body, &v) != nil || v.Name == "" {
+		return "", fmt.Errorf("Secret Manager's answer to adding a version to secret %s in project %s names no version, so whether it holds the client ID and secret is unknown", secret, s.project)
+	}
+	return v.Name[strings.LastIndex(v.Name, "/")+1:], nil
+}
+
+// call posts request to secret's method and returns Google's answer; what names the call in
+// its errors ("check", "add a version to"). The request is never part of an error.
+func (s secrets) call(secret, method string, request any, what string) ([]byte, error) {
+	sent, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("the request to %s secret %s can't be made: %w", what, secret, err)
+	}
+	req, err := http.NewRequest(http.MethodPost, s.api+"/v1/projects/"+s.project+"/secrets/"+secret+":"+method, bytes.NewReader(sent))
+	if err != nil {
+		return nil, fmt.Errorf("the request to %s secret %s can't be made: %w", what, secret, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Secret Manager can't be reached to %s secret %s: %w", what, secret, err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Secret Manager refused to %s secret %s in project %s: %s", what, secret, s.project, googleMessage(res.Status, body))
+	}
+	return body, nil
+}
+
+// googleMessage is Google's own status and message in an error answer ({"error": {"status",
+// "message"}}), or the whole answer when it holds no message.
+func googleMessage(status string, body []byte) string {
+	var answer struct {
+		Error struct {
+			Status  string `json:"status"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) == nil && answer.Error.Message != "" {
+		if answer.Error.Status != "" {
+			status += " " + answer.Error.Status
+		}
+		return status + ": " + answer.Error.Message
+	}
+	return status + ": " + strings.TrimSpace(string(body))
 }
 
 func lookup(env []string) func(string) string {

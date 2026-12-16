@@ -8,35 +8,28 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // ImportBlock is an `import` block in a stage's code (design.md Decision 2 of
-// plan-refuses-adoption): the file it is in (base name), the line it starts on, its `to`
-// expression with the whitespace outside strings removed, and whether it has `for_each`.
+// plan-refuses-adoption): the file it is in (base name), the line it starts on, its `to` and
+// `id` expressions with the whitespace outside strings removed (in a JSON file, an `id` string
+// is written as a quoted literal), and whether it has `for_each`.
 type ImportBlock struct {
 	File    string
 	Line    int
 	To      string
+	ID      string
 	ForEach bool
 }
 
-// literalAddress is a resource address written as one literal (design.md Decision 2), as
-// `tofu show -json` prints it.
-var literalAddress = func() *regexp.Regexp {
-	id := `[A-Za-z_][A-Za-z0-9_-]*`
-	key := `(\[([0-9]+|"[^"\\]*")\])?`
-	return regexp.MustCompile(`^(module\.` + id + key + `\.)*(` + id + `)\.` + id + key + `$`)
-}()
-
-// LiteralAddress reports whether an import block's to is one literal resource address.
-func LiteralAddress(to string) bool {
-	m := literalAddress.FindStringSubmatch(to)
-	// A resource type is never module or data: those name a module call or a data source.
-	return m != nil && m[4] != "module" && m[4] != "data" && !strings.Contains(to, "${") && !strings.Contains(to, "%{")
-}
+// LiteralAddress reports whether an import block's to is one literal resource address
+// (design.md Decision 2 of plan-refuses-adoption), as planid.LiteralAddress says.
+func LiteralAddress(to string) bool { return planid.LiteralAddress(to) }
 
 // CodeError is a code file the finder can't read, named by its base name.
 type CodeError struct {
@@ -156,6 +149,12 @@ func jsonImports(data []byte) ([]ImportBlock, error) {
 		for _, body := range bodies {
 			b := ImportBlock{Line: line}
 			_ = json.Unmarshal(body["to"], &b.To)
+			var id string
+			if json.Unmarshal(body["id"], &id) == nil {
+				b.ID = strconv.Quote(id)
+			} else {
+				b.ID = string(body["id"])
+			}
 			_, b.ForEach = body["for_each"]
 			blocks = append(blocks, b)
 		}
@@ -369,7 +368,7 @@ func nativeImports(src string) ([]ImportBlock, error) {
 			if t.text == "for_each" {
 				cur.ForEach = true
 			}
-			if t.text == "to" {
+			if t.text == "to" || t.text == "id" {
 				// The expression runs to the end of the line, or of the last line of the
 				// brackets it opens (they are balanced: tokens checked them).
 				var expr strings.Builder
@@ -386,7 +385,11 @@ func nativeImports(src string) ([]ImportBlock, error) {
 						expr.WriteString(toks[j].text)
 					}
 				}
-				cur.To = expr.String()
+				if t.text == "to" {
+					cur.To = expr.String()
+				} else {
+					cur.ID = expr.String()
+				}
 				i = j - 1
 			}
 		}

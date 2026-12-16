@@ -15,6 +15,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
 // Module is a stage 2 module with a GitHub credential (design.md of
@@ -89,6 +90,13 @@ func (c *applyConfig) checkStage2(root string) []string {
 	if c.owner != "" && !loginForm.MatchString(c.owner) {
 		problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY_OWNER is not a GitHub login: %q", c.owner))
 	}
+	if c.image.Dir != "" {
+		image, err := signinimage.OpenLayout(planid.In(root, c.image.Dir), c.image.Digest)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("SIGNIN_IMAGE_LAYOUT doesn't hold the built image %s (SIGNIN_IMAGE): %v", c.image.Digest, err))
+		}
+		c.image = image
+	}
 	c.apps, c.permissions = map[string]apptoken.App{}, map[string]map[string]string{}
 	for _, role := range appRoles {
 		app := apptoken.App{Role: role}
@@ -159,12 +167,15 @@ func newCredentials(j job, cfg applyConfig, gcloudEnv []string, stdout, stderr i
 // mask asks the runner to hide value wherever it would show.
 func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"+value) }
 
-// read gets every module's read credential: a readonly App token narrowed to the read half of
-// the module's App. It gives token input -> credential, or why not.
-func (c *credentials) read() (map[string]string, error) {
+// read gets the read credential of every module but those left out: a readonly App token
+// narrowed to the read half of the module's App. It gives token input -> credential, or why not.
+func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
 	for _, m := range Credentialed {
+		if isLeftOut(left, m.Module) {
+			continue
+		}
 		var value string
 		var err error
 		if login == nil {
@@ -256,11 +267,12 @@ func (c *credentials) warnNotRevoked(module, kind string) {
 	fmt.Fprintf(c.stderr, "::warning::a GitHub token (module %s, %s) could not be revoked; it expires within the hour\n", module, kind)
 }
 
-// writeAccess is the run page section naming the modules given write access.
-func writeAccess(w []string) string {
+// writeAccess is the run page section naming the modules given write access, and those given
+// read access only: every other module with a credential but those left out.
+func writeAccess(w []string, left []LeftOut) string {
 	var readOnly []string
 	for _, m := range Credentialed {
-		if !slices.Contains(w, m.Module) {
+		if !slices.Contains(w, m.Module) && !isLeftOut(left, m.Module) {
 			readOnly = append(readOnly, m.Module)
 		}
 	}
@@ -273,4 +285,17 @@ func listOrNone(names []string) string {
 		return "none"
 	}
 	return strings.Join(names, ", ")
+}
+
+// BlockedBy are the modules of Credentialed that Plan leaves out while role's App isn't ready:
+// every one for the read-only App, which every module reads through, else those whose own App
+// it is (change app-blocked-modules).
+func BlockedBy(role string) []string {
+	var out []string
+	for _, m := range Credentialed {
+		if role == "readonly" || m.App == role {
+			out = append(out, m.Module)
+		}
+	}
+	return out
 }

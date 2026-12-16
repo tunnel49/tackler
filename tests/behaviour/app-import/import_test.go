@@ -23,17 +23,19 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+	"github.com/tunnel49/tackler/internal/testsupport/secretmanager"
 )
 
 const (
-	org      = "tunnel49"
-	repo     = org + "/tackler"
-	code     = "a1b2c3d4e5"
-	keyring  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-	keyName  = "t49-applab"
-	clientID = "Iv23liExampleClient"
-	keyPath  = keyring + "/cryptoKeys/" + keyName
-	jobName  = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/importJobs/"
+	org         = "tunnel49"
+	repo        = org + "/tackler"
+	code        = "a1b2c3d4e5"
+	seedProject = "t49-seedaa"
+	keyring     = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
+	keyName     = "t49-applab"
+	clientID    = "Iv23liExampleClient"
+	keyPath     = keyring + "/cryptoKeys/" + keyName
+	jobName     = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/importJobs/"
 )
 
 var (
@@ -96,15 +98,27 @@ func labelsApp(t *testing.T) githubapi.Conversion {
 
 // importRun describes one run: a valid import unless changed.
 type importRun struct {
-	code       string                // the code in the event; "" is the valid one
+	code       string                // the code part of the copied string; "" is the valid one
+	input      string                // the whole copied string in the event; "" is <app>:<code>
 	conversion *githubapi.Conversion // what the code converts into; nil is labelsApp
 	noConvert  bool                  // GitHub refuses the code
 	keys       string                // the keys labelled tackler-role=app-labels, one per line; "" is one
 	noKeys     bool
 	listFails  bool   // Google refuses to list the key ring
 	listStderr string // what gcloud prints then; "" is denied
-	app        string // the App chosen when starting the run; "" is the labels App
+	app        string // the App the copied string names; "" is the labels App
 	jobFails   bool   // Google refuses to make an import job
+	// manifests are the roles whose config/github/apps/<role>.json the run's checkout holds;
+	// nil is labels only. The ring holds one key for each but the sign-in App.
+	manifests []string
+	// secretPermissions are what the run holds on github-app-signin; nil is
+	// secretmanager.versions.add.
+	secretPermissions []string
+	noSecret          bool   // github-app-signin doesn't exist
+	checkRefused      string // Google refuses the secret check with this message (403)
+	tokenRefused      string // gcloud prints no access token, this on standard error
+	addRefused        string // Google refuses the new secret version with this message (403)
+	addUnnamed        bool   // Google adds the secret version but its answer names none
 }
 
 // credFile is where google-github-actions/auth leaves the job's sign-in.
@@ -117,6 +131,13 @@ func ok(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
 
 func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	t.Helper()
+	res, api, _ := runImportWith(t, r)
+	return res, api
+}
+
+// runImportWith is runImport that also gives the fake Secret Manager.
+func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server, *secretmanager.Server) {
+	t.Helper()
 	api := githubapi.New(t)
 	if !r.noConvert {
 		c := labelsApp(t)
@@ -124,6 +145,23 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 			c = *r.conversion
 		}
 		api.SetConversion(code, c)
+	}
+	sm := secretmanager.New(t)
+	perms := r.secretPermissions
+	if perms == nil {
+		perms = []string{"secretmanager.versions.add"}
+	}
+	if r.addRefused != "" {
+		sm.RefuseAdd(403, r.addRefused)
+	}
+	if r.addUnnamed {
+		sm.AnswerAddWithoutName()
+	}
+	if r.checkRefused != "" {
+		sm.Fail(403, "PERMISSION_DENIED", r.checkRefused)
+	}
+	if !r.noSecret {
+		sm.SetSecret(seedProject, "github-app-signin", perms...)
 	}
 	keys := keyPath + "\n"
 	if r.noKeys {
@@ -143,7 +181,13 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 		job = fakecli.Answer{Stderr: denied + "\n", Exit: 1}
 	}
 	fake := fakecli.InProcess(t)
+	token := ok(secretmanager.Token + "\n")
+	if r.tokenRefused != "" {
+		token = fakecli.Answer{Stderr: r.tokenRefused + "\n", Exit: 1}
+	}
 	fake.Answer(t,
+		fakecli.Exact(token, "gcloud", "auth", "print-access-token"),
+		fakecli.Prefix(ok(""), "gcloud", "kms", "keys", "list", "--filter=labels.tackler-role=app-signin"),
 		fakecli.Prefix(list, "gcloud", "kms", "keys", "list"),
 		fakecli.Prefix(job, "gcloud", "kms", "import-jobs", "create"),
 		fakecli.Prefix(ok("ACTIVE\n"), "gcloud", "kms", "import-jobs", "describe"),
@@ -154,7 +198,11 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 	if c == "" {
 		c = code
 	}
-	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": c}})
+	in := r.input
+	if in == "" {
+		in = chosen(t, r) + ":" + c
+	}
+	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": in}})
 	eventPath := filepath.Join(t.TempDir(), "event.json")
 	if err := os.WriteFile(eventPath, event, 0o600); err != nil {
 		t.Fatal(err)
@@ -167,16 +215,29 @@ func runImport(t *testing.T, r importRun) (inproc.Result, *githubapi.Server) {
 			"GITHUB_REPOSITORY":                      repo,
 			"GITHUB_REPOSITORY_OWNER":                org,
 			"KEYRING":                                keyring,
-			"APP":                                    chosen(t, r),
+			"SECRETMANAGER_API_URL":                  sm.URL(),
 			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
 			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",
 		},
-		Files: map[string]string{"config/github/apps/labels.json": manifest(t, "labels")},
+		Files: manifestFiles(t, r.manifests),
 		Fake:  fake,
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
 		return appimport.Main(runner, dir, env, stdout, stderr)
 	})
-	return res, api
+	return res, api, sm
+}
+
+// manifestFiles are the repository's manifests of roles (labels when none), as checkout files.
+func manifestFiles(t *testing.T, roles []string) map[string]string {
+	t.Helper()
+	if roles == nil {
+		roles = []string{"labels"}
+	}
+	files := map[string]string{}
+	for _, role := range roles {
+		files["config/github/apps/"+role+".json"] = manifest(t, role)
+	}
+	return files
 }
 
 // imports are the calls that import a key version.
@@ -200,7 +261,7 @@ func kmsCalls(res inproc.Result) []fakecli.Call {
 	return out
 }
 
-// Scenario: A code becomes a key version
+// Scenario: A code becomes a key version (given as the copied string t49-tackler-labels:<code>)
 func TestACodeBecomesAKeyVersion(t *testing.T) {
 	res, _ := runImport(t, importRun{})
 	if res.Code != 0 {
@@ -325,10 +386,10 @@ func TestAnAppWithOtherPermissionsIsRefused(t *testing.T) {
 	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
 
-// Scenario: A malformed code stops before any call
+// Scenario: A malformed code stops before any call (the code part of the copied string)
 func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
 	res, api := runImport(t, importRun{code: "abc/../x"})
-	stopsWithoutImport(t, res, "code")
+	stopsWithoutImport(t, res, "copy the whole string from the setup page")
 	for _, c := range kmsCalls(res) {
 		t.Errorf("Cloud KMS call for a malformed code: %s", c.Line())
 	}
@@ -423,7 +484,7 @@ func TestTheImportActsAsTheJobsGoogleSignIn(t *testing.T) {
 	}
 }
 
-// chosen is the App the run was started for.
+// chosen is the App the copied string names.
 func chosen(t *testing.T, r importRun) string {
 	if r.app != "" {
 		return r.app
@@ -431,11 +492,12 @@ func chosen(t *testing.T, r importRun) string {
 	return labelsName(t)
 }
 
-// Scenario: An App other than the one chosen is imported and the run says so
+// Scenario: An App other than the one chosen is imported and the run says so (the string
+// names the repos App, the code is the labels App's)
 func TestAnAppOtherThanTheOneChosenIsImportedAndTheRunSaysSo(t *testing.T) {
-	res, _ := runImport(t, importRun{app: "t49-tackler-repos"})
+	res, _ := runImport(t, importRun{app: "t49-tackler-repos", manifests: []string{"labels", "repos"}})
 	if res.Code == 0 {
-		t.Errorf("exit 0, want a stop: the run is named after another App")
+		t.Errorf("exit 0, want a stop: the string names another App")
 	}
 	if n := len(imports(res)); n != 1 {
 		t.Errorf("%d key imports, want 1: the code is used, so its App gets its key", n)

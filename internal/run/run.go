@@ -12,12 +12,14 @@ import (
 )
 
 // Command is one external call. Env is the whole environment (nil means empty, never
-// inherited). Stdout and Stderr, when set, also receive the output as it comes.
+// inherited). Stdout and Stderr, when set, also receive the output as it comes. Stdin, when
+// set, is the program's standard input (none otherwise).
 type Command struct {
 	Name           string
 	Args           []string
 	Dir            string
 	Env            []string
+	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
 
@@ -44,6 +46,7 @@ func (Exec) Run(c Command) (Result, error) {
 	cmd := exec.Command(c.Name, c.Args...)
 	cmd.Dir = c.Dir
 	cmd.Env = append([]string{}, c.Env...)
+	cmd.Stdin = c.Stdin
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = tee(&out, c.Stdout), tee(&errb, c.Stderr)
 	err := cmd.Run()

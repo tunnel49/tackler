@@ -3,7 +3,8 @@
 // in-process, each in a fresh working directory: planid.Main with a fake GitHub API
 // (internal/testsupport/githubapi), and, to make "a sealed plan", stage.Main's `plan-run` with
 // the in-process fake gcloud and tofu (fakecli.InProcess), whose sealed-plan/ is copied into the
-// next run's fetched/ and whose plan ID is read from its run page. They never compute a hash.
+// next run's fetched/ and whose plan ID is read from its run page. They never compute a hash
+// but to reseal a changed record (resealed, change sealed-untaint).
 // planid.Main is given no runner; noProgram checks that its package can't start a program.
 //
 // This file holds the conventions of the spec (a valid check, a sealed plan, a valid open,
@@ -166,6 +167,39 @@ func showJSON(changes []moduleChange) string {
 type seal struct {
 	stage   string         // the stage with changes; default 1-resman
 	changes []moduleChange // default: modules labels and repos
+	// untaint, when set, are the objects to untaint in the stage (change sealed-untaint): the
+	// run is given them, and the stage's state holds them tainted.
+	untaint []string
+}
+
+// taintedState is a state, as `tofu state pull` prints it, holding the service
+// google_cloud_run_v2_service.tackler and the label module.labels.github_label.this["tackler/bug"],
+// both tainted.
+const taintedState = `{"version": 4, "serial": 7, "lineage": "l", "outputs": {}, "resources": [
+  {"mode": "managed", "type": "google_cloud_run_v2_service", "name": "tackler",
+   "instances": [{"status": "tainted", "attributes": {"name": "tackler"}}]},
+  {"module": "module.labels", "mode": "managed", "type": "github_label", "name": "this", "each": "map",
+   "instances": [{"index_key": "tackler/bug", "status": "tainted", "attributes": {"name": "bug"}}]}
+]}
+`
+
+// untaintRules answer for an untaint in s's stage: its state, then the untainted copy wherever
+// the command makes it (tried after planRunRules).
+func untaintRules(s seal) (first, last []fakecli.Rule) {
+	if len(s.untaint) == 0 {
+		return nil, nil
+	}
+	first = []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: taintedState}, "tofu", "state", "pull").In("tofu/" + s.stage)}
+	plan := fakecli.Answer{Stdout: "No changes. Your infrastructure matches the configuration.\n", Files: map[string]string{"plan.tfplan": "saved plan of the untainted copy"}}
+	if len(s.changes) > 0 {
+		plan = fakecli.Answer{Stdout: "Plan: 1 to add, 0 to change, 0 to destroy.\n", Exit: 2, Files: map[string]string{"plan.tfplan": "saved plan of the untainted copy"}}
+	}
+	last = []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: "OpenTofu has been successfully initialized!\n"}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"),
+		fakecli.Prefix(plan, "tofu", "plan"),
+	}
+	return first, last
 }
 
 func short(stage string) string { return stage[strings.Index(stage, "-")+1:] }
@@ -222,7 +256,9 @@ func ringListing() string {
 	return "[" + strings.Join(entries, ",") + "]"
 }
 
-var planIDLine = regexp.MustCompile("^Plan ID: `([0-9]+-[0-9a-f]{16})`$")
+// planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
+// ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+-[0-9a-f]{16})\n```$")
 
 // sealedPlan runs a valid `stage plan-run` with run number 555 at the commit and returns the
 // directory sealed-plan/ it left and its plan ID, as its run page shows it.
@@ -240,21 +276,32 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		"KEYRING":       keyring,
 		"GITHUB_RUN_ID": "555",
 		"GITHUB_SHA":    commit,
+		// The repository's address (change plan-id-copy-and-apply-link).
+		"GITHUB_SERVER_URL": "https://github.com",
+		"GITHUB_REPOSITORY": "tunnel49/tackler",
 	}
+	if len(s.untaint) > 0 {
+		env["UNTAINT_STAGE"] = s.stage
+		env["UNTAINT"] = strings.Join(s.untaint, " ")
+	}
+	first, last := untaintRules(s)
 	fake := fakecli.InProcess(t)
+	fake.Answer(t, first...)
 	fake.Answer(t, planRunRules(s)...)
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Fake: fake},
+	fake.Answer(t, last...)
+	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
+	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
+	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
-			return stage.Main(fake.Runner(), dir, []string{"plan-run"}, env, stdout, stderr)
+			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})
 	if res.Code != 0 {
 		t.Fatalf("making a sealed plan: stage plan-run exited %d\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	var ids []string
-	for _, l := range strings.Split(res.Summary, "\n") {
-		if m := planIDLine.FindStringSubmatch(l); m != nil {
-			ids = append(ids, m[1])
-		}
+	for _, m := range planIDBlock.FindAllStringSubmatch(res.Summary, -1) {
+		ids = append(ids, m[1])
 	}
 	if len(ids) != 1 {
 		t.Fatalf("making a sealed plan: the run page of stage plan-run shows %d plan IDs, want 1\nsummary:\n%s", len(ids), res.Summary)

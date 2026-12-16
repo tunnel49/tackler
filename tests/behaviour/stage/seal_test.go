@@ -67,15 +67,15 @@ func sealRun(t *testing.T, r planRun) inproc.Result {
 	return startRun(t, r)
 }
 
-var planIDLine = regexp.MustCompile("^Plan ID: `([0-9]+-[0-9a-f]{16})`$")
+// planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
+// ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+-[0-9a-f]{16})\n```$")
 
 // planIDs are the plan IDs on the run page, in order.
 func planIDs(summary string) []string {
 	var out []string
-	for _, l := range strings.Split(summary, "\n") {
-		if m := planIDLine.FindStringSubmatch(l); m != nil {
-			out = append(out, m[1])
-		}
+	for _, m := range planIDBlock.FindAllStringSubmatch(summary, -1) {
+		out = append(out, m[1])
 	}
 	return out
 }
@@ -85,7 +85,7 @@ func planIDOf(t *testing.T, res inproc.Result) string {
 	t.Helper()
 	ids := planIDs(res.Summary)
 	if len(ids) != 1 {
-		t.Fatalf("the run page shows %d plan IDs (lines \"Plan ID: `<id>`\"), want 1\nexit %d, stderr:\n%s\nsummary:\n%s", len(ids), res.Code, res.Stderr, res.Summary)
+		t.Fatalf("the run page shows %d plan IDs (a line \"Plan ID:\" and the ID in its own code block), want 1\nexit %d, stderr:\n%s\nsummary:\n%s", len(ids), res.Code, res.Stderr, res.Summary)
 	}
 	return ids[0]
 }
@@ -261,12 +261,19 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 	if sec == "" {
 		t.Fatalf("no section `## Stage to apply: 1-resman`:\n%s", res.Summary)
 	}
+	// Scenario: The plan ID on the run page (change plan-id-copy-and-apply-link): the line
+	// `Plan ID:`, an empty line, then the ID alone between two lines of three backticks.
 	ids := planIDs(sec)
 	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555-") {
-		t.Errorf("the section holds plan IDs %q, want one line matching ^Plan ID: `555-[0-9a-f]{16}`$:\n%s", ids, sec)
+		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / 555-[0-9a-f]{16} / ```:\n%s", ids, sec)
+	}
+	// Right after the block, an empty line and the line on how to apply it, linking to Setup ·
+	// Apply's workflow page.
+	link := "To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval."
+	if len(ids) == 1 && !strings.Contains(sec, "\n```\n"+ids[0]+"\n```\n\n"+link+"\n") {
+		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", link, sec)
 	}
 	for _, l := range []string{
-		"To apply it, start Setup · Apply with this plan ID. Starting that run is the approval.",
 		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.",
 	} {
 		if !hasLine(sec, l) {
@@ -292,6 +299,10 @@ func TestThePlanIDIsShownOnce(t *testing.T) {
 		t.Errorf("the plan ID is not in the last section:\n%s", res.Summary)
 	}
 	id := planIDOf(t, res)
+	// Change plan-id-copy-and-apply-link: the ID itself appears exactly once on the run page.
+	if n := strings.Count(res.Summary, id); n != 1 {
+		t.Errorf("the plan ID %s appears %d times in GITHUB_STEP_SUMMARY, want 1:\n%s", id, n, res.Summary)
+	}
 	if strings.Contains(res.Output, id) {
 		t.Errorf("the plan ID %s appears in GITHUB_OUTPUT:\n%s", id, res.Output)
 	}

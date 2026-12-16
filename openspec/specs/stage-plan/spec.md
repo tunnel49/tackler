@@ -13,10 +13,18 @@ directory that holds `tofu/1-resman/`, with the settings `SEED_PROJECT=example-s
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
 access (that of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
 state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), and `tofu` succeeds. How the access is obtained
-is in the design (by impersonation, after the job's single sign-in).
+is in the design (by impersonation, after the job's single sign-in). In a valid run
+`config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
+`planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
+listed with the job's own sign-in, has one enabled version, unless the scenario says otherwise;
+only stage `2-workloads` looks at them.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
+Where a scenario plans the repository's own `tofu/2-workloads/`, the run also has the settings
+that stage declares beyond a valid run's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`,
+`SEED_PROJECT_NUMBER=123456789012`, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:`
+followed by 64 `a`.
 
 ## Requirements
 
@@ -78,7 +86,9 @@ OpenTofu.
 ### Requirement: Plan creates and changes nothing
 The command SHALL NOT create or change any state, lock, bucket or object, in Google Cloud or
 elsewhere, beyond its saved plan and its results, and SHALL NOT change the job's Google Cloud
-sign-in or configuration. Every `tofu init` and `tofu plan` SHALL hold no state lock.
+sign-in or configuration. Every `tofu init` and `tofu plan` SHALL hold no state lock. A stage
+with objects to import (spec `stage-import`) MAY write a copy of its state only to a scratch
+copy of the stage in the working directory, removed before the command ends.
 
 #### Scenario: No lock is taken
 - **WHEN** a valid run is made
@@ -86,8 +96,8 @@ sign-in or configuration. Every `tofu init` and `tofu plan` SHALL hold no state 
 
 #### Scenario: No writing command is called
 - **WHEN** any run is made, valid or stopped
-- **THEN** nothing it runs creates or changes anything in Google Cloud or in the job's Google Cloud sign-in or configuration: every `gcloud` call only reads, and no `tofu` call other than `init`, `plan` and `show` is made
-- **AND** no file other than the saved plan, `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` is written, so no credential file
+- **THEN** nothing it runs creates or changes anything in Google Cloud or in the job's Google Cloud sign-in or configuration: every `gcloud` call only reads, and no `tofu` call other than `init`, `plan` and `show` is made, but for a stage with objects to import the reading of the providers' schema, the reading of the stage's state and the writing of the seeded copy to the scratch copy's own local state
+- **AND** no file other than the saved plan, `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` is written, so no credential file, but the scratch copy, which does not exist afterwards
 
 ### Requirement: The state and the saved plan are encrypted with the stage's key
 Every `tofu` call SHALL get the environment variable `TF_ENCRYPTION` holding OpenTofu encryption
@@ -187,11 +197,10 @@ Text the command writes itself (usage, messages, outputs, summary) SHALL NOT con
 
 ### Requirement: The plan reads nothing but its own stage's state and the names of the keys
 The command SHALL read, in Google Cloud, only its own stage's state object (its generation, and
-the state OpenTofu reads through the stage's backend), for stage `1-resman` the object stage 0
-hands on (`outputs/0-bootstrap.json`), for stage `2-workloads` the object stage 1 hands on
-(`outputs/1-resman.json`), and the list of the key ring's keys with their labels. It
-SHALL NOT read a key's versions or material, any other object of the key ring, the bucket's
-settings or another stage's state.
+the state OpenTofu reads through the stage's backend), the object the previous stage hands on
+(`outputs/0-bootstrap.json` for `1-resman`, `outputs/1-resman.json` for `2-workloads`), the key
+ring's keys with their labels, and for `2-workloads` the App keys' version states. It SHALL read
+nothing else: no key material, no other object of the ring, no bucket setting, no other state.
 
 #### Scenario: Only the stage's own state is read
 - **WHEN** a valid run is made and `tofu plan` exits 2
@@ -203,6 +212,11 @@ settings or another stage's state.
 - **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
 - **THEN** the only state read is `gs://example-state/2-workloads/default.tfstate`, and no state or prefix of stage `1-resman` is read (`gs://example-state/1-resman/…`)
 - **AND** the only other object of the bucket read is `gs://example-state/outputs/1-resman.json`, so `gs://example-state/outputs/0-bootstrap.json` is not read
+
+#### Scenario: Stage 2 reads only the App keys' versions
+- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
+- **THEN** the only Cloud KMS reads are one listing of the key ring's keys and one listing of the versions of each of `app-readonly`, `app-repos`, `app-labels` and `app-planning`, made with the job's own sign-in
+- **AND** no state key's versions are read, no key's material or public key is read, and nothing is signed
 
 ### Requirement: OpenTofu gets no GitHub or Gandi credential
 OpenTofu SHALL get the placeholder `none` as every module's GitHub token,
@@ -240,20 +254,20 @@ that access can't be obtained, the command SHALL stop, naming the account, and m
 - **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
 - **AND** the stage's state is not read and it calls no `tofu`
 
-### Requirement: A stage that would adopt an object is not planned
-When the stage's code has an `import` block for an object that is not in the stage's state, the
-command SHALL stop before OpenTofu plans the stage, naming the stage and every such object and
-saying that the stage needs an approved run that reads the live objects. It SHALL tell this from
-the stage's code and state alone, reading no live object. An `import` block for an object already
-in the state SHALL NOT stop it.
+### Requirement: A stage that would adopt an undescribed object is not planned
+When the stage's code has an `import` block for an object that is not in the stage's state and
+the stage holds no description of it (spec `stage-import`), the command SHALL stop before
+OpenTofu plans the stage, naming the stage and every such object and saying that a description
+is needed. It SHALL tell this from the stage's code and state alone, reading no live object. An
+`import` block for an object already in the state SHALL NOT stop it.
 
 #### Scenario: The code adopts an object not yet in the state
-- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block with `to = google_folder.units` and `id = "folders/123"`, and the stage's state, as OpenTofu shows it, holds no resource at `google_folder.units`
-- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units` and `needs an approved run that reads the live objects`
+- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block with `to = google_folder.units` and `id = "folders/123"`, `tofu/1-resman/` holds no description, and the stage's state, as OpenTofu shows it, holds no resource at `google_folder.units`
+- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units`, `no description` and `tofu/1-resman/imports/`
 - **AND** OpenTofu does not plan the stage (no `tofu plan` call), nothing is read in Google Cloud but the stage's own state, and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` are unchanged
 
 #### Scenario: Every object to adopt is named
-- **WHEN** a valid run is made, `tofu/1-resman/` holds `import` blocks for `google_folder.units`, `google_folder.audit` and `module.repos.github_repository.repo["loom"]`, in two files, and the stage's state holds only `google_folder.audit`
+- **WHEN** a valid run is made, `tofu/1-resman/` holds `import` blocks for `google_folder.units`, `google_folder.audit` and `module.repos.github_repository.repo["loom"]`, in two files, and no description, and the stage's state holds only `google_folder.audit`
 - **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units, module.repos.github_repository.repo["loom"]` (sorted, the object already in the state left out)
 - **AND** OpenTofu does not plan the stage
 
@@ -262,7 +276,7 @@ in the state SHALL NOT stop it.
 - **THEN** the command exits 0 and `tofu/1-resman/plan.tfplan` exists afterwards, as for any plan with changes
 
 #### Scenario: Import blocks in every kind of code file count
-- **WHEN** a valid run is made with the stage's state holding no `google_folder.units`, and `tofu/1-resman/` holds an `import` block for `google_folder.units` only in `adopt.tf.json`, and again only in `adopt.tofu`, and again only in `adopt.tofu.json`
+- **WHEN** a valid run is made with the stage's state holding no `google_folder.units` and no description, and `tofu/1-resman/` holds an `import` block for `google_folder.units` only in `adopt.tf.json`, and again only in `adopt.tofu`, and again only in `adopt.tofu.json`
 - **THEN** each time it stops with a message that contains `stage 1-resman would adopt google_folder.units`
 
 #### Scenario: A commented-out import block does not count
@@ -275,14 +289,19 @@ in the state SHALL NOT stop it.
 - **AND** OpenTofu does not plan the stage
 
 ### Requirement: An adoption Plan can't check is refused
-An `import` block whose object can't be told from the code alone, one with `for_each` or whose
-`to` is not one literal address, SHALL stop the command as an adoption would, before OpenTofu
-plans the stage, saying that each object to adopt needs its own `import` block. A code file it
-can't read SHALL stop it too, naming the file.
+An `import` block whose object can't be told from the code alone, one with `for_each`, whose
+`to` is not one literal address or whose `id` is not one literal string, SHALL stop the command
+as an adoption would, before OpenTofu plans the stage, saying that each object to adopt needs
+its own `import` block. A code file it can't read SHALL stop it too, naming the file.
 
 #### Scenario: An import block with for_each or a computed address
 - **WHEN** a valid run is made and `tofu/1-resman/adopt.tf` holds an `import` block with `for_each = var.folders` and `to = google_folder.f[each.key]`, and again one with `to = google_folder.f[local.name]` and no `for_each`, whatever the stage's state holds
 - **THEN** each time it stops with a message that contains `stage 1-resman has an import block Plan can't check` and `its own import block`
+- **AND** OpenTofu does not plan the stage
+
+#### Scenario: An import block with a computed ID
+- **WHEN** a valid run is made and `tofu/1-resman/maintenance.tf` holds a dated `import` block with `to = google_folder.units` and `id = "folders/${var.units_id}"`, and again `id = local.units_id`, whatever the stage's state holds
+- **THEN** each time it stops with a message that contains `stage 1-resman has an import block Plan can't check`
 - **AND** OpenTofu does not plan the stage
 
 #### Scenario: A code file Plan can't read
@@ -483,3 +502,95 @@ stage's read-only access.
 #### Scenario: Stage 1 doesn't need stage 2's object
 - **WHEN** a valid run is made and `gs://example-state/outputs/1-resman.json` does not exist
 - **THEN** the command exits 0 and `gs://example-state/outputs/1-resman.json` is not read
+
+### Requirement: Stage 2 leaves out a module whose App isn't ready
+When planning `2-workloads`, the command SHALL leave out of the plan each module with a GitHub
+credential (`repos`, `labels`, `planning`) whose App, or the read-only App, isn't ready, and plan
+the rest. An App `<role>` is ready when `config/github/apps/<role>.json` is its manifest,
+`<role>.client-id` beside it holds a client ID, and the one key labelled `tackler-role=app-<role>`
+has an enabled version. Nothing in a module left out is planned.
+
+#### Scenario: Every App is ready
+- **WHEN** `stage plan 2-workloads` is run with valid settings, `tofu/2-workloads/` exists, `config/github/apps/` holds main's manifests and client IDs, and each App key has an enabled version
+- **THEN** no module is left out: OpenTofu plans the whole stage
+
+#### Scenario: A module's App isn't ready
+- **WHEN** a run as in "Every App is ready" is made, but `config/github/apps/planning.client-id` is missing, and again but the key labelled `tackler-role=app-planning` has no enabled version (only a version pending import, disabled or destroyed), and again but no key carries that label
+- **THEN** each time the command exits 0, module `planning` is left out of the plan (design.md of `missing-app-blocks-only-its-modules`, Decision 1), and modules `repos` and `labels` and everything outside the modules are planned
+
+#### Scenario: The read-only App isn't ready
+- **WHEN** a run as in "Every App is ready" is made, but the key labelled `tackler-role=app-readonly` has no enabled version
+- **THEN** the command exits 0 and modules `repos`, `labels` and `planning` are all left out, and everything outside them is planned
+
+#### Scenario: A module left out reports no changes
+- **WHEN** a run as in "A module's App isn't ready" (no client ID) is made in which the stage's state holds objects of `module.planning` that its code would change, and `tofu show -json` lists changes only at `module.labels`
+- **THEN** `GITHUB_OUTPUT` holds `changes=true` and `modules=labels`
+
+#### Scenario: Other stages check no App
+- **WHEN** a valid run is made with no `config/github/apps/` and a key ring whose App keys have no enabled version
+- **THEN** the command exits 0, no module is left out and no key's versions are read
+
+### Requirement: The run page names each module left out and what to do
+When stage 2 leaves out a module, the command SHALL append after the stage's section a section
+naming each module left out, its App, what is missing, and where to fix it: the sign-in page's
+`/setup?app=<App>` (`/setup` when the App's manifest can't be read), and `Setup · Import an App
+key` when the App's key is what is missing. When no module is left out, it SHALL append no such
+section.
+
+#### Scenario: A module left out for its client ID
+- **WHEN** a run as in "A module's App isn't ready" is made with `config/github/apps/planning.client-id` missing
+- **THEN** `GITHUB_STEP_SUMMARY` gains, after the section `## Stage 2-workloads`, a section that starts with `## Stage 2-workloads: modules left out` and holds a line that starts with `` - `planning` `` and contains `t49-tackler-tracking`, `config/github/apps/planning.client-id` and `https://tackler-737222645890.europe-north1.run.app/setup?app=t49-tackler-tracking`
+- **AND** no line in it names `repos` or `labels`, and no line contains `tunnel49.github.io`
+
+#### Scenario: A module left out for its key
+- **WHEN** a run as in "A module's App isn't ready" is made with the key labelled `tackler-role=app-planning` holding no enabled version
+- **THEN** the line for `planning` contains `tackler-role=app-planning`, `no enabled version`, `Setup · Import an App key` and `https://tackler-737222645890.europe-north1.run.app/setup?app=t49-tackler-tracking`
+
+#### Scenario: A module left out for its manifest
+- **WHEN** a run as in "A module's App isn't ready" is made with `config/github/apps/planning.json` missing
+- **THEN** the line for `planning` contains `config/github/apps/planning.json` and `https://tackler-737222645890.europe-north1.run.app/setup`, and no `?app=`
+
+#### Scenario: Modules left out for the read-only App
+- **WHEN** a run as in "The read-only App isn't ready" is made
+- **THEN** the section holds a line for each of `labels`, `planning` and `repos`, in that order, each containing `t49-tackler-plan` and `tackler-role=app-readonly`
+
+#### Scenario: No section when nothing is left out
+- **WHEN** a run as in "Every App is ready" is made
+- **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-workloads: modules left out`
+
+### Requirement: App readiness that can't be read stops the plan
+When the command can't tell whether an App key has an enabled version, it SHALL stop, naming the
+key and holding Google's reason, rather than leave a module out or plan it.
+
+#### Scenario: An App key's versions can't be listed
+- **WHEN** a run as in "Every App is ready" is made, but listing the versions of the key labelled `tackler-role=app-labels` fails, `gcloud` printing `PERMISSION_DENIED: example-denial` on stderr
+- **THEN** it stops with a message that contains `tackler-role=app-labels` and `PERMISSION_DENIED: example-denial`
+- **AND** it calls no `tofu plan`
+
+### Requirement: Stage 2 gets the sign-in image's digest as a setting
+The input `signin_image` SHALL get the setting `SIGNIN_IMAGE` as the inputs of the table in "A
+stage gets the settings it declares" get theirs: only when the stage declares it, a missing or
+empty value stops the plan before anything is called, and a caller's own value never reaches
+OpenTofu.
+
+#### Scenario: Stage 2 gets the sign-in image's digest
+- **WHEN** `stage plan 2-workloads` is run with valid settings, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:` followed by 64 `a`, with `tofu/2-workloads/` declaring `signin_image`
+- **THEN** the command exits 0 and OpenTofu gets `signin_image` = `sha256:` followed by 64 `a`
+
+#### Scenario: Stage 2 stops without the image's digest
+- **WHEN** `stage plan 2-workloads` is run as in "Stage 2 gets the sign-in image's digest" but with `SIGNIN_IMAGE` unset, and again empty
+- **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
+
+#### Scenario: Only a stage that declares it gets the digest
+- **WHEN** a valid run is made with `SIGNIN_IMAGE` unset and `TF_VAR_signin_image=sha256:` followed by 64 `b` in its environment, `tofu/1-resman/` not declaring `signin_image`
+- **THEN** the command exits 0, and OpenTofu gets no `signin_image`
+- **AND** the caller's value reaches no `tofu` call
+
+### Requirement: The sign-in page's address comes from the sign-in App's manifest
+The address the reasons link to SHALL be the callback URL of the sign-in App's manifest,
+`config/github/apps/signin.json`, without its path; when a module is left out and that address
+can't be read, the command SHALL stop, naming the file.
+
+#### Scenario: The sign-in page's address can't be read
+- **WHEN** a run as in "A module's App isn't ready" is made with `config/github/apps/signin.json` missing
+- **THEN** the command stops with a message that names `config/github/apps/signin.json`

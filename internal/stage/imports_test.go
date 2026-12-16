@@ -54,7 +54,7 @@ func TestFinderFindsANativeImportBlock(t *testing.T) {
 	got := findImports(t, map[string]string{
 		"adopt.tf": "import {\n  to = google_folder.units\n  id = \"folders/123\"\n}\n",
 	})
-	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.units"})
+	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.units", ID: `"folders/123"`})
 }
 
 // Scenario: An import block with for_each or a computed address
@@ -62,7 +62,7 @@ func TestFinderRecordsForEach(t *testing.T) {
 	got := findImports(t, map[string]string{
 		"adopt.tf": "import {\n  for_each = var.folders\n  to       = google_folder.f[each.key]\n  id       = each.value\n}\n",
 	})
-	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.f[each.key]", ForEach: true})
+	wantBlocks(t, got, stage.ImportBlock{File: "adopt.tf", Line: 1, To: "google_folder.f[each.key]", ID: "each.value", ForEach: true})
 }
 
 // Scenario: A commented-out import block does not count
@@ -91,7 +91,7 @@ import { # a comment after the brace
 }
 `,
 	})
-	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 18, To: "google_folder.e"})
+	wantBlocks(t, got, stage.ImportBlock{File: "main.tf", Line: 18, To: "google_folder.e", ID: `"folders/1"`})
 }
 
 // Scenario: A commented-out import block does not count
@@ -139,11 +139,11 @@ func TestFinderReadsTheFilesOpenTofuReads(t *testing.T) {
 		"dir.tf/placeholder": "",
 	})
 	wantBlocks(t, got,
-		stage.ImportBlock{File: "a.tf", Line: 1, To: "google_folder.a"},
-		stage.ImportBlock{File: "b.tofu", Line: 2, To: "google_folder.b"},
-		stage.ImportBlock{File: "c_override.tf", Line: 1, To: "google_folder.c"},
-		stage.ImportBlock{File: "z.tf", Line: 2, To: "google_folder.z1"},
-		stage.ImportBlock{File: "z.tf", Line: 6, To: "google_folder.z2"},
+		stage.ImportBlock{File: "a.tf", Line: 1, To: "google_folder.a", ID: `"x"`},
+		stage.ImportBlock{File: "b.tofu", Line: 2, To: "google_folder.b", ID: `"x"`},
+		stage.ImportBlock{File: "c_override.tf", Line: 1, To: "google_folder.c", ID: `"x"`},
+		stage.ImportBlock{File: "z.tf", Line: 2, To: "google_folder.z1", ID: `"x"`},
+		stage.ImportBlock{File: "z.tf", Line: 6, To: "google_folder.z2", ID: `"x"`},
 	)
 }
 
@@ -157,7 +157,7 @@ func TestFinderReadsJSONCode(t *testing.T) {
 		"d.tf.json":   `{"locals": {"import": {"to": "google_folder.nested"}}}`,
 	})
 	wantBlocks(t, got,
-		stage.ImportBlock{File: "a.tf.json", Line: 1, To: "google_folder.a"},
+		stage.ImportBlock{File: "a.tf.json", Line: 1, To: "google_folder.a", ID: `"x"`},
 		stage.ImportBlock{File: "b.tofu.json", Line: 3, To: "google_folder.b1"},
 		stage.ImportBlock{File: "b.tofu.json", Line: 3, To: "google_folder.b2[each.key]", ForEach: true},
 		stage.ImportBlock{File: "c.tf.json", Line: 1, To: ""},
@@ -232,7 +232,23 @@ func TestFinderReadsToAsOneExpression(t *testing.T) {
 			"import {\n  id = \"x\"\n  to = google_folder.f[\n    local.name\n  ]\n}\n",
 	})
 	wantBlocks(t, got,
-		stage.ImportBlock{File: "adopt.tf", Line: 1, To: `module.repos.github_repository.repo["loom"]`},
-		stage.ImportBlock{File: "adopt.tf", Line: 5, To: "google_folder.f[local.name]"},
+		stage.ImportBlock{File: "adopt.tf", Line: 1, To: `module.repos.github_repository.repo["loom"]`, ID: `"loom"`},
+		stage.ImportBlock{File: "adopt.tf", Line: 5, To: "google_folder.f[local.name]", ID: `"x"`},
+	)
+}
+
+// Scenario: An import block with a computed ID (change import-declared-state): the finder
+// records id as written, a JSON string as a quoted literal, so a template stays one.
+func TestFinderRecordsTheIDExpression(t *testing.T) {
+	got := findImports(t, map[string]string{
+		"a.tf":      "import {\n  to = google_folder.a\n  id = \"folders/${var.units_id}\"\n}\nimport {\n  to = google_folder.b\n  id = local.units_id\n}\n",
+		"b.tf.json": `{"import": [{"to": "google_folder.c", "id": "folders/${var.x}"}, {"to": "google_folder.d", "id": 5}, {"to": "google_folder.e"}]}`,
+	})
+	wantBlocks(t, got,
+		stage.ImportBlock{File: "a.tf", Line: 1, To: "google_folder.a", ID: `"folders/${var.units_id}"`},
+		stage.ImportBlock{File: "a.tf", Line: 5, To: "google_folder.b", ID: "local.units_id"},
+		stage.ImportBlock{File: "b.tf.json", Line: 1, To: "google_folder.c", ID: `"folders/${var.x}"`},
+		stage.ImportBlock{File: "b.tf.json", Line: 1, To: "google_folder.d", ID: "5"},
+		stage.ImportBlock{File: "b.tf.json", Line: 1, To: "google_folder.e"},
 	)
 }

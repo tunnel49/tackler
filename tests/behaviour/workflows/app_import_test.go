@@ -1,5 +1,5 @@
 // Behaviour tests for .github/workflows/app-import.yaml, one per scenario of the requirement
-// "The App import workflow only runs the command, named after its App" in
+// "The App import workflow only runs the command, started with the copied string" in
 // openspec/specs/app-key-import/spec.md. The workflow is read as text,
 // with the line reader in lines_test.go.
 package workflows_test
@@ -12,8 +12,8 @@ import (
 
 const appImportWorkflow = "app-import.yaml"
 
-// Scenario: The workflow is started by hand with a code and its App
-func TestTheAppImportIsStartedByHandWithACode(t *testing.T) {
+// Scenario: The workflow is started by hand with the copied string
+func TestTheAppImportIsStartedByHandWithTheCopiedString(t *testing.T) {
 	_, lines := read(t, appImportWorkflow)
 	on := topLevel(lines, "on")
 	if on < 0 {
@@ -54,11 +54,11 @@ func TestTheAppImportIsStartedByHandWithACode(t *testing.T) {
 			break
 		}
 	}
-	if strings.Join(inputs, ",") != "code,app" || required["code"] != "true" || required["app"] != "true" {
-		t.Errorf("inputs %v (required %v), want two required inputs, code and app", inputs, required)
+	if strings.Join(inputs, ",") != "code" || required["code"] != "true" {
+		t.Errorf("inputs %v (required %v), want one required input, code (the copied string)", inputs, required)
 	}
-	if want := "t49-tackler-labels,t49-tackler-plan,t49-tackler-repos,t49-tackler-tracking"; strings.Join(sorted(options), ",") != want {
-		t.Errorf("app options %v, want the four App names %s", options, want)
+	if len(options) != 0 {
+		t.Errorf("options %v, want none: the copied string names the App", options)
 	}
 	envs := 0
 	for _, l := range lines {
@@ -123,12 +123,12 @@ func TestImportsStartedOneAfterAnotherAllRun(t *testing.T) {
 	}
 }
 
-// Scenario: The run is named after the App
-func TestTheImportRunIsNamedAfterTheApp(t *testing.T) {
+// Scenario: The run name holds no input
+func TestTheImportRunNameHoldsNoInput(t *testing.T) {
 	_, lines := read(t, appImportWorkflow)
 	i := topLevel(lines, "run-name")
-	if i < 0 || !strings.Contains(lines[i].value, "${{ inputs.app }}") {
-		t.Errorf("run-name doesn't name the App (inputs.app)")
+	if i >= 0 && strings.Contains(lines[i].value, "inputs") {
+		t.Errorf("line %d: run-name %q refers to an input; the copied string holds the one-time code", lines[i].n, lines[i].value)
 	}
 }
 

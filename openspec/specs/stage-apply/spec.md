@@ -36,7 +36,9 @@ plans are read and compared are in design.md; the scenarios state only what resu
 `repos.json`, `labels.json` and `planning.json` and, beside each, its client ID
 `<role>.client-id` holding `Iv-<role>`; with the valid apply's settings and
 `PLANNED_GENERATION=1700000000000003`,
-`GITHUB_REPOSITORY_OWNER=tunnel49` and `GITHUB_API_URL` naming the fake GitHub API. In it the
+`GITHUB_REPOSITORY_OWNER=tunnel49`, `GITHUB_API_URL` naming the fake GitHub API,
+`SIGNIN_IMAGE` naming a built sign-in image by its digest (`sha256:` followed by 64 hexadecimal
+digits) and `SIGNIN_IMAGE_LAYOUT` a layout holding that image (spec `signin-image`). In it the
 read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` gives
 `ya29.token-rw`; the state object's generation is `1700000000000003`; the key ring holds, for
 each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
@@ -44,12 +46,17 @@ each App role `readonly`, `repos`, `labels` and `planning`, one key labelled
 manifest names (`t49-tackler-plan`, `-repos`, `-labels`, `-tracking`) installed on `tunnel49`, accepts an App's login only when Cloud KMS
 signed it with that App's key, and makes a token only for permissions the App has; and the
 approved plan and the new plan both update `module.labels.github_label.bug` (its `color`), so
-the approved plan changes the module `labels`. "A read token for
+the approved plan changes the module `labels`; the sealed plan left out no module, unless the
+scenario says otherwise (a sealed plan that left modules out holds, among the files `plan-id
+open` lays, the Plan run's record of them and why). "A read token for
 `<module>`" is a token the fake GitHub API made for `t49-tackler-plan` with exactly the
 permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
 made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module
 credentials" are every token the run made. A module's credential "reaches OpenTofu as its
 token" when OpenTofu gets it as that module's token.
+Where a scenario applies the repository's own `tofu/2-workloads/`, the run also has the settings
+that stage declares beyond a valid stage 2 apply's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` and
+`SEED_PROJECT_NUMBER=123456789012`.
 
 ## Requirements
 
@@ -146,8 +153,9 @@ No setting SHALL turn reading the live objects off.
 ### Requirement: Plans that propose the same changes agree
 The plans SHALL agree when they create, change, replace, move or delete the same objects, change
 the same attributes of each to the same planned values, and change the same outputs. What an
-object held before, and attributes neither plan changes, SHALL NOT count. (Plans that import an
-object never reach the comparison: requirement "Apply adopts nothing".)
+object held before, and attributes neither plan changes, SHALL NOT count. A sealed import
+(spec `stage-import`) counts as agreeing with the new plan's import of it; any other import never
+reaches the comparison (requirement "Apply adopts only the sealed imports").
 
 #### Scenario: Changes outside Tackler to what the code doesn't set are ignored
 - **WHEN** a valid apply is made, and in the new plan `google_folder.units` was read with another `etag` and `update_time` than the state holds, which neither plan changes, and `google_folder.weave`, which neither plan changes, was read with other `labels` than the state holds
@@ -161,9 +169,16 @@ object never reach the comparison: requirement "Apply adopts nothing".)
 - **WHEN** a valid apply is made and both plans also create `google_folder.audit` with the same `display_name` and an `id` known only after apply
 - **THEN** the stage is applied
 
+#### Scenario: A sealed import agrees with the import that makes it
+- **WHEN** a valid apply is made given the sealed import `google_folder.audit` with its block and description (spec `stage-import`), the approved plan proposing no change to `google_folder.audit` and the new plan importing it with `folders/456`, reading exactly the described object, and changing nothing else about it
+- **THEN** the stage is applied
+
 ### Requirement: Plans that propose different changes stop Apply
 When the approved plan and the new plan don't agree, the command SHALL apply neither, SHALL
-write nothing to the stage's state or objects, and SHALL be refused for a difference.
+change no live object, SHALL record the live objects it read in the stage's state (with the
+access its new plan used, and nothing else but the untaint made before the new plan, spec
+`stage-untaint`), and SHALL be refused for a difference, saying whether the state now records
+the live objects. No other stop of Apply SHALL write to the state.
 
 #### Scenario: The live objects need a change the approver did not see
 - **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`
@@ -189,16 +204,39 @@ write nothing to the stage's state or objects, and SHALL be refused for a differ
 - **WHEN** a valid apply is made but the new plan also changes the output `folders`
 - **THEN** it is refused for a difference
 
+#### Scenario: The state records the live objects
+- **WHEN** a valid stage 2 apply is made, the approved plan also holding no change to `google_cloud_run_v2_service.tackler`, but the new plan also updates its `template`
+- **THEN** it is refused for a difference, and the live objects were recorded in stage `2-workloads`'s state once, with the stage's read-write access and a read token for each module, after the new plan
+- **AND** no write token is made, and the message contains `nothing live was changed`, `the state of stage 2-workloads now records the live objects` and `Setup · Plan`
+
+#### Scenario: Recording the live objects fails
+- **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`, and recording the live objects fails, OpenTofu printing `Error: example failure` on standard error
+- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `nothing was applied to stage 1-resman`, `the state may not have been updated` and `Error: example failure`
+- **AND** nothing is applied
+
+#### Scenario: Other stops record nothing
+- **WHEN** a valid apply is made but the state object's generation is `1700000000000009`, again but OpenTofu's plan exits 1, and again but the new plan also imports `google_folder.audit`
+- **THEN** each time it stops and the live objects are not recorded in the state
+
+#### Scenario: The live objects are recorded after an untaint
+- **WHEN** an untaint apply (spec `stage-untaint`) is made but the new plan also updates `module.labels.github_label.this["tackler/bug"]`
+- **THEN** it is refused for a difference, and the live objects were recorded in the state after the untaint
+- **AND** the message contains `google_cloud_run_v2_service.tackler was untainted` and `the state of stage 2-workloads now records the live objects`
+
 ### Requirement: A difference is shown by name, never by value
-On a difference, the run page SHALL list each object and output that differs, with its action in
-each plan and the names of the attributes that differ, and the message SHALL say what to do
-next. No value from either plan, and no text of the new plan, SHALL appear in stdout, stderr or
-the run page.
+On a difference, the run page and the log SHALL each list each object and output that differs,
+with its action in each plan and the names of the attributes that differ, and the message SHALL
+say what to do next. No value from either plan, and no text of the new plan, SHALL appear in
+stdout, stderr or the run page.
 
 #### Scenario: The run page lists the differences
 - **WHEN** a valid apply is made but the new plan replaces `google_folder.units` instead of updating it, and also updates `google_folder.weave` by changing its `labels`
 - **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 1-resman: not applied`
 - **AND** that section names `google_folder.units` with `update` as the approved plan's action and `replace` as the new plan's, and names `google_folder.weave` with no action in the approved plan, `update` in the new plan, and the attribute `labels`
+
+#### Scenario: The log lists the differences
+- **WHEN** a valid apply is made but the new plan replaces `google_folder.units` instead of updating it, and also updates `google_folder.weave` by changing its `labels`
+- **THEN** stderr holds, before its `::error::` line, a line that names `google_folder.units` with `update` before `replace`, and a line that names `google_folder.weave` with `update` and `labels`
 
 #### Scenario: No value is shown
 - **WHEN** a valid apply is made but the plans change `google_folder.units`'s `display_name` to `value-approved` and to `value-live`, its `labels` hold `label-live` only in the new plan, the new plan changes the output `folders` to `output-live`, and the new plan's text that OpenTofu prints holds `plan-text-live`
@@ -207,7 +245,7 @@ the run page.
 
 #### Scenario: The message says what to do next
 - **WHEN** a valid apply is refused for a difference
-- **THEN** the message contains `Setup · Plan` and `Setup · Apply`
+- **THEN** the message contains `Setup · Plan` and `Setup · Apply`, and neither it nor the run page says to start Setup · Apply again with the same plan ID
 - **AND** none of stdout, stderr and `GITHUB_STEP_SUMMARY` contains `undo them`, `keep them` or `Changes made outside Tackler`
 
 ### Requirement: Apply applies its own plan, never the sealed one
@@ -256,9 +294,9 @@ options for changes made outside Tackler or at a drift check.
 
 ### Requirement: The Apply workflow only runs the commands
 `.github/workflows/apply.yaml` SHALL start only by hand with a plan ID, with no `if:`, no secret
-and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. In
-environment `apply` and concurrency group `tackler-state` it SHALL check the operator, check the
-plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
+and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. Its job
+`apply`, in environment `apply` and concurrency group `tackler-state`, SHALL check the operator,
+check the plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
 `stage apply` once.
 
 #### Scenario: Apply starts by hand with a plan ID
@@ -269,12 +307,12 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 #### Scenario: Apply's workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/apply.yaml` is read as text
 - **THEN** it contains neither `secrets.` nor `create-github-app-token` nor `gandi` (any case), and the only actions its steps use are `actions/checkout`, `./.github/actions/install-toolchain`, `actions/download-artifact` and `google-github-actions/auth`
-- **AND** the workflow's only permission is `contents: read`, and the job's only permissions are `contents: read`, `actions: read` and `id-token: write`
+- **AND** the workflow's only permission is `contents: read`, the job `apply`'s only permissions are `contents: read`, `actions: read` and `id-token: write`, the job `cancel-plans`'s only permissions are `contents: read` and `actions: write`, and no other block sets permissions
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** after the checkout and the toolchain, its steps other than the one that builds Tackler's GitHub provider are, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
-- **AND** no `run:` contains `tofu `
+- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **AND** no `run:` in the workflow contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
 - **WHEN** `.github/workflows/apply.yaml` is read as text
@@ -287,7 +325,8 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 #### Scenario: Plan and Apply never run at the same time
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
-- **THEN** both have concurrency group `tackler-state` with `cancel-in-progress: false`, and the Apply job has `environment: apply`
+- **THEN** Plan's workflow has concurrency group `tackler-state` with `cancel-in-progress: false`, and Apply's job `apply` has concurrency group `tackler-state` with `cancel-in-progress: false` and `environment: apply`
+- **AND** Apply has no other concurrency group, at the workflow's level or in another job
 
 #### Scenario: Apply gets the same inputs as Plan
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
@@ -296,8 +335,10 @@ plan ID, fetch and open the sealed plan, and only then sign in to Google once an
 
 ### Requirement: Stage 2's settings are checked before anything is called
 For stage `2-workloads` the command SHALL also check, before any external call and in the same
-message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, and each App's
-manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/apps/`. Other stages SHALL need none of them.
+message as the other settings, `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER`, each App's
+manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/apps/`, and
+`SIGNIN_IMAGE_LAYOUT`, which SHALL name an OCI image layout holding the image `SIGNIN_IMAGE`
+names. Other stages SHALL need none of them.
 
 #### Scenario: Stage 2's settings are missing or malformed
 - **WHEN** a valid stage 2 apply is made with `KEYRING` and `GITHUB_REPOSITORY_OWNER` unset, and again with `GITHUB_API_URL=example-api`
@@ -309,8 +350,13 @@ manifest (naming the App `t49-tackler-<name>`) and client ID in `config/github/a
 - **THEN** it stops with a message that names `config/github/apps/labels.client-id` (the first time) or `config/github/apps/readonly.json` (the second)
 - **AND** it calls neither `gcloud` nor `tofu` and makes no request to the fake GitHub API
 
+#### Scenario: The built image is missing
+- **WHEN** a valid stage 2 apply is made with `SIGNIN_IMAGE_LAYOUT` unset, and again with it naming a layout that doesn't hold the image `SIGNIN_IMAGE` names
+- **THEN** it stops with a message that names `SIGNIN_IMAGE_LAYOUT` (the first time) or both `SIGNIN_IMAGE_LAYOUT` and the digest `SIGNIN_IMAGE` gives (the second)
+- **AND** it calls neither `gcloud` nor `tofu`, makes no request to the fake GitHub API and none to any registry
+
 #### Scenario: Other stages need no GitHub settings
-- **WHEN** a valid apply is made with `GITHUB_API_URL` and `GITHUB_REPOSITORY_OWNER` unset and no `config/github/apps/`
+- **WHEN** a valid apply is made with `GITHUB_API_URL`, `GITHUB_REPOSITORY_OWNER` and `SIGNIN_IMAGE_LAYOUT` unset and no `config/github/apps/`
 - **THEN** the command exits 0 and the stage was applied
 
 ### Requirement: Stage 2 is applied with a credential for each module
@@ -453,15 +499,16 @@ write access and those given read access only.
 - **WHEN** a valid stage 2 apply is made in which both plans change only the output `units`
 - **THEN** that section holds the lines `Write access: none` and `Read access only: labels, planning, repos`
 
-### Requirement: Apply adopts nothing
-Apply SHALL NOT be how an existing object gets into a stage's state. When the approved plan or
-the new plan imports any object, the command SHALL stop before comparing the plans, before any
-write access is obtained and before anything is applied, naming the stage and every object
-either plan imports and saying that adopting needs an approved run that reads the live objects.
+### Requirement: Apply adopts only the sealed imports
+Apply SHALL NOT be how an existing object gets into a stage's state unless that object was
+sealed with its description (spec `stage-import`). When the approved plan imports any object, or
+the new plan imports an object not sealed, the command SHALL stop before comparing the plans,
+before any write access is obtained and before anything is applied, naming the stage and every
+such object and saying that an import needs a description and a new Plan.
 
 #### Scenario: The new plan adopts an object
-- **WHEN** a valid apply is made but the new plan also imports `google_folder.audit` (`importing` with id `folders/456`), with no other change to it
-- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman`, `would adopt google_folder.audit` and `needs an approved run that reads the live objects`
+- **WHEN** a valid apply is made but the new plan also imports `google_folder.audit` (`importing` with id `folders/456`), with no other change to it, and no import was sealed
+- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman`, `would adopt google_folder.audit` and `needs a description`
 - **AND** nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
 
 #### Scenario: The approved plan adopts an object
@@ -470,7 +517,7 @@ either plan imports and saying that adopting needs an approved run that reads th
 - **AND** nothing is applied
 
 #### Scenario: Stage 2 gets no write access for a plan that adopts
-- **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`
+- **WHEN** a valid stage 2 apply is made but the new plan also imports `module.repos.github_repository.repo["loom"]`, which was not sealed
 - **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and `would adopt module.repos.github_repository.repo["loom"]`
 - **AND** no write token is made, nothing is applied, and each token the fake GitHub API made was revoked
 
@@ -478,7 +525,7 @@ either plan imports and saying that adopting needs an approved run that reads th
 Before calling any external command the command SHALL check `SEED_PROJECT`, `STATE_BUCKET`,
 `KEYRING`, `PLANNED_GENERATION` and `GITHUB_STEP_SUMMARY`, the stage, and that the stage holds a
 saved plan, and SHALL stop naming every problem it finds. It SHALL read no state key setting.
-A valid apply has `KEYRING` and no `STATE_KEY_<N>_<NAME>` (design.md, Decision 1).
+A valid apply has `KEYRING` and no `STATE_KEY_<N>_<NAME>` (design.md of `missing-app-blocks-only-its-modules`, Decision 1).
 
 #### Scenario: Apply settings are missing
 - **WHEN** a valid apply is made with both `KEYRING` and `PLANNED_GENERATION` unset
@@ -556,10 +603,140 @@ OpenTofu.
 - **THEN** the stage is applied and no `tofu` call gets any input of the table
 
 ### Requirement: Apply installs Tackler's provider from the checked-out code
-The Apply workflow SHALL build Tackler's GitHub provider from the checked-out code before the
-Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from that build only.
+The Apply workflow's job `apply` SHALL build Tackler's GitHub provider from the checked-out code
+before the Google sign-in, as the Plan workflow does, and OpenTofu SHALL install it from that
+build only.
 
 #### Scenario: Apply installs Tackler's provider from the checked-out code
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** exactly one step builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after the step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **THEN** exactly one step of the job `apply` builds Tackler's GitHub provider from the checked-out code, as the Plan workflow's step does, after that job's step that installs the toolchain and before the step that uses `google-github-actions/auth`
 - **AND** no step downloads Tackler's provider
+
+### Requirement: Apply leaves out exactly the modules the approved plan left out
+`stage apply 2-workloads` SHALL leave out of its new plan and its apply exactly the modules the
+sealed plan records as left out, whatever their Apps' state now, and SHALL obtain no credential
+for them. Every other module with a GitHub credential SHALL get its credential as before, and
+one that can't SHALL stop Apply with the upstream reason.
+
+#### Scenario: A module left out at Plan is left out at Apply
+- **WHEN** a valid stage 2 apply is made of a sealed plan that left out module `planning`
+- **THEN** the stage is applied, the new plan and the apply both leave out module `planning` (design.md of `missing-app-blocks-only-its-modules`, Decision 1), and modules `repos` and `labels` are planned and applied
+- **AND** no token of `t49-tackler-tracking` and no read token for `planning` is made, and OpenTofu gets `none` as the `planning` module's token
+
+#### Scenario: A module whose App became ready since Plan stays left out
+- **WHEN** a valid stage 2 apply is made of a sealed plan that left out module `planning`, every App now being ready and installed
+- **THEN** module `planning` is still left out, and no token for it is made
+
+#### Scenario: A module that was planned still needs its credential
+- **WHEN** a valid stage 2 apply is made of a sealed plan that left out module `planning`, but the fake GitHub API refuses the read token for `repos` with status 422 and the body `example-refusal`
+- **THEN** it stops with a message that contains `can't get read access for module repos` and `example-refusal`
+- **AND** the new plan is not made and nothing is applied
+
+#### Scenario: A sealed plan that left nothing out
+- **WHEN** a valid stage 2 apply is made of a sealed plan that left out no module
+- **THEN** the new plan and the apply leave out no module, as in "Stage 2 is applied"
+
+### Requirement: Apply's run page names the modules left out and why
+When the sealed plan left out modules, `stage apply 2-workloads` SHALL say on its run page, before
+OpenTofu applies, which modules were left out and the reason the Plan run gave for each, and the
+write access section SHALL name them in neither of its lines.
+
+#### Scenario: The run page names the modules left out
+- **WHEN** a valid stage 2 apply is made of a sealed plan that left out module `planning` because `config/github/apps/planning.client-id` was missing
+- **THEN** `GITHUB_STEP_SUMMARY` gains, before the section `## Stage 2-workloads: applied`, a section that starts with `## Stage 2-workloads: modules left out` and holds a line that starts with `` - `planning` `` and contains `config/github/apps/planning.client-id` and the sealed reason's link to the sign-in page, `https://tackler-737222645890.europe-north1.run.app/setup?app=t49-tackler-tracking`
+- **AND** the section `## Stage 2-workloads: write access` holds the lines `Write access: labels` and `Read access only: repos`
+
+#### Scenario: No section when nothing was left out
+- **WHEN** a valid stage 2 apply is made
+- **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-workloads: modules left out`
+
+### Requirement: Apply builds the sign-in image from the checked-out code
+The Apply workflow's job `apply` SHALL build the sign-in image (spec `signin-image`) from the
+checked-out code before the Google sign-in, as the Plan workflow does, so that `stage apply` gets
+its digest and layout from that build only.
+
+#### Scenario: Apply builds the image before signing in
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** exactly one step of the job `apply` builds the sign-in image from the checked-out code, as the Plan workflow's step does, after that job's step that installs the toolchain and before the step that uses `google-github-actions/auth`
+- **AND** no step sets `SIGNIN_IMAGE` or `SIGNIN_IMAGE_LAYOUT` from anything but that build, and no step pushes an image or uses a container tool
+
+### Requirement: Apply pushes the image the agreed plan deploys, before applying
+When the plans agree and the new plan creates or updates a Cloud Run service, `stage apply` SHALL,
+before OpenTofu applies, push the built image to the seed project's repository the plan names,
+with the stage's read-write access only. It SHALL stop, applying and pushing nothing, when the
+plan deploys any other image, deploys an image that is known only after apply, or creates or
+updates a Cloud Run resource of a type other than `google_cloud_run_v2_service`.
+
+#### Scenario: The image is pushed before the stage is applied
+- **WHEN** a valid stage 2 apply is made in which both plans create the sign-in service with image `<registry>/example-seed/tackler/signin@<digest>`, `<registry>` being a stand-in Artifact Registry and `<digest>` the digest `SIGNIN_IMAGE` gives, and `SIGNIN_IMAGE_LAYOUT` names the built image's layout
+- **THEN** the stage is applied, and before OpenTofu applies, the stand-in registry holds, in repository `example-seed/tackler/signin`, the manifest `<digest>` and every blob it refers to, byte-identical to the layout's
+- **AND** every request to the stand-in registry carries the read-write access `ya29.token-rw` as its credential, and none names a tag
+
+#### Scenario: What the repository holds is not uploaded again
+- **WHEN** the image is pushed as in "The image is pushed before the stage is applied", but the stand-in registry already holds the base image's layers
+- **THEN** no layer the registry already holds is uploaded, and the stage is applied
+
+#### Scenario: Plans that differ push nothing
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but the new plan proposes a change the approved plan doesn't
+- **THEN** it is refused for a difference, as for stage `2-workloads`, and no request writes to the stand-in registry
+
+#### Scenario: The plan deploys another image
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans name an image of another digest, and again an image in a repository outside `example-seed`, an image whose path holds a `..` segment, and one whose path holds an empty segment
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the image the plan deploys and the digest `SIGNIN_IMAGE` gives (the first time) or the image (the others)
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The plan makes another Cloud Run resource
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but both plans also create a `google_cloud_run_v2_job`, and again a `google_cloud_run_service`, and again a `google_cloud_run_v2_worker_pool`
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and names the resource's address
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The plan's image is known only after apply
+- **WHEN** a valid stage 2 apply is made as in "The image is pushed before the stage is applied", but in both plans the service's image is known only after apply
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads`, names the service's address and says its image is not known
+- **AND** no request writes to any registry, and the stage is not applied
+
+#### Scenario: The push fails
+- **WHEN** the image is pushed as in "The image is pushed before the stage is applied", but the stand-in registry refuses an upload with an error and a message of its own
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-workloads` and the registry's message, and the stage is not applied
+- **AND** `ya29.token-rw` appears nowhere in stdout, stderr or `GITHUB_STEP_SUMMARY`
+
+#### Scenario: A plan that deploys no image pushes nothing
+- **WHEN** a valid stage 2 apply is made (both plans change a label only), and again a valid apply of stage `1-resman`
+- **THEN** the stage is applied, and no request is made to any registry
+
+### Requirement: Apply gives stage 2 the sign-in image's digest as Plan does
+Every `tofu` call of `stage apply` that plans SHALL get `signin_image` from `SIGNIN_IMAGE` as
+`stage-plan` gives it ("Stage 2 gets the sign-in image's digest as a setting"); a missing value
+SHALL stop it before anything is called.
+
+#### Scenario: Stage 2's Apply gets the image's digest
+- **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image`, `SIGNIN_IMAGE=sha256:` followed by 64 `a` and `TF_VAR_signin_image=sha256:` followed by 64 `b`
+- **THEN** every `tofu` call that plans gets `signin_image` = `sha256:` followed by 64 `a`, and 64 `b` reaches no `tofu` call
+
+#### Scenario: Stage 2's Apply stops without the image's digest
+- **WHEN** a valid stage 2 apply is made with `tofu/2-workloads/` declaring `signin_image` and `SIGNIN_IMAGE` unset
+- **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
+
+### Requirement: An update that only fills in computed values is no change
+When the plans are compared, an update that changes nothing but values known only after apply
+(values the provider fills in, which the state lacks because the object was never read back)
+SHALL count as no change.
+
+#### Scenario: An update that only fills in values known after apply agrees with no change
+- **WHEN** a valid apply is made, and the approved plan's only change is an update of `google_folder.units` whose changed attributes (`create_time`, `state`) are all known only after apply, and the new plan, having read the live folder, proposes no change at all
+- **THEN** the stage is applied, from the new plan
+
+#### Scenario: An update that fills in values and changes one the code sets still counts
+- **WHEN** a valid apply is made, and the approved plan updates `google_folder.units`'s `display_name` and fills in its `create_time`, known only after apply, and the new plan proposes no change at all
+- **THEN** it is refused for a difference
+
+### Requirement: Apply cancels the Plan runs that haven't finished before it waits
+`.github/workflows/apply.yaml` SHALL start with a job `cancel-plans` that checks the operator and
+then runs `cancel-plans` (spec `cancel-plans`), with no environment, no Google sign-in and no
+concurrency group, and its job `apply` SHALL need that job. So an Apply never waits for a Plan,
+which it would leave out of date anyway, and doesn't apply when the Plans couldn't be cancelled.
+
+#### Scenario: Apply's first job cancels the Plan runs
+- **WHEN** `.github/workflows/apply.yaml` is read as text
+- **THEN** it has exactly two jobs, `cancel-plans` and `apply`, and `apply` has `needs: cancel-plans`
+- **AND** the job `cancel-plans` has no `environment:` and no `concurrency:`, and its steps are, in this order and each exactly once: one that uses `actions/checkout`, pinned by commit hash; one that uses `./.github/actions/install-toolchain`; one whose `run:` contains `require-operator`; and one whose `run:` contains `cancel-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`

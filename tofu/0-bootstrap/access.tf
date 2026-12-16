@@ -30,8 +30,9 @@ resource "google_kms_key_ring_iam_member" "find_keys" {
   member      = each.value
 }
 
-# Plan finds each stage's key by label: the plan environment may list the ring's keys with their
-# labels, and nothing more (no versions, no key material, no use of a key).
+# Plan finds each stage's key by label, and sees whether each App key has an enabled version: the
+# plan environment may list the ring's keys with their labels and their versions' states, and
+# nothing more (no key material, no use of a key).
 resource "google_kms_key_ring_iam_member" "list_keys" {
   key_ring_id = google_kms_key_ring.tackler.id
   role        = google_project_iam_custom_role.key_lister.name
@@ -61,6 +62,61 @@ resource "google_secret_manager_secret_iam_member" "gandi" {
   secret_id = google_secret_manager_secret.gandi[each.key].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = local.environment.apply
+}
+
+# The sign-in App's secret: approved app-import runs add versions and read none.
+resource "google_secret_manager_secret_iam_member" "signin" {
+  project   = google_secret_manager_secret.signin.project
+  secret_id = google_secret_manager_secret.signin.secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = local.environment["app-import"]
+}
+
+# The sign-in service's account reads the sign-in App's secret, and lists the ring's keys and
+# their versions' states to tell whether each App's key is imported (change app-key-readiness),
+# and holds nothing else.
+resource "google_secret_manager_secret_iam_member" "web" {
+  project   = google_secret_manager_secret.signin.project
+  secret_id = google_secret_manager_secret.signin.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_kms_key_ring_iam_member" "web_list_keys" {
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = google_project_iam_custom_role.key_lister.name
+  member      = "serviceAccount:${google_service_account.web.email}"
+}
+
+# Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
+# repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
+resource "google_artifact_registry_repository_iam_member" "push" {
+  project    = google_artifact_registry_repository.tackler.project
+  location   = google_artifact_registry_repository.tackler.location
+  repository = google_artifact_registry_repository.tackler.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+# On the seed project without a condition (change cloud-run-roles-unconditioned): a condition on
+# the service's name didn't match it on the first real Apply. The seed project holds no other
+# Cloud Run object; stage code and Apply refuse any other Cloud Run type.
+resource "google_project_iam_member" "run_deployer" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_deployer.name
+  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_project_iam_member" "run_lister" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_lister.name
+  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_service_account_iam_member" "act_as_web" {
+  service_account_id = google_service_account.web.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
 # Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the

@@ -4,6 +4,8 @@ package stage_test
 // apply-credentials-for-stage-2, Decision 10).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -29,12 +31,30 @@ func manifest(t *testing.T, role string) string {
 	return string(data)
 }
 
+// appFiles are the Apps' manifests and client IDs of a valid stage 2 run.
+func appFiles(t *testing.T) map[string]string {
+	files := map[string]string{}
+	for _, role := range appRoles {
+		files["config/github/apps/"+role+".json"] = manifest(t, role)
+		files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"
+	}
+	return files
+}
+
 // stage2Config adds stage 2's settings and the Apps' manifests and client IDs.
 func stage2Config(t *testing.T) func(*options) {
 	return func(o *options) {
 		o.Env["KEYRING"] = ring
 		o.Env["GITHUB_API_URL"] = "http://127.0.0.1:9"
 		o.Env["GITHUB_REPOSITORY_OWNER"] = "tunnel49"
+		// The built sign-in image: a layout whose index names its one manifest.
+		image := `{"schemaVersion":2}`
+		sum := sha256.Sum256([]byte(image))
+		digest := "sha256:" + hex.EncodeToString(sum[:])
+		o.Env["SIGNIN_IMAGE"] = digest
+		o.Env["SIGNIN_IMAGE_LAYOUT"] = "signin-image"
+		o.Files["signin-image/index.json"] = `{"schemaVersion":2,"manifests":[{"digest":"` + digest + `"}]}`
+		o.Files["signin-image/blobs/sha256/"+hex.EncodeToString(sum[:])] = image
 		for _, role := range appRoles {
 			o.Files["config/github/apps/"+role+".json"] = manifest(t, role)
 			o.Files["config/github/apps/"+role+".client-id"] = "Iv-" + role + "\n"

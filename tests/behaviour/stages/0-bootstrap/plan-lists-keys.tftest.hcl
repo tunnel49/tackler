@@ -1,6 +1,7 @@
 # Scenario: The plan environment lists the keys and nothing more
 # (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md; the role and grant
-# addresses are that change's design.md, Decision 3.)
+# addresses are that change's design.md, Decision 3; the versions' listing is
+# missing-app-blocks-only-its-modules' design.md, Decision 2.)
 
 mock_provider "google" {}
 
@@ -122,6 +123,13 @@ override_resource {
   target = google_logging_organization_sink.audit
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
+override_resource {
+  target = google_service_account.web
+  values = {
+    email = "tackler-web@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
 
 run "plan_environment_lists_the_keys_and_nothing_more" {
   command = plan
@@ -155,7 +163,7 @@ run "plan_environment_lists_the_keys_and_nothing_more" {
     error_message = "google_project_iam_custom_role.key_lister is not the custom role tacklerKeyLister in the seed project"
   }
   assert {
-    condition     = try(toset(google_project_iam_custom_role.key_lister.permissions) == toset(["cloudkms.cryptoKeys.list"]), false)
-    error_message = "the custom role tacklerKeyLister does not hold exactly one permission, cloudkms.cryptoKeys.list"
+    condition     = try(toset(google_project_iam_custom_role.key_lister.permissions) == toset(["cloudkms.cryptoKeys.list", "cloudkms.cryptoKeyVersions.list"]), false)
+    error_message = "the custom role tacklerKeyLister does not hold exactly two permissions, cloudkms.cryptoKeys.list and cloudkms.cryptoKeyVersions.list"
   }
 }

@@ -23,6 +23,7 @@ func TestSealedPaths(t *testing.T) {
 		"1-resman/.terraform/providers/a/b":     true,
 		"1-resman/.terraform/terraform.tfstate": true,
 		"1-resman/main.tf":                      false,
+		"1-resman/left-out.json":                false,
 		"1-resman/.terraform":                   false,
 		"1-resman/.terraform/":                  false,
 		"0-bootstrap/plan.tfplan":               false,
@@ -39,6 +40,45 @@ func TestSealedPaths(t *testing.T) {
 		if got := planid.Sealed("1-resman", path); got != want {
 			t.Errorf("Sealed(1-resman, %q) = %v, want %v", path, got, want)
 		}
+	}
+}
+
+// Scenario: The modules left out are sealed for Apply (stage 2's record of the modules left
+// out is part of its seal, and of no other stage's).
+func TestSealedPathsOfStage2(t *testing.T) {
+	for path, want := range map[string]bool{
+		"2-workloads/left-out.json":   true,
+		"2-workloads/plan.tfplan":     true,
+		"2-workloads/left-out.json/x": false,
+		"left-out.json":               false,
+	} {
+		if got := planid.Sealed("2-workloads", path); got != want {
+			t.Errorf("Sealed(2-workloads, %q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// Scenario: The modules left out are sealed for Apply (the seal writes the files it is given
+// beside the stage's, and the plan ID covers them).
+func TestSealWritesTheFilesItIsGiven(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"tofu/2-workloads/plan.tfplan": "plan"})
+	r := record()
+	r.Stage = "2-workloads"
+	dst := filepath.Join(root, "sealed-plan")
+	without, err := planid.Seal(dst, filepath.Join(root, "tofu/2-workloads"), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := planid.Seal(dst, filepath.Join(root, "tofu/2-workloads"), r, planid.File{Path: planid.LeftOutName, Content: []byte("[]\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tree(t, dst)["2-workloads/"+planid.LeftOutName]; got != "[]\n" {
+		t.Errorf("sealed %s = %q", planid.LeftOutName, got)
+	}
+	if with == without {
+		t.Errorf("the plan ID %s doesn't change with the file", with)
 	}
 }
 
@@ -163,10 +203,29 @@ func TestSealFollowsLinks(t *testing.T) {
 // Scenario: The record tells Apply what was planned
 func TestSealWritesTheRecord(t *testing.T) {
 	for name, tc := range map[string]struct {
-		modules []string
-		want    string
+		modules, untaint []string
+		imports          []planid.Import
+		want             string
 	}{
-		"modules": {[]string{"labels", "repos"}, `{
+		"objects to import": {nil, nil, []planid.Import{{To: "google_cloud_run_v2_service.tackler", ID: "projects/p/locations/l/services/tackler",
+			Description: "tofu/2-workloads/imports/2026-12-14-signin-service.json", SHA256: strings.Repeat("ab", 32)}}, `{
+  "run_id": "555",
+  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "stage": "1-resman",
+  "state_generation": "1700000000000002",
+  "modules": [],
+  "untaint": [],
+  "imports": [
+    {
+      "to": "google_cloud_run_v2_service.tackler",
+      "id": "projects/p/locations/l/services/tackler",
+      "description": "tofu/2-workloads/imports/2026-12-14-signin-service.json",
+      "sha256": "` + strings.Repeat("ab", 32) + `"
+    }
+  ]
+}
+`},
+		"modules": {[]string{"labels", "repos"}, nil, nil, `{
   "run_id": "555",
   "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
   "stage": "1-resman",
@@ -174,15 +233,32 @@ func TestSealWritesTheRecord(t *testing.T) {
   "modules": [
     "labels",
     "repos"
-  ]
+  ],
+  "untaint": [],
+  "imports": []
 }
 `},
-		"no modules": {nil, `{
+		"objects to untaint": {nil, []string{"google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`}, nil, `{
   "run_id": "555",
   "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
   "stage": "1-resman",
   "state_generation": "1700000000000002",
-  "modules": []
+  "modules": [],
+  "untaint": [
+    "google_cloud_run_v2_service.tackler",
+    "module.labels.github_label.this[\"tackler/bug\"]"
+  ],
+  "imports": []
+}
+`},
+		"no modules": {nil, nil, nil, `{
+  "run_id": "555",
+  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "stage": "1-resman",
+  "state_generation": "1700000000000002",
+  "modules": [],
+  "untaint": [],
+  "imports": []
 }
 `},
 	} {
@@ -191,6 +267,8 @@ func TestSealWritesTheRecord(t *testing.T) {
 			write(t, root, map[string]string{"tofu/1-resman/plan.tfplan": "plan"})
 			r := record()
 			r.Modules = tc.modules
+			r.Untaint = tc.untaint
+			r.Imports = tc.imports
 			dst := filepath.Join(root, "sealed-plan")
 			if _, err := planid.Seal(dst, filepath.Join(root, "tofu/1-resman"), r); err != nil {
 				t.Fatal(err)

@@ -48,6 +48,10 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 It creates nothing itself: every object comes from stage 0's code, the stages' states from
 OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main).
 
+You make the seed project yourself, before the run. Give it the display name `t49-seed` and an
+opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler project ID is
+(docs/fast.md, "Opaque, random IDs").
+
 ### How to run it
 
 Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
@@ -194,18 +198,171 @@ from what the work directory and the bucket hold.
 
 ## Creating the GitHub Apps
 
-Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. For each one:
+Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
+https://tackler-737222645890.europe-north1.run.app, the page shows each App's checks, one column each with
+`✓` or `✗` (Created, Key imported, Installed, Permissions; `⚠` under Installed for an App on
+selected repositories only), and the next
+step for the first that failed. For each App not created:
 
-1. On the App bootstrap page, https://tunnel49.github.io/loom/tackler/apps/ (published from
-   tunnel49/loom's `site/tackler/apps/index.html`; regenerate and replace it there when a
-   manifest changes), create the App from its manifest. GitHub shows a one-time code.
-2. Within the hour, run Actions → **Setup · Import an App key** with that code, choosing the App it is for (the run is named after it). It first checks
+1. Follow its row's **create it** link (`/setup?app=<name>`), press **Create** and confirm on
+   GitHub. The page then shows one
+   string to copy, `<App name>:<code>`. (Stage 2 gives the service every manifest in
+   `config/github/apps/`, so a new or changed manifest reaches the page with the next stage 2
+   Apply.)
+2. Within the hour, run Actions → **Setup · Import an App key** with that string. It first checks
    Cloud KMS (every App's key, a new import job); if that fails the code is not used and the
    same code works once the cause is fixed. Then it checks the App against its manifest and puts
    the App's private key into Cloud KMS (the key labelled `tackler-role=app-<role>`). The key is
-   never shown or stored in GitHub.
-3. Install the App on all repositories (the link is in the run's summary).
+   never shown or stored in GitHub. If the hour has passed, the row's Key imported is `✗`:
+   delete the App from its row's settings link and create it again (step 1).
+3. Install the App on all repositories (the link is on the setup page and in the run's summary).
 4. Add `config/github/apps/<role>.client-id`, holding the client ID from the summary, in a PR.
+
+An App that isn't ready yet blocks only the modules that need it. Setup · Plan, on reaching
+stage 2, leaves out of the plan each module whose App (or the read-only App, `t49-tackler-plan`,
+which every module reads through) has no manifest, no client ID, or no key with an enabled
+version, and plans the rest. Its run page has a section "Stage 2-workloads: modules left out"
+naming each module, its App, what is missing and where to fix it (the sign-in page's
+`/setup?app=<App>`, this page's steps 1 to 4), and its last section says "Left out until their
+Apps are ready: …". The same steps reach you as a GitHub issue, "Tackler: steps to take by hand"
+(label `tackler:manual` once stage 2 has made it), which each Plan run that reaches stage 2
+opens or updates, and closes once nothing is left out. Nothing in a module left out
+changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
+Plan can't see whether an App is installed: a missing installation still stops Apply, after
+approval, with GitHub's reason.
+
+## Bringing up the sign-in page
+
+On GitHub and in the browser only; no local checkout. The service comes first: the sign-in App
+is created from the service's own setup page, `/setup?app=t49-tackler-signin`, which offers GitHub the App's manifest
+(`config/github/apps/signin.json`, given to the service by stage 2).
+
+1. Approve and merge the PR that brings the sign-in service.
+2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
+   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+   account `tackler-web`, the secret `github-app-signin` (no version yet) and the grants.
+3. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
+   with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.
+   The service starts without a version of the secret (it reads the secret at each use) and
+   says sign-in isn't set up yet.
+4. Open https://tackler-737222645890.europe-north1.run.app/ and press **Sign in**: it says the
+   sign-in App isn't set up and links to its Create page. Press **Create**, and confirm
+   on GitHub. Within the hour, run Actions → **Setup · Import an App key** with the string the
+   page shows (`t49-tackler-signin:<code>`). Its client ID and secret go into the secret;
+   nothing else is kept.
+5. Install the App on the organization (the link is on the setup page, in the run's summary,
+   and on the signed-in page while the App isn't installed).
+6. Open https://tackler-737222645890.europe-north1.run.app and sign in.
+
+## Untaint an object
+
+When an Apply creates an object but fails before it is done (it couldn't read the object back,
+say), OpenTofu marks the object tainted, and every later Plan replaces it. If the live object is
+right, clear the taint through Plan and Apply; no console, no other run.
+
+1. Read the failed Apply's log for the tainted objects' addresses (such as
+   `google_cloud_run_v2_service.tackler`) and their stage.
+2. Start Actions → **Setup · Plan** → **Run workflow** on `main`, with **untaint-stage** the
+   stage (such as `2-workloads`) and **untaint** the addresses, separated by spaces.
+3. Read the run page. The stage's section lists "Objects Apply will untaint" above the plan,
+   which is the plan as it will be once they are untainted (`Changes: untaint only` when that is
+   all). If an earlier stage has changes, the run stops: apply that stage first (a Plan without
+   the untaint inputs, then Apply), then start step 2 again. If an address is not in the state,
+   or not tainted, the run stops naming it.
+4. Start **Setup · Apply** with the plan ID. Apply checks the objects again, untaints them,
+   plans against the live objects and applies when that plan agrees with the one you read. Its
+   run page lists them under "Stage <stage>: untainted".
+
+If Apply's plans disagree after the untaint, nothing else is applied but the objects stay
+untainted and the state records the live objects (its message and run page say so): the state
+has changed, so the same plan ID can't be used again. Start **Setup · Plan** again without the
+untaint inputs, read the new plan, and apply its plan ID.
+
+## When Apply says the plans disagree
+
+Apply plans again against the live objects. When that plan proposes other changes than the one
+you approved, Apply applies nothing and changes no live object, but records the live objects in
+the stage's state (its log and run page list the differing objects and attributes, by name).
+The plan ID can't be applied any more:
+
+1. Start **Setup · Plan** again. Its plan now starts from the live objects, so it shows the
+   change they need (such as an update that sets an object changed in the console back to the
+   code).
+2. Read it, and start **Setup · Apply** with its new plan ID, or change the code first if the
+   live value is the one to keep.
+
+If Apply says recording the live objects failed, its log holds OpenTofu's error; the state may
+not have been updated. Fix the cause and run **Setup · Plan** again.
+
+## Maintain the state
+
+Moving an address, forgetting an object or bringing one in is done with a maintenance pull
+request (spec `state-maintenance`):
+
+1. Any preparation the blocks need (a code change, a rename in `config/`) goes in an earlier,
+   normal pull request, with its own `moved` blocks where the change needs them.
+2. The maintenance pull request changes only `maintenance.tf` files under `tofu/`, in the stage
+   directory (`tofu/<n>-<name>/maintenance.tf`) or a module directory under it, and new
+   descriptions in a stage's `imports/` (see "Import an object" below), and only adds: whole
+   blocks and new files; it removes or changes no line and deletes or renames no file.
+3. Each block has, directly above it, a comment whose first line is `# YYYY-MM-DD: <why>`.
+   The comment run directly above a block is its dated comment, so a file's header comment
+   is kept apart from the first block's dated comment by a blank line.
+   A `removed` block says `lifecycle { destroy = false }`: it forgets the object and leaves it
+   in place. An `import` goes only in the stage's own `maintenance.tf`, with its description.
+4. ci takes the maintenance track: it checks the blocks and descriptions, lists them on its run
+   page and skips the build and the acceptance tests. Once merged, Plan and Apply the stage as
+   usual.
+
+Blocks and descriptions stay after their Apply for now; taking them out is done in a normal
+pull request.
+
+### Import an object
+
+An object that exists but isn't in a stage's state (made by hand, or by `main`) is imported
+from a committed description of it as it is now (spec `stage-import`). Plan never reads the
+live object; Apply does, and imports it only when it is exactly as described.
+
+1. **The resource's code.** The object must have its resource in the stage's code. When it is
+   new, add the code, the `import` block and the description together in one normal pull
+   request; when the code is already there, a maintenance pull request with the block and the
+   description is enough.
+2. **The block**, in `tofu/<n>-<name>/maintenance.tf`, with its dated comment, `to` one literal
+   address and `id` one literal string (no `for_each`):
+
+   ```hcl
+   # 2026-12-20: the service made by hand during the outage
+   import {
+     to = google_cloud_run_v2_service.tackler
+     id = "projects/example-seed/locations/europe-north1/services/tackler"
+   }
+   ```
+
+3. **The description**, `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json` (a real date, a
+   name of lower-case letters, digits and dashes), a JSON object with exactly these keys:
+   `to` and `id` as in the block; `provider`, the provider configuration address as the state
+   writes it (`provider["registry.opentofu.org/hashicorp/google"]`, `.<alias>` for an aliased
+   one; a module's resource gets the root's); `schema_version`; and `attributes`, every
+   attribute and nested block of the type, nulls included, exactly as OpenTofu's state holds
+   them for the live object. It must be complete: Plan checks it against the provider's schema
+   (the type, its schema version and exactly its attribute names) and stops naming what is
+   missing or extra. A type with any sensitive attribute can't be imported this way: the
+   description is public, as the repository is. One block, one description, paired by `to`.
+4. **Plan.** Start **Setup · Plan**. The stage's section says `Changes: import only` (or `yes …`
+   when the code changes something too) and lists "Objects Apply will import:" with each
+   address and ID above the plan. The plan is planned as if the described objects were already
+   in the state: it shows any change the code makes to them, and no import. Read both.
+5. **Apply.** Start **Setup · Apply** with the plan ID. Apply reads the live objects while it
+   plans, and imports only the sealed objects, with the sealed IDs; its run page lists them
+   under `Imported:`.
+
+When Apply says a live object differs from its description, nothing was applied, nothing was
+imported and the state wasn't touched. Its log and its run page's "not imported" section name
+the object, its description file and the attributes that differ (never their values). The
+object changed since it was described, or the description was wrong: describe it as it is now
+in a new pull request (a normal one when it changes the description already there: a
+maintenance pull request only adds new files), then Plan and Apply again. If Apply says the
+new plan imports another object, or a sealed one with another ID, run Setup · Plan again.
 
 ## The access sweep (`gcp-bootstrap access`)
 
@@ -222,8 +379,8 @@ from main:
   `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
   `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
 - **The `plan` environment** of the repository ends able to act as the three read-only
-  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list`)
-  on the key ring.
+  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list` and
+  `cloudkms.cryptoKeyVersions.list`) on the key ring.
 
 Every other grant naming one of them on the seed project, the organization, the billing
 account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
@@ -242,7 +399,7 @@ It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. 
 changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
 bucket, the folder `units` or a read-only account can't be found or is found twice; when
 `tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
-`cloudkms.cryptoKeys.list`; or when any read fails. A change that fails stops it before the next
+`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them; or when any read fails. A change that fails stops it before the next
 one; run it again after fixing the cause, it picks up from what exists.
 
 ### When to run it: at the cut-over, after stage 0's first apply
