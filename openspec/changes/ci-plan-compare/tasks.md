@@ -20,6 +20,7 @@
 ## 2. The repository's stages and ci
 
 - [x] 2.1 Tackler's provider is built per tree for a stage that requires it (behaviour test with the fake Go toolchain)
+- [x] 2.2a A run limited to the bootstrap set plans the tree's own bootstrap.targets (Scenario "A stage's scenario with several runs", marker case)
 - [ ] 2.2 Planning scenarios for 0-bootstrap, 1-resman and 2-workloads plan at the head (`go run ./cmd/plan-compare` locally against main)
 - [ ] 2.3 Scenario "The comparison step in ci" (tests/behaviour/workflows)
 - [ ] 2.4 Update CLAUDE.md (commands, layout) and docs/design.md; `go test ./...`, `openspec validate --all --strict`

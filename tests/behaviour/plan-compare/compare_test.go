@@ -461,3 +461,24 @@ func TestTacklersProviderIsBuiltFromTheTreesCode(t *testing.T) {
 		t.Errorf("Scenario %q: the provider was not built from the head's cmd/terraform-provider-github: %v", scenario, res.Calls)
 	}
 }
+
+// Scenario: A stage's scenario with several runs
+// A run limited to the bootstrap set (the marker terraform_data.BOOTSTRAP_TARGETS, as the
+// stage tests write it) plans each tree's own bootstrap.targets.
+func TestARunLimitedToTheBootstrapSetPlansTheTreesOwnSet(t *testing.T) {
+	const scenario = "A stage's scenario with several runs"
+	set := wholePlan + "\nrun \"bootstrap_set\" {\n  command = plan\n\n  plan_options {\n    target = [terraform_data.BOOTSTRAP_TARGETS]\n  }\n}\n"
+	atBase := tree(map[string]string{"0-boot": "resource \"terraform_data\" \"kept\" { input = \"x\" }\nresource \"terraform_data\" \"extra\" { input = \"y\" }\n"})
+	atHead := tree(map[string]string{"0-boot": "resource \"terraform_data\" \"kept\" { input = \"x2\" }\nresource \"terraform_data\" \"extra\" { input = \"y\" }\n"})
+	for _, files := range []map[string]string{atBase, atHead} {
+		files["tofu/0-boot/bootstrap.targets"] = "# The bootstrap set.\nterraform_data.kept\n"
+		files[scenarioFile("0-boot")] = set
+	}
+	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead})
+	passes(t, scenario, res)
+	for where, text := range map[string]string{"run page": res.Summary, "log": res.Stderr} {
+		if !strings.Contains(text, "Changed: `terraform_data.kept` (input) in run `bootstrap_set`") && !strings.Contains(text, "Changed: terraform_data.kept (input) in run bootstrap_set") {
+			t.Errorf("Scenario %q: the %s doesn't list terraform_data.kept as changed in run bootstrap_set:\n%s", scenario, where, text)
+		}
+	}
+}

@@ -2,7 +2,9 @@ package plancompare
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -58,6 +60,10 @@ func (p planner) plan(tree, name, stage string, scenario []byte) (runs, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
 		return nil, err
 	}
+	scenario, err := withBootstrapTargets(scenario, dir)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.WriteFile(filepath.Join(dir, "tests", scenarioName), scenario, 0o644); err != nil {
 		return nil, err
 	}
@@ -81,6 +87,36 @@ func (p planner) plan(tree, name, stage string, scenario []byte) (runs, error) {
 		return nil, err
 	}
 	return plansOf(out)
+}
+
+// bootstrapTargetsMarker is what a run limited to the bootstrap set names in its plan
+// options, as the stage tests write it.
+const bootstrapTargetsMarker = "target = [terraform_data.BOOTSTRAP_TARGETS]"
+
+// withBootstrapTargets writes the bootstrap set of the stage copy in dir (its bootstrap.targets:
+// one address per line, `#` comments and blank lines left out) into the scenario in place of
+// bootstrapTargetsMarker. A scenario without the marker is returned as it is.
+func withBootstrapTargets(scenario []byte, dir string) ([]byte, error) {
+	if !bytes.Contains(scenario, []byte(bootstrapTargetsMarker)) {
+		return scenario, nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "bootstrap.targets"))
+	if err != nil {
+		return nil, fmt.Errorf("the scenario is limited to the bootstrap set: %w", err)
+	}
+	var targets []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if i := strings.Index(l, "#"); i >= 0 {
+			l = l[:i]
+		}
+		if l = strings.TrimSpace(l); l != "" {
+			targets = append(targets, l)
+		}
+	}
+	if len(targets) == 0 {
+		return nil, errors.New("the scenario is limited to the bootstrap set, but bootstrap.targets holds no address")
+	}
+	return bytes.ReplaceAll(scenario, []byte(bootstrapTargetsMarker), []byte("target = ["+strings.Join(targets, ", ")+"]")), nil
 }
 
 // provider builds Tackler's provider from the tree's own code, once per tree (design.md,
