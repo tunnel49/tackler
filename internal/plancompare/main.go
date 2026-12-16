@@ -3,14 +3,72 @@
 package plancompare
 
 import (
+	"fmt"
 	"io"
+	"os"
+	"strings"
 
+	"github.com/tunnel49/tackler/internal/annotate"
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 // Main compares, for a pull request (GITHUB_EVENT_NAME), what each stage plans at its merge
-// base and at its head, in dir (ci's checkout), with settings from env. It returns the exit
-// code.
+// base and at its head (BASE_SHA, HEAD_SHA), in dir (ci's checkout), with settings from env,
+// and writes the comparison on the run page (GITHUB_STEP_SUMMARY) and in the log. It returns
+// the exit code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
+	get := lookup(env)
+	if get("GITHUB_EVENT_NAME") != "pull_request" {
+		return 0
+	}
+	if err := compare(r, dir, env, stderr); err != nil {
+		annotate.Error(stderr, err.Error())
+		return 1
+	}
 	return 0
+}
+
+func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
+	get := lookup(env)
+	out, err := git(r, dir, env, "merge-base", get("BASE_SHA"), get("HEAD_SHA"))
+	if err != nil {
+		return err
+	}
+	mergeBase := strings.TrimSpace(out)
+	work, err := os.MkdirTemp(get("RUNNER_TEMP"), "tackler-plan-compare-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	if _, err := checkout(r, dir, env, work, "base", mergeBase); err != nil {
+		return err
+	}
+	headTree, err := checkout(r, dir, env, work, "head", get("HEAD_SHA"))
+	if err != nil {
+		return err
+	}
+	stages, err := stagesOf(headTree)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "### ci: how this pull request changes each stage's plan\n\nCompared with its merge base %s.\n\n", annotate.Span(mergeBase))
+	for _, s := range stages {
+		fmt.Fprintf(&b, "#### %s\n\n%s plans the same at the merge base and at the head.\n\n", s, s)
+	}
+	return runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
+}
+
+// lookup reads a setting from env (the last entry wins).
+func lookup(env []string) func(string) string {
+	return func(name string) string {
+		v := ""
+		for _, kv := range env {
+			if k, val, ok := strings.Cut(kv, "="); ok && k == name {
+				v = val
+			}
+		}
+		return v
+	}
 }

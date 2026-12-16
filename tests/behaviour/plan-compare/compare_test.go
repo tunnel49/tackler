@@ -8,32 +8,137 @@
 package plancompare_test
 
 import (
+	"archive/tar"
+	"bytes"
 	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/plancompare"
+	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
+)
+
+// The pull request's commits, as the workflow hands them on, and their merge base.
+const (
+	base      = "1111111111111111111111111111111111111111"
+	head      = "2222222222222222222222222222222222222222"
+	mergeBase = "3333333333333333333333333333333333333333"
 )
 
 // comparison describes one run of the comparison.
 type comparison struct {
 	event string // GITHUB_EVENT_NAME; "" is pull_request
+	title string // PR_TITLE
+	// atBase and atHead are the files of the merge base's tree and the head's (slash path ->
+	// content).
+	atBase, atHead map[string]string
+	// rules are more answers of the fake git, tried before the default ones.
+	rules []fakecli.Rule
+}
+
+// gitOnly sends git to the fake and every other program (tofu) to the real one.
+type gitOnly struct{ fake run.Runner }
+
+func (g gitOnly) Run(c run.Command) (run.Result, error) {
+	if filepath.Base(c.Name) == "git" {
+		return g.fake.Run(c)
+	}
+	return run.Exec{}.Run(c)
 }
 
 // compare runs the comparison and returns what it left.
 func compare(t *testing.T, c comparison) inproc.Result {
 	t.Helper()
 	fake := fakecli.InProcess(t)
+	fake.Answer(t, append(c.rules,
+		fakecli.Exact(fakecli.Answer{Stdout: mergeBase + "\n"}, "git", "merge-base", base, head),
+		fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--output=": tarOf(t, c.atBase)}}, "git", "archive").Ending(mergeBase),
+		fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--output=": tarOf(t, c.atHead)}}, "git", "archive").Ending(head),
+	)...)
 	event := c.event
 	if event == "" {
 		event = "pull_request"
 	}
-	env := map[string]string{"GITHUB_EVENT_NAME": event}
+	env := map[string]string{
+		"GITHUB_EVENT_NAME": event, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": c.title,
+		"PATH": os.Getenv("PATH"), "HOME": os.Getenv("HOME"), "RUNNER_TEMP": t.TempDir(),
+	}
+	// Locally the registry may be reached through a filesystem mirror the caller names.
+	if rc := os.Getenv("TF_CLI_CONFIG_FILE"); rc != "" {
+		env["TF_CLI_CONFIG_FILE"] = rc
+	}
 	return inproc.Invoke(t, inproc.Invocation{Env: env, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
-			return plancompare.Main(fake.Runner(), dir, env, stdout, stderr)
+			return plancompare.Main(gitOnly{fake.Runner()}, dir, env, stdout, stderr)
 		})
+}
+
+// tarOf is a tar archive of files (slash path -> content), as git archive writes a tree.
+func tarOf(t *testing.T, files map[string]string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	w := tar.NewWriter(&buf)
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if err := w.WriteHeader(&tar.Header{Name: n, Mode: 0o644, Size: int64(len(files[n])), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, files[n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+// scenarioFile is the planning scenario of a stage, at its place in a tree.
+func scenarioFile(stage string) string {
+	return "tests/behaviour/stages/" + stage + "/whole-plan.tftest.hcl"
+}
+
+// wholePlan is a planning scenario that plans the stage once, in run "whole".
+const wholePlan = "run \"whole\" {\n  command = plan\n}\n"
+
+// tree is a tree of files with the stages given (stage -> its main.tf), each with wholePlan.
+func tree(stages map[string]string) map[string]string {
+	files := map[string]string{}
+	for s, code := range stages {
+		files["tofu/"+s+"/main.tf"] = code
+		files[scenarioFile(s)] = wholePlan
+	}
+	return files
+}
+
+// passes fails the test unless the comparison passed.
+func passes(t *testing.T, scenario string, res inproc.Result) {
+	t.Helper()
+	if res.Code != 0 {
+		t.Fatalf("Scenario %q: exit %d, want 0; stderr:\n%s", scenario, res.Code, res.Stderr)
+	}
+}
+
+// says fails the test unless the run page and the log both hold each text.
+func says(t *testing.T, scenario string, res inproc.Result, texts ...string) {
+	t.Helper()
+	for _, w := range texts {
+		if !strings.Contains(res.Summary, w) {
+			t.Errorf("Scenario %q: the run page doesn't say %q:\n%s", scenario, w, res.Summary)
+		}
+		if !strings.Contains(res.Stderr, w) {
+			t.Errorf("Scenario %q: the log doesn't say %q:\n%s", scenario, w, res.Stderr)
+		}
+	}
 }
 
 // Scenario: A push compares nothing
@@ -47,5 +152,26 @@ func TestAPushComparesNothing(t *testing.T) {
 	}
 	if res.Summary != "" {
 		t.Errorf("Scenario %q: the run page holds %q, want nothing", "A push compares nothing", res.Summary)
+	}
+}
+
+// Scenario: A pull request that changes no planned object
+func TestAPullRequestThatChangesNoPlannedObject(t *testing.T) {
+	const scenario = "A pull request that changes no planned object"
+	res := compare(t, comparison{
+		title: "feat: tidy",
+		atBase: tree(map[string]string{
+			"1-demo": `resource "terraform_data" "a" { input = "x" }`,
+			"2-more": `resource "terraform_data" "b" { input = "y" }`,
+		}),
+		atHead: tree(map[string]string{
+			"1-demo": "# The same object, written otherwise.\nresource \"terraform_data\" \"a\" {\n  input = \"x\"\n}\n",
+			"2-more": `resource "terraform_data" "b" { input = "y" }`,
+		}),
+	})
+	passes(t, scenario, res)
+	says(t, scenario, res, "1-demo", "2-more", "plans the same")
+	if strings.Count(res.Summary, "plans the same") != 2 {
+		t.Errorf("Scenario %q: the run page doesn't say for each of the two stages that it plans the same:\n%s", scenario, res.Summary)
 	}
 }

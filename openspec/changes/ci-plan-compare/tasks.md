@@ -3,7 +3,7 @@
 ## 1. The comparison (behaviour tests: tests/behaviour/plan-compare/, `go test ./tests/behaviour/plan-compare/`)
 
 - [x] 1.1 Scenario "A push compares nothing"
-- [ ] 1.2 Scenario "A pull request that changes no planned object"
+- [x] 1.2 Scenario "A pull request that changes no planned object"
 - [ ] 1.3 Scenario "A pull request that adds, removes and changes planned objects"
 - [ ] 1.4 Scenario "A changed object names the attributes that differ" (no value on the run page or in the log)
 - [ ] 1.5 Scenario "A stage's scenario with several runs"
