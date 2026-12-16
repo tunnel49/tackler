@@ -15,10 +15,10 @@ import (
 func TestEachUnitGetsAFolderInsideUnits(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Each unit gets a folder inside units",
-		stage: "1-resman",
-		file:  "unit-folders.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		name:           "Each unit gets a folder inside units",
+		stage:          "1-resman",
+		file:           "unit-folders.tftest.hcl",
+		projectFactory: "weave-and-lab",
 	})
 }
 
@@ -38,10 +38,10 @@ func TestMainsUnitStays(t *testing.T) {
 func TestTheFourRolesOnEachUnitFolder(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The four roles on each unit folder",
-		stage: "1-resman",
-		file:  "unit-folder-roles.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		name:           "The four roles on each unit folder",
+		stage:          "1-resman",
+		file:           "unit-folder-roles.tftest.hcl",
+		projectFactory: "weave-and-lab",
 	})
 }
 
@@ -81,10 +81,10 @@ func TestStage1GrantsNothingOutsideUnitFolders(t *testing.T) {
 		t.Fatalf("tofu/1-resman/ declares no google_folder_iam_member.unit: the check read no grant")
 	}
 	runScenario(t, scenario{
-		name:  "Stage 1 grants nothing outside unit folders",
-		stage: "1-resman",
-		file:  "grants-only-unit-folders.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		name:           "Stage 1 grants nothing outside unit folders",
+		stage:          "1-resman",
+		file:           "grants-only-unit-folders.tftest.hcl",
+		projectFactory: "weave-and-lab",
 	})
 }
 
@@ -94,10 +94,10 @@ func TestStage1GrantsNothingOutsideUnitFolders(t *testing.T) {
 func TestStage2sReadOnlyIdentityGetsNoRoleOnAUnitFolder(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Stage 2's read-only identity gets no role on a unit folder",
-		stage: "1-resman",
-		file:  "workloads-ro-no-unit-role.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		name:           "Stage 2's read-only identity gets no role on a unit folder",
+		stage:          "1-resman",
+		file:           "workloads-ro-no-unit-role.tftest.hcl",
+		projectFactory: "weave-and-lab",
 	})
 }
 
@@ -107,10 +107,10 @@ func TestStage2sReadOnlyIdentityGetsNoRoleOnAUnitFolder(t *testing.T) {
 func TestTheUnitFoldersIDsAreHandedOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The unit folders' IDs are handed on",
-		stage: "1-resman",
-		file:  "unit-folders-handed-on.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		name:           "The unit folders' IDs are handed on",
+		stage:          "1-resman",
+		file:           "unit-folders-handed-on.tftest.hcl",
+		projectFactory: "weave-and-lab",
 	})
 }
 
@@ -152,16 +152,16 @@ func TestStage1HandsOnNothingElse(t *testing.T) {
 // Requirement: A plan never deletes a unit folder
 
 // Scenario: A unit taken out of the configuration
-// (Stage 1 reads its units with file(), so the scenario file's helper module take-lab-out/ writes
-// the stage copy's units.yaml between the apply and the plan; see unit-taken-out.tftest.hcl.)
+// (Stage 1 reads its units with file(), so the scenario file's helper module remove-unit/ removes
+// the stage copy's folders/lab/ between the apply and the plan; see unit-taken-out.tftest.hcl.)
 func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:       "A unit taken out of the configuration",
-		stage:      "1-resman",
-		file:       "unit-taken-out.tftest.hcl",
-		units:      "weave-and-lab.units.yaml",
-		failingRun: "plan_with_weave_only",
-		want:       []string{`google_folder.unit["lab"]`},
+		name:           "A unit taken out of the configuration",
+		stage:          "1-resman",
+		file:           "unit-taken-out.tftest.hcl",
+		projectFactory: "weave-and-lab",
+		failingRun:     "plan_with_weave_only",
+		want:           []string{`google_folder.unit["lab"]`},
 	})
 }

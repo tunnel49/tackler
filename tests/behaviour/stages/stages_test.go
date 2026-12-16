@@ -4,7 +4,8 @@
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace the dataset config/gcp/org-setup/ when the scenario
-// names its own (a directory of tests/behaviour/stages/<stage>/datasets/), config/gcp/units.yaml
+// names its own (a directory of tests/behaviour/stages/<stage>/datasets/), likewise
+// config/gcp/project-factory/, config/gcp/units.yaml
 // when it names its own units and config/github/labels.yaml when it
 // names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
 // test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
@@ -87,6 +88,9 @@ type scenario struct {
 	// orgSetup is the dataset directory under tests/behaviour/stages/<stage>/datasets/ that
 	// replaces config/gcp/org-setup/; "" keeps the repository's.
 	orgSetup string
+	// projectFactory is the dataset directory under tests/behaviour/stages/<stage>/datasets/
+	// that replaces config/gcp/project-factory/; "" keeps the repository's.
+	projectFactory string
 	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
 	// config/gcp/units.yaml; "" keeps the repository's.
 	units string
@@ -422,6 +426,9 @@ func prepare(t *testing.T, sc scenario) string {
 	} else if _, err := os.Stat(orgSetup); err != nil {
 		t.Fatalf("config/gcp/org-setup/ doesn't exist in the repository: the scenario runs with it")
 	}
+	if sc.projectFactory != "" {
+		withDataset(t, filepath.Join(sc.stage, datasetsDir, sc.projectFactory), filepath.Join(tree, "config", "gcp", "project-factory"))
+	}
 	if sc.units != "" {
 		data, err := os.ReadFile(filepath.Join(sc.stage, sc.units))
 		if err != nil {
@@ -484,7 +491,7 @@ func withBootstrapTargets(body []byte, dir string) ([]byte, error) {
 }
 
 // datasetsDir is the directory of tests/behaviour/stages/<stage>/ that holds the scenarios' own
-// datasets, one directory each (scenario.orgSetup).
+// datasets, one directory each (scenario.orgSetup, scenario.projectFactory).
 const datasetsDir = "datasets"
 
 // withDataset replaces the tree's dataset directory dst with the scenario's own, src.

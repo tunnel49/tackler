@@ -1,9 +1,9 @@
 # Scenario: A unit taken out of the configuration
 # (openspec/specs/unit-folders/spec.md.)
-# Run 1 applies stage 1 with units weave and lab (weave-and-lab.units.yaml). Stage 1 reads its
-# units from config/gcp/units.yaml with file(), not from an input, so run 2 applies the helper
-# module take-lab-out/ (built-in terraform_data only), which writes the copy's units.yaml with
-# unit weave only. Run 3 plans stage 1 again on run 1's state: lab's folder would be destroyed,
+# Run 1 applies stage 1 with units weave and lab (datasets/weave-and-lab/). Stage 1 reads its
+# units from config/gcp/project-factory/folders/ with file(), not from an input, so run 2
+# applies the helper module remove-unit/ (built-in terraform_data only), which removes the
+# copy's folders/lab/, leaving unit weave only. Run 3 plans stage 1 again on run 1's state: lab's folder would be destroyed,
 # which the plan must refuse. The Go test checks that run 3 fails naming lab.
 
 mock_provider "google" {}
@@ -34,11 +34,11 @@ run "take_lab_out" {
   command = apply
 
   module {
-    source = "./tests/take-lab-out"
+    source = "./tests/remove-unit"
   }
 
   variables {
-    units = "weave: {}\n"
+    unit = "lab"
   }
 }
 

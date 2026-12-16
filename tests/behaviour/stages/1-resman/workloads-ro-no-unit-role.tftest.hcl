@@ -1,6 +1,6 @@
 # Scenario: Stage 2's read-only identity gets no role on a unit folder
 # (openspec/specs/unit-folders/spec.md.)
-# Runs with units weave and lab (weave-and-lab.units.yaml). The grants are read by address:
+# Runs with units weave and lab (datasets/weave-and-lab/). The grants are read by address:
 # google_folder_iam_member.unit is stage 1's only grant resource, which
 # TestStage1GrantsNothingOutsideUnitFolders checks in the code.
 

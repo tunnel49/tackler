@@ -1,6 +1,11 @@
 locals {
-  # The units (config/gcp/units.yaml): read from the repository, not from Google Cloud.
-  units = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
+  # The units: the folders of the project-factory dataset (config/gcp/project-factory/folders/,
+  # in FAST's 2-project-factory layout), one directory with a .config.yaml each. Read from the
+  # repository, not from Google Cloud.
+  folders_dir = "${path.module}/../../config/gcp/project-factory/folders"
+  units = {
+    for f in fileset(local.folders_dir, "*/.config.yaml") : dirname(f) => yamldecode(file("${local.folders_dir}/${f}"))
+  }
 
   # The units folder's ID, as stage 0 hands it on.
   units_folder = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units_folder
@@ -25,11 +30,11 @@ data "google_storage_bucket_object_content" "handed_on" {
 
 # One folder for each unit, directly inside the folder units.
 resource "google_folder" "unit" {
-  for_each     = local.units
+  for_each     = toset(keys(local.units))
   display_name = each.key
   parent       = "folders/${local.units_folder}"
 
-  # A unit taken out of config/gcp/units.yaml keeps its folder: a plan that would delete one fails.
+  # A unit taken out of config/gcp/project-factory/folders/ keeps its folder: a plan that would delete one fails.
   lifecycle {
     prevent_destroy = true
   }

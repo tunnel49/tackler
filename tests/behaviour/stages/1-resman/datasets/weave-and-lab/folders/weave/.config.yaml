@@ -1,0 +1,3 @@
+# Unit weave of the test units weave and lab (the unit-folders spec's "units `weave` and `lab`").
+name: weave
+parent: $folder_ids:units

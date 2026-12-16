@@ -1,0 +1,9 @@
+# The project-factory dataset (FAST's 2-project-factory layout, release v61.0.0): Tackler's
+# units, isolated parts of tunnel49's Google Cloud. A unit is a directory folders/<unit>/ with
+# this file: stage 1 (tofu/1-resman) makes its folder inside the folder units and hands the
+# folders' IDs on to stage 2 (outputs/1-resman.json); stage 2 (tofu/2-workloads) makes the
+# unit's projects, the files projects/<unit>/<name>.yaml, in its folder. `name` is the unit's
+# directory and `parent` the folder units, as FAST writes a folder inside another; stage 1
+# refuses anything else (docs/fast.md). A unit folder is never deleted by a plan.
+name: weave
+parent: $folder_ids:units

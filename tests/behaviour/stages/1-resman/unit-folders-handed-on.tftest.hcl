@@ -1,6 +1,6 @@
 # Scenario: The unit folders' IDs are handed on
 # (openspec/specs/unit-folders/spec.md.)
-# Runs with units weave and lab (weave-and-lab.units.yaml). Stage 1's handed-on object is
+# Runs with units weave and lab (datasets/weave-and-lab/). Stage 1's handed-on object is
 # google_storage_bucket_object.outputs (outputs/1-resman.json), as stage 0's is
 # google_storage_bucket_object.handed_on (outputs/0-bootstrap.json); stage 1's
 # data.google_storage_bucket_object_content.handed_on is what it reads from stage 0.

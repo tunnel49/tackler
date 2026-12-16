@@ -46,7 +46,7 @@
 
 ## 3. Stage 1 reads `config/gcp/project-factory/folders/` (unit-folders)
 
-- [ ] 3.1 The harness gives a scenario its own `project-factory` dataset directory (replaces `<scenario>.units.yaml`); move `weave-and-lab.units.yaml` and the helper module `take-lab-out` to unit folder files
+- [x] 3.1 The harness gives a scenario its own `project-factory` dataset directory (replaces `<scenario>.units.yaml`); move `weave-and-lab.units.yaml` and the helper module `take-lab-out` to unit folder files
 - [ ] 3.2 Scenario "Each unit gets a folder inside units"
 - [ ] 3.3 Scenario "Main's unit stays"
 - [ ] 3.4 Scenario "A unit taken out of the configuration" (a unit's directory removed)
