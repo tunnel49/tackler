@@ -1,7 +1,7 @@
 # Scenario: A class outside the allowed values is refused
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects but trial's integrity tier critical (critical-tier.units.yaml), and
-# again with its data class secret (secret-class.units.yaml); the Go test checks that each time
+# Runs with the test projects but trial's integrity tier critical (critical-tier.project-factory/), and
+# again with its data class secret (secret-class.project-factory/); the Go test checks that each time
 # the plan fails naming lab and trial.
 
 mock_provider "github" {

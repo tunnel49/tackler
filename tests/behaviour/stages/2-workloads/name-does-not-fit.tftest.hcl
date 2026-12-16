@@ -1,7 +1,7 @@
 # Scenario: A name that doesn't fit is refused
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects plus a project named Example in weave (upper-name.units.yaml), and
-# again plus one whose display name is 31 characters long (long-name.units.yaml); the Go test
+# Runs with the test projects plus a project named Example in weave (upper-name.project-factory/), and
+# again plus one whose display name is 31 characters long (long-name.project-factory/); the Go test
 # checks that each time the plan fails naming weave and that project.
 
 mock_provider "github" {

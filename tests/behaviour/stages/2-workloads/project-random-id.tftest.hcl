@@ -1,6 +1,6 @@
 # Scenario: A new project gets a random ID
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml). The random part comes from the real
+# Runs with the test projects (test-projects.project-factory/). The random part comes from the real
 # hashicorp/random (it reads nothing live); Google and GitHub are stand-ins. Run 1 applies; run 2
 # plans on its state and reads the IDs there: OpenTofu 1.13's `tofu test` gives an apply run's
 # assertions the outputs of a module inside a module (each project's module in its unit's) as

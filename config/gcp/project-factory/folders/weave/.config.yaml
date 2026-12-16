@@ -1,0 +1,16 @@
+# The unit weave. Units are isolated parts of tunnel49's Google Cloud, in FAST's project-factory
+# dataset (FAST v61.0.0): a directory folders/<unit>/ with this .config.yaml is a unit, its
+# folder made inside the folder units by stage 1 (tofu/1-resman), which hands the folders' IDs on
+# to stage 2 (outputs/1-resman.json). The folder is named after the directory.
+#
+# Each other file folders/<unit>/<name>.yaml is a project of the unit, made by stage 2
+# (tofu/2-workloads) in the unit's folder (docs/design.md, Stage 2). None yet; add one when a
+# need comes up, e.g. folders/weave/example.yaml:
+#   services: [run.googleapis.com]
+#   integrity_tier: product
+#   data_class: internal
+# → project named t49-weave-example, ID t49-<6 random characters>, labelled with both classes.
+# integrity_tier: control, product or sandbox; data_class: public, internal, confidential or
+# restricted. A name is lowercase letters, digits and dashes, starting with a letter, and
+# t49-<unit>-<name> at most 30 characters. A project is never deleted by a plan; a rename needs
+# a moved block (tofu/2-workloads/maintenance.tf).

@@ -4,7 +4,7 @@
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
 // and config/ into a temporary tree, replace config/gcp/org-setup/ when the scenario names its
-// own (leaving out the repository's organization policies), the policy files with the scenario's own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
+// own (leaving out the repository's organization policies), the policy files with the scenario's own, config/gcp/project-factory/ when it names its own units and config/github/labels.yaml when it
 // names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
 // test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
 // directory there, a helper module a run names as `./tests/<dir>`), run `tofu init
@@ -90,8 +90,8 @@ type scenario struct {
 	// policies is a policy file (FAST's form) under tests/behaviour/stages/<stage>/ that becomes
 	// the only file in config/gcp/org-setup/organization/org-policies/; "" keeps what config left.
 	policies string
-	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
-	// config/gcp/units.yaml; "" keeps the repository's.
+	// units is the directory under tests/behaviour/stages/<stage>/ (<name>.project-factory) that
+	// replaces config/gcp/project-factory/; "" keeps the repository's.
 	units string
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/labels.yaml; "" keeps the repository's.
@@ -452,12 +452,12 @@ func prepare(t *testing.T, sc scenario) string {
 		}
 	}
 	if sc.units != "" {
-		data, err := os.ReadFile(filepath.Join(sc.stage, sc.units))
-		if err != nil {
-			t.Fatalf("test units: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(tree, "config", "gcp", "units.yaml"), data, 0o644); err != nil {
+		pf := filepath.Join(tree, "config", "gcp", "project-factory")
+		if err := os.RemoveAll(pf); err != nil {
 			t.Fatal(err)
+		}
+		if err := copyDir(filepath.Join(sc.stage, sc.units), pf, false); err != nil {
+			t.Fatalf("test units: %v", err)
 		}
 	}
 	if sc.labels != "" {
@@ -939,6 +939,19 @@ func (s *liveStage) plant(stage, name, path string) {
 	}
 	if err := os.WriteFile(filepath.Join(s.tree, filepath.FromSlash(path)), data, 0o644); err != nil {
 		s.t.Fatal(err)
+	}
+}
+
+// plantDir replaces the directory at path (relative to the tree) with a copy of
+// tests/behaviour/stages/<stage>/<name>.
+func (s *liveStage) plantDir(stage, name, path string) {
+	s.t.Helper()
+	target := filepath.Join(s.tree, filepath.FromSlash(path))
+	if err := os.RemoveAll(target); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := copyDir(filepath.Join(stage, name), target, false); err != nil {
+		s.t.Fatalf("tests/behaviour/stages/%s/%s: %v", stage, name, err)
 	}
 }
 

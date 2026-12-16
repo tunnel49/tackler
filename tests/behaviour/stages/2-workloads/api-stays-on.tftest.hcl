@@ -1,6 +1,6 @@
 # Scenario: An API taken out stays on
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.units.yaml): weave's example lists
+# Runs with the test projects (test-projects.project-factory/): weave's example lists
 # run.googleapis.com and storage.googleapis.com. The Go test reads the
 # plan (tofu test -verbose prints it).
 

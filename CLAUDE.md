@@ -40,8 +40,9 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      organization policies), projects/core/iac-0.yaml (the seed project's
                      stages), projects/core/log-0.yaml (the logs project), folders/units/
                      .config.yaml, billing-accounts/default.yaml (groups, stages); stages:
-                     the read-write identities' roles, groups: the groups' roles; units.yaml:
-                     the units, stage 1's folders)
+                     the read-write identities' roles, groups: the groups' roles; project-factory/: the units in FAST's
+                     project-factory dataset, folders/<unit>/.config.yaml a unit (stage 1's
+                     folder), folders/<unit>/<name>.yaml one of its projects (stage 2))
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
@@ -78,7 +79,7 @@ tests/behaviour/build-signin-image/  the sign-in image's build with real Go and 
                             registry serving the base
 tests/behaviour/object-writes/  text checks: no whole-policy call, no `PUT` but the image push's
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
-                            (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
+                            (<stage>/*.tftest.hcl, a scenario's own project-factory/, helper modules
                             in directories beside them), plus text checks of tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
 docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
@@ -318,7 +319,7 @@ differences and the plan: tackler#153.
   `maintenance.tf`;
   repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
-  projects from `config/gcp/units.yaml`, `modules/unit` → `modules/project` (random kept ID,
+  projects from `config/gcp/project-factory/`, `modules/unit` → `modules/project` (random kept ID,
   `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
   a unit not handed on is a named warning): the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration

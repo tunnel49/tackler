@@ -1,0 +1,4 @@
+services:
+- run.googleapis.com
+- storage.googleapis.com
+integrity_tier: product

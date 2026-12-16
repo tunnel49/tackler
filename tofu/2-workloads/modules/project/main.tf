@@ -7,7 +7,7 @@ variable "unit" {
 }
 
 variable "name" {
-  description = "The project's name in config/gcp/units.yaml."
+  description = "The project's name in config/gcp/project-factory/."
   type        = string
 }
 

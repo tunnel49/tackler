@@ -43,6 +43,12 @@ projects apart from `units`.
 The folder `units` and one folder per unit inside it (FAST: `Teams`). Tackler's units are
 isolation boundaries with an integrity tier, not teams; the term is used throughout the specs.
 
+In the project-factory dataset (`config/gcp/project-factory/`), a unit is a directory
+`folders/<unit>/` with a `.config.yaml`, and its projects are files beside it, so each project's
+folder comes from where its file is (FAST allows both this and an explicit `parent`). The
+unit's folder is named after the directory. A project file holds FAST's `services` and
+Tackler's own `integrity_tier` and `data_class`, which become labels.
+
 ### A stage for GitHub and the sign-in service
 
 GitHub labels and the sign-in service's Cloud Run service have a stage of their own. FAST has
@@ -87,7 +93,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | Unit projects | in `2-workloads` | their own stage, `2-project-factory` |
-| Configuration | `config/gcp/units.yaml` (the rest is in FAST's dataset tree, `config/gcp/org-setup/`) | the project factory's dataset |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` | `iac-<stage>-rw`/`-ro` |
 | State | one bucket, a prefix per stage | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |

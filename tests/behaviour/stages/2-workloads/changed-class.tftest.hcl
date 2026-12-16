@@ -1,7 +1,7 @@
 # Scenario: A changed class changes the labels in place
 # (openspec/specs/unit-projects/spec.md.)
-# Run 1 applies stage 2 with the test projects (test-projects.units.yaml); run 2 applies the
-# helper module set-units/, which writes the copy's units.yaml with example's data class
+# Run 1 applies stage 2 with the test projects (test-projects.project-factory/); run 2 applies the
+# helper module set-units/, which writes the copy's config/gcp/project-factory/ with example's data class
 # confidential (as id-kept.tftest.hcl); run 3 plans stage 2 again on run 1's state. The file
 # checks the planned label; the Go test reads the plan (tofu test -verbose prints it): example
 # updated in place, and nothing else changed.
@@ -60,21 +60,21 @@ run "make_example_confidential" {
   }
 
   variables {
-    units = <<-YAML
-      weave:
-        projects:
-          example:
-            apis:
-              - run.googleapis.com
-              - storage.googleapis.com
-            integrity_tier: product
-            data_class: confidential
-      lab:
-        projects:
-          trial:
-            integrity_tier: sandbox
-            data_class: public
-    YAML
+    files = {
+      "folders/weave/.config.yaml" = ""
+      "folders/weave/example.yaml" = <<-YAML
+        services:
+        - run.googleapis.com
+        - storage.googleapis.com
+        integrity_tier: product
+        data_class: confidential
+      YAML
+      "folders/lab/.config.yaml"   = ""
+      "folders/lab/trial.yaml"     = <<-YAML
+        integrity_tier: sandbox
+        data_class: public
+      YAML
+    }
   }
 }
 

@@ -2,7 +2,19 @@ locals {
   # What to manage, as data: config/github/ and config/gcp/, read from the repository.
   labels = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
   repos  = yamldecode(file("${path.module}/../../config/github/repos.yaml"))
-  units  = yamldecode(file("${path.module}/../../config/gcp/units.yaml"))
+
+  # The units, in FAST's project-factory dataset (config/gcp/project-factory/, FAST v61.0.0):
+  # each folders/<unit>/.config.yaml is a unit, each other folders/<unit>/<name>.yaml one of its
+  # projects. Read from the repository, not from Google Cloud.
+  pf = "${path.module}/../../config/gcp/project-factory"
+  units = {
+    for c in fileset(local.pf, "folders/*/.config.yaml") : split("/", c)[1] => {
+      projects = {
+        for p in fileset(local.pf, "folders/${split("/", c)[1]}/*.yaml") :
+        trimsuffix(basename(p), ".yaml") => yamldecode(file("${local.pf}/${p}")) if basename(p) != ".config.yaml"
+      }
+    }
+  }
 
   # The unit folders' IDs, as stage 1 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units
