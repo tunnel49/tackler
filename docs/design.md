@@ -1254,6 +1254,37 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 - **Not yet:** a pull request that only removes applied blocks fails the maintenance track
   (cleanup deferred); blocks and descriptions are removed in a normal pull request.
 
+## ci's plan comparison (spec: `plan-compare`)
+
+On a pull request's normal track, ci shows how the pull request changes what each stage plans:
+the step "Compare each stage's plan with the merge base's" runs `go run ./cmd/plan-compare`
+(logic in `internal/plancompare`) with `BASE_SHA`, `HEAD_SHA` and `PR_TITLE` (the title, only
+through `env:`) from the event; no permission beyond `contents: read`.
+
+- **Trees:** `git merge-base BASE_SHA HEAD_SHA`, then `git archive --format=tar
+  --output=<file>` of the merge base and of `HEAD_SHA` (the pull request alone, not ci's merge
+  commit), extracted under `RUNNER_TEMP` and removed at the end; the checkout is not touched.
+- **Planning:** every stage of the head (`tofu/<n>-<name>/`), at the head and then at the merge
+  base, with the head's scenario `tests/behaviour/stages/<stage>/whole-plan.tftest.hcl`: the
+  tree's stage and `config/` copied, the scenario in the copy's `tests/` (its
+  `terraform_data.BOOTSTRAP_TARGETS` marker replaced with that tree's `bootstrap.targets`),
+  `tofu init -backend=false`, `tofu test -json -verbose`; each run's `test_plan`. tofu runs
+  without credentials, inputs or tofu settings, with a plugin cache shared by every init, a
+  throwaway `TF_ENCRYPTION` (nothing is written) and, for `tofu test`, every proxy at a closed
+  port. A stage whose code requires Tackler's provider gets it built from its tree's code
+  (`providerbuild.Build`, once per tree). Stage 2's scenario gives the repository's seed
+  project number, which the sign-in App's manifest's callback names.
+- **Comparison:** per run, objects by address; an object's actions and the values of the
+  attributes its block sets (the configuration's expressions; what a stand-in provider makes
+  up is left out). The run page (and its log copy, `internal/runpage`) lists per stage and run
+  each object added, removed or changed (with the names of the attributes that differ), or says
+  the stage plans the same; never a value.
+- **Outcome:** a stage without a scenario, or one the head can't plan, fails with OpenTofu's (or
+  Go's) own message. A stage the merge base doesn't have, or can't plan with the head's
+  scenario, is reported (with OpenTofu's message) and passes. A title matching
+  `^refactor(\([^()]*\))?!?: ` fails on any difference and on a stage the merge base can't
+  plan, with an `::error::` naming each; any other title only reports.
+
 ## Tests
 
 - Unit tests next to the code, on exported names only (`package x_test`).

@@ -439,6 +439,7 @@ const requiresTacklersProvider = `terraform {
 }
 `
 
+// Scenario: A stage the head can't plan
 // Tackler's provider is built from each tree's own code for a stage that requires it
 // (design.md, Decision 4); a build that fails at the head fails with Go's own message.
 func TestTacklersProviderIsBuiltFromTheTreesCode(t *testing.T) {

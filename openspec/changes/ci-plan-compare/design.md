@@ -48,10 +48,10 @@ nothing leaves. Real tofu runs in the behaviour tests, on small stages of `terra
 
 ### Decision 4: Tackler's provider, per tree
 
-A tree whose `tofu/2-workloads/versions.tf` requires Tackler's provider gets it built from that
-tree's code (`providerbuild.Build`) into a mirror of its own, named by that tree's
+A stage whose code requires Tackler's provider gets it built from its tree's code
+(`providerbuild.Build`, once per tree) into a mirror of its own, named by that tree's
 `TF_CLI_CONFIG_FILE`; so a pull request that changes the provider plans with its own at the
-head and the old one at the merge base.
+head and the old one at the merge base. Other stages keep the caller's CLI configuration.
 
 ### Decision 5: What is compared
 

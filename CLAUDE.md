@@ -66,6 +66,8 @@ tests/behaviour/<command>/  behaviour tests that call the command's API in-proce
                             stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/ci-track/   ci's track decision with fake git and tofu
+tests/behaviour/plan-compare/  ci's plan comparison with fake git and go, real tofu on
+                            stages of terraform_data
 tests/behaviour/github-provider/  the provider served in-process, real tofu against the
                             fake GitHub API (install_test.go: built into a mirror)
 tests/behaviour/build-provider/  the build for Plan and Apply with real Go and tofu
@@ -74,7 +76,9 @@ tests/behaviour/build-signin-image/  the sign-in image's build with real Go and 
 tests/behaviour/object-writes/  text checks: no whole-policy call, no `PUT` but the image push's
 tests/behaviour/stages/     stage tests: `tofu test` with mock_provider per scenario
                             (<stage>/*.tftest.hcl, a scenario's own units.yaml, helper modules
-                            in directories beside them), plus text checks of tofu/<stage>/*.tf
+                            in directories beside them; <stage>/whole-plan.tftest.hcl: the
+                            planning scenario of ci's plan comparison), plus text checks of
+                            tofu/<stage>/*.tf
 openspec/            specs/ (the truth), changes/ (work in progress), config.yaml
 docs/                design.md (how it fits together), bootstrap.md, owner-review.md (decisions
                      made without the owner, to review)
@@ -198,6 +202,16 @@ differences and the plan: tackler#153.
   on the run page and hands on `track=maintenance`;
   anything else, a push, or no change → `track=normal`), logic in `internal/citrack` (also the
   rules' check, `citrack.Check(root)`, which the stage text check runs on the repository);
+  `cmd/plan-compare` (ci's step
+  after the track, on a pull request's normal track: plans every stage of the head at the
+  merge base (`git merge-base BASE_SHA HEAD_SHA`) and at `HEAD_SHA`, both trees from `git
+  archive`, with the head's `tests/behaviour/stages/<stage>/whole-plan.tftest.hcl` under `tofu
+  test -json -verbose` (stand-in providers, Tackler's provider built per tree), and lists on
+  the run page per stage and run the objects added, removed or changed (attribute names, never
+  values) or that it plans the same; a stage the merge base lacks or can't plan is reported
+  with OpenTofu's message; a title `refactor…` (`PR_TITLE`, through env) fails on any
+  difference or such a stage; a stage the head can't plan, or without a scenario, fails; spec
+  `plan-compare`), logic in `internal/plancompare`;
   `cmd/require-operator` (Admin or
   Maintain only), logic in `internal/operator`; `cmd/manual-issue` (Plan's last step, with the
   job's own `GITHUB_TOKEN`, `issues: write`: from `manual-steps.json`, which `stage plan-run`
