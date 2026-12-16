@@ -109,6 +109,7 @@ func TestAFileStage2DoesntReadIsRefused(t *testing.T) {
 		stage:          "2-workloads",
 		file:           "refuse-unread-project-files.tftest.hcl",
 		projectFactory: "stray-files",
+		plant:          map[string]string{"config/gcp/project-factory/projects/weave/other.yml": "stray-other.yaml"},
 		failingRun:     "unread_files_are_refused",
 		want: []string{
 			"config/gcp/project-factory/projects/stray.yaml",

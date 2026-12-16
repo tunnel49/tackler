@@ -1,0 +1,7 @@
+# Planted as projects/weave/other.yml (a .yml file can't be committed: ci allows only .yaml), for the scenario "A file stage 2 doesn't read is refused".
+services:
+- run.googleapis.com
+- storage.googleapis.com
+labels:
+  integrity-tier: product
+  data-class: internal
