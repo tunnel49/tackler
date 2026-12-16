@@ -2,7 +2,7 @@
 # named under iam_by_principals in config/gcp/org-setup/ must be one of the three read-write
 # identities. Nor can it give a person a role: every other entry is a group (group:<address>),
 # and only on the organization and the billing account. Nor can it hold an address: the only
-# contact is $email_addresses:alerts.
+# contact is $email_addresses:alerts. Nor can it hold an org policy rule stage 0 would leave out.
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
@@ -28,6 +28,9 @@ locals {
   misplaced_groups = [
     for p in local.principals : p if p.group != null && !contains(["organization", "billing_account"], p.scope)
   ]
+  # An org policy rule Tackler doesn't apply (FAST's deny, allow all, condition, parameters,
+  # several rules, enforce: false) would be left out silently.
+  other_rules = [for e in local.policy_entries : e if !e.enforce && e.allow == null]
   # The only contact is $email_addresses:alerts, which stands for the address the stage is given.
   other_contacts = [for c, _ in local.org.contacts : c if c != "alerts"]
 }
@@ -51,6 +54,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = length(local.misplaced_groups) == 0
       error_message = join("\n", [for p in local.misplaced_groups : "${local.dataset_name}/${p.file} names ${p.principal}: groups get roles only on the organization and the billing account"])
+    }
+    precondition {
+      condition     = length(local.other_rules) == 0
+      error_message = join("\n", [for e in local.other_rules : "${local.dataset_name}/${e.file}: ${e.constraint} is not one rule `enforce: true` or `allow: { values: [...] }`, the only rules stage 0 applies"])
     }
     precondition {
       condition     = length(local.other_contacts) == 0

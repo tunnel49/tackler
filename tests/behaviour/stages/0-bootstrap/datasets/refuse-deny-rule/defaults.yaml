@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A deny rule is refused": iam.yaml
+# gives iam.workloadIdentityPoolProviders the rule deny: { all: true }.
+tackler:
+  approver_github_id: '97741965'

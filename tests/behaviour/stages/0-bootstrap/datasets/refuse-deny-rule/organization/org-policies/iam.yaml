@@ -1,0 +1,7 @@
+iam.disableServiceAccountKeyCreation:
+  rules:
+    - enforce: true
+iam.workloadIdentityPoolProviders:
+  rules:
+    - deny:
+        all: true

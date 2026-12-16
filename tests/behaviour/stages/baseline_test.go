@@ -257,6 +257,22 @@ func TestARuleTakenOutIsLifted(t *testing.T) {
 	})
 }
 
+// Requirement: Only on/off and allow-list rules are configured
+// (openspec/changes/config-fast-dataset/specs/organization-baseline/spec.md.)
+
+// Scenario: A deny rule is refused
+func TestADenyRuleIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A deny rule is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-deny-rule.tftest.hcl",
+		orgSetup:   "refuse-deny-rule",
+		failingRun: "deny_rule_is_refused",
+		want:       []string{"config/gcp/org-setup/organization/org-policies/iam.yaml: iam.workloadIdentityPoolProviders"},
+	})
+}
+
 // Requirement: The admin groups get their configured roles, as groups only
 
 // Scenario: Configured group roles are granted to the group
