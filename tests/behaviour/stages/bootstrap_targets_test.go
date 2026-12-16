@@ -277,6 +277,20 @@ func TestStage0NeedsNoUnitsFolderInput(t *testing.T) {
 	})
 }
 
+// Scenario: Another name for the units folder is refused
+// (openspec/changes/config-fast-dataset/specs/stage-code/spec.md.)
+func TestAnotherNameForTheUnitsFolderIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "Another name for the units folder is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-units-folder-name.tftest.hcl",
+		orgSetup:   "units-folder-named-teams",
+		failingRun: "units_folder_name_is_refused",
+		want:       []string{"config/gcp/org-setup/folders/units/.config.yaml names the folder Teams"},
+	})
+}
+
 // Requirement: The bootstrap set holds none of the organization baseline
 
 // Scenario: The first run makes none of the baseline
