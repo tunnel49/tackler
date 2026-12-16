@@ -1,0 +1,4 @@
+# Not valid YAML (an unclosed flow mapping), for the scenario "A dataset file that isn't a YAML
+# mapping is refused".
+name: weave
+parent: { $folder_ids:units

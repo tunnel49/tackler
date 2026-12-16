@@ -1,18 +1,24 @@
 locals {
   # The units: the folders of the project-factory dataset (config/gcp/project-factory/folders/,
   # in FAST's 2-project-factory layout), one directory with a .config.yaml each. Read from the
-  # repository, not from Google Cloud.
+  # repository, not from Google Cloud. A file that isn't a YAML mapping is refused, naming it
+  # (not_mappings); a file of comments only is empty.
   folders_dir = "${path.module}/../../config/gcp/project-factory/folders"
-  units = {
-    for f in fileset(local.folders_dir, "*/.config.yaml") : dirname(f) => yamldecode(file("${local.folders_dir}/${f}"))
+  unit_text = {
+    for f in fileset(local.folders_dir, "*/.config.yaml") : dirname(f) => file("${local.folders_dir}/${f}")
   }
+  units = { for u, text in local.unit_text : u => try(yamldecode(text), null) }
+  not_mappings = sort([
+    for u, text in local.unit_text : u
+    if !try(yamldecode(text) == null || can(keys(yamldecode(text))), false)
+  ])
 
   # A unit's file names its own folder inside units, as FAST writes a folder inside another: name
   # is the unit's directory, parent the folder units. Anything else is refused
   # (google_storage_bucket_object.outputs).
   folders_name    = "config/gcp/project-factory/folders"
-  misnamed_units  = [for u, c in local.units : u if try(c.name, null) != u]
-  misplaced_units = [for u, c in local.units : u if try(c.parent, null) != "$folder_ids:units"]
+  misnamed_units  = [for u, c in local.units : u if try(c.name, null) != u && !contains(local.not_mappings, u)]
+  misplaced_units = [for u, c in local.units : u if try(c.parent, null) != "$folder_ids:units" && !contains(local.not_mappings, u)]
   # Stage 1 reads only folders/<unit>/.config.yaml: a folder inside a unit, or any other file, is
   # refused.
   unread_files = setsubtract(fileset(local.folders_dir, "**"), fileset(local.folders_dir, "*/.config.yaml"))
@@ -73,6 +79,10 @@ resource "google_storage_bucket_object" "outputs" {
   # The dataset says only what stage 1 does; a failed precondition fails the whole plan, so
   # nothing is planned.
   lifecycle {
+    precondition {
+      condition     = length(local.not_mappings) == 0
+      error_message = join("\n", [for u in local.not_mappings : "${local.folders_name}/${u}/.config.yaml: not a YAML mapping (FAST's dataset files are mappings), so stage 1 can't read it"])
+    }
     precondition {
       condition     = length(local.misnamed_units) == 0
       error_message = join("\n", [for u in local.misnamed_units : "${local.folders_name}/${u}/.config.yaml: name is not ${u}, the unit's directory"])
