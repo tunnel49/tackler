@@ -1,5 +1,5 @@
 # Scenario: Nothing new for Plan
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org.yaml. Every planned grant, whatever its address, is read from the printed plan by access_test.go.)
+# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org-setup/. Every planned grant, whatever its address, is read from the printed plan by access_test.go.)
 
 mock_provider "google" {}
 

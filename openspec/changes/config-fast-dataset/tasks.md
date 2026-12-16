@@ -7,36 +7,36 @@
 ## 2. Stage 0 reads `config/gcp/org-setup/` (organization-baseline, stage-access, stage-code, bootstrap-targets)
 
 - [x] 2.1 The harness gives a scenario its own `org-setup` dataset directory in place of the copy's (replaces `<scenario>.org.yaml`); move the `0-bootstrap/*.org.yaml` fixtures and the helper modules `set-logs-project` and `set-policies` to the new files
-- [ ] 2.2 Scenario "Configured roles reach the read-write identities"
-- [ ] 2.3 Scenario "A role for a read-only identity is refused"
-- [ ] 2.4 Scenario "A role for an unknown identity is refused"
-- [ ] 2.5 Scenario "The repository's configuration gives no read-only identity a role"
-- [ ] 2.6 Scenario "A read-only identity holds no role on a project, folder, the organization or billing"
-- [ ] 2.7 Scenario "The bootstrap read-write identity holds the baseline's roles"
-- [ ] 2.8 Scenario "No read-only identity gains access through the baseline"
-- [ ] 2.9 Scenario "The bootstrap read-write identity manages Artifact Registry"
-- [ ] 2.10 Scenario "Nothing new for Plan"
-- [ ] 2.11 Scenario "The workloads read-write identity manages Cloud Run"
-- [ ] 2.12 Scenario "Approved Apply runs act as the read-write identities and find the keys" (bootstrap set)
-- [ ] 2.13 Scenario "The bootstrap read-write identity gets its configured roles" (bootstrap set)
-- [ ] 2.14 Scenario "Configured group roles are granted to the group"
-- [ ] 2.15 Scenario "Main's groups keep their roles"
-- [ ] 2.16 Scenario "A role for a person is refused"
+- [x] 2.2 Scenario "Configured roles reach the read-write identities"
+- [x] 2.3 Scenario "A role for a read-only identity is refused"
+- [x] 2.4 Scenario "A role for an unknown identity is refused"
+- [x] 2.5 Scenario "The repository's configuration gives no read-only identity a role"
+- [x] 2.6 Scenario "A read-only identity holds no role on a project, folder, the organization or billing"
+- [x] 2.7 Scenario "The bootstrap read-write identity holds the baseline's roles"
+- [x] 2.8 Scenario "No read-only identity gains access through the baseline"
+- [x] 2.9 Scenario "The bootstrap read-write identity manages Artifact Registry"
+- [x] 2.10 Scenario "Nothing new for Plan"
+- [x] 2.11 Scenario "The workloads read-write identity manages Cloud Run"
+- [x] 2.12 Scenario "Approved Apply runs act as the read-write identities and find the keys" (bootstrap set)
+- [x] 2.13 Scenario "The bootstrap read-write identity gets its configured roles" (bootstrap set)
+- [x] 2.14 Scenario "Configured group roles are granted to the group"
+- [x] 2.15 Scenario "Main's groups keep their roles"
+- [x] 2.16 Scenario "A role for a person is refused"
 - [ ] 2.17 Scenario "An entry without a member type is refused"
 - [ ] 2.18 Scenario "A group outside the organization and the billing account is refused" (both cases)
-- [ ] 2.19 Scenario "Main's rules are in force"
-- [ ] 2.20 Scenario "A service account is used only in its own project"
-- [ ] 2.21 Scenario "A rule taken out is lifted"
+- [x] 2.19 Scenario "Main's rules are in force"
+- [x] 2.20 Scenario "A service account is used only in its own project"
+- [x] 2.21 Scenario "A rule taken out is lifted"
 - [ ] 2.22 Scenario "A deny rule is refused"
 - [ ] 2.23 Scenario "A conditional rule is refused"
 - [ ] 2.24 Scenario "A constraint in two files is refused"
-- [ ] 2.25 Scenario "The logs project is planned in foundation"
-- [ ] 2.26 Scenario "The audit bucket keeps logs for the configured days"
-- [ ] 2.27 Scenario "The logs project's ID is kept" (the display name changed in `log-0.yaml`)
-- [ ] 2.28 Scenario "The alert address gets main's kinds of mail"
-- [ ] 2.29 Scenario "An address in the configuration is refused"
-- [ ] 2.30 Scenario "A run counts as approved only when the approver started its first attempt" (the approver from `defaults.yaml`)
-- [ ] 2.31 Scenario "The baseline's objects have main's names"
+- [x] 2.25 Scenario "The logs project is planned in foundation"
+- [x] 2.26 Scenario "The audit bucket keeps logs for the configured days"
+- [x] 2.27 Scenario "The logs project's ID is kept" (the display name changed in `log-0.yaml`)
+- [x] 2.28 Scenario "The alert address gets main's kinds of mail"
+- [x] 2.29 Scenario "An address in the configuration is refused"
+- [x] 2.30 Scenario "A run counts as approved only when the approver started its first attempt" (the approver from `defaults.yaml`)
+- [x] 2.31 Scenario "The baseline's objects have main's names"
 - [ ] 2.32 Scenario "Another name for the units folder is refused"
 - [ ] 2.33 Scenario "A FAST key Tackler doesn't apply is refused"
 - [ ] 2.34 Scenario "A FAST file Tackler doesn't read is refused"

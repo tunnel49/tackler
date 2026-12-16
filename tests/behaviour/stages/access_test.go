@@ -433,7 +433,7 @@ func TestTheCloudRunRolesAreGrantedWithoutACondition(t *testing.T) {
 }
 
 // Scenario: The workloads read-write identity manages Cloud Run
-// (with the repository's config/gcp/org.yaml; the run checks the custom role and its grant by
+// (with the repository's config/gcp/org-setup/; the run checks the custom role and its grant by
 // address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
 // prints, for a predefined Cloud Run role.)
 func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
@@ -461,7 +461,7 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 // Requirement: Stage 0's read-write identity can make the image repository
 
 // Scenario: The bootstrap read-write identity manages Artifact Registry
-// (with the repository's config/gcp/org.yaml)
+// (with the repository's config/gcp/org-setup/)
 func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -474,7 +474,7 @@ func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
 // Requirement: No read-only identity reaches the sign-in service's objects
 
 // Scenario: Nothing new for Plan
-// (with the repository's config/gcp/org.yaml; every planned grant, whatever its address, is
+// (with the repository's config/gcp/org-setup/; every planned grant, whatever its address, is
 // read from the plan `tofu test -verbose` prints. The check fails when it read no grant on one
 // of the objects or of the roles, so it can't rot into reading nothing.)
 func TestNothingNewForPlan(t *testing.T) {

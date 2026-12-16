@@ -1,6 +1,6 @@
 # Scenario: A role for an unknown identity is refused
 # (openspec/specs/stage-access/spec.md.)
-# Runs with refuse-unknown-identity.org.yaml. The plan must fail: the Go test checks the message.
+# Runs with its dataset (datasets/refuse-unknown-identity/). The plan must fail: the Go test checks the message.
 
 mock_provider "google" {}
 

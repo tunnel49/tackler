@@ -1,6 +1,6 @@
 # Scenario: The bootstrap read-write identity gets its configured roles
 # (openspec/specs/bootstrap-targets/spec.md.)
-# Runs with bootstrap-configured-roles.org.yaml; planned and applied
+# Runs with its dataset (datasets/bootstrap-configured-roles/); planned and applied
 # with stand-in providers, limited to tofu/0-bootstrap/bootstrap.targets.
 
 mock_provider "google" {}

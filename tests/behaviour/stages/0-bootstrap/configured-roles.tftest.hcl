@@ -1,7 +1,7 @@
 # Scenario: Configured roles reach the read-write identities
 # (openspec/specs/stage-access/spec.md, as modified by
 # openspec/specs/stage-access/spec.md.)
-# Runs with configured-roles.org.yaml.
+# Runs with its dataset (datasets/configured-roles/).
 
 mock_provider "google" {}
 

@@ -1,6 +1,6 @@
 # Scenario: Main's rules are in force
 # (openspec/specs/organization-baseline/spec.md.)
-# Planned with the repository's configuration (config/gcp/org.yaml, its `policies:`); the
+# Planned with the repository's configuration (config/gcp/org-setup/organization/org-policies/); the
 # policies keep main's addresses: google_org_policy_policy.boolean (enforced constraints) and
 # google_org_policy_policy.list (list constraints), each keyed by its constraint.
 

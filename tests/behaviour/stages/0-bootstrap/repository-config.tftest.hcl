@@ -1,6 +1,6 @@
 # Scenario: The repository's configuration gives no read-only identity a role
 # (openspec/specs/stage-access/spec.md.)
-# Runs with the repository's config/gcp/org.yaml: the plan succeeds.
+# Runs with the repository's config/gcp/org-setup/: the plan succeeds.
 
 mock_provider "google" {}
 

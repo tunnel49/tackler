@@ -1,6 +1,6 @@
 # Scenario: A run counts as approved only when the approver started its first attempt
 # (openspec/specs/stage-access/spec.md.)
-# Runs with approved-run.org.yaml (approver ID 424242). The mapping is a CEL expression, which
+# Runs with its dataset (datasets/approved-run/) (approver ID 424242). The mapping is a CEL expression, which
 # OpenTofu can't evaluate: the test checks that it reads every claim the scenario names.
 
 mock_provider "google" {}
@@ -147,7 +147,7 @@ run "approved_runs_are_marked" {
   }
   assert {
     condition     = strcontains(replace(replace(try(google_iam_workload_identity_pool_provider.tackler.attribute_mapping["attribute.approved"], ""), "/\\s+/", ""), "\"", "'"), "'424242'")
-    error_message = "attribute.approved does not check the approver ID from config/gcp/org.yaml (424242 in this test): '424242' is missing"
+    error_message = "attribute.approved does not check the approver ID from config/gcp/org-setup/defaults.yaml (424242 in this test): '424242' is missing"
   }
   assert {
     condition     = strcontains(replace(replace(try(google_iam_workload_identity_pool_provider.tackler.attribute_mapping["attribute.approved"], ""), "/\\s+/", ""), "\"", "'"), "assertion.run_attempt")
@@ -183,6 +183,6 @@ run "approved_runs_are_marked" {
   }
   assert {
     condition     = !strcontains(replace(replace(try(google_iam_workload_identity_pool_provider.tackler.attribute_mapping["attribute.approved"], ""), "/\\s+/", ""), "\"", "'"), "97741965")
-    error_message = "attribute.approved names main's approver ID instead of the one in config/gcp/org.yaml"
+    error_message = "attribute.approved names main's approver ID instead of the one in config/gcp/org-setup/defaults.yaml"
   }
 }

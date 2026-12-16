@@ -1,6 +1,6 @@
 # Scenario: The audit bucket keeps logs for the configured days
 # (openspec/specs/organization-baseline/spec.md.)
-# Runs with the repository's config/gcp/org.yaml, whose logs.retention_days is 365. The logs
+# Runs with the repository's config/gcp/org-setup/, whose projects/core/log-0.yaml keeps audit-logs for 365 days. The logs
 # project's random suffix gets a stand-in value, so the project's ID is known at plan.
 
 mock_provider "google" {}
