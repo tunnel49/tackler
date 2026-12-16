@@ -626,26 +626,10 @@ func namesScenario(body, name string) bool {
 // test file and checks the outcome the scenario expects.
 func runScenario(t *testing.T, sc scenario) {
 	t.Helper()
-	dir := prepare(t, sc)
-	initialized := initStage(t, sc.stage)
-	if err := copyDir(filepath.Join(initialized, ".terraform"), filepath.Join(dir, ".terraform"), true); err != nil {
-		t.Fatalf("copy the initialized .terraform/: %v", err)
-	}
-	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
-	if err != nil {
-		t.Fatalf("tofu init wrote no lock file: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".terraform.lock.hcl"), lock, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
+	dir, env := readyScenario(t, sc)
 	args := []string{"test", "-no-color", "-filter=tests/" + sc.file}
 	if sc.planRun != "" {
 		args = append(args, "-verbose")
-	}
-	env := tofuEnv(t, true)
-	if usesTacklersProvider(t, sc.stage) {
-		withProvider(t, &env)
 	}
 	out, code := tofu(t, dir, env, args...)
 	if sc.failingRun == "" {
@@ -681,6 +665,30 @@ func runScenario(t *testing.T, sc scenario) {
 			t.Errorf("Scenario %q: run %q says nothing matching %s:\n%s", sc.name, sc.failingRun, re, out)
 		}
 	}
+}
+
+// readyScenario builds the scenario's tree (prepare) with the stage's shared initialization
+// copied in, and returns the stage copy and tofu's environment for `tofu test` there.
+func readyScenario(t *testing.T, sc scenario) (string, []string) {
+	t.Helper()
+	dir := prepare(t, sc)
+	initialized := initStage(t, sc.stage)
+	if err := copyDir(filepath.Join(initialized, ".terraform"), filepath.Join(dir, ".terraform"), true); err != nil {
+		t.Fatalf("copy the initialized .terraform/: %v", err)
+	}
+	lock, err := os.ReadFile(filepath.Join(initialized, ".terraform.lock.hcl"))
+	if err != nil {
+		t.Fatalf("tofu init wrote no lock file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".terraform.lock.hcl"), lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	env := tofuEnv(t, true)
+	if usesTacklersProvider(t, sc.stage) {
+		withProvider(t, &env)
+	}
+	return dir, env
 }
 
 // checkPlan checks that the plan `tofu test -verbose` printed for sc.planRun (after the run's

@@ -1,0 +1,70 @@
+{
+  "whole": [
+    {
+      "address": "google_folder.unit[\"weave\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "display_name": "weave",
+        "parent": "folders/111111111111"
+      }
+    },
+    {
+      "address": "google_folder_iam_member.unit[\"weave roles/resourcemanager.folderViewer\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "folder": "qyrEMI",
+        "member": "serviceAccount:tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+        "role": "roles/resourcemanager.folderViewer"
+      }
+    },
+    {
+      "address": "google_folder_iam_member.unit[\"weave roles/resourcemanager.projectCreator\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "folder": "qyrEMI",
+        "member": "serviceAccount:tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+        "role": "roles/resourcemanager.projectCreator"
+      }
+    },
+    {
+      "address": "google_folder_iam_member.unit[\"weave roles/resourcemanager.projectIamAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "folder": "qyrEMI",
+        "member": "serviceAccount:tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+        "role": "roles/resourcemanager.projectIamAdmin"
+      }
+    },
+    {
+      "address": "google_folder_iam_member.unit[\"weave roles/serviceusage.serviceUsageAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "folder": "qyrEMI",
+        "member": "serviceAccount:tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+        "role": "roles/serviceusage.serviceUsageAdmin"
+      }
+    },
+    {
+      "address": "google_storage_bucket_object.outputs",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "example-state",
+        "content": "{\"units\":{\"weave\":\"ndcuE4XIxNwGR\"}}",
+        "content_type": "application/json",
+        "name": "outputs/1-resman.json"
+      }
+    }
+  ]
+}

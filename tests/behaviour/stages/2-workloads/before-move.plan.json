@@ -1,0 +1,156 @@
+{
+  "whole": [
+    {
+      "address": "google_cloud_run_v2_service.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "ingress": "INGRESS_TRAFFIC_ALL",
+        "invoker_iam_disabled": true,
+        "labels": {
+          "managed-by": "tackler",
+          "tackler-stage": "2-workloads"
+        },
+        "location": "europe-north1",
+        "name": "tackler",
+        "project": "t49-seedaa",
+        "scaling": [
+          {
+            "manual_instance_count": 0,
+            "max_instance_count": 1,
+            "min_instance_count": 0,
+            "scaling_mode": null
+          }
+        ],
+        "template": [
+          {
+            "annotations": null,
+            "containers": [
+              {
+                "args": null,
+                "base_image_uri": null,
+                "build_info": [],
+                "command": null,
+                "depends_on": null,
+                "env": [
+                  {
+                    "name": "APPROVER_GITHUB_ID",
+                    "value": "97741965",
+                    "value_source": []
+                  },
+                  {
+                    "name": "APP_IMPORT_URL",
+                    "value": "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml",
+                    "value_source": []
+                  },
+                  {
+                    "name": "APP_KEYS",
+                    "value": "{\"t49-tackler-labels\":\"app-labels\",\"t49-tackler-plan\":\"app-readonly\",\"t49-tackler-repos\":\"app-repos\",\"t49-tackler-tracking\":\"app-planning\"}",
+                    "value_source": []
+                  },
+                  {
+                    "name": "APP_MANIFESTS",
+                    "value": "[{\"default_events\":[],\"default_permissions\":{\"issues\":\"write\",\"metadata\":\"read\"},\"description\":\"tackler module labels: issue labels. Install on all repositories.\",\"name\":\"t49-tackler-labels\",\"public\":false,\"url\":\"https://github.com/tunnel49/tackler\"},{\"default_events\":[],\"default_permissions\":{\"issue_types\":\"write\",\"metadata\":\"read\",\"organization_projects\":\"write\"},\"description\":\"tackler module planning: org issue types, the Loom Project and its linked repos. Install on all repositories.\",\"name\":\"t49-tackler-tracking\",\"public\":false,\"url\":\"https://github.com/tunnel49/tackler\"},{\"default_events\":[],\"default_permissions\":{\"administration\":\"read\",\"issue_types\":\"read\",\"issues\":\"read\",\"metadata\":\"read\",\"organization_projects\":\"read\"},\"description\":\"tackler plan step: read-only view of everything the modules manage, so each run shows its plan before approval. Install on all repositories.\",\"name\":\"t49-tackler-plan\",\"public\":false,\"url\":\"https://github.com/tunnel49/tackler\"},{\"default_events\":[],\"default_permissions\":{\"administration\":\"write\",\"metadata\":\"read\"},\"description\":\"tackler module repos: repo settings, topics, rulesets, environments. Install on all repositories.\",\"name\":\"t49-tackler-repos\",\"public\":false,\"url\":\"https://github.com/tunnel49/tackler\"}]",
+                    "value_source": []
+                  },
+                  {
+                    "name": "GITHUB_ORG",
+                    "value": "tunnel49",
+                    "value_source": []
+                  },
+                  {
+                    "name": "KEYRING",
+                    "value": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+                    "value_source": []
+                  },
+                  {
+                    "name": "SERVICE_URL",
+                    "value": "https://tackler-123456789012.europe-north1.run.app",
+                    "value_source": []
+                  },
+                  {
+                    "name": "SIGNIN_MANIFEST",
+                    "value": "{\"callback_urls\":[\"https://tackler-123456789012.europe-north1.run.app/callback\"],\"default_events\":[],\"default_permissions\":{\"metadata\":\"read\",\"organization_administration\":\"read\"},\"description\":\"Tackler sign-in: only signs the approver in to Tackler's web page; never acts as itself. Install on the organization.\",\"name\":\"t49-tackler-signin\",\"public\":false,\"request_oauth_on_install\":false,\"setup_on_update\":false,\"url\":\"https://github.com/tunnel49/tackler\"}",
+                    "value_source": []
+                  },
+                  {
+                    "name": "SIGNIN_SECRET",
+                    "value": "projects/t49-seedaa/secrets/github-app-signin",
+                    "value_source": []
+                  }
+                ],
+                "image": "europe-north1-docker.pkg.dev/t49-seedaa/tackler/signin@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "liveness_probe": [],
+                "name": null,
+                "ports": [],
+                "readiness_probe": [],
+                "resources": [
+                  {
+                    "cpu_idle": false,
+                    "limits": {
+                      "cpu": "1000m",
+                      "memory": "512Mi"
+                    },
+                    "startup_cpu_boost": null
+                  }
+                ],
+                "sandbox_launcher": null,
+                "startup_probe": [],
+                "volume_mounts": [],
+                "working_dir": null
+              }
+            ],
+            "encryption_key": null,
+            "execution_environment": null,
+            "gpu_zonal_redundancy_disabled": null,
+            "health_check_disabled": null,
+            "labels": null,
+            "max_instance_request_concurrency": 0,
+            "node_selector": [],
+            "revision": null,
+            "sandboxes": [],
+            "scaling": [
+              {
+                "concurrency_utilization": null,
+                "cpu_utilization": null,
+                "max_instance_count": 1,
+                "min_instance_count": null
+              }
+            ],
+            "service_account": "tackler-web@t49-seedaa.iam.gserviceaccount.com",
+            "session_affinity": null,
+            "timeout": "qIhy5kiJ",
+            "volumes": [],
+            "vpc_access": [],
+            "workload_identity_config": []
+          }
+        ]
+      }
+    },
+    {
+      "address": "module.labels.github_label.this[\"tackler/tackler:manual\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "color": "d93f0b",
+        "description": "Steps only the owner can take, kept by Setup · Plan",
+        "name": "tackler:manual",
+        "repository": "tackler"
+      }
+    },
+    {
+      "address": "module.labels.github_label.this[\"tackler/tackler:smoke\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "color": "c5def5",
+        "description": "Created by tackler's first apply; safe to delete",
+        "name": "tackler:smoke",
+        "repository": "tackler"
+      }
+    }
+  ]
+}

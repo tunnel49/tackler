@@ -1,0 +1,2934 @@
+{
+  "bootstrap_set": [
+    {
+      "address": "google_billing_account_iam_member.stage[\"bootstrap-rw roles/billing.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account_id": "AAAAAA-BBBBBB-CCCCCC",
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/billing.admin"
+      }
+    },
+    {
+      "address": "google_billing_account_iam_member.stage[\"workloads-rw roles/billing.user\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account_id": "AAAAAA-BBBBBB-CCCCCC",
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/billing.user"
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool.github",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "GitHub Actions",
+        "project": "t49-seedaa",
+        "workload_identity_pool_id": "github"
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool_provider.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "attribute_condition": "assertion.repository == 'example/tackler' \u0026\u0026 assertion.repository_id == '1001' \u0026\u0026 assertion.repository_owner_id == '2002' \u0026\u0026 assertion.ref == 'refs/heads/main'",
+        "attribute_mapping": {
+          "attribute.approved": "assertion.event_name == 'workflow_dispatch' \u0026\u0026 assertion.actor_id == '97741965' \u0026\u0026 assertion.run_attempt == '1' \u0026\u0026 assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' \u0026\u0026 assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none'",
+          "attribute.environment": "assertion.environment",
+          "attribute.ref": "assertion.ref",
+          "attribute.repo_env": "assertion.repository + ':' + assertion.environment",
+          "attribute.repository": "assertion.repository",
+          "google.subject": "assertion.sub"
+        },
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "tackler",
+        "oidc": [
+          {
+            "allowed_audiences": null,
+            "discovery_uri": null,
+            "issuer_uri": "https://token.actions.githubusercontent.com",
+            "jwks_json": null
+          }
+        ],
+        "project": "t49-seedaa",
+        "workload_identity_pool_id": "github",
+        "workload_identity_pool_provider_id": "tackler"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"labels\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-labels"
+        },
+        "name": "t49-applab",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"planning\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-planning"
+        },
+        "name": "t49-applan",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"readonly\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-readonly"
+        },
+        "name": "t49-apprdo",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"repos\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-repos"
+        },
+        "name": "t49-apprep",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"bootstrap\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-0-bootstrap"
+        },
+        "name": "t49-st0aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"resman\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-1-resman"
+        },
+        "name": "t49-st1aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"workloads\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-2-workloads"
+        },
+        "name": "t49-st2aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa",
+        "member": "serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa",
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa",
+        "member": "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa",
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa",
+        "member": "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa",
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_key_ring.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "location": "europe-north1",
+        "name": "t49-ringaa",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.find_keys[\"app-import\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "roles/cloudkms.viewer"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.find_keys[\"apply\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.viewer"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.list_keys",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "projects/t49-seedaa/roles/tacklerKeyLister"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/bigquery.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/bigquery.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/essentialcontacts.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/essentialcontacts.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/logging.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/logging.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/orgpolicy.policyAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/orgpolicy.policyAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.folderAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.folderAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.organizationAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.organizationAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.projectCreator\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.projectCreator"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/serviceusage.serviceUsageAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/serviceusage.serviceUsageAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.key_lister",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "List the keys of the key ring with their labels, and their versions' states; no key material, no use of a key",
+        "permissions": [
+          "cloudkms.cryptoKeyVersions.list",
+          "cloudkms.cryptoKeys.list"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerKeyLister",
+        "title": "tackler key lister"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/artifactregistry.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/artifactregistry.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/cloudkms.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/cloudkms.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.roleAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.roleAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.serviceAccountAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.serviceAccountAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.workloadIdentityPoolAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.workloadIdentityPoolAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/secretmanager.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/serviceusage.serviceUsageAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/serviceusage.serviceUsageAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/storage.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/storage.admin"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"artifactregistry.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "artifactregistry.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudbilling.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudbilling.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudkms.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudkms.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudresourcemanager.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudresourcemanager.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"essentialcontacts.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "essentialcontacts.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"iam.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "iam.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"iamcredentials.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "iamcredentials.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"logging.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "logging.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"orgpolicy.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "orgpolicy.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"run.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "run.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"secretmanager.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "secretmanager.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"serviceusage.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "serviceusage.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"storage.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "storage.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"sts.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "sts.googleapis.com"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-bootstrap-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler bootstrap (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-bootstrap-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler bootstrap (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-resman-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler resman (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-resman-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler resman (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-workloads-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler workloads (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-workloads-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler workloads (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_storage_bucket.state",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "labels": {
+          "tackler-role": "state"
+        },
+        "location": "EUROPE-NORTH1",
+        "name": "t49-tackler-state-aaaaaa",
+        "project": "t49-seedaa",
+        "public_access_prevention": "enforced",
+        "uniform_bucket_level_access": true,
+        "versioning": [
+          {
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/\")",
+            "title": "0-bootstrap only"
+          }
+        ],
+        "member": "serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/\")",
+            "title": "0-bootstrap only"
+          }
+        ],
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/\")",
+            "title": "1-resman only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/\") || resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\"",
+            "title": "1-resman only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")",
+            "title": "2-workloads only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")",
+            "title": "2-workloads only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "terraform_data.config",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "input": [
+          {
+            "identity": "bootstrap-rw",
+            "scope": "billing_account"
+          },
+          {
+            "identity": "workloads-rw",
+            "scope": "billing_account"
+          },
+          {
+            "identity": "bootstrap-rw",
+            "scope": "organization"
+          },
+          {
+            "identity": "bootstrap-rw",
+            "scope": "seed_project"
+          },
+          {
+            "identity": "resman-rw",
+            "scope": "units_folder"
+          }
+        ]
+      }
+    }
+  ],
+  "whole": [
+    {
+      "address": "google_artifact_registry_repository.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "format": "DOCKER",
+        "location": "europe-north1",
+        "mode": "STANDARD_REPOSITORY",
+        "project": "t49-seedaa",
+        "repository_id": "tackler"
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository_iam_member.push",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "location": "europe-north1",
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "repository": "tackler",
+        "role": "roles/artifactregistry.writer"
+      }
+    },
+    {
+      "address": "google_bigquery_dataset.billing",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "dataset_id": "billing_export",
+        "friendly_name": "Billing export",
+        "location": "EU"
+      }
+    },
+    {
+      "address": "google_billing_account_iam_member.groups[\"gcp-billing-admins@tunnel49.net roles/billing.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account_id": "AAAAAA-BBBBBB-CCCCCC",
+        "member": "group:gcp-billing-admins@tunnel49.net",
+        "role": "roles/billing.admin"
+      }
+    },
+    {
+      "address": "google_billing_account_iam_member.stage[\"bootstrap-rw roles/billing.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account_id": "AAAAAA-BBBBBB-CCCCCC",
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/billing.admin"
+      }
+    },
+    {
+      "address": "google_billing_account_iam_member.stage[\"workloads-rw roles/billing.user\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account_id": "AAAAAA-BBBBBB-CCCCCC",
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/billing.user"
+      }
+    },
+    {
+      "address": "google_essential_contacts_contact.org[\"alerts\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "email": "alerts@example.com",
+        "language_tag": "en",
+        "notification_category_subscriptions": [
+          "SECURITY",
+          "BILLING",
+          "TECHNICAL",
+          "LEGAL",
+          "SUSPENSION",
+          "PRODUCT_UPDATES"
+        ],
+        "parent": "organizations/100000000001"
+      }
+    },
+    {
+      "address": "google_folder.foundation",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "display_name": "foundation",
+        "parent": "organizations/100000000001"
+      }
+    },
+    {
+      "address": "google_folder.units",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "display_name": "units",
+        "parent": "organizations/100000000001"
+      }
+    },
+    {
+      "address": "google_folder_iam_member.stage[\"resman-rw roles/resourcemanager.folderAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "folder": "qyrEMI",
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/resourcemanager.folderAdmin"
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool.github",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "GitHub Actions",
+        "project": "t49-seedaa",
+        "workload_identity_pool_id": "github"
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool_provider.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "attribute_condition": "assertion.repository == 'example/tackler' \u0026\u0026 assertion.repository_id == '1001' \u0026\u0026 assertion.repository_owner_id == '2002' \u0026\u0026 assertion.ref == 'refs/heads/main'",
+        "attribute_mapping": {
+          "attribute.approved": "assertion.event_name == 'workflow_dispatch' \u0026\u0026 assertion.actor_id == '97741965' \u0026\u0026 assertion.run_attempt == '1' \u0026\u0026 assertion.workflow_ref == assertion.repository + '/.github/workflows/' + assertion.environment + '.yaml@refs/heads/main' \u0026\u0026 assertion.job_workflow_ref == assertion.workflow_ref ? assertion.repository + ':' + assertion.environment : 'none'",
+          "attribute.environment": "assertion.environment",
+          "attribute.ref": "assertion.ref",
+          "attribute.repo_env": "assertion.repository + ':' + assertion.environment",
+          "attribute.repository": "assertion.repository",
+          "google.subject": "assertion.sub"
+        },
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "tackler",
+        "oidc": [
+          {
+            "allowed_audiences": null,
+            "discovery_uri": null,
+            "issuer_uri": "https://token.actions.githubusercontent.com",
+            "jwks_json": null
+          }
+        ],
+        "project": "t49-seedaa",
+        "workload_identity_pool_id": "github",
+        "workload_identity_pool_provider_id": "tackler"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"labels\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-labels"
+        },
+        "name": "t49-applab",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"planning\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-planning"
+        },
+        "name": "t49-applan",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"readonly\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-readonly"
+        },
+        "name": "t49-apprdo",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.app[\"repos\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "import_only": true,
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "app-repos"
+        },
+        "name": "t49-apprep",
+        "purpose": "ASYMMETRIC_SIGN",
+        "skip_initial_version_creation": true,
+        "version_template": [
+          {
+            "algorithm": "RSA_SIGN_PKCS1_2048_SHA256",
+            "protection_level": "SOFTWARE"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"bootstrap\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-0-bootstrap"
+        },
+        "name": "t49-st0aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"resman\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-1-resman"
+        },
+        "name": "t49-st1aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key.state[\"workloads\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "labels": {
+          "tackler-role": "state-2-workloads"
+        },
+        "name": "t49-st2aaa",
+        "purpose": "ENCRYPT_DECRYPT"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_import[\"labels\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "projects/t49-seedaa/roles/tacklerKeyImporter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_import[\"planning\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "projects/t49-seedaa/roles/tacklerKeyImporter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_import[\"readonly\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "projects/t49-seedaa/roles/tacklerKeyImporter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_import[\"repos\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "projects/t49-seedaa/roles/tacklerKeyImporter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_sign[\"labels\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applab",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.signer"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_sign[\"planning\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-applan",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.signer"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_sign[\"readonly\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprdo",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.signer"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.app_sign[\"repos\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-apprep",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.signer"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa",
+        "member": "serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa",
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa",
+        "member": "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa",
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa",
+        "member": "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_crypto_key_iam_member.state[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "crypto_key_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa",
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+      }
+    },
+    {
+      "address": "google_kms_key_ring.tackler",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "location": "europe-north1",
+        "name": "t49-ringaa",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.app_import",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "projects/t49-seedaa/roles/tacklerImportJobs"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.find_keys[\"app-import\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "role": "roles/cloudkms.viewer"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.find_keys[\"apply\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/cloudkms.viewer"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.list_keys",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "projects/t49-seedaa/roles/tacklerKeyLister"
+      }
+    },
+    {
+      "address": "google_kms_key_ring_iam_member.web_list_keys",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "key_ring_id": "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa",
+        "member": "serviceAccount:tackler-web@t49-seedaa.iam.gserviceaccount.com",
+        "role": "projects/t49-seedaa/roles/tacklerKeyLister"
+      }
+    },
+    {
+      "address": "google_logging_organization_sink.audit",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "destination": "logging.googleapis.com/ItIiwG",
+        "filter": "logName:\"/logs/cloudaudit.googleapis.com\"",
+        "include_children": true,
+        "name": "audit-logs",
+        "org_id": "100000000001"
+      }
+    },
+    {
+      "address": "google_logging_project_bucket_config.audit",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket_id": "audit-logs",
+        "location": "europe-north1",
+        "retention_days": 365
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"compute.disableSerialPortAccess\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/compute.disableSerialPortAccess",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"compute.requireOsLogin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/compute.requireOsLogin",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"compute.skipDefaultNetworkCreation\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/compute.skipDefaultNetworkCreation",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"iam.automaticIamGrantsForDefaultServiceAccounts\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/iam.automaticIamGrantsForDefaultServiceAccounts",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"iam.disableServiceAccountKeyCreation\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/iam.disableServiceAccountKeyCreation",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"iam.disableServiceAccountKeyUpload\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/iam.disableServiceAccountKeyUpload",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"sql.restrictPublicIp\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/sql.restrictPublicIp",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"storage.publicAccessPrevention\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/storage.publicAccessPrevention",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.boolean[\"storage.uniformBucketLevelAccess\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/storage.uniformBucketLevelAccess",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": "TRUE",
+                "parameters": null,
+                "values": []
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_org_policy_policy.list[\"gcp.resourceLocations\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "name": "organizations/100000000001/policies/gcp.resourceLocations",
+        "parent": "organizations/100000000001",
+        "spec": [
+          {
+            "etag": "jEE3FQ",
+            "inherit_from_parent": null,
+            "reset": null,
+            "rules": [
+              {
+                "allow_all": null,
+                "condition": [],
+                "deny_all": null,
+                "enforce": null,
+                "parameters": null,
+                "values": [
+                  {
+                    "allowed_values": [
+                      "in:eu-locations"
+                    ],
+                    "denied_values": null
+                  }
+                ]
+              }
+            ],
+            "update_time": "5OzNn6wg4M"
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-billing-admins@tunnel49.net roles/billing.viewer\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-billing-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/billing.viewer"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/billing.user\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/billing.user"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/iam.securityAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/iam.securityAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/orgpolicy.policyAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/orgpolicy.policyAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/resourcemanager.folderAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.folderAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/resourcemanager.organizationAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.organizationAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.groups[\"gcp-organization-admins@tunnel49.net roles/resourcemanager.projectCreator\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "group:gcp-organization-admins@tunnel49.net",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.projectCreator"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/bigquery.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/bigquery.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/essentialcontacts.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/essentialcontacts.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/logging.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/logging.admin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/orgpolicy.policyAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/orgpolicy.policyAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.folderAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.folderAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.organizationAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.organizationAdmin"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/resourcemanager.projectCreator\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/resourcemanager.projectCreator"
+      }
+    },
+    {
+      "address": "google_organization_iam_member.stage[\"bootstrap-rw roles/serviceusage.serviceUsageAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "org_id": "100000000001",
+        "role": "roles/serviceusage.serviceUsageAdmin"
+      }
+    },
+    {
+      "address": "google_project.logs",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "billing_account": "AAAAAA-BBBBBB-CCCCCC",
+        "deletion_policy": "PREVENT",
+        "folder_id": "ndcuE4XIxNwGR",
+        "labels": {
+          "data-class": "confidential",
+          "integrity-tier": "control",
+          "tackler-role": "audit-logs"
+        },
+        "name": "t49-logs"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.import_jobs",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Create and use KMS import jobs on the key ring; no access to any key",
+        "permissions": [
+          "cloudkms.importJobs.create",
+          "cloudkms.importJobs.get",
+          "cloudkms.importJobs.useToImport"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerImportJobs",
+        "title": "tackler import jobs"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.key_importer",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Add an imported version to a GitHub App key; cannot sign, decrypt or destroy",
+        "permissions": [
+          "cloudkms.cryptoKeyVersions.create",
+          "cloudkms.cryptoKeyVersions.get",
+          "cloudkms.cryptoKeyVersions.list",
+          "cloudkms.cryptoKeys.get"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerKeyImporter",
+        "title": "tackler key importer"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.key_lister",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "List the keys of the key ring with their labels, and their versions' states; no key material, no use of a key",
+        "permissions": [
+          "cloudkms.cryptoKeyVersions.list",
+          "cloudkms.cryptoKeys.list"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerKeyLister",
+        "title": "tackler key lister"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.run_deployer",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "Read, update and delete the Cloud Run service; nothing else of Cloud Run",
+        "permissions": [
+          "run.configurations.get",
+          "run.configurations.list",
+          "run.revisions.get",
+          "run.revisions.list",
+          "run.routes.get",
+          "run.routes.list",
+          "run.services.delete",
+          "run.services.get",
+          "run.services.getIamPolicy",
+          "run.services.update"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerRunDeployer",
+        "title": "tackler run deployer"
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.run_lister",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "description": "List Cloud Run services and locations, read their operations, create a service with its invoker setting",
+        "permissions": [
+          "run.locations.list",
+          "run.operations.get",
+          "run.operations.list",
+          "run.services.create",
+          "run.services.list",
+          "run.services.setIamPolicy"
+        ],
+        "project": "t49-seedaa",
+        "role_id": "tacklerRunLister",
+        "title": "tackler run lister"
+      }
+    },
+    {
+      "address": "google_project_iam_member.audit_sink",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com",
+        "role": "roles/logging.bucketWriter"
+      }
+    },
+    {
+      "address": "google_project_iam_member.run_deployer",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "3S5VXI"
+      }
+    },
+    {
+      "address": "google_project_iam_member.run_lister",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "3S5VXI"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/artifactregistry.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/artifactregistry.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/cloudkms.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/cloudkms.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.roleAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.roleAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.serviceAccountAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.serviceAccountAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/iam.workloadIdentityPoolAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/iam.workloadIdentityPoolAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/secretmanager.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.admin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/serviceusage.serviceUsageAdmin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/serviceusage.serviceUsageAdmin"
+      }
+    },
+    {
+      "address": "google_project_iam_member.stage[\"bootstrap-rw roles/storage.admin\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/storage.admin"
+      }
+    },
+    {
+      "address": "google_project_service.logs[\"bigquery.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "service": "bigquery.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.logs[\"logging.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "service": "logging.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"artifactregistry.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "artifactregistry.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudbilling.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudbilling.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudkms.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudkms.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"cloudresourcemanager.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "cloudresourcemanager.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"essentialcontacts.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "essentialcontacts.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"iam.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "iam.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"iamcredentials.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "iamcredentials.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"logging.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "logging.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"orgpolicy.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "orgpolicy.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"run.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "run.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"secretmanager.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "secretmanager.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"serviceusage.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "serviceusage.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"storage.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "storage.googleapis.com"
+      }
+    },
+    {
+      "address": "google_project_service.seed[\"sts.googleapis.com\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "disable_dependent_services": false,
+        "disable_on_destroy": false,
+        "project": "t49-seedaa",
+        "service": "sts.googleapis.com"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.gandi[\"gandi-read\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "project": "t49-seedaa",
+        "replication": [
+          {
+            "auto": [],
+            "user_managed": [
+              {
+                "replicas": [
+                  {
+                    "customer_managed_encryption": [],
+                    "location": "europe-north1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "secret_id": "gandi-read"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.gandi[\"gandi-write\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "project": "t49-seedaa",
+        "replication": [
+          {
+            "auto": [],
+            "user_managed": [
+              {
+                "replicas": [
+                  {
+                    "customer_managed_encryption": [],
+                    "location": "europe-north1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "secret_id": "gandi-write"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.signin",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "project": "t49-seedaa",
+        "replication": [
+          {
+            "auto": [],
+            "user_managed": [
+              {
+                "replicas": [
+                  {
+                    "customer_managed_encryption": [],
+                    "location": "europe-north1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "secret_id": "github-app-signin"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.gandi[\"gandi-read\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.secretAccessor",
+        "secret_id": "gandi-read"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.gandi[\"gandi-write\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.secretAccessor",
+        "secret_id": "gandi-write"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.signin",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:app-import",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.secretVersionAdder",
+        "secret_id": "github-app-signin"
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-web@t49-seedaa.iam.gserviceaccount.com",
+        "project": "t49-seedaa",
+        "role": "roles/secretmanager.secretAccessor",
+        "secret_id": "github-app-signin"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-bootstrap-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler bootstrap (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-bootstrap-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler bootstrap (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-resman-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler resman (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-resman-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler resman (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-workloads-ro",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler workloads (ro)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.tackler[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-workloads-rw",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler workloads (rw)",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account.web",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "account_id": "tackler-web",
+        "description": "Managed by Tackler (tunnel49/tackler, stage 0-bootstrap).",
+        "display_name": "Tackler sign-in service",
+        "project": "t49-seedaa"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.act_as_web",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/iam.serviceAccountUser",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_service_account_iam_member.impersonate[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "member": "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+        "role": "roles/iam.serviceAccountTokenCreator",
+        "service_account_id": "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "address": "google_storage_bucket.state",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "labels": {
+          "tackler-role": "state"
+        },
+        "location": "EUROPE-NORTH1",
+        "name": "t49-tackler-state-aaaaaa",
+        "project": "t49-seedaa",
+        "public_access_prevention": "enforced",
+        "uniform_bucket_level_access": true,
+        "versioning": [
+          {
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.handed_on[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"",
+            "title": "outputs/0-bootstrap.json only"
+          }
+        ],
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.handed_on[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"",
+            "title": "outputs/0-bootstrap.json only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.handed_on[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"",
+            "title": "outputs/0-bootstrap.json only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.outputs[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/\")",
+            "title": "outputs only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.outputs[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/\")",
+            "title": "outputs only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"bootstrap-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/\")",
+            "title": "0-bootstrap only"
+          }
+        ],
+        "member": "serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"bootstrap-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/0-bootstrap/\")",
+            "title": "0-bootstrap only"
+          }
+        ],
+        "member": "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"resman-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/\")",
+            "title": "1-resman only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"resman-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/1-resman/\") || resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\"",
+            "title": "1-resman only"
+          }
+        ],
+        "member": "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"workloads-ro\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")",
+            "title": "2-workloads only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectViewer"
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.state[\"workloads-rw\"]",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "condition": [
+          {
+            "description": null,
+            "expression": "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")",
+            "title": "2-workloads only"
+          }
+        ],
+        "member": "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com",
+        "role": "roles/storage.objectUser"
+      }
+    },
+    {
+      "address": "google_storage_bucket_object.handed_on",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "bucket": "t49-tackler-state-aaaaaa",
+        "content": "{\"units_folder\":\"ndcuE4XIxNwGR\"}",
+        "content_type": "application/json",
+        "name": "outputs/0-bootstrap.json"
+      }
+    },
+    {
+      "address": "random_string.logs",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "length": 6,
+        "special": false,
+        "upper": false
+      }
+    },
+    {
+      "address": "terraform_data.config",
+      "actions": [
+        "create"
+      ],
+      "values": {
+        "input": [
+          {
+            "identity": "bootstrap-rw",
+            "scope": "billing_account"
+          },
+          {
+            "identity": "workloads-rw",
+            "scope": "billing_account"
+          },
+          {
+            "identity": "bootstrap-rw",
+            "scope": "organization"
+          },
+          {
+            "identity": "bootstrap-rw",
+            "scope": "seed_project"
+          },
+          {
+            "identity": "resman-rw",
+            "scope": "units_folder"
+          }
+        ]
+      }
+    }
+  ]
+}

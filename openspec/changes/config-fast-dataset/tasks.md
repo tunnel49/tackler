@@ -2,7 +2,7 @@
 
 ## 1. Record the plans before the move (stage-code)
 
-- [ ] 1.1 Record, from the code and configuration as they are, each stage's plan with its test inputs and the repository's configuration (stage 0 also limited to `bootstrap.targets`): addresses and configured values, as fixtures under `tests/behaviour/stages/<stage>/`; verify the recording test passes against today's code
+- [x] 1.1 Record, from the code and configuration as they are, each stage's plan with its test inputs and the repository's configuration (stage 0 also limited to `bootstrap.targets`): addresses and configured values, as fixtures under `tests/behaviour/stages/<stage>/`; verify the recording test passes against today's code
 
 ## 2. Stage 0 reads `config/gcp/org-setup/` (organization-baseline, stage-access, stage-code, bootstrap-targets)
 
