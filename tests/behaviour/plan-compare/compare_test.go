@@ -309,3 +309,15 @@ func TestARefactorThatChangesAPlannedObjectFails(t *testing.T) {
 	fails(t, scenario, res, "1-demo", "terraform_data.c")
 	listed(t, scenario, res, "terraform_data.c", "changed")
 }
+
+// Scenario: A refactor that plans the same passes
+func TestARefactorThatPlansTheSamePasses(t *testing.T) {
+	const scenario = "A refactor that plans the same passes"
+	res := compare(t, comparison{
+		title:  "refactor: tidy",
+		atBase: tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x" }`}),
+		atHead: tree(map[string]string{"1-demo": "resource \"terraform_data\" \"c\" {\n  input = \"x\"\n}\n"}),
+	})
+	passes(t, scenario, res)
+	says(t, scenario, res, "plans the same")
+}
