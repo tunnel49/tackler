@@ -34,14 +34,14 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	if refactor.MatchString(get("PR_TITLE")) && len(differing) > 0 {
-		annotate.Error(stderr, "A refactor plans nothing different, but these planned objects differ from the merge base's:\n"+strings.Join(differing, "\n"))
+		annotate.Error(stderr, "A refactor plans nothing different from its merge base, but:\n"+strings.Join(differing, "\n"))
 		return 1
 	}
 	return 0
 }
 
 // compare writes the comparison on the run page and in the log, and returns a line per
-// object that differs (stage, run and address).
+// object that differs (stage, run and address) and per stage the merge base can't plan.
 func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string, error) {
 	get := lookup(env)
 	out, err := git(r, dir, env, "merge-base", get("BASE_SHA"), get("HEAD_SHA"))
@@ -85,11 +85,13 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 		fmt.Fprintf(&b, "#### %s\n\n", s)
 		if info, err := os.Stat(filepath.Join(baseTree, "tofu", s)); err != nil || !info.IsDir() {
 			fmt.Fprintf(&b, "%s doesn't exist at the merge base: nothing to compare.\n\n", s)
+			differing = append(differing, s+" doesn't exist at the merge base")
 			continue
 		}
 		atBase, err := p.plan(baseTree, "base", s, scenario)
 		if err != nil {
 			fmt.Fprintf(&b, "%s can't be planned at the merge base with the head's scenario: nothing to compare.\n\n%s\n", s, codeBlock(err.Error()))
+			differing = append(differing, s+" can't be planned at the merge base (see the run page)")
 			continue
 		}
 		diffs := differences(atBase, atHead)
@@ -104,7 +106,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 			}
 			fmt.Fprintf(&b, "Run %s:\n\n", annotate.Span(d.run))
 			for _, a := range d.addresses {
-				differing = append(differing, fmt.Sprintf("%s: %s (run %s)", s, a, d.run))
+				differing = append(differing, fmt.Sprintf("%s plans %s otherwise (run %s)", s, a, d.run))
 			}
 			for _, l := range d.lines {
 				fmt.Fprintf(&b, "- %s in run %s\n", l, annotate.Span(d.run))

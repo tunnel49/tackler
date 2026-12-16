@@ -375,3 +375,18 @@ func TestTheHeadsScenarioDoesntFitTheMergeBase(t *testing.T) {
 	passes(t, scenario, res)
 	says(t, scenario, res, "1-demo can't be planned at the merge base", "Resource not found: terraform_data.extra")
 }
+
+// Scenario: A refactor whose stage the merge base can't plan
+func TestARefactorWhoseStageTheMergeBaseCantPlan(t *testing.T) {
+	const scenario = "A refactor whose stage the merge base can't plan"
+	t.Run("a new stage", func(t *testing.T) {
+		atBase, atHead := newStage()
+		res := compare(t, comparison{title: "refactor: x", atBase: atBase, atHead: atHead})
+		fails(t, scenario, res, "2-new")
+	})
+	t.Run("the scenario doesn't fit", func(t *testing.T) {
+		atBase, atHead := notFitting()
+		res := compare(t, comparison{title: "refactor: x", atBase: atBase, atHead: atHead})
+		fails(t, scenario, res, "1-demo")
+	})
+}

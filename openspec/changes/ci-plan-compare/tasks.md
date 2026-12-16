@@ -12,7 +12,7 @@
 - [x] 1.8 Scenario "Another type only reports" (feat, fix naming refactor, refactoring)
 - [x] 1.9 Scenario "A new stage"
 - [x] 1.10 Scenario "The head's scenario doesn't fit the merge base"
-- [ ] 1.11 Scenario "A refactor whose stage the merge base can't plan" (new stage; scenario doesn't fit)
+- [x] 1.11 Scenario "A refactor whose stage the merge base can't plan" (new stage; scenario doesn't fit)
 - [ ] 1.12 Scenario "A stage without a planning scenario"
 - [ ] 1.13 Scenario "A stage the head can't plan"
 - [ ] 1.14 git failing (merge base, archive) stops with git's own message (spec upstream-errors)
