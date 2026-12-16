@@ -62,7 +62,7 @@
 - [x] 4.3 Scenario "Main's unit lists no project"
 - [x] 4.4 Scenario "A project without a data class is refused"
 - [x] 4.5 Scenario "A class outside the allowed values is refused"
-- [ ] 4.6 Scenario "Another label is refused"
+- [x] 4.6 Scenario "Another label is refused"
 - [x] 4.7 Scenario "A name that doesn't fit is refused"
 - [x] 4.8 Scenario "A display name of 30 characters is accepted"
 - [x] 4.9 Scenario "A changed class changes the labels in place" and "The ID is kept" (the label changed in the project file)

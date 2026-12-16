@@ -147,6 +147,21 @@ func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 	}
 }
 
+// Scenario: Another label is refused
+// (openspec/changes/config-fast-dataset/specs/unit-projects/spec.md: the plan fails, so nothing
+// is planned; its error names the unit, the project and the label.)
+func TestAnotherLabelIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "Another label is refused",
+		stage:          "2-workloads",
+		file:           "another-label.tftest.hcl",
+		projectFactory: "team-label",
+		failingRun:     "plan_with_another_label",
+		wantRE:         []string{`Error: [^!]*\bweave\b[^!]*\bexample\b[^!]*\bteam\b`},
+	})
+}
+
 // Scenario: A name that doesn't fit is refused
 // (The plan fails, so nothing is planned; its error names the unit and the project. Once with a
 // project named Example in weave, once with one whose display name is 31 characters long.)

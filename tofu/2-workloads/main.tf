@@ -25,6 +25,17 @@ locals {
     }
   }
 
+  # A project file says only what stage 2 does: its classes are its only labels (checked on
+  # data.google_storage_bucket_object_content.handed_on, so a refusal plans nothing).
+  projects_name  = "config/gcp/project-factory/projects"
+  project_labels = ["integrity-tier", "data-class"]
+  other_labels = flatten([
+    for f, p in local.project_files : [
+      for l in try(keys(p.config.labels), []) : { file = f, unit = p.unit, name = p.name, label = l }
+      if !contains(local.project_labels, l)
+    ]
+  ])
+
   # The unit folders' IDs, as stage 1 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units
 
@@ -43,6 +54,15 @@ module "labels" {
 data "google_storage_bucket_object_content" "handed_on" {
   bucket = var.state_bucket
   name   = "outputs/1-resman.json"
+
+  # The project-factory dataset's projects say only what stage 2 does. A failed precondition
+  # fails the whole plan, so nothing is planned.
+  lifecycle {
+    precondition {
+      condition     = length(local.other_labels) == 0
+      error_message = join("\n", [for e in local.other_labels : "${local.projects_name}/${e.file}: unit ${e.unit}, project ${e.name}: the label ${e.label} is not one stage 2 applies (only ${join(" and ", local.project_labels)})"])
+    }
+  }
 }
 
 # Each unit's projects, in its folder: only the units stage 1 has handed on.
