@@ -8,28 +8,46 @@ import (
 	"github.com/tunnel49/tackler/internal/annotate"
 )
 
-// differences lists, for every run, the objects the head plans that the merge base doesn't
-// (added), the other way round (removed) and those both plan otherwise (changed), by address.
-func differences(atBase, atHead runs) []string {
-	var lines []string
+// runDiff is one run's differences: a line per object the head plans that the merge base
+// doesn't (added), the other way round (removed) or both plan otherwise (changed), by address.
+type runDiff struct {
+	run   string
+	lines []string
+}
+
+// differences is each run's differences, by run name.
+func differences(atBase, atHead runs) []runDiff {
+	var diffs []runDiff
 	for _, name := range runNames(atBase, atHead) {
 		b, h := atBase[name], atHead[name]
+		d := runDiff{run: name}
 		for _, a := range addresses(b, h) {
 			bo, inBase := b[a]
 			ho, inHead := h[a]
 			switch {
 			case !inBase:
-				lines = append(lines, "Added: "+annotate.Span(a))
+				d.lines = append(d.lines, "Added: "+annotate.Span(a))
 			case !inHead:
-				lines = append(lines, "Removed: "+annotate.Span(a))
+				d.lines = append(d.lines, "Removed: "+annotate.Span(a))
 			default:
 				if names := differing(bo, ho); len(names) > 0 {
-					lines = append(lines, "Changed: "+annotate.Span(a)+" ("+strings.Join(names, ", ")+")")
+					d.lines = append(d.lines, "Changed: "+annotate.Span(a)+" ("+strings.Join(names, ", ")+")")
 				}
 			}
 		}
+		diffs = append(diffs, d)
 	}
-	return lines
+	return diffs
+}
+
+// differs reports whether any run differs.
+func differs(diffs []runDiff) bool {
+	for _, d := range diffs {
+		if len(d.lines) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // runNames is the runs of both, sorted.

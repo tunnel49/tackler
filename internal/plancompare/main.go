@@ -74,15 +74,22 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(&b, "#### %s\n\n", s)
-		lines := differences(atBase, atHead)
-		if len(lines) == 0 {
+		diffs := differences(atBase, atHead)
+		if !differs(diffs) {
 			fmt.Fprintf(&b, "%s plans the same at the merge base and at the head.\n\n", s)
 			continue
 		}
-		for _, l := range lines {
-			fmt.Fprintf(&b, "- %s\n", l)
+		for _, d := range diffs {
+			if len(d.lines) == 0 {
+				fmt.Fprintf(&b, "Run %s plans the same.\n\n", annotate.Span(d.run))
+				continue
+			}
+			fmt.Fprintf(&b, "Run %s:\n\n", annotate.Span(d.run))
+			for _, l := range d.lines {
+				fmt.Fprintf(&b, "- %s in run %s\n", l, annotate.Span(d.run))
+			}
+			b.WriteString("\n")
 		}
-		b.WriteString("\n")
 	}
 	return runpage.Append(get("GITHUB_STEP_SUMMARY"), stderr, b.String())
 }

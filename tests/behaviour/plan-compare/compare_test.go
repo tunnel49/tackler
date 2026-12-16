@@ -254,3 +254,22 @@ func TestAChangedObjectNamesTheAttributesThatDiffer(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A stage's scenario with several runs
+func TestAStagesScenarioWithSeveralRuns(t *testing.T) {
+	const scenario = "A stage's scenario with several runs"
+	twoRuns := wholePlan + "\nrun \"bootstrap_set\" {\n  command = plan\n\n  plan_options {\n    target = [terraform_data.kept]\n  }\n}\n"
+	atBase := tree(map[string]string{"0-boot": "resource \"terraform_data\" \"kept\" { input = \"x\" }\nresource \"terraform_data\" \"extra\" { input = \"y\" }\n"})
+	atHead := tree(map[string]string{"0-boot": "resource \"terraform_data\" \"kept\" { input = \"x\" }\nresource \"terraform_data\" \"extra\" { input = \"y2\" }\n"})
+	atHead[scenarioFile("0-boot")] = twoRuns
+	res := compare(t, comparison{title: "feat: more", atBase: atBase, atHead: atHead})
+	passes(t, scenario, res)
+	for where, text := range map[string]string{"run page": res.Summary, "log": res.Stderr} {
+		if l := lineWith(text, "terraform_data.extra"); !strings.Contains(l, "whole") {
+			t.Errorf("Scenario %q: the %s's line for terraform_data.extra doesn't name the run whole: %q", scenario, where, l)
+		}
+		if l := lineWith(text, "bootstrap_set"); !strings.Contains(l, "plans the same") {
+			t.Errorf("Scenario %q: the %s doesn't say run bootstrap_set plans the same:\n%s", scenario, where, text)
+		}
+	}
+}
