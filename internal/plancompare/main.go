@@ -89,7 +89,8 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 		}
 		atBase, err := p.plan(baseTree, "base", s, scenario)
 		if err != nil {
-			return nil, err
+			fmt.Fprintf(&b, "%s can't be planned at the merge base with the head's scenario: nothing to compare.\n\n%s\n", s, codeBlock(err.Error()))
+			continue
 		}
 		diffs := differences(atBase, atHead)
 		if !differs(diffs) {
@@ -125,4 +126,13 @@ func lookup(env []string) func(string) string {
 		}
 		return v
 	}
+}
+
+// codeBlock is text as a Markdown code block whose fence no line of text can close.
+func codeBlock(text string) string {
+	fence := "```"
+	for strings.Contains(text, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + strings.TrimRight(text, "\n") + "\n" + fence + "\n"
 }

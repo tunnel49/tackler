@@ -357,3 +357,21 @@ func TestANewStage(t *testing.T) {
 		}
 	}
 }
+
+// notFitting is a merge base and a head whose planning scenario for 1-demo gives a stand-in
+// value to an object only the head has.
+func notFitting() (atBase, atHead map[string]string) {
+	atBase = tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x" }`})
+	atHead = tree(map[string]string{"1-demo": "resource \"terraform_data\" \"c\" { input = \"x\" }\nresource \"terraform_data\" \"extra\" { input = \"y\" }\n"})
+	atHead[scenarioFile("1-demo")] = "override_resource {\n  target = terraform_data.extra\n  values = { output = \"z\" }\n}\n\n" + wholePlan
+	return atBase, atHead
+}
+
+// Scenario: The head's scenario doesn't fit the merge base
+func TestTheHeadsScenarioDoesntFitTheMergeBase(t *testing.T) {
+	const scenario = "The head's scenario doesn't fit the merge base"
+	atBase, atHead := notFitting()
+	res := compare(t, comparison{title: "feat: more", atBase: atBase, atHead: atHead})
+	passes(t, scenario, res)
+	says(t, scenario, res, "1-demo can't be planned at the merge base", "Resource not found: terraform_data.extra")
+}

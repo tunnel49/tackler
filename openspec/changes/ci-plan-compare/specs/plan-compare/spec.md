@@ -66,7 +66,7 @@ refactor, which SHALL fail.
 - **THEN** ci says the stage doesn't exist at the merge base, compares the other stages and passes
 
 #### Scenario: The head's scenario doesn't fit the merge base
-- **WHEN** the head's planning scenario sets an input the merge base's stage doesn't declare
+- **WHEN** the head's planning scenario gives a stand-in value to an object the merge base's stage doesn't have
 - **THEN** ci says the stage can't be planned at the merge base, with OpenTofu's own message, and passes
 
 #### Scenario: A refactor whose stage the merge base can't plan

@@ -74,9 +74,32 @@ func (p planner) tofu(dir string, env []string, args ...string) (string, error) 
 		return "", fmt.Errorf("tofu %s: %w", args[0], err)
 	}
 	if res.Code != 0 {
-		return "", fmt.Errorf("tofu %s exited %d: %s", args[0], res.Code, strings.TrimSpace(res.Stderr))
+		msg := strings.TrimSpace(strings.Join(append(diagnostics(res.Stdout), res.Stderr), "\n"))
+		return "", fmt.Errorf("tofu %s exited %d: %s", args[0], res.Code, msg)
 	}
 	return res.Stdout, nil
+}
+
+// diagnostics is the text of each error OpenTofu's JSON lines in out hold (its summary and
+// detail); nothing else of out, which holds the plans.
+func diagnostics(out string) []string {
+	var msgs []string
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 1<<20), 256<<20)
+	for sc.Scan() {
+		var line struct {
+			Level      string `json:"@level"`
+			Diagnostic *struct {
+				Summary string `json:"summary"`
+				Detail  string `json:"detail"`
+			} `json:"diagnostic"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) != nil || line.Level != "error" || line.Diagnostic == nil {
+			continue
+		}
+		msgs = append(msgs, strings.TrimSpace("Error: "+line.Diagnostic.Summary+"\n"+line.Diagnostic.Detail))
+	}
+	return msgs
 }
 
 // plansOf reads each run's plan from `tofu test -json -verbose`'s lines.
