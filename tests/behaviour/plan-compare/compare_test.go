@@ -321,3 +321,16 @@ func TestARefactorThatPlansTheSamePasses(t *testing.T) {
 	passes(t, scenario, res)
 	says(t, scenario, res, "plans the same")
 }
+
+// Scenario: Another type only reports
+func TestAnotherTypeOnlyReports(t *testing.T) {
+	const scenario = "Another type only reports"
+	for _, title := range []string{"feat: more", "fix: refactor the labels", "refactoring: x"} {
+		t.Run(title, func(t *testing.T) {
+			atBase, atHead := changesOne()
+			res := compare(t, comparison{title: title, atBase: atBase, atHead: atHead})
+			passes(t, scenario, res)
+			listed(t, scenario, res, "terraform_data.c", "changed")
+		})
+	}
+}

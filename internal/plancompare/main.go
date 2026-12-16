@@ -7,12 +7,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
 	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/runpage"
 )
+
+// refactor matches a Conventional Commit title of type refactor, with or without a scope and
+// `!` (design.md, Decision 7).
+var refactor = regexp.MustCompile(`^refactor(\([^()]*\))?!?: `)
 
 // Main compares, for a pull request (GITHUB_EVENT_NAME), what each stage plans at its merge
 // base and at its head (BASE_SHA, HEAD_SHA), in dir (ci's checkout), with settings from env,
@@ -28,7 +33,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 		annotate.Error(stderr, err.Error())
 		return 1
 	}
-	if strings.HasPrefix(get("PR_TITLE"), "refactor") && len(differing) > 0 {
+	if refactor.MatchString(get("PR_TITLE")) && len(differing) > 0 {
 		annotate.Error(stderr, "A refactor plans nothing different, but these planned objects differ from the merge base's:\n"+strings.Join(differing, "\n"))
 		return 1
 	}

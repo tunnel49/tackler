@@ -9,7 +9,7 @@
 - [x] 1.5 Scenario "A stage's scenario with several runs"
 - [x] 1.6 Scenario "A refactor that changes a planned object fails"
 - [x] 1.7 Scenario "A refactor that plans the same passes"
-- [ ] 1.8 Scenario "Another type only reports" (feat, fix naming refactor, refactoring)
+- [x] 1.8 Scenario "Another type only reports" (feat, fix naming refactor, refactoring)
 - [ ] 1.9 Scenario "A new stage"
 - [ ] 1.10 Scenario "The head's scenario doesn't fit the merge base"
 - [ ] 1.11 Scenario "A refactor whose stage the merge base can't plan" (new stage; scenario doesn't fit)
