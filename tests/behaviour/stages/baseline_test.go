@@ -310,6 +310,29 @@ func TestAnEntryWithoutAMemberTypeIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: A group outside the organization and the billing account is refused
+// (openspec/changes/config-fast-dataset/specs/organization-baseline/spec.md: once with the seed
+// project's file, once with the units folder's.)
+func TestAGroupOutsideTheOrganizationAndTheBillingAccountIsRefused(t *testing.T) {
+	t.Parallel()
+	for dataset, file := range map[string]string{
+		"group-on-seed-project": "config/gcp/org-setup/projects/core/iac-0.yaml",
+		"group-on-units-folder": "config/gcp/org-setup/folders/units/.config.yaml",
+	} {
+		t.Run(dataset, func(t *testing.T) {
+			t.Parallel()
+			runScenario(t, scenario{
+				name:       "A group outside the organization and the billing account is refused",
+				stage:      "0-bootstrap",
+				file:       "refuse-misplaced-group.tftest.hcl",
+				orgSetup:   dataset,
+				failingRun: "misplaced_group_is_refused",
+				want:       []string{file + " names group:admins@example.com"},
+			})
+		})
+	}
+}
+
 // Requirement: Google's mail goes to the configured contacts
 
 // Scenario: The alert address gets main's kinds of mail
