@@ -73,3 +73,28 @@ func TestTheRepositorysConfigurationIsReadWhole(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A dataset file that isn't a YAML mapping is refused
+// (Each stage once with a file that isn't valid YAML and once with a list, planted over a file
+// of the part of a dataset it reads.)
+func TestADatasetFileThatIsntAYAMLMappingIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ stage, file, projectFactory, path string }{
+		{"0-bootstrap", "refuse-not-a-mapping.tftest.hcl", "", "config/gcp/org-setup/organization/org-policies/iam.yaml"},
+	} {
+		for _, planted := range []string{"not-yaml.yaml", "a-list.yaml"} {
+			t.Run(c.stage+"/"+planted, func(t *testing.T) {
+				t.Parallel()
+				runScenario(t, scenario{
+					name:           "A dataset file that isn't a YAML mapping is refused",
+					stage:          c.stage,
+					file:           c.file,
+					projectFactory: c.projectFactory,
+					plant:          map[string]string{c.path: planted},
+					failingRun:     "file_not_a_mapping_is_refused",
+					want:           []string{c.path},
+				})
+			})
+		}
+	}
+}

@@ -2,7 +2,8 @@
 # named under iam_by_principals in config/gcp/org-setup/ must be one of the three read-write
 # identities. Nor can it give a person a role: every other entry is a group (group:<address>),
 # and only on the organization and the billing account. Nor can it hold an address: the only
-# contact is $email_addresses:alerts. Nor can it hold an org policy rule stage 0 would leave out.
+# contact is $email_addresses:alerts. Nor can it hold an org policy rule stage 0 would leave out,
+# or a file that isn't a YAML mapping (read as empty, it would plan its grants or policies away).
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
@@ -106,6 +107,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = length(local.gcp_files) == 0
       error_message = join("\n", [for f in local.gcp_files : "config/gcp/${f}: config/gcp/ holds only the datasets org-setup/ and project-factory/"])
+    }
+    precondition {
+      condition     = length(local.not_mappings) == 0
+      error_message = join("\n", [for f in local.not_mappings : "${local.dataset_name}/${f}: not a YAML mapping (FAST's dataset files are mappings), so stage 0 can't read it"])
     }
     precondition {
       condition     = length(local.unread_files) == 0

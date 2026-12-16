@@ -57,8 +57,9 @@ this file's to make). It SHALL take no input naming the folder.
 Tackler's Google Cloud configuration SHALL be two datasets in FAST's layout,
 `config/gcp/org-setup/` and `config/gcp/project-factory/`. A stage's plan SHALL fail, naming the
 file and key, and plan nothing, when the part of a dataset it reads holds a file it doesn't
-read or a key it doesn't apply; stage 0's SHALL also fail so for a file in `config/gcp/`
-outside the two datasets.
+read, a file that isn't a YAML mapping (a file of comments only is an empty one), or a key it
+doesn't apply; stage 0's SHALL also fail so for a file in `config/gcp/` outside the two
+datasets.
 
 #### Scenario: The old configuration file is refused
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration plus a file `config/gcp/org.yaml`
@@ -73,6 +74,11 @@ outside the two datasets.
 #### Scenario: A FAST file Tackler doesn't read is refused
 - **WHEN** stage 0 is planned with the test inputs and a configuration that also holds `projects/core/billing-0.yaml`
 - **THEN** the plan fails with a message that names `projects/core/billing-0.yaml`
+- **AND** nothing is planned
+
+#### Scenario: A dataset file that isn't a YAML mapping is refused
+- **WHEN** stage 0 is planned with the test inputs and the repository's configuration but `organization/org-policies/iam.yaml` not valid YAML, and again holding a list; stage 1 likewise with `folders/weave/.config.yaml`; and stage 2 likewise with the test projects' `projects/weave/example.yaml`
+- **THEN** each time the plan fails with a message that names that file
 - **AND** nothing is planned
 
 #### Scenario: A project key Tackler doesn't apply is refused

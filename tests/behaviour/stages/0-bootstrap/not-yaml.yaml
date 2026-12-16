@@ -1,0 +1,4 @@
+# Not valid YAML (an unclosed flow sequence), for the scenario "A dataset file that isn't a YAML
+# mapping is refused".
+iam.disableServiceAccountKeyCreation:
+  rules: [ { enforce: true }

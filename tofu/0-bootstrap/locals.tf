@@ -1,8 +1,8 @@
 locals {
   # The org-setup dataset (config/gcp/org-setup/, in FAST's 0-org-setup layout): what to grant
   # beyond each stage's state, and the organization baseline's settings. Read from the
-  # repository, not from Google Cloud. A file of comments only is empty; one that isn't YAML is
-  # refused (checks.tf).
+  # repository, not from Google Cloud. A file of comments only is empty; one that isn't YAML, or
+  # isn't a mapping, is read as empty here and refused (checks.tf, not_mappings).
   dataset_dir = "${path.module}/../../config/gcp/org-setup"
   dataset_text = {
     for f in fileset(local.dataset_dir, "**") : f => file("${local.dataset_dir}/${f}")
@@ -10,6 +10,10 @@ locals {
   dataset = {
     for f, text in local.dataset_text : f => try(yamldecode(text), null)
   }
+  not_mappings = sort([
+    for f, text in local.dataset_text : f
+    if !try(yamldecode(text) == null || can(keys(yamldecode(text))), false)
+  ])
 
   # The files with roles (iam_by_principals), by the object they grant on.
   iam_files = {
