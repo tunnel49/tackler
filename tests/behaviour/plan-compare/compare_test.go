@@ -226,3 +226,31 @@ resource "terraform_data" "new" { input = "w" }
 		t.Errorf("Scenario %q: the run page lists an object that plans the same, or says the stage plans the same:\n%s", scenario, res.Summary)
 	}
 }
+
+// Scenario: A changed object names the attributes that differ
+func TestAChangedObjectNamesTheAttributesThatDiffer(t *testing.T) {
+	const scenario = "A changed object names the attributes that differ"
+	res := compare(t, comparison{
+		title:  "feat: rotate",
+		atBase: tree(map[string]string{"1-demo": "resource \"terraform_data\" \"c\" {\n  input            = \"old-value-1234\"\n  triggers_replace = \"kept\"\n}\n"}),
+		atHead: tree(map[string]string{"1-demo": "resource \"terraform_data\" \"c\" {\n  input            = \"new-value-5678\"\n  triggers_replace = \"kept\"\n}\n"}),
+	})
+	passes(t, scenario, res)
+	listed(t, scenario, res, "terraform_data.c", "changed")
+	for where, text := range map[string]string{"run page": res.Summary, "log": res.Stderr, "standard output": res.Stdout} {
+		l := lineWith(text, "terraform_data.c")
+		if where != "standard output" && !strings.Contains(l, "input") {
+			t.Errorf("Scenario %q: the %s's line for terraform_data.c doesn't name the attribute input: %q", scenario, where, l)
+		}
+		for _, notSet := range []string{"output", "triggers_replace"} {
+			if strings.Contains(l, notSet) {
+				t.Errorf("Scenario %q: the %s's line for terraform_data.c names %s, which doesn't differ or the code doesn't set: %q", scenario, where, notSet, l)
+			}
+		}
+		for _, v := range []string{"old-value-1234", "new-value-5678"} {
+			if strings.Contains(text, v) {
+				t.Errorf("Scenario %q: the %s holds the planned value %q:\n%s", scenario, where, v, text)
+			}
+		}
+	}
+}

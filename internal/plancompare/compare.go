@@ -1,7 +1,9 @@
 package plancompare
 
 import (
+	"encoding/json"
 	"sort"
+	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
 )
@@ -20,8 +22,10 @@ func differences(atBase, atHead runs) []string {
 				lines = append(lines, "Added: "+annotate.Span(a))
 			case !inHead:
 				lines = append(lines, "Removed: "+annotate.Span(a))
-			case !same(bo, ho):
-				lines = append(lines, "Changed: "+annotate.Span(a))
+			default:
+				if names := differing(bo, ho); len(names) > 0 {
+					lines = append(lines, "Changed: "+annotate.Span(a)+" ("+strings.Join(names, ", ")+")")
+				}
 			}
 		}
 	}
@@ -59,4 +63,34 @@ func sorted(set map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// differing is the names of what differs between two plans of one object: "actions" when its
+// actions do, and each attribute whose value does, sorted. Never a value.
+func differing(a, b object) []string {
+	var names []string
+	if !equalJSON(a.Actions, b.Actions) {
+		names = append(names, "actions")
+	}
+	set := map[string]bool{}
+	for k := range a.Values {
+		set[k] = true
+	}
+	for k := range b.Values {
+		set[k] = true
+	}
+	for _, k := range sorted(set) {
+		va, ina := a.Values[k]
+		vb, inb := b.Values[k]
+		if ina != inb || !equalJSON(va, vb) {
+			names = append(names, k)
+		}
+	}
+	return names
+}
+
+func equalJSON(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
 }

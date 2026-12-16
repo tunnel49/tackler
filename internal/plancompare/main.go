@@ -56,6 +56,9 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "### ci: how this pull request changes each stage's plan\n\nCompared with its merge base %s.\n\n", annotate.Span(mergeBase))
+	if err := os.MkdirAll(filepath.Join(work, "plugins"), 0o755); err != nil {
+		return err
+	}
 	p := planner{r: r, env: tofuEnv(env, work), work: work}
 	for _, s := range stages {
 		scenario, err := os.ReadFile(filepath.Join(headTree, filepath.FromSlash(scenarioPath(s))))
