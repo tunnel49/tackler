@@ -448,10 +448,6 @@ func (r *newRun) keptNote() string {
 	return "the names are kept in " + r.work
 }
 
-func (r *newRun) targets() string {
-	return "-target-file=" + filepath.Join(r.code(), "bootstrap.targets")
-}
-
 func (r *newRun) planFile() string { return r.path("bootstrap.tfplan") }
 
 // preview plans and says what is left (Decision 9).
@@ -462,7 +458,7 @@ func (r *newRun) preview(local, inBucket bool) error {
 		if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
 			return err
 		}
-		if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets()); err != nil {
+		if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color"); err != nil {
 			return err
 		}
 	}
@@ -502,7 +498,7 @@ func (r *newRun) applyAndMove() error {
 	if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
 		return err
 	}
-	if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets(), "-out="+r.planFile()); err != nil {
+	if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", "-out="+r.planFile()); err != nil {
 		return err
 	}
 	if err := r.tofuStep("applying stage 0", enc, "apply", "-input=false", "-no-color", r.planFile()); err != nil {

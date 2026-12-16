@@ -16,10 +16,10 @@ var testNames = bootstrap.Names{
 
 var testSettings = bootstrap.NewOrgSettings{
 	Settings: bootstrap.Settings{Project: "t49-abc123", Org: "100", Billing: "AAAAAA-BBBBBB-CCCCCC", Repo: "o/r"},
-	RepoID:   "11", OwnerID: "22",
+	RepoID:   "11", OwnerID: "22", AlertEmail: "a@example.com",
 }
 
-// Scenario: Stage 0 is applied limited to its bootstrap set (design.md Decision 8: the inputs).
+// Scenario: Stage 0 is applied whole (design.md Decision 8 of bootstrap-runs-stage-0: the inputs).
 func TestStage0Inputs(t *testing.T) {
 	want := []string{
 		"TF_VAR_seed_project=t49-abc123",
@@ -33,6 +33,7 @@ func TestStage0Inputs(t *testing.T) {
 		"TF_VAR_owner_id=22",
 		"TF_VAR_org_id=100",
 		"TF_VAR_billing_account=AAAAAA-BBBBBB-CCCCCC",
+		"TF_VAR_alert_email=a@example.com",
 	}
 	if got := bootstrap.Stage0Inputs(testSettings, "123", testNames); !reflect.DeepEqual(got, want) {
 		t.Errorf("got\n%q\nwant\n%q", got, want)

@@ -227,9 +227,8 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 	exitZero(t, res.Result)
 	n := planNames(t, res)
 	plan, _ := firstCall(res, isPlan)
-	targets, ok := argValue(plan, "-target-file")
-	if !ok || filepath.Base(targets) != "bootstrap.targets" {
-		t.Errorf("the plan isn't limited to bootstrap.targets: %s", plan.Line())
+	if hasArg(plan, "-target") || hasArg(plan, "-target-file") {
+		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
 	mentions(t, res.Result, planMarker, "gs://"+n.bucket+"/0-bootstrap/", "tackler-role=state-0-bootstrap")
 	wantVariables(t, res.Result, newSeed, n)
@@ -241,10 +240,10 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 	}
 }
 
-// Requirement: The new-organization run applies stage 0's own code limited to the bootstrap set.
+// Requirement: The new-organization run applies the whole of stage 0's own code.
 
-// Scenario: Stage 0 is applied limited to its bootstrap set
-func TestStage0IsAppliedLimitedToBootstrapSet(t *testing.T) {
+// Scenario: Stage 0 is applied whole
+func TestStage0IsAppliedWhole(t *testing.T) {
 	// The move fails, so the copy of the code the run planned is still there to read.
 	res := runNew(t, newOrg{fail: stopMove})
 	var plans, applies []fakecli.Call
@@ -261,24 +260,10 @@ func TestStage0IsAppliedLimitedToBootstrapSet(t *testing.T) {
 	}
 	plan, apply := plans[0], applies[0]
 
-	// Limited to exactly the addresses in bootstrap.targets.
-	targets, ok := argValue(plan, "-target-file")
-	if !ok {
-		t.Errorf("the plan has no -target-file: %s", plan.Line())
-	} else {
-		if !filepath.IsAbs(targets) {
-			targets = filepath.Join(plan.Dir, targets)
-		}
-		data, err := os.ReadFile(targets)
-		if err != nil {
-			t.Errorf("the plan's target file: %v", err)
-		} else if string(data) != readRepo(t, "tofu/0-bootstrap/bootstrap.targets") {
-			t.Errorf("the plan's target file is not stage 0's bootstrap.targets:\n%s", data)
-		}
-	}
+	// The whole stage: no target.
 	for _, c := range []fakecli.Call{plan, apply} {
-		if hasArg(c, "-target") {
-			t.Errorf("a target outside bootstrap.targets: %s", c.Line())
+		if hasArg(c, "-target") || hasArg(c, "-target-file") {
+			t.Errorf("a target: %s", c.Line())
 		}
 	}
 
@@ -294,6 +279,7 @@ func TestStage0IsAppliedLimitedToBootstrapSet(t *testing.T) {
 		"repo":                newRepo,
 		"repo_id":             repoID,
 		"owner_id":            ownerID,
+		"alert_email":         alertEmail,
 	} {
 		if got, _ := plan.Getenv("TF_VAR_" + k); got != want {
 			t.Errorf("TF_VAR_%s = %q, want %q", k, got, want)
@@ -334,6 +320,24 @@ func TestStage0IsAppliedLimitedToBootstrapSet(t *testing.T) {
 	_, ai := firstCall(res, isApply)
 	if ai < pi {
 		t.Errorf("applied before planning")
+	}
+}
+
+// Requirement: The alert address is never printed.
+
+// Scenario: The alert address stays out of the output and the arguments
+func TestAlertAddressStaysOutOfOutputAndArguments(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		res := runNew(t, newOrg{preview: preview})
+		exitZero(t, res.Result)
+		if strings.Contains(output(res.Result), alertEmail) {
+			t.Errorf("preview %v: the output holds the alert address", preview)
+		}
+		for _, c := range res.Calls {
+			if strings.Contains(c.Line(), alertEmail) {
+				t.Errorf("preview %v: an argument holds the alert address: %s", preview, c.Line())
+			}
+		}
 	}
 }
 
@@ -512,8 +516,8 @@ func TestRunStoppedAfterApplyIsPickedUp(t *testing.T) {
 	if pi < 0 {
 		t.Fatalf("no plan")
 	}
-	if targets, ok := argValue(plan, "-target-file"); !ok || filepath.Base(targets) != "bootstrap.targets" {
-		t.Errorf("the plan isn't limited to bootstrap.targets: %s", plan.Line())
+	if hasArg(plan, "-target") || hasArg(plan, "-target-file") {
+		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
 	if encryptionOf(t, plan).passphrase() != pass {
 		t.Errorf("the plan doesn't read the kept local state with its passphrase")
@@ -546,8 +550,8 @@ func TestPreviewOfStoppedRunShowsWhatIsLeft(t *testing.T) {
 	if pi < 0 {
 		t.Fatalf("no plan\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
-	if targets, ok := argValue(plan, "-target-file"); !ok || filepath.Base(targets) != "bootstrap.targets" {
-		t.Errorf("the plan isn't limited to bootstrap.targets: %s", plan.Line())
+	if hasArg(plan, "-target") || hasArg(plan, "-target-file") {
+		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
 	if encryptionOf(t, plan).passphrase() != strings.TrimSpace(pass) {
 		t.Errorf("the plan doesn't read the kept local state with its passphrase")
