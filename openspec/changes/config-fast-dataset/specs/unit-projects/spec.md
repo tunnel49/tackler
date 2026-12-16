@@ -5,7 +5,9 @@ A unit's projects are the files `config/gcp/project-factory/projects/<unit>/<nam
 per project, each holding its APIs under `services` and its classes under `labels`, as the
 labels `integrity-tier` and `data-class` they become. For every such file, stage 2 SHALL make
 exactly one project in that unit's folder, as handed on by stage 1, linked to the billing
-account its inputs name, and SHALL make no other project.
+account its inputs name, and SHALL make no other project. A directory `projects/<x>/` whose
+`<x>` is not a unit (no `folders/<x>/.config.yaml`) SHALL be refused, naming `projects/<x>/`,
+and nothing SHALL be planned.
 
 #### Scenario: Each listed project is planned in its unit's folder
 - **WHEN** stage 2 is planned with the test inputs and the test projects
@@ -15,6 +17,31 @@ account its inputs name, and SHALL make no other project.
 #### Scenario: Main's unit lists no project
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/gcp/project-factory/`
 - **THEN** the plan succeeds and plans no project
+
+#### Scenario: Projects of a unit the configuration doesn't list are refused
+- **WHEN** stage 2 is planned with the test inputs and the test projects plus a project file `projects/loom/tool.yaml`, with no unit `loom`
+- **THEN** the plan fails with a message that names `projects/loom/`
+- **AND** nothing is planned
+
+### Requirement: A unit stage 1 has not handed on gets no projects, by name
+Stage 2 SHALL learn each unit's folder only from what stage 1 hands on in `outputs/1-resman.json`.
+A unit the configuration lists (a folder `config/gcp/project-factory/folders/<unit>/`, with or
+without projects) that is not handed on SHALL get no projects, and the plan SHALL still succeed
+and say, naming the unit, that stage 1 has not handed it on yet.
+
+#### Scenario: A unit not yet handed on is named
+- **WHEN** stage 2 is planned with the test inputs and the test projects but a stand-in `outputs/1-resman.json` that hands on `weave` only
+- **THEN** the plan succeeds and plans `t49-weave-example` and no project in `lab`
+- **AND** the plan's output names `lab` and says that stage 1 has not handed it on yet
+
+#### Scenario: A unit with no project not yet handed on is named
+- **WHEN** stage 2 is planned with the test inputs and the test projects plus a unit `docs` (`folders/docs/.config.yaml`) with no project, which the stand-in `outputs/1-resman.json` doesn't hand on
+- **THEN** the plan succeeds and plans `t49-weave-example` and `t49-lab-trial`
+- **AND** the plan's output names `docs` and says that stage 1 has not handed it on yet
+
+#### Scenario: No warning when every unit is handed on
+- **WHEN** stage 2 is planned with the test inputs and the test projects
+- **THEN** the plan's output says of no unit that stage 1 has not handed it on
 
 ### Requirement: A project entry that breaks the rules is refused
 A project file with a missing class label, another label, a class outside main's allowed

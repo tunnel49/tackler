@@ -22,8 +22,12 @@ locals {
       config = yamldecode(text)
     } if !contains(local.not_mappings, f)
   }
+  # The units: the project-factory dataset's folders (folders/<unit>/.config.yaml, which stage 1
+  # reads and checks), with or without projects.
+  folders_dir  = "${path.module}/../../config/gcp/project-factory/folders"
+  folder_units = [for f in fileset(local.folders_dir, "*/.config.yaml") : dirname(f)]
   units = {
-    for unit in distinct([for p in local.project_files : p.unit]) : unit => {
+    for unit in distinct(concat(local.folder_units, [for p in local.project_files : p.unit])) : unit => {
       projects = {
         for p in local.project_files : p.name => {
           apis           = try(p.config.services, [])

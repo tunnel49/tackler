@@ -456,6 +456,24 @@ func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
 	})
 }
 
+// Scenario: A unit with no project not yet handed on is named
+// (As "A unit not yet handed on is named": the first run expects the check to fail and checks the
+// plan otherwise; the second's message must name docs and say that stage 1 has not handed it on.)
+func TestAUnitWithNoProjectNotYetHandedOnIsNamed(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "A unit with no project not yet handed on is named",
+		stage:          "2-workloads",
+		file:           "unit-without-projects-not-handed-on.tftest.hcl",
+		projectFactory: "docs-without-projects",
+		failingRun:     "warning_names_docs",
+		want:           []string{"1 passed, 1 failed"},
+		wantRE: []string{
+			`Error: Check block assertion failed [^!]*\bdocs\b[^!]*\bnot (yet )?handed\b|Error: Check block assertion failed [^!]*\bnot (yet )?handed\b[^!]*\bdocs\b`,
+		},
+	})
+}
+
 // Scenario: No warning when every unit is handed on
 // (every-unit-handed-on.tftest.hcl's run expects no failure, and tofu test fails a run whose
 // check block fails: so the run passes only if no unit is said not to be handed on.)
