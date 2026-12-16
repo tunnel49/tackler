@@ -109,7 +109,7 @@ instance and none when it takes no requests.
 
 #### Scenario: CPU is kept between requests
 - **WHEN** stage 2 is planned with the stage 2 test inputs
-- **THEN** the service's container has CPU idling off (`cpu_idle` false)
+- **THEN** the service's container has CPU idling off (`cpu_idle` false) and sets limits of `cpu` `1000m` and `memory` `512Mi` (without other resources, the provider sends no resources and Cloud Run idles the CPU)
 - **AND** its revision template's minimum instance count is 0 or unset
 
 ### Requirement: The App's callback is the service's own address
@@ -136,3 +136,20 @@ no v1 service, job, worker pool or domain mapping, whose images Apply wouldn't c
 #### Scenario: Stage code declares no other Cloud Run resource
 - **WHEN** the code under every `tofu/<n>-<name>/` directory, its modules included, is read
 - **THEN** every declared resource whose type starts with `google_cloud_run` is a `google_cloud_run_v2_service`
+
+### Requirement: The service is given every other App's manifest
+The service SHALL be given the setting `APP_MANIFESTS`: a JSON array holding the manifest of
+every `config/github/apps/<role>.json` but `signin.json`, in the order of their file names.
+
+#### Scenario: The service is given the other Apps' manifests
+- **WHEN** stage 2 is planned with the stage 2 test inputs
+- **THEN** the service's container is given the setting `APP_MANIFESTS`, whose value is a JSON array equal to the manifests `labels.json`, `planning.json`, `readonly.json` and `repos.json` of `config/github/apps/`, in that order
+
+### Requirement: The service is given the key ring, the App keys' labels and the import page
+The service SHALL be given `KEYRING`, stage 2's input `kms_key_ring`; `APP_KEYS`, a JSON object
+naming each App of `APP_MANIFESTS` with `app-<role>` for its `config/github/apps/<role>.json`;
+and `APP_IMPORT_URL`, `https://github.com/<owner>/tackler/actions/workflows/app-import.yaml`.
+
+#### Scenario: The service is given the key ring, the App keys' labels and the import page
+- **WHEN** stage 2 is planned with the stage 2 test inputs and `kms_key_ring` = `projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa`
+- **THEN** the service's container is given `KEYRING` = that key ring, `APP_IMPORT_URL` = `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`, and `APP_KEYS` whose value is a JSON object naming the App of each of `labels.json`, `planning.json`, `readonly.json` and `repos.json` with `app-labels`, `app-planning`, `app-readonly` and `app-repos`

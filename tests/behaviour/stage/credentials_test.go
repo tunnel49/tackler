@@ -97,6 +97,12 @@ func loadManifests(t *testing.T) {
 			}
 			manifests[role], manifestPerms[role] = string(data), m.Permissions
 		}
+		data, err := os.ReadFile(filepath.Join(root, "config", "github", "apps", "signin.json"))
+		if err != nil {
+			manifestsErr = err
+			return
+		}
+		manifests["signin"] = string(data)
 	})
 	if manifestsErr != nil {
 		t.Fatalf("reading the App manifests: %v", manifestsErr)

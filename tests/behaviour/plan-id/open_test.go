@@ -4,10 +4,15 @@ package planid_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // in is the path of a sealed file in the copy fetched/ of the working directory dir.
@@ -243,7 +248,7 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "untaint=", "imports=")
 }
 
 // Scenario: The sealed files are laid over the checkout
@@ -323,7 +328,165 @@ func TestAStage2PlansModules(t *testing.T) {
 		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=", "imports=")
+}
+
+// Scenario: An opened plan's objects to untaint
+func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
+	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
+	o := runOpen(t, open{
+		seal:  seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
+	})
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug, "imports=")
+}
+
+// The objects to import of change import-declared-state, and their descriptions in the
+// checkout.
+const (
+	serviceAddr = "google_cloud_run_v2_service.tackler"
+	projectAddr = `module.unit["weave"].module.project["example"].google_project.this`
+	serviceDesc = "tofu/2-workloads/imports/2026-12-14-signin-service.json"
+	projectDesc = "tofu/2-workloads/imports/2026-12-14-weave-example.json"
+)
+
+// importCheckout is a stage 2 checkout holding the two descriptions.
+func importCheckout() map[string]string {
+	return map[string]string{
+		"tofu/2-workloads/main.tf": mainTF,
+		serviceDesc:                `{"to": "google_cloud_run_v2_service.tackler"}` + "\n",
+		projectDesc:                `{"to": "module.unit[\"weave\"].module.project[\"example\"].google_project.this"}` + "\n",
+	}
+}
+
+// importRecord is the record's import list for the descriptions in checkout, sorted by
+// address: each with its path and the SHA-256 of its bytes, as sealed.
+func importRecord(checkout map[string]string) []any {
+	entry := func(to, id, path string) any {
+		sum := sha256.Sum256([]byte(checkout[path]))
+		return map[string]any{"to": to, "id": id, "description": path, "sha256": hex.EncodeToString(sum[:])}
+	}
+	return []any{
+		entry(serviceAddr, "projects/example-seed/locations/europe-north1/services/tackler", serviceDesc),
+		entry(projectAddr, "example-project-id", projectDesc),
+	}
+}
+
+// importSeal is a sealed plan of stage 2 with no change but the two objects to import, resealed
+// with their descriptions as checkout holds them.
+func importSeal(t *testing.T, checkout map[string]string) (dir, id string) {
+	t.Helper()
+	return resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}},
+		func(r map[string]any) { r["imports"] = importRecord(checkout) })
+}
+
+// Scenario: An opened plan's objects to import
+func TestAnOpenedPlansObjectsToImport(t *testing.T) {
+	checkout := importCheckout()
+	dir, id := importSeal(t, checkout)
+	o := runOpenOf(t, open{files: checkout}, dir, id)
+	succeeded(t, o.Result)
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=",
+		"imports="+serviceAddr+" "+projectAddr)
+}
+
+// --- Requirement: The sealed objects reach Apply only through the opened plan (change
+// sealed-untaint) ---
+
+// resealed is a copy of a sealed plan of stage 1-resman whose record is changed by edit, and
+// the plan ID its files hash to: the scenario's "resealed so that they hash to the plan ID",
+// the only place these tests compute a hash.
+func resealed(t *testing.T, edit func(record map[string]any)) (dir, id string) {
+	t.Helper()
+	return resealedOf(t, seal{}, edit)
+}
+
+// resealedOf is resealed for a sealed plan made as s describes.
+func resealedOf(t *testing.T, s seal, edit func(record map[string]any)) (dir, id string) {
+	t.Helper()
+	sealed, _ := sealedPlan(t, s)
+	dir = filepath.Join(t.TempDir(), "sealed-plan")
+	copyTree(t, sealed, dir)
+	path := filepath.Join(dir, "plan-meta.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	edit(record)
+	if data, err = json.MarshalIndent(record, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := planid.HashDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, "555-" + hash
+}
+
+// Scenario: A record with a malformed untaint list is refused (no untaint list)
+func TestARecordWithoutAnUntaintListIsRefused(t *testing.T) {
+	dir, id := resealed(t, func(r map[string]any) { delete(r, "untaint") })
+	o := runOpenOf(t, open{}, dir, id)
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "the record of the sealed plan is malformed")
+}
+
+// Scenario: A record with a malformed untaint list is refused (not a list of strings)
+func TestARecordWhoseUntaintListIsNotStringsIsRefused(t *testing.T) {
+	for name, list := range map[string]any{
+		"a string":          "google_cloud_run_v2_service.tackler",
+		"a list of numbers": []any{1},
+		"a list of lists":   []any{[]any{"google_cloud_run_v2_service.tackler"}},
+		"an object":         map[string]any{"a": "google_cloud_run_v2_service.tackler"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealed(t, func(r map[string]any) { r["untaint"] = list })
+			o := runOpenOf(t, open{}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
+
+// Scenario: A record with a malformed untaint list is refused (a data address, an address twice)
+func TestARecordWithABadUntaintAddressIsRefused(t *testing.T) {
+	for name, list := range map[string][]any{
+		"a data address":    {"data.google_folder.units"},
+		"an address twice":  {"google_folder.units", "google_folder.units"},
+		"not an address":    {"-lock=false"},
+		"two in one string": {"google_folder.units google_folder.weave"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealed(t, func(r map[string]any) { r["untaint"] = list })
+			o := runOpenOf(t, open{}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
+
+// Scenario: A refused open names no object to untaint
+func TestARefusedOpenNamesNoObjectToUntaint(t *testing.T) {
+	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
+	o := runOpen(t, open{
+		seal:   seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files:  map[string]string{"tofu/2-workloads/main.tf": mainTF},
+		change: changeByte("2-workloads/plan.tfplan"),
+	})
+	refused(t, o.Result, "", o.before)
+	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
+		if strings.Contains(text, service) || strings.Contains(text, "tackler/bug") {
+			t.Errorf("%s names an object to untaint:\n%s", name, text)
+		}
+	}
 }
 
 // --- Requirement: A refused plan tells Apply nothing ---
@@ -341,6 +504,66 @@ func TestARefusedOpenReportsAndPlacesNothing(t *testing.T) {
 			if strings.Contains(text, s) {
 				t.Errorf("%s contains %q:\n%s", what, s, text)
 			}
+		}
+	}
+}
+
+// --- Requirement: The sealed imports reach Apply only through the opened plan (change
+// import-declared-state) ---
+
+// Scenario: A record with a malformed import list is refused
+func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
+	checkout := importCheckout()
+	good := func() map[string]any { return importRecord(checkout)[0].(map[string]any) }
+	without := func(key string) []any { e := good(); delete(e, key); return []any{e} }
+	changed := func(key string, v any) []any { e := good(); e[key] = v; return []any{e} }
+	for name, list := range map[string]any{
+		"no import list":               nil,
+		"a string":                     serviceAddr,
+		"a list of strings":            []any{serviceAddr},
+		"an object":                    good(),
+		"no address":                   without("to"),
+		"no ID":                        without("id"),
+		"an empty ID":                  changed("id", ""),
+		"an ID that is not a string":   changed("id", 7),
+		"no path":                      without("description"),
+		"a path in another stage":      changed("description", "tofu/1-resman/imports/2026-12-14-signin-service.json"),
+		"a path outside imports/":      changed("description", "tofu/2-workloads/2026-12-14-signin-service.json"),
+		"a path out of imports/ by ..": changed("description", "tofu/2-workloads/imports/../main.tf"),
+		"an absolute path":             changed("description", "/tofu/2-workloads/imports/2026-12-14-signin-service.json"),
+		"no SHA-256":                   without("sha256"),
+		"a SHA-256 that is not one":    changed("sha256", "abc"),
+		"a SHA-256 in upper case":      changed("sha256", strings.ToUpper(good()["sha256"].(string))),
+		"another field":                changed("note", "x"),
+		"a data address":               changed("to", "data.google_folder.units"),
+		"not an address":               changed("to", "-lock=false"),
+		"two addresses in one":         changed("to", serviceAddr+" "+projectAddr),
+		"the same address twice":       []any{good(), good()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}}, func(r map[string]any) {
+				if list == nil {
+					delete(r, "imports")
+					return
+				}
+				r["imports"] = list
+			})
+			o := runOpenOf(t, open{files: checkout}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "the record of the sealed plan is malformed")
+		})
+	}
+}
+
+// Scenario: A refused open names no object to import
+func TestARefusedOpenNamesNoObjectToImport(t *testing.T) {
+	checkout := importCheckout()
+	dir, id := importSeal(t, checkout)
+	o := runOpenOf(t, open{files: checkout, change: changeByte("2-workloads/plan.tfplan")}, dir, id)
+	refused(t, o.Result, "", o.before)
+	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
+		if strings.Contains(text, serviceAddr) {
+			t.Errorf("%s names an object to import:\n%s", name, text)
 		}
 	}
 }

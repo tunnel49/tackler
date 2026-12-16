@@ -304,6 +304,27 @@ func TestTheServicesSettings(t *testing.T) {
 	})
 }
 
+// Scenario: The service is given the other Apps' manifests (change setup-creates-every-app)
+func TestTheServiceIsGivenTheOtherAppsManifests(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service is given the other Apps' manifests",
+		stage: "2-workloads",
+		file:  "service-app-manifests.tftest.hcl",
+	})
+}
+
+// Scenario: The service is given the key ring, the App keys' labels and the import page
+// (change app-key-readiness)
+func TestTheServiceIsGivenTheKeyRingTheAppKeysLabelsAndTheImportPage(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The service is given the key ring, the App keys' labels and the import page",
+		stage: "2-workloads",
+		file:  "service-key-readiness.tftest.hcl",
+	})
+}
+
 // Scenario: The service is given the App's manifest (change signin-deploy-review-fixes)
 func TestTheServiceIsGivenTheAppsManifest(t *testing.T) {
 	t.Parallel()

@@ -34,7 +34,7 @@ Tackler.
 
 #### Scenario: Main's smoke label stays
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/labels.yaml`
-- **THEN** exactly one label is planned: `tackler:smoke` in `tackler` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`
+- **THEN** exactly two labels are planned: `tackler:smoke` in `tackler` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`, and `tackler:manual` in `tackler` with colour `d93f0b` and description `Steps only the owner can take, kept by Setup · Plan`
 
 ### Requirement: A changed label is corrected in place
 When a configured label's colour or description changes, stage 2 SHALL plan to update that
@@ -72,5 +72,5 @@ provider, with the placeholder token `none`, sending no request to GitHub.
 
 #### Scenario: Stage 2 is planned with Tackler's provider and no network
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs and `none` as the `repos` module's token, the repository's `config/github/labels.yaml`, `config/github/repos.yaml` and `config/gcp/units.yaml`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
-- **THEN** the plan succeeds and proposes creating `tackler:smoke` in `tackler`, the repository settings that `config/github/repos.yaml` lists, and nothing else
+- **THEN** the plan succeeds and proposes creating `tackler:smoke` and `tackler:manual` in `tackler`, the repository settings that `config/github/repos.yaml` lists, and nothing else
 - **AND** the fake GitHub API received no request

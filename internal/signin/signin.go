@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -25,6 +26,8 @@ type Config struct {
 	Env []string
 	// Base URLs of GitHub's web flow, GitHub's API, the metadata server and Secret Manager.
 	GitHubURL, GitHubAPIURL, MetadataURL, SecretManagerURL string
+	// CloudKMSURL is the base URL of Cloud KMS's API.
+	CloudKMSURL string
 	// Log is where log lines go: the service's standard error.
 	Log io.Writer
 	// Random is the source of the state, the PKCE verifier and the cookie values; nil is
@@ -43,13 +46,17 @@ type Config struct {
 // Service is the sign-in web service, an http.Handler.
 type Service struct {
 	cfg      Config
-	client   *http.Client // every outgoing call, given up after cfg.CallTimeout
-	secret   string       // the sign-in secret's full name
-	address  string       // the service's own address, SERVICE_URL
-	approver string       // the approver's GitHub user ID, APPROVER_GITHUB_ID
-	org      string       // the organization, GITHUB_ORG
-	manifest string       // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
-	appName  string       // the sign-in App's name, from its manifest
+	client   *http.Client      // every outgoing call, given up after cfg.CallTimeout
+	secret   string            // the sign-in secret's full name
+	address  string            // the service's own address, SERVICE_URL
+	approver string            // the approver's GitHub user ID, APPROVER_GITHUB_ID
+	org      string            // the organization, GITHUB_ORG
+	manifest string            // the sign-in App's manifest, SIGNIN_MANIFEST with its redirect_url, indented
+	appName  string            // the sign-in App's name, from its manifest
+	apps     []map[string]any  // the other Apps' manifests, APP_MANIFESTS
+	keyring  string            // the key ring of the Apps' keys, KEYRING
+	appKeys  map[string]string // each other App's name -> its key's tackler-role label, APP_KEYS
+	importAt string            // the page of the workflow that imports an App's key, APP_IMPORT_URL
 
 	mu        sync.Mutex
 	sealer    cipher.AEAD            // seals the sign-in under way in its cookie, under a key made at start
@@ -61,7 +68,8 @@ type Service struct {
 }
 
 // settings the service needs to start.
-var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST"}
+var required = []string{"APPROVER_GITHUB_ID", "GITHUB_ORG", "SERVICE_URL", "SIGNIN_SECRET", "SIGNIN_MANIFEST", "APP_MANIFESTS",
+	"KEYRING", "APP_KEYS", "APP_IMPORT_URL"}
 
 // New makes the service from cfg, or stops with an error, logged, when a setting is missing.
 func New(cfg Config) (*Service, error) {
@@ -78,6 +86,16 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	manifest, appName, err := readManifest(get("SIGNIN_MANIFEST"), get("SERVICE_URL"))
+	if err != nil {
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	apps, err := readAppManifests(get("APP_MANIFESTS"), appName)
+	if err != nil {
+		fmt.Fprintln(cfg.Log, err)
+		return nil, err
+	}
+	appKeys, err := readAppKeys(get("APP_KEYS"), apps)
 	if err != nil {
 		fmt.Fprintln(cfg.Log, err)
 		return nil, err
@@ -113,6 +131,10 @@ func New(cfg Config) (*Service, error) {
 		org:      get("GITHUB_ORG"),
 		manifest: manifest,
 		appName:  appName,
+		apps:     apps,
+		keyring:  get("KEYRING"),
+		appKeys:  appKeys,
+		importAt: get("APP_IMPORT_URL"),
 		sealer:   sealer,
 		used:     map[[32]byte]time.Time{},
 		sessions: map[[32]byte]*session{},
@@ -132,6 +154,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.callback(w, r)
 	case "/signout":
 		s.signOut(w, r)
+	case "/style.css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Write(styleSheet)
 	case "/setup":
 		// The Create form posts to GitHub: only that origin joins form-action, here only.
 		w.Header().Set("Content-Security-Policy", strings.Replace(securityHeaders["Content-Security-Policy"],
@@ -159,7 +184,7 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNotSetUp):
 		s.unavailableWith(w, http.StatusServiceUnavailable, problem{
 			Message: "The sign-in App isn't set up: its secret has no version yet. Create the App, then run the workflow \"Setup · Import an App key\" to import it.",
-			Setup:   true,
+			Setup:   s.appName,
 		}, err.Error())
 	case errors.Is(err, errUnreadable):
 		s.unavailable(w, http.StatusInternalServerError,
@@ -222,18 +247,18 @@ var securityHeaders = map[string]string{
 }
 
 // problem is a page that says what went wrong, with a reference to the log line that says why,
-// and with Setup a link to the setup page.
+// and with Setup (an App's name) a link to that App's setup page.
 type problem struct {
-	Message, Reference string
-	Setup              bool
+	Message, Reference, Setup string
 }
 
 var problemPage = template.Must(template.New("problem").Parse(`<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
+<header><h1>Tackler</h1></header>
 <p>{{.Message}}</p>
-{{if .Setup}}<p><a href="/setup">Create the sign-in App</a></p>
+{{if .Setup}}<p><a href="/setup?app={{.Setup}}">Create the sign-in App</a></p>
 {{end}}{{if .Reference}}<p>Reference: {{.Reference}}</p>
 {{end}}</body>
 </html>
@@ -273,9 +298,11 @@ func writeProblem(w http.ResponseWriter, status int, p problem) {
 
 const signInPage = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tackler</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Tackler</title></head>
 <body>
-<p><a href="/signin">Sign in with GitHub</a></p>
+<header><h1>Tackler</h1></header>
+<p>Sign in as the approver to see each of Tackler's Apps and its next step.</p>
+<p class="cta"><a href="/signin">Sign in with GitHub</a></p>
 </body>
 </html>
 `
@@ -296,3 +323,8 @@ const maxAnswer = 1 << 20
 
 // limited is resp's body, cut at maxAnswer.
 func limited(resp *http.Response) io.Reader { return io.LimitReader(resp.Body, maxAnswer) }
+
+// styleSheet is the service's one stylesheet, /style.css (change pages-look).
+//
+//go:embed style.css
+var styleSheet []byte

@@ -165,6 +165,27 @@ func (s step) with(key string) (string, bool) {
 	return "", false
 }
 
+// job are the lines inside the job name of the workflow's top-level jobs:, failing the test when
+// there is no such job.
+func job(t *testing.T, lines []line, name string) []line {
+	t.Helper()
+	jobs := topLevel(lines, "jobs")
+	if jobs >= 0 {
+		for _, j := range direct(children(lines, jobs)) {
+			if j.key != name {
+				continue
+			}
+			for i, l := range lines {
+				if l.n == j.n {
+					return children(lines, i)
+				}
+			}
+		}
+	}
+	t.Errorf("the workflow has no job %s", name)
+	return nil
+}
+
 // steps are every step of every job, in file order.
 func steps(lines []line) []step {
 	var out []step

@@ -22,6 +22,7 @@ variables {
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
+  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
   signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -37,8 +38,8 @@ run "mains_smoke_label_stays" {
   command = plan
 
   assert {
-    condition     = length(module.labels.labels) == 1
-    error_message = "stage 2 does not plan exactly one label with the repository's config/github/labels.yaml"
+    condition     = length(module.labels.labels) == 2
+    error_message = "stage 2 does not plan exactly two labels with the repository's config/github/labels.yaml"
   }
   assert {
     condition = anytrue([
@@ -46,5 +47,12 @@ run "mains_smoke_label_stays" {
       l.repository == "tackler" && l.name == "tackler:smoke" && l.color == "c5def5" && l.description == "Created by tackler's first apply; safe to delete"
     ])
     error_message = "tackler:smoke is not planned in tackler with colour c5def5 and description \"Created by tackler's first apply; safe to delete\""
+  }
+  assert {
+    condition = anytrue([
+      for l in module.labels.labels :
+      l.repository == "tackler" && l.name == "tackler:manual" && l.color == "d93f0b" && l.description == "Steps only the owner can take, kept by Setup · Plan"
+    ])
+    error_message = "tackler:manual is not planned in tackler with colour d93f0b and its description"
   }
 }

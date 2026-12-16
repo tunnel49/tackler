@@ -54,10 +54,10 @@ values stage 1 hands on in the bucket (`outputs/`); no other read-only identity 
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each of the three
-read-only identities and list the keys of the key ring (their names and labels), and SHALL hold
-no other access in Google Cloud: no read-write identity, nothing else on the key ring, no use of
-any key, no signing with any App's key, no secret (the sign-in App's secret
-`github-app-signin` included).
+read-only identities and list the keys of the key ring (their names and labels) and their
+versions (their states), and SHALL hold no other access in Google Cloud: no read-write identity,
+nothing else on the key ring, no key's material, no use of any key, no signing with any App's
+key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
@@ -66,7 +66,7 @@ any key, no signing with any App's key, no secret (the sign-in App's secret
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** the `plan` environment of the test repository holds one grant on the key ring, of the custom role `tacklerKeyLister` in the seed project
-- **AND** that role holds exactly one permission, `cloudkms.cryptoKeys.list`
+- **AND** that role holds exactly two permissions, `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
@@ -74,9 +74,9 @@ any key, no signing with any App's key, no secret (the sign-in App's secret
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
-Only an approved run SHALL be able to act as a read-write identity, read the key ring beyond the
-list of its keys (a key's versions, import jobs), sign with an App's key (the read-only App's
-included), read `gandi-read` or `gandi-write`, or add a version to `github-app-signin`. A run is approved only when it is the
+Only an approved run SHALL be able to act as a read-write identity, use the key ring beyond the
+list of its keys and their versions (import jobs, adding a version), sign with an App's key (the
+read-only App's included), read `gandi-read` or `gandi-write`, or add a version to `github-app-signin`. A run is approved only when it is the
 approver's own first attempt of a manual run, on main, of the workflow named after its
 environment.
 
@@ -178,45 +178,6 @@ identity SHALL gain any access through the baseline.
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** no planned grant on the organization, the billing account, the folder `foundation` or the logs project names a read-only identity or the `plan` environment
 
-### Requirement: The sign-in service's account reads only the sign-in secret
-The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
-secret `github-app-signin` (change `signin-app-secret`) and SHALL hold no other access: no role on
-a project, folder, the organization or billing, no other secret, key or bucket, and no other
-identity.
-
-#### Scenario: The service's account reads the sign-in secret
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin`
-- **AND** no other planned grant names `tackler-web`
-
-### Requirement: Stage 2's read-write identity can deploy the sign-in service
-`tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
-`tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
-predefined Cloud Run role. The last SHALL come from two custom roles of the seed project:
-`tacklerRunDeployer`, limited by an IAM condition to that service, and `tacklerRunLister`, for
-what is checked on the project or location or before the service exists (its create, with its
-invoker setting).
-
-#### Scenario: The workloads read-write identity pushes to the repository
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-rw` holds `roles/artifactregistry.writer` on the repository `tackler`
-
-#### Scenario: The workloads read-write identity acts as the service's account
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-rw` holds `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
-
-#### Scenario: The workloads read-write identity manages Cloud Run
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
-- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
-- **AND** `tacklerRunDeployer` holds exactly `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
-- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.services.create`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list` and `run.locations.list`
-- **AND** no planned grant gives `tackler-workloads-rw` a predefined Cloud Run role (`roles/run.*`)
-
-#### Scenario: The deployer role reaches only the service tackler
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** the grant of `tacklerRunDeployer` to `tackler-workloads-rw` has an IAM condition whose expression is `resource.name == "projects/t49-seedaa/locations/europe-north1/services/tackler" || resource.name.startsWith("projects/t49-seedaa/locations/europe-north1/services/tackler/")`
-- **AND** the grant of `tacklerRunLister` has no condition
-
 ### Requirement: Stage 0's read-write identity can make the image repository
 The repository's `config/gcp/org.yaml` SHALL give `tackler-bootstrap-rw` the role that making the
 image repository and granting on it needs, on the seed project.
@@ -233,3 +194,41 @@ read the App's secret.
 #### Scenario: Nothing new for Plan
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
 - **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run role (`tacklerRunDeployer` included) or Artifact Registry role names a read-only identity or the `plan` environment
+
+### Requirement: Stage 2's read-write identity deploys the sign-in service
+`tackler-workloads-rw` SHALL be able to push images to the repository `tackler`, act as
+`tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
+predefined Cloud Run role: through the custom roles `tacklerRunDeployer` (the existing service)
+and `tacklerRunLister` (listing, operations, and the create with its invoker setting), both
+granted on the seed project without a condition.
+
+#### Scenario: The workloads read-write identity pushes to the repository
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-workloads-rw` holds `roles/artifactregistry.writer` on the repository `tackler`
+
+#### Scenario: The workloads read-write identity acts as the service's account
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-workloads-rw` holds `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
+
+#### Scenario: The workloads read-write identity manages Cloud Run
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org.yaml`
+- **THEN** `tackler-workloads-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
+- **AND** `tacklerRunDeployer` holds exactly `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
+- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.services.create`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list` and `run.locations.list`
+- **AND** no planned grant gives `tackler-workloads-rw` a predefined Cloud Run role (`roles/run.*`)
+
+#### Scenario: The Cloud Run roles are granted without a condition
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** neither the grant of `tacklerRunDeployer` nor that of `tacklerRunLister` to `tackler-workloads-rw` has a condition
+
+### Requirement: The sign-in service's account reads the sign-in secret and lists the keys
+The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
+secret `github-app-signin` and to list the key ring's keys and their versions' states (the role
+`tacklerKeyLister` on the key ring), and SHALL hold no other access: no role on a project,
+folder, the organization or billing, no other secret, no use of a key, no bucket, and no other
+identity.
+
+#### Scenario: The service's account reads the sign-in secret and lists the keys
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin` and `projects/t49-seedaa/roles/tacklerKeyLister` on the key ring
+- **AND** no other planned grant names `tackler-web`

@@ -9,8 +9,12 @@ service's memory.
 Conventions used in the scenarios below. "The service" runs with the settings that name the
 approver's GitHub user ID `1001`, the organization `tunnel49`, its own address
 `https://tackler.example` and the sign-in secret `projects/seed/secrets/signin` (their names
-are in design.md). GitHub (its web flow and its API), the metadata server and Secret Manager are
-fakes that record every request. The metadata server gives the token `ya29.example`; the
+are in design.md). GitHub (its web flow and its API), the metadata server, Secret Manager and Cloud
+KMS are fakes that record every request. The service's key ring is
+`projects/seed/locations/europe-north1/keyRings/ring`, `APP_KEYS` names `t49-tackler-labels` with
+`app-labels`, `APP_IMPORT_URL` is
+`https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`, and the key labelled
+`tackler-role=app-labels` has an enabled version unless a scenario says otherwise. The metadata server gives the token `ya29.example`; the
 secret's latest version holds `{"client_id":"Iv1.example","client_secret":"cs_example"}`;
 GitHub knows the approver as user `1001`, login `owner`. Time comes from a clock the test moves.
 "Signed in" means: the browser went through "Signing in" below with the approver, and holds the
@@ -250,12 +254,13 @@ afterwards.
 
 ### Requirement: A sign-in App that isn't set up stops before GitHub
 When the sign-in secret has no version, `GET /signin` SHALL show a page that says the sign-in
-App isn't set up, names the workflow `Setup · Import an App key` and links to `/setup`, and
+App isn't set up, names the workflow `Setup · Import an App key` and links to its setup page,
+`/setup?app=<the sign-in App's name>`, and
 SHALL make no request to GitHub.
 
 #### Scenario: No version of the secret yet
 - **WHEN** Secret Manager answers the access to the latest version with 404 `NOT_FOUND` and a browser asks for `GET /signin`
-- **THEN** the page says the sign-in App isn't set up, names `Setup · Import an App key` and links to `/setup`
+- **THEN** the page says the sign-in App isn't set up, names `Setup · Import an App key` and links to `/setup?app=t49-tackler-signin`
 - **AND** no request reached any GitHub fake
 
 #### Scenario: A secret that isn't the App's
@@ -287,11 +292,13 @@ characters escaped, so that it can't start a log line of its own.
 
 ### Requirement: The service needs its settings to start
 The service SHALL start only when the approver's GitHub user ID, the organization, its own
-address, the sign-in secret's name and the sign-in App's manifest are all set; otherwise it
-SHALL stop before listening, with one log line that names each missing setting.
+address, the sign-in secret's name, the sign-in App's manifest, the other Apps' manifests, the
+key ring (`KEYRING`), the App keys' labels (`APP_KEYS`) and the import page (`APP_IMPORT_URL`)
+are all set; otherwise it SHALL stop before listening, with one log line that names each missing
+setting.
 
 #### Scenario: A setting is missing
-- **WHEN** the service is started without the organization, without the approver's ID, or without the sign-in App's manifest
+- **WHEN** the service is started without the organization, without the approver's ID, without the sign-in App's manifest, without `APP_MANIFESTS`, without `KEYRING`, without `APP_KEYS` or without `APP_IMPORT_URL`
 - **THEN** it returns an error before it listens, and the log names the missing setting
 - **AND** no request reached any fake
 
@@ -416,49 +423,49 @@ the scenarios, "the sign-in App's manifest" is
 - **AND** no request reached any fake
 
 ### Requirement: The setup page offers to create the sign-in App
-`GET /setup` without a `code`, with or without a session, SHALL answer 200 with a page that shows
-the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form that
-posts it in the field `manifest` to GitHub's address for a new App of the organization with a new
-random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
+`GET /setup?app=<the sign-in App's name>` without a `code` SHALL answer 200 with a page that
+shows the sign-in App's manifest, its `redirect_url` set to `<address>/setup`, as text, and a form
+that posts it in the field `manifest` to GitHub's address for a new App of the organization with a
+new random `state`. It SHALL set a setup cookie for an hour that holds the state sealed as the
 pre-sign-in cookie's, and SHALL make no request to GitHub, the metadata server or Secret Manager.
 
 #### Scenario: The Create form
-- **WHEN** a browser without a session asks for `GET /setup`
+- **WHEN** a browser without a session asks for `GET /setup?app=t49-tackler-signin`
 - **THEN** the answer is 200 with a form whose method is `post` and whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the sign-in App's manifest with `"redirect_url":"https://tackler.example/setup"`
 - **AND** the page shows that manifest as text
 - **AND** no request reached any fake
 
 #### Scenario: The setup cookie
-- **WHEN** a browser asks for `GET /setup`
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`
 - **THEN** the answer sets a cookie named `__Host-setup`, with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` and `Max-Age=3600`
 - **AND** its value, as it is and decoded from base64url, doesn't hold the form's `state`
 
 #### Scenario: Every setup has its own state
-- **WHEN** two browsers ask for `GET /setup`
+- **WHEN** two browsers ask for `GET /setup?app=t49-tackler-signin`
 - **THEN** their form's `state` and their setup cookie values differ, and each `state` holds at least 128 random bits
 
 ### Requirement: GitHub's code is shown only to the browser that started the setup
 `GET /setup?code=<code>&state=<state>` SHALL, when `state` is the one sealed in the browser's
 setup cookie by this run of the service at most an hour before, answer 200 with a page that shows
-the code as text, the steps to import it with `Setup · Import an App key` and a link to that
-workflow; otherwise 400, with a page that doesn't hold the code and links to `/setup`. The
-service SHALL never redeem the code, nor log the code or the state.
+as text the one string to copy into `Setup · Import an App key`, `<App name>:<code>`, the steps to
+import it and a link to that workflow; otherwise 400, with a page that doesn't hold the code and
+links to `/setup`. The service SHALL never redeem the code, nor log the code or the state.
 
 #### Scenario: The code is shown with the steps
-- **WHEN** a browser asks for `GET /setup` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
-- **THEN** the answer is 200 and its page holds `c0de-setup`, names `Setup · Import an App key` and `t49-tackler-signin`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
+- **THEN** the answer is 200 and its page holds `t49-tackler-signin:c0de-setup`, names `Setup · Import an App key`, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
 - **AND** no request reached any fake
 
 #### Scenario: A return without its valid state is refused
-- **WHEN** after `GET /setup` the browser comes back with `code=c0de-setup` and no `state`, another `state`, no setup cookie, the setup cookie with one character changed
+- **WHEN** after `GET /setup?app=t49-tackler-signin` the browser comes back with `code=c0de-setup` and no `state`, another `state`, no setup cookie, the setup cookie with one character changed
 - **THEN** the answer is 400, its page doesn't hold `c0de-setup` and links to `/setup`
 
 #### Scenario: An expired setup is refused
-- **WHEN** the clock moves an hour and one second between `GET /setup` and the return with its state and cookie
+- **WHEN** the clock moves an hour and one second between `GET /setup?app=t49-tackler-signin` and the return with its state and cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
 
 #### Scenario: A restart cancels setups under way
-- **WHEN** a browser asks for `GET /setup`, the service is started again with the same settings, and the browser comes back to the new service with its state and setup cookie
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`, the service is started again with the same settings, and the browser comes back to the new service with its state and setup cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
 
 #### Scenario: The code's page is neither kept nor referred
@@ -475,7 +482,7 @@ headers", with `form-action` naming GitHub's web address (the fake's in tests) i
 `'self'` in its content security policy.
 
 #### Scenario: The setup page's policy
-- **WHEN** a browser asks for `GET /setup`, and comes back with `code=c0de-setup` once with its state and cookie and once with another state
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin`, and comes back with `code=c0de-setup` once with its state and cookie and once with another state
 - **THEN** each answer carries `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action https://github.com; frame-ancestors 'none'; base-uri 'none'` and the other four headers with exactly the values above
 
 ### Requirement: A setup cookie and a pre-sign-in cookie don't stand in for each other
@@ -483,9 +490,254 @@ A setup cookie's value SHALL be refused where a pre-sign-in cookie is expected, 
 pre-sign-in cookie's value where a setup cookie is expected, as an altered cookie is.
 
 #### Scenario: A setup cookie isn't a pre-sign-in cookie
-- **WHEN** a browser asks for `GET /setup` and sends the callback with the form's `state` and the setup cookie's value as the pre-sign-in cookie
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-signin` and sends the callback with the form's `state` and the setup cookie's value as the pre-sign-in cookie
 - **THEN** the answer is 400 and no code is exchanged
 
 #### Scenario: A pre-sign-in cookie isn't a setup cookie
 - **WHEN** a browser asks for `GET /signin` and comes back to `GET /setup?code=c0de-setup` with that sign-in's `state` and the pre-sign-in cookie's value as the setup cookie
 - **THEN** the answer is 400 and its page doesn't hold `c0de-setup`
+
+### Requirement: The setup page links to installing the App
+When `GET /setup` shows GitHub's code, its page SHALL also link to the App's install page on
+GitHub, `https://github.com/apps/<App name>/installations/new`, as the step after the import.
+The service SHALL still make no request to GitHub.
+
+#### Scenario: The install link follows the import
+- **WHEN** a browser comes back from GitHub to `/setup` with `code=c0de-setup`, its state and its setup cookie
+- **THEN** the page links to `https://github.com/apps/t49-tackler-signin/installations/new`, after the link to `Setup · Import an App key`
+- **AND** no request reached any fake
+
+#### Scenario: A refused return shows no install link
+- **WHEN** a browser comes back with `code=c0de-setup` and another state
+- **THEN** the answer is 400 and its page holds no install link
+
+### Requirement: The signed-in page links to installing the sign-in App while it isn't installed
+Signed in, `GET /` SHALL show a link to `https://github.com/apps/<sign-in App name>/installations/new`
+that says the sign-in App isn't installed on the organization when the installed Apps it read
+don't hold the sign-in App, and SHALL show no such link when they do, or when they couldn't be read
+completely.
+
+#### Scenario: The sign-in App isn't installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-labels` installed
+- **THEN** the page says `t49-tackler-signin` isn't installed and links to `https://github.com/apps/t49-tackler-signin/installations/new`
+
+#### Scenario: The sign-in App is installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has `t49-tackler-signin` installed
+- **THEN** the page holds no install link
+
+#### Scenario: The installed Apps couldn't be read
+- **WHEN** a signed-in browser asks for `GET /` and GitHub fails the list of installed Apps
+- **THEN** the page says the list couldn't be read and holds no install link
+
+### Requirement: The other Apps' manifests are a list of named Apps
+The service SHALL start only when `APP_MANIFESTS` holds a JSON array of objects, each with a
+`name` that is letters, digits and hyphens, and no two with the same name or the sign-in App's
+name; otherwise it SHALL stop before listening, with one log line that names `APP_MANIFESTS`
+and says what is wrong with it.
+
+#### Scenario: Manifests that aren't a list of named Apps
+- **WHEN** the service is started with `APP_MANIFESTS` set to `{"name":"t49-tackler-labels"}` (not an array), `[{"url":"x"}]` (no name), `[{"name":"a b"}]`, two manifests named `t49-tackler-labels`, or one named `t49-tackler-signin`
+- **THEN** it returns an error before it listens, and the log names `APP_MANIFESTS`
+- **AND** no request reached any fake
+
+### Requirement: GitHub's return names the App its setup was for
+GitHub's return to `/setup` with its valid state SHALL show the string `<App name>:<code>` and the
+install link of the App the setup was started for, sealed in the setup cookie, whatever else the
+return's address holds.
+
+#### Scenario: The return names the App
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>` and its setup cookie
+- **THEN** the page holds `t49-tackler-labels:c0de-setup` and links to `https://github.com/apps/t49-tackler-labels/installations/new`
+
+#### Scenario: The return's address can't change the App
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels` and comes back with `GET /setup?code=c0de-setup&state=<its form's state>&app=t49-tackler-signin` and its setup cookie
+- **THEN** the page holds `t49-tackler-labels:c0de-setup` and not `t49-tackler-signin:c0de-setup`
+
+### Requirement: The signed-in page shows a row for each of Tackler's Apps
+Signed in, when the installed Apps were read completely, `GET /` SHALL show a row for the
+sign-in App and for each App of `APP_MANIFESTS`, in that order, with one cell per check in the
+columns Created, Key imported, Installed and Permissions, then its next
+step and the modules it blocks. Otherwise no such row SHALL be shown.
+
+#### Scenario: No rows when the installed Apps couldn't be read
+- **WHEN** GitHub fails the list of installed Apps
+- **THEN** the page shows no row for `t49-tackler-labels`
+
+### Requirement: An App that isn't installed links to its setup and install pages
+Whether an App that isn't installed is created SHALL be asked of GitHub with the signed-in
+user's token (`GET /apps/<name>`), the same for every App; an installed App is created without
+asking. Known: Created `✓`, and the row links to its install page only (unless an earlier
+check's step comes first). Unknown (404): Created `✗`, and the row links to its setup page
+(`/setup?app=<name>`, the same for every App) only.
+
+#### Scenario: An App that isn't installed
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-signin` installed, and GitHub knows `t49-tackler-labels`, its key imported
+- **THEN** the row of `t49-tackler-labels` has `✓` under Created and Key imported, `✗` under Installed, `–` under Permissions, and links to `https://github.com/apps/t49-tackler-labels/installations/new`, and not to `/setup?app=t49-tackler-labels`
+
+#### Scenario: An App that isn't created
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-signin` installed, and GitHub answers 404 for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` has `✗` under Created and Installed, `–` under Key imported and Permissions, and links to `/setup?app=t49-tackler-labels`, and not to its install page
+
+#### Scenario: The sign-in App's row
+- **WHEN** a signed-in browser asks for `GET /` and the organization has only `t49-tackler-labels` installed, on all repositories, with the labels manifest's permissions, and GitHub knows `t49-tackler-signin`
+- **THEN** the row of `t49-tackler-signin` has `✓` under Created, `n/a` under Key imported, `✗` under Installed, and links to `https://github.com/apps/t49-tackler-signin/installations/new` only, and the row of `t49-tackler-labels` has `✓` under every check
+
+### Requirement: An App on too few repositories links to its installation
+An installed App SHALL have `✓` under Installed when it is installed on the repositories it
+needs: all of them for an App of `APP_MANIFESTS`, any for the sign-in App. An App of
+`APP_MANIFESTS` installed on selected repositories only SHALL have `⚠` under Installed, its row
+then linking to its installation's settings,
+`https://github.com/organizations/<org>/settings/installations/<id>`.
+
+#### Scenario: An App on selected repositories only
+- **WHEN** `t49-tackler-labels` is installed (installation 7) on selected repositories, with its manifest's permissions
+- **THEN** its row has `⚠` under Installed, `✓` under Permissions, and links to `https://github.com/organizations/tunnel49/settings/installations/7`
+
+#### Scenario: The sign-in App on selected repositories
+- **WHEN** `t49-tackler-signin` is installed on selected repositories with its manifest's permissions
+- **THEN** its row has `✓` under Installed
+
+### Requirement: An App behind its manifest links to its installation
+An installed App SHALL have `✓` under Permissions when its permissions are its manifest's
+`default_permissions`, `metadata: read` aside, and `✗` otherwise, its row then linking to its
+installation's settings.
+
+#### Scenario: An App behind its manifest's permissions
+- **WHEN** `t49-tackler-labels` is installed (installation 7) on all repositories with `issues: read` and `metadata: read`, and its manifest asks `issues: write`
+- **THEN** its row has `✗` under Permissions, `✓` under Installed, and links to `https://github.com/organizations/tunnel49/settings/installations/7`
+
+### Requirement: A ready App needs nothing
+A ready row SHALL hold no link.
+
+#### Scenario: A ready App
+- **WHEN** `t49-tackler-labels` is installed on all repositories with `issues: write` and `metadata: read`, its manifest asking `issues: write` only, its key imported
+- **THEN** its row has `✓` under every check and holds no link
+
+### Requirement: GitHub's failed answer about an App is shown in its row
+When GitHub answers the question about an App with anything but the App or 404, its Created
+cell SHALL hold `?` and GitHub's message, Key imported `–`, and the row SHALL link to both the
+App's setup page and its install page.
+
+#### Scenario: GitHub can't tell
+- **WHEN** a signed-in browser asks for `GET /`, the organization has only `t49-tackler-signin` installed, and GitHub answers 500 with the message `example-failure` for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` has `?` and `example-failure` under Created, and links to `/setup?app=t49-tackler-labels` and to its install page
+
+### Requirement: Each of Tackler's Apps has its own Create form
+`GET /setup?app=<name>` SHALL answer, for each App in `APP_MANIFESTS`, as it does for the sign-in
+App, with that App's manifest. For a name that isn't one
+of them it SHALL answer 404 with a page that links to `/setup`, setting no cookie. No request
+SHALL reach GitHub, the metadata server or Secret Manager.
+
+#### Scenario: The Create form of another App
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels`, `APP_MANIFESTS` being `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false}]` (as in every scenario of this requirement and the next)
+- **THEN** the answer is 200 with a form whose action is `https://github.com/organizations/tunnel49/settings/apps/new?state=<a state>`, holding the field `manifest` whose value is JSON equal to the labels manifest of `APP_MANIFESTS` with `"redirect_url":"https://tackler.example/setup"`
+- **AND** it sets the setup cookie, and no request reached any fake
+
+#### Scenario: An App that isn't Tackler's
+- **WHEN** a browser asks for `GET /setup?app=someone-else`
+- **THEN** the answer is 404, its page links to `/setup`, it sets no cookie, and no request reached any fake
+
+### Requirement: The setup page without an App leads to the start
+`GET /setup` with neither `code` nor `app` SHALL redirect with 303 to `/`, signed in or not,
+setting no cookie and asking no fake: `/` is the sign-in, and signed in, every App's status.
+
+#### Scenario: /setup leads to the start
+- **WHEN** a browser without a session asks for `GET /setup`, and a signed-in browser asks for `GET /setup`
+- **THEN** each answer is 303 to `/` and sets no cookie, and no request reached any fake but the sign-in's
+
+### Requirement: The service starts only with a key label for every App
+The service SHALL start only when `APP_KEYS` is a JSON object whose names are exactly the Apps of
+`APP_MANIFESTS`, each with a label value that isn't empty; otherwise it SHALL stop before
+listening, with one log line that names `APP_KEYS`.
+
+#### Scenario: APP_KEYS doesn't name every App
+- **WHEN** the service is started with `APP_KEYS` set to `["app-labels"]` (not an object), `{}`, `{"t49-tackler-labels":""}`, or `{"t49-tackler-labels":"app-labels","t49-tackler-repos":"app-repos"}`
+- **THEN** it returns an error before it listens, and the log names `APP_KEYS`
+- **AND** no request reached any fake
+
+### Requirement: An App whose key isn't imported links to the import
+Signed in, an App of `APP_MANIFESTS` that is created SHALL have `✗` under Key imported when
+Cloud KMS lists no enabled version of the one key on `KEYRING` labelled `tackler-role=<its
+APP_KEYS value>`, and `✓` when it lists one; with `✗` the row SHALL link to `APP_IMPORT_URL` and
+to the App's settings, `https://github.com/organizations/<org>/settings/apps/<name>/advanced`,
+and to nothing else. The service SHALL ask Cloud KMS as its own Google identity, with reads only.
+
+#### Scenario: An installed App whose key isn't imported
+- **WHEN** a signed-in browser asks for `GET /`, `t49-tackler-labels` is installed on all repositories with its manifest's permissions, and its key `projects/seed/locations/europe-north1/keyRings/ring/cryptoKeys/labels` has only a disabled version
+- **THEN** the row of `t49-tackler-labels` has `✗` under Key imported and `✓` under Installed, links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml` and to `https://github.com/organizations/tunnel49/settings/apps/t49-tackler-labels/advanced`, and to no installation
+
+#### Scenario: An App not installed whose key isn't imported
+- **WHEN** a signed-in browser asks for `GET /`, GitHub knows `t49-tackler-labels` but it isn't installed, and its key has no version
+- **THEN** the row of `t49-tackler-labels` has `✗` under Key imported and Installed, and doesn't link to its install page
+
+#### Scenario: The key is read as the service's own identity
+- **WHEN** a signed-in browser asks for `GET /` and `t49-tackler-labels` is installed
+- **THEN** every request Cloud KMS got is a `GET` with the token `ya29.example`, and one of them lists the keys of `projects/seed/locations/europe-north1/keyRings/ring` labelled `tackler-role=app-labels`
+
+#### Scenario: The sign-in App's key isn't asked
+- **WHEN** a signed-in browser asks for `GET /` and `t49-tackler-signin` and `t49-tackler-labels` are installed
+- **THEN** no request Cloud KMS got names `app-signin` or `t49-tackler-signin`
+
+### Requirement: Cloud KMS's failed answer about an App's key is shown in its row
+When Cloud KMS, or the metadata server for its token, fails the question about an App's key, or
+more or fewer than one key carries its label, its Key imported cell SHALL hold `?` and the
+answer's message (or the number of keys), and the row SHALL link to `APP_IMPORT_URL`.
+
+#### Scenario: Cloud KMS can't tell
+- **WHEN** a signed-in browser asks for `GET /`, `t49-tackler-labels` is installed, and Cloud KMS answers 403 with the status `PERMISSION_DENIED` and the message `example-denied`
+- **THEN** the row of `t49-tackler-labels` has `?` and `example-denied` under Key imported, and links to `https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml`
+
+### Requirement: A row that isn't ready names the modules it blocks
+Signed in, the row of an App of `APP_MANIFESTS` that isn't ready SHALL name the stage 2 modules
+Plan leaves out for it: for the App whose `APP_KEYS` label is `app-readonly`, every module with a
+credential (`labels`, `planning`, `repos`); for `app-<module>`, that module. A ready App's row and
+the sign-in App's row SHALL name none.
+
+#### Scenario: A module App that isn't ready blocks its module
+- **WHEN** a signed-in browser asks for `GET /` and GitHub answers 404 for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` names the module `labels` as blocked, and no other module
+
+#### Scenario: The read-only App blocks every module
+- **WHEN** a signed-in browser asks for `GET /`, `APP_MANIFESTS` also holding `{"name":"t49-tackler-plan"}` and `APP_KEYS` naming it with `app-readonly`, and GitHub answers 404 for `t49-tackler-plan`
+- **THEN** the row of `t49-tackler-plan` names the modules `labels`, `planning` and `repos` as blocked
+
+#### Scenario: A ready App blocks nothing
+- **WHEN** a signed-in browser asks for `GET /` and `t49-tackler-labels` is installed on all repositories with its manifest's permissions, its key imported
+- **THEN** the row of `t49-tackler-labels` has `✓` under every check and names no module as blocked
+
+### Requirement: Each check's cell holds a mark
+Each check's cell SHALL hold `✓` when the check passed, `✗` when it failed, `⚠` when it passed with a warning (the App works but needs attention), `n/a` when the
+check doesn't apply to the App, `–` when it wasn't checked because it needs an App that is
+created, or installed, or `?` followed by the upstream message when the answer couldn't be had.
+Under the table a legend SHALL say what each mark means. A row is ready when no cell
+holds `✗` or `?`; `⚠` doesn't stop it being ready.
+
+#### Scenario: Checks that can't be made
+- **WHEN** a signed-in browser asks for `GET /` and GitHub answers 404 for `t49-tackler-labels`
+- **THEN** the row of `t49-tackler-labels` has `✗` under Created and Installed, and `–` under Key imported and Permissions
+
+#### Scenario: The legend
+- **WHEN** a signed-in browser asks for `GET /`
+- **THEN** the page says, below the table of Tackler's Apps, what `✓`, `✗`, `⚠`, `–`, `n/a` and `?` mean
+
+### Requirement: The service serves its own stylesheet
+`GET /style.css` SHALL answer 200 with `Content-Type: text/css; charset=utf-8` and the security
+headers of every answer, asking no fake, and every HTML page of the service SHALL link it as its
+stylesheet and load nothing from another origin.
+
+#### Scenario: The stylesheet
+- **WHEN** a browser asks for `GET /style.css`
+- **THEN** the answer is 200 with `Content-Type: text/css; charset=utf-8` and the five headers of "Every answer carries the security headers", and no request reached any fake
+
+#### Scenario: Every page links the stylesheet
+- **WHEN** a browser asks for `GET /` without a session, `GET /signin` with no version of the sign-in secret, `GET /setup?app=t49-tackler-signin`, comes back from that setup with its code, and asks for `GET /` signed in
+- **THEN** each page holds `<link rel="stylesheet" href="/style.css">` and no `src=` or `href=` attribute naming `http` on a `link`, `img` or `script` element
+
+### Requirement: The Create page summarizes the manifest
+The Create page SHALL show the App's name, its description, each of its `default_permissions` as
+`<permission>: <level>` and its callback addresses as text, and the full manifest only inside a
+folded `<details>` element.
+
+#### Scenario: The Create page's summary
+- **WHEN** a browser asks for `GET /setup?app=t49-tackler-labels`
+- **THEN** the page shows `t49-tackler-labels` and `issues: write` outside the `<details>` element, and the manifest's JSON inside it

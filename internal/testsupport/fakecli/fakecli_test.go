@@ -281,6 +281,21 @@ func TestRuleMatchesDir(t *testing.T) {
 	}
 }
 
+func TestRuleMatchesTheLastArgument(t *testing.T) {
+	r := fakecli.Prefix(fakecli.Answer{}, "tofu", "untaint").Ending("b.c")
+	for args, want := range map[string]bool{
+		"untaint b.c":           true,
+		"untaint -no-color b.c": true,
+		"untaint a.b":           false,
+		"untaint b.c a.b":       false,
+		"show b.c":              false,
+	} {
+		if got := r.Matches("tofu", strings.Fields(args), "/w"); got != want {
+			t.Errorf("Matches %q = %v, want %v", args, got, want)
+		}
+	}
+}
+
 func TestArgFilesWritesThePathAnArgumentNames(t *testing.T) {
 	f := fakecli.InProcess(t)
 	f.Answer(t, fakecli.Prefix(fakecli.Answer{ArgFiles: map[string]string{"--signature-file=": "sig-key"}}, "gcloud", "kms", "asymmetric-sign"))
@@ -537,5 +552,20 @@ func TestRunnerAMissingDirectoryIsAnError(t *testing.T) {
 	f := fakecli.InProcess(t)
 	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Dir: filepath.Join(t.TempDir(), "none")}); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestRunnerRecordsWhatTheCallGetsOnStandardInput(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu", "state", "push"))
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"state", "push", "-"}, Stdin: strings.NewReader(`{"version":4}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Runner().Run(cmdrun.Command{Name: "tofu", Args: []string{"state", "push", "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 2 || calls[0].Stdin != `{"version":4}` || calls[1].Stdin != "" {
+		t.Errorf("calls = %+v", calls)
 	}
 }

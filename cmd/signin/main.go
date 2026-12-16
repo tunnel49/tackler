@@ -24,6 +24,7 @@ func main() {
 		GitHubAPIURL:     "https://api.github.com",
 		MetadataURL:      "http://metadata.google.internal",
 		SecretManagerURL: "https://secretmanager.googleapis.com",
+		CloudKMSURL:      "https://cloudkms.googleapis.com",
 		Log:              os.Stderr,
 	})
 	if err != nil {

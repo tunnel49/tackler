@@ -30,8 +30,9 @@ resource "google_kms_key_ring_iam_member" "find_keys" {
   member      = each.value
 }
 
-# Plan finds each stage's key by label: the plan environment may list the ring's keys with their
-# labels, and nothing more (no versions, no key material, no use of a key).
+# Plan finds each stage's key by label, and sees whether each App key has an enabled version: the
+# plan environment may list the ring's keys with their labels and their versions' states, and
+# nothing more (no key material, no use of a key).
 resource "google_kms_key_ring_iam_member" "list_keys" {
   key_ring_id = google_kms_key_ring.tackler.id
   role        = google_project_iam_custom_role.key_lister.name
@@ -71,12 +72,20 @@ resource "google_secret_manager_secret_iam_member" "signin" {
   member    = local.environment["app-import"]
 }
 
-# The sign-in service's account reads the sign-in App's secret, and holds nothing else.
+# The sign-in service's account reads the sign-in App's secret, and lists the ring's keys and
+# their versions' states to tell whether each App's key is imported (change app-key-readiness),
+# and holds nothing else.
 resource "google_secret_manager_secret_iam_member" "web" {
   project   = google_secret_manager_secret.signin.project
   secret_id = google_secret_manager_secret.signin.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.web.email}"
+}
+
+resource "google_kms_key_ring_iam_member" "web_list_keys" {
+  key_ring_id = google_kms_key_ring.tackler.id
+  role        = google_project_iam_custom_role.key_lister.name
+  member      = "serviceAccount:${google_service_account.web.email}"
 }
 
 # Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
@@ -89,18 +98,13 @@ resource "google_artifact_registry_repository_iam_member" "push" {
   member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
-# Limited to the sign-in service and the objects under it (its revisions); Cloud Run checks a
-# create against the new service's name too (design.md Decision 1 of signin-deploy-review-fixes,
-# to check on the first real Apply).
+# On the seed project without a condition (change cloud-run-roles-unconditioned): a condition on
+# the service's name didn't match it on the first real Apply. The seed project holds no other
+# Cloud Run object; stage code and Apply refuse any other Cloud Run type.
 resource "google_project_iam_member" "run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name
   member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
-  condition {
-    title       = "the sign-in service only"
-    description = "The Cloud Run service tackler and the objects under it"
-    expression  = "resource.name == \"${local.signin_service}\" || resource.name.startsWith(\"${local.signin_service}/\")"
-  }
 }
 
 resource "google_project_iam_member" "run_lister" {

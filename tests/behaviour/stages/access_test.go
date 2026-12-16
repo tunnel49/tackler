@@ -5,6 +5,7 @@
 package stages_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -351,21 +352,21 @@ func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
 	})
 }
 
-// Requirement: The sign-in service's account reads only the sign-in secret
-// (openspec/changes/signin-deploy/specs/stage-access/spec.md)
+// Requirement: The sign-in service's account reads the sign-in secret and lists the keys
+// (openspec/changes/app-key-readiness/specs/stage-access/spec.md)
 
-// Scenario: The service's account reads the sign-in secret
-// (the run checks the grant by its address; every planned grant, whatever its address, is read
+// Scenario: The service's account reads the sign-in secret and lists the keys
+// (the run checks the grants by their address; every planned grant, whatever its address, is read
 // from the plan `tofu test -verbose` prints, so no other grant to tackler-web escapes.)
-func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
+func TestTheServicesAccountReadsTheSignInSecretAndListsTheKeys(t *testing.T) {
 	t.Parallel()
-	name := "The service's account reads the sign-in secret"
+	name := "The service's account reads the sign-in secret and lists the keys"
 	web := "serviceAccount:tackler-web@t49-seedaa.iam.gserviceaccount.com"
 	runScenario(t, scenario{
 		name:    name,
 		stage:   "0-bootstrap",
 		file:    "web-reads-signin-secret.tftest.hcl",
-		planRun: "the_services_account_reads_the_sign_in_secret",
+		planRun: "the_services_account_reads_the_sign_in_secret_and_lists_the_keys",
 		check: func(t *testing.T, plan string) {
 			var held []string
 			for _, g := range plannedGrants(plan) {
@@ -373,7 +374,9 @@ func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
 					held = append(held, g.addr+" "+g.attrs["role"])
 				}
 			}
-			want := []string{"google_secret_manager_secret_iam_member.web roles/secretmanager.secretAccessor"}
+			want := []string{"google_kms_key_ring_iam_member.web_list_keys projects/t49-seedaa/roles/tacklerKeyLister",
+				"google_secret_manager_secret_iam_member.web roles/secretmanager.secretAccessor"}
+			slices.Sort(held)
 			if strings.Join(held, "\n") != strings.Join(want, "\n") {
 				t.Errorf("Scenario %q: the grants planned to tackler-web are %q, want only %q", name, held, want)
 			}
@@ -381,7 +384,7 @@ func TestTheServicesAccountReadsTheSignInSecret(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 2's read-write identity can deploy the sign-in service
+// Requirement: Stage 2's read-write identity deploys the sign-in service
 
 // Scenario: The workloads read-write identity pushes to the repository
 func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
@@ -419,11 +422,11 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 	})
 }
 
-// Scenario: The deployer role reaches only the service tackler (change signin-deploy-review-fixes)
-func TestTheDeployerRoleReachesOnlyTheServiceTackler(t *testing.T) {
+// Scenario: The Cloud Run roles are granted without a condition (change cloud-run-roles-unconditioned)
+func TestTheCloudRunRolesAreGrantedWithoutACondition(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The deployer role reaches only the service tackler",
+		name:  "The Cloud Run roles are granted without a condition",
 		stage: "0-bootstrap",
 		file:  "deployer-only-tackler.tftest.hcl",
 	})

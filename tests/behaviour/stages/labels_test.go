@@ -20,9 +20,10 @@ import (
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
 // token none for every module, state bucket example-state, billing account
 // 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number 123456789012) and the image digest
-// sha256: followed by 64 a.
+// sha256: followed by 64 a, and the key ring t49-ringaa.
 var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_repos=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C",
-	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
+	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012",
+	"-var=kms_key_ring=projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
 
 // handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
 const handedOnWeave = `{"units":{"weave":"222222222222"}}`
@@ -130,7 +131,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 
 	// Planned again with tackler:smoke renamed to tackler:proof and the rename note.
 	s.plant("2-workloads", "tackler-proof-and-loom.labels.yaml", "config/github/labels.yaml")
-	s.plant("2-workloads", "rename-smoke-to-proof.moved.tf", "tofu/2-workloads/moved.tf")
+	s.plant("2-workloads", "rename-smoke-to-proof.moved.tf", "tofu/2-workloads/maintenance.tf")
 	s.must(append([]string{"plan", "-out=rename"}, testInputs...)...)
 
 	const (
@@ -168,7 +169,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 
 // Scenario: The configuration says how to rename
 // (Read as text, comments joined into one line. The file it names in tofu/2-workloads/ must
-// exist and hold a commented example of the note, as main's moved.tf: design.md, Decision 3.)
+// exist and hold a commented example of the note, as main's moved.tf, now maintenance.tf: design.md, Decision 3.)
 func TestTheConfigurationSaysHowToRename(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join(root, "config", "github", "labels.yaml"))
@@ -219,24 +220,30 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
-	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
-	var created *planChange
-	changes := s.changes("plan")
-	for i, c := range changes {
+	// The repository's labels: each created in tackler, and nothing else proposed.
+	want := map[string]string{
+		`module.labels.github_label.this["tackler/tackler:smoke"]`:  "tackler:smoke",
+		`module.labels.github_label.this["tackler/tackler:manual"]`: "tackler:manual",
+	}
+	created := map[string]bool{}
+	for _, c := range s.changes("plan") {
+		name, ok := want[c.Address]
 		switch {
-		case c.Address == smoke && slices.Equal(c.Change.Actions, []string{"create"}):
-			created = &changes[i]
+		case ok && slices.Equal(c.Change.Actions, []string{"create"}):
+			created[c.Address] = true
+			if c.Change.After["repository"] != "tackler" || c.Change.After["name"] != name {
+				t.Errorf("the plan creates %v in %v, want %s in tackler", c.Change.After["name"], c.Change.After["repository"], name)
+			}
 		case c.Address == signinService: // Google's, outside this scenario
 		case listedSettings[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/repos.yaml's
 		default:
-			t.Errorf("the plan proposes %v for %s, want only tackler:smoke and the listed repository settings created", c.Change.Actions, c.Address)
+			t.Errorf("the plan proposes %v for %s, want only tackler:smoke, tackler:manual and the listed repository settings created", c.Change.Actions, c.Address)
 		}
 	}
-	if created == nil {
-		t.Fatalf("the plan does not create %s, want tackler:smoke created in tackler: %+v", smoke, changes)
-	}
-	if created.Change.After["repository"] != "tackler" || created.Change.After["name"] != "tackler:smoke" {
-		t.Errorf("the plan creates %v in %v, want tackler:smoke in tackler", created.Change.After["name"], created.Change.After["repository"])
+	for address := range want {
+		if !created[address] {
+			t.Errorf("the plan does not create %s", address)
+		}
 	}
 	if reqs := api.Requests(); len(reqs) != 0 {
 		t.Errorf("the fake GitHub API received %d requests, want none: %+v", len(reqs), reqs)

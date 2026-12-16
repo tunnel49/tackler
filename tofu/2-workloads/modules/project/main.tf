@@ -1,6 +1,6 @@
 # project: one project of a unit: its random ID, the project in the unit's folder, linked to
 # billing, and its APIs. One module per project entry, so that a rename moves all of it with
-# one moved block (tofu/2-workloads/moved.tf).
+# one moved block (tofu/2-workloads/maintenance.tf).
 
 variable "unit" {
   type = string

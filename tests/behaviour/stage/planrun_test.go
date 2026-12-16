@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrun "github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
@@ -32,10 +33,15 @@ type planRun struct {
 	missing []string // stage directories not created
 	env     map[string]string
 	unset   []string
-	files   map[string]string
+	files   map[string]string // added to (or replacing) the valid files (appFiles)
+	remove  []string          // files of the valid run left out
 	output  string
 	summary string
 	answers []fakecli.Rule // tried before the defaults
+	// fallback are tried after the defaults (change sealed-untaint: the untainted copy).
+	fallback []fakecli.Rule
+	// observe, when set, is told of each program call before the fake answers it.
+	observe func(cmdrun.Command)
 	// init, when set, makes `tofu init` leave a dependency lock and a provider binary in each
 	// stage, and the saved plan name its stage (seal_test.go).
 	init *initFiles
@@ -49,7 +55,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	rules := []fakecli.Rule{listing(validRing())}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -107,14 +113,22 @@ func startRun(t *testing.T, r planRun) inproc.Result {
 			dirs = append(dirs, s.dir())
 		}
 	}
+	files := appFiles(t)
+	for k, v := range r.files {
+		files[k] = v
+	}
+	for _, f := range r.remove {
+		delete(files, f)
+	}
 	fake := fakecli.InProcess(t)
 	fake.Answer(t, r.answers...)
 	fake.Answer(t, runRules(r)...)
-	return runStage(t, fake, r.args, inproc.Invocation{
+	fake.Answer(t, r.fallback...)
+	return runStageWith(t, fake, "", r.observe, r.args, inproc.Invocation{
 		Env:     env,
 		Unset:   r.unset,
 		Dirs:    dirs,
-		Files:   r.files,
+		Files:   files,
 		Output:  r.output,
 		Summary: r.summary,
 	})

@@ -6,8 +6,8 @@
 //
 // How the fakes are used (the change's tasks.md and design.md, Decisions 1, 5 and 6): the
 // stage's code is written as files under the temporary tofu/<stage>/; the fake tofu answers
-// `tofu show -json` with no plan file (the stage's state, as stateJSON builds it) separately
-// from `tofu show -json <plan>` (a saved plan). A stage is planned when OpenTofu was asked to
+// `tofu state pull` (the stage's state, as stateJSON builds it; `tofu show -json` with no plan
+// file until change import-declared-state) and `tofu show -json <plan>` (a saved plan). A stage is planned when OpenTofu was asked to
 // plan in its directory.
 package behaviour_test
 
@@ -22,15 +22,17 @@ import (
 )
 
 const (
-	adoptMsg   = "needs an approved run that reads the live objects"
-	adoptUnits = "stage 1-resman would adopt google_folder.units"
-	reposLoomA = `module.repos.github_repository.repo["loom"]`
-	auditAddr  = "google_folder.audit"
-	unitsAddr  = "google_folder.units"
-	cantCheck  = "stage 1-resman has an import block Plan can't check"
-	ownBlock   = "its own import block"
-	cantCode   = "can't read the code of stage 1-resman"
-	cantState  = "can't read the state of stage 1-resman"
+	adoptMsg = "needs an approved run that reads the live objects"
+	// noDescription is what Plan's stop says from change import-declared-state on.
+	noDescription = "no description"
+	adoptUnits    = "stage 1-resman would adopt google_folder.units"
+	reposLoomA    = `module.repos.github_repository.repo["loom"]`
+	auditAddr     = "google_folder.audit"
+	unitsAddr     = "google_folder.units"
+	cantCheck     = "stage 1-resman has an import block Plan can't check"
+	ownBlock      = "its own import block"
+	cantCode      = "can't read the code of stage 1-resman"
+	cantState     = "can't read the state of stage 1-resman"
 )
 
 // importTF is an `import` block in native syntax.
@@ -50,72 +52,28 @@ func importJSON(to, id string) string {
 // unitsTF is google_folder.units's resource, so that its import block has a target.
 const unitsTF = "resource \"google_folder\" \"units\" {\n  display_name = \"Business units\"\n  parent       = \"folders/1\"\n}\n"
 
-// stateJSON is `tofu show -json` of a state holding managed resources at the given addresses
-// (module addresses nested in child_modules, as OpenTofu shows them), and a data source that is
-// not an object to adopt. No address gives a state with no resources.
+// stateJSON is a state as `tofu state pull` prints it (pulledState) holding managed resources
+// at the given addresses, and a data source that is not an object to adopt. No address gives a
+// state with no managed resources. From change import-declared-state on, Plan reads the state
+// once with `tofu state pull` (design.md Decision 2).
 func stateJSON(addresses ...string) string {
-	type resource struct {
-		Address string         `json:"address"`
-		Mode    string         `json:"mode"`
-		Type    string         `json:"type"`
-		Name    string         `json:"name"`
-		Index   any            `json:"index,omitempty"`
-		Values  map[string]any `json:"values"`
-	}
-	type module struct {
-		Address      string     `json:"address,omitempty"`
-		Resources    []resource `json:"resources,omitempty"`
-		ChildModules []*module  `json:"child_modules,omitempty"`
-	}
-	root := &module{Resources: []resource{{
-		Address: "data.google_project.seed", Mode: "data", Type: "google_project", Name: "seed",
-		Values: map[string]any{"project_id": seed},
-	}}}
+	var objs []stateEntry
 	for _, addr := range addresses {
 		// The resource's module address is everything before its type.name[key].
 		parts := splitAddress(addr)
-		m := root
-		path := ""
+		var module []string
 		i := 0
 		for i+1 < len(parts) && parts[i] == "module" {
-			if path != "" {
-				path += "."
-			}
-			path += "module." + parts[i+1]
-			var child *module
-			for _, c := range m.ChildModules {
-				if c.Address == path {
-					child = c
-				}
-			}
-			if child == nil {
-				child = &module{Address: path}
-				m.ChildModules = append(m.ChildModules, child)
-			}
-			m = child
+			module = append(module, "module."+parts[i+1])
 			i += 2
 		}
-		typ, name := parts[i], parts[i+1]
-		var index any
-		if open := strings.IndexByte(name, '['); open >= 0 {
-			key := strings.Trim(name[open+1:len(name)-1], `"`)
-			name, index = name[:open], key
+		o := stateEntry{module: strings.Join(module, "."), typ: parts[i], name: parts[i+1]}
+		if open := strings.IndexByte(o.name, '['); open >= 0 {
+			o.name, o.key = o.name[:open], strings.Trim(o.name[open+1:len(o.name)-1], `"`)
 		}
-		m.Resources = append(m.Resources, resource{
-			Address: addr, Mode: "managed", Type: typ, Name: name, Index: index,
-			Values: map[string]any{"id": "example-" + name},
-		})
+		objs = append(objs, o)
 	}
-	doc := map[string]any{
-		"format_version":    "1.0",
-		"terraform_version": tofuplan.TofuVersion,
-		"values":            map[string]any{"root_module": root},
-	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return string(data) + "\n"
+	return pulledState(objs)
 }
 
 // splitAddress splits an address at the dots outside brackets.
@@ -138,9 +96,9 @@ func splitAddress(address string) []string {
 	return append(parts, address[start:])
 }
 
-// showState answers `tofu show -json` with no plan file (the stage's state).
-func showState(stdout string) fakecli.Rule {
-	return fakecli.Exact(fakecli.Answer{Stdout: stdout}, "tofu", "show", "-json")
+// pullAnswer answers `tofu state pull` (the stage's state).
+func pullAnswer(stdout string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: stdout}, "tofu", "state", "pull")
 }
 
 // noPlanCall checks that OpenTofu was not asked to plan.
@@ -161,7 +119,7 @@ func adoptRun(t *testing.T, code map[string]string, state []string, answers ...f
 	}
 	return startRO(t, run{
 		files:   files,
-		answers: append(answers, showState(stateJSON(state...))),
+		answers: append(answers, pullAnswer(stateJSON(state...))),
 	})
 }
 
@@ -174,7 +132,8 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 		"adopt.tf": importTF(unitsAddr, "folders/123"),
 	}, []string{"google_folder.weave"})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, adoptUnits, adoptMsg)
+	// Change import-declared-state: the stop says a description is needed, and where.
+	mentions(t, msg, adoptUnits, noDescription, "tofu/1-resman/imports/")
 	noPlanCall(t, res)
 	// Nothing is read in Google Cloud but the stage's own state.
 	onlyStateRead(t, res, stageNamed(stage))
@@ -195,7 +154,7 @@ func TestEveryObjectToAdoptIsNamed(t *testing.T) {
 		"repos.tf": importTF(reposLoomA, "loom"),
 	}, []string{auditAddr})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "stage 1-resman would adopt google_folder.units, "+reposLoomA, adoptMsg)
+	mentions(t, msg, "stage 1-resman would adopt google_folder.units, "+reposLoomA)
 	if strings.Contains(msg, auditAddr) {
 		t.Errorf("message %q names %s, which is already in the state", msg, auditAddr)
 	}
@@ -274,7 +233,7 @@ func TestTheStateCantBeReadForTheCheck(t *testing.T) {
 			res := adoptRun(t, map[string]string{
 				"main.tf":  unitsTF,
 				"adopt.tf": importTF(unitsAddr, "folders/123"),
-			}, nil, fakecli.Exact(answer, "tofu", "show", "-json"))
+			}, nil, fakecli.Exact(answer, "tofu", "state", "pull"))
 			msg := stopped(t, res, savedPlan)
 			mentions(t, msg, cantState)
 			noPlanCall(t, res)
@@ -300,6 +259,29 @@ func TestAnImportBlockWithForEachOrAComputedAddress(t *testing.T) {
 				res := adoptRun(t, map[string]string{"adopt.tf": block}, state)
 				msg := stopped(t, res, savedPlan)
 				mentions(t, msg, cantCheck, ownBlock)
+				noPlanCall(t, res)
+			})
+		}
+	}
+}
+
+// Scenario: An import block with a computed ID (change import-declared-state)
+func TestAnImportBlockWithAComputedID(t *testing.T) {
+	ids := map[string]string{
+		"template": `"folders/${var.units_id}"`,
+		"local":    "local.units_id",
+	}
+	states := map[string][]string{
+		"empty state":          nil,
+		"state holds the unit": {unitsAddr},
+	}
+	for iname, id := range ids {
+		for sname, state := range states {
+			t.Run(iname+", "+sname, func(t *testing.T) {
+				block := "# 2026-12-14: adopt the units folder\nimport {\n  to = google_folder.units\n  id = " + id + "\n}\n"
+				res := adoptRun(t, map[string]string{"main.tf": unitsTF, "maintenance.tf": block}, state)
+				msg := stopped(t, res, savedPlan)
+				mentions(t, msg, cantCheck)
 				noPlanCall(t, res)
 			})
 		}
@@ -335,7 +317,7 @@ func TestASavedPlanThatAdoptsIsNotKept(t *testing.T) {
 	res := startRO(t, run{
 		files: map[string]string{stageDir + "/main.tf": unitsTF},
 		answers: []fakecli.Rule{
-			showState(stateJSON()),
+			pullAnswer(stateJSON()),
 			fakecli.Prefix(fakecli.Answer{Stdout: adopting.JSON()}, "tofu", "show"),
 		},
 	})
@@ -355,11 +337,11 @@ func TestAReachedStageWouldAdoptAnObject(t *testing.T) {
 			resman.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
 			sealed + "/" + record:      "{}\n",
 		},
-		answers: []fakecli.Rule{showState(stateJSON("google_folder.weave")).In(resman.dir())},
+		answers: []fakecli.Rule{pullAnswer(stateJSON("google_folder.weave")).In(resman.dir())},
 	}
 	res := sealRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, adoptUnits, adoptMsg)
+	mentions(t, msg, adoptUnits, noDescription)
 	wantPlanned(t, res, bootstrap.name)
 	notUsed(t, res, workloads, keyOf(r, workloads))
 	if res.Exists(sealed) {
@@ -377,7 +359,7 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 			resman.dir() + "/main.tf":  unitsTF,
 			resman.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
 		},
-		answers: []fakecli.Rule{showState(stateJSON()).In(resman.dir())},
+		answers: []fakecli.Rule{pullAnswer(stateJSON()).In(resman.dir())},
 	}
 	res := sealRun(t, r)
 	succeeded(t, res)
@@ -393,7 +375,8 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	notUsed(t, res, resman, keyOf(r, resman))
 }
 
-// --- stage-apply, Requirement: Apply adopts nothing ---
+// --- stage-apply, Requirement: Apply adopts only the sealed imports (change
+// import-declared-state) ---
 
 // auditImport imports google_folder.audit with id folders/456, with no other change to it.
 func auditImport() tofuplan.Change {
@@ -410,7 +393,7 @@ func auditImport() tofuplan.Change {
 func TestTheNewPlanAdoptsAnObject(t *testing.T) {
 	res := startApply(t, apply{fresh: planOf(unitsUpdate("Business units"), auditImport())})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", adoptMsg)
+	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", "needs a description")
 }
 
 // Scenario: The approved plan adopts an object

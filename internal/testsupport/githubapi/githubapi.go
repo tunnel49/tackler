@@ -2,7 +2,8 @@
 // that serves the workflow runs a test sets and records every request it gets. It never
 // forwards anything.
 //
-// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
+// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun (and of
+// workflowruns.go: a workflow's runs listed by status, a run's cancel), and
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
@@ -99,6 +100,8 @@ type Server struct {
 	installations map[string][]Installation
 	// The next page the last page names instead of none (SetInstallationsNext).
 	installationsNext map[string]string
+	// Apps GitHub knows by slug, lower-cased (SetKnownApps).
+	knownApps map[string]bool
 }
 
 var (
@@ -306,10 +309,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveInstallations(w, r, token) {
 		return
 	}
+	if s.serveAppBySlug(w, r, token) {
+		return
+	}
 	if s.serveConversions(w, r) {
 		return
 	}
+	if s.serveIssues(w, r, sent) {
+		return
+	}
 	if s.serveLabels(w, r, sent) {
+		return
+	}
+	if s.serveWorkflowRuns(w, r) {
 		return
 	}
 	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {

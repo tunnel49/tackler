@@ -544,15 +544,19 @@ func TestMissingKeyListingRoleStops(t *testing.T) {
 	}
 }
 
-// Scenario: A key listing role that allows more stops it
+// Scenario: A key listing role that allows more stops it (also one that lacks one of its two
+// permissions, named as the one missing)
 func TestKeyListingRoleThatAllowsMoreStops(t *testing.T) {
 	extra := "cloudkms.cryptoKeyVersions.useToDecrypt"
+	versions := "cloudkms.cryptoKeyVersions.list"
 	cases := []struct {
 		name  string
 		perms []string
+		named string
 	}{
-		{"listing and more", []string{"cloudkms.cryptoKeys.list", extra}},
-		{"another permission only", []string{extra}},
+		{"listing and more", []string{"cloudkms.cryptoKeys.list", versions, extra}, extra},
+		{"another permission only", []string{extra}, extra},
+		{"no versions' listing", []string{"cloudkms.cryptoKeys.list"}, versions},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -560,7 +564,7 @@ func TestKeyListingRoleThatAllowsMoreStops(t *testing.T) {
 				fakecli.Prefix(fakecli.Answer{Stdout: roleJSON(false, c.perms...)}, "gcloud", roleDescribe...),
 			}})
 			exitNonZero(t, res)
-			mentions(t, res, extra)
+			mentions(t, res, c.named)
 			changesNothing(t, res)
 			noUnscripted(t, res)
 		})

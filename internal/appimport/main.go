@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 // appsDir holds each App's manifest, <role>.json.
@@ -44,17 +45,25 @@ var (
 // wait is how long to wait between looks at a new import job, and how many looks to take.
 var wait, looks = 5 * time.Second, 60
 
-// Main imports the key of the App whose code is the manual run's input `code`
-// (GITHUB_EVENT_PATH), in working directory dir with environment env, and returns the exit
+// Main imports the key of the App whose code is in the manual run's input `code`
+// (GITHUB_EVENT_PATH), the setup page's string <App name>:<code>, in working directory dir with environment env, and returns the exit
 // code.
 func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int {
 	get := lookup(env)
-	code, err := readCode(get("GITHUB_EVENT_PATH"))
+	input, err := readCode(get("GITHUB_EVENT_PATH"))
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
+	named, code, found := strings.Cut(input, ":")
+	if !found || named == "" {
+		return stop(stderr, "that isn't the string from the setup page: copy the whole string from the setup page, <App name>:<code>")
+	}
+	if !tacklers(dir, named) {
+		return stop(stderr, fmt.Sprintf("the string names the App %s, which isn't one of Tackler's Apps (named in %s/<role>.json): copy the whole string from the setup page", named, appsDir))
+	}
+	fmt.Fprintf(stdout, "Importing the code for %s.\n", named)
 	if !codeForm.MatchString(code) {
-		return stop(stderr, "that isn't a code from the App bootstrap page (letters and digits only)")
+		return stop(stderr, "the string's code part, after the colon, isn't a code from GitHub (letters and digits only): copy the whole string from the setup page")
 	}
 	ring := keyringForm.FindStringSubmatch(get("KEYRING"))
 	if ring == nil {
@@ -133,27 +142,22 @@ The private key is now version %s of Cloud KMS key %s (label %s). It was never s
 2. Add the file config/github/apps/%s.client-id holding %s (in a PR).
 `, app.Slug, version, key, label, app.Slug, role, app.ClientID)
 	}
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		report += fmt.Sprintf("\nThe run was started for %s, but the code was for %s. %s's %s (above); for %s, create it on the bootstrap page and run the import again.\n", chosen, app.Slug, app.Slug, stored, chosen)
+	if named != app.Slug {
+		report += fmt.Sprintf("\nThe string named %s, but the code was for %s. %s's %s (above); for %s, create it from the setup page and run the import again.\n", named, app.Slug, app.Slug, stored, named)
 	}
-	fmt.Fprint(stdout, report)
-	if path := get("GITHUB_STEP_SUMMARY"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
-		if err == nil {
-			_, err = io.WriteString(f, report)
-			err = errors.Join(err, f.Close())
-		}
-		if err != nil {
-			return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
-		}
+	// The report is in the log as plain text, and on the run page when there is one.
+	if path := get("GITHUB_STEP_SUMMARY"); path == "" {
+		_ = runpage.Log(stdout, report)
+	} else if err := runpage.Append(path, stdout, report); err != nil {
+		return stop(stderr, "the "+stored+", but the run summary can't be written; the log above has the same lines")
 	}
-	if chosen := get("APP"); chosen != "" && chosen != app.Slug {
-		return stop(stderr, fmt.Sprintf("the run was started for %s, but the code was for %s: %s's %s, nothing for %s", chosen, app.Slug, app.Slug, stored, chosen))
+	if named != app.Slug {
+		return stop(stderr, fmt.Sprintf("the string named %s, but the code was for %s: %s's %s, nothing for %s", named, app.Slug, app.Slug, stored, named))
 	}
 	return 0
 }
 
-// readCode is the manual run's input `code`, from the event file.
+// readCode is the manual run's input `code`, from the event file, without white space.
 func readCode(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -168,6 +172,24 @@ func readCode(path string) (string, error) {
 		return "", errors.New("the run's event (GITHUB_EVENT_PATH) is not JSON")
 	}
 	return strings.Join(strings.Fields(event.Inputs.Code), ""), nil
+}
+
+// tacklers says whether name is the name of one of the manifests in dir.
+func tacklers(dir, name string) bool {
+	paths, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(appsDir), "*.json"))
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var m struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(data, &m) == nil && m.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // app is what GitHub's manifest conversion returns. The key and secrets are only ever in memory

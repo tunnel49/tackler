@@ -1,0 +1,44 @@
+/* The sign-in service's one stylesheet (change pages-look): served from the service itself,
+   as its content security policy allows (style-src 'self'). */
+:root { color-scheme: light dark; --accent: #1f6feb; --muted: #6e7781; --line: #d0d7de; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 56rem; padding: 1.5rem 1rem 3rem;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: .75rem; }
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.button, button { display: inline-block; padding: .55rem 1.1rem; border-radius: 6px; font: inherit;
+  border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer;
+  text-decoration: none; }
+.primary, .cta a { display: inline-block; padding: .55rem 1.1rem; border-radius: 6px; text-decoration: none;
+  background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; }
+td.yes, td.no, td.na, td.warn { text-align: center; font-weight: 600; }
+td.yes { color: #1a7f37; }
+td.no { color: #cf222e; }
+td.na { color: var(--muted); }
+td.warn { color: #9a6700; }
+td.unknown { color: #9a6700; }
+.scroll { overflow-x: auto; }
+.legend { font-size: .9rem; }
+td a { margin-right: .6rem; white-space: nowrap; }
+pre, code { font: .9rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+pre { padding: .75rem; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+.copy { font-size: 1.05rem; user-select: all; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+details { margin: 1rem 0; }
+summary { cursor: pointer; color: var(--muted); }
+ol li { margin: .35rem 0; }
+@media (max-width: 40rem) {
+  body { padding: 1rem .75rem 2rem; font-size: 15px; }
+  header { flex-wrap: wrap; }
+  th, td { padding: .4rem .3rem; }
+  td a { white-space: normal; display: block; margin: 0 0 .25rem; }
+}

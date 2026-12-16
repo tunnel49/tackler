@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/tackler/internal/signin"
+	"github.com/tunnel49/tackler/internal/testsupport/cloudkms"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 	"github.com/tunnel49/tackler/internal/testsupport/metadataserver"
 	"github.com/tunnel49/tackler/internal/testsupport/secretmanager"
@@ -40,15 +41,16 @@ type fakes struct {
 	github   *githubapi.Server
 	metadata *metadataserver.Server
 	secrets  *secretmanager.Server
+	kms      *cloudkms.Server
 }
 
 func newFakes(t *testing.T) fakes {
-	return fakes{githubapi.New(t), metadataserver.New(t), secretmanager.New(t)}
+	return fakes{githubapi.New(t), metadataserver.New(t), secretmanager.New(t), cloudkms.New(t)}
 }
 
 // requests counts the requests that reached any fake.
 func (f fakes) requests() int {
-	return len(f.github.Requests()) + len(f.metadata.Requests()) + len(f.secrets.Requests())
+	return len(f.github.Requests()) + len(f.metadata.Requests()) + len(f.secrets.Requests()) + len(f.kms.Requests())
 }
 
 // The spec's conventions.
@@ -57,6 +59,11 @@ const (
 	secretName  = "projects/seed/secrets/signin"
 	appSecret   = `{"client_id":"Iv1.example","client_secret":"cs_example"}`
 	userToken   = "ghu_example"
+	keyRing     = "projects/seed/locations/europe-north1/keyRings/ring"
+	labelsKey   = keyRing + "/cryptoKeys/labels"
+	importPage  = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml"
+	// signinSetup is the sign-in App's setup page.
+	signinSetup = "/setup?app=t49-tackler-signin"
 )
 
 // approver is how GitHub knows the approver.
@@ -70,8 +77,16 @@ func settings() map[string]string {
 		"SERVICE_URL":        "https://tackler.example",
 		"SIGNIN_SECRET":      secretName,
 		"SIGNIN_MANIFEST":    manifest,
+		"APP_MANIFESTS":      appManifests,
+		"KEYRING":            keyRing,
+		"APP_KEYS":           `{"t49-tackler-labels":"app-labels"}`,
+		"APP_IMPORT_URL":     importPage,
 	}
 }
+
+// appManifests are the other Apps' manifests of the spec (requirement "The setup page offers to
+// create each of Tackler's Apps").
+const appManifests = `[{"name":"t49-tackler-labels","url":"https://tackler.example","public":false,"default_permissions":{"issues":"write"}}]`
 
 // manifest is the sign-in App's manifest of the spec (requirement "The service starts only with
 // its own App's manifest").
@@ -93,13 +108,14 @@ func config(f fakes, env map[string]string, log *bytes.Buffer) signin.Config {
 		GitHubAPIURL:     f.github.URL(),
 		MetadataURL:      f.metadata.URL(),
 		SecretManagerURL: f.secrets.URL(),
+		CloudKMSURL:      f.kms.URL(),
 		Log:              log,
 	}
 }
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST"} {
+	for _, missing := range []string{"GITHUB_ORG", "APPROVER_GITHUB_ID", "SIGNIN_MANIFEST", "APP_MANIFESTS", "KEYRING", "APP_KEYS", "APP_IMPORT_URL"} {
 		t.Run(missing, func(t *testing.T) {
 			f := newFakes(t)
 			env := settings()
@@ -134,6 +150,7 @@ func start(t *testing.T, setups ...func(fakes, *signin.Config)) *service {
 	f := newFakes(t)
 	f.metadata.SetToken(googleToken)
 	f.secrets.SetLatest(secretName, appSecret)
+	f.kms.SetKey(labelsKey, "app-labels", "ENABLED")
 	f.github.SetSignIn(githubapi.SignIn{Code: "c0de", Token: userToken, User: approver})
 	var log bytes.Buffer
 	cfg := config(f, settings(), &log)
@@ -254,7 +271,7 @@ func TestNoVersionOfTheSecretYet(t *testing.T) {
 	s := start(t, func(f fakes, _ *signin.Config) { f.secrets.RemoveVersions(secretName) })
 	p := s.get(t, "/signin")
 	text := html.UnescapeString(p.body)
-	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup">`} {
+	for _, want := range []string{"The sign-in App isn't set up", "Setup · Import an App key", `<a href="/setup?app=t49-tackler-signin">`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("GET /signin = %d, the page doesn't hold %q:\n%s", p.status, want, p.body)
 		}
@@ -1346,7 +1363,7 @@ func TestNoPageHoldsAScript(t *testing.T) {
 		"GET /signin":             s.get(t, "/signin"),
 		"a refused callback":      s.get(t, "/callback?code=c0de"),
 		"an unknown path":         s.get(t, "/no-such-page"),
-		"GET /setup":              s.get(t, "/setup"),
+		"GET /setup":              s.get(t, signinSetup),
 	}
 	setupState, setupJar := s.startSetup(t)
 	pages["the setup's return"] = s.get(t, setupBack(setupState), setupJar)

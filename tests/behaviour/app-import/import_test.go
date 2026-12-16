@@ -98,14 +98,15 @@ func labelsApp(t *testing.T) githubapi.Conversion {
 
 // importRun describes one run: a valid import unless changed.
 type importRun struct {
-	code       string                // the code in the event; "" is the valid one
+	code       string                // the code part of the copied string; "" is the valid one
+	input      string                // the whole copied string in the event; "" is <app>:<code>
 	conversion *githubapi.Conversion // what the code converts into; nil is labelsApp
 	noConvert  bool                  // GitHub refuses the code
 	keys       string                // the keys labelled tackler-role=app-labels, one per line; "" is one
 	noKeys     bool
 	listFails  bool   // Google refuses to list the key ring
 	listStderr string // what gcloud prints then; "" is denied
-	app        string // the App chosen when starting the run; "" is the labels App
+	app        string // the App the copied string names; "" is the labels App
 	jobFails   bool   // Google refuses to make an import job
 	// manifests are the roles whose config/github/apps/<role>.json the run's checkout holds;
 	// nil is labels only. The ring holds one key for each but the sign-in App.
@@ -197,7 +198,11 @@ func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server,
 	if c == "" {
 		c = code
 	}
-	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": c}})
+	in := r.input
+	if in == "" {
+		in = chosen(t, r) + ":" + c
+	}
+	event, _ := json.Marshal(map[string]any{"inputs": map[string]string{"code": in}})
 	eventPath := filepath.Join(t.TempDir(), "event.json")
 	if err := os.WriteFile(eventPath, event, 0o600); err != nil {
 		t.Fatal(err)
@@ -211,7 +216,6 @@ func runImportWith(t *testing.T, r importRun) (inproc.Result, *githubapi.Server,
 			"GITHUB_REPOSITORY_OWNER":                org,
 			"KEYRING":                                keyring,
 			"SECRETMANAGER_API_URL":                  sm.URL(),
-			"APP":                                    chosen(t, r),
 			"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": credFile,
 			"CLOUDSDK_PYTHON":                        "/usr/bin/python3",
 		},
@@ -257,7 +261,7 @@ func kmsCalls(res inproc.Result) []fakecli.Call {
 	return out
 }
 
-// Scenario: A code becomes a key version
+// Scenario: A code becomes a key version (given as the copied string t49-tackler-labels:<code>)
 func TestACodeBecomesAKeyVersion(t *testing.T) {
 	res, _ := runImport(t, importRun{})
 	if res.Code != 0 {
@@ -382,10 +386,10 @@ func TestAnAppWithOtherPermissionsIsRefused(t *testing.T) {
 	stopsWithoutImport(t, res, "create it again from the bootstrap page")
 }
 
-// Scenario: A malformed code stops before any call
+// Scenario: A malformed code stops before any call (the code part of the copied string)
 func TestAMalformedCodeStopsBeforeAnyCall(t *testing.T) {
 	res, api := runImport(t, importRun{code: "abc/../x"})
-	stopsWithoutImport(t, res, "code")
+	stopsWithoutImport(t, res, "copy the whole string from the setup page")
 	for _, c := range kmsCalls(res) {
 		t.Errorf("Cloud KMS call for a malformed code: %s", c.Line())
 	}
@@ -480,7 +484,7 @@ func TestTheImportActsAsTheJobsGoogleSignIn(t *testing.T) {
 	}
 }
 
-// chosen is the App the run was started for.
+// chosen is the App the copied string names.
 func chosen(t *testing.T, r importRun) string {
 	if r.app != "" {
 		return r.app
@@ -488,11 +492,12 @@ func chosen(t *testing.T, r importRun) string {
 	return labelsName(t)
 }
 
-// Scenario: An App other than the one chosen is imported and the run says so
+// Scenario: An App other than the one chosen is imported and the run says so (the string
+// names the repos App, the code is the labels App's)
 func TestAnAppOtherThanTheOneChosenIsImportedAndTheRunSaysSo(t *testing.T) {
-	res, _ := runImport(t, importRun{app: "t49-tackler-repos"})
+	res, _ := runImport(t, importRun{app: "t49-tackler-repos", manifests: []string{"labels", "repos"}})
 	if res.Code == 0 {
-		t.Errorf("exit 0, want a stop: the run is named after another App")
+		t.Errorf("exit 0, want a stop: the string names another App")
 	}
 	if n := len(imports(res)); n != 1 {
 		t.Errorf("%d key imports, want 1: the code is used, so its App gets its key", n)
