@@ -295,6 +295,21 @@ func TestARoleForAPersonIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: An entry without a member type is refused
+// (openspec/changes/config-fast-dataset/specs/organization-baseline/spec.md: a group is written
+// group:<address>, as FAST writes it.)
+func TestAnEntryWithoutAMemberTypeIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "An entry without a member type is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-bare-address.tftest.hcl",
+		orgSetup:   "refuse-bare-address",
+		failingRun: "bare_address_is_refused",
+		want:       []string{"config/gcp/org-setup/organization/.config.yaml names admins@example.com under iam_by_principals"},
+	})
+}
+
 // Requirement: Google's mail goes to the configured contacts
 
 // Scenario: The alert address gets main's kinds of mail

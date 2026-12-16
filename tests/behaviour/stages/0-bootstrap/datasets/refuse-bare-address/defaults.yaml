@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "An entry without a member type is
+# refused": admins@example.com, with no member type, gets a role on the organization.
+tackler:
+  approver_github_id: '97741965'

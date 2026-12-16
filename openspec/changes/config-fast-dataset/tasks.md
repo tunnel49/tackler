@@ -22,7 +22,7 @@
 - [x] 2.14 Scenario "Configured group roles are granted to the group"
 - [x] 2.15 Scenario "Main's groups keep their roles"
 - [x] 2.16 Scenario "A role for a person is refused"
-- [ ] 2.17 Scenario "An entry without a member type is refused"
+- [x] 2.17 Scenario "An entry without a member type is refused"
 - [ ] 2.18 Scenario "A group outside the organization and the billing account is refused" (both cases)
 - [x] 2.19 Scenario "Main's rules are in force"
 - [x] 2.20 Scenario "A service account is used only in its own project"
