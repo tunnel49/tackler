@@ -1,9 +1,9 @@
 # Scenario: The logs project's ID is kept
 # (openspec/specs/organization-baseline/spec.md.)
 # Run 1 applies stage 0 with the stand-in provider and the test inputs. Stage 0 reads the logs
-# project's display name from config/gcp/org.yaml with file(), not from an input, so run 2
-# applies the helper module set-logs-project/, which rewrites the copy's org.yaml with the
-# display name t49-audit and nothing else changed. Run 3 plans stage 0 again on run 1's state.
+# project's display name from config/gcp/org-setup/projects/core/log-0.yaml with file(), not
+# from an input, so run 2 applies the helper module set-logs-project/, which rewrites the copy's
+# log-0.yaml with the display name t49-audit and nothing else changed. Run 3 plans stage 0 again on run 1's state.
 # mock_provider never asks for a replacement, so run 3 plans with the real google provider (no
 # refresh, a placeholder token that is no credential, and the Go test points every proxy at a
 # closed port, so no request can leave), which replaces a project whose ID changes. The Go test

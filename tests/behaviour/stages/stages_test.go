@@ -3,8 +3,9 @@
 // copy of the repository's stage and configuration, and reads the stage's code as text.
 //
 // "Stage <n> is planned with the test inputs" means: copy tofu/<stage>/ (without .terraform/)
-// and config/ into a temporary tree, replace config/gcp/org.yaml when the scenario names its
-// own, config/gcp/units.yaml when it names its own units and config/github/labels.yaml when it
+// and config/ into a temporary tree, replace the dataset config/gcp/org-setup/ when the scenario
+// names its own (a directory of tests/behaviour/stages/<stage>/datasets/), config/gcp/units.yaml
+// when it names its own units and config/github/labels.yaml when it
 // names its own labels (for stage 2, the copy's config/github/apps/signin.json names the stage 2
 // test inputs' callback, withTestCallback), add the scenario's .tftest.hcl from tests/behaviour/stages/<stage>/ to the copy's tests/ (with each
 // directory there, a helper module a run names as `./tests/<dir>`), run `tofu init
@@ -83,9 +84,9 @@ type scenario struct {
 	stage string
 	// file is the .tftest.hcl under tests/behaviour/stages/<stage>/.
 	file string
-	// config is the org.yaml under tests/behaviour/stages/<stage>/ that replaces
-	// config/gcp/org.yaml; "" keeps the repository's.
-	config string
+	// orgSetup is the dataset directory under tests/behaviour/stages/<stage>/datasets/ that
+	// replaces config/gcp/org-setup/; "" keeps the repository's.
+	orgSetup string
 	// units is the units file under tests/behaviour/stages/<stage>/ that replaces
 	// config/gcp/units.yaml; "" keeps the repository's.
 	units string
@@ -415,20 +416,11 @@ func prepare(t *testing.T, sc scenario) string {
 
 	tree := t.TempDir()
 	dir := buildTree(t, src, tree, sc.stage)
-	orgYAML := filepath.Join(tree, "config", "gcp", "org.yaml")
-	if sc.config != "" {
-		data, err := os.ReadFile(filepath.Join(sc.stage, sc.config))
-		if err != nil {
-			t.Fatalf("test configuration: %v", err)
-		}
-		if err := os.MkdirAll(filepath.Dir(orgYAML), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(orgYAML, data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	} else if _, err := os.Stat(orgYAML); err != nil {
-		t.Fatalf("config/gcp/org.yaml doesn't exist in the repository: the scenario runs with it")
+	orgSetup := filepath.Join(tree, "config", "gcp", "org-setup")
+	if sc.orgSetup != "" {
+		withDataset(t, filepath.Join(sc.stage, datasetsDir, sc.orgSetup), orgSetup)
+	} else if _, err := os.Stat(orgSetup); err != nil {
+		t.Fatalf("config/gcp/org-setup/ doesn't exist in the repository: the scenario runs with it")
 	}
 	if sc.units != "" {
 		data, err := os.ReadFile(filepath.Join(sc.stage, sc.units))
@@ -491,16 +483,32 @@ func withBootstrapTargets(body []byte, dir string) ([]byte, error) {
 	return bytes.ReplaceAll(body, []byte(bootstrapTargetsMarker), []byte("target = ["+strings.Join(targets, ", ")+"]")), nil
 }
 
-// copyHelperModules copies each directory of tests/behaviour/stages/<stage>/ (a helper module a
-// scenario file's run names with `module { source = "./tests/<dir>" }`) into tests, the stage
-// copy's tests/, where `tofu init` and `tofu test` find it.
+// datasetsDir is the directory of tests/behaviour/stages/<stage>/ that holds the scenarios' own
+// datasets, one directory each (scenario.orgSetup).
+const datasetsDir = "datasets"
+
+// withDataset replaces the tree's dataset directory dst with the scenario's own, src.
+func withDataset(t *testing.T, src, dst string) {
+	t.Helper()
+	if info, err := os.Stat(src); err != nil || !info.IsDir() {
+		t.Fatalf("the scenario's dataset tests/behaviour/stages/%s doesn't exist", filepath.ToSlash(src))
+	}
+	if err := os.RemoveAll(dst); err != nil {
+		t.Fatal(err)
+	}
+	copyTree(t, src, dst)
+}
+
+// copyHelperModules copies each directory of tests/behaviour/stages/<stage>/ but datasets/ (a
+// helper module a scenario file's run names with `module { source = "./tests/<dir>" }`) into
+// tests, the stage copy's tests/, where `tofu init` and `tofu test` find it.
 func copyHelperModules(stage, tests string) error {
 	entries, err := os.ReadDir(stage)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && e.Name() != datasetsDir {
 			if err := copyDir(filepath.Join(stage, e.Name()), filepath.Join(tests, e.Name()), false); err != nil {
 				return err
 			}

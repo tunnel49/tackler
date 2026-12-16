@@ -1,0 +1,6 @@
+iam_by_principals:
+  group:admins@example.com:
+  - roles/browser
+  - roles/iam.securityReviewer
+  $iam_principals:service_accounts/iac-0/tackler-bootstrap-rw:
+  - roles/resourcemanager.organizationAdmin

@@ -1,0 +1,17 @@
+# Organization policies (tofu/0-bootstrap/organization.tf), each on the organization: on/off
+# rules enforced organization-wide (FAST's baseline, minus what needs a decision first, such as
+# domain-restricted sharing). Only `rules: [ { enforce: true } ]` and
+# `rules: [ { allow: { values: [...] } } ]` are applied; stage 0 refuses any other rule.
+
+# iam.disableCrossProjectServiceAccountUsage is not listed: Google enforces it by default, and
+# creating a policy for it on the organization answers 404 (security review M7 is met by that
+# default).
+iam.disableServiceAccountKeyCreation:
+  rules:
+    - enforce: true
+iam.disableServiceAccountKeyUpload:
+  rules:
+    - enforce: true
+iam.automaticIamGrantsForDefaultServiceAccounts:
+  rules:
+    - enforce: true

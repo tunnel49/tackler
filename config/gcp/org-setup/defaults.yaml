@@ -1,0 +1,16 @@
+# The org-setup dataset (FAST's 0-org-setup layout, release v61.0.0): the Google Cloud
+# organization tunnel49.net, as stage 0 (tofu/0-bootstrap) sets it up. Edit here, not in the .tf
+# files. docs/design.md, Access. Stage 0 applies only the files and keys these files hold, and
+# refuses any other (docs/fast.md).
+#
+# FAST's defaults.yaml holds the dataset-wide settings; Tackler's settings (organization ID,
+# billing account, alert address) stay repository variables, and its one key FAST has no place
+# for sits under `tackler:`.
+
+tackler:
+  # Who may approve: the one GitHub user whose own manual run of apply.yaml (or app-import.yaml)
+  # Google lets act as the -rw service accounts (or import App keys). GitHub's environment
+  # reviewers need GitHub Enterprise for a private repository, so the approval is the run itself,
+  # checked by Google on GitHub's signed token (docs/design.md, Access). A GitHub user ID, not a
+  # name: names can be renamed and reused. Stage 2 gives it to the sign-in service.
+  approver_github_id: "97741965"

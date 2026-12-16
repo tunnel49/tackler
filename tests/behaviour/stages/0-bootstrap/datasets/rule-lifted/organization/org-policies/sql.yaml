@@ -1,0 +1,3 @@
+sql.restrictPublicIp:
+  rules:
+  - enforce: true

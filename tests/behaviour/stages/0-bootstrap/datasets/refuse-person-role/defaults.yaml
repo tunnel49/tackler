@@ -1,0 +1,5 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A role for a person is refused":
+# user:alice@example.com gets a role on the organization, where only a group or one of Tackler's
+# identities may stand.
+tackler:
+  approver_github_id: '97741965'

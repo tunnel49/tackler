@@ -1,0 +1,3 @@
+iam_by_principals:
+  group:admins@example.com:
+  - roles/billing.viewer

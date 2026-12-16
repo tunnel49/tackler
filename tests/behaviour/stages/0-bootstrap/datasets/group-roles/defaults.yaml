@@ -1,0 +1,5 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "Configured group roles are granted to
+# the group": group:admins@example.com gets two roles on the organization and one on the billing
+# account; no policies.
+tackler:
+  approver_github_id: '97741965'

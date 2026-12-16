@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A role for a read-only identity is
+# refused": next to valid entries, tackler-bootstrap-ro gets a role on the seed project.
+tackler:
+  approver_github_id: '424242'

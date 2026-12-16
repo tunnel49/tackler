@@ -1,0 +1,10 @@
+# Organization policies on Compute Engine (see iam.yaml).
+compute.skipDefaultNetworkCreation:
+  rules:
+    - enforce: true
+compute.requireOsLogin:
+  rules:
+    - enforce: true
+compute.disableSerialPortAccess:
+  rules:
+    - enforce: true

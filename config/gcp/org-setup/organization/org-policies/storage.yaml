@@ -1,0 +1,7 @@
+# Organization policies on Cloud Storage (see iam.yaml).
+storage.uniformBucketLevelAccess:
+  rules:
+    - enforce: true
+storage.publicAccessPrevention:
+  rules:
+    - enforce: true

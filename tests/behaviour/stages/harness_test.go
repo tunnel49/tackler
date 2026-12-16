@@ -5,8 +5,10 @@
 package stages_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +36,40 @@ func TestPrepareWritesTheBootstrapSetIntoATargetedScenario(t *testing.T) {
 	want := "target = [" + strings.Join(targets, ", ") + "]"
 	if !strings.Contains(string(body), want) {
 		t.Errorf("the copied scenario file doesn't hold %q:\n%s", want, body)
+	}
+}
+
+// A scenario's own dataset replaces the copy's config/gcp/org-setup/ whole: a file of the
+// repository's that the scenario's lacks (here, an org policy file) is not left behind.
+func TestPrepareReplacesTheOrgSetupDatasetWithTheScenarios(t *testing.T) {
+	t.Parallel()
+	dir := prepare(t, scenario{
+		name:     "Configured group roles are granted to the group",
+		stage:    "0-bootstrap",
+		file:     "group-roles.tftest.hcl",
+		orgSetup: "group-roles",
+	})
+	copied := filepath.Join(dir, "..", "..", "config", "gcp", "org-setup")
+	want := filepath.Join("0-bootstrap", datasetsDir, "group-roles")
+	var got, wanted []string
+	for _, d := range []struct {
+		root  string
+		files *[]string
+	}{{copied, &got}, {want, &wanted}} {
+		err := filepath.WalkDir(d.root, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
+			}
+			rel, _ := filepath.Rel(d.root, path)
+			*d.files = append(*d.files, filepath.ToSlash(rel))
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(got, wanted) {
+		t.Errorf("the copy's config/gcp/org-setup/ holds %v, want the scenario's dataset %v", got, wanted)
 	}
 }
 

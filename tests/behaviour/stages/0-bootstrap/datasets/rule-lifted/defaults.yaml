@@ -1,0 +1,5 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A rule taken out is lifted": two on/off
+# rules enforced, compute.requireOsLogin in compute.yaml and sql.restrictPublicIp in sql.yaml,
+# and no list rule.
+tackler:
+  approver_github_id: '97741965'

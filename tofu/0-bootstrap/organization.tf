@@ -83,7 +83,7 @@ resource "google_bigquery_dataset" "billing" {
   depends_on    = [google_project_service.logs]
 }
 
-# The organization policies (config/gcp/org.yaml, policies:), one rule per object: on/off rules
+# The organization policies (config/gcp/org-setup/organization/org-policies/), one rule per object: on/off rules
 # enforced, list rules allowing only the listed values. A rule taken out of the configuration is
 # lifted.
 resource "google_org_policy_policy" "boolean" {
@@ -110,7 +110,8 @@ resource "google_org_policy_policy" "list" {
   }
 }
 
-# The admin groups (config/gcp/org.yaml, groups:; made by hand in Cloud Identity): roles go to
+# The admin groups (group:<address> under iam_by_principals in config/gcp/org-setup/'s
+# organization and billing account files; made by hand in Cloud Identity): roles go to
 # groups, never to a person, so a second admin is a group membership.
 resource "google_organization_iam_member" "groups" {
   for_each = merge([
@@ -130,7 +131,8 @@ resource "google_billing_account_iam_member" "groups" {
   member             = "group:${each.value.group}"
 }
 
-# Who gets Google's mail for the organization (config/gcp/org.yaml, contacts:). `alerts` stands
+# Who gets Google's mail for the organization (contacts in
+# config/gcp/org-setup/organization/.config.yaml). `$email_addresses:alerts` stands
 # for the address the stage is given as a setting (input alert_email).
 resource "google_essential_contacts_contact" "org" {
   for_each                            = try(local.org.contacts, {})

@@ -1,0 +1,8 @@
+# The folder units (tofu/0-bootstrap/organization.tf), directly under the organization: it holds
+# the units stage 1 makes (config/gcp/project-factory/folders/). Its name is fixed: stage 0
+# refuses another.
+name: units
+# Stage 1 is confined to this folder; stage 2 gets its roles on each unit folder from stage 1.
+iam_by_principals:
+  $iam_principals:service_accounts/iac-0/tackler-resman-rw:
+    - roles/resourcemanager.folderAdmin

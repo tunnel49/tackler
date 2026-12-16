@@ -1,0 +1,5 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "An address in the configuration is
+# refused": the contact alice@example.com, where only $email_addresses:alerts (the address the
+# stage is given) may stand.
+tackler:
+  approver_github_id: '97741965'

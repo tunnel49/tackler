@@ -1,0 +1,9 @@
+# The logs project (tofu/0-bootstrap/organization.tf), in folder foundation: the organization's
+# audit logs and the billing export.
+
+# Display name (can change). The ID is opaque: t49-<random>, made once and kept, so no `name`.
+descriptive_name: t49-logs
+log_buckets:
+  # The log bucket audit-logs keeps the organization's audit logs for this many days.
+  audit-logs:
+    retention: 365

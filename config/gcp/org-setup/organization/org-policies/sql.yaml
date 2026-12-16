@@ -1,0 +1,4 @@
+# Organization policies on Cloud SQL (see iam.yaml).
+sql.restrictPublicIp:
+  rules:
+    - enforce: true

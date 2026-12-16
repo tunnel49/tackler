@@ -247,13 +247,13 @@ func TestAServiceAccountIsUsedOnlyInItsOwnProject(t *testing.T) {
 func TestARuleTakenOutIsLifted(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "A rule taken out is lifted",
-		stage:   "0-bootstrap",
-		file:    "rule-lifted.tftest.hcl",
-		config:  "rule-lifted.org.yaml",
-		planRun: "plan_with_the_rule_taken_out",
-		want:    []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
-		wantRE:  []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
+		name:     "A rule taken out is lifted",
+		stage:    "0-bootstrap",
+		file:     "rule-lifted.tftest.hcl",
+		orgSetup: "rule-lifted",
+		planRun:  "plan_with_the_rule_taken_out",
+		want:     []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
+		wantRE:   []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
 	})
 }
 
@@ -263,10 +263,10 @@ func TestARuleTakenOutIsLifted(t *testing.T) {
 func TestConfiguredGroupRolesAreGrantedToTheGroup(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:   "Configured group roles are granted to the group",
-		stage:  "0-bootstrap",
-		file:   "group-roles.tftest.hcl",
-		config: "group-roles.org.yaml",
+		name:     "Configured group roles are granted to the group",
+		stage:    "0-bootstrap",
+		file:     "group-roles.tftest.hcl",
+		orgSetup: "group-roles",
 	})
 }
 
@@ -289,9 +289,9 @@ func TestARoleForAPersonIsRefused(t *testing.T) {
 		name:       "A role for a person is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-person-role.tftest.hcl",
-		config:     "refuse-person-role.org.yaml",
+		orgSetup:   "refuse-person-role",
 		failingRun: "role_for_a_person_is_refused",
-		want:       []string{"config/gcp/org.yaml names user:alice@example.com under groups.organization"},
+		want:       []string{"config/gcp/org-setup/organization/.config.yaml names user:alice@example.com"},
 	})
 }
 
@@ -315,9 +315,9 @@ func TestAnAddressInTheConfigurationIsRefused(t *testing.T) {
 		name:       "An address in the configuration is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-contact-address.tftest.hcl",
-		config:     "refuse-contact-address.org.yaml",
+		orgSetup:   "refuse-contact-address",
 		failingRun: "address_in_the_configuration_is_refused",
-		want:       []string{"config/gcp/org.yaml names alice@example.com under contacts"},
+		want:       []string{"config/gcp/org-setup/organization/.config.yaml names alice@example.com under contacts"},
 	})
 }
 

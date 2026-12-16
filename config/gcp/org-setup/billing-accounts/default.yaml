@@ -1,0 +1,8 @@
+# The billing account (the setting BILLING_ACCOUNT): roles on it, granted additively.
+iam_by_principals:
+  group:gcp-billing-admins@tunnel49.net:
+    - roles/billing.admin
+  $iam_principals:service_accounts/iac-0/tackler-bootstrap-rw:
+    - roles/billing.admin
+  $iam_principals:service_accounts/iac-0/tackler-workloads-rw:
+    - roles/billing.user # link unit projects to billing

@@ -1,0 +1,6 @@
+# List rules (see iam.yaml): the only values allowed.
+gcp.resourceLocations:
+  rules:
+    - allow:
+        values:
+          - in:eu-locations

@@ -1,0 +1,13 @@
+# The seed project (the setting SEED_PROJECT), made by hand (docs/bootstrap.md): what stage 0's
+# read-write identity may do there, beyond its state (tofu/0-bootstrap/access.tf). No project
+# settings: stage 0 doesn't make this project.
+iam_by_principals:
+  $iam_principals:service_accounts/iac-0/tackler-bootstrap-rw:
+    - roles/cloudkms.admin
+    - roles/iam.workloadIdentityPoolAdmin
+    - roles/iam.serviceAccountAdmin
+    - roles/secretmanager.admin
+    - roles/iam.roleAdmin
+    - roles/storage.admin
+    - roles/serviceusage.serviceUsageAdmin
+    - roles/artifactregistry.admin # the sign-in service's image repository and its grant

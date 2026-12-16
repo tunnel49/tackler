@@ -1,0 +1,5 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "The bootstrap read-write identity gets
+# its configured roles": tackler-bootstrap-rw gets one role on the seed project, one on the
+# organization and one on the billing account.
+tackler:
+  approver_github_id: '424242'

@@ -1,0 +1,42 @@
+# The organization (tofu/0-bootstrap/organization.tf and access.tf).
+
+# Essential contacts: who gets Google's security, billing and outage mail.
+# `$email_addresses:alerts`, the only entry allowed, stands for the address in the repository
+# variable GCP_ALERT_EMAIL (setting ALERT_EMAIL), which keeps a personal address out of the
+# repository. An outside address, not a group: Cloud Identity Free has no mailboxes, and a group
+# member would get the group's roles.
+contacts:
+  $email_addresses:alerts:
+    - SECURITY
+    - BILLING
+    - TECHNICAL
+    - LEGAL
+    - SUSPENSION
+    - PRODUCT_UPDATES
+
+# Roles on the organization, granted additively (one member at a time, never the whole policy).
+# Groups (group:<address>, made by hand in Cloud Identity, docs/bootstrap.md): roles go to groups
+# only, and only admin accounts are members: any member gets the group's roles. Tackler's
+# identities ($iam_principals:service_accounts/iac-0/tackler-<stage>-rw): only the three
+# read-write identities may be named; a read-only identity holds nothing beyond its own state,
+# and stage 0 refuses an entry for one (tofu/0-bootstrap/checks.tf). Stage 0 is the only stage
+# with organization-wide power.
+iam_by_principals:
+  group:gcp-organization-admins@tunnel49.net:
+    - roles/resourcemanager.organizationAdmin
+    - roles/orgpolicy.policyAdmin
+    - roles/resourcemanager.folderAdmin
+    - roles/resourcemanager.projectCreator
+    - roles/billing.user
+    - roles/iam.securityAdmin
+  group:gcp-billing-admins@tunnel49.net:
+    - roles/billing.viewer
+  $iam_principals:service_accounts/iac-0/tackler-bootstrap-rw:
+    - roles/resourcemanager.organizationAdmin
+    - roles/resourcemanager.folderAdmin
+    - roles/resourcemanager.projectCreator
+    - roles/orgpolicy.policyAdmin
+    - roles/logging.admin
+    - roles/essentialcontacts.admin
+    - roles/bigquery.admin
+    - roles/serviceusage.serviceUsageAdmin

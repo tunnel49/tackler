@@ -6,7 +6,7 @@
 
 ## 2. Stage 0 reads `config/gcp/org-setup/` (organization-baseline, stage-access, stage-code, bootstrap-targets)
 
-- [ ] 2.1 The harness gives a scenario its own `org-setup` dataset directory in place of the copy's (replaces `<scenario>.org.yaml`); move the `0-bootstrap/*.org.yaml` fixtures and the helper modules `set-logs-project` and `set-policies` to the new files
+- [x] 2.1 The harness gives a scenario its own `org-setup` dataset directory in place of the copy's (replaces `<scenario>.org.yaml`); move the `0-bootstrap/*.org.yaml` fixtures and the helper modules `set-logs-project` and `set-policies` to the new files
 - [ ] 2.2 Scenario "Configured roles reach the read-write identities"
 - [ ] 2.3 Scenario "A role for a read-only identity is refused"
 - [ ] 2.4 Scenario "A role for an unknown identity is refused"

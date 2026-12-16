@@ -187,10 +187,10 @@ func TestApprovedAppImportRunsAddVersionsToTheSignInSecretAndReadNone(t *testing
 func TestARunCountsAsApprovedOnlyWhenTheApproverStartedItsFirstAttempt(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:   "A run counts as approved only when the approver started its first attempt",
-		stage:  "0-bootstrap",
-		file:   "approved-run.tftest.hcl",
-		config: "approved-run.org.yaml",
+		name:     "A run counts as approved only when the approver started its first attempt",
+		stage:    "0-bootstrap",
+		file:     "approved-run.tftest.hcl",
+		orgSetup: "approved-run",
 	})
 }
 
@@ -240,10 +240,10 @@ func TestStage1sReadWriteIdentityReadsWhatStage0HandsOn(t *testing.T) {
 func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:   "Configured roles reach the read-write identities",
-		stage:  "0-bootstrap",
-		file:   "configured-roles.tftest.hcl",
-		config: "configured-roles.org.yaml",
+		name:     "Configured roles reach the read-write identities",
+		stage:    "0-bootstrap",
+		file:     "configured-roles.tftest.hcl",
+		orgSetup: "configured-roles",
 	})
 }
 
@@ -256,12 +256,12 @@ func TestARoleForAReadOnlyIdentityIsRefused(t *testing.T) {
 		name:       "A role for a read-only identity is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-read-only-role.tftest.hcl",
-		config:     "refuse-read-only-role.org.yaml",
+		orgSetup:   "refuse-read-only-role",
 		failingRun: "read_only_role_is_refused",
 		// design.md, Decision 8: the precondition's message.
 		want: []string{
-			"config/gcp/org.yaml gives bootstrap-ro a role under stages.seed_project",
-			"read-only identities hold no role",
+			"config/gcp/org-setup/projects/core/iac-0.yaml gives tackler-bootstrap-ro a role",
+			"read-only identities get no role",
 		},
 	})
 }
@@ -273,11 +273,11 @@ func TestARoleForAnUnknownIdentityIsRefused(t *testing.T) {
 		name:       "A role for an unknown identity is refused",
 		stage:      "0-bootstrap",
 		file:       "refuse-unknown-identity.tftest.hcl",
-		config:     "refuse-unknown-identity.org.yaml",
+		orgSetup:   "refuse-unknown-identity",
 		failingRun: "unknown_identity_is_refused",
 		// design.md, Decision 8: the precondition's message.
 		want: []string{
-			"config/gcp/org.yaml names audit-rw under stages.organization",
+			"config/gcp/org-setup/organization/.config.yaml names tackler-audit-rw",
 			"not an identity of Tackler",
 		},
 	})

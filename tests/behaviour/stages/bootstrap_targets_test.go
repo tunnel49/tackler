@@ -186,10 +186,10 @@ func TestApprovedApplyRunsActAsTheReadWriteIdentitiesAndFindTheKeys(t *testing.T
 func TestTheBootstrapReadWriteIdentityGetsItsConfiguredRoles(t *testing.T) {
 	t.Parallel()
 	runTargetedScenario(t, scenario{
-		name:   "The bootstrap read-write identity gets its configured roles",
-		stage:  "0-bootstrap",
-		file:   "bootstrap-configured-roles.tftest.hcl",
-		config: "bootstrap-configured-roles.org.yaml",
+		name:     "The bootstrap read-write identity gets its configured roles",
+		stage:    "0-bootstrap",
+		file:     "bootstrap-configured-roles.tftest.hcl",
+		orgSetup: "bootstrap-configured-roles",
 	})
 }
 
@@ -226,9 +226,9 @@ func TestARoleForAReadOnlyIdentityIsRefusedInALimitedPlan(t *testing.T) {
 		name:       "A role for a read-only identity is refused in a limited plan",
 		stage:      "0-bootstrap",
 		file:       "bootstrap-refuse-read-only-role.tftest.hcl",
-		config:     "refuse-read-only-role.org.yaml",
+		orgSetup:   "refuse-read-only-role",
 		failingRun: "read_only_role_is_refused_in_a_limited_plan",
-		want:       []string{"config/gcp/org.yaml gives bootstrap-ro a role under stages.seed_project"},
+		want:       []string{"config/gcp/org-setup/projects/core/iac-0.yaml gives tackler-bootstrap-ro a role"},
 	})
 }
 
