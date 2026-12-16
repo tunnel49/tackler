@@ -1,0 +1,4 @@
+# Test dataset (config/gcp/org-setup/) for the scenario "A FAST file Tackler doesn't read is
+# refused": it also holds projects/core/billing-0.yaml.
+tackler:
+  approver_github_id: '424242'

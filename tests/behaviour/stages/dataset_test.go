@@ -17,3 +17,16 @@ func TestAFASTKeyTacklerDoesntApplyIsRefused(t *testing.T) {
 		want:       []string{"config/gcp/org-setup/projects/core/log-0.yaml holds services"},
 	})
 }
+
+// Scenario: A FAST file Tackler doesn't read is refused
+func TestAFASTFileTacklerDoesntReadIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A FAST file Tackler doesn't read is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-fast-file.tftest.hcl",
+		orgSetup:   "with-billing-project",
+		failingRun: "fast_file_is_refused",
+		want:       []string{"config/gcp/org-setup/projects/core/billing-0.yaml"},
+	})
+}

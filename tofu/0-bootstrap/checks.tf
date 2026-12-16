@@ -47,6 +47,10 @@ locals {
     "projects/core/iac-0.yaml"      = ["iam_by_principals"]
     "projects/core/log-0.yaml"      = ["descriptive_name", "log_buckets", "log_buckets.audit-logs", "log_buckets.audit-logs.retention"]
   }
+  unread_files = [
+    for f in keys(local.dataset) : f
+    if !contains(keys(local.applied_keys), f) && !contains(local.policy_files, f)
+  ]
   key_paths = {
     for f in keys(local.applied_keys) : f => concat(
       try(keys(local.dataset[f]), []),
@@ -93,6 +97,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = local.units_folder_name == "units"
       error_message = "${local.dataset_name}/${local.units_folder_file} names the folder ${local.units_folder_name}: the folder is units, made by stage 0"
+    }
+    precondition {
+      condition     = length(local.unread_files) == 0
+      error_message = join("\n", [for f in local.unread_files : "${local.dataset_name}/${f}: a file stage 0 doesn't read"])
     }
     precondition {
       condition     = length(local.unapplied_keys) == 0

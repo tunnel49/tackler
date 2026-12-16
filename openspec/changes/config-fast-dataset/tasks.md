@@ -39,7 +39,7 @@
 - [x] 2.31 Scenario "The baseline's objects have main's names"
 - [x] 2.32 Scenario "Another name for the units folder is refused"
 - [x] 2.33 Scenario "A FAST key Tackler doesn't apply is refused"
-- [ ] 2.34 Scenario "A FAST file Tackler doesn't read is refused"
+- [x] 2.34 Scenario "A FAST file Tackler doesn't read is refused"
 - [ ] 2.35 Scenario "Stage 0 plans what it planned before the move"
 - [ ] 2.36 Scenario "The bootstrap set is the same"
 - [ ] 2.37 The stage's own tests (`tofu/0-bootstrap/tests/`) and the new-organization run's copy (`internal/bootstrap/neworg_test.go`) use the new files
