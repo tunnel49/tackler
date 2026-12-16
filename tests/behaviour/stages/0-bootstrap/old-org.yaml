@@ -1,3 +1,6 @@
+# The old configuration file config/gcp/org.yaml, as it was before the move into FAST's dataset
+# layout (change config-fast-dataset), for the scenario "The old configuration file is refused".
+
 # The Google Cloud organization tunnel49.net, as stage 0 (tofu/0-bootstrap) grants access to it.
 # Edit here, not in the .tf files. docs/design.md, Access.
 

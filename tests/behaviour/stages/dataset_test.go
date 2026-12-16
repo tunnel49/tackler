@@ -43,3 +43,16 @@ func TestAProjectKeyTacklerDoesntApplyIsRefused(t *testing.T) {
 		want:           []string{"config/gcp/project-factory/projects/weave/example.yaml holds iam"},
 	})
 }
+
+// Scenario: The old configuration file is refused
+func TestTheOldConfigurationFileIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "The old configuration file is refused",
+		stage:      "0-bootstrap",
+		file:       "refuse-old-config.tftest.hcl",
+		plant:      map[string]string{"config/gcp/org.yaml": "old-org.yaml"},
+		failingRun: "old_configuration_is_refused",
+		want:       []string{"config/gcp/org.yaml"},
+	})
+}

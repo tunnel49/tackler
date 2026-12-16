@@ -51,6 +51,11 @@ locals {
     for f in keys(local.dataset) : f
     if !contains(keys(local.applied_keys), f) && !contains(local.policy_files, f)
   ]
+  # config/gcp/ holds the two datasets and nothing else (such as the old org.yaml or units.yaml).
+  gcp_files = [
+    for f in fileset("${path.module}/../../config/gcp", "**") : f
+    if !startswith(f, "org-setup/") && !startswith(f, "project-factory/")
+  ]
   key_paths = {
     for f in keys(local.applied_keys) : f => concat(
       try(keys(local.dataset[f]), []),
@@ -97,6 +102,10 @@ resource "terraform_data" "config" {
     precondition {
       condition     = local.units_folder_name == "units"
       error_message = "${local.dataset_name}/${local.units_folder_file} names the folder ${local.units_folder_name}: the folder is units, made by stage 0"
+    }
+    precondition {
+      condition     = length(local.gcp_files) == 0
+      error_message = join("\n", [for f in local.gcp_files : "config/gcp/${f}: config/gcp/ holds only the datasets org-setup/ and project-factory/"])
     }
     precondition {
       condition     = length(local.unread_files) == 0

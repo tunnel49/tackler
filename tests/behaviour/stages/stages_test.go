@@ -89,6 +89,9 @@ type scenario struct {
 	// projectFactory is the dataset directory under tests/behaviour/stages/<stage>/datasets/
 	// that replaces config/gcp/project-factory/; "" keeps the repository's.
 	projectFactory string
+	// plant maps a path in the tree (such as config/gcp/org.yaml) to a file under
+	// tests/behaviour/stages/<stage>/ written there.
+	plant map[string]string
 	// labels is the labels file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/labels.yaml; "" keeps the repository's.
 	labels string
@@ -423,6 +426,15 @@ func prepare(t *testing.T, sc scenario) string {
 	}
 	if sc.projectFactory != "" {
 		withDataset(t, filepath.Join(sc.stage, datasetsDir, sc.projectFactory), filepath.Join(tree, "config", "gcp", "project-factory"))
+	}
+	for path, name := range sc.plant {
+		data, err := os.ReadFile(filepath.Join(sc.stage, name))
+		if err != nil {
+			t.Fatalf("file to plant: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, filepath.FromSlash(path)), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if sc.labels != "" {
 		data, err := os.ReadFile(filepath.Join(sc.stage, sc.labels))
