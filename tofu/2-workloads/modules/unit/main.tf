@@ -15,9 +15,9 @@ variable "billing_account" {
 }
 
 variable "projects" {
-  description = "name → { apis, integrity_tier, data_class }, from config/gcp/units.yaml."
+  description = "name → { services, integrity_tier, data_class }, from config/gcp/project-factory/ (folders/<unit>/<name>.yaml)."
   type = map(object({
-    apis           = optional(list(string), [])
+    services       = optional(list(string), [])
     integrity_tier = string
     data_class     = string
   }))
@@ -56,7 +56,7 @@ module "project" {
   name            = each.key
   folder_id       = var.folder_id
   billing_account = var.billing_account
-  apis            = each.value.apis
+  apis            = each.value.services
   integrity_tier  = each.value.integrity_tier
   data_class      = each.value.data_class
 }

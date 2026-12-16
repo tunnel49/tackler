@@ -18,7 +18,7 @@ func TestEachUnitGetsAFolderInsideUnits(t *testing.T) {
 		name:  "Each unit gets a folder inside units",
 		stage: "1-resman",
 		file:  "unit-folders.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		units: "weave-and-lab.project-factory",
 	})
 }
 
@@ -41,7 +41,7 @@ func TestTheFourRolesOnEachUnitFolder(t *testing.T) {
 		name:  "The four roles on each unit folder",
 		stage: "1-resman",
 		file:  "unit-folder-roles.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		units: "weave-and-lab.project-factory",
 	})
 }
 
@@ -84,7 +84,7 @@ func TestStage1GrantsNothingOutsideUnitFolders(t *testing.T) {
 		name:  "Stage 1 grants nothing outside unit folders",
 		stage: "1-resman",
 		file:  "grants-only-unit-folders.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		units: "weave-and-lab.project-factory",
 	})
 }
 
@@ -97,7 +97,7 @@ func TestStage2sReadOnlyIdentityGetsNoRoleOnAUnitFolder(t *testing.T) {
 		name:  "Stage 2's read-only identity gets no role on a unit folder",
 		stage: "1-resman",
 		file:  "workloads-ro-no-unit-role.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		units: "weave-and-lab.project-factory",
 	})
 }
 
@@ -110,7 +110,7 @@ func TestTheUnitFoldersIDsAreHandedOn(t *testing.T) {
 		name:  "The unit folders' IDs are handed on",
 		stage: "1-resman",
 		file:  "unit-folders-handed-on.tftest.hcl",
-		units: "weave-and-lab.units.yaml",
+		units: "weave-and-lab.project-factory",
 	})
 }
 
@@ -153,14 +153,14 @@ func TestStage1HandsOnNothingElse(t *testing.T) {
 
 // Scenario: A unit taken out of the configuration
 // (Stage 1 reads its units with file(), so the scenario file's helper module take-lab-out/ writes
-// the stage copy's units.yaml between the apply and the plan; see unit-taken-out.tftest.hcl.)
+// the stage copy's config/gcp/project-factory/ between the apply and the plan; see unit-taken-out.tftest.hcl.)
 func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A unit taken out of the configuration",
 		stage:      "1-resman",
 		file:       "unit-taken-out.tftest.hcl",
-		units:      "weave-and-lab.units.yaml",
+		units:      "weave-and-lab.project-factory",
 		failingRun: "plan_with_weave_only",
 		want:       []string{`google_folder.unit["lab"]`},
 	})

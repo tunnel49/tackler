@@ -1,8 +1,8 @@
 # Scenario: The ID is kept
 # (openspec/specs/unit-projects/spec.md.)
-# Run 1 applies stage 2 with the test projects (test-projects.units.yaml). Stage 2 reads its
-# projects from config/gcp/units.yaml with file(), not from an input, so run 2 applies the
-# helper module set-units/, which writes the copy's units.yaml with example's data class
+# Run 1 applies stage 2 with the test projects (test-projects.project-factory/). Stage 2 reads its
+# projects from config/gcp/project-factory/ with file(), not from an input, so run 2 applies the
+# helper module set-units/, which writes the copy's config/gcp/project-factory/ with example's data class
 # confidential. Run 3 plans stage 2 again on run 1's state: each project's ID must be known in
 # the plan (an ID drawn again would be known only after apply) and still have the shape of a
 # drawn ID. The Go test reads its plan (tofu test -verbose prints it): nothing added or
@@ -63,21 +63,21 @@ run "make_example_confidential" {
   }
 
   variables {
-    units = <<-YAML
-      weave:
-        projects:
-          example:
-            apis:
-              - run.googleapis.com
-              - storage.googleapis.com
-            integrity_tier: product
-            data_class: confidential
-      lab:
-        projects:
-          trial:
-            integrity_tier: sandbox
-            data_class: public
-    YAML
+    files = {
+      "folders/weave/.config.yaml" = ""
+      "folders/weave/example.yaml" = <<-YAML
+        services:
+        - run.googleapis.com
+        - storage.googleapis.com
+        integrity_tier: product
+        data_class: confidential
+      YAML
+      "folders/lab/.config.yaml"   = ""
+      "folders/lab/trial.yaml"     = <<-YAML
+        integrity_tier: sandbox
+        data_class: public
+      YAML
+    }
   }
 }
 

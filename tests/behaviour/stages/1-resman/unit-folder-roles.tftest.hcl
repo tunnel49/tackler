@@ -1,6 +1,6 @@
 # Scenario: The four roles on each unit folder
 # (openspec/specs/unit-folders/spec.md.)
-# Runs with units weave and lab (weave-and-lab.units.yaml). The grants are read by address:
+# Runs with units weave and lab (weave-and-lab.project-factory/). The grants are read by address:
 # google_folder_iam_member.unit, one member at a time.
 
 mock_provider "google" {}

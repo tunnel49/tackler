@@ -183,7 +183,7 @@ project's APIs those objects use, the folder `units` under the organization, and
 `tofu/1-resman/` decides where each unit lives and what stage 2 may do there. Planned as
 `tackler-resman-ro`, applied as `tackler-resman-rw`, like stage 0.
 
-- **Folders:** one `google_folder.unit` per unit in `config/gcp/units.yaml` (read with `file()`,
+- **Folders:** one `google_folder.unit` per unit in `config/gcp/project-factory/` (`folders/<unit>/.config.yaml`, read with `fileset()`,
   from the repository, not from Google Cloud), directly inside the folder `units`, the unit's
   name as display name. Main's one unit, `weave`, stays.
 - **The `units` folder's ID, from stage 0:** a data source reads `outputs/0-bootstrap.json` from
@@ -202,7 +202,7 @@ project's APIs those objects use, the folder `units` under the organization, and
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage 2 reads it.
 - **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
-  one (a unit taken out of `units.yaml`) fails, naming it. New compared with main. Removing a
+  one (a unit taken out of `config/gcp/project-factory/`) fails, naming it. New compared with main. Removing a
   unit is by hand: a person deletes the folder and removes it from stage 1's state; there is no
   exception path in the code.
 - **Labels:** stage 1 makes nothing that takes labels (folders take none).
@@ -222,8 +222,8 @@ module per kind of object (so far `modules/labels` and `modules/repos`), each un
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
 hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
 
-- **Projects:** for each project a unit lists in `config/gcp/units.yaml` (`projects:` name →
-  `apis`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
+- **Projects:** for each project a unit lists in `config/gcp/project-factory/` (`folders/<unit>/<name>.yaml`:
+  `services`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
   `var.billing_account`; display name `t49-<unit>-<name>` (at most 30 characters); labels
   `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit`, `tackler-role` (the name),
   `integrity-tier`, `data-class`. Main's classes only (integrity tier `control`, `product`,
@@ -238,7 +238,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **APIs:** one `google_project_service` per listed API, with `disable_on_destroy` and
   `disable_dependent_services` false: taking one out never turns it off.
 - **No deletes:** projects have `prevent_destroy`, as stage 1's unit folders, so a plan that
-  would destroy or replace one (taken out of `units.yaml`, or renamed without its `moved`
+  would destroy or replace one (taken out of `config/gcp/project-factory/`, or renamed without its `moved`
   block) fails, naming it. A rename takes one `moved` block for the entry
   (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
@@ -1318,11 +1318,11 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
-  name its own `units.yaml` (stage 1), which replaces the copy's `config/gcp/units.yaml`; a
+  name its own `project-factory/` directory, which replaces the copy's `config/gcp/project-factory/`; a
   directory beside its `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). Stage 1
-  reads its units with `file()`, not from an input, so "A unit taken out of the configuration"
+  reads its units with `fileset()`, not from an input, so "A unit taken out of the configuration"
   applies the helper module `take-lab-out/` between two runs of the stage: it rewrites the test
-  copy's `units.yaml` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by
+  copy's `config/gcp/project-factory/` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by
   reference with stand-ins no input could build, the APIs' `depends_on`) are
   `tofu/<stage>/tests/*.tftest.hcl`, run by the same harness (`own_tests_test.go`).
 - Stage 2's: the harness builds Tackler's provider once per run into an unpacked mirror and

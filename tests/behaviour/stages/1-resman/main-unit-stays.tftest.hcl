@@ -1,6 +1,6 @@
 # Scenario: Main's unit stays
 # (openspec/specs/unit-folders/spec.md.)
-# Runs with the repository's config/gcp/units.yaml.
+# Runs with the repository's config/gcp/project-factory/.
 
 mock_provider "google" {}
 
@@ -21,6 +21,6 @@ run "mains_unit_stays" {
 
   assert {
     condition     = contains([for f in google_folder.unit : f.display_name if f.parent == "folders/111111111111"], "weave")
-    error_message = "no folder with display name weave is planned inside folders/111111111111 with the repository's config/gcp/units.yaml"
+    error_message = "no folder with display name weave is planned inside folders/111111111111 with the repository's config/gcp/project-factory/"
   }
 }

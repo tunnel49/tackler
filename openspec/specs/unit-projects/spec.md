@@ -2,7 +2,8 @@
 
 ## Purpose
 
-Stage `2-workloads`' Google part: the projects each unit lists in `config/gcp/units.yaml`, made in
+Stage `2-workloads`' Google part: the projects each unit lists in `config/gcp/project-factory/` (Fabric FAST's project-factory
+dataset: `folders/<unit>/<name>.yaml`), made in
 the unit's folder that stage 1 hands on, with a kept random ID, labels that say what they are,
 their APIs turned on, and never deleted by a plan.
 
@@ -17,7 +18,7 @@ project `example` (APIs `run.googleapis.com` and `storage.googleapis.com`, integ
 ## Requirements
 
 ### Requirement: Stage 2 makes each listed project in its unit's folder
-For every project a unit lists in `config/gcp/units.yaml`, stage 2 SHALL make exactly one project
+For every project a unit lists in `config/gcp/project-factory/`, stage 2 SHALL make exactly one project
 in that unit's folder, as handed on by stage 1, linked to the billing account its inputs name, and
 SHALL make no other project.
 
@@ -27,7 +28,7 @@ SHALL make no other project.
 - **AND** each is linked to billing account `0A0A0A-1B1B1B-2C2C2C`
 
 #### Scenario: Main's unit lists no project
-- **WHEN** stage 2 is planned with the test inputs and the repository's `config/gcp/units.yaml`
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/gcp/project-factory/`
 - **THEN** the plan succeeds and plans no project
 
 ### Requirement: A project's ID is random and kept for its life

@@ -1,6 +1,6 @@
 # Scenario: A project without a data class is refused
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects but example without a data class (no-data-class.units.yaml); the
+# Runs with the test projects but example without a data class (no-data-class.project-factory/); the
 # Go test checks that the plan fails naming weave and example.
 
 mock_provider "github" {

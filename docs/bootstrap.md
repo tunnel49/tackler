@@ -131,7 +131,7 @@ stage 0 handed anything on, a Plan run likewise shows a stage 0 change first (th
 two grants) and stops there; stage 1 is planned in the run after its Apply. The same goes for an
 organization whose stage 0 was applied before `tackler-resman-rw`'s `outputs/` grants were
 narrowed (it now writes only `outputs/1-resman.json` and reads `outputs/0-bootstrap.json`). Stage
-1's first Plan shows a folder inside `units` for each unit in `config/gcp/units.yaml` (`weave`),
+1's first Plan shows a folder inside `units` for each unit in `config/gcp/project-factory/` (`weave`),
 its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
 
 Stage 0's first Plan also shows the organization baseline (`config/gcp/org-setup/`): folder

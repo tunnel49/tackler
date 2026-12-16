@@ -1,7 +1,7 @@
 # Scenario: A project taken out of the configuration
 # (openspec/specs/unit-projects/spec.md.)
-# Run 1 applies stage 2 with the test projects (test-projects.units.yaml). Run 2 applies the
-# helper module set-units/, which writes the copy's units.yaml with lab's trial taken out (lab
+# Run 1 applies stage 2 with the test projects (test-projects.project-factory/). Run 2 applies the
+# helper module set-units/, which writes the copy's config/gcp/project-factory/ with lab's trial taken out (lab
 # still listed, with no project). Run 3 plans stage 2 again on run 1's state: that plan must
 # fail. The Go test reads its message, which must name trial.
 
@@ -51,17 +51,17 @@ run "take_trial_out" {
   }
 
   variables {
-    units = <<-YAML
-      weave:
-        projects:
-          example:
-            apis:
-              - run.googleapis.com
-              - storage.googleapis.com
-            integrity_tier: product
-            data_class: internal
-      lab: {}
-    YAML
+    files = {
+      "folders/weave/.config.yaml" = ""
+      "folders/weave/example.yaml" = <<-YAML
+        services:
+        - run.googleapis.com
+        - storage.googleapis.com
+        integrity_tier: product
+        data_class: internal
+      YAML
+      "folders/lab/.config.yaml"   = ""
+    }
   }
 }
 
