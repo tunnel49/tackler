@@ -84,7 +84,7 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 		}
 		atHead, err := p.plan(headTree, "head", s, scenario)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s can't be planned at the head with its scenario: %w", s, err)
 		}
 		fmt.Fprintf(&b, "#### %s\n\n", s)
 		if info, err := os.Stat(filepath.Join(baseTree, "tofu", s)); err != nil || !info.IsDir() {

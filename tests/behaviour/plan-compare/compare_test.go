@@ -399,3 +399,12 @@ func TestAStageWithoutAPlanningScenario(t *testing.T) {
 	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead})
 	fails(t, scenario, res, "1-demo has no planning scenario ("+scenarioFile("1-demo")+")")
 }
+
+// Scenario: A stage the head can't plan
+func TestAStageTheHeadCantPlan(t *testing.T) {
+	const scenario = "A stage the head can't plan"
+	atBase := tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x" }`})
+	atHead := tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = var.missing }`})
+	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead})
+	fails(t, scenario, res, "1-demo can't be planned at the head", "Reference to undeclared input variable")
+}
