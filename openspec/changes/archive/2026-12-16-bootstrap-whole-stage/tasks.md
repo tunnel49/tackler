@@ -8,5 +8,5 @@
 
 ## 2. Remove the bootstrap set
 
-- [ ] 2.1 Remove `tofu/0-bootstrap/bootstrap.targets`, the bootstrap-set scenarios and their Go tests, and the harness marker
-- [ ] 2.2 Update the stage 0 comments, CLAUDE.md, docs/bootstrap.md, docs/design.md, docs/fast.md and the spec's Purpose
+- [x] 2.1 Remove `tofu/0-bootstrap/bootstrap.targets`, the bootstrap-set scenarios and their Go tests, and the harness marker
+- [x] 2.2 Update the stage 0 comments, CLAUDE.md, docs/bootstrap.md, docs/design.md, docs/fast.md and the spec's Purpose

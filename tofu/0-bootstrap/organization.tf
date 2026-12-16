@@ -141,7 +141,7 @@ resource "google_essential_contacts_contact" "org" {
   language_tag                        = "en"
   notification_category_subscriptions = each.value
   lifecycle {
-    # Not a required input: the first run, limited to bootstrap.targets, plans no contact.
+    # Not a required input, so a plan without it fails here, naming the setting.
     precondition {
       condition     = var.alert_email != null
       error_message = "stage 0 needs the input alert_email (the setting ALERT_EMAIL), the address Google's mail goes to"

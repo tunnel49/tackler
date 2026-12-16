@@ -52,8 +52,8 @@ func SettingsFrom(environ []string) (Settings, error) {
 
 // Usage names the program's two jobs (design.md Decision 1 of bootstrap-runs-stage-0).
 const Usage = `usage: gcp-bootstrap [access]
-  (no argument)  set up a new organization: run stage 0's own code, limited to its
-                 bootstrap set, and move its state into the state bucket
+  (no argument)  set up a new organization: apply the whole of stage 0's own code
+                 and move its state into the state bucket
   access         the access sweep, for an organization set up from main (the cut-over)
 Settings come from the environment; PLAN=1 previews (docs/bootstrap.md).`
 

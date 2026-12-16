@@ -92,7 +92,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
   `disable_dependent_services` false: no plan turns an API off. Every resource in the seed
-  project has `depends_on` on them, so a run limited to a few resources turns them on first
+  project has `depends_on` on them, so a run on a new seed project turns them on first
   (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
   (turning an API on creates nothing).
@@ -103,18 +103,10 @@ project's APIs those objects use, the folder `units` under the organization, and
   `units` folder's numeric ID, and nothing else (nothing secret). Stage 1 needs the ID, which
   exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
   `handed_on` lets `bootstrap-rw` write it and `resman-ro` and `resman-rw` read it (`resman-rw`
-  for the new plan Apply makes). Not in the bootstrap set, as the folder isn't.
-- **Bootstrap set** (spec: `bootstrap-targets`): `tofu/0-bootstrap/bootstrap.targets` names, one
-  whole-resource address per line in `tofu … -target-file` form, what the first run on a new
-  organization creates: the APIs, the pool and provider, the ring, the three state keys and four
-  App keys (empty; Plan finds every key by label), the bucket, the six accounts,
-  `tacklerKeyLister`, and the grants Plan and Apply of stage 0 need (impersonation, `list_keys`,
-  `find_keys`, state keys and bucket, the configured roles on the seed project, organization and
-  billing account). OpenTofu adds each target's dependencies, so `terraform_data.config` (the
-  configuration check) comes too. The first normal Apply creates the rest (Gandi secrets, folder
-  `units` and the object stage 0 hands on, the `outputs/` grants, App key grants, the app-import
-  roles, the whole organization baseline). The bootstrap program's
-  new-organization run applies it (below; `docs/bootstrap.md`).
+  for the new plan Apply makes).
+- **First run:** the bootstrap program's new-organization run applies the whole of stage 0
+  (below; `docs/bootstrap.md`), as Fabric FAST's first run applies `0-org-setup`; Plan and
+  Apply take over from the next change (change `bootstrap-whole-stage`, tackler#155).
 - **Organization baseline** (`organization.tf`, from `config/gcp/org-setup/`; main's names and
   resource addresses, so the cut-over carries main's state entries over): folder `foundation`
   under the organization (`prevent_destroy`); the admin groups' roles on the organization and
@@ -136,9 +128,9 @@ project's APIs those objects use, the folder `units` under the organization, and
   `integrity-tier=control`, `data-class=confidential`) say what it is. `prevent_destroy` and
   `deletion_policy = "PREVENT"`.
 - **The alert address:** `alert_email` is sensitive and has a null default; the contact's
-  precondition refuses a plan without it. So a full plan without it fails naming it, while the
-  first run (the bootstrap set holds no contact) needs none; `stage plan` and `stage apply`
-  still stop without `ALERT_EMAIL`, as for every declared input. Sensitive, not ephemeral: the
+  precondition refuses a plan without it. So a plan without it fails naming it; `stage plan`,
+  `stage apply` and the bootstrap program stop without `ALERT_EMAIL` before that, as for every
+  setting they need. Sensitive, not ephemeral: the
   contact keeps the address in the state, but no plan text shows it.
 - **Still by hand:** the seed project as a project, the Cloud Identity groups and their
   members, the billing export switch (a Console click, `docs/bootstrap.md`), the GitHub Apps
@@ -878,8 +870,8 @@ stage's state. Two jobs: with no argument the **new-organization run**, with `ac
 
 ### New-organization run
 
-Runs stage 0's own code once, limited to `bootstrap.targets`, and hands its state to the bucket,
-so Plan and Apply can take stage 0 over. No creation logic of its own; its `gcloud` calls only
+Applies the whole of stage 0's own code once and hands its state to the bucket, so Plan and
+Apply take stage 0 over. No creation logic of its own; its `gcloud` calls only
 read.
 
 - **Settings:** `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (digits; the operator reads
@@ -916,8 +908,8 @@ read.
   the operator's `GOOGLE_OAUTH_ACCESS_TOKEN` (`gcloud auth print-access-token`),
   `GOOGLE_BILLING_PROJECT=<seed>`, `USER_PROJECT_OVERRIDE=true` and stage 0's inputs as
   `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
-  projects describe`): (1) `init`; (2) `plan -target-file=<code>/…/bootstrap.targets
-  -out=<work>/bootstrap.tfplan` (a preview: without `-out`); (3) `apply` of that saved plan;
+  projects describe`): (1) `init`; (2) `plan -out=<work>/bootstrap.tfplan`, the whole stage,
+  `alert_email` from `ALERT_EMAIL` as `TF_VAR_alert_email` (never an argument, never printed) (a preview: without `-out`); (3) `apply` of that saved plan;
   (4) the override deleted, `init -migrate-state -force-copy -backend-config=bucket=<bucket>`;
   (5) `state list` with the stage key alone, then `gcloud storage objects describe
   gs://<bucket>/0-bootstrap/default.tfstate`; (6) the passphrase, local state, plan and `code/`
@@ -1331,12 +1323,6 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its own `labels.yaml`; plans between runs are read with `tofu test -verbose`; the rename runs
   plain `tofu` on a copy with the real provider, the fake GitHub API and a local backend
   (`liveStage`), as does "planned with no network".
-- Targeted stage scenarios (spec `bootstrap-targets`) hold the marker
-  `target = [terraform_data.BOOTSTRAP_TARGETS]` in a run's `plan_options`; the harness replaces it
-  with the addresses of the copied stage's `bootstrap.targets` (comments and blank lines left
-  out; an empty set is refused), so the run plans and applies only the bootstrap set and an
-  assertion on anything outside it fails. A stale address would plan nothing and still succeed,
-  so a text check compares each address with the stage's `resource` blocks.
 
 ## The steps issue (`manual-issue`)
 

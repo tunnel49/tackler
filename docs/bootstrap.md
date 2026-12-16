@@ -6,9 +6,9 @@ in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's
 two jobs, named by its argument:
 
 - **no argument: set up a new organization** (below). For an organization that has only the
-  seed project, billing and your access: it runs stage 0's own code once, limited to
-  `tofu/0-bootstrap/bootstrap.targets`, moves stage 0's state into the new state bucket and
-  prints the repository variables, so that Plan and Apply can take stage 0 over.
+  seed project, billing and your access: it applies the whole of stage 0's own code once, as
+  Fabric FAST's first run does, moves stage 0's state into the new state bucket and prints the
+  repository variables, so that Plan and Apply take stage 0 over.
 - **`access`: the access sweep**, a cut-over job for an organization set up from main (waits for
   adoption, tunnel49/tackler#48): it leaves the three read-only identities and the `plan`
   environment with exactly stage 0's minimal access.
@@ -32,8 +32,8 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 4. Downloads the OpenTofu release the pipeline pins (`TOFU_VERSION` and `TOFU_SHA256` in
    `.github/actions/install-toolchain/action.yaml`, read from your clone) and checks its SHA-256
    before running anything from it. A release that doesn't match stops it.
-5. Plans stage 0's code from your clone, limited to `bootstrap.targets`, prints the plan and
-   applies exactly that saved plan, with a local state encrypted with a one-time random
+5. Plans the whole of stage 0's code from your clone, prints the plan and applies exactly that
+   saved plan, with a local state encrypted with a one-time random
    passphrase.
 6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-bootstrap`), reads it back with that key alone, and only
@@ -46,7 +46,11 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 8. Prints the repository variables to set.
 
 It creates nothing itself: every object comes from stage 0's code, the stages' states from
-OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main).
+OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main), and the
+roles stage 0's read-write identity gets for the rest of the stage (`stages:` in
+`config/gcp/org-setup/organization/.config.yaml` and `billing-accounts/default.yaml`), since the
+run applies all of it. The Cloud Identity groups stage 0 grants to must exist first (made by
+hand; only admin accounts as members).
 
 You make the seed project yourself, before the run. Give it the display name `t49-seed` and an
 opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler project ID is
@@ -75,15 +79,18 @@ cd tackler
 export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
+read -r -p 'Alert address (as GCP_ALERT_EMAIL): ' ALERT_EMAIL; export ALERT_EMAIL
 echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
 PLAN=1 go run ./cmd/gcp-bootstrap
 ```
 
-`PROJECT`, `ORG`, `BILLING`, `REPO_ID` and `OWNER_ID` are needed (the last two digits only);
+`PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (these two digits only) and `ALERT_EMAIL`
+(the essential contacts' address, the same as the repository variable `GCP_ALERT_EMAIL`; the
+program passes it to stage 0 in OpenTofu's environment and never prints it) are needed;
 `REPO` defaults to `tunnel49/tackler`. A missing or malformed one stops it before any call,
 naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 
-`PLAN=1` previews: it prints the names, stage 0's plan limited to the bootstrap set, where the
+`PLAN=1` previews: it prints the names, the plan of the whole of stage 0, where the
 state will go (bucket and key), the stages' states it would start (only the missing ones) and the
 repository variables, and changes nothing in Google
 Cloud (it does write its work directory, below: the names, the downloaded release, a copy of the
@@ -119,28 +126,20 @@ Also set one the program doesn't print, since it is not in Google Cloud:
 
 All eight are read by Plan and Apply; a stage gets the settings it declares, and a declared one
 left unset stops the run with a message naming it (stage 0's Plan stops naming `ALERT_EMAIL`
-until it is set; the bootstrap program's own run needs no address). The repository's and
+until it is set). The repository's and
 owner's IDs are not variables: the runner's own reach stage 0. Then run **Setup · Plan** for
 stage 0.
 
-The first Plan shows stage 0's changes outside the bootstrap set, among them the folder `units`
-and the object stage 0 hands on to stage 1, `outputs/0-bootstrap.json` (the folder's ID);
-Apply writes them. Until then a Plan of stage 1 stops with `stage 0 has handed nothing on yet`;
-the run after that Apply reaches stage 1. On an organization whose stage 0 was applied before
-stage 0 handed anything on, a Plan run likewise shows a stage 0 change first (the object and its
-two grants) and stops there; stage 1 is planned in the run after its Apply. The same goes for an
-organization whose stage 0 was applied before `tackler-resman-rw`'s `outputs/` grants were
-narrowed (it now writes only `outputs/1-resman.json` and reads `outputs/0-bootstrap.json`). Stage
-1's first Plan shows a folder inside `units` for each unit in `config/gcp/project-factory/` (`weave`),
-its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
+The first Plan shows no change for stage 0: the run applied all of it, the organization
+baseline (`config/gcp/org-setup/`) included: folder `foundation`, the admin groups' roles, the
+organization policies, the logs project (`t49-<6>`, named `t49-logs`) with its log bucket
+`audit-logs`, the organization sink and its grant, the dataset `billing_export`, the essential
+contact, the folder `units` and the object stage 0 hands on to stage 1,
+`outputs/0-bootstrap.json` (the folder's ID). So the first Plan goes straight on to stage 1,
+whose first Plan shows a folder inside `units` for each unit in `config/gcp/project-factory/`
+(`weave`), its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
 
-Stage 0's first Plan also shows the organization baseline (`config/gcp/org-setup/`): folder
-`foundation`, the admin groups' roles, the organization policies, the logs project
-(`t49-<6>`, named `t49-logs`) with its log bucket `audit-logs`, the organization sink and its
-grant, the dataset `billing_export` and the essential contact. The Cloud Identity groups it
-grants to must exist first (made by hand; only admin accounts as members).
-
-**The billing export, by hand, after that Apply.** The API can't turn it on: Console → Billing →
+**The billing export, by hand, after the bootstrap run.** The API can't turn it on: Console → Billing →
 the billing account → Billing export → BigQuery export → Edit settings, for both **Standard
 usage cost** and **Detailed usage cost**: project the logs project (`t49-logs`), dataset
 `billing_export`. Google may ask to turn on an API in the logs project; let it.

@@ -3,8 +3,8 @@
 ## Purpose
 
 What the one-time bootstrap program, run by hand by an organization admin in Cloud Shell, does.
-It has two jobs. Run with no argument, it sets up a new organization: it runs stage 0's own code,
-limited to the bootstrap set, from a checked OpenTofu release, then moves the state into the new
+It has two jobs. Run with no argument, it sets up a new organization: it applies the whole of
+stage 0's own code, from a checked OpenTofu release, then moves the state into the new
 bucket, starts an empty state for each other stage that has none (and never touches one again),
 can preview all of that without changing anything, and picks up a stopped run safely.
 Run as `access`, it leaves the three read-only identities and the `plan` environment with the
@@ -176,13 +176,13 @@ other argument it SHALL exit non-zero naming the two jobs, and SHALL call nothin
 - **THEN** no grant to the three read-only identities or the `plan` environment is added or removed
 
 ### Requirement: A new organization's run needs its settings
-The new-organization run SHALL need `PROJECT`, `ORG`, `BILLING`, `REPO_ID` and `OWNER_ID`, the
-last two digits only, and SHALL take `REPO` as `tunnel49/tackler` when it is not set. When one is
+The new-organization run SHALL need `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (these
+two digits only) and `ALERT_EMAIL` (the essential contacts' address), and SHALL take `REPO` as `tunnel49/tackler` when it is not set. When one is
 missing or malformed, it SHALL exit non-zero naming each, before any call or download.
 
 #### Scenario: Missing settings stop it before any call
-- **WHEN** the new-organization run starts without `REPO_ID` and `OWNER_ID`
-- **THEN** it exits non-zero naming both, calls neither `gcloud` nor `tofu` and downloads nothing
+- **WHEN** the new-organization run starts without `REPO_ID`, `OWNER_ID` and `ALERT_EMAIL`
+- **THEN** it exits non-zero naming all three, calls neither `gcloud` nor `tofu` and downloads nothing
 
 #### Scenario: A repository ID that is not digits stops it
 - **WHEN** the new-organization run starts with `REPO_ID` set to `tunnel49/tackler`
@@ -240,14 +240,14 @@ chosen at random by its first preview or run on a seed project and kept for ever
 - **THEN** the second preview's names are not the first one's
 
 ### Requirement: The new-organization preview shows the run and changes nothing
-With `PLAN=1`, the new-organization run SHALL print the names, stage 0's plan limited to the
-bootstrap set, the bucket and key the state will move to, the stages whose state a run would
+With `PLAN=1`, the new-organization run SHALL print the names, the plan of the whole of
+stage 0, the bucket and key the state will move to, the stages whose state a run would
 start, and the repository variables. It SHALL apply nothing, move no state, start no stage's
 state, make no changing `gcloud` call and leave no local state.
 
 #### Scenario: The preview shows the plan and applies nothing
 - **WHEN** the new-organization run starts with `PLAN=1` against a new organization
-- **THEN** it prints stage 0's plan limited to the addresses in `bootstrap.targets`, the bucket `gs://<bucket>/0-bootstrap/` and the key labelled `tackler-role=state-0-bootstrap` the state will move to, and the repository variables
+- **THEN** it prints the plan of the whole of stage 0, limited to no address, the bucket `gs://<bucket>/0-bootstrap/` and the key labelled `tackler-role=state-0-bootstrap` the state will move to, and the repository variables
 - **AND** it exits 0, runs no `tofu apply` and no state migration, makes no `gcloud` call that changes anything, and leaves no local state
 
 #### Scenario: The preview names the states a run would start
@@ -258,20 +258,6 @@ state, make no changing `gcloud` call and leave no local state.
 #### Scenario: The preview of a picked-up run names only the missing states
 - **WHEN** the new-organization run starts with `PLAN=1` where stage 0's state is in the bucket, `gs://<bucket>/1-resman/default.tfstate` exists and `gs://<bucket>/2-workloads/default.tfstate` does not
 - **THEN** it prints that a run would start the state of `2-workloads` only, and starts none
-
-### Requirement: The new-organization run applies stage 0's own code limited to the bootstrap set
-Without `PLAN=1`, the new-organization run SHALL plan stage 0's code from the clone it runs in,
-limited to the addresses in `tofu/0-bootstrap/bootstrap.targets`, with its settings, the seed
-project's number and its names as stage 0's inputs, print that plan and apply exactly it.
-
-#### Scenario: Stage 0 is applied limited to its bootstrap set
-- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
-- **THEN** it plans stage 0 limited to exactly the addresses in `bootstrap.targets`, giving it the settings, the seed project's number read from Google Cloud and the names it picked
-- **AND** it prints that plan and applies that saved plan, not a new one
-
-#### Scenario: A failed apply stops it before the state moves
-- **WHEN** applying stage 0 fails during the new-organization run
-- **THEN** it exits non-zero naming the step, moves no state, and keeps the local state and passphrase
 
 ### Requirement: The local state is encrypted and kept private
 Until it is in the bucket, stage 0's state SHALL be kept encrypted with a one-time random
@@ -308,11 +294,11 @@ continue from where it stopped. It SHALL never overwrite a state already in the 
 
 #### Scenario: A run stopped after the apply is picked up
 - **WHEN** the new-organization run runs again after a run that applied stage 0 and stopped before the state moved
-- **THEN** it does not refuse the objects that run created, plans and applies stage 0 limited to the bootstrap set from the kept local state, moves the state into the bucket and prints the repository variables
+- **THEN** it does not refuse the objects that run created, plans and applies the whole of stage 0 from the kept local state, moves the state into the bucket and prints the repository variables
 
 #### Scenario: The preview of a stopped run shows what is left
 - **WHEN** the new-organization run starts with `PLAN=1` after a run that applied stage 0 and stopped before the state moved
-- **THEN** it prints stage 0's limited plan from the kept local state and says the state is still to move into the bucket, and changes nothing
+- **THEN** it prints the plan of the whole of stage 0 from the kept local state and says the state is still to move into the bucket, and changes nothing
 
 #### Scenario: A state already in the bucket is never overwritten
 - **WHEN** the new-organization run runs again after a run that moved the state into the bucket but stopped before removing the local state
@@ -380,3 +366,25 @@ the organization is set up, and a later run SHALL pick up from there.
 #### Scenario: A state that can't be looked up is not created
 - **WHEN** looking up `gs://<bucket>/1-resman/default.tfstate` fails with an error other than "not found" during the new-organization run
 - **THEN** it exits non-zero naming `1-resman` and the cause, and makes no OpenTofu call with the backend of `1-resman`
+
+### Requirement: The new-organization run applies the whole of stage 0's own code
+Without `PLAN=1`, the new-organization run SHALL plan the whole of stage 0's code from the clone
+it runs in, limited to no address, with its settings (the alert address among them), the seed
+project's number and its names as stage 0's inputs, print that plan and apply exactly it.
+
+#### Scenario: Stage 0 is applied whole
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
+- **THEN** it plans stage 0 with no target, giving it the settings, the alert address, the seed project's number read from Google Cloud and the names it picked
+- **AND** it prints that plan and applies that saved plan, not a new one
+
+#### Scenario: A failed apply stops it before the state moves
+- **WHEN** applying stage 0 fails during the new-organization run
+- **THEN** it exits non-zero naming the step, moves no state, and keeps the local state and passphrase
+
+### Requirement: The alert address is never printed
+The new-organization run SHALL pass the alert address to stage 0 only as an input in OpenTofu's
+environment, never as an argument, and SHALL never print it.
+
+#### Scenario: The alert address stays out of the output and the arguments
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
+- **THEN** no output of the run holds the alert address, and no call's argument holds it
