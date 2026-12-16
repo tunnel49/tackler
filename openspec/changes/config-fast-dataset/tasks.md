@@ -81,6 +81,3 @@
 ## 6. Documentation
 
 - [x] 6.1 Update `CLAUDE.md` (layout: `config/gcp/org-setup/` and `config/gcp/project-factory/`; the stage code and harness notes that name `org.yaml`/`units.yaml`), `docs/design.md` (Access, organization baseline, stages 1 and 2, the harness), `docs/bootstrap.md`, `docs/owner-review.md`, and `docs/fast.md` (the configuration row leaves "still to follow"; kept differences: the two datasets' place and names, `tackler:` in `defaults.yaml`, `iam_by_principals` additive everywhere, classes as labels, the unit as the project's directory, settings not in `defaults.yaml`, no schema validation); the Purpose paragraphs of the `organization-baseline`, `unit-folders` and `unit-projects` specs that name the old files; verify no file outside `openspec/changes/archive/` names `config/gcp/org.yaml` or `units.yaml` but the refusal's own test
-  (docs/fast.md doesn't exist on this branch yet: it comes with the unmerged branch
-  fast-deviations-record, PR 169; its configuration row and kept differences are left to be added
-  there or after it merges.)
