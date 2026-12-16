@@ -68,7 +68,7 @@
 - [x] 4.9 Scenario "A changed class changes the labels in place" and "The ID is kept" (the label changed in the project file)
 - [x] 4.10 Scenarios "A project taken out of the configuration", "A rename with its moved block keeps the project" and "A rename without its moved block fails" (a project file removed or renamed)
 - [x] 4.11 Scenario "A unit not yet handed on is named"
-- [ ] 4.12 Scenario "A project key Tackler doesn't apply is refused"
+- [x] 4.12 Scenario "A project key Tackler doesn't apply is refused"
 - [ ] 4.13 Scenario "The service's settings" (the approver from `defaults.yaml`)
 - [x] 4.14 Scenario "Stage 2 is planned with Tackler's provider and no network"
 - [x] 4.15 Scenario "Stage 2 plans what it planned before the move"

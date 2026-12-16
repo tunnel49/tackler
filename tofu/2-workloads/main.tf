@@ -36,6 +36,14 @@ locals {
     ]
   ])
 
+  # Of FAST's project keys, stage 2 applies only these.
+  project_keys = ["services", "labels"]
+  other_keys = flatten([
+    for f, p in local.project_files : [
+      for k in try(keys(p.config), []) : { file = f, key = k } if !contains(local.project_keys, k)
+    ]
+  ])
+
   # The unit folders' IDs, as stage 1 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units
 
@@ -58,6 +66,10 @@ data "google_storage_bucket_object_content" "handed_on" {
   # The project-factory dataset's projects say only what stage 2 does. A failed precondition
   # fails the whole plan, so nothing is planned.
   lifecycle {
+    precondition {
+      condition     = length(local.other_keys) == 0
+      error_message = join("\n", [for e in local.other_keys : "${local.projects_name}/${e.file} holds ${e.key}: a key stage 2 doesn't apply (only ${join(" and ", local.project_keys)})"])
+    }
     precondition {
       condition     = length(local.other_labels) == 0
       error_message = join("\n", [for e in local.other_labels : "${local.projects_name}/${e.file}: unit ${e.unit}, project ${e.name}: the label ${e.label} is not one stage 2 applies (only ${join(" and ", local.project_labels)})"])

@@ -30,3 +30,16 @@ func TestAFASTFileTacklerDoesntReadIsRefused(t *testing.T) {
 		want:       []string{"config/gcp/org-setup/projects/core/billing-0.yaml"},
 	})
 }
+
+// Scenario: A project key Tackler doesn't apply is refused
+func TestAProjectKeyTacklerDoesntApplyIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "A project key Tackler doesn't apply is refused",
+		stage:          "2-workloads",
+		file:           "refuse-project-key.tftest.hcl",
+		projectFactory: "project-with-iam",
+		failingRun:     "plan_with_a_project_key_not_applied",
+		want:           []string{"config/gcp/project-factory/projects/weave/example.yaml holds iam"},
+	})
+}

@@ -1,0 +1,10 @@
+# The test projects (openspec/specs/unit-projects/spec.md), but example also holds iam.
+services:
+- run.googleapis.com
+- storage.googleapis.com
+labels:
+  integrity-tier: product
+  data-class: internal
+iam:
+  roles/viewer:
+  - group:admins@example.com
