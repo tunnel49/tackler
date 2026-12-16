@@ -13,6 +13,9 @@ locals {
   folders_name    = "config/gcp/project-factory/folders"
   misnamed_units  = [for u, c in local.units : u if try(c.name, null) != u]
   misplaced_units = [for u, c in local.units : u if try(c.parent, null) != "$folder_ids:units"]
+  # Stage 1 reads only folders/<unit>/.config.yaml: a folder inside a unit, or any other file, is
+  # refused.
+  unread_files = setsubtract(fileset(local.folders_dir, "**"), fileset(local.folders_dir, "*/.config.yaml"))
 
   # The units folder's ID, as stage 0 hands it on.
   units_folder = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units_folder
@@ -77,6 +80,10 @@ resource "google_storage_bucket_object" "outputs" {
     precondition {
       condition     = length(local.misplaced_units) == 0
       error_message = join("\n", [for u in local.misplaced_units : "${local.folders_name}/${u}/.config.yaml: parent is not $folder_ids:units, the folder units"])
+    }
+    precondition {
+      condition     = length(local.unread_files) == 0
+      error_message = join("\n", [for f in sort(local.unread_files) : "${local.folders_name}/${f}: a file stage 1 doesn't read (a unit is folders/<unit>/.config.yaml, and holds no folder)"])
     }
   }
 }

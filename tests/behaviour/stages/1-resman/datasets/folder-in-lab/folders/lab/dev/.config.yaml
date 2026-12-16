@@ -1,0 +1,3 @@
+# A folder inside unit lab (scenario "A folder inside a unit is refused").
+name: dev
+parent: $folder_ids:lab

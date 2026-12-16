@@ -194,3 +194,16 @@ func TestAUnitFileWithAnotherParentIsRefused(t *testing.T) {
 		want:           []string{"config/gcp/project-factory/folders/lab/.config.yaml"},
 	})
 }
+
+// Scenario: A folder inside a unit is refused
+func TestAFolderInsideAUnitIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "A folder inside a unit is refused",
+		stage:          "1-resman",
+		file:           "refuse-folder-in-unit.tftest.hcl",
+		projectFactory: "folder-in-lab",
+		failingRun:     "folder_in_unit_is_refused",
+		want:           []string{"config/gcp/project-factory/folders/lab/dev/.config.yaml"},
+	})
+}
