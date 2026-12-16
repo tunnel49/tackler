@@ -334,3 +334,26 @@ func TestAnotherTypeOnlyReports(t *testing.T) {
 		})
 	}
 }
+
+// newStage is a merge base with stage 1-demo and a head that adds stage 2-new.
+func newStage() (atBase, atHead map[string]string) {
+	return tree(map[string]string{"1-demo": `resource "terraform_data" "c" { input = "x" }`}),
+		tree(map[string]string{
+			"1-demo": `resource "terraform_data" "c" { input = "x" }`,
+			"2-new":  `resource "terraform_data" "n" { input = "y" }`,
+		})
+}
+
+// Scenario: A new stage
+func TestANewStage(t *testing.T) {
+	const scenario = "A new stage"
+	atBase, atHead := newStage()
+	res := compare(t, comparison{title: "feat: a stage", atBase: atBase, atHead: atHead})
+	passes(t, scenario, res)
+	says(t, scenario, res, "1-demo plans the same")
+	for where, text := range map[string]string{"run page": res.Summary, "log": res.Stderr} {
+		if !strings.Contains(text, "2-new doesn't exist at the merge base") {
+			t.Errorf("Scenario %q: the %s doesn't say 2-new doesn't exist at the merge base:\n%s", scenario, where, text)
+		}
+	}
+}

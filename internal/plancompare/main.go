@@ -82,11 +82,15 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 		if err != nil {
 			return nil, err
 		}
+		fmt.Fprintf(&b, "#### %s\n\n", s)
+		if info, err := os.Stat(filepath.Join(baseTree, "tofu", s)); err != nil || !info.IsDir() {
+			fmt.Fprintf(&b, "%s doesn't exist at the merge base: nothing to compare.\n\n", s)
+			continue
+		}
 		atBase, err := p.plan(baseTree, "base", s, scenario)
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(&b, "#### %s\n\n", s)
 		diffs := differences(atBase, atHead)
 		if !differs(diffs) {
 			fmt.Fprintf(&b, "%s plans the same at the merge base and at the head.\n\n", s)
