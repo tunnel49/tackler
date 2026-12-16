@@ -5,9 +5,7 @@ A unit's projects are the files `config/gcp/project-factory/projects/<unit>/<nam
 per project, each holding its APIs under `services` and its classes under `labels`, as the
 labels `integrity-tier` and `data-class` they become. For every such file, stage 2 SHALL make
 exactly one project in that unit's folder, as handed on by stage 1, linked to the billing
-account its inputs name, and SHALL make no other project. A directory `projects/<x>/` whose
-`<x>` is not a unit (no `folders/<x>/.config.yaml`) SHALL be refused, naming `projects/<x>/`,
-and nothing SHALL be planned.
+account its inputs name, and SHALL make no other project.
 
 #### Scenario: Each listed project is planned in its unit's folder
 - **WHEN** stage 2 is planned with the test inputs and the test projects
@@ -17,11 +15,6 @@ and nothing SHALL be planned.
 #### Scenario: Main's unit lists no project
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/gcp/project-factory/`
 - **THEN** the plan succeeds and plans no project
-
-#### Scenario: Projects of a unit the configuration doesn't list are refused
-- **WHEN** stage 2 is planned with the test inputs and the test projects plus a project file `projects/loom/tool.yaml`, with no unit `loom`
-- **THEN** the plan fails with a message that names `projects/loom/`
-- **AND** nothing is planned
 
 ### Requirement: A unit stage 1 has not handed on gets no projects, by name
 Stage 2 SHALL learn each unit's folder only from what stage 1 hands on in `outputs/1-resman.json`.
@@ -73,3 +66,15 @@ naming the unit and the project, and nothing SHALL be planned.
 #### Scenario: A display name of 30 characters is accepted
 - **WHEN** stage 2 is planned with the test inputs and the test projects plus a project in `weave` whose display name is exactly 30 characters long
 - **THEN** the plan succeeds and plans that project
+
+## ADDED Requirements
+
+### Requirement: A project's directory is a unit
+A directory `config/gcp/project-factory/projects/<x>/` whose `<x>` is not a unit (no
+`folders/<x>/.config.yaml`) SHALL be refused, naming `projects/<x>/`, and nothing SHALL be
+planned.
+
+#### Scenario: Projects of a unit the configuration doesn't list are refused
+- **WHEN** stage 2 is planned with the test inputs and the test projects plus a project file `projects/loom/tool.yaml`, with no unit `loom`
+- **THEN** the plan fails with a message that names `projects/loom/`
+- **AND** nothing is planned

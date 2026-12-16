@@ -32,7 +32,7 @@ None.
 - `bootstrap-targets`: modifies "The bootstrap set lets Apply run stage 0" (the roles' files).
 - `signin-service`: modifies "The service is given its settings and no secret" (the approver from `defaults.yaml`).
 - `unit-folders`: modifies "Stage 1 makes a folder for each unit" (a unit is a folder of the project-factory dataset); adds "A unit folder's file names its own folder inside `units`".
-- `unit-projects`: modifies "Stage 2 makes each listed project in its unit's folder" (a project is a file `projects/<unit>/<name>.yaml`, its classes its labels; a project directory that is no unit is refused), "A unit stage 1 has not handed on gets no projects, by name" (a unit is a folder of the dataset, with or without projects) and "A project entry that breaks the rules is refused".
+- `unit-projects`: modifies "Stage 2 makes each listed project in its unit's folder" (a project is a file `projects/<unit>/<name>.yaml`, its classes its labels), "A unit stage 1 has not handed on gets no projects, by name" (a unit is a folder of the dataset, with or without projects) and "A project entry that breaks the rules is refused"; adds "A project's directory is a unit".
 - `github-labels`: modifies "Stage 2 is planned without GitHub" (its scenario names `config/gcp/` in place of `units.yaml`).
 - `github-repo-settings`: modifies "Stage 2 plans repository settings without GitHub" (likewise).
 
