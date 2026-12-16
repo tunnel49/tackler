@@ -3,6 +3,16 @@ locals {
   # not from Google Cloud.
   org = yamldecode(file("${path.module}/../../config/gcp/org.yaml"))
 
+  # The organization policies, in FAST's form (FAST v61.0.0): one file per service under
+  # config/gcp/org-setup/organization/org-policies/, each constraint -> rules. A rule
+  # `enforce: true` is an on/off rule enforced; a rule `allow: { values: [...] }` a list rule.
+  policy_dir = "${path.module}/../../config/gcp/org-setup/organization/org-policies"
+  policies = merge([
+    for f in fileset(local.policy_dir, "*.yaml") : yamldecode(file("${local.policy_dir}/${f}"))
+  ]...)
+  enforced_policies = [for c, p in local.policies : c if try(p.rules[0].enforce, false) == true]
+  allowed_policies  = { for c, p in local.policies : c => p.rules[0].allow.values if can(p.rules[0].allow.values) }
+
   # The three stages, in apply order. Each has a read-only and a read-write service account in
   # the seed project, its own state prefix and its own state key (docs/design.md, Access).
   stages = {

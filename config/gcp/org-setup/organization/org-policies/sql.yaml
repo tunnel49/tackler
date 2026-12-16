@@ -1,0 +1,5 @@
+# Organization policies for Cloud SQL, in FAST's form: constraint -> rules.
+
+sql.restrictPublicIp:
+  rules:
+    - enforce: true

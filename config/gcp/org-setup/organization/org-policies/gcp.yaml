@@ -1,0 +1,8 @@
+# Organization policies for all of Google Cloud, in FAST's form: constraint -> rules. A list
+# rule allows only the listed values.
+
+gcp.resourceLocations:
+  rules:
+    - allow:
+        values:
+          - in:eu-locations

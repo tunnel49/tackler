@@ -1,10 +1,10 @@
 # Scenario: A rule taken out is lifted
 # (openspec/specs/organization-baseline/spec.md.)
-# The scenario's configuration (rule-lifted.org.yaml) enforces compute.requireOsLogin and
+# The scenario's policies (rule-lifted.org-policies.yaml) enforce compute.requireOsLogin and
 # sql.restrictPublicIp. Run 1 applies stage 0 with the stand-in provider and the test inputs.
-# Stage 0 reads its policies from config/gcp/org.yaml with file(), not from an input, so run 2
-# applies the helper module set-policies/, which rewrites the copy's org.yaml with only
-# compute.requireOsLogin enforced. Run 3 plans stage 0 again on run 1's state; the Go test reads
+# Stage 0 reads its policies from config/gcp/org-setup/organization/org-policies/ with file(),
+# not from an input, so run 2 applies the helper module set-policies/, which rewrites the copy's
+# policy file with only compute.requireOsLogin enforced. Run 3 plans stage 0 again on run 1's state; the Go test reads
 # its plan (tofu test -verbose prints it): sql.restrictPublicIp's policy destroyed, and nothing
 # else added, changed or destroyed.
 

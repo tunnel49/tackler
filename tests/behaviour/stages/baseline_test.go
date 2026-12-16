@@ -28,7 +28,7 @@ func TestTheLogsProjectGetsARandomID(t *testing.T) {
 
 // Scenario: The logs project's ID is kept
 // (Stage 0 reads the display name with file(), so the scenario file's helper module
-// set-logs-project/ rewrites the stage copy's org.yaml between the apply and the plan; the plan
+// set-logs-project/ rewrites the stage copy's policy file between the apply and the plan; the plan
 // uses the real google provider, which replaces a project whose ID changes; see
 // logs-id-kept.tftest.hcl. The plan is read as `tofu test -verbose` prints it: the logs project
 // updated in place with its new display name, and nothing added or destroyed, so neither the
@@ -241,19 +241,20 @@ func TestAServiceAccountIsUsedOnlyInItsOwnProject(t *testing.T) {
 
 // Scenario: A rule taken out is lifted
 // (Stage 0 reads its policies with file(), so the scenario file's helper module set-policies/
-// rewrites the stage copy's org.yaml between the apply and the plan; see
+// rewrites the stage copy's policy file between the apply and the plan; see
 // rule-lifted.tftest.hcl. The plan is read as `tofu test -verbose` prints it: the policy for
 // sql.restrictPublicIp destroyed, and nothing else added, changed or destroyed.)
 func TestARuleTakenOutIsLifted(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "A rule taken out is lifted",
-		stage:   "0-bootstrap",
-		file:    "rule-lifted.tftest.hcl",
-		config:  "rule-lifted.org.yaml",
-		planRun: "plan_with_the_rule_taken_out",
-		want:    []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
-		wantRE:  []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
+		name:     "A rule taken out is lifted",
+		stage:    "0-bootstrap",
+		file:     "rule-lifted.tftest.hcl",
+		config:   "rule-lifted.org.yaml",
+		policies: "rule-lifted.org-policies.yaml",
+		planRun:  "plan_with_the_rule_taken_out",
+		want:     []string{`# google_org_policy_policy.boolean["sql.restrictPublicIp"] will be destroyed`},
+		wantRE:   []string{`Plan: 0 to add, 0 to change, 1 to destroy\.`},
 	})
 }
 

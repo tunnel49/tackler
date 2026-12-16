@@ -83,11 +83,11 @@ resource "google_bigquery_dataset" "billing" {
   depends_on    = [google_project_service.logs]
 }
 
-# The organization policies (config/gcp/org.yaml, policies:), one rule per object: on/off rules
+# The organization policies (config/gcp/org-setup/organization/org-policies/, locals.tf), one rule per object: on/off rules
 # enforced, list rules allowing only the listed values. A rule taken out of the configuration is
 # lifted.
 resource "google_org_policy_policy" "boolean" {
-  for_each = toset(try(local.org.policies.enforce, []))
+  for_each = toset(local.enforced_policies)
   name     = "organizations/${var.org_id}/policies/${each.key}"
   parent   = "organizations/${var.org_id}"
   spec {
@@ -98,7 +98,7 @@ resource "google_org_policy_policy" "boolean" {
 }
 
 resource "google_org_policy_policy" "list" {
-  for_each = try(local.org.policies.allow, {})
+  for_each = local.allowed_policies
   name     = "organizations/${var.org_id}/policies/${each.key}"
   parent   = "organizations/${var.org_id}"
   spec {
