@@ -1,0 +1,3 @@
+# Unit lab, but its file gives another parent (scenario "A unit file with another parent is refused").
+name: lab
+parent: $folder_ids:weave

@@ -8,9 +8,11 @@ locals {
   }
 
   # A unit's file names its own folder inside units, as FAST writes a folder inside another: name
-  # is the unit's directory. Anything else is refused (google_storage_bucket_object.outputs).
-  folders_name   = "config/gcp/project-factory/folders"
-  misnamed_units = [for u, c in local.units : u if try(c.name, null) != u]
+  # is the unit's directory, parent the folder units. Anything else is refused
+  # (google_storage_bucket_object.outputs).
+  folders_name    = "config/gcp/project-factory/folders"
+  misnamed_units  = [for u, c in local.units : u if try(c.name, null) != u]
+  misplaced_units = [for u, c in local.units : u if try(c.parent, null) != "$folder_ids:units"]
 
   # The units folder's ID, as stage 0 hands it on.
   units_folder = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units_folder
@@ -71,6 +73,10 @@ resource "google_storage_bucket_object" "outputs" {
     precondition {
       condition     = length(local.misnamed_units) == 0
       error_message = join("\n", [for u in local.misnamed_units : "${local.folders_name}/${u}/.config.yaml: name is not ${u}, the unit's directory"])
+    }
+    precondition {
+      condition     = length(local.misplaced_units) == 0
+      error_message = join("\n", [for u in local.misplaced_units : "${local.folders_name}/${u}/.config.yaml: parent is not $folder_ids:units, the folder units"])
     }
   }
 }

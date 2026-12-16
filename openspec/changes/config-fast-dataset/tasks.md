@@ -51,7 +51,7 @@
 - [x] 3.3 Scenario "Main's unit stays"
 - [x] 3.4 Scenario "A unit taken out of the configuration" (a unit's directory removed)
 - [x] 3.5 Scenario "A unit file with another name is refused"
-- [ ] 3.6 Scenario "A unit file with another parent is refused"
+- [x] 3.6 Scenario "A unit file with another parent is refused"
 - [ ] 3.7 Scenario "A folder inside a unit is refused"
 - [x] 3.8 Scenario "Stage 1 plans what it planned before the move"
 
