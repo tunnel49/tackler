@@ -390,3 +390,12 @@ func TestARefactorWhoseStageTheMergeBaseCantPlan(t *testing.T) {
 		fails(t, scenario, res, "1-demo")
 	})
 }
+
+// Scenario: A stage without a planning scenario
+func TestAStageWithoutAPlanningScenario(t *testing.T) {
+	const scenario = "A stage without a planning scenario"
+	atBase, atHead := changesOne()
+	delete(atHead, scenarioFile("1-demo"))
+	res := compare(t, comparison{title: "feat: x", atBase: atBase, atHead: atHead})
+	fails(t, scenario, res, "1-demo has no planning scenario ("+scenarioFile("1-demo")+")")
+}

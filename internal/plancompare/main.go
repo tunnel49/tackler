@@ -3,6 +3,7 @@
 package plancompare
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -75,6 +76,9 @@ func compare(r run.Runner, dir string, env []string, stderr io.Writer) ([]string
 	p := planner{r: r, env: tofuEnv(env, work), work: work}
 	for _, s := range stages {
 		scenario, err := os.ReadFile(filepath.Join(headTree, filepath.FromSlash(scenarioPath(s))))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%s has no planning scenario (%s)", s, scenarioPath(s))
+		}
 		if err != nil {
 			return nil, err
 		}
