@@ -1,0 +1,3 @@
+# Valid YAML, but a list rather than a mapping, for the scenario "A dataset file that isn't a
+# YAML mapping is refused".
+- run.googleapis.com

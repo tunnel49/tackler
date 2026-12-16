@@ -1,0 +1,6 @@
+# Not valid YAML (an unclosed flow sequence), for the scenario "A dataset file that isn't a YAML
+# mapping is refused".
+services: [ run.googleapis.com
+labels:
+  integrity-tier: product
+  data-class: internal

@@ -80,7 +80,7 @@
 - [x] 5.2 Scenario "The repository's configuration is read whole"; `go test ./...` and `openspec validate --all --strict` pass
 - [x] 5.3 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 0: not YAML, a list)
 - [x] 5.4 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 1)
-- [ ] 5.5 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 2)
+- [x] 5.5 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 2)
 
 ## 6. Documentation
 

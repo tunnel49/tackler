@@ -5,14 +5,22 @@ locals {
 
   # The units' projects: the project-factory dataset's files projects/<unit>/<name>.yaml (in
   # FAST's 2-project-factory layout), the project's APIs under services and its classes as the
-  # labels integrity-tier and data-class (absent: "", which modules/unit refuses).
+  # labels integrity-tier and data-class (absent: "", which modules/unit refuses). A file that
+  # isn't a YAML mapping is refused, naming it (not_mappings); a file of comments only is empty.
   projects_dir = "${path.module}/../../config/gcp/project-factory/projects"
+  project_text = {
+    for f in fileset(local.projects_dir, "*/*.yaml") : f => file("${local.projects_dir}/${f}")
+  }
+  not_mappings = sort([
+    for f, text in local.project_text : f
+    if !try(yamldecode(text) == null || can(keys(yamldecode(text))), false)
+  ])
   project_files = {
-    for f in fileset(local.projects_dir, "*/*.yaml") : f => {
+    for f, text in local.project_text : f => {
       unit   = dirname(f)
       name   = trimsuffix(basename(f), ".yaml")
-      config = yamldecode(file("${local.projects_dir}/${f}"))
-    }
+      config = yamldecode(text)
+    } if !contains(local.not_mappings, f)
   }
   units = {
     for unit in distinct([for p in local.project_files : p.unit]) : unit => {
@@ -74,6 +82,10 @@ data "google_storage_bucket_object_content" "handed_on" {
   # The project-factory dataset's projects say only what stage 2 does. A failed precondition
   # fails the whole plan, so nothing is planned.
   lifecycle {
+    precondition {
+      condition     = length(local.not_mappings) == 0
+      error_message = join("\n", [for f in local.not_mappings : "${local.projects_name}/${f}: not a YAML mapping (FAST's dataset files are mappings), so stage 2 can't read it"])
+    }
     precondition {
       condition     = length(local.other_keys) == 0
       error_message = join("\n", [for e in local.other_keys : "${local.projects_name}/${e.file} holds ${e.key}: a key stage 2 doesn't apply (only ${join(" and ", local.project_keys)})"])

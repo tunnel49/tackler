@@ -82,6 +82,7 @@ func TestADatasetFileThatIsntAYAMLMappingIsRefused(t *testing.T) {
 	for _, c := range []struct{ stage, file, projectFactory, path string }{
 		{"0-bootstrap", "refuse-not-a-mapping.tftest.hcl", "", "config/gcp/org-setup/organization/org-policies/iam.yaml"},
 		{"1-resman", "refuse-not-a-mapping.tftest.hcl", "", "config/gcp/project-factory/folders/weave/.config.yaml"},
+		{"2-workloads", "refuse-not-a-mapping.tftest.hcl", "test-projects", "config/gcp/project-factory/projects/weave/example.yaml"},
 	} {
 		for _, planted := range []string{"not-yaml.yaml", "a-list.yaml"} {
 			t.Run(c.stage+"/"+planted, func(t *testing.T) {
