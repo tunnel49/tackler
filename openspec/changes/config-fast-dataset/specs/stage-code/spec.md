@@ -86,6 +86,11 @@ datasets.
 - **THEN** the plan fails with a message that names `projects/weave/example.yaml` and `iam`
 - **AND** nothing is planned
 
+#### Scenario: A file stage 2 doesn't read is refused
+- **WHEN** stage 2 is planned with the stage 2 test inputs and the test projects plus the files `projects/stray.yaml`, `projects/weave/other.yml` and `projects/weave/sub/deep.yaml`
+- **THEN** the plan fails with a message that names each of the three files
+- **AND** nothing is planned
+
 #### Scenario: The repository's configuration is read whole
 - **WHEN** stage 0, stage 1 and stage 2 are each planned with their test inputs and the repository's `config/gcp/`
 - **THEN** each plan succeeds

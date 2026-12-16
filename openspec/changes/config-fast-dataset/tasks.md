@@ -81,6 +81,7 @@
 - [x] 5.3 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 0: not YAML, a list)
 - [x] 5.4 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 1)
 - [x] 5.5 Scenario "A dataset file that isn't a YAML mapping is refused" (stage 2)
+- [x] 5.6 Scenario "A file stage 2 doesn't read is refused" (a file directly in `projects/`, a `.yml`, a file deeper than `projects/<unit>/`)
 
 ## 6. Documentation
 

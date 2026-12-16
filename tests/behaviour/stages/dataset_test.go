@@ -100,3 +100,20 @@ func TestADatasetFileThatIsntAYAMLMappingIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A file stage 2 doesn't read is refused
+func TestAFileStage2DoesntReadIsRefused(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:           "A file stage 2 doesn't read is refused",
+		stage:          "2-workloads",
+		file:           "refuse-unread-project-files.tftest.hcl",
+		projectFactory: "stray-files",
+		failingRun:     "unread_files_are_refused",
+		want: []string{
+			"config/gcp/project-factory/projects/stray.yaml",
+			"config/gcp/project-factory/projects/weave/other.yml",
+			"config/gcp/project-factory/projects/weave/sub/deep.yaml",
+		},
+	})
+}

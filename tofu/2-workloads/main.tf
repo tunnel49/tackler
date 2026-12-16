@@ -45,6 +45,10 @@ locals {
     ]
   ])
 
+  # Stage 2 reads only projects/<unit>/<name>.yaml: a file directly in projects/, deeper, or not
+  # ending in .yaml (such as .yml) is refused.
+  unread_files = sort(setsubtract(fileset(local.projects_dir, "**"), fileset(local.projects_dir, "*/*.yaml")))
+
   # Of FAST's project keys, stage 2 applies only these.
   project_keys = ["services", "labels"]
   other_keys = flatten([
@@ -82,6 +86,10 @@ data "google_storage_bucket_object_content" "handed_on" {
   # The project-factory dataset's projects say only what stage 2 does. A failed precondition
   # fails the whole plan, so nothing is planned.
   lifecycle {
+    precondition {
+      condition     = length(local.unread_files) == 0
+      error_message = join("\n", [for f in local.unread_files : "${local.projects_name}/${f}: a file stage 2 doesn't read (a project is projects/<unit>/<name>.yaml)"])
+    }
     precondition {
       condition     = length(local.not_mappings) == 0
       error_message = join("\n", [for f in local.not_mappings : "${local.projects_name}/${f}: not a YAML mapping (FAST's dataset files are mappings), so stage 2 can't read it"])
