@@ -23,4 +23,4 @@
 - [x] 2.2a A run limited to the bootstrap set plans the tree's own bootstrap.targets (Scenario "A stage's scenario with several runs", marker case)
 - [x] 2.2 Planning scenarios for 0-bootstrap, 1-resman and 2-workloads plan at the head and at main (`go run ./cmd/plan-compare` locally against main: the same; a changed description and label listed)
 - [x] 2.3 Scenario "The comparison step in ci" (tests/behaviour/workflows)
-- [ ] 2.4 Update CLAUDE.md (commands, layout) and docs/design.md; `go test ./...`, `openspec validate --all --strict`
+- [x] 2.4 Update CLAUDE.md (commands, layout) and docs/design.md; `go test ./...`, `openspec validate --all --strict`

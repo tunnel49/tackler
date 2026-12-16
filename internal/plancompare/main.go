@@ -1,5 +1,5 @@
 // Package plancompare is ci's comparison of what each stage plans at a pull request's merge
-// base and at its head (spec plan-compare; openspec/changes/ci-plan-compare/design.md).
+// base and at its head (spec plan-compare; openspec/changes/archive/2026-12-16-ci-plan-compare/design.md).
 package plancompare
 
 import (

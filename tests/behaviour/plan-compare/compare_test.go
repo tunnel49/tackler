@@ -1,5 +1,5 @@
 // Behaviour tests for `plan-compare`, ci's comparison of what each stage plans at a pull
-// request's merge base and at its head (spec plan-compare, change ci-plan-compare), one per
+// request's merge base and at its head (spec plan-compare; openspec/changes/archive/2026-12-16-ci-plan-compare/), one per
 // scenario. They call the command's API in-process, plancompare.Main, in a fresh working
 // directory that stands for ci's checkout. git is faked in-process (fakecli.InProcess): it
 // answers the merge base and writes each commit's tree, which the test gives as files, as the
