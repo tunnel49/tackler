@@ -64,6 +64,29 @@ follows FAST: the bucket for handed-on files.
 Classification uses labels (`managed-by`, `tackler-*`). FAST's resource-manager tags come in
 when a feature needs scoping, not as a rename.
 
+### The configuration: FAST's datasets, with Tackler's differences
+
+The configuration follows FAST's dataset layout in two datasets, `config/gcp/org-setup/` (what
+FAST's `0-org-setup` reads) and `config/gcp/project-factory/` (the units' folders and projects),
+with these differences:
+
+- **Place and names:** under `config/gcp/`, named without FAST's stage numbers, so the data
+  doesn't move when Tackler's stages are renamed (FAST keeps a dataset under its stage).
+- **`tackler:` in `defaults.yaml`:** the approver's GitHub ID, which no FAST file has a place
+  for. The organization ID, billing account and alert address stay repository variables, not
+  `defaults.yaml` keys.
+- **`iam_by_principals` everywhere, granted additively:** FAST's key is authoritative per role
+  and FAST writes `iam_bindings_additive` on the billing account; Tackler grants one member at a
+  time (spec `object-writes`) and uses one key in every file.
+- **Classes as labels:** a project's `integrity-tier` and `data-class` are its `labels`; FAST
+  has no classes.
+- **A project's unit is its directory** (`projects/<unit>/<name>.yaml`); FAST keeps
+  `projects/` flat with a `parent:` key.
+- **No `name` for core projects:** their IDs are random, so the files hold only
+  `descriptive_name`.
+- **No schema validation:** the files aren't checked against FAST's JSON schemas. Instead each
+  stage refuses, by name, a file or key it doesn't apply.
+
 ### No drift check for now
 
 This page pins the FAST release compared with. When FAST releases again, compare by hand and
@@ -78,7 +101,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | Unit projects | in `2-workloads` | their own stage, `2-project-factory` |
-| Configuration | `config/gcp/org.yaml`, `config/gcp/units.yaml` | a dataset tree (`defaults.yaml`, `organization/org-policies/<service>.yaml`, `folders/`, `projects/`) |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` | `iac-<stage>-rw`/`-ro` |
 | State | one bucket, a prefix per stage | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |
