@@ -114,7 +114,7 @@ func TestASettingIsMissing(t *testing.T) {
 
 // Scenario: A pasted plan ID with spaces and upper case is checked
 func TestAPastedPlanIDWithSpacesAndUpperCaseIsChecked(t *testing.T) {
-	res, _ := runCheck(t, check{planID: ptr(" 555-0123456789ABCDEF \n")})
+	res, _ := runCheck(t, check{planID: ptr(" 555-ABCDEFGHIJKLMNOP \n")})
 	succeeded(t, res)
 	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
 }
@@ -126,16 +126,17 @@ func TestNotAPlanID(t *testing.T) {
 	for _, id := range []string{
 		"yes please",
 		"555",
-		"555-0123",
-		"555-0123456789abcdeg",
-		"abc-0123456789abcdef",
-		"-555-0123456789abcdef",
-		"555-0123456789abcdef0",
+		"555-abcd",
+		"555-abcdefghijklmnoq",
+		"abc-abcdefghijklmnop",
+		"-555-abcdefghijklmnop",
+		"555-abcdefghijklmnopa",
+		"555-0123456789abcdef",
 	} {
 		t.Run(id, func(t *testing.T) {
 			res, api := runCheck(t, check{planID: ptr(id)})
 			msg := refusedCheck(t, res, "")
-			mentions(t, msg, "is not a plan ID", "<run number>-<16 hex digits>")
+			mentions(t, msg, "is not a plan ID", "<run number>-<16 letters a to p>")
 			noRequest(t, api)
 		})
 	}
