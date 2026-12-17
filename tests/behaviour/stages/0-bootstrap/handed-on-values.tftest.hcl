@@ -168,4 +168,8 @@ run "resman_writes_and_workloads_reads_the_handed_on_values" {
     condition     = try(google_storage_bucket_iam_member.outputs["workloads-rw"].member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["workloads-rw"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["workloads-rw"].role == "roles/storage.objectViewer" && strcontains(google_storage_bucket_iam_member.outputs["workloads-rw"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/"), false)
     error_message = "tackler-workloads-rw may not read the objects under outputs/ (google_storage_bucket_iam_member.outputs[\"workloads-rw\"]: roles/storage.objectViewer, condition on projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
   }
+  assert {
+    condition     = try(google_storage_bucket_iam_member.outputs["project-factory-rw"].member == "serviceAccount:tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["project-factory-rw"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["project-factory-rw"].role == "roles/storage.objectViewer" && strcontains(google_storage_bucket_iam_member.outputs["project-factory-rw"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/"), false)
+    error_message = "tackler-project-factory-rw may not read the objects under outputs/ (google_storage_bucket_iam_member.outputs[\"project-factory-rw\"]: roles/storage.objectViewer, condition on projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
+  }
 }

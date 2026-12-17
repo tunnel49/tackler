@@ -44,9 +44,13 @@ const (
 	applyUsage = "usage: stage apply <stage>"
 )
 
-// noObject is how gcloud says the state object doesn't exist. Plan creates nothing, so a stage
-// without state stops (it runs before tofu init, whose gcs backend would write an empty state).
-const noObject = "matched no objects"
+// noObject tells whether gcloud's standard error says the object it described doesn't exist:
+// "… not found: 404." for one object (as gcloud answers today), or "… matched no objects …".
+// Plan creates nothing, so a stage without state stops (it runs before tofu init, whose gcs
+// backend would write an empty state).
+func noObject(stderr string) bool {
+	return strings.Contains(stderr, " not found: 404") || strings.Contains(stderr, "matched no objects")
+}
 
 // handedOn names, for each stage that needs one, the stage whose handed-on object
 // (outputs/<stage>.json in the state bucket) it reads before planning.
@@ -351,7 +355,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
-	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+	if err == nil && state.Code != 0 && noObject(state.Stderr) {
 		return planned{}, "stage " + stage + " has no state yet; it needs an approved run that reads the live objects (not built yet)"
 	}
 	generation := strings.TrimSpace(state.Stdout)
@@ -363,7 +367,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if from, ok := handedOn[stage]; ok {
 		object := "gs://" + cfg.bucket + "/outputs/" + from + ".json"
 		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
-		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, noObject) {
+		if err == nil && res.Code != 0 && noObject(res.Stderr) {
 			n, _, _ := strings.Cut(from, "-")
 			return planned{}, "stage " + n + " has handed nothing on yet (" + object + "); apply stage " + n + " first"
 		}
