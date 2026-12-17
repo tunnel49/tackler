@@ -1471,3 +1471,45 @@ func TestALaterStagesMissingStateIsStarted(t *testing.T) {
 		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
 	}
 }
+
+// Scenario: An existing state is left alone
+func TestAnExistingStateIsLeftAlone(t *testing.T) {
+	res := startStage0ApplyWith(t, nil, laterStages, nil)
+	for _, account := range otherRWAccounts[1:] {
+		for _, c := range res.Calls {
+			if c.Is("gcloud", impersonate(account)...) {
+				t.Errorf("%s's access is obtained: %s", account, c.Line())
+			}
+		}
+	}
+	if acts := actsAs(res, "tackler-resman-rw@example-seed.iam.gserviceaccount.com"); acts {
+		t.Errorf("tackler-resman-rw's access is obtained")
+	}
+	for _, c := range calls(res, "tofu") {
+		if res.Rel(c.Dir) != stage0Dir {
+			t.Errorf("%s runs in %s, want only %s", c.Line(), res.Rel(c.Dir), stage0Dir)
+		}
+	}
+}
+
+// actsAs reports whether the run obtained account's access.
+func actsAs(res inproc.Result, account string) bool {
+	for _, c := range res.Calls {
+		if c.Is("gcloud", impersonate(account)...) {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: Only stage 0's Apply starts a state
+func TestOnlyStage0sApplyStartsAState(t *testing.T) {
+	res := startApply(t, apply{files: laterStages, answers: noWorkloadsState()})
+	wantApplied(t, res)
+	if actsAs(res, workloadsRW) {
+		t.Errorf("%s's access is obtained", workloadsRW)
+	}
+	if started := startCalls(res, "2-workloads"); len(started) > 0 {
+		t.Errorf("a state is started: %s", started[0].Line())
+	}
+}
