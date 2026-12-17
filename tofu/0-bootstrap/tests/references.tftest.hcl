@@ -88,6 +88,48 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-org-ro"]
+  values = {
+    email = "stand-in-iac-org-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-org-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "stand-in-iac-org-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-org-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "stand-in-iac-pf-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-pf-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "stand-in-iac-pf-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-pf-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "stand-in-iac-github-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-github-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "stand-in-iac-github-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-github-rw@example.invalid"
+  }
+}
+override_resource {
   target = google_kms_crypto_key.state["bootstrap"]
   values = { id = "stand-in/cryptoKeys/state-bootstrap" }
 }
@@ -151,8 +193,8 @@ run "service_accounts_are_impersonated_by_name" {
   command = plan
 
   assert {
-    condition     = length(google_service_account_iam_member.impersonate) == 8 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
-    error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name"
+    condition     = length(google_service_account_iam_member.impersonate) == 14 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name or google_service_account.iac[k].name"
   }
 }
 

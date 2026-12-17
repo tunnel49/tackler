@@ -4,11 +4,18 @@
 # (tests/references.tftest.hcl); objects outside stage 0 and the pool's principals come from
 # inputs.
 
+# Every IaC account, the tackler-* ones and FAST's iac-* ones, by key: grants that go to both
+# refer to them here.
+locals {
+  identities = merge(local.service_accounts, local.iac_accounts)
+  accounts   = merge(google_service_account.tackler, google_service_account.iac)
+}
+
 # GitHub environments → service accounts: any plan run may act as every -ro; only the
 # approver's own run of apply.yaml as every -rw.
 resource "google_service_account_iam_member" "impersonate" {
-  for_each           = local.service_accounts
-  service_account_id = google_service_account.tackler[each.key].name
+  for_each           = local.identities
+  service_account_id = local.accounts[each.key].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = each.value.mode == "ro" ? local.environment.plan : local.environment.apply
 }

@@ -87,6 +87,49 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
+# FAST's IaC accounts, each its own stand-in (this file checks their grants).
+override_resource {
+  target = google_service_account.iac["iac-org-ro"]
+  values = {
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
 override_resource {
   target = google_kms_crypto_key.state["bootstrap"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
@@ -161,5 +204,17 @@ run "plan_environment_acts_as_read_only_identities" {
   assert {
     condition     = try(google_service_account_iam_member.impersonate["workloads-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["workloads-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["workloads-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", false)
     error_message = "the plan environment may not act as tackler-workloads-ro (google_service_account_iam_member.impersonate[\"workloads-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["iac-org-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["iac-org-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["iac-org-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as iac-org-ro (google_service_account_iam_member.impersonate[\"iac-org-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["iac-pf-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["iac-pf-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["iac-pf-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as iac-pf-ro (google_service_account_iam_member.impersonate[\"iac-pf-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["iac-github-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["iac-github-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["iac-github-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as iac-github-ro (google_service_account_iam_member.impersonate[\"iac-github-ro\"])"
   }
 }

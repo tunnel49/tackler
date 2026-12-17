@@ -86,6 +86,15 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
+# FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
+# form; a file that checks their grants gives each its own.
+override_resource {
+  target = google_service_account.iac
+  values = {
+    email = "iac@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
 override_resource {
   target = google_kms_crypto_key.state["bootstrap"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
