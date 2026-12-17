@@ -84,10 +84,21 @@ resource "google_kms_key_ring" "tackler" {
   }
 }
 
-# One state key per stage: a stage's service accounts can use only their own.
+# A name kept for each stage's state key, made once: a key the inputs don't name (a stage added
+# after the bootstrap run, whose key isn't on the ring yet) takes it. Opaque and random, as every
+# key name (docs/fast.md).
+resource "random_string" "state_key" {
+  for_each = local.stages
+  length   = 6
+  upper    = false
+  special  = false
+}
+
+# One state key per stage: a stage's service accounts can use only their own. A key the inputs
+# name (found on the ring by its label) keeps that name.
 resource "google_kms_crypto_key" "state" {
   for_each   = local.stages
-  name       = var.state_keys[each.value]
+  name       = lookup(var.state_keys, each.value, "t49-${random_string.state_key[each.key].result}")
   labels     = { tackler-role = "state-${each.value}" }
   key_ring   = var.kms_key_ring
   purpose    = "ENCRYPT_DECRYPT"

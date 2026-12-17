@@ -1541,7 +1541,7 @@ func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
 
 // Scenario: A key stage 0 names is missing
 func TestAKeyStage0NamesIsMissing(t *testing.T) {
-	for _, role := range []string{"app-planning", "state-2-workloads"} {
+	for _, role := range []string{"app-planning", "state-0-bootstrap"} {
 		t.Run(role, func(t *testing.T) {
 			r := bootstrapRun
 			r.answers = []fakecli.Rule{listing(ringWithout(role))}
@@ -1554,6 +1554,32 @@ func TestAKeyStage0NamesIsMissing(t *testing.T) {
 			noTofu(t, res)
 		})
 	}
+}
+
+// Scenario: A later stage's missing key is left out
+// (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
+func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
+	r := bootstrapRun
+	r.answers = []fakecli.Rule{listing(ringWithout("state-2-workloads"))}
+	res := startRO(t, r)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range tofuCalls(t, res) {
+		keyInput(t, c, "state_keys", map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1"})
+		keyInput(t, c, "app_keys", wantAppKeys)
+	}
+}
+
+// Scenario: A doubled key stops it
+// (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
+func TestADoubledKeyStopsIt(t *testing.T) {
+	r := bootstrapRun
+	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-workloads"}))}
+	res := startRO(t, r)
+	msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+	mentions(t, msg, "2 keys labelled tackler-role=state-2-workloads", "key-2", "key-2b")
+	noTofu(t, res)
 }
 
 // Scenario: A caller's key inputs are replaced

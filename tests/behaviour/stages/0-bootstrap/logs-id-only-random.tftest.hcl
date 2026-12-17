@@ -1,9 +1,10 @@
 # Scenario: The logs project's ID is the only random name
 # (openspec/specs/stage-code/spec.md.)
 # Applied with the stand-in google provider; hashicorp/random runs for real (it calls nothing).
-# The run checks that the logs project's ID is t49- and the one value stage 0 generated; the Go
-# test reads the state `tofu test -verbose` prints for the run: random_string.logs is the only
-# object of hashicorp/random in it.
+# The run checks that the logs project's ID is t49- and the random string stage 0 generated, and
+# that every state key keeps the inputs' name; the Go test reads the state `tofu test -verbose`
+# prints for the run: random_string.logs and the state keys' kept names are the only objects of
+# hashicorp/random in it.
 
 mock_provider "google" {}
 
@@ -143,5 +144,9 @@ run "apply_with_the_test_inputs" {
   assert {
     condition     = can(regex("^t49-[a-z0-9]{6}$", google_project.logs.project_id))
     error_message = "the logs project's ID does not match ^t49-[a-z0-9]{6}$"
+  }
+  assert {
+    condition     = [for k in ["bootstrap", "resman", "workloads"] : google_kms_crypto_key.state[k].name] == ["t49-st0aaa", "t49-st1aaa", "t49-st2aaa"]
+    error_message = "a state key the inputs name doesn't keep that name"
   }
 }

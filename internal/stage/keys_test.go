@@ -118,8 +118,9 @@ func TestFindKeysGivesStage0ItsKeyNames(t *testing.T) {
 	}
 }
 
-// Scenario "A key stage 0 names is missing" (stage-plan): every label stage 0 names is needed,
-// the state keys' checked before the App keys'.
+// Scenarios "A key stage 0 names is missing" and "A doubled key stops it" (stage-plan): stage
+// 0's own key and every App key are needed, its own checked first; a later stage's key, when on
+// the ring, must not be doubled.
 func TestFindKeysStopsStage0WhenAKeyItNamesIsMissingOrDoubled(t *testing.T) {
 	without := func(roles ...string) []byte {
 		var keys [][2]string
@@ -135,10 +136,10 @@ func TestFindKeysStopsStage0WhenAKeyItNamesIsMissingOrDoubled(t *testing.T) {
 		listing []byte
 		want    string
 	}{
-		"app key missing":         {without("app-planning"), "no key labelled tackler-role=app-planning on key ring " + ring},
-		"state key missing":       {without("state-2-workloads"), "no key labelled tackler-role=state-2-workloads on key ring " + ring},
-		"state key checked first": {without("app-repos", "state-1-resman"), "no key labelled tackler-role=state-1-resman on key ring " + ring},
-		"own key checked first":   {without("state-0-bootstrap", "state-1-resman"), "no key labelled tackler-role=state-0-bootstrap on key ring " + ring},
+		"app key missing": {without("app-planning"), "no key labelled tackler-role=app-planning on key ring " + ring},
+		"state key doubled": {append(without()[:len(without())-1], []byte(`,{"name": "`+ring+`/cryptoKeys/key-2b", "labels": {"tackler-role": "state-2-workloads"}}]`)...),
+			"2 keys labelled tackler-role=state-2-workloads on key ring " + ring + ": key-2, key-2b"},
+		"own key checked first": {without("state-0-bootstrap", "state-1-resman"), "no key labelled tackler-role=state-0-bootstrap on key ring " + ring},
 		"app key doubled": {append(without()[:len(without())-1], []byte(`,{"name": "`+ring+`/cryptoKeys/app-labels-2", "labels": {"tackler-role": "app-labels"}}]`)...),
 			"2 keys labelled tackler-role=app-labels on key ring " + ring + ": app-labels, app-labels-2"},
 	} {
@@ -148,6 +149,23 @@ func TestFindKeysStopsStage0WhenAKeyItNamesIsMissingOrDoubled(t *testing.T) {
 				t.Errorf("error %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// Scenario "A later stage's missing key is left out" (stage-plan): state_keys holds the keys on
+// the ring, stage 0's own first; a missing later stage's is not in it.
+func TestFindKeysLeavesOutALaterStagesMissingKey(t *testing.T) {
+	var keys [][2]string
+	for _, k := range [][2]string{{"key-0", "state-0-bootstrap"}, {"key-1", "state-1-resman"},
+		{"app-readonly", "app-readonly"}, {"app-repos", "app-repos"}, {"app-labels", "app-labels"}, {"app-planning", "app-planning"}} {
+		keys = append(keys, k)
+	}
+	got, err := stage.FindKeys(listingOf(keys...), ring, "0-bootstrap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `TF_VAR_state_keys={"0-bootstrap"="key-0","1-resman"="key-1"}`; got.Inputs[0] != want {
+		t.Errorf("state_keys input %q, want %q", got.Inputs[0], want)
 	}
 }
 
