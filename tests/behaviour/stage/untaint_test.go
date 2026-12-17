@@ -319,7 +319,7 @@ func TestAnUntaintAddressNotInTheState(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, "google_cloud_run_v2_service.missing")
 	msg := runStopped(t, res)
 	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-workloads")
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 }
 
 // Scenario: An object that isn't tainted
@@ -327,7 +327,7 @@ func TestAnUntaintObjectThatIsntTainted(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, projectAddr)
 	msg := runStopped(t, res)
 	mentions(t, msg, projectAddr, "is not tainted")
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 }
 
 // Scenario: Every refused address is named
@@ -339,7 +339,7 @@ func TestEveryRefusedUntaintAddressIsNamed(t *testing.T) {
 	if strings.Contains(msg, serviceAddr) {
 		t.Errorf("the message names %s, which is tainted in the state: %q", serviceAddr, msg)
 	}
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 }
 
 // noCopyLeft checks that tofu/ holds only the stages' directories and that no sealed-plan/
@@ -478,7 +478,7 @@ func sameState(t *testing.T, got, want string) {
 func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
 	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
 		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
 	}

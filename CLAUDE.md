@@ -43,7 +43,8 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      the read-write identities' roles, groups: the groups' roles; project-factory/: the units in FAST's
                      project-factory dataset, folders/<unit>/.config.yaml a unit (stage 1's
                      folder), folders/<unit>/<name>.yaml one of its projects (stage 2))
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads (modules/ inside;
+tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-factory (empty
+                     until the unit projects move in), 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
                      tofu/0-bootstrap/ exists (versions, variables, locals, seed

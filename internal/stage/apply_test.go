@@ -114,7 +114,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		if c.Program != "tofu" {
 			continue
 		}
-		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-bootstrap"="key-0","1-resman"="key-1","2-workloads"="key-2"}` {
+		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-bootstrap"="key-0","1-resman"="key-1","2-project-factory"="key-pf","2-workloads"="key-2"}` {
 			t.Errorf("%s gets state_keys %q", c.Line(), v)
 		}
 		if v := c.Lookup("TF_VAR_app_keys"); len(v) != 1 || v[0] != `{"labels"="app-labels","planning"="app-planning","readonly"="app-readonly","repos"="app-repos"}` {

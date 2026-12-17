@@ -313,7 +313,7 @@ func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) 
 	t.Run("stops when reached", func(t *testing.T) {
 		res := run(t, "")
 		mentions(t, runStopped(t, res), "ORG_ID")
-		wantPlanned(t, res, bootstrap.name, resman.name)
+		wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 		if res.Exists(sealed) {
 			t.Errorf("%s/ exists after the stop", sealed)
 		}

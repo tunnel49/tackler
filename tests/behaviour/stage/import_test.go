@@ -380,7 +380,7 @@ func TestASavedPlanMadeAgainstTheCopyThatStillImportsIsNotKept(t *testing.T) {
 	res := importRun(t, planRun{show: importing.JSON()})
 	msg := runStopped(t, res)
 	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr)
-	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
 	}
@@ -418,7 +418,7 @@ func TestUntaintAndImportInOneStage(t *testing.T) {
 	succeeded(t, res)
 	var stage2Plans int
 	for _, c := range calls(res, "tofu", "plan") {
-		if d := res.Rel(c.Dir); d != bootstrap.dir() && d != resman.dir() {
+		if d := res.Rel(c.Dir); d != bootstrap.dir() && d != resman.dir() && d != factory.dir() {
 			stage2Plans++
 		}
 	}

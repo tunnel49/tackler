@@ -21,7 +21,7 @@ type Names struct {
 
 // StateKeyStages and AppKeyRoles are stage 0's state_keys and app_keys keys.
 var (
-	StateKeyStages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+	StateKeyStages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
 	AppKeyRoles    = []string{"readonly", "repos", "labels", "planning"}
 )
 

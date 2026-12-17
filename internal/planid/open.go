@@ -19,7 +19,7 @@ import (
 )
 
 // Stages are the stages a sealed plan can be of.
-var Stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+var Stages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
 
 var (
 	digits     = regexp.MustCompile(`^[0-9]+$`)

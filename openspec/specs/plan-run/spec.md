@@ -78,7 +78,8 @@ Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYR
 - **AND** it uses no stage, even when no stage would have changes
 
 ### Requirement: Stages are planned in order and the run stops at the first with changes
-The run SHALL plan the stages in the order `0-bootstrap`, `1-resman`, `2-workloads`, each as
+The run SHALL plan the stages in the order `0-bootstrap`, `1-resman`, `2-project-factory`,
+`2-workloads`, each as
 `stage plan <stage>` plans it but the stage named to untaint in, which is planned against an
 untainted copy of its state (spec `stage-untaint`), and SHALL use no stage after the first stage
 whose plan has changes, or after the stage named to untaint in.
@@ -86,11 +87,11 @@ whose plan has changes, or after the stage named to untaint in.
 #### Scenario: Planning stops at the first stage with changes
 - **WHEN** a valid run is made and stage `1-resman` has changes
 - **THEN** stage `0-bootstrap` is planned, then stage `1-resman`
-- **AND** stage `2-workloads` is not used
+- **AND** stages `2-project-factory` and `2-workloads` are not used
 
 #### Scenario: All stages are planned when none has changes
 - **WHEN** a valid run is made and no stage has changes
-- **THEN** stages `0-bootstrap`, `1-resman` and `2-workloads` are planned, in that order
+- **THEN** stages `0-bootstrap`, `1-resman`, `2-project-factory` and `2-workloads` are planned, in that order
 
 #### Scenario: Each stage is planned with its own key
 - **WHEN** a valid run is made and no stage has changes
