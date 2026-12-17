@@ -1,6 +1,6 @@
 ## 1. FAST's IaC accounts
 
-- [ ] 1.1 Scenario "The six accounts are planned"
+- [x] 1.1 Scenario "The six accounts are planned"
 - [ ] 1.2 Scenario "The plan environment acts as each read-only identity": the three FAST read-only accounts
 - [ ] 1.3 Scenario "The plan environment holds nothing else": still nothing but those and the key listing
 - [ ] 1.4 Scenario "Approved Apply runs act as every read-write identity": the three FAST read-write accounts

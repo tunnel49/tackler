@@ -370,6 +370,18 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	})
 }
 
+// Requirement: Stage 0 makes FAST's IaC service accounts
+
+// Scenario: The six accounts are planned
+func TestTheSixAccountsArePlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The six accounts are planned",
+		stage: "0-bootstrap",
+		file:  "fast-iac-accounts.tftest.hcl",
+	})
+}
+
 // Scenario: Their names are opaque
 func TestTheirNamesAreOpaque(t *testing.T) {
 	t.Parallel()

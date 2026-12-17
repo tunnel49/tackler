@@ -213,6 +213,15 @@ resource "google_service_account" "tackler" {
   depends_on   = [google_project_service.seed]
 }
 
+resource "google_service_account" "iac" {
+  for_each     = local.iac_accounts
+  project      = var.seed_project
+  account_id   = each.key
+  display_name = each.value.title
+  description  = local.description
+  depends_on   = [google_project_service.seed]
+}
+
 # Importing an App key takes two grants: import jobs live on the key ring, key versions on a
 # key. The ring role can't touch a key; the key role is granted on the App keys only, so
 # app-import can never add a version to a state key. Neither can sign, decrypt or destroy.
