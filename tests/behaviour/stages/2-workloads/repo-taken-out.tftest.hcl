@@ -12,32 +12,23 @@ mock_provider "github" {
   alias = "repos"
 }
 
-# The test inputs: owner tunnel49, the placeholder token none for every module, state bucket
-# example-state, billing account 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number
-# 123456789012) and the image digest sha256: followed by 64 a.
+# The test inputs: owner tunnel49, the placeholder token none for every module, seed project
+# t49-seedaa (number 123456789012) and the image digest sha256: followed by 64 a.
 variables {
   owner               = "tunnel49"
   token_labels        = "none"
   token_repos         = "none"
-  state_bucket        = "example-state"
-  billing_account     = "0A0A0A-1B1B1B-2C2C2C"
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
   kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
   signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
-# Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
-# the stand-in outputs/1-resman.json hands on the unit weave.
+# Google, stood in for.
 mock_provider "google" {}
 
 run "apply_with_the_test_repositories" {
   command = apply
-
-  override_data {
-    target = data.google_storage_bucket_object_content.handed_on
-    values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
-  }
 
   # Every label's and repository settings' ID is 1, in each run of the stage: the stand-in
   # provider would otherwise plan a new made-up ID at each plan, an update that is the
@@ -69,11 +60,6 @@ run "change_the_repositories" {
 
 run "plan_without_loom" {
   command = plan
-
-  override_data {
-    target = data.google_storage_bucket_object_content.handed_on
-    values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
-  }
 
   override_resource {
     target = module.labels.github_label.this

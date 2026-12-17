@@ -2,8 +2,9 @@
 # (tofu/0-bootstrap/access.tf; read-write identities only, as in organization/.config.yaml).
 # Stage 1 is confined to this folder. Stage 2-project-factory makes the units' projects with
 # main's four unit roles, held here and so inherited by every unit folder (FAST gives its project
-# factory owner on its teams folder; docs/fast.md). Stage 2-workloads still gets them on each unit
-# folder from stage 1 until the projects have moved (tackler#171).
+# factory owner on its teams folder; docs/fast.md). Stage 2-workloads, which made the projects
+# before, still gets them on each unit folder from stage 1 until a later change takes them away
+# (tackler#171).
 stages:
   resman-rw:
     - roles/resourcemanager.folderAdmin

@@ -2,14 +2,13 @@
 
 ## Purpose
 
-Stage `2-workloads`' Google part: the projects each unit lists in `config/gcp/project-factory/` (Fabric FAST's project-factory
+Stage `2-project-factory` ("stage 2" in this spec): the projects each unit lists in `config/gcp/project-factory/` (Fabric FAST's project-factory
 dataset: `folders/<unit>/<name>.yaml`), made in
 the unit's folder that stage 1 hands on, with a kept random ID, labels that say what they are,
 their APIs turned on, and never deleted by a plan.
 
 In the scenarios, "the test inputs" are state bucket `example-state`, billing account
-`0A0A0A-1B1B1B-2C2C2C`, owner `tunnel49` and the placeholder `none` as every module's token, with
-a stand-in `outputs/1-resman.json` handing on the unit folders `222222222222` (`weave`) and
+`0A0A0A-1B1B1B-2C2C2C`, with a stand-in `outputs/1-resman.json` handing on the unit folders `222222222222` (`weave`) and
 `333333333333` (`lab`). "The test projects" is a units configuration listing, for unit `weave`,
 project `example` (APIs `run.googleapis.com` and `storage.googleapis.com`, integrity tier
 `product`, data class `internal`), and for unit `lab`, project `trial` (no APIs, integrity tier
@@ -47,12 +46,12 @@ project is for goes in its display name and labels instead.
 
 ### Requirement: A project's display name and labels say what it is
 Each project SHALL have the display name `t49-<unit>-<name>` and exactly the labels
-`managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit=<unit>`, `tackler-role=<name>`,
+`managed-by=tackler`, `tackler-stage=2-project-factory`, `tackler-unit=<unit>`, `tackler-role=<name>`,
 `integrity-tier=<its integrity tier>` and `data-class=<its data class>`.
 
 #### Scenario: Display name and labels of a planned project
 - **WHEN** stage 2 is planned with the test inputs and the test projects
-- **THEN** `t49-weave-example` carries exactly the labels `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit=weave`, `tackler-role=example`, `integrity-tier=product` and `data-class=internal`
+- **THEN** `t49-weave-example` carries exactly the labels `managed-by=tackler`, `tackler-stage=2-project-factory`, `tackler-unit=weave`, `tackler-role=example`, `integrity-tier=product` and `data-class=internal`
 - **AND** no planned project carries `tackler-root`
 
 #### Scenario: A changed class changes the labels in place

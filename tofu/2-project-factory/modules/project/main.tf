@@ -1,6 +1,6 @@
 # project: one project of a unit: its random ID, the project in the unit's folder, linked to
 # billing, and its APIs. One module per project entry, so that a rename moves all of it with
-# one moved block (tofu/2-workloads/maintenance.tf).
+# one moved block (tofu/2-project-factory/maintenance.tf).
 
 variable "unit" {
   type = string
@@ -50,7 +50,7 @@ resource "google_project" "this" {
 
   labels = {
     "managed-by"     = "tackler"
-    "tackler-stage"  = "2-workloads"
+    "tackler-stage"  = "2-project-factory"
     "tackler-unit"   = var.unit
     "tackler-role"   = var.name
     "integrity-tier" = var.integrity_tier

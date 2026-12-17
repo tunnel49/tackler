@@ -1,6 +1,6 @@
-// Behaviour tests for stage 2's projects, one per scenario of the unit-projects spec
+// Behaviour tests for stage 2-project-factory's projects, one per scenario of the unit-projects spec
 // (openspec/specs/unit-projects/spec.md). Each runs the scenario's .tftest.hcl in
-// tests/behaviour/stages/2-workloads/ with stand-in providers, as stages_test.go describes.
+// tests/behaviour/stages/2-project-factory/ with stand-in providers, as stages_test.go describes.
 package stages_test
 
 import (
@@ -11,28 +11,20 @@ import (
 	"regexp"
 	"slices"
 	"testing"
-
-	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Requirement: Stage 2 makes each listed project in its unit's folder
 
 // Scenario: Main's unit lists no project
-// (The plan succeeds, and the objects it adds are the repository's labels, the sign-in service
-// (openspec/specs/signin-service) and the settings of the three repositories in
-// config/github/repos.yaml (openspec/specs/github-repo-settings): no project.)
+// (The plan succeeds and adds nothing: no project.)
 func TestMainsUnitListsNoProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "Main's unit lists no project",
-		stage:   "2-workloads",
+		stage:   "2-project-factory",
 		file:    "main-unit-no-project.tftest.hcl",
 		planRun: "mains_unit_lists_no_project",
-		want: []string{
-			`# module.labels.github_label.this["tackler/tackler:smoke"] will be created`,
-			`# module.labels.github_label.this["tackler/tackler:manual"] will be created`,
-			"Plan: 6 to add, 0 to change, 0 to destroy.",
-		},
+		want:    []string{"No changes."},
 	})
 }
 
@@ -41,7 +33,7 @@ func TestEachListedProjectIsPlannedInItsUnitsFolder(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Each listed project is planned in its unit's folder",
-		stage: "2-workloads",
+		stage: "2-project-factory",
 		file:  "projects-in-unit-folders.tftest.hcl",
 		units: "test-projects.project-factory",
 	})
@@ -54,14 +46,14 @@ func TestANewProjectGetsARandomID(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "A new project gets a random ID",
-		stage: "2-workloads",
+		stage: "2-project-factory",
 		file:  "project-random-id.tftest.hcl",
 		units: "test-projects.project-factory",
 	})
 }
 
 // Scenario: The ID is kept
-// (Stage 2 reads its projects with file(), so the scenario file's helper module set-units/
+// (The stage reads its projects with file(), so the scenario file's helper module set-units/
 // writes the stage copy's config/gcp/project-factory/ between the apply and the plan; see id-kept.tftest.hcl.
 // The file checks that both IDs are known in the new plan, kept from the apply; the plan is read
 // as `tofu test -verbose` prints it: it adds and destroys nothing, so no project or ID is
@@ -70,7 +62,7 @@ func TestTheIDIsKept(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "The ID is kept",
-		stage:   "2-workloads",
+		stage:   "2-project-factory",
 		file:    "id-kept.tftest.hcl",
 		units:   "test-projects.project-factory",
 		planRun: "plan_with_example_confidential",
@@ -85,7 +77,7 @@ func TestDisplayNameAndLabelsOfAPlannedProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Display name and labels of a planned project",
-		stage: "2-workloads",
+		stage: "2-project-factory",
 		file:  "project-display-name-and-labels.tftest.hcl",
 		units: "test-projects.project-factory",
 	})
@@ -100,7 +92,7 @@ func TestAChangedClassChangesTheLabelsInPlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "A changed class changes the labels in place",
-		stage:   "2-workloads",
+		stage:   "2-project-factory",
 		file:    "changed-class.tftest.hcl",
 		units:   "test-projects.project-factory",
 		planRun: "plan_with_example_confidential",
@@ -120,7 +112,7 @@ func TestAProjectWithoutADataClassIsRefused(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A project without a data class is refused",
-		stage:      "2-workloads",
+		stage:      "2-project-factory",
 		file:       "no-data-class.tftest.hcl",
 		units:      "no-data-class.project-factory",
 		failingRun: "plan_example_without_data_class",
@@ -138,7 +130,7 @@ func TestAClassOutsideTheAllowedValuesIsRefused(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
 				name:       "A class outside the allowed values is refused",
-				stage:      "2-workloads",
+				stage:      "2-project-factory",
 				file:       "class-outside-allowed.tftest.hcl",
 				units:      units,
 				failingRun: "plan_with_a_class_outside_the_allowed_values",
@@ -161,7 +153,7 @@ func TestANameThatDoesntFitIsRefused(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
 				name:       "A name that doesn't fit is refused",
-				stage:      "2-workloads",
+				stage:      "2-project-factory",
 				file:       "name-does-not-fit.tftest.hcl",
 				units:      c.units,
 				failingRun: "plan_with_a_name_that_does_not_fit",
@@ -176,7 +168,7 @@ func TestADisplayNameOf30CharactersIsAccepted(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "A display name of 30 characters is accepted",
-		stage: "2-workloads",
+		stage: "2-project-factory",
 		file:  "thirty-characters.tftest.hcl",
 		units: "thirty-characters.project-factory",
 	})
@@ -190,8 +182,7 @@ const weaveExampleAPI = `# module\.unit\["weave"\]\S*(example\S*google_project_s
 
 // Scenario: The listed APIs are turned on
 // (Each API is its own google_project_service in weave's module, with example in its address.
-// The plan adds the repository's two labels, the sign-in service, the three repositories'
-// settings, two random IDs, two projects and the two APIs, twelve objects: so no other API,
+// The plan adds two random IDs, two projects and the two APIs, six objects: so no other API,
 // none in t49-lab-trial.)
 func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 	t.Parallel()
@@ -200,11 +191,11 @@ func TestTheListedAPIsAreTurnedOn(t *testing.T) {
 	}
 	runScenario(t, scenario{
 		name:    "The listed APIs are turned on",
-		stage:   "2-workloads",
+		stage:   "2-project-factory",
 		file:    "listed-apis-on.tftest.hcl",
 		units:   "test-projects.project-factory",
 		planRun: "the_listed_apis_are_turned_on",
-		want:    []string{"Plan: 12 to add, 0 to change, 0 to destroy."},
+		want:    []string{"Plan: 6 to add, 0 to change, 0 to destroy."},
 		wantRE:  []string{api("run.googleapis.com"), api("storage.googleapis.com")},
 	})
 }
@@ -224,7 +215,7 @@ func TestAnAPITakenOutStaysOn(t *testing.T) {
 	}
 	runScenario(t, scenario{
 		name:    "An API taken out stays on",
-		stage:   "2-workloads",
+		stage:   "2-project-factory",
 		file:    "api-stays-on.tftest.hcl",
 		units:   "test-projects.project-factory",
 		planRun: "an_api_taken_out_stays_on",
@@ -241,7 +232,7 @@ func TestAProjectTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A project taken out of the configuration",
-		stage:      "2-workloads",
+		stage:      "2-project-factory",
 		file:       "project-taken-out.tftest.hcl",
 		units:      "test-projects.project-factory",
 		failingRun: "plan_without_trial",
@@ -256,7 +247,7 @@ func TestARenameWithoutItsMovedBlockFails(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A rename without its moved block fails",
-		stage:      "2-workloads",
+		stage:      "2-project-factory",
 		file:       "rename-without-moved.tftest.hcl",
 		units:      "test-projects.project-factory",
 		failingRun: "plan_with_demo_and_no_moved_block",
@@ -268,24 +259,22 @@ func TestARenameWithoutItsMovedBlockFails(t *testing.T) {
 // (The moved block can't be in the code from the first run, and stand-in providers keep no
 // state between `tofu test` files, so this scenario runs on a liveStage, plain tofu. Google
 // isn't stood in for beyond the handed-on object, so the apply with the test projects is stood in
-// for: the labels are applied against the fake GitHub API, and the objects the apply would leave
-// for the projects are written into the state (appliedTestProjects). The plan then runs with
+// for: an apply that only reads the handed-on object starts the state, and the objects the apply
+// would leave for the projects are written into it (appliedTestProjects). The plan then runs with
 // -refresh=false, reading no project live.)
 func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 	t.Parallel()
-	api := githubapi.New(t)
-	api.SetRepo("tunnel49/tackler")
-	s := newLiveStage(t, "2-workloads", api, handedOnWeaveAndLab)
-	testInputs := append([]string{"-input=false"}, stage2Inputs...)
+	s := newLiveStage(t, "2-project-factory", nil, handedOnWeaveAndLab)
+	testInputs := append([]string{"-input=false"}, projectFactoryInputs...)
 
 	// Applied with the test inputs and the test projects.
-	s.plantDir("2-workloads", "test-projects.project-factory", "config/gcp/project-factory")
-	s.must(append([]string{"apply", "-auto-approve", "-target=module.labels"}, testInputs...)...)
+	s.plantDir("2-project-factory", "test-projects.project-factory", "config/gcp/project-factory")
+	s.must(append([]string{"apply", "-auto-approve", "-target=data.google_storage_bucket_object_content.handed_on"}, testInputs...)...)
 	appliedTestProjects(t, s)
 
 	// Planned again with example renamed to demo and the moved block.
-	s.plantDir("2-workloads", "demo-and-trial.project-factory", "config/gcp/project-factory")
-	s.plant("2-workloads", "rename-example-to-demo.moved.tf", "tofu/2-workloads/maintenance.tf")
+	s.plantDir("2-project-factory", "demo-and-trial.project-factory", "config/gcp/project-factory")
+	s.plant("2-project-factory", "rename-example-to-demo.moved.tf", "tofu/2-project-factory/maintenance.tf")
 	s.must(append([]string{"plan", "-refresh=false", "-out=rename"}, testInputs...)...)
 
 	const (
@@ -298,7 +287,6 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
-		case c.Address == signinService || listedSettings[c.Address]: // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the project's update", c.Change.Actions, c.Address)
 		}
@@ -329,6 +317,10 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 	}
 }
 
+// projectFactoryInputs are stage 2-project-factory's test inputs: the state bucket example-state
+// and the billing account 0A0A0A-1B1B1B-2C2C2C.
+var projectFactoryInputs = []string{"-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
+
 // handedOnWeaveAndLab is the stand-in outputs/1-resman.json that hands on the unit folders
 // 222222222222 (weave) and 333333333333 (lab).
 const handedOnWeaveAndLab = `{"units":{"weave":"222222222222","lab":"333333333333"}}`
@@ -358,7 +350,7 @@ func appliedTestProjects(t *testing.T, s *liveStage) {
 		projectID := "t49-" + p.id
 		labels := map[string]any{
 			"managed-by":     "tackler",
-			"tackler-stage":  "2-workloads",
+			"tackler-stage":  "2-project-factory",
 			"tackler-unit":   p.unit,
 			"tackler-role":   p.name,
 			"integrity-tier": p.tier,
@@ -430,7 +422,7 @@ func TestAUnitNotYetHandedOnIsNamed(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A unit not yet handed on is named",
-		stage:      "2-workloads",
+		stage:      "2-project-factory",
 		file:       "unit-not-handed-on.tftest.hcl",
 		units:      "test-projects.project-factory",
 		failingRun: "warning_names_lab",
@@ -448,7 +440,7 @@ func TestNoWarningWhenEveryUnitIsHandedOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "No warning when every unit is handed on",
-		stage: "2-workloads",
+		stage: "2-project-factory",
 		file:  "every-unit-handed-on.tftest.hcl",
 		units: "test-projects.project-factory",
 	})

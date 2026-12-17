@@ -135,7 +135,7 @@ fail on code that breaks this.
 - **THEN** each time the check fails, naming the planted resource, module or configuration
 
 #### Scenario: The projects' module holds no GitHub credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
 - **THEN** the module that makes the unit projects is given no GitHub provider configuration and declares no GitHub resource, and no GitHub module is given a Google provider configuration of its own
 
 ### Requirement: Module tokens are ephemeral inputs
@@ -160,7 +160,7 @@ on in the state bucket.
 - **THEN** its only data source of the Google, GitHub or Gandi providers reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
 
 #### Scenario: Stage 2 reads only what stage 1 handed on
-- **WHEN** the code under `tofu/2-workloads/` is read, its modules included
+- **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
 - **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `outputs/1-resman.json` of the state bucket its inputs name
 
 #### Scenario: The seed project's number comes from an input

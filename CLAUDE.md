@@ -42,9 +42,9 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      .config.yaml, billing-accounts/default.yaml (groups, stages); stages:
                      the read-write identities' roles, groups: the groups' roles; project-factory/: the units in FAST's
                      project-factory dataset, folders/<unit>/.config.yaml a unit (stage 1's
-                     folder), folders/<unit>/<name>.yaml one of its projects (stage 2))
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-factory (empty
-                     until the unit projects move in), 2-workloads (modules/ inside;
+                     folder), folders/<unit>/<name>.yaml one of its projects (stage 2-project-factory))
+tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-factory (the
+                     unit projects), 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
                      tofu/0-bootstrap/ exists (versions, variables, locals, seed
@@ -57,11 +57,12 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-f
                      checks .tf; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
-                     there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
-                     exists (versions, variables, providers (github one per module, no
-                     default), main (reads outputs/1-resman.json), maintenance, signin (the
-                     Cloud Run service) .tf;
-                     modules/labels, modules/repos, modules/unit, modules/project; lock file
+                     there, outputs/1-resman.json; lock file committed); tofu/2-project-factory/
+                     exists (versions, variables, main (reads outputs/1-resman.json),
+                     maintenance .tf; modules/unit, modules/project; lock file committed);
+                     tofu/2-workloads/ exists (versions, variables, providers (github one per
+                     module, no default), main, maintenance, signin (the Cloud Run service)
+                     .tf; modules/labels, modules/repos; lock file
                      committed: Tackler's provider version only, no hashes; google and random
                      with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
                      back in Cloud DNS)
@@ -136,7 +137,7 @@ differences and the plan: tackler#153.
   import:` (address and ID) above the plan,
   stops `1-resman` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`, the
   `units` folder's ID, read with the stage's read-only access) is missing or can't be read,
-  and `2-workloads` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
+  and `2-project-factory` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing; a later stage's state key
   not on the ring yet is left out, and stage 0 names it from its kept `random_string.state_key`), as Apply does; a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
@@ -321,10 +322,11 @@ differences and the plan: tackler#153.
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
   `maintenance.tf`;
   repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
-  each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; unit
-  projects from `config/gcp/project-factory/`, `modules/unit` → `modules/project` (random kept ID,
-  `prevent_destroy`, APIs never turned off); its one data source reads `outputs/1-resman.json`,
-  a unit not handed on is a named warning): the
+  each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; no data
+  source); `tofu/2-project-factory/` (unit projects from `config/gcp/project-factory/`,
+  `modules/unit` → `modules/project` (random kept ID, `prevent_destroy`, APIs never turned
+  off); its one data source reads `outputs/1-resman.json`, a unit not handed on is a named
+  warning). For stage 2-workloads the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
   with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
   local `TF_CLI_CONFIG_FILE` names), for `mock_provider "github"`; `liveStage` runs plain

@@ -18,15 +18,11 @@ import (
 )
 
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
-// token none for every module, state bucket example-state, billing account
-// 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number 123456789012) and the image digest
-// sha256: followed by 64 a, and the key ring t49-ringaa.
-var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_repos=none", "-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C",
+// token none for every module, seed project t49-seedaa (number 123456789012) and the image
+// digest sha256: followed by 64 a, and the key ring t49-ringaa.
+var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_repos=none",
 	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012",
 	"-var=kms_key_ring=projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
-
-// handedOnWeave is the stand-in outputs/1-resman.json that hands on the unit weave.
-const handedOnWeave = `{"units":{"weave":"222222222222"}}`
 
 // Requirement: Stage 2 plans the configured labels
 
@@ -122,7 +118,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
 	api.SetRepo("tunnel49/loom")
-	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s := newLiveStage(t, "2-workloads", api, "")
 	testInputs := append([]string{"-input=false"}, stage2Inputs...)
 
 	// Applied with the test inputs and the test labels.
@@ -217,7 +213,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	// config/github/labels.yaml as copied, the proxies at a closed port and GITHUB_API_URL
 	// naming the fake, which serves no repository: any request would be recorded.
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s := newLiveStage(t, "2-workloads", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	// The repository's labels: each created in tackler, and nothing else proposed.
