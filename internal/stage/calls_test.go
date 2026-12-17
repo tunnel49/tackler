@@ -4,7 +4,6 @@ package stage_test
 // and what each gets. They run the command with the recording fakes.
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -32,6 +31,7 @@ var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--loca
 // ringListing is the key ring's listing: stateKey is labelled the state key of 1-resman.
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-1-resman"}},
   {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
+  {"name": "` + ring + `/cryptoKeys/key-pf", "labels": {"tackler-role": "state-2-project-factory"}},
   {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
 
 var (
@@ -243,7 +243,7 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 // plan-finds-keys-by-label, Decision 1).
 func fullListing() string {
 	var entries []string
-	for name, role := range map[string]string{"key-0": "state-0-bootstrap", "key-1": "state-1-resman", "key-2": "state-2-workloads",
+	for name, role := range map[string]string{"key-0": "state-0-bootstrap", "key-1": "state-1-resman", "key-2": "state-2-workloads", "key-pf": "state-2-project-factory",
 		"app-readonly": "app-readonly", "app-repos": "app-repos", "app-labels": "app-labels", "app-planning": "app-planning"} {
 		entries = append(entries, `{"name": "`+ring+`/cryptoKeys/`+name+`", "labels": {"tackler-role": "`+role+`"}}`)
 	}
@@ -254,8 +254,8 @@ func fullListing() string {
 func runRules(changed string) []fakecli.Rule {
 	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
-	for n, name := range []string{"bootstrap", "resman", "workloads"} {
-		stage := fmt.Sprintf("%d-%s", n, name)
+	for _, stage := range []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"} {
+		_, name, _ := strings.Cut(stage, "-")
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
 		exit := 0
 		if stage == changed {

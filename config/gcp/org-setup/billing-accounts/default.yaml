@@ -7,5 +7,7 @@ groups:
 stages:
   bootstrap-rw:
     - roles/billing.admin
-  workloads-rw:
+  project-factory-rw:
     - roles/billing.user   # link unit projects to billing
+  workloads-rw:
+    - roles/billing.user   # until the unit projects have moved to 2-project-factory (tackler#171)

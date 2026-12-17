@@ -80,20 +80,20 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 	)
 }
 
-// stagesMissing answers that the states of 1-resman and 2-workloads are not in bucket; added
+// stagesMissing answers that the states of the later stages are not in bucket; added
 // before reads, it wins over their answer for stage 0's object.
 func (u *unitRun) stagesMissing(t *testing.T, bucket string) {
-	for _, s := range []string{"1-resman", "2-workloads"} {
+	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 		object := "gs://" + bucket + "/" + s + "/default.tfstate"
 		u.fake.Answer(t, fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: " + object + " not found: 404.\n", Exit: 1},
 			"gcloud", "storage", "objects", "describe", object))
 	}
 }
 
-// startCalls are the calls that look up and start the states of 1-resman and 2-workloads.
+// startCalls are the calls that look up and start the later stages' states.
 func startCalls(bucket string) []string {
 	var out []string
-	for _, s := range []string{"1-resman", "2-workloads"} {
+	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 		out = append(out,
 			"gcloud storage objects describe gs://"+bucket+"/"+s+"/default.tfstate --format=json",
 			"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix="+s,
@@ -171,7 +171,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	stateDir := "" // the directory of the state the last tofu init started
 	for _, c := range u.fake.Calls(t) {
 		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-bootstrap")
-		for _, s := range []string{"1-resman", "2-workloads"} {
+		for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 			if strings.Contains(c.Line(), "prefix="+s) {
 				stateDir = filepath.Join(u.work(), "code", "states", s)
 			}
@@ -319,7 +319,7 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	object := "gcloud storage objects describe gs://" + n.Bucket + "/0-bootstrap/default.tfstate --format=json"
 	want := append([]string{object}, tokenReads...)
 	// It looks up the other stages' states, to name only the missing ones.
-	for _, s := range []string{"1-resman", "2-workloads"} {
+	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 		want = append(want, "gcloud storage objects describe gs://"+n.Bucket+"/"+s+"/default.tfstate --format=json")
 	}
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {

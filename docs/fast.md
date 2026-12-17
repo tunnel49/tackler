@@ -49,6 +49,11 @@ folder comes from where its file is (FAST allows both this and an explicit `pare
 unit's folder is named after the directory. A project file holds FAST's `services` and
 Tackler's own `integrity_tier` and `data_class`, which become labels.
 
+Stage `2-project-factory`'s read-write identity holds main's four unit roles on `units`
+(`projectCreator`, `projectIamAdmin`, `serviceUsageAdmin`, `folderViewer`, inherited by each
+unit folder) and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its
+teams folder: making a unit project needs no more.
+
 ### A stage for GitHub and the sign-in service
 
 GitHub labels and the sign-in service's Cloud Run service have a stage of their own. FAST has

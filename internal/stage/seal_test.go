@@ -43,7 +43,7 @@ func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 	files := appFiles(t)
 	files["sealed-plan/plan-meta.json"], files["sealed-plan/1-resman/plan.tfplan"] = "stale", "stale"
 	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: files}})
+		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files}})
 }
 
 // Scenario: The stage to apply is sealed

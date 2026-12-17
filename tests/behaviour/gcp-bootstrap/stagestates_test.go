@@ -102,7 +102,7 @@ func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 
 // Scenario: A new organization's run starts both states
 func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
-	stages := []string{"1-resman", "2-workloads"}
+	stages := []string{"1-resman", "2-project-factory", "2-workloads"}
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
@@ -172,7 +172,7 @@ func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
 
 // Scenario: Each state uses its own stage's key only
 func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
-	stages := []string{"1-resman", "2-workloads"}
+	stages := []string{"1-resman", "2-project-factory", "2-workloads"}
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
@@ -305,7 +305,7 @@ func TestFinishedRunStartsNoStageState(t *testing.T) {
 			onlyReads(t, res)
 			for _, c := range callsOf(res, "gcloud") {
 				for _, a := range c.Args {
-					for _, s := range []string{"1-resman", "2-workloads"} {
+					for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 						if strings.Contains(a, "gs://"+n.bucket+"/"+s+"/") {
 							t.Errorf("a gcloud call about the state of %s, after a run that finished: %s", s, c.Line())
 						}
@@ -426,7 +426,7 @@ func stageBlock(out, bucket, s string) string {
 
 // Scenario: The preview names the states a run would start
 func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
-	stages := []string{"1-resman", "2-workloads"}
+	stages := []string{"1-resman", "2-project-factory", "2-workloads"}
 	res := runNew(t, newOrg{preview: true})
 	exitZero(t, res.Result)
 	n := planNames(t, res)

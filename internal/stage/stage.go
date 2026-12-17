@@ -108,7 +108,7 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 }
 
 // stages are the stages the Plan run plans, in order.
-var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+var stages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"

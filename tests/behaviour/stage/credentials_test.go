@@ -257,7 +257,7 @@ func stage2Rules(s stage2) []fakecli.Rule {
 	}
 	// The key ring's listing (keyring_test.go), after the App key lookups, which filter by
 	// label; its App keys have this run's names.
-	ring := validRing()[:3]
+	ring := validRing()[:4]
 	for _, role := range appRoles {
 		ring = append(ring, ringKey{s.key(role), "app-" + role})
 	}

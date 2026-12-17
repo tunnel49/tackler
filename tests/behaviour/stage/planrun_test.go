@@ -23,7 +23,12 @@ const (
 )
 
 // runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>.
-func runGeneration(s roStage) string { return fmt.Sprintf("170000000000000%d", s.n+1) }
+func runGeneration(s roStage) string {
+	if s.tag == "pf" {
+		return "1700000000000009"
+	}
+	return fmt.Sprintf("170000000000000%d", s.n+1)
+}
 
 // planRun describes one run: a valid run of `stage plan-run` unless changed.
 type planRun struct {
@@ -233,7 +238,8 @@ func hasLineStarting(text, prefix string) bool {
 var (
 	bootstrap = roStages[0]
 	resman    = roStages[1]
-	workloads = roStages[2]
+	factory   = roStages[2]
+	workloads = roStages[3]
 )
 
 // --- Requirement: Run the Plan with `stage plan-run` ---
@@ -315,6 +321,7 @@ func TestPlanningStopsAtTheFirstStageWithChanges(t *testing.T) {
 	res := startRun(t, r)
 	succeeded(t, res)
 	wantPlanned(t, res, bootstrap.name, resman.name)
+	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
@@ -322,7 +329,7 @@ func TestPlanningStopsAtTheFirstStageWithChanges(t *testing.T) {
 func TestAllStagesArePlannedWhenNoneHasChanges(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
 }
 
 // Scenario: Each stage is planned with its own key
@@ -387,7 +394,7 @@ func TestStage2IsPlannedFromItsStateAlone(t *testing.T) {
 	}
 	res := startRun(t, planRun{changes: workloads.name, env: secrets})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
 	tofus := tofuIn(res, workloads)
 	if len(tofus) == 0 {
 		t.Fatalf("no tofu call in %s; calls:\n%s", workloads.dir(), callList(res))
@@ -480,7 +487,7 @@ func TestTheJobsOwnCredentialsDontReachOpenTofu(t *testing.T) {
 	}
 	res := startRun(t, planRun{env: signIn})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
 	for _, c := range calls(res, "tofu") {
 		for _, secret := range []string{"job-creds.json", "token.example", "example-request-token"} {
 			if where := reachesTofu(c, secret); where != "" {
@@ -574,7 +581,7 @@ func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
 		res := startRun(t, planRun{answers: ring})
 		msg := runStopped(t, res)
 		mentions(t, msg, "tackler-role=state-2-workloads")
-		wantPlanned(t, res, bootstrap.name, resman.name)
+		wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 		if i := obtainedAt(res, workloads); i >= 0 {
 			t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
 		}
@@ -611,7 +618,7 @@ func TestAReachedStagesDirectoryIsMissing(t *testing.T) {
 	res := startRun(t, r)
 	msg := runStopped(t, res)
 	mentions(t, msg, "unknown stage 2-workloads")
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
 	if i := obtainedAt(res, workloads); i >= 0 {
 		t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
 	}
@@ -704,7 +711,7 @@ func TestTheRunPageOfARunThatStopsAtStage1(t *testing.T) {
 	succeeded(t, res)
 	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 1-resman", "## Stage to apply: 1-resman")
 	apply := sectionFrom(res.Summary, "## Stage to apply: 1-resman")
-	line := "Not planned: 2-workloads. The next Plan run plans them, after 1-resman is applied."
+	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 1-resman is applied."
 	if !hasLine(apply, line) {
 		t.Errorf("the section on the stage to apply has no line %q:\n%s", line, apply)
 	}
@@ -724,7 +731,7 @@ func TestTheRunPageOfARunThatStopsAtStage0(t *testing.T) {
 	if !strings.HasPrefix(last, "## Stage to apply: 0-bootstrap\n") && last != "## Stage to apply: 0-bootstrap" {
 		t.Errorf("the last section does not start with `## Stage to apply: 0-bootstrap`:\n%s", res.Summary)
 	}
-	line := "Not planned: 1-resman, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
+	line := "Not planned: 1-resman, 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
 	if !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}

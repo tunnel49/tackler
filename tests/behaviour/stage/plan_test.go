@@ -1566,7 +1566,7 @@ func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	for _, c := range tofuCalls(t, res) {
-		keyInput(t, c, "state_keys", map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1"})
+		keyInput(t, c, "state_keys", map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
 		keyInput(t, c, "app_keys", wantAppKeys)
 	}
 }

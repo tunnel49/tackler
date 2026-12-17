@@ -21,7 +21,8 @@ import (
 
 // roStage is one stage as the fakes see it.
 type roStage struct {
-	n       int
+	n       int    // the stage's number
+	tag     string // what tells its token, key and generation apart: 1, or pf
 	name    string // 1-resman
 	short   string // resman
 	account string // tackler-resman-ro@example-seed.iam.gserviceaccount.com
@@ -33,18 +34,22 @@ func (s roStage) dir() string    { return "tofu/" + s.name }
 func (s roStage) plan() string   { return s.dir() + "/plan.tfplan" }
 func (s roStage) object() string { return "gs://" + bucket + "/" + s.name + "/default.tfstate" }
 
-// roStages are the stages, in order.
+// roStages are the stages, in order. Each stage's token, key and state generation are its own
+// (key-<i>, or key-pf for 2-project-factory, which came after the others).
 var roStages = func() []roStage {
 	var out []roStage
-	for n, short := range []string{"bootstrap", "resman", "workloads"} {
-		name := fmt.Sprintf("%d-%s", n, short)
+	for _, s := range []struct {
+		n          int
+		short, tag string
+	}{{0, "bootstrap", "0"}, {1, "resman", "1"}, {2, "project-factory", "pf"}, {2, "workloads", "2"}} {
 		out = append(out, roStage{
-			n:       n,
-			name:    name,
-			short:   short,
-			account: "tackler-" + short + "-ro@" + seed + ".iam.gserviceaccount.com",
-			token:   fmt.Sprintf("ya29.token-%d", n),
-			key:     fmt.Sprintf("projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-%d", n),
+			n:       s.n,
+			name:    fmt.Sprintf("%d-%s", s.n, s.short),
+			short:   s.short,
+			tag:     s.tag,
+			account: "tackler-" + s.short + "-ro@" + seed + ".iam.gserviceaccount.com",
+			token:   "ya29.token-" + s.tag,
+			key:     "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-" + s.tag,
 		})
 	}
 	return out

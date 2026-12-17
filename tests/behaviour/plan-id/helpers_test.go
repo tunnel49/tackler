@@ -128,7 +128,12 @@ const (
 	mainTF   = "# the stage's configuration, as checked out\n"
 )
 
-var stages = []string{"0-bootstrap", "1-resman", "2-workloads"}
+var stages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
+
+// generation is each stage's state generation: 170000000000000<n+1> for stage n, 1700000000000005
+// for 2-project-factory, which came after the others.
+var generation = map[string]string{"0-bootstrap": "1700000000000001", "1-resman": "1700000000000002",
+	"2-project-factory": "1700000000000005", "2-workloads": "1700000000000003"}
 
 // moduleChange is a resource change in a module; module "" is outside any module.
 type moduleChange struct {
@@ -205,7 +210,7 @@ func untaintRules(s seal) (first, last []fakecli.Rule) {
 func short(stage string) string { return stage[strings.Index(stage, "-")+1:] }
 
 // planRunRules answer as the fakes of a valid `stage plan-run` do (spec plan-run): each stage's
-// read-only access, its state at generation 170000000000000<n+1>, the object stage 0 hands on,
+// read-only access, its state at its generation, the object stage 0 hands on,
 // and OpenTofu, whose init leaves a dependency lock and a provider binary that name the stage.
 func planRunRules(s seal) []fakecli.Rule {
 	var rules []fakecli.Rule
@@ -217,7 +222,7 @@ func planRunRules(s seal) []fakecli.Rule {
 			plan = fakecli.Answer{Stdout: "Plan: 1 to add, 0 to change, 0 to destroy.\n", Exit: 2, Files: saved}
 		}
 		rules = append(rules,
-			fakecli.Prefix(fakecli.Answer{Stdout: fmt.Sprintf("170000000000000%d\n", n+1)}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/"+st+"/default.tfstate"),
+			fakecli.Prefix(fakecli.Answer{Stdout: generation[st] + "\n"}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/"+st+"/default.tfstate"),
 			fakecli.Prefix(fakecli.Answer{Stdout: fmt.Sprintf("ya29.token-%d\n", n)}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+account),
 			fakecli.Prefix(fakecli.Answer{Stdout: "OpenTofu has been successfully initialized!\n", Files: map[string]string{
 				lockFile: "lock of " + st,
@@ -292,7 +297,7 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
 	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
 	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: files, Fake: fake},
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})

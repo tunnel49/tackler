@@ -213,6 +213,16 @@ On an organization where stage 0 was applied before this change, stage 0 shows a
 (`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
 the run after its Apply.
 
+## Stage 2-project-factory
+
+`tofu/2-project-factory/`, FAST's stage for projects (tackler#171), holds no object yet: the
+unit projects move here from stage 2 (`2-workloads`) next. Plan plans it after `1-resman` and
+before `2-workloads`; its state was started by stage 0's Apply (Apply). Its read-write identity's
+roles are configuration: main's four unit roles on the folder `units`
+(`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
+`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage 2's identity keeps
+its own until the projects have moved.
+
 ## Stage 2 (specs: `github-labels`, `github-repo-settings`, `unit-projects`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one

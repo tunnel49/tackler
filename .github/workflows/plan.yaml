@@ -18,6 +18,7 @@ on:
           - none
           - 0-bootstrap
           - 1-resman
+          - 2-project-factory
           - 2-workloads
         default: none
         required: false
