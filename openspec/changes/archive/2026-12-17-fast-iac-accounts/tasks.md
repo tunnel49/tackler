@@ -9,4 +9,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 `docs/fast.md` (accounts made beside the old ones, no CI/CD accounts) and `docs/design.md` (Access)
+- [x] 2.1 `docs/fast.md` (accounts made beside the old ones, no CI/CD accounts) and `docs/design.md` (Access)

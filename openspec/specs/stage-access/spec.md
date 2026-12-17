@@ -55,15 +55,15 @@ identity SHALL, `tackler-workloads-ro` included, and
 - **AND** every planned grant of the state bucket to `tackler-resman-ro` that reaches `outputs/` is limited to the object `outputs/0-bootstrap.json`, so it may read no other object under `outputs/`
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
-A run in this repository's `plan` environment SHALL be able to act as each of the four
-read-only identities and list the keys of the key ring (their names and labels) and their
+A run in this repository's `plan` environment SHALL be able to act as each read-only
+identity, the `tackler-*` ones and FAST's `iac-*` ones, and list the keys of the key ring (their names and labels) and their
 versions (their states), and SHALL hold no other access in Google Cloud: no read-write identity,
 nothing else on the key ring, no key's material, no use of any key, no signing with any App's
 key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-project-factory-ro` and `tackler-workloads-ro`
+- **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-project-factory-ro`, `tackler-workloads-ro`, `iac-org-ro`, `iac-pf-ro` and `iac-github-ro`
 
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
@@ -72,7 +72,7 @@ key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those four and the key ring's `tacklerKeyLister` grant names the `plan` environment
+- **THEN** no planned grant other than those seven and the key ring's `tacklerKeyLister` grant names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
@@ -84,7 +84,7 @@ environment.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** approved runs of the `apply` environment may act as `tackler-bootstrap-rw`, `tackler-resman-rw`, `tackler-project-factory-rw` and `tackler-workloads-rw`, and as no read-only identity
+- **THEN** approved runs of the `apply` environment may act as `tackler-bootstrap-rw`, `tackler-resman-rw`, `tackler-project-factory-rw`, `tackler-workloads-rw`, `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, and as no read-only identity
 
 #### Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
 - **WHEN** stage 0 is planned with the test inputs
@@ -234,3 +234,19 @@ identity.
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin` and `projects/t49-seedaa/roles/tacklerKeyLister` on the key ring
 - **AND** no other planned grant names `tackler-web`
+
+### Requirement: FAST's IaC accounts use only their stage's key
+Each of FAST's IaC accounts SHALL be able to encrypt and decrypt with its stage's state key
+(`iac-org-*` with stage `0-bootstrap`'s, `iac-pf-*` with `2-project-factory`'s, `iac-github-*`
+with `2-workloads`'s) and with no other key. Until its stage moves to it, it SHALL hold no other
+grant: no access to any state bucket and no role on a project, folder, the organization or the
+billing account.
+
+#### Scenario: A FAST account uses its stage's key and no other
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-bootstrap`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
+- **AND** no planned grant names any of them on another key
+
+#### Scenario: A FAST account has no state place or role yet
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
+- **THEN** no planned grant names any of the six accounts other than its state key grant and the grant that lets the `plan` environment or approved Apply runs act as it
