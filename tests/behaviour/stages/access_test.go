@@ -543,3 +543,13 @@ func TestAFASTAccountUsesItsStagesKeyAndNoOther(t *testing.T) {
 		file:  "fast-iac-keys.tftest.hcl",
 	})
 }
+
+// Scenario: A FAST account has no state place or role yet
+func TestAFASTAccountHasNoStatePlaceOrRoleYet(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A FAST account has no state place or role yet",
+		stage: "0-bootstrap",
+		file:  "fast-iac-nothing-else.tftest.hcl",
+	})
+}
