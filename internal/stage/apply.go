@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/importdesc"
@@ -260,7 +261,90 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err := runpage.Append(j.path(cfg.summary), stderr, applied(stage, toImport)); err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
+	if stage == bootstrap {
+		if msg := j.startStates(cfg, env, as, gcloud, stderr); msg != "" {
+			return stop(stderr, "stage "+stage+" was applied, but "+msg)
+		}
+	}
 	return 0
+}
+
+// StartWait and startTries: a later stage's account and key may be minutes old when stage 0's
+// Apply starts its state (Google's access changes take time to reach every service), so a
+// failed attempt is tried again after StartWait. Tests set StartWait to 0.
+var (
+	StartWait  = 20 * time.Second
+	startTries = 9
+)
+
+// startStates starts the empty state of each later stage that has none, after stage 0 is
+// applied (openspec/specs/stage-apply, "Stage 0's Apply starts a later stage's missing state").
+// Whether a state exists is read with stage 0's access (as0); a missing one is started as the
+// later stage's own read-write account, with its own key.
+func (j job) startStates(cfg applyConfig, env []string, as0 string, gcloud func(...string) (run.Result, error), stderr io.Writer) string {
+	for _, later := range stages[1:] {
+		if !j.known(later) {
+			continue
+		}
+		state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+later+"/default.tfstate", "--format=value(generation)", as0)
+		if err == nil && state.Code == 0 {
+			continue
+		}
+		if err != nil || !strings.Contains(state.Stderr, noObject) {
+			return "the state of stage " + later + " can't be read: " + state.Failed(err).Error()
+		}
+		var last error
+		for try := 0; try < startTries; try++ {
+			if try > 0 {
+				time.Sleep(StartWait)
+			}
+			if last = j.startState(later, cfg, env, gcloud); last == nil {
+				break
+			}
+		}
+		if last != nil {
+			return fmt.Sprintf("the empty state of stage %s could not be started (%d attempts): %v", later, startTries, last)
+		}
+		if err := runpage.Append(j.path(cfg.summary), stderr, "## Stage "+later+": state started\n\nStage 0's Apply started the empty state of stage "+later+".\n"); err != nil {
+			return "the empty state of stage " + later + " was started, but the run page can't be written: " + oneLine(err)
+		}
+	}
+	return ""
+}
+
+// startState makes one attempt to start stage's empty state: a configuration with no resource,
+// applied with the gcs backend at the stage's prefix, as its read-write account, with its key.
+func (j job) startState(stage string, cfg applyConfig, env []string, gcloud func(...string) (run.Result, error)) error {
+	keys, _, err := listKeys(cfg.keyring, stage, gcloud)
+	if err != nil {
+		return err
+	}
+	_, name, _ := strings.Cut(stage, "-")
+	account := "tackler-" + name + "-rw@" + cfg.seed + ".iam.gserviceaccount.com"
+	tok, err := gcloud("auth", "print-access-token", "--impersonate-service-account="+account)
+	token := strings.TrimSpace(tok.Stdout)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return fmt.Errorf("can't act as %s: %w", account, orEmpty(f, "gcloud printed no token"))
+	}
+	dir, err := os.MkdirTemp("", "tackler-start-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
+		return err
+	}
+	tofuEnv := TofuEnvironment(env, token, Keys{State: keys.State}, nil)
+	for _, args := range [][]string{
+		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + cfg.bucket, "-backend-config=prefix=" + stage},
+		{"apply", "-input=false", "-no-color", "-auto-approve"},
+	} {
+		res, err := j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv})
+		if f := res.Failed(err); f != nil {
+			return fmt.Errorf("tofu %s: %w", args[0], f)
+		}
+	}
+	return nil
 }
 
 // applyConfig holds Apply's checked settings.

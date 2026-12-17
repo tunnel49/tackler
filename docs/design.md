@@ -600,6 +600,16 @@ window is short.
   (`TofuEnvironment`, as Plan: the stage's encryption, no `TF_CLI_ARGS*`, no inherited GitHub or
   Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
+- **Starting a later stage's state (after stage 0 only):** once stage 0 is applied, each later
+  stage with a directory whose state object is missing (read with stage 0's read-write access)
+  gets its empty state, as the bootstrap run starts one: in a temporary directory a `main.tf` of
+  only `backend "gcs" {}`, `tofu init -backend-config=bucket=<bucket>
+  -backend-config=prefix=<stage>` and `tofu apply -auto-approve`, as `tackler-<name>-rw` with
+  that stage's key (found by label, listed again: the key may be new). A failed attempt is tried
+  again after `StartWait` (20 seconds), nine attempts in all (a new account or grant takes a
+  while to reach every Google service); then Apply stops with the last upstream message, saying
+  stage 0 was applied. The run page gets "Stage <stage>: state started". Plan is unchanged: it
+  still refuses a stage with no state.
 - **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
   missing object ("has no state"), an unreadable one, or another generation ("has changed since
   it was planned … run Setup · Plan again") stops before OpenTofu runs.

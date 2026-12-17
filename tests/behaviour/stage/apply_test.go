@@ -16,6 +16,8 @@
 package behaviour_test
 
 import (
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1324,6 +1326,29 @@ const (
 // applies once.
 func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result {
 	t.Helper()
+	res := startStage0ApplyWith(t, env, files, nil)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	var inStage0 int
+	for _, c := range applies(res) {
+		if res.Rel(c.Dir) == stage0Dir {
+			inStage0++
+		}
+	}
+	if inStage0 != 1 {
+		t.Errorf("OpenTofu applied %d times in %s, want once; calls:\n%s", inStage0, stage0Dir, callList(res))
+	}
+	if len(calls(res, "tofu", "plan")) == 0 {
+		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
+	}
+	return res
+}
+
+// startStage0ApplyWith is startStage0Apply with rules tried before its own, and no check of
+// the outcome.
+func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fakecli.Rule) inproc.Result {
+	t.Helper()
 	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
 	if env == nil {
 		env = map[string]string{}
@@ -1338,24 +1363,15 @@ func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result 
 		args:  []string{"apply", "0-bootstrap"},
 		env:   env,
 		files: all,
-		answers: []fakecli.Rule{
+		answers: append(rules,
 			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
 			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stage0Dir),
 			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(stage0Dir),
 			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stage0Dir),
-		},
+		),
 	})
-	if res.Code != 0 {
-		t.Errorf("exit code = %d, want 0\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
-	}
-	if as := applies(res); len(as) != 1 {
-		t.Errorf("OpenTofu applied %d times, want once; calls:\n%s", len(as), callList(res))
-	}
-	if len(calls(res, "tofu", "plan")) == 0 {
-		t.Errorf("OpenTofu is not asked to plan; calls:\n%s", callList(res))
-	}
 	return res
 }
 
@@ -1370,4 +1386,191 @@ func TestOtherStagesNeedNoGitHubSettings(t *testing.T) {
 		t.Fatalf("the valid apply has config/github/apps/")
 	}
 	wantApplied(t, res)
+}
+
+// --- Requirement: Stage 0's Apply starts a later stage's missing state
+// (openspec/changes/apply-starts-missing-states/specs/stage-apply/spec.md) ---
+
+const (
+	workloadsRW      = "tackler-workloads-rw@example-seed.iam.gserviceaccount.com"
+	workloadsRWToken = "ya29.token-workloads-rw"
+	workloadsState   = "gs://example-state/2-workloads/default.tfstate"
+)
+
+// laterStages are the later stages' directories, beside stage 0's.
+var laterStages = map[string]string{"tofu/1-resman/main.tf": applyMainTF, "tofu/2-workloads/main.tf": applyMainTF}
+
+// noWorkloadsState answers that stage 2-workloads has no state, and gives its read-write
+// account's token.
+func noWorkloadsState() []fakecli.Rule {
+	return []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + workloadsState + "\n", Exit: 1},
+			"gcloud", "storage", "objects", "describe", workloadsState),
+		fakecli.Prefix(fakecli.Answer{Stdout: workloadsRWToken + "\n"}, "gcloud", impersonate(workloadsRW)...),
+	}
+}
+
+// startCalls are the tofu calls that start the state at prefix: they name it in a
+// -backend-config, or run in the same directory as one that does.
+func startCalls(res inproc.Result, prefix string) []fakecli.Call {
+	dirs := map[string]bool{}
+	for _, c := range calls(res, "tofu") {
+		for _, a := range c.Args {
+			if a == "-backend-config=prefix="+prefix {
+				dirs[c.Dir] = true
+			}
+		}
+	}
+	var out []fakecli.Call
+	for _, c := range calls(res, "tofu") {
+		if dirs[c.Dir] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Scenario: A later stage's missing state is started
+func TestALaterStagesMissingStateIsStarted(t *testing.T) {
+	res := startStage0ApplyWith(t, nil, laterStages, append(noWorkloadsState(),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed.\n"}, "tofu", "apply", "-input=false", "-no-color", "-auto-approve"),
+	))
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	started := startCalls(res, "2-workloads")
+	var inits, applied int
+	for _, c := range started {
+		switch c.Args[0] {
+		case "init":
+			inits++
+			if !slices.Contains(c.Args, "-backend-config=bucket=example-state") {
+				t.Errorf("%s doesn't name the bucket example-state", c.Line())
+			}
+		case "apply":
+			applied++
+		}
+		if v, _ := c.Getenv("GOOGLE_OAUTH_ACCESS_TOKEN"); v != workloadsRWToken {
+			t.Errorf("%s acts with %q, want %s's token", c.Line(), v, workloadsRW)
+		}
+		values := c.Lookup("TF_ENCRYPTION")
+		if len(values) != 1 || strings.TrimSuffix(values[0], "\n") != encryptionWith("key-2") {
+			t.Errorf("%s: TF_ENCRYPTION = %q, want the configuration with %s", c.Line(), values, keyPath("key-2"))
+		}
+		if res.Rel(c.Dir) == stage0Dir {
+			t.Errorf("%s runs in %s, want a directory of its own", c.Line(), stage0Dir)
+		}
+	}
+	if inits != 1 || applied != 1 {
+		t.Errorf("the state of 2-workloads was started with %d inits and %d applies, want one each; calls:\n%s", inits, applied, callList(res))
+	}
+	for _, c := range started {
+		if c.Args[0] == "init" || c.Args[0] == "apply" {
+			if entries, err := os.ReadDir(c.Dir); err == nil {
+				t.Errorf("%s's directory is left behind (%d entries)", c.Line(), len(entries))
+			}
+		}
+	}
+	if !strings.Contains(res.Summary, "empty state of stage 2-workloads") {
+		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
+	}
+}
+
+// Scenario: An existing state is left alone
+func TestAnExistingStateIsLeftAlone(t *testing.T) {
+	res := startStage0ApplyWith(t, nil, laterStages, nil)
+	for _, account := range otherRWAccounts[1:] {
+		for _, c := range res.Calls {
+			if c.Is("gcloud", impersonate(account)...) {
+				t.Errorf("%s's access is obtained: %s", account, c.Line())
+			}
+		}
+	}
+	if acts := actsAs(res, "tackler-resman-rw@example-seed.iam.gserviceaccount.com"); acts {
+		t.Errorf("tackler-resman-rw's access is obtained")
+	}
+	for _, c := range calls(res, "tofu") {
+		if res.Rel(c.Dir) != stage0Dir {
+			t.Errorf("%s runs in %s, want only %s", c.Line(), res.Rel(c.Dir), stage0Dir)
+		}
+	}
+}
+
+// actsAs reports whether the run obtained account's access.
+func actsAs(res inproc.Result, account string) bool {
+	for _, c := range res.Calls {
+		if c.Is("gcloud", impersonate(account)...) {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: Only stage 0's Apply starts a state
+func TestOnlyStage0sApplyStartsAState(t *testing.T) {
+	res := startApply(t, apply{files: laterStages, answers: noWorkloadsState()})
+	wantApplied(t, res)
+	if actsAs(res, workloadsRW) {
+		t.Errorf("%s's access is obtained", workloadsRW)
+	}
+	if started := startCalls(res, "2-workloads"); len(started) > 0 {
+		t.Errorf("a state is started: %s", started[0].Line())
+	}
+}
+
+// Scenario: A start that keeps failing stops the run
+func TestAStartThatKeepsFailingStopsTheRun(t *testing.T) {
+	const denied = "Error: Failed to get existing workspaces: googleapi: Error 403: denied"
+	res := startStage0ApplyWith(t, nil, laterStages, append(noWorkloadsState(),
+		fakecli.Prefix(fakecli.Answer{Stderr: denied + "\n", Exit: 1}, "tofu", "init"),
+	))
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Fatalf("want one ::error:: line, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	mentions(t, lines[0], "stage 0-bootstrap was applied", "2-workloads", "Error 403: denied")
+	var inits int
+	for _, c := range startCalls(res, "2-workloads") {
+		if c.Args[0] == "init" {
+			inits++
+		}
+	}
+	if inits < 2 {
+		t.Errorf("the start was attempted %d times, want it tried again", inits)
+	}
+}
+
+// Scenario: A failed start is tried again
+func TestAFailedStartIsTriedAgain(t *testing.T) {
+	const notYet = "ERROR: (gcloud.auth.print-access-token) PERMISSION_DENIED: Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist)."
+	res := startStage0ApplyWith(t, nil, laterStages, append([]fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: notYet + "\n", Exit: 1}, "gcloud", impersonate(workloadsRW)...).Only(1),
+	}, append(noWorkloadsState(),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "apply", "-input=false", "-no-color", "-auto-approve"),
+	)...))
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	var tokens, applied int
+	for _, c := range res.Calls {
+		if c.Is("gcloud", impersonate(workloadsRW)...) {
+			tokens++
+		}
+	}
+	for _, c := range startCalls(res, "2-workloads") {
+		if c.Args[0] == "apply" {
+			applied++
+		}
+	}
+	if tokens != 2 || applied != 1 {
+		t.Errorf("%s's access was asked for %d times and the state applied %d times, want 2 and 1; calls:\n%s", workloadsRW, tokens, applied, callList(res))
+	}
+	if !strings.Contains(res.Summary, "empty state of stage 2-workloads") {
+		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
+	}
 }
