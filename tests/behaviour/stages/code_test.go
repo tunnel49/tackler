@@ -148,11 +148,12 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 // (the requirement's "the stage SHALL generate no random name but the logs project's ID" and the
 // state keys' kept names: design.md, Decision 7, no random_ resource in stage 0 but
 // random_string.logs, main's address, stage-0-organization-baseline's design.md, Decision 1, and
-// random_string.state_key, the change stage0-names-new-state-keys).
+// random_string.state_key, the change stage0-names-new-state-keys, and random_string.bucket, FAST's
+// state buckets' names, the change fast-state-buckets).
 func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	t.Parallel()
 	for _, b := range blocks(readStage(t, "0-bootstrap")) {
-		if strings.HasPrefix(b.typ, "random_") && !slices.Contains([]string{"resource random_string.logs", "resource random_string.state_key"}, b.kind+" "+b.typ+"."+b.name) {
+		if strings.HasPrefix(b.typ, "random_") && !slices.Contains([]string{"resource random_string.logs", "resource random_string.state_key", "resource random_string.bucket"}, b.kind+" "+b.typ+"."+b.name) {
 			t.Errorf("%s:%d: %s %q %q generates a name: kept objects are named from inputs", b.file, b.line, b.kind, b.typ, b.name)
 		}
 	}
@@ -175,7 +176,7 @@ func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 				generated = append(generated, m[1])
 			}
 			slices.Sort(generated)
-			want := []string{"random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["project-factory"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
+			want := []string{`random_string.bucket["iac-org-state"]`, `random_string.bucket["iac-outputs"]`, `random_string.bucket["iac-stage-state"]`, "random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["project-factory"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
 			if !slices.Equal(generated, want) {
 				t.Errorf("stage 0 generated %v, want only %v:\n%s", generated, want, state)
 			}
@@ -333,6 +334,49 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 			failingRun: "plan_with_the_bucket_renamed",
 			wantRE:     []string{`Resource instance google_storage_bucket\.state has prevent_destroy set, but the plan calls for it to be destroyed`},
 		})
+	})
+}
+
+// Scenario: Replacing a FAST state bucket fails
+func TestReplacingAFASTStateBucketFails(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "Replacing a FAST state bucket fails",
+		stage:      "0-bootstrap",
+		file:       "replace-fast-bucket.tftest.hcl",
+		failingRun: "plan_replacing_iac_org_state",
+		wantRE:     []string{`Resource instance google_storage_bucket\.fast\["iac-org-state"\] has prevent_destroy set, but the plan calls for it to be destroyed`},
+	})
+}
+
+// Requirement: Stage 0 makes FAST's three state buckets
+
+// Scenario: The three buckets are planned
+// (The plan is read by the scenario file; stage 0's code is read too: nothing but the buckets'
+// own blocks refers to google_storage_bucket.fast, so no grant is on them.)
+func TestTheThreeBucketsArePlanned(t *testing.T) {
+	t.Parallel()
+	for _, f := range readStage(t, "0-bootstrap") {
+		for i, line := range f.lines {
+			if strings.Contains(line, "google_storage_bucket.fast") {
+				t.Errorf("%s:%d: refers to a FAST bucket, want nothing to use them yet: %s", f.path, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+	runScenario(t, scenario{
+		name:  "The three buckets are planned",
+		stage: "0-bootstrap",
+		file:  "fast-buckets.tftest.hcl",
+	})
+}
+
+// Scenario: Their names are opaque
+func TestTheirNamesAreOpaque(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Their names are opaque",
+		stage: "0-bootstrap",
+		file:  "fast-bucket-names.tftest.hcl",
 	})
 }
 

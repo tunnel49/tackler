@@ -91,6 +91,11 @@ project's APIs those objects use, the folder `units` under the organization, and
 `outputs/0-bootstrap.json` it hands on to stage 1; and the organization baseline (spec
 `organization-baseline`, below).
 
+- **FAST's state buckets:** beside the state bucket, `google_storage_bucket.fast` makes FAST's
+  `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
+  settings and `prevent_destroy`, each named `t49-` and six random characters
+  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. No
+  grant and no stage uses them yet; the stages move to them in later changes (tackler#172).
 - **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
