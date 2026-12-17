@@ -71,7 +71,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	state, err := gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
-	if err == nil && state.Code != 0 && strings.Contains(state.Stderr, noObject) {
+	if err == nil && state.Code != 0 && noObject(state.Stderr) {
 		return stop(stderr, "stage "+stage+" has no state: Apply can't tell whether it is the planned one; run Setup · Plan again")
 	}
 	generation := strings.TrimSpace(state.Stdout)
@@ -290,7 +290,7 @@ func (j job) startStates(cfg applyConfig, env []string, as0 string, gcloud func(
 		if err == nil && state.Code == 0 {
 			continue
 		}
-		if err != nil || !strings.Contains(state.Stderr, noObject) {
+		if err != nil || !noObject(state.Stderr) {
 			return "the state of stage " + later + " can't be read: " + state.Failed(err).Error()
 		}
 		var last error
