@@ -69,7 +69,7 @@ func sealRun(t *testing.T, r planRun) inproc.Result {
 
 // planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
 // ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
-var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+-[0-9a-f]{16})\n```$")
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+:[0-9a-f]{16})\n```$")
 
 // planIDs are the plan IDs on the run page, in order.
 func planIDs(summary string) []string {
@@ -264,8 +264,8 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 	// Scenario: The plan ID on the run page (change plan-id-copy-and-apply-link): the line
 	// `Plan ID:`, an empty line, then the ID alone between two lines of three backticks.
 	ids := planIDs(sec)
-	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555-") {
-		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / 555-[0-9a-f]{16} / ```:\n%s", ids, sec)
+	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555:") {
+		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / 555:[0-9a-f]{16} / ```:\n%s", ids, sec)
 	}
 	// Right after the block, an empty line and the line on how to apply it, linking to Setup ·
 	// Apply's workflow page.
@@ -374,8 +374,8 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 			if id == base {
 				t.Errorf("the run shows the plan ID %s, the same as the first run's", id)
 			}
-			if name == "the run's number" && !strings.HasPrefix(id, "556-") {
-				t.Errorf("the plan ID %s does not start with 556-", id)
+			if name == "the run's number" && !strings.HasPrefix(id, "556:") {
+				t.Errorf("the plan ID %s does not start with 556:", id)
 			}
 		})
 	}

@@ -11,9 +11,9 @@ type ID struct {
 	Run, Hash string
 }
 
-func (id ID) String() string { return id.Run + "-" + id.Hash }
+func (id ID) String() string { return id.Run + ":" + id.Hash }
 
-var idForm = regexp.MustCompile(`^([1-9][0-9]{0,19})-([0-9a-f]{16})$`)
+var idForm = regexp.MustCompile(`^([1-9][0-9]{0,19}):([0-9a-f]{16})$`)
 
 // ParseID reads a plan ID as people type it: white space around it and upper case are forgiven.
 // Anything else is refused with a one-line message, its value quoted and cut to 80 characters
@@ -21,7 +21,7 @@ var idForm = regexp.MustCompile(`^([1-9][0-9]{0,19})-([0-9a-f]{16})$`)
 func ParseID(s string) (ID, error) {
 	m := idForm.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
 	if m == nil {
-		return ID{}, fmt.Errorf("%s is not a plan ID: a plan ID is <run number>-<16 hex digits>, as the Plan run's page shows it", quote(s))
+		return ID{}, fmt.Errorf("%s is not a plan ID: a plan ID is <run number>:<16 hex digits>, as the Plan run's page shows it", quote(s))
 	}
 	return ID{Run: m[1], Hash: m[2]}, nil
 }
