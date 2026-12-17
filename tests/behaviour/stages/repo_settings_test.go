@@ -96,7 +96,7 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
 	api.SetRepoSettings("tunnel49/loom", githubapi.RepoSettings{DeleteBranchOnMerge: true})
-	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s := newLiveStage(t, "2-workloads", api, "")
 	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
 
 	// Applied with the test repositories.
@@ -132,7 +132,7 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api, handedOnWeave)
+	s := newLiveStage(t, "2-workloads", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	created := map[string]any{}

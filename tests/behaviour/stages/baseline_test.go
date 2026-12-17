@@ -50,7 +50,7 @@ func TestTheLogsProjectsIDIsKept(t *testing.T) {
 
 // Scenario: The logs project gets a random ID
 // (What it needs: stage 0 requires hashicorp/random at main's 3.9.1, exactly, and locks it with
-// the hashes stage 2 locks it with (design.md, Decision 1); and the stage declares the input
+// the hashes stage 2-project-factory locks it with (design.md, Decision 1); and the stage declares the input
 // alert_email, sensitive and with no value by default (design.md, Decision 2), so the existing
 // scenarios run with it declared.)
 func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
@@ -80,12 +80,12 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 		}
 		return string(entry.Find(data))
 	}
-	want := lock("2-workloads")
+	want := lock("2-project-factory")
 	if want == "" {
-		t.Fatal("tofu/2-workloads/'s dependency lock does not name registry.opentofu.org/hashicorp/random")
+		t.Fatal("tofu/2-project-factory/'s dependency lock does not name registry.opentofu.org/hashicorp/random")
 	}
 	if got := lock("0-bootstrap"); got != want {
-		t.Errorf("tofu/0-bootstrap/'s dependency lock names hashicorp/random as\n%s\nwant stage 2's entry\n%s", got, want)
+		t.Errorf("tofu/0-bootstrap/'s dependency lock names hashicorp/random as\n%s\nwant stage 2-project-factory's entry\n%s", got, want)
 	}
 
 	var declared bool

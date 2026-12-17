@@ -22,16 +22,6 @@ variable "token_repos" {
   ephemeral   = true
 }
 
-variable "state_bucket" {
-  description = "The state bucket's name, where stage 1 hands its values on."
-  type        = string
-}
-
-variable "billing_account" {
-  description = "The billing account each unit's projects are linked to."
-  type        = string
-}
-
 # The sign-in service (signin.tf), in the seed project that stage 0 sets up.
 variable "seed_project" {
   description = "The seed project's ID, where stage 0 made the image repository and tackler-web."

@@ -1,4 +1,5 @@
-# Stage 2, workloads: GitHub through Tackler's own provider, and Google (docs/design.md, Stage 2).
+# Stage 2, workloads: GitHub through Tackler's own provider, and the sign-in service in Google
+# (docs/design.md, Stage 2).
 terraform {
   required_version = "~> 1.13"
 
@@ -12,12 +13,6 @@ terraform {
     google = {
       source  = "hashicorp/google"
       version = "8.12.0" # exact, as stages 0's and 1's: a new version comes in by PR
-    }
-    # The random part of a project's ID, as on main (design.md of stage-2-unit-projects,
-    # Decision 1). Reads and writes nothing live.
-    random = {
-      source  = "hashicorp/random"
-      version = "3.9.1" # exact, as main
     }
   }
 

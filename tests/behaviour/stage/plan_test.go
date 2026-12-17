@@ -586,8 +586,8 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
 // handedTo is the object each stage reads from the stage before it: stage 0's for 1-resman
-// (change stage-0-hands-on-units), stage 1's for 2-workloads (change stage-2-unit-projects).
-var handedTo = map[string]string{"1-resman": handedOn, "2-workloads": resmanHandedOn}
+// (change stage-0-hands-on-units), stage 1's for 2-project-factory (change unit-projects-own-stage).
+var handedTo = map[string]string{"1-resman": handedOn, "2-project-factory": resmanHandedOn}
 
 // onlyStateRead checks that every object a gcloud call names is s's state object (or the object
 // handed on to s), and that at least one call read it.
@@ -664,12 +664,12 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 // (modified by openspec/specs/stage-plan/spec.md: stage 2 doesn't read the object stage 0 hands
 // on; modified by change stage-2-unit-projects: it reads the one stage 1 hands on.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
-	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	res := startRO(t, run{args: []string{"plan", "2-project-factory"}, dirs: []string{"tofu/2-project-factory"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	// The only state read is stage 2's; the only other object, the one stage 1 hands on.
-	onlyStateRead(t, res, stageNamed("2-workloads"))
+	// The only state read is stage 2-project-factory's; the only other object, the one stage 1 hands on.
+	onlyStateRead(t, res, stageNamed("2-project-factory"))
 	if !readsObject(res, resmanHandedOn) {
 		t.Errorf("%s was not read; calls:\n%s", resmanHandedOn, callList(res))
 	}
@@ -1122,41 +1122,41 @@ var resmanHandedOnMissing = fakecli.Answer{
 // Scenario: Stage 1 has handed nothing on yet
 func TestStage1HasHandedNothingOnYet(t *testing.T) {
 	res := startRO(t, run{
-		args: []string{"plan", "2-workloads"},
-		dirs: []string{"tofu/2-workloads"},
+		args: []string{"plan", "2-project-factory"},
+		dirs: []string{"tofu/2-project-factory"},
 		answers: []fakecli.Rule{
 			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "objects", "describe", resmanHandedOn),
 			fakecli.Prefix(resmanHandedOnMissing, "gcloud", "storage", "cat", resmanHandedOn),
 		},
 	})
-	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	msg := stopped(t, res, "tofu/2-project-factory/plan.tfplan")
 	mentions(t, msg, "stage 1 has handed nothing on yet", "apply stage 1 first")
 	noPlanCall(t, res)
 }
 
 // Scenario: Stage 1's handed-on object is read with stage 2's read-only access
 func TestStage1sHandedOnObjectIsReadWithStage2sReadOnlyAccess(t *testing.T) {
-	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	res := startRO(t, run{args: []string{"plan", "2-project-factory"}, dirs: []string{"tofu/2-project-factory"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	readAs(t, res, resmanHandedOn, stageNamed("2-workloads"))
-	wantPlanned(t, res, "2-workloads")
+	readAs(t, res, resmanHandedOn, stageNamed("2-project-factory"))
+	wantPlanned(t, res, "2-project-factory")
 }
 
 // Scenario: Stage 1's handed-on object can't be read
 func TestStage1sHandedOnObjectCantBeRead(t *testing.T) {
-	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-workloads-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
+	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-project-factory-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
 	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
 	res := startRO(t, run{
-		args: []string{"plan", "2-workloads"},
-		dirs: []string{"tofu/2-workloads"},
+		args: []string{"plan", "2-project-factory"},
+		dirs: []string{"tofu/2-project-factory"},
 		answers: []fakecli.Rule{
 			fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", resmanHandedOn),
 			fakecli.Prefix(answer, "gcloud", "storage", "cat", resmanHandedOn),
 		},
 	})
-	msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+	msg := stopped(t, res, "tofu/2-project-factory/plan.tfplan")
 	mentions(t, msg, resmanHandedOn, "storage.objects.get denied")
 	noPlanCall(t, res)
 }

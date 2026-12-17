@@ -199,7 +199,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   anything from stage 1: main's three viewer roles for `tackler-workloads-ro` on each unit folder
   are gone, since Plan reads nothing live.
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
-  `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage 2 reads it.
+  `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage `2-project-factory` reads it.
 - **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
   one (a unit taken out of `config/gcp/project-factory/`) fails, naming it. New compared with main. Removing a
   unit is by hand: a person deletes the folder and removes it from stage 1's state; there is no
@@ -215,34 +215,27 @@ the run after its Apply.
 
 ## Stage 2-project-factory
 
-`tofu/2-project-factory/`, FAST's stage for projects (tackler#171), holds no object yet: the
-unit projects move here from stage 2 (`2-workloads`) next. Plan plans it after `1-resman` and
-before `2-workloads`; its state was started by stage 0's Apply (Apply). Its read-write identity's
-roles are configuration: main's four unit roles on the folder `units`
+`tofu/2-project-factory/`, FAST's stage for projects (tackler#171), makes each unit's Google
+projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
+here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
+after `1-resman` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
+read-write identity's roles are configuration: main's four unit roles on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
-`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage 2's identity keeps
-its own until the projects have moved.
-
-## Stage 2 (specs: `github-labels`, `github-repo-settings`, `unit-projects`, `stage-code`)
-
-`tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object (so far `modules/labels` and `modules/repos`), each unit's Google projects
-(`modules/unit`, one per unit, calling `modules/project` once per project). DNS at Gandi was
-dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
-hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
+`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-workloads`'
+identity keeps its own until a later change takes them away.
 
 - **Projects:** for each project a unit lists in `config/gcp/project-factory/` (`folders/<unit>/<name>.yaml`:
   `services`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
   `var.billing_account`; display name `t49-<unit>-<name>` (at most 30 characters); labels
-  `managed-by=tackler`, `tackler-stage=2-workloads`, `tackler-unit`, `tackler-role` (the name),
+  `managed-by=tackler`, `tackler-stage=2-project-factory`, `tackler-unit`, `tackler-role` (the name),
   `integrity-tier`, `data-class`. Main's classes only (integrity tier `control`, `product`,
   `sandbox`; data class `public`, `internal`, `confidential`, `restricted`); a missing or other
   class, or a name that isn't lowercase letters, digits and dashes starting with a letter, is
   refused by `modules/unit`'s input validation, naming unit and project; a display name over 30
   characters by the Google provider's own check of `google_project`. Main's unit lists none.
 - **A random ID, kept:** `t49-` and main's `random_string` (six lowercase letters or digits,
-  `hashicorp/random`), made at the first apply and kept in stage 2's state for the project's
-  life; what a project is for goes in its display name and labels. Redoing stage 2's state
+  `hashicorp/random`), made at the first apply and kept in the stage's state for the project's
+  life; what a project is for goes in its display name and labels. Redoing the stage's state
   would lose the IDs: from the first real project on, that needs the adopt mode (tackler#48).
 - **APIs:** one `google_project_service` per listed API, with `disable_on_destroy` and
   `disable_dependent_services` false: taking one out never turns it off.
@@ -252,15 +245,26 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
-  source (`google_storage_bucket_object_content`, stage 2's only one), as stage 1 reads stage
+  source (`google_storage_bucket_object_content`, the stage's only one), as stage 1 reads stage
   0's object. A unit not handed on yet gets no projects, and a `check` names it in the plan's
   output ("stage 1 has not handed on yet: <units>"), a warning, not a failure: the rest of
-  stage 2 still plans and applies, and the unit's projects come in the run after stage 1's
+  the stage still plans and applies, and the unit's projects come in the run after stage 1's
   Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
-- **Access:** `tackler-workloads-ro` and `-rw` already read `outputs/` (main's grant), and
-  `-rw` has its roles on each unit folder and the billing account; nothing changes in stages 0
-  or 1. The projects' modules hold no GitHub credential, so a plan that changes only projects
-  gets no write token at Apply.
+- **Access:** `tackler-project-factory-ro` and `-rw` read `outputs/`, and `-rw` has its roles
+  on the folder `units` (inherited by each unit folder) and the billing account, as
+  configuration. The stage has no GitHub provider, so no GitHub credential.
+- **Inputs:** `state_bucket` and `billing_account`.
+- **Versions and state:** OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 and `hashicorp/random`
+  3.9.1 with the OpenTofu registry's hashes in the committed lock, `backend "gcs"` with prefix
+  `2-project-factory`, enforced encryption as the other stages.
+
+## Stage 2 (specs: `github-labels`, `github-repo-settings`, `stage-code`)
+
+`tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
+module per kind of object (so far `modules/labels` and `modules/repos`), and the sign-in service
+in Google (see "Sign-in service"); it reads no handed-on value. DNS at Gandi was
+dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
+hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
 
 - **Labels:** `config/github/labels.yaml` (repository → label name → `color`, `description`),
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
@@ -279,16 +283,15 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `github.repos`, whose token is `var.token_repos`, ephemeral inputs
   (`none` at Plan; at Apply the module's App's token). A text
   check fails code where a module would borrow another's provider or token.
-- **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `state_bucket`,
-  `billing_account`, `seed_project`, `seed_project_number`, `signin_image` (the sign-in
+- **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `seed_project`, `seed_project_number`, `signin_image` (the sign-in
   service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
   (`token_labels`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source), `hashicorp/google` 8.12.0, and `hashicorp/random` 3.9.1, `backend "gcs"` with prefix `2-workloads`,
+  `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-workloads`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
   with no hashes (a hash is of one build, and `tofu init` records the build at hand's, which the
-  sealed plan carries), and the other three with the OpenTofu registry's hashes (from its
-  metadata, never HashiCorp's); Plan fetches those three from the registry.
+  sealed plan carries), and google with the OpenTofu registry's hashes (from its
+  metadata, never HashiCorp's); Plan fetches it from the registry.
 - **The provider for Plan and Apply:** a step runs `go run ./cmd/build-provider` (standard
   library only, logic in `internal/providerbuild`) after install-toolchain and before the
   Google sign-in, so no credential is in the job while Go modules are fetched. It builds the
@@ -344,7 +347,7 @@ impersonation; the job's sign-in itself is left as it is.
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
   stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
-  (what stage 0 hands on), for `2-workloads` of `outputs/1-resman.json` (what stage 1 hands
+  (what stage 0 hands on), for `2-project-factory` of `outputs/1-resman.json` (what stage 1 hands
   on), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
   the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
@@ -1336,7 +1339,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
   mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 1 (of `outputs/1-resman.json` in stage 2), no
+  the read of `outputs/0-bootstrap.json` in stage 1 (of `outputs/1-resman.json` in stage 2-project-factory), no
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may

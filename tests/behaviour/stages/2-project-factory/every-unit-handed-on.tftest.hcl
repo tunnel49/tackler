@@ -5,29 +5,12 @@
 # with it: the run expects no failure, so it passes only if the check that names a unit not yet
 # handed on (check.units_handed_on) holds.
 
-mock_provider "github" {
-  alias = "labels"
-}
-
-mock_provider "github" {
-  alias = "repos"
-}
-
 mock_provider "google" {}
 
-# The test inputs: owner tunnel49, the placeholder token none for every module, state bucket
-# example-state, billing account 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number
-# 123456789012) and the image digest sha256: followed by 64 a.
+# The test inputs: state bucket example-state, billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  owner               = "tunnel49"
-  token_labels        = "none"
-  token_repos         = "none"
   state_bucket        = "example-state"
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
-  seed_project        = "t49-seedaa"
-  seed_project_number = "123456789012"
-  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-  signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
 # The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and

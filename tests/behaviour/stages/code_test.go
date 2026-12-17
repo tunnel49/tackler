@@ -51,7 +51,7 @@ func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
 // provider's data sources are github_*, its local name in stage 2, which liveData matches.)
 func TestStage2ReadsOnlyWhatStage1HandedOn(t *testing.T) {
 	t.Parallel()
-	readsOnlyHandedOn(t, "2-workloads", "outputs/1-resman.json")
+	readsOnlyHandedOn(t, "2-project-factory", "outputs/1-resman.json")
 }
 
 // readsOnlyHandedOn fails the test unless tofu/<stage>/'s one live data source is a
@@ -992,7 +992,7 @@ func borrowedCredentials(repo string) []string {
 // a module whose code declares a GitHub resource is given no Google provider configuration.)
 func TestTheProjectsModuleHoldsNoGitHubCredential(t *testing.T) {
 	t.Parallel()
-	const stage = "2-workloads"
+	const stage = "2-project-factory"
 	files := readStage(t, stage)
 	own, inModules := stageOwnFiles(files, stage)
 	projects := 0

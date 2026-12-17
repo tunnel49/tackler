@@ -7,29 +7,12 @@
 # message, which names lab and says that stage 1 has not handed it on yet. (A failed run skips
 # the runs after it, so the failing one comes last.)
 
-mock_provider "github" {
-  alias = "labels"
-}
-
-mock_provider "github" {
-  alias = "repos"
-}
-
 mock_provider "google" {}
 
-# The test inputs: owner tunnel49, the placeholder token none for every module, state bucket
-# example-state, billing account 0A0A0A-1B1B1B-2C2C2C, seed project t49-seedaa (number
-# 123456789012) and the image digest sha256: followed by 64 a.
+# The test inputs: state bucket example-state, billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  owner               = "tunnel49"
-  token_labels        = "none"
-  token_repos         = "none"
   state_bucket        = "example-state"
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
-  seed_project        = "t49-seedaa"
-  seed_project_number = "123456789012"
-  kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-  signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
 # The stand-in outputs/1-resman.json, handing on the unit folder 222222222222 (weave) only.
@@ -46,7 +29,7 @@ run "plan_with_lab_not_handed_on" {
     condition = toset(flatten([for u in module.unit : [for p in values(u.projects) : p.name]])) == toset([
       "t49-weave-example",
     ]) && length(flatten([for u in module.unit : values(u.projects)])) == 1
-    error_message = "stage 2 does not plan exactly t49-weave-example (and no project in lab)"
+    error_message = "the stage does not plan exactly t49-weave-example (and no project in lab)"
   }
 }
 
