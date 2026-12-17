@@ -163,9 +163,9 @@ resource "google_storage_bucket_iam_member" "state" {
 }
 
 # outputs/ carries the values stage 1 hands on (resman-rw writes outputs/1-resman.json, above);
-# the last stage reads them, in Plan too. No earlier read-only identity does.
+# the stages numbered 2 read them, in Plan too. No earlier read-only identity does.
 resource "google_storage_bucket_iam_member" "outputs" {
-  for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "workloads" }
+  for_each = { for k, sa in local.service_accounts : k => sa if contains(["project-factory", "workloads"], sa.stage) }
   bucket   = google_storage_bucket.state.name
   role     = "roles/storage.objectViewer"
   member   = "serviceAccount:${google_service_account.tackler[each.key].email}"

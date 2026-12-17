@@ -30,7 +30,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   no lock; no other identity, key or secret.
   Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
   stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
-  that object's name only), and `tackler-workloads-ro` reads `outputs/`, the values stage 1 hands
+  that object's name only), and `tackler-project-factory-ro` and `tackler-workloads-ro` read `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   three read-only identities and list the key ring's keys with their labels and their versions'
@@ -60,7 +60,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
   `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
   (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
-  `workloads-rw` reads `outputs/`; and the roles
+  `project-factory-rw` and `workloads-rw` read `outputs/`; and the roles
   `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
   project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
   `units` stage 0 makes; `billing-accounts/default.yaml`).
