@@ -11,7 +11,8 @@ live, kept objects keep their names, and its access can be tested without Google
 Every object of stage 0 that `00-kept-from-main` keeps SHALL take its name or ID from the stage's
 inputs or configuration, as main names it; the stage SHALL generate no random name but the logs
 project's ID, made once and kept in its state (spec `organization-baseline`), for the reason
-unit projects have. Stage 2's random project IDs (spec `unit-projects`) are intended too.
+unit projects have, and the state keys' kept names (next requirement). Stage 2's random project
+IDs (spec `unit-projects`) are intended too.
 
 #### Scenario: Keys, ring, bucket and project come from the inputs
 - **WHEN** stage 0 is planned with the test inputs
@@ -28,7 +29,8 @@ unit projects have. Stage 2's random project IDs (spec `unit-projects`) are inte
 
 #### Scenario: The logs project's ID is the only random name
 - **WHEN** stage 0 is applied with stand-in providers and the test inputs
-- **THEN** the logs project's ID is the only name or ID stage 0 generated, and it matches `^t49-[a-z0-9]{6}$`
+- **THEN** besides one kept name per stage's state key, the logs project's ID is the only name or ID stage 0 generated, and it matches `^t49-[a-z0-9]{6}$`
+- **AND** every state key has the name the inputs give
 
 #### Scenario: A key name that is not opaque is refused
 - **WHEN** stage 0 is planned with the test inputs but the state key name of `1-resman` set to `resman-state`
@@ -180,3 +182,18 @@ Stage 0 SHALL make the Secret Manager secret `github-app-signin` in the seed pro
 #### Scenario: Stage code declares no secret version
 - **WHEN** the code of stage 0 is read
 - **THEN** it declares no Secret Manager secret version resource and no input that holds a secret's value
+
+### Requirement: A state key the inputs don't name gets a kept random name
+Stage 0 SHALL keep in its state one name for each stage's state key, `t49-` and six lowercase
+letters or digits, made once. A state key the inputs don't name (a stage added after the
+bootstrap run, whose key isn't on the key ring yet) SHALL take that name; a key the inputs name
+keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage that doesn't exist.
+
+#### Scenario: A state key the inputs don't name is named anew
+- **WHEN** stage 0 is applied with stand-in providers and the test inputs but no state key name for `2-workloads`, then planned again the same way
+- **THEN** the state key of `2-workloads` is named `t49-` and six lowercase letters or digits, labelled `tackler-role=state-2-workloads`
+- **AND** a second plan keeps that name
+
+#### Scenario: Stage 0's own key must be named
+- **WHEN** stage 0 is planned with the test inputs but no state key name for `0-bootstrap`, and again with a name for a stage `3-nothing` that doesn't exist
+- **THEN** the plan fails naming `state_keys`, and nothing is planned
