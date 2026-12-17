@@ -51,7 +51,7 @@ func openDir(t *testing.T, files map[string]string, change func(dir string)) str
 		change(dir)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "fetched")); err != nil {
-		return "555-0123456789abcdef"
+		return "555-abcdefghijklmnop"
 	}
 	hash, err := planid.HashDir(filepath.Join(dir, "fetched"))
 	if err != nil {
@@ -153,7 +153,7 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		"1 before 2: not a plan ID, no directory": {
 			change: func(dir string) { os.RemoveAll(filepath.Join(dir, "fetched")) },
 			id:     func(string) string { return "yes" },
-			want:   `"yes" is not a plan ID: a plan ID is <run number>-<16 hex digits>, as the Plan run's page shows it`,
+			want:   `"yes" is not a plan ID: a plan ID is <run number>-<16 letters a to p>, as the Plan run's page shows it`,
 		},
 		"2: no directory": {
 			change: func(dir string) { os.RemoveAll(filepath.Join(dir, "fetched")) },
@@ -175,7 +175,7 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		},
 		"3 before 4: a file outside the seal": {
 			files: with(fetched(), "1-resman/main.tf", "x"),
-			id:    func(string) string { return "555-0000000000000000" },
+			id:    func(string) string { return "555-aaaaaaaaaaaaaaaa" },
 			want:  "1-resman/main.tf is not part of the sealed plan",
 		},
 		"3: a file of another stage": {
@@ -211,8 +211,8 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		},
 		"4 before 5: another hash, a malformed record": {
 			files: with(fetched(), "plan-meta.json", `{"stage":"1-resman","extra":1}`),
-			id:    func(string) string { return "555-0000000000000000" },
-			want:  "the files of plan run 555 don't match plan ID 555-0000000000000000: apply only a plan ID that a Plan run showed",
+			id:    func(string) string { return "555-aaaaaaaaaaaaaaaa" },
+			want:  "the files of plan run 555 don't match plan ID 555-aaaaaaaaaaaaaaaa: apply only a plan ID that a Plan run showed",
 		},
 		"5 before 6: a malformed record of another run": {
 			files: with(fetched(), "plan-meta.json", strings.Replace(strings.Replace(goodRecord, `"555"`, `"556"`, 1), "labels", "Labels", 1)),
