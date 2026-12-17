@@ -16,12 +16,12 @@ IDs (spec `unit-projects`) are intended too.
 
 #### Scenario: Keys, ring, bucket and project come from the inputs
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the key ring, the three state keys and the four App keys have the names the inputs give, each key labelled `tackler-role=state-<stage directory>` or `tackler-role=app-<role>`
+- **THEN** the key ring, the state keys the inputs name and the four App keys have the names the inputs give, each key labelled `tackler-role=state-<stage directory>` or `tackler-role=app-<role>`
 - **AND** the bucket has the name the inputs give, with label `tackler-role=state`, and every planned object outside the organization baseline (spec `organization-baseline`) and the folder `units` is in the seed project the inputs name
 
 #### Scenario: Accounts, pool, provider and secrets have main's names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the accounts are `tackler-<bootstrap|resman|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
+- **THEN** the accounts are `tackler-<bootstrap|resman|project-factory|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: The baseline's objects have main's names
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`

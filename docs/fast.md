@@ -93,6 +93,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | Unit projects | in `2-workloads` | their own stage, `2-project-factory` |
-| IaC service accounts | `tackler-<stage>-rw`/`-ro` | `iac-<stage>-rw`/`-ro` |
+| IaC service accounts | `tackler-<stage>-rw`/`-ro` (`tackler-project-factory-rw`/`-ro` too, until [tackler#172](https://github.com/tunnel49/tackler/issues/172)) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | one bucket, a prefix per stage | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |

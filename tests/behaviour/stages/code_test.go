@@ -175,7 +175,7 @@ func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 				generated = append(generated, m[1])
 			}
 			slices.Sort(generated)
-			want := []string{"random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
+			want := []string{"random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["project-factory"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
 			if !slices.Equal(generated, want) {
 				t.Errorf("stage 0 generated %v, want only %v:\n%s", generated, want, state)
 			}

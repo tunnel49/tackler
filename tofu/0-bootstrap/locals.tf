@@ -39,12 +39,13 @@ locals {
   enforced_policies = [for c, p in local.policies : c if try(p.rules[0].enforce, false) == true]
   allowed_policies  = { for c, p in local.policies : c => p.rules[0].allow.values if can(p.rules[0].allow.values) }
 
-  # The three stages, in apply order. Each has a read-only and a read-write service account in
+  # The four stages, in apply order. Each has a read-only and a read-write service account in
   # the seed project, its own state prefix and its own state key (docs/design.md, Access).
   stages = {
-    bootstrap = "0-bootstrap"
-    resman    = "1-resman"
-    workloads = "2-workloads"
+    bootstrap         = "0-bootstrap"
+    resman            = "1-resman"
+    "project-factory" = "2-project-factory"
+    workloads         = "2-workloads"
   }
   service_accounts = merge([
     for name, prefix in local.stages : {

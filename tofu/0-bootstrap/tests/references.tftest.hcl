@@ -60,10 +60,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.tackler["project-factory-ro"]
+  values = {
+    email = "stand-in-project-factory-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-project-factory-ro@example.invalid"
+  }
+}
+override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "stand-in-workloads-ro@example.invalid"
     name  = "projects/stand-in/serviceAccounts/stand-in-workloads-ro@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["project-factory-rw"]
+  values = {
+    email = "stand-in-project-factory-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-project-factory-rw@example.invalid"
   }
 }
 override_resource {
@@ -80,6 +94,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["resman"]
   values = { id = "stand-in/cryptoKeys/state-resman" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["project-factory"]
+  values = { id = "stand-in/cryptoKeys/state-project-factory" }
 }
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
@@ -133,7 +151,7 @@ run "service_accounts_are_impersonated_by_name" {
   command = plan
 
   assert {
-    condition     = length(google_service_account_iam_member.impersonate) == 6 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    condition     = length(google_service_account_iam_member.impersonate) == 8 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
     error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name"
   }
 }
@@ -142,9 +160,9 @@ run "state_keys_are_granted_by_reference" {
   command = plan
 
   assert {
-    condition = length(google_kms_crypto_key_iam_member.state) == 6 && alltrue([
+    condition = length(google_kms_crypto_key_iam_member.state) == 8 && alltrue([
       for k, g in google_kms_crypto_key_iam_member.state :
-      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${split("-", k)[0]}"
+      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${trimsuffix(trimsuffix(k, "-ro"), "-rw")}"
     ])
     error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email or its key from google_kms_crypto_key.state[<stage>].id"
   }
@@ -180,7 +198,7 @@ run "state_bucket_grants_name_the_account_by_reference" {
   command = plan
 
   assert {
-    condition     = length(google_storage_bucket_iam_member.state) == 6 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    condition     = length(google_storage_bucket_iam_member.state) == 8 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
     error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
   }
   assert {

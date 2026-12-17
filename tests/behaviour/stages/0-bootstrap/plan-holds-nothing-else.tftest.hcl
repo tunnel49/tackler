@@ -1,7 +1,7 @@
 # Scenario: The plan environment holds nothing else
 # (openspec/specs/stage-access/spec.md, as changed by
 # openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md: the key ring's
-# tacklerKeyLister grant joins the three read-only identities; and by
+# tacklerKeyLister grant joins the four read-only identities; and by
 # openspec/changes/signin-app-secret/specs/stage-access/spec.md: nothing on github-app-signin, its
 # grant read with the others.)
 
@@ -64,10 +64,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.tackler["project-factory-ro"]
+  values = {
+    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.tackler["project-factory-rw"]
+  values = {
+    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -84,6 +98,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["resman"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["project-factory"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa" }
 }
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
@@ -154,8 +172,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"])
-    error_message = "the plan environment holds a grant other than acting as the three read-only identities and tacklerKeyLister on the key ring"
+    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"])
+    error_message = "the plan environment holds a grant other than acting as the four read-only identities and tacklerKeyLister on the key ring"
   }
   assert {
     condition     = length([for x in concat(
@@ -175,8 +193,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if strcontains(x.member, "example/tackler:plan")]) == 4
-    error_message = "the plan environment holds other than four grants (the three read-only identities and tacklerKeyLister on the key ring)"
+    ) : x if strcontains(x.member, "example/tackler:plan")]) == 5
+    error_message = "the plan environment holds other than five grants (the four read-only identities and tacklerKeyLister on the key ring)"
   }
   assert {
     condition     = length([for x in concat(
