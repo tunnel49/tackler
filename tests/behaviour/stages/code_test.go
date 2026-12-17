@@ -145,21 +145,23 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 }
 
 // Scenario: Keys, ring, bucket and project come from the inputs
-// (the requirement's "the stage SHALL generate no random name but the logs project's ID":
-// design.md, Decision 7, no random_ resource in stage 0 but random_string.logs, main's address,
-// stage-0-organization-baseline's design.md, Decision 1).
+// (the requirement's "the stage SHALL generate no random name but the logs project's ID" and the
+// state keys' kept names: design.md, Decision 7, no random_ resource in stage 0 but
+// random_string.logs, main's address, stage-0-organization-baseline's design.md, Decision 1, and
+// random_string.state_key, the change stage0-names-new-state-keys).
 func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	t.Parallel()
 	for _, b := range blocks(readStage(t, "0-bootstrap")) {
-		if strings.HasPrefix(b.typ, "random_") && b.kind+" "+b.typ+"."+b.name != "resource random_string.logs" {
+		if strings.HasPrefix(b.typ, "random_") && !slices.Contains([]string{"resource random_string.logs", "resource random_string.state_key"}, b.kind+" "+b.typ+"."+b.name) {
 			t.Errorf("%s:%d: %s %q %q generates a name: kept objects are named from inputs", b.file, b.line, b.kind, b.typ, b.name)
 		}
 	}
 }
 
 // Scenario: The logs project's ID is the only random name
-// (The run checks the ID; the state the run leaves, as `tofu test -verbose` prints it, holds no
-// object of hashicorp/random but random_string.logs.)
+// (The run checks the ID and that every state key keeps the inputs' name; the state the run
+// leaves, as `tofu test -verbose` prints it, holds no object of hashicorp/random but
+// random_string.logs and one random_string.state_key per stage.)
 func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -172,10 +174,22 @@ func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 			for _, m := range randomObject.FindAllStringSubmatch(state, -1) {
 				generated = append(generated, m[1])
 			}
-			if len(generated) != 1 || generated[0] != "random_string.logs" {
-				t.Errorf("stage 0 generated %v, want only random_string.logs:\n%s", generated, state)
+			slices.Sort(generated)
+			want := []string{"random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
+			if !slices.Equal(generated, want) {
+				t.Errorf("stage 0 generated %v, want only %v:\n%s", generated, want, state)
 			}
 		},
+	})
+}
+
+// Scenario: A state key the inputs don't name is named anew
+func TestAStateKeyTheInputsDontNameIsNamedAnew(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A state key the inputs don't name is named anew",
+		stage: "0-bootstrap",
+		file:  "key-named-anew.tftest.hcl",
 	})
 }
 
