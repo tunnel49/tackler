@@ -569,3 +569,22 @@ func TestRunnerRecordsWhatTheCallGetsOnStandardInput(t *testing.T) {
 		t.Errorf("calls = %+v", calls)
 	}
 }
+
+// A rule with Times answers only its first Times matching calls; later calls go on to the next
+// rules. A call an earlier rule answers doesn't count.
+func TestRuleWithTimesAnswersOnlyThatManyCalls(t *testing.T) {
+	f := fakecli.InProcess(t)
+	f.Answer(t,
+		fakecli.Exact(fakecli.Answer{Stdout: "earlier"}, "tofu", "init", "-x"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "first", Exit: 1}, "tofu", "init").Only(2),
+		fakecli.Prefix(fakecli.Answer{Stdout: "later"}, "tofu", "init"),
+	)
+	var got []string
+	for _, args := range [][]string{{"init", "-x"}, {"init"}, {"init"}, {"init"}} {
+		stdout, _, _ := run(t, f, t.TempDir(), nil, "tofu", args...)
+		got = append(got, stdout)
+	}
+	if want := []string{"earlier", "first", "first", "later"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("answers %q, want %q", got, want)
+	}
+}

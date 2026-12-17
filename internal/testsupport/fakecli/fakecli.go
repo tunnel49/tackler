@@ -74,8 +74,17 @@ type Rule struct {
 	// /w/tofu/1-resman, not /w/tofu/11-resman). Empty matches any directory.
 	Dir string `json:"dir,omitempty"`
 	// Last, when set, makes the rule match only calls whose last argument is Last.
-	Last   string `json:"last,omitempty"`
+	Last string `json:"last,omitempty"`
+	// Times, when set, makes the rule answer only the first Times calls it matches; later
+	// calls go on to the next rules.
+	Times  int    `json:"times,omitempty"`
 	Answer Answer `json:"answer"`
+}
+
+// Only returns a copy of the rule that answers only the first n calls it matches.
+func (r Rule) Only(n int) Rule {
+	r.Times = n
+	return r
 }
 
 // In returns a copy of the rule that matches only in a working directory ending with dir.
@@ -168,6 +177,8 @@ type Fake struct {
 	dir   string
 	mu    sync.Mutex
 	rules []Rule
+	// used counts the calls each rule (by index) has answered, for Rule.Times.
+	used map[int]int
 	// logMu keeps calls from writing the log at the same time.
 	logMu sync.Mutex
 }
@@ -373,10 +384,29 @@ func (r runner) Run(c run.Command) (run.Result, error) {
 		}
 		call.Stdin = string(in)
 	}
+	// The rules a call is answered from: those whose Times isn't used up; the first that
+	// matches (the one respond answers with) is counted as used.
 	script := func() []Rule {
 		r.f.mu.Lock()
 		defer r.f.mu.Unlock()
-		return append([]Rule{}, r.f.rules...)
+		var rules []Rule
+		counted := false
+		for i, rule := range r.f.rules {
+			if rule.Times > 0 && r.f.used[i] >= rule.Times {
+				continue
+			}
+			if !counted && rule.Matches(call.Program, call.Args, call.Dir) {
+				counted = true
+				if rule.Times > 0 {
+					if r.f.used == nil {
+						r.f.used = map[int]int{}
+					}
+					r.f.used[i]++
+				}
+			}
+			rules = append(rules, rule)
+		}
+		return rules
 	}
 	var out, errb bytes.Buffer
 	r.f.logMu.Lock()

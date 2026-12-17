@@ -269,10 +269,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// startWait and startTries: a later stage's account and key may be minutes old when stage 0's
+// StartWait and startTries: a later stage's account and key may be minutes old when stage 0's
 // Apply starts its state (Google's access changes take time to reach every service), so a
-// failed attempt is tried again after a wait.
-var startWait, startTries = 20 * time.Second, 9
+// failed attempt is tried again after StartWait. Tests set StartWait to 0.
+var (
+	StartWait  = 20 * time.Second
+	startTries = 9
+)
 
 // startStates starts the empty state of each later stage that has none, after stage 0 is
 // applied (openspec/specs/stage-apply, "Stage 0's Apply starts a later stage's missing state").
@@ -293,7 +296,7 @@ func (j job) startStates(cfg applyConfig, env []string, as0 string, gcloud func(
 		var last error
 		for try := 0; try < startTries; try++ {
 			if try > 0 {
-				time.Sleep(startWait)
+				time.Sleep(StartWait)
 			}
 			if last = j.startState(later, cfg, env, gcloud); last == nil {
 				break
