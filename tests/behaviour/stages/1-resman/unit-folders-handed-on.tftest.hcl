@@ -7,9 +7,8 @@
 
 mock_provider "google" {}
 
-# The test inputs: seed project example-seed and state bucket example-state.
+# The test inputs: state bucket example-state.
 variables {
-  seed_project = "example-seed"
   state_bucket = "example-state"
 }
 

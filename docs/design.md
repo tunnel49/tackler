@@ -30,7 +30,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   no lock; no other identity, key or secret.
   Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
   stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
-  that object's name only), and `tackler-project-factory-ro` and `tackler-workloads-ro` read `outputs/`, the values stage 1 hands
+  that object's name only), and `tackler-project-factory-ro` reads `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   three read-only identities and list the key ring's keys with their labels and their versions'
@@ -60,7 +60,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
   `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
   (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
-  `project-factory-rw` and `workloads-rw` read `outputs/`; and the roles
+  `project-factory-rw` reads `outputs/`; and the roles
   `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
   project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
   `units` stage 0 makes; `billing-accounts/default.yaml`).
@@ -190,14 +190,11 @@ project's APIs those objects use, the folder `units` under the organization, and
   main's stage 2 reads what stage 1 hands on. Not an input the command passes: the code can read
   it itself, and `stage plan`'s check that the object exists stays the clear stop when it
   doesn't (see "Plan").
-- **Inputs:** `seed_project` and `state_bucket`, the settings it declares (`SEED_PROJECT`,
-  `STATE_BUCKET`).
-- **Stage 2's roles:** on each unit folder, `tackler-workloads-rw` gets main's four roles
-  (`resourcemanager.projectCreator`, `resourcemanager.projectIamAdmin`,
-  `serviceusage.serviceUsageAdmin`, `resourcemanager.folderViewer`), one
-  `google_folder_iam_member` each, and nothing outside unit folders. No read-only identity gets
-  anything from stage 1: main's three viewer roles for `tackler-workloads-ro` on each unit folder
-  are gone, since Plan reads nothing live.
+- **Inputs:** `state_bucket`, the setting it declares (`STATE_BUCKET`).
+- **No grants:** stage 1 grants nothing. Main's four roles for `tackler-workloads-rw` on each
+  unit folder became stage `2-project-factory`'s, held on the folder `units` (see "Stage
+  2-project-factory"; change `workloads-drops-project-roles`), and main's three viewer roles for
+  `tackler-workloads-ro` are gone, since Plan reads nothing live.
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage `2-project-factory` reads it.
 - **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
@@ -222,7 +219,8 @@ after `1-resman` and before `2-workloads`; its state was started by stage 0's Ap
 read-write identity's roles are configuration: main's four unit roles on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
 `billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-workloads`'
-identity keeps its own until a later change takes them away.
+identities hold none of this any more, nor the read of `outputs/` (change
+`workloads-drops-project-roles`).
 
 - **Projects:** for each project a unit lists in `config/gcp/project-factory/` (`folders/<unit>/<name>.yaml`:
   `services`, `integrity_tier`, `data_class`), one `google_project` in the unit's folder, linked to
