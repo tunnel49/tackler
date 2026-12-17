@@ -229,6 +229,17 @@ func TestAKeyNameThatIsNotOpaqueIsRefused(t *testing.T) {
 	})
 }
 
+// Scenario: Stage 0's own key must be named
+// (Each run expects its plan to fail on state_keys: tofu test passes only if both do.)
+func TestStage0sOwnKeyMustBeNamed(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Stage 0's own key must be named",
+		stage: "0-bootstrap",
+		file:  "own-key-must-be-named.tftest.hcl",
+	})
+}
+
 // Scenario: Objects are marked as stage 0's
 func TestObjectsAreMarkedAsStage0s(t *testing.T) {
 	t.Parallel()
