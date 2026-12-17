@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,12 +27,11 @@ func sealedFiles() []planid.File {
 }
 
 // Scenario: The plan ID on the run page (the hash's form).
-func TestHashIsTheFirst16DigitsOverSortedLinesAsLetters(t *testing.T) {
+func TestHashIsTheFirst16DigitsOverSortedLines(t *testing.T) {
 	lines := "1-resman/.terraform.lock.hcl\x00" + sum("lock") + "\n" +
 		"1-resman/plan.tfplan\x00" + sum("saved plan") + "\n" +
 		"plan-meta.json\x00" + sum("{}\n") + "\n"
-	want := strings.NewReplacer("0", "a", "1", "b", "2", "c", "3", "d", "4", "e", "5", "f", "6", "g", "7", "h",
-		"8", "i", "9", "j", "a", "k", "b", "l", "c", "m", "d", "n", "e", "o", "f", "p").Replace(sum(lines)[:16])
+	want := sum(lines)[:16]
 	if got := planid.Hash(sealedFiles()); got != want {
 		t.Fatalf("Hash = %s, want %s", got, want)
 	}

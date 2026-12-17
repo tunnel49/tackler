@@ -20,8 +20,7 @@ type File struct {
 }
 
 // Hash is the seal's hash: SHA-256 over one line per file, sorted by path,
-// `<path>\x00<hex SHA-256 of the content>\n`, cut to its first 16 hex digits, each written as a
-// letter (0 is a, f is p) so that a plan ID holds no digit after its run number.
+// `<path>\x00<hex SHA-256 of the content>\n`, cut to its first 16 hex digits.
 func Hash(files []File) string {
 	sorted := slices.SortedFunc(slices.Values(files), func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 	var lines strings.Builder
@@ -30,17 +29,7 @@ func Hash(files []File) string {
 		lines.WriteString(f.Path + "\x00" + hex.EncodeToString(h[:]) + "\n")
 	}
 	h := sha256.Sum256([]byte(lines.String()))
-	return letters(hex.EncodeToString(h[:])[:16])
-}
-
-// letters writes hex digits as the letters a to p.
-func letters(hexDigits string) string {
-	return strings.Map(func(r rune) rune {
-		if r <= '9' {
-			return 'a' + r - '0'
-		}
-		return 'k' + r - 'a'
-	}, hexDigits)
+	return hex.EncodeToString(h[:])[:16]
 }
 
 // HashDir hashes every regular file under dir, as Hash does. Modes and times are not hashed.

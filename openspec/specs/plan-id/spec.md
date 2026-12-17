@@ -14,7 +14,7 @@ fake that serves the runs a scenario describes and records every request, and th
 `ghs_example`. "An acceptable run" is run 555 of the repository: a run of the workflow
 `.github/workflows/plan.yaml` ("Setup · Plan"), on branch `main`, started by a push, finished and
 successful, at the commit. "A valid check" is `plan-id check-run` with the plan ID
-`555-abcdefghijklmnop`, the repository, the commit, the fake API and the token, while GitHub holds
+`555-0123456789abcdef`, the repository, the commit, the fake API and the token, while GitHub holds
 an acceptable run 555. "A sealed plan" is a copy of the directory `sealed-plan/` that a valid
 `stage plan-run` (spec `plan-run`) with run number 555 at the commit left when stage `1-resman`
 had changes in modules `labels` and `repos` at state generation `1700000000000002`, and "its
@@ -51,12 +51,11 @@ exactly what the plan ID names; every other outcome is refused.
 - **AND** no request is made to GitHub
 
 ### Requirement: A plan ID is read as people type it
-A plan ID SHALL be the Plan run's number, a dash, and 16 letters from `a` to `p`, so that its
-only digits are the run number's and it can't be taken for a card number. Spaces, tabs and line
-breaks around it and upper-case letters SHALL be accepted as the same plan ID.
+A plan ID SHALL be the Plan run's number, a dash, and 16 hexadecimal digits. Spaces, tabs and
+line breaks around it and upper-case hexadecimal digits SHALL be accepted as the same plan ID.
 
 #### Scenario: A pasted plan ID with spaces and upper case is checked
-- **WHEN** a valid check is made with the plan ID ` 555-ABCDEFGHIJKLMNOP ` followed by a line break
+- **WHEN** a valid check is made with the plan ID ` 555-0123456789ABCDEF ` followed by a line break
 - **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
 
 #### Scenario: A pasted plan ID with spaces and upper case is opened
@@ -65,12 +64,11 @@ breaks around it and upper-case letters SHALL be accepted as the same plan ID.
 
 ### Requirement: Something that is not a plan ID is refused
 A value that is not a plan ID SHALL be refused, by `check-run` and by `open`, with a message
-that says what a plan ID looks like, before anything is requested or read. A plan ID in the
-earlier form, with hexadecimal digits after the dash, is not a plan ID.
+that says what a plan ID looks like, before anything is requested or read.
 
 #### Scenario: Not a plan ID
-- **WHEN** a valid check is made with the plan ID `yes please`, `555`, `555-abcd`, `555-abcdefghijklmnoq`, `abc-abcdefghijklmnop`, `-555-abcdefghijklmnop`, `555-abcdefghijklmnopa` or `555-0123456789abcdef`
-- **THEN** it is refused with a message that contains `is not a plan ID` and `<run number>-<16 letters a to p>`
+- **WHEN** a valid check is made with the plan ID `yes please`, `555`, `555-0123`, `555-0123456789abcdeg`, `abc-0123456789abcdef`, `-555-0123456789abcdef` or `555-0123456789abcdef0`
+- **THEN** it is refused with a message that contains `is not a plan ID` and `<run number>-<16 hex digits>`
 - **AND** no request is made to GitHub
 
 #### Scenario: Not a plan ID when opening

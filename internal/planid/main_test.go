@@ -33,7 +33,7 @@ func api(t *testing.T, sha string) (url string, requests *int) {
 }
 
 func checkEnv(url, output string) []string {
-	return []string{"PLAN_ID=555-abcdefghijklmnop", "GITHUB_REPOSITORY=tunnel49/tackler", "GITHUB_SHA=" + commit,
+	return []string{"PLAN_ID=555-0123456789abcdef", "GITHUB_REPOSITORY=tunnel49/tackler", "GITHUB_SHA=" + commit,
 		"GITHUB_API_URL=" + url, "GITHUB_TOKEN=ghs_example", "GITHUB_OUTPUT=" + output}
 }
 

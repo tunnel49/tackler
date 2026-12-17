@@ -496,11 +496,9 @@ binaries that made it, the commit and the state generation.
 - **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
   as the artifact `plan`, retention one day, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
-- **The plan ID:** `<run number>-<16 letters a to p>`, the letters being the first 16 hex digits
-  of a SHA-256 over the sealed files sorted by path, one line `<path>\x00<sha256 of the content>\n`
-  each, written `0` → `a` … `f` → `p` so that the ID holds no digit after the run number (chat
-  tools redact a long run of digits as a card number; change `plan-id-letters`). Paths and
-  contents are in it; modes and times are not. A plan ID is read as people type it: white
+- **The plan ID:** `<run number>-<16 hex digits>`, the digits being the start of a SHA-256 over
+  the sealed files sorted by path, one line `<path>\x00<sha256 of the content>\n` each. Paths
+  and contents are in it; modes and times are not. A plan ID is read as people type it: white
   space around it and upper case are forgiven; anything else is refused with a one-line message
   that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
   command).

@@ -11,13 +11,13 @@ import (
 
 // Scenario: A pasted plan ID with spaces and upper case is checked
 func TestParseIDForgivesWhiteSpaceAndUpperCase(t *testing.T) {
-	for _, s := range []string{"555-abcdefghijklmnop", " 555-ABCDEFGHIJKLMNOP \n", "\t555-AbCdEfGhIjKlMnOp\r\n", " 555-abcdefghijklmnop "} {
+	for _, s := range []string{"555-0123456789abcdef", " 555-0123456789ABCDEF \n", "\t555-0123456789AbCdEf\r\n", " 555-0123456789abcdef "} {
 		id, err := planid.ParseID(s)
 		if err != nil {
 			t.Errorf("%q: %v", s, err)
 			continue
 		}
-		if id.Run != "555" || id.Hash != "abcdefghijklmnop" || id.String() != "555-abcdefghijklmnop" {
+		if id.Run != "555" || id.Hash != "0123456789abcdef" || id.String() != "555-0123456789abcdef" {
 			t.Errorf("%q: %+v", s, id)
 		}
 	}
@@ -26,16 +26,15 @@ func TestParseIDForgivesWhiteSpaceAndUpperCase(t *testing.T) {
 // Scenario: Not a plan ID
 func TestParseIDRefusesWhatIsNotAPlanID(t *testing.T) {
 	for _, s := range []string{
-		"", "yes please", "555", "555-abcd", "555-abcdefghijklmnoq", "abc-abcdefghijklmnop",
-		"-555-abcdefghijklmnop", "555-abcdefghijklmnopa", "0555-abcdefghijklmnop", "0-abcdefghijklmnop",
-		"123456789012345678901-abcdefghijklmnop", "555 -abcdefghijklmnop", "555-abcdefghijklmno",
-		"555-0123456789abcdef", "555-abcdefgh1jklmnop",
+		"", "yes please", "555", "555-0123", "555-0123456789abcdeg", "abc-0123456789abcdef",
+		"-555-0123456789abcdef", "555-0123456789abcdef0", "0555-0123456789abcdef", "0-0123456789abcdef",
+		"123456789012345678901-0123456789abcdef", "555 -0123456789abcdef", "555-0123456789abcde",
 	} {
 		if id, err := planid.ParseID(s); err == nil {
 			t.Errorf("%q accepted as %+v", s, id)
 		}
 	}
-	if _, err := planid.ParseID("12345678901234567890-abcdefghijklmnop"); err != nil {
+	if _, err := planid.ParseID("12345678901234567890-0123456789abcdef"); err != nil {
 		t.Errorf("a 20-digit run number refused: %v", err)
 	}
 }
@@ -43,7 +42,7 @@ func TestParseIDRefusesWhatIsNotAPlanID(t *testing.T) {
 // Scenario: Not a plan ID
 func TestParseIDMessage(t *testing.T) {
 	_, err := planid.ParseID("yes please")
-	want := `"yes please" is not a plan ID: a plan ID is <run number>-<16 letters a to p>, as the Plan run's page shows it`
+	want := `"yes please" is not a plan ID: a plan ID is <run number>-<16 hex digits>, as the Plan run's page shows it`
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v, want %s", err, want)
 	}

@@ -156,10 +156,10 @@ func TestAnAddedFileIsRefused(t *testing.T) {
 func TestAnotherHashIsRefused(t *testing.T) {
 	o := runOpen(t, open{planID: func(id string) string {
 		last := id[len(id)-1]
-		if last == 'a' {
-			return id[:len(id)-1] + "b"
+		if last == '0' {
+			return id[:len(id)-1] + "1"
 		}
-		return id[:len(id)-1] + "a"
+		return id[:len(id)-1] + "0"
 	}})
 	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "don't match plan ID")
