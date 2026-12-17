@@ -202,11 +202,11 @@ run "state_keys_are_granted_by_reference" {
   command = plan
 
   assert {
-    condition = length(google_kms_crypto_key_iam_member.state) == 8 && alltrue([
+    condition = length(google_kms_crypto_key_iam_member.state) == 14 && alltrue([
       for k, g in google_kms_crypto_key_iam_member.state :
-      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${trimsuffix(trimsuffix(k, "-ro"), "-rw")}"
+      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${lookup({ iac-org = "bootstrap", iac-pf = "project-factory", iac-github = "workloads" }, trimsuffix(trimsuffix(k, "-ro"), "-rw"), trimsuffix(trimsuffix(k, "-ro"), "-rw"))}"
     ])
-    error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email or its key from google_kms_crypto_key.state[<stage>].id"
+    error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email (or .iac[k]) or its key from google_kms_crypto_key.state[<stage>].id"
   }
 }
 

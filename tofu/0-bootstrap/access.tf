@@ -126,13 +126,13 @@ resource "google_service_account_iam_member" "act_as_web" {
   member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
-# Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
-# saved plan.
+# Each stage's state key, to that stage's service accounts only, FAST's iac-* ones included:
+# decrypt the state, encrypt the saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {
-  for_each      = local.service_accounts
+  for_each      = local.identities
   crypto_key_id = google_kms_crypto_key.state[each.value.stage].id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  member        = "serviceAccount:${local.accounts[each.key].email}"
 }
 
 # State bucket: each stage's objects under its own prefix; -ro reads them, -rw reads, writes and
