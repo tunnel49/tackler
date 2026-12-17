@@ -9,10 +9,9 @@ live, kept objects keep their names, and its access can be tested without Google
 
 ### Requirement: Kept objects are named from inputs, never anew
 Every object of stage 0 that `00-kept-from-main` keeps SHALL take its name or ID from the stage's
-inputs or configuration, as main names it; the stage SHALL generate no random name but the logs
-project's ID, made once and kept in its state (spec `organization-baseline`), for the reason
-unit projects have, and the state keys' kept names (next requirement). Stage 2's random project
-IDs (spec `unit-projects`) are intended too.
+inputs or configuration, as main names it. The stage SHALL generate no random name but the logs
+project's ID, the state keys' kept names and FAST's three state buckets' names, each made once
+and kept in its state.
 
 #### Scenario: Keys, ring, bucket and project come from the inputs
 - **WHEN** stage 0 is planned with the test inputs
@@ -29,7 +28,7 @@ IDs (spec `unit-projects`) are intended too.
 
 #### Scenario: The logs project's ID is the only random name
 - **WHEN** stage 0 is applied with stand-in providers and the test inputs
-- **THEN** besides one kept name per stage's state key, the logs project's ID is the only name or ID stage 0 generated, and it matches `^t49-[a-z0-9]{6}$`
+- **THEN** besides one kept name per stage's state key and one per FAST state bucket, the logs project's ID is the only name or ID stage 0 generated, and it matches `^t49-[a-z0-9]{6}$`
 - **AND** every state key has the name the inputs give
 
 #### Scenario: A key name that is not opaque is refused
@@ -41,8 +40,8 @@ IDs (spec `unit-projects`) are intended too.
 - **THEN** every planned object that takes labels carries `managed-by=tackler` and `tackler-stage=0-bootstrap`, and none carries `tackler-root`
 
 ### Requirement: Permanent objects can't be destroyed by a plan
-A plan of stage 0 that would destroy or replace a KMS key, the state bucket, the folder
-`foundation` or the logs project SHALL fail.
+A plan of stage 0 that would destroy or replace a KMS key, the state bucket, one of FAST's three
+state buckets, the folder `foundation` or the logs project SHALL fail.
 
 #### Scenario: Destroying a key or the bucket fails
 - **WHEN** stage 0 is applied with stand-in providers and the test inputs, then planned again with a state key name or the bucket name changed
@@ -51,6 +50,10 @@ A plan of stage 0 that would destroy or replace a KMS key, the state bucket, the
 #### Scenario: Replacing foundation or the logs project fails
 - **WHEN** stage 0 is applied with stand-in providers and the test inputs, then planned again asking to replace the folder `foundation`, and again asking to replace the logs project
 - **THEN** each plan fails because the object can't be destroyed
+
+#### Scenario: Replacing a FAST state bucket fails
+- **WHEN** stage 0 is applied with stand-in providers and the test inputs, then planned again asking to replace the bucket `iac-org-state`
+- **THEN** that plan fails because the object can't be destroyed
 
 ### Requirement: A stage's access is tested without Google Cloud
 Each stage's planned grants SHALL be tested with stand-in providers, as part of the behaviour
@@ -197,3 +200,17 @@ keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage t
 #### Scenario: Stage 0's own key must be named
 - **WHEN** stage 0 is planned with the test inputs but no state key name for `0-bootstrap`, and again with a name for a stage `3-nothing` that doesn't exist
 - **THEN** the plan fails naming `state_keys`, and nothing is planned
+
+### Requirement: Stage 0 makes FAST's three state buckets
+Beside the state bucket, stage 0 SHALL make FAST's three buckets in the seed project,
+`iac-org-state`, `iac-stage-state` and `iac-outputs`, each with an opaque random name, labelled
+with FAST's name and set up as the state bucket. Stage 0 SHALL grant no access on them yet.
+
+#### Scenario: The three buckets are planned
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** three more buckets are planned in the seed project the inputs name, labelled `tackler-role=iac-org-state`, `tackler-role=iac-stage-state` and `tackler-role=iac-outputs`, each in location `EUROPE-NORTH1` with versioning on, uniform bucket-level access on and public access prevention enforced
+- **AND** no planned grant is on any of them
+
+#### Scenario: Their names are opaque
+- **WHEN** stage 0 is applied with stand-in providers and the test inputs
+- **THEN** each of the three buckets' names matches `^t49-[a-z0-9]{6}$`, and the three differ

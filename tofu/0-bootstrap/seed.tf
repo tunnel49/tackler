@@ -143,6 +143,38 @@ resource "google_storage_bucket" "state" {
   }
 }
 
+# FAST's three state buckets (FAST v61.0.0, iac-0's buckets): iac-org-state for stage 0's state,
+# iac-stage-state for the later stages', iac-outputs for what the stages hand on. Set up as the
+# state bucket; names opaque and random (docs/fast.md), kept in this state. Nothing uses them
+# yet: the stages move to them in later changes (tackler#172).
+locals {
+  fast_buckets = toset(["iac-org-state", "iac-stage-state", "iac-outputs"])
+}
+
+resource "random_string" "bucket" {
+  for_each = local.fast_buckets
+  length   = 6
+  upper    = false
+  special  = false
+}
+
+resource "google_storage_bucket" "fast" {
+  for_each                    = local.fast_buckets
+  project                     = var.seed_project
+  name                        = "t49-${random_string.bucket[each.key].result}"
+  location                    = upper(var.location)
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  labels                      = { tackler-role = each.key }
+  versioning {
+    enabled = true
+  }
+  depends_on = [google_project_service.seed]
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "google_secret_manager_secret" "gandi" {
   for_each  = toset(["gandi-read", "gandi-write"])
   project   = var.seed_project
