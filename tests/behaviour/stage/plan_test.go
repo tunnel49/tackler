@@ -909,14 +909,15 @@ type stop struct {
 
 // readOnlyStops are runs that stop at each step with the changed spec's fakes.
 var readOnlyStops = map[string]stop{
-	"missing setting":  {run{unset: []string{"KEYRING"}}, "KEYRING"},
-	"access refused":   {run{answers: []fakecli.Rule{refuse(account, false)}}, "can't act as " + account},
-	"no credential":    {run{answers: []fakecli.Rule{refuse(account, true)}}, "can't act as " + account},
-	"no state":         {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
-	"state unreadable": {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "can't read the state of stage 1-resman"},
-	"init fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}}, "tofu init failed for stage 1-resman"},
-	"plan fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan")}}, "tofu plan failed for stage 1-resman"},
-	"show fails":       {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}}, "can't read the plan of stage 1-resman"},
+	"missing setting":             {run{unset: []string{"KEYRING"}}, "KEYRING"},
+	"access refused":              {run{answers: []fakecli.Rule{refuse(account, false)}}, "can't act as " + account},
+	"no credential":               {run{answers: []fakecli.Rule{refuse(account, true)}}, "can't act as " + account},
+	"no state":                    {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
+	"no state, as gcloud says it": {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: gcloudNotFound("gs://example-state/1-resman/default.tfstate"), Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
+	"state unreadable":            {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "can't read the state of stage 1-resman"},
+	"init fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}}, "tofu init failed for stage 1-resman"},
+	"plan fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan")}}, "tofu plan failed for stage 1-resman"},
+	"show fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}}, "can't read the plan of stage 1-resman"},
 }
 
 // Scenario: No writing command is called

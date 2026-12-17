@@ -1410,6 +1410,14 @@ func noWorkloadsState() []fakecli.Rule {
 	}
 }
 
+// gcloudNotFound is how gcloud answers a describe of an object that doesn't exist, as Apply
+// 50035017280 got it for 2-project-factory's state (the object name URL-encoded).
+func gcloudNotFound(object string) string {
+	bucket, name, _ := strings.Cut(strings.TrimPrefix(object, "gs://"), "/")
+	return "WARNING: This command is using service account impersonation. All API calls will be executed as [tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com].\n" +
+		"ERROR: (gcloud.storage.objects.describe) gs://" + bucket + "/" + strings.ReplaceAll(name, "/", "%2F") + " not found: 404.\n"
+}
+
 // startCalls are the tofu calls that start the state at prefix: they name it in a
 // -backend-config, or run in the same directory as one that does.
 func startCalls(res inproc.Result, prefix string) []fakecli.Call {
@@ -1474,6 +1482,24 @@ func TestALaterStagesMissingStateIsStarted(t *testing.T) {
 	}
 	if !strings.Contains(res.Summary, "empty state of stage 2-workloads") {
 		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
+	}
+}
+
+// Scenario: Stage 0's Apply starts a later stage's missing state, with gcloud's own answer
+// for a missing object (production failure: Apply 50035017280 stopped on "not found: 404").
+func TestALaterStagesStateGcloudSaysIsNotFoundIsStarted(t *testing.T) {
+	missing := []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: gcloudNotFound(workloadsState), Exit: 1}, "gcloud", "storage", "objects", "describe", workloadsState),
+		fakecli.Prefix(fakecli.Answer{Stdout: workloadsRWToken + "\n"}, "gcloud", impersonate(workloadsRW)...),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "init"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed.\n"}, "tofu", "apply", "-input=false", "-no-color", "-auto-approve"),
+	}
+	res := startStage0ApplyWith(t, nil, laterStages, missing)
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if len(startCalls(res, "2-workloads")) == 0 {
+		t.Errorf("the state of 2-workloads was not started; calls:\n%s", callList(res))
 	}
 }
 
