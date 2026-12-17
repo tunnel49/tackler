@@ -123,10 +123,14 @@ project's APIs those objects use, the folder `units` under the organization, and
   `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
-  3.9.1), made at the first apply and kept in the state, the one `random_` resource in stage 0;
-  the display name (`logs.project`, `t49-logs`) and labels (`tackler-role=audit-logs`,
+  3.9.1), made at the first apply and kept in the state; the display name (`logs.project`, `t49-logs`) and labels (`tackler-role=audit-logs`,
   `integrity-tier=control`, `data-class=confidential`) say what it is. `prevent_destroy` and
   `deletion_policy = "PREVENT"`.
+- **State keys' kept names:** stage 0's other `random_` resource, `random_string.state_key`, one
+  per stage, made at the first apply and kept: a state key the inputs don't name (a stage added
+  after the bootstrap run, whose key isn't on the ring yet) is named `t49-<that string>`; a key
+  the inputs name keeps the inputs' name, so the strings stay unused for the stages the
+  bootstrap run named. `state_keys` must name stage 0's own key.
 - **The alert address:** `alert_email` is sensitive and has a null default; the contact's
   precondition refuses a plan without it. So a plan without it fails naming it; `stage plan`,
   `stage apply` and the bootstrap program stop without `ALERT_EMAIL` before that, as for every
@@ -297,7 +301,9 @@ impersonation; the job's sign-in itself is left as it is.
   `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-bootstrap`, OpenTofu also gets
   its inputs `state_keys` and `app_keys` (`TF_VAR_state_keys`, `TF_VAR_app_keys`: HCL object
   literals of the short key names, found by `tackler-role=state-<stage>` and
-  `tackler-role=app-<role>`), replacing a caller's; other stages get neither.
+  `tackler-role=app-<role>`), replacing a caller's; other stages get neither. A later stage's
+  state key that isn't on the ring is left out of `state_keys` (stage 0 then names it); stage
+  0's own key or an App key missing, or any key doubled, stops.
 - **The settings a stage declares:** for each input of this table that the stage's code declares
   (`variable` blocks in its code files, read as the `import` blocks are, before any call),
   OpenTofu gets `TF_VAR_<input>` from the setting beside it: `seed_project` ← `SEED_PROJECT`,
@@ -582,7 +588,8 @@ window is short.
 - **The stage's key:** found as Plan finds it, by its label on `KEYRING`, with one listing
   (`gcloud kms keys list`, the job's own sign-in) before the read-write access; stage 0 gets
   `state_keys` and `app_keys` in every `tofu` call. A listing that fails, or a key missing or
-  doubled, stops before the read-write access with Plan's messages.
+  doubled (a later stage's missing key is left out, as in Plan), stops before the read-write
+  access with Plan's messages.
 - **The read-write account:** `tackler-<name>-rw@<seed>.iam.gserviceaccount.com`, by
   impersonation from the job's sign-in (`gcloud auth print-access-token
   --impersonate-service-account=<rw>`); every `gcloud` call names it, no read-only account is

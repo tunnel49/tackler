@@ -11,4 +11,4 @@
 
 ## 3. Docs
 
-- [ ] 3.1 Update docs/design.md and CLAUDE.md
+- [x] 3.1 Update docs/design.md and CLAUDE.md
