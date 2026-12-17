@@ -8,4 +8,4 @@
 
 ## 2. Docs
 
-- [ ] 2.1 docs/design.md and CLAUDE.md
+- [x] 2.1 docs/design.md and CLAUDE.md

@@ -170,7 +170,10 @@ differences and the plan: tackler#153.
   (`tofu apply -refresh-only`, the new plan's access, its output not shown; no other stop
   writes the state) and exits 1, so the next Plan shows the change they need; given `UNTAINT` (from `plan-id open` only) it checks them
   again after its other checks and stage 2's read credentials, then `tofu untaint`s each before
-  its new plan (plans that disagree leave them untainted, and say so); stage 2 with a credential per module, read for the new plan
+  its new plan (plans that disagree leave them untainted, and say so); after stage 0 is applied it
+  starts the empty state of each later stage that has none (as that stage's read-write account,
+  with its key; a failed attempt tried again after `stage.StartWait`, which tests set to 0);
+  stage 2 with a credential per module, read for the new plan
   and write only after the plans agree, all revoked at the end, the modules the sealed plan
   left out left out again, and `SIGNIN_IMAGE_LAYOUT`
   holding the built image, which it pushes after the plans agree and before applying, with the
@@ -261,7 +264,7 @@ differences and the plan: tackler#153.
   `gcloud … set-iam-policy` whatever is scripted (`RefusedExit`, `Call.Refused`); `Rule.Dir`
   matches a working directory; `Answer.ArgFiles` writes to the file an argument names, as a KMS
   signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `Rule.Ending`
-  matches a call's last argument; `Call.Stdin` holds what it got on standard input; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
+  matches a call's last argument; `Rule.Only(n)` answers only its first n matching calls; `Call.Stdin` holds what it got on standard input; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs (`SetRun`; listed by
   workflow file and status, cancelled: 202, or 409 for a completed run) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
