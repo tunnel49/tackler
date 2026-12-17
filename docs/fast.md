@@ -96,4 +96,3 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` | `iac-<stage>-rw`/`-ro` |
 | State | one bucket, a prefix per stage | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |
-| First run | stage 0 limited to `bootstrap.targets` | the whole stage 0 ([tackler#155](https://github.com/tunnel49/tackler/issues/155)) |

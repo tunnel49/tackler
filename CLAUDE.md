@@ -53,7 +53,7 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-workloads
                      baseline: folder foundation, the groups' roles, org policies, the logs
                      project with random kept ID, audit bucket and sink, billing_export
                      dataset, essential contacts), access,
-                     checks .tf; bootstrap.targets, the first run's -target-file; tests/ for its own
+                     checks .tf; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
                      variables, units .tf: a folder per unit inside units, stage 2's roles
                      there, outputs/1-resman.json; lock file committed); tofu/2-workloads/
@@ -217,7 +217,7 @@ differences and the plan: tackler#153.
   program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
-  `~/.tackler-bootstrap/<PROJECT>/`, applies stage 0 limited to `bootstrap.targets`, moves the
+  `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
   state into the bucket under stage 0's key, starts the empty states of `1-resman` and
   `2-workloads` (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
@@ -294,16 +294,14 @@ differences and the plan: tackler#153.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
   baseline; no data source, every name from an input or main's fixed name but the logs
   project's `random_string.logs`, `alert_email` sensitive with a null default (the contact
-  refuses a plan without it, the bootstrap set needs none), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
+  refuses a plan without it), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and
   tested only until request 6 adopts it); `tofu/1-resman/` (unit folders; its only data source
   reads `outputs/0-bootstrap.json`, unit folders have `prevent_destroy`). Their tests run under
   `go test ./tests/...`: `tests/behaviour/stages/` copies the stage and `config/` to a temporary
   tree, runs `tofu init -backend=false` once (provider `hashicorp/google` from the registry,
   plugin cache) and `tofu test` with `mock_provider` per scenario file, with no Google
   credential and proxies pointed at a closed port; `own_tests_test.go` also runs
-  `tofu/<stage>/tests/*.tftest.hcl`. A scenario limited to the bootstrap set holds
-  `target = [terraform_data.BOOTSTRAP_TARGETS]` in `plan_options`, which the harness replaces
-  with `tofu/0-bootstrap/bootstrap.targets`' addresses. Grants are read by address (design.md Decision 6 of
+  `tofu/<stage>/tests/*.tftest.hcl`. Grants are read by address (design.md Decision 6 of
   `stage-0-access`); a new grant resource needs the tests' address list to grow. Test files give
   the resources grants refer to stand-in values (`override_resource`), mostly the same set;
   a resource added later gets one only in the files that check it (as `key_lister`),

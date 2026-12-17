@@ -10,8 +10,8 @@ locals {
 }
 
 # The APIs stage 0's objects use, turned on in the seed project, one object per API. Every
-# resource in the seed project depends on them, so a run limited to the bootstrap set turns them
-# on first. Removing one from this list, or destroying it, never turns its API off, nor the APIs
+# resource in the seed project depends on them, so a run on a new seed project turns them on
+# first. Removing one from this list, or destroying it, never turns its API off, nor the APIs
 # that depend on it. serviceusage must already be on to turn anything on (new projects have it);
 # it is listed so that it stays managed.
 resource "google_project_service" "seed" {

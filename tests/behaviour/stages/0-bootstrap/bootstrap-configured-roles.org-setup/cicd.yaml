@@ -1,4 +1,0 @@
-# Test configuration for the scenario "The bootstrap read-write identity gets its configured
-# roles": bootstrap-rw gets one role on the seed project, one on the organization and one on the
-# billing account.
-approver_github_id: '424242'

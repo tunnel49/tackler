@@ -2,8 +2,8 @@
 // Cloud Shell (docs/bootstrap.md; openspec/specs/bootstrap-program, logic in
 // internal/bootstrap). It has two jobs:
 //
-//   - with no argument, the new-organization run: it runs stage 0's own code, limited to
-//     tofu/0-bootstrap/bootstrap.targets, with the pinned OpenTofu and a passphrase-encrypted
+//   - with no argument, the new-organization run: it applies the whole of stage 0's own code
+//     with the pinned OpenTofu and a passphrase-encrypted
 //     local state, then moves that state into the new state bucket under stage 0's key and
 //     prints the repository variables to set;
 //   - with the argument access, the access sweep (at the cut-over, for an organization set up

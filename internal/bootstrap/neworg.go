@@ -20,10 +20,11 @@ import (
 const TofuReleases = "https://github.com/opentofu/opentofu/releases/download"
 
 // NewOrgSettings are the new-organization run's settings (change bootstrap-runs-stage-0,
-// design.md Decision 2): the sweep's, plus the repository's and owner's GitHub IDs.
+// design.md Decision 2): the sweep's, plus the repository's and owner's GitHub IDs and the
+// essential contacts' address (change bootstrap-whole-stage), which is never printed.
 type NewOrgSettings struct {
 	Settings
-	RepoID, OwnerID string
+	RepoID, OwnerID, AlertEmail string
 	// Releases is the base URL of OpenTofu's releases; Home is the operator's home directory.
 	Releases, Home string
 }
@@ -34,13 +35,14 @@ func NewOrgSettingsFrom(environ []string) (NewOrgSettings, error) {
 	get := func(name string) string { return getenv(environ, name) }
 	s := NewOrgSettings{
 		Settings: Settings{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"},
-		RepoID:   get("REPO_ID"), OwnerID: get("OWNER_ID"), Releases: get("TACKLER_TOFU_RELEASES"), Home: get("HOME"),
+		RepoID:   get("REPO_ID"), OwnerID: get("OWNER_ID"), AlertEmail: get("ALERT_EMAIL"), Releases: get("TACKLER_TOFU_RELEASES"), Home: get("HOME"),
 	}
 	var bad []string
 	for _, c := range []struct{ value, name string }{
 		{s.Project, "PROJECT (the seed project ID)"},
 		{s.Org, "ORG (the organization ID)"},
 		{s.Billing, "BILLING (the billing account ID)"},
+		{s.AlertEmail, "ALERT_EMAIL (the essential contacts' address, as the repository variable GCP_ALERT_EMAIL)"},
 	} {
 		if c.value == "" {
 			bad = append(bad, c.name)
@@ -446,10 +448,6 @@ func (r *newRun) keptNote() string {
 	return "the names are kept in " + r.work
 }
 
-func (r *newRun) targets() string {
-	return "-target-file=" + filepath.Join(r.code(), "bootstrap.targets")
-}
-
 func (r *newRun) planFile() string { return r.path("bootstrap.tfplan") }
 
 // preview plans and says what is left (Decision 9).
@@ -460,7 +458,7 @@ func (r *newRun) preview(local, inBucket bool) error {
 		if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
 			return err
 		}
-		if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets()); err != nil {
+		if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color"); err != nil {
 			return err
 		}
 	}
@@ -500,7 +498,7 @@ func (r *newRun) applyAndMove() error {
 	if err := r.tofuStep("tofu init", enc, "init", "-input=false", "-no-color"); err != nil {
 		return err
 	}
-	if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", r.targets(), "-out="+r.planFile()); err != nil {
+	if err := r.tofuStep("planning stage 0", enc, "plan", "-input=false", "-no-color", "-out="+r.planFile()); err != nil {
 		return err
 	}
 	if err := r.tofuStep("applying stage 0", enc, "apply", "-input=false", "-no-color", r.planFile()); err != nil {

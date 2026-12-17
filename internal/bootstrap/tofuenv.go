@@ -7,8 +7,9 @@ import (
 )
 
 // Stage0Inputs are stage 0's inputs as TF_VAR_* (design.md Decision 8 of
-// bootstrap-runs-stage-0): the settings, the seed project's number and the names; location is
-// stage 0's default.
+// bootstrap-runs-stage-0): the settings (the alert address among them, change
+// bootstrap-whole-stage: in the environment only, never an argument), the seed project's number
+// and the names; location is stage 0's default.
 func Stage0Inputs(s NewOrgSettings, number string, n Names) []string {
 	return []string{
 		"TF_VAR_seed_project=" + s.Project,
@@ -22,6 +23,7 @@ func Stage0Inputs(s NewOrgSettings, number string, n Names) []string {
 		"TF_VAR_owner_id=" + s.OwnerID,
 		"TF_VAR_org_id=" + s.Org,
 		"TF_VAR_billing_account=" + s.Billing,
+		"TF_VAR_alert_email=" + s.AlertEmail,
 	}
 }
 

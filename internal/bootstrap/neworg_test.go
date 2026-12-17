@@ -47,7 +47,6 @@ func newUnitRun(t *testing.T) *unitRun {
 	files := map[string]string{
 		bootstrap.PinFile:                         "TOFU_VERSION: \"9.9.9\"\nTOFU_SHA256: " + sum + "\n",
 		"tofu/0-bootstrap/versions.tf":            "terraform {}\n",
-		"tofu/0-bootstrap/bootstrap.targets":      "# set\ngoogle_kms_key_ring.tackler\n",
 		"tofu/0-bootstrap/.terraform/providers/x": "cached\n",
 		"tofu/0-bootstrap/.terraform.lock.hcl":    "lock\n",
 		"config/gcp/org-setup/cicd.yaml":          "approver_github_id: 1\n",
@@ -106,7 +105,7 @@ func startCalls(bucket string) []string {
 
 func (u *unitRun) run(t *testing.T, plan bool) (int, string, string) {
 	t.Helper()
-	env := []string{"PROJECT=" + uProject, "ORG=100", "BILLING=AAAAAA-BBBBBB-CCCCCC", "REPO_ID=11", "OWNER_ID=22",
+	env := []string{"PROJECT=" + uProject, "ORG=100", "BILLING=AAAAAA-BBBBBB-CCCCCC", "REPO_ID=11", "OWNER_ID=22", "ALERT_EMAIL=a@example.com",
 		"HOME=" + u.home, "TACKLER_TOFU_RELEASES=" + u.srv.URL}
 	if plan {
 		env = append(env, "PLAN=1")
@@ -136,8 +135,6 @@ var tokenReads = []string{
 	"gcloud auth print-access-token",
 }
 
-const targetsArg = "-target-file=<work>/code/tofu/0-bootstrap/bootstrap.targets"
-
 // Scenario: The state ends in the bucket, readable with the stage's key alone (Decision 8:
 // steps 1 to 6 of a fresh run).
 func TestNewOrgRunCalls(t *testing.T) {
@@ -160,7 +157,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	}
 	want := append(append(append([]string{}, newOrgReads...), tokenReads...),
 		"tofu init -input=false -no-color",
-		"tofu plan -input=false -no-color "+targetsArg+" -out=<work>/bootstrap.tfplan",
+		"tofu plan -input=false -no-color -out=<work>/bootstrap.tfplan",
 		"tofu apply -input=false -no-color <work>/bootstrap.tfplan",
 		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+bucket,
 		"tofu state list",
@@ -207,7 +204,7 @@ func TestNewOrgPreviewCalls(t *testing.T) {
 	}
 	want := append(append(append([]string{}, newOrgReads...), tokenReads...),
 		"tofu init -input=false -no-color",
-		"tofu plan -input=false -no-color "+targetsArg,
+		"tofu plan -input=false -no-color",
 	)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -240,7 +237,7 @@ func TestNewOrgStoppedApplyKeepsWorkDirectory(t *testing.T) {
 	if err != nil || string(override) != want {
 		t.Errorf("override = %q %v, want %q", override, err, want)
 	}
-	for _, p := range []string{"versions.tf", "bootstrap.targets", ".terraform.lock.hcl", "../../config/gcp/org-setup/cicd.yaml"} {
+	for _, p := range []string{"versions.tf", ".terraform.lock.hcl", "../../config/gcp/org-setup/cicd.yaml"} {
 		if _, err := os.Stat(filepath.Join(code0, p)); err != nil {
 			t.Errorf("not copied: %s", p)
 		}

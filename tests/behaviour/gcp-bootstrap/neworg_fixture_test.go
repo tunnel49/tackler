@@ -3,8 +3,8 @@ package gcpbootstrap_test
 // The fixture of the new-organization run (`gcp-bootstrap` with no argument; change
 // bootstrap-runs-stage-0, design.md Decisions 2 to 11). Each run gets:
 //
-//   - a fixture clone as its working directory: the repository's own tofu/0-bootstrap/ (with
-//     bootstrap.targets) and config/, and .github/actions/install-toolchain/action.yaml with
+//   - a fixture clone as its working directory: the repository's own tofu/0-bootstrap/ and
+//     config/, and .github/actions/install-toolchain/action.yaml with
 //     TOFU_SHA256 replaced by the SHA-256 of the stand-in release (Decision 3, 11);
 //   - HOME, a temporary directory that a test may share between runs (a stopped run picked up
 //     by running it again);
@@ -42,11 +42,13 @@ import (
 
 // Values of the new organization (the spec's own example where it gives one).
 const (
-	newSeed     = "t49-abc123"
-	newNumber   = "123456789012"
-	otherSeed   = "t49-def456"
-	repoID      = "900000000001"
-	ownerID     = "900000000002"
+	newSeed   = "t49-abc123"
+	newNumber = "123456789012"
+	otherSeed = "t49-def456"
+	repoID    = "900000000001"
+	ownerID   = "900000000002"
+	// alertEmail is ALERT_EMAIL, the essential contacts' address.
+	alertEmail  = "alerts@example.com"
 	newRepo     = "example/tackler"
 	accessToken = "ya29.fake-operator-access-token"
 	planMarker  = "Plan: 23 to add, 0 to change, 0 to destroy."
@@ -458,6 +460,7 @@ func runNew(t *testing.T, r newOrg) newRun {
 		"REPO":                  newRepo,
 		"REPO_ID":               repoID,
 		"OWNER_ID":              ownerID,
+		"ALERT_EMAIL":           alertEmail,
 		"HOME":                  home,
 		"TACKLER_TOFU_RELEASES": srv.URL,
 	}
