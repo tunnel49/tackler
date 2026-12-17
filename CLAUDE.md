@@ -56,8 +56,8 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-f
                      dataset, essential contacts), access,
                      checks .tf; tests/ for its own
                      mechanics; lock file committed); tofu/1-resman/ exists (versions,
-                     variables, units .tf: a folder per unit inside units, stage 2's roles
-                     there, outputs/1-resman.json; lock file committed); tofu/2-project-factory/
+                     variables, units .tf: a folder per unit inside units, no grant,
+                     outputs/1-resman.json; lock file committed); tofu/2-project-factory/
                      exists (versions, variables, main (reads outputs/1-resman.json),
                      maintenance .tf; modules/unit, modules/project; lock file committed);
                      tofu/2-workloads/ exists (versions, variables, providers (github one per

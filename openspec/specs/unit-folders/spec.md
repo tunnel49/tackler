@@ -23,28 +23,6 @@ folder `units`, with the unit's name as its display name, and no other folder.
 - **WHEN** stage 1 is planned with the test inputs and the repository's `config/gcp/project-factory/`
 - **THEN** a folder with display name `weave` is planned inside `folders/111111111111`
 
-### Requirement: Stage 2's read-write identity works inside each unit folder
-On each unit folder, stage 1 SHALL grant `tackler-workloads-rw` the roles
-`roles/resourcemanager.projectCreator`, `roles/resourcemanager.projectIamAdmin`,
-`roles/serviceusage.serviceUsageAdmin` and `roles/resourcemanager.folderViewer`, one member at a
-time, and SHALL grant nothing on any other object.
-
-#### Scenario: The four roles on each unit folder
-- **WHEN** stage 1 is planned with the test inputs and units `weave` and `lab`
-- **THEN** on each of the two folders `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` gets exactly those four roles
-
-#### Scenario: Stage 1 grants nothing outside unit folders
-- **WHEN** stage 1 is planned with the test inputs and units `weave` and `lab`
-- **THEN** every planned grant is on one of the two unit folders and names `tackler-workloads-rw`
-
-### Requirement: No read-only identity gets anything from stage 1
-Stage 1 SHALL grant no read-only identity anything; in particular `tackler-workloads-ro` SHALL
-hold no role on any unit folder.
-
-#### Scenario: Stage 2's read-only identity gets no role on a unit folder
-- **WHEN** stage 1 is planned with the test inputs and units `weave` and `lab`
-- **THEN** no planned grant names `tackler-workloads-ro`, `tackler-resman-ro` or `tackler-bootstrap-ro`
-
 ### Requirement: Stage 1 hands the unit folders on to stage 2
 When applied, stage 1 SHALL write the unit folders' IDs to the state bucket its inputs name, as
 the JSON object `outputs/1-resman.json`, each unit's numeric folder ID under `units` by the
@@ -66,3 +44,11 @@ unit taken out of the configuration stays until a person removes its folder by h
 #### Scenario: A unit taken out of the configuration
 - **WHEN** stage 1 is applied with stand-in providers, the test inputs and units `weave` and `lab`, then planned again with unit `weave` only
 - **THEN** that plan fails, and its message names `lab`
+
+### Requirement: Stage 1 grants nothing
+Stage 1 SHALL grant no identity any role: the unit projects' stage, `2-project-factory`, gets
+its roles on the unit folders from the folder `units` (stage 0's configuration).
+
+#### Scenario: Stage 1 grants no role
+- **WHEN** the code under `tofu/1-resman/` is read
+- **THEN** it declares no grant resource, so no plan of stage 1 grants a role

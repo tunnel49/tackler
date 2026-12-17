@@ -4,9 +4,8 @@
 
 mock_provider "google" {}
 
-# The test inputs: seed project example-seed and state bucket example-state.
+# The test inputs: state bucket example-state.
 variables {
-  seed_project = "example-seed"
   state_bucket = "example-state"
 }
 
@@ -27,7 +26,7 @@ run "stage_1_is_planned_without_credentials" {
   command = plan
 
   assert {
-    condition     = length([for g in google_folder_iam_member.unit : { member = g.member, role = g.role, on = g.folder }]) > 0
-    error_message = "stage 1 plans no grant"
+    condition     = length(google_folder.unit) > 0
+    error_message = "stage 1 plans no unit folder"
   }
 }

@@ -39,14 +39,15 @@ account, no bucket settings, no other stage's state or key, and no create, repla
 - **AND** none lets it act as another identity, sign with a key or read a secret
 
 ### Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
-The read-only identities of the stages numbered 2, `tackler-project-factory-ro` and
-`tackler-workloads-ro`, SHALL be able to read the values stage 1 hands on in the bucket
-(`outputs/`); no other read-only identity SHALL, and
+The read-only identity of stage `2-project-factory`, `tackler-project-factory-ro`, SHALL be
+able to read the values stage 1 hands on in the bucket (`outputs/`); no other read-only
+identity SHALL, `tackler-workloads-ro` included, and
 `tackler-resman-ro` SHALL read under `outputs/` only what stage 0 hands on.
 
 #### Scenario: Stage 2's read-only identity reads the handed-on values
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-project-factory-ro` and `tackler-workloads-ro` may each read the objects under `outputs/` in the state bucket
+- **THEN** `tackler-project-factory-ro` may read the objects under `outputs/` in the state bucket
+- **AND** no planned grant of the state bucket lets `tackler-workloads-ro` read under `outputs/`
 
 #### Scenario: Earlier read-only identities don't read the handed-on values
 - **WHEN** stage 0 is planned with the test inputs
@@ -110,7 +111,7 @@ environment.
 
 ### Requirement: Read-write identities keep main's access
 Each stage's read-write identity SHALL keep the access main gives it: read and write its own
-stage's state (lock included) with its own key, the stages numbered 2 reading the handed-on values, and the
+stage's state (lock included) with its own key, stage `2-project-factory` reading the handed-on values, and the
 roles `config/gcp/org-setup/` gives it. Stage 1's read-write identity SHALL write under `outputs/`
 only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0 hands on.
 
@@ -120,7 +121,7 @@ only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0
 
 #### Scenario: Stage 1 writes the handed-on values and stage 2 reads them
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-resman-rw` may create and overwrite the object `outputs/1-resman.json` and `tackler-project-factory-rw` and `tackler-workloads-rw` may each read the objects under `outputs/`
+- **THEN** `tackler-resman-rw` may create and overwrite the object `outputs/1-resman.json` and `tackler-project-factory-rw` may read the objects under `outputs/`, and no planned grant lets `tackler-workloads-rw` read under `outputs/`
 - **AND** every planned grant of the state bucket to `tackler-resman-rw` that lets it create, overwrite or delete under `outputs/` is limited to the object `outputs/1-resman.json`, so it can't overwrite `outputs/0-bootstrap.json`
 
 #### Scenario: Stage 1's read-write identity reads what stage 0 hands on

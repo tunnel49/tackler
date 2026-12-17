@@ -7,17 +7,6 @@ locals {
 
   # The units folder's ID, as stage 0 hands it on.
   units_folder = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units_folder
-
-  # Stage 2's read-write identity, named as stage 0 names its service accounts.
-  workloads_rw = "serviceAccount:tackler-workloads-rw@${var.seed_project}.iam.gserviceaccount.com"
-
-  # The roles stage 2's read-write identity gets on each unit folder.
-  unit_roles = [
-    "roles/resourcemanager.projectCreator",
-    "roles/resourcemanager.projectIamAdmin",
-    "roles/serviceusage.serviceUsageAdmin",
-    "roles/resourcemanager.folderViewer",
-  ]
 }
 
 # What stage 0 hands on (tofu/0-bootstrap/organization.tf), read from the state bucket.
@@ -37,19 +26,6 @@ resource "google_folder" "unit" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-# Stage 2's read-write identity works inside each unit folder: one member at a time.
-resource "google_folder_iam_member" "unit" {
-  for_each = {
-    for pair in setproduct(keys(local.units), local.unit_roles) : "${pair[0]} ${pair[1]}" => {
-      unit = pair[0]
-      role = pair[1]
-    }
-  }
-  folder = google_folder.unit[each.value.unit].name
-  role   = each.value.role
-  member = local.workloads_rw
 }
 
 # The unit folders' IDs, handed on to stage 2 by the unit's name.
