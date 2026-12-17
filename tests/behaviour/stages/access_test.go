@@ -314,6 +314,7 @@ func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
 	refused := map[string]bool{
 		"serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
 		"serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com":                                                                           true,
+		"serviceAccount:tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com":                                                                  true,
 		"serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
 		"principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan": true,
 	}
@@ -483,6 +484,7 @@ func TestNothingNewForPlan(t *testing.T) {
 	readOnly := []string{
 		"serviceAccount:tackler-bootstrap-ro@",
 		"serviceAccount:tackler-resman-ro@",
+		"serviceAccount:tackler-project-factory-ro@",
 		"serviceAccount:tackler-workloads-ro@",
 		"/attribute.repo_env/example/tackler:plan",
 	}

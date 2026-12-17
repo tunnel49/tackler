@@ -17,7 +17,7 @@ account, no bucket settings, no other stage's state or key, and no create, repla
 
 #### Scenario: A read-only identity reads its own state with its own key
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** for each stage `0-bootstrap`, `1-resman` and `2-workloads`, its read-only identity may read the objects under the stage's own prefix in the state bucket and may encrypt and decrypt with that stage's state key
+- **THEN** for each stage `0-bootstrap`, `1-resman`, `2-project-factory` and `2-workloads`, its read-only identity may read the objects under the stage's own prefix in the state bucket and may encrypt and decrypt with that stage's state key
 - **AND** with no other state key
 
 #### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
@@ -53,7 +53,7 @@ values stage 1 hands on in the bucket (`outputs/`); no other read-only identity 
 - **AND** every planned grant of the state bucket to `tackler-resman-ro` that reaches `outputs/` is limited to the object `outputs/0-bootstrap.json`, so it may read no other object under `outputs/`
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
-A run in this repository's `plan` environment SHALL be able to act as each of the three
+A run in this repository's `plan` environment SHALL be able to act as each of the four
 read-only identities and list the keys of the key ring (their names and labels) and their
 versions (their states), and SHALL hold no other access in Google Cloud: no read-write identity,
 nothing else on the key ring, no key's material, no use of any key, no signing with any App's
@@ -61,7 +61,7 @@ key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`
+- **THEN** the `plan` environment of the test repository may act as `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-project-factory-ro` and `tackler-workloads-ro`
 
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
@@ -70,7 +70,7 @@ key, no secret (the sign-in App's secret `github-app-signin` included).
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those three and the key ring's `tacklerKeyLister` grant names the `plan` environment
+- **THEN** no planned grant other than those four and the key ring's `tacklerKeyLister` grant names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
@@ -82,7 +82,7 @@ environment.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** approved runs of the `apply` environment may act as `tackler-bootstrap-rw`, `tackler-resman-rw` and `tackler-workloads-rw`, and as no read-only identity
+- **THEN** approved runs of the `apply` environment may act as `tackler-bootstrap-rw`, `tackler-resman-rw`, `tackler-project-factory-rw` and `tackler-workloads-rw`, and as no read-only identity
 
 #### Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
 - **WHEN** stage 0 is planned with the test inputs
@@ -132,7 +132,7 @@ only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0
 
 ### Requirement: The configuration cannot widen a read-only identity
 An entry in `config/gcp/org-setup/` that would give a read-only identity, or an identity that is not
-one of the six, a role SHALL be refused when the stage is checked, naming the entry, and nothing
+one of the eight, a role SHALL be refused when the stage is checked, naming the entry, and nothing
 SHALL be planned.
 
 #### Scenario: A role for a read-only identity is refused

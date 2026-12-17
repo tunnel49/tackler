@@ -72,10 +72,24 @@ run "apply_with_the_test_inputs" {
     }
   }
   override_resource {
+    target = google_service_account.tackler["project-factory-ro"]
+    values = {
+      email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+      name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+    }
+  }
+  override_resource {
     target = google_service_account.tackler["workloads-ro"]
     values = {
       email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
       name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    }
+  }
+  override_resource {
+    target = google_service_account.tackler["project-factory-rw"]
+    values = {
+      email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
+      name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
     }
   }
   override_resource {
@@ -92,6 +106,10 @@ run "apply_with_the_test_inputs" {
   override_resource {
     target = google_kms_crypto_key.state["resman"]
     values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+  }
+  override_resource {
+    target = google_kms_crypto_key.state["project-factory"]
+    values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa" }
   }
   override_resource {
     target = google_kms_crypto_key.state["workloads"]
@@ -190,10 +208,24 @@ run "plan_with_the_rule_taken_out" {
     }
   }
   override_resource {
+    target = google_service_account.tackler["project-factory-ro"]
+    values = {
+      email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+      name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
+    }
+  }
+  override_resource {
     target = google_service_account.tackler["workloads-ro"]
     values = {
       email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
       name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    }
+  }
+  override_resource {
+    target = google_service_account.tackler["project-factory-rw"]
+    values = {
+      email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
+      name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
     }
   }
   override_resource {
@@ -210,6 +242,10 @@ run "plan_with_the_rule_taken_out" {
   override_resource {
     target = google_kms_crypto_key.state["resman"]
     values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st1aaa" }
+  }
+  override_resource {
+    target = google_kms_crypto_key.state["project-factory"]
+    values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa" }
   }
   override_resource {
     target = google_kms_crypto_key.state["workloads"]

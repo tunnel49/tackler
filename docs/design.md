@@ -7,9 +7,12 @@ change.
 ## Stages
 
 The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`, `1-resman`,
-`2-workloads`). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
+`2-project-factory`, `2-workloads`; FAST's names, tackler#153). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
 key in Cloud KMS, and its own read-only and read-write service accounts,
-`tackler-<name>-ro` and `tackler-<name>-rw` in the seed project.
+`tackler-<name>-ro` and `tackler-<name>-rw` in the seed project (`<name>` after the number:
+`tackler-project-factory-rw`). Stage 0 makes a stage's accounts, key and access to its own state
+before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
+`random_string.state_key`, and stage 0's Apply starts its empty state.
 
 ## Access (spec: `stage-access`)
 
@@ -78,8 +81,8 @@ identities and of the `plan` environment by the bootstrap program's access sweep
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-bootstrap/` holds only what says who may do what: the six service accounts, the
-identity pool `github` and its provider `tackler`, the key ring with the three state keys and
+`tofu/0-bootstrap/` holds only what says who may do what: the eight service accounts, the
+identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
 and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
