@@ -30,7 +30,9 @@ type ringEntry struct {
 
 // FindKeys finds stage's keys in listing, the output of the key ring's listing (ListArgs): for
 // each label the stage needs, the one key labelled tackler-role=<label>. Stage 0-bootstrap
-// needs every stage's and every App's key, its own first, then the other stages', then the Apps'.
+// needs its own key and every App's key, and gets every other stage's key that is on the ring
+// (a later stage's key that isn't is left out: stage 0 names it), its own first, then the other
+// stages', then the Apps'.
 func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 	var entries []ringEntry
 	if json.Unmarshal(listing, &entries) != nil || entries == nil {
@@ -65,8 +67,12 @@ func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 	if stage != bootstrap {
 		return k, nil
 	}
-	stateKeys, appKeys := map[string]string{}, map[string]string{}
-	for _, s := range stages {
+	stateKeys, appKeys := map[string]string{bootstrap: own}, map[string]string{}
+	for _, s := range stages[1:] {
+		// A later stage's key that isn't on the ring yet is left out: stage 0 names it.
+		if len(byRole["state-"+s]) == 0 {
+			continue
+		}
 		if stateKeys[s], err = one("state-" + s); err != nil {
 			return Keys{}, err
 		}

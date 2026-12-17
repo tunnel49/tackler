@@ -6,8 +6,8 @@
 
 ## 2. Plan and Apply hand on the keys they find
 
-- [ ] 2.1 Scenarios "A later stage's missing key is left out" and "A doubled key stops it"
-- [ ] 2.2 Scenario "A key stage 0 names is missing": no App key, or no key of stage 0's own, still stops
+- [x] 2.1 Scenarios "A later stage's missing key is left out" and "A doubled key stops it"
+- [x] 2.2 Scenario "A key stage 0 names is missing": no App key, or no key of stage 0's own, still stops
 
 ## 3. Docs
 

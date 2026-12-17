@@ -25,6 +25,7 @@ design (spec `bootstrap-program`, docs/fast.md), so stage 0 has to pick the name
 
 - `stage-code`: stage 0 names a state key the inputs don't name with a kept random name.
 - `stage-plan`: stage 0 is given the state keys found; a later stage's missing key is left out.
+- `plan-run`: a later stage's key may be missing until stage 0 makes it; the run stops on reaching that stage without it.
 
 ## Impact
 

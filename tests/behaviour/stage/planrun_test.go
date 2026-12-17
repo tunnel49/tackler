@@ -554,16 +554,44 @@ func TestBootstrappingStage0HasChangesAndTheLaterStagesDontExistYet(t *testing.T
 
 // Scenario: A key is missing from the ring
 func TestAKeyIsMissingFromTheRing(t *testing.T) {
-	r := planRun{answers: []fakecli.Rule{listing(ringWithout("state-2-workloads"))}}
+	r := planRun{answers: []fakecli.Rule{listing(ringWithout("app-planning"))}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "tackler-role=state-2-workloads")
+	mentions(t, msg, "tackler-role=app-planning")
 	wantPlanned(t, res)
 	if i := obtainedAt(res, bootstrap); i >= 0 {
 		t.Errorf("stage %s's read-only access is obtained: %s", bootstrap.name, res.Calls[i].Line())
 	}
 	notUsed(t, res, resman, keyOf(r, resman))
 	notUsed(t, res, workloads, keyOf(r, workloads))
+}
+
+// Scenario: A later stage's key is not on the ring yet
+// (openspec/changes/stage0-names-new-state-keys/specs/plan-run/spec.md)
+func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
+	ring := []fakecli.Rule{listing(ringWithout("state-2-workloads"))}
+	t.Run("no stage has changes", func(t *testing.T) {
+		res := startRun(t, planRun{answers: ring})
+		msg := runStopped(t, res)
+		mentions(t, msg, "tackler-role=state-2-workloads")
+		wantPlanned(t, res, bootstrap.name, resman.name)
+		if i := obtainedAt(res, workloads); i >= 0 {
+			t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
+		}
+		if reads := stateReads(res, workloads); len(reads) != 0 {
+			t.Errorf("stage %s's state is read: %s", workloads.name, reads[0].Line())
+		}
+	})
+	t.Run("stage 0 has changes", func(t *testing.T) {
+		r := planRun{changes: bootstrap.name, answers: ring}
+		res := startRun(t, r)
+		if res.Code != 0 {
+			t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+		}
+		wantPlanned(t, res, bootstrap.name)
+		notUsed(t, res, resman, keyOf(r, resman))
+		notReached(t, res, workloads)
+	})
 }
 
 // Scenario: A key is doubled on the ring

@@ -178,10 +178,10 @@ run "key_ring_name_not_opaque" {
   expect_failures = [var.kms_key_ring]
 }
 
-run "state_keys_missing_a_stage" {
+run "state_keys_missing_stage_0" {
   command = plan
   variables {
-    state_keys = { "0-bootstrap" = "t49-st0aaa", "1-resman" = "t49-st1aaa" }
+    state_keys = { "1-resman" = "t49-st1aaa", "2-workloads" = "t49-st2aaa" }
   }
   expect_failures = [var.state_keys]
 }
