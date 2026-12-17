@@ -33,7 +33,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   that object's name only), and `tackler-project-factory-ro` reads `outputs/`, the values stage 1 hands
   on.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  three read-only identities and list the key ring's keys with their labels and their versions'
+  read-only identities (`tackler-*` and FAST's `iac-*`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
   `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
   stage 2 whether each App key has an enabled version), and nothing else: no key material, no use of any key, no App key (the read-only
@@ -46,7 +46,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
-  Approved `apply` runs may act as the three read-write identities, list the key ring, sign with
+  Approved `apply` runs may act as the read-write identities (`tackler-*` and FAST's `iac-*`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
@@ -64,6 +64,14 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
   project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
   `units` stage 0 makes; `billing-accounts/default.yaml`).
+- **FAST's IaC accounts** (`iac-org-ro`/`-rw` for stage 0, `iac-pf-ro`/`-rw` for
+  `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage; FAST v61.0.0's
+  display names), made beside the `tackler-*` ones until each stage moves to them
+  (tackler#172): the `plan` environment may act as each `-ro` and approved Apply runs as each
+  `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
+  Nothing else yet: no state place and no role, until their stage moves. Grants that go to both
+  kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
+  by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
   read-only identity, or for any name that is not one of the three read-write identities, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
@@ -81,7 +89,8 @@ identities and of the `plan` environment by the bootstrap program's access sweep
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-bootstrap/` holds only what says who may do what: the eight service accounts, the
+`tofu/0-bootstrap/` holds only what says who may do what: the eight `tackler-*` service accounts and FAST's six
+`iac-*` ones, the
 identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID

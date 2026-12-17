@@ -53,6 +53,26 @@ locals {
     }
   ]...)
 
+  # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts), made beside the
+  # tackler-* ones until each stage moves to them (tackler#172): iac-<stage>-ro and -rw, with
+  # FAST's display names. org is stage 0 (which takes in stage 1 as 0-org-setup), pf the project
+  # factory, github the GitHub and sign-in stage (FAST has none; docs/fast.md). Each uses the
+  # state key of the stage it stands for.
+  iac_stages = {
+    org    = { stage = "bootstrap", title = "org setup" }
+    pf     = { stage = "project-factory", title = "project factory" }
+    github = { stage = "workloads", title = "GitHub" }
+  }
+  iac_accounts = merge([
+    for name, s in local.iac_stages : {
+      for mode in ["ro", "rw"] : "iac-${name}-${mode}" => {
+        stage = s.stage
+        mode  = mode
+        title = "IaC service account for ${s.title} (${mode == "ro" ? "read-only" : "read-write"})."
+      }
+    }
+  ]...)
+
   # The identity pool, named by the seed project's number (an input: nothing is looked up). Its
   # principals are members, not an object a grant names, so they are built from the input, not
   # read from google_iam_workload_identity_pool.github.

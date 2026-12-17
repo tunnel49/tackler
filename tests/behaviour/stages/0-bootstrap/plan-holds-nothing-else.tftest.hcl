@@ -91,6 +91,49 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
+# FAST's IaC accounts, each its own stand-in (this file checks their grants).
+override_resource {
+  target = google_service_account.iac["iac-org-ro"]
+  values = {
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
 override_resource {
   target = google_kms_crypto_key.state["bootstrap"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
@@ -172,8 +215,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"])
-    error_message = "the plan environment holds a grant other than acting as the four read-only identities and tacklerKeyLister on the key ring"
+    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"])
+    error_message = "the plan environment holds a grant other than acting as the seven read-only identities and tacklerKeyLister on the key ring"
   }
   assert {
     condition     = length([for x in concat(
@@ -193,8 +236,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if strcontains(x.member, "example/tackler:plan")]) == 5
-    error_message = "the plan environment holds other than five grants (the four read-only identities and tacklerKeyLister on the key ring)"
+    ) : x if strcontains(x.member, "example/tackler:plan")]) == 8
+    error_message = "the plan environment holds other than eight grants (the seven read-only identities and tacklerKeyLister on the key ring)"
   }
   assert {
     condition     = length([for x in concat(

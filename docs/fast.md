@@ -59,6 +59,18 @@ teams folder: making a unit project needs no more.
 GitHub labels and the sign-in service's Cloud Run service have a stage of their own. FAST has
 no GitHub stage; the stage's name is chosen when it moves (tackler#153).
 
+### No CI/CD service accounts
+
+FAST v61.0.0 has `iac-org-cicd-ro`/`-rw`, which CI/CD impersonates and which in turn act as
+`iac-org-ro`/`-rw`. Tackler's GitHub runs act as the IaC accounts directly through workload
+identity (the `plan` environment as each `-ro`, approved Apply runs as each `-rw`), so there is
+no account in between.
+
+### `iac-github-*` for the GitHub stage
+
+The GitHub and sign-in stage (above), which FAST doesn't have, gets its IaC accounts under the
+same pattern, `iac-github-ro`/`-rw`, display names "IaC service account for GitHub (…)."
+
 ### `tackler-web`
 
 The sign-in service's runtime identity keeps its name: it is not an IaC identity, and FAST has
@@ -97,6 +109,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 | Thing | Tackler today | FAST |
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
-| IaC service accounts | `tackler-<stage>-rw`/`-ro` (`tackler-project-factory-rw`/`-ro` too, until [tackler#172](https://github.com/tunnel49/tackler/issues/172)) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
+| IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, acting only with their stage's key, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |
