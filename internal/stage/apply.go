@@ -46,6 +46,9 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return stop(stderr, msg)
 	}
+	if _, err := ReadPlace(j.path(dir), stage); err != nil {
+		return stop(stderr, err.Error())
+	}
 	// The sealed objects to import are found in the checkout's code and descriptions, checked
 	// as Plan checks them, before any call (design.md Decision 4 of import-declared-state).
 	toImport, msg := j.importsToApply(stage, cfg.imports)

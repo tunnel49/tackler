@@ -308,6 +308,9 @@ func missingDeclared(stage string, declared map[string]bool, get func(string) st
 // the stage has changes.
 func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
+	if _, err := ReadPlace(j.path(dir), stage); err != nil {
+		return planned{}, err.Error()
+	}
 	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
 	imports, err := FindImports(j.path(dir))
 	if err != nil {
