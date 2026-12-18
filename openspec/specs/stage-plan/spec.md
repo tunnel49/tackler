@@ -197,10 +197,10 @@ Text the command writes itself (usage, messages, outputs, summary) SHALL NOT con
 
 ### Requirement: The plan reads nothing but its own stage's state and the names of the keys
 The command SHALL read, in Google Cloud, only its own stage's state object (its generation, and
-the state OpenTofu reads through the stage's backend), the object the previous stage hands on
-(`outputs/0-bootstrap.json` for `1-resman`, `outputs/1-resman.json` for `2-project-factory`), the key
-ring's keys with their labels, and for `2-workloads` the App keys' version states. It SHALL read
-nothing else: no key material, no other object of the ring, no bucket setting, no other state.
+the state OpenTofu reads through the stage's backend), the object the previous stage hands on, the key
+ring's keys with their labels, for `2-workloads` the App keys' version states, and what spec
+`state-move` lets a stage read. It SHALL read nothing else: no key material, no other object of
+the ring, no bucket setting, no other state.
 
 #### Scenario: Only the stage's own state is read
 - **WHEN** a valid run is made and `tofu plan` exits 2

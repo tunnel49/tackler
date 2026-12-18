@@ -21,6 +21,8 @@ func summary(p planned) string {
 		verdict = "import only"
 	case p.untaintOnly:
 		verdict = "untaint only"
+	case p.moveOnly:
+		verdict = "state move only"
 	case p.changes:
 		verdict = "yes"
 		if p.modules != "" {
@@ -45,6 +47,9 @@ func summary(p planned) string {
 			untaint.WriteString("- " + annotate.Span(d.To) + " (ID " + annotate.Span(d.ID) + ")\n")
 		}
 		untaint.WriteString("\n")
+	}
+	if p.move != nil {
+		untaint.WriteString("State moves from " + p.move.From + " to " + p.move.To + "\n\n")
 	}
 	return fmt.Sprintf("## Stage %s\n\nChanges: %s\nState generation: %s\n\n%s````text\n%s````\n\n", p.stage, verdict, p.generation, untaint.String(), planText)
 }

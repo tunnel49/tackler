@@ -150,4 +150,7 @@ jobs:
           UNTAINT: ${{ steps.open.outputs.untaint }}
           # The sealed objects to import, from the opened plan only (spec stage-import).
           IMPORTS: ${{ steps.open.outputs.imports }}
+          # The sealed move of the stage's state, from the opened plan only (spec state-move).
+          MOVE_FROM: ${{ steps.open.outputs.move-from }}
+          MOVE_TO: ${{ steps.open.outputs.move-to }}
         run: go run ./cmd/stage apply "$STAGE"

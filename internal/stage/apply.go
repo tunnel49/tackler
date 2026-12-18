@@ -46,6 +46,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg := missingDeclared(stage, declared, get); msg != "" {
 		return stop(stderr, msg)
 	}
+	place, err := ReadPlace(j.path(dir), stage)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
 	// The sealed objects to import are found in the checkout's code and descriptions, checked
 	// as Plan checks them, before any call (design.md Decision 4 of import-declared-state).
 	toImport, msg := j.importsToApply(stage, cfg.imports)
@@ -61,16 +65,27 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-rw@" + seed + ".iam.gserviceaccount.com"
-	as := "--impersonate-service-account=" + account
-	tok, err := gcloud("auth", "print-access-token", as)
-	token := strings.TrimSpace(tok.Stdout)
-	if f := tok.Failed(err); f != nil || token == "" {
-		return stop(stderr, "can't act as "+account+": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): "+orEmpty(f, "gcloud printed no token").Error())
+	at, from, err := resolvePlaces(place, seed, bucket, gcloud)
+	if err != nil {
+		return stop(stderr, err.Error())
 	}
-	fmt.Fprintln(stdout, "::add-mask::"+token)
-	state, err := gcloud("storage", "objects", "describe", "gs://"+bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
+	// A sealed move is made from and to the places the stage names (spec state-move).
+	moving := cfg.moveTo != ""
+	if moving && (from == nil || from.object() != cfg.moveFrom || at.object() != cfg.moveTo) {
+		return stop(stderr, "the sealed move of stage "+stage+" ("+cfg.moveFrom+" to "+cfg.moveTo+") is not the one tofu/"+stage+"/"+PlaceFile+" names; run Setup · Plan again")
+	}
+	token, as, msg := actAsWriter(at.account("rw", seed), gcloud, stdout)
+	if msg != "" {
+		return stop(stderr, msg)
+	}
+	checked, checkAs := at, as // the place whose state must be the planned one
+	if moving {
+		checked = *from
+		if _, checkAs, msg = actAsWriter(from.account("rw", seed), gcloud, stdout); msg != "" {
+			return stop(stderr, msg)
+		}
+	}
+	state, err := gcloud("storage", "objects", "describe", checked.object(), "--format=value(generation)", checkAs)
 	if err == nil && state.Code != 0 && noObject(state.Stderr) {
 		return stop(stderr, "stage "+stage+" has no state: Apply can't tell whether it is the planned one; run Setup · Plan again")
 	}
@@ -117,6 +132,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		defer creds.revoke()
 		if readCreds, err = creds.read(left); err != nil {
 			return stop(stderr, err.Error())
+		}
+	}
+	// The sealed move: the state is copied, unchanged, then the stage's backend is the new place
+	// (design.md Decision 3 of stage-state-move).
+	if moving {
+		if msg := j.moveState(stage, *from, at, cfg.generation, checkAs, as, gcloudEnv, gcloud, tofu); msg != "" {
+			return stop(stderr, msg)
 		}
 	}
 	// The objects to untaint are checked again against the state, once everything else that can
@@ -357,6 +379,8 @@ type applyConfig struct {
 	permissions map[string]map[string]string
 	untaint     []string // the sealed objects to untaint, in order (spec stage-untaint)
 	imports     []string // the sealed objects to import (spec stage-import)
+	// moveFrom and moveTo are the sealed move's state objects (spec state-move), or "".
+	moveFrom, moveTo string
 }
 
 // applySettings reads Apply's settings for stage and lists every one that is missing or
@@ -364,7 +388,8 @@ type applyConfig struct {
 // are read in the working directory root.
 func applySettings(root, stage string, get func(string) string) (applyConfig, []string) {
 	c := applyConfig{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
-		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY")}
+		generation: get("PLANNED_GENERATION"), summary: get("GITHUB_STEP_SUMMARY"),
+		moveFrom: get("MOVE_FROM"), moveTo: get("MOVE_TO")}
 	var missing, problems []string
 	required := []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
@@ -395,6 +420,9 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	}
 	if c.generation != "" && !isNumber(c.generation) {
 		problems = append(problems, fmt.Sprintf("PLANNED_GENERATION is not a state generation (digits only): %q", c.generation))
+	}
+	if (c.moveFrom == "") != (c.moveTo == "") {
+		problems = append(problems, "MOVE_FROM and MOVE_TO go together: a sealed move has both")
 	}
 	var bad []string
 	c.untaint, bad = untaintAddresses(get)
@@ -466,4 +494,39 @@ func liveMessage(live []LiveDifference) string {
 		parts[i] = d.Object + " differs from its description (" + d.Description + ") in " + strings.Join(d.Attributes, ", ")
 	}
 	return strings.Join(parts, "; ")
+}
+
+// actAsWriter mints a token acting as account, masked in the log, and returns it with the
+// argument that makes gcloud act as account, or why it can't.
+func actAsWriter(account string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, string, string) {
+	as := "--impersonate-service-account=" + account
+	tok, err := gcloud("auth", "print-access-token", as)
+	token := strings.TrimSpace(tok.Stdout)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return "", "", "can't act as " + account + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): " + orEmpty(f, "gcloud printed no token").Error()
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+token)
+	return token, as, ""
+}
+
+// moveState copies stage's state, at the planned generation, from the place it moves from to
+// its new place, read as the old place's read-write account (fromAs) and written as the new
+// one's (toAs) only where no object is, through the job's memory, never shown; then points the
+// stage's backend at the new place. The old state is left as it was.
+func (j job) moveState(stage string, from, to where, generation, fromAs, toAs string, gcloudEnv []string, gcloud func(...string) (run.Result, error),
+	tofu func(out, errw io.Writer, args ...string) (run.Result, error)) string {
+	nothing := "nothing was applied to stage " + stage + " and its state at " + from.object() + " is as it was: "
+	read, err := gcloud("storage", "cat", from.object()+"#"+generation, fromAs)
+	if f := read.Failed(err); f != nil {
+		return nothing + "its state can't be read for the move: " + f.Error()
+	}
+	wrote, err := j.run(run.Command{Name: "gcloud", Args: []string{"storage", "cp", "-", to.object(), "--if-generation-match=0", toAs},
+		Env: gcloudEnv, Stdin: strings.NewReader(read.Stdout)})
+	if f := wrote.Failed(err); f != nil {
+		return nothing + "its state can't be copied to " + to.object() + ": " + f.Error()
+	}
+	if res, err := tofu(nil, nil, "init", "-reconfigure", "-input=false", "-no-color", "-backend-config=bucket="+to.bucket, "-backend-config=prefix="+to.prefix); res.Failed(err) != nil {
+		return "the state of stage " + stage + " was copied to " + to.object() + ", but tofu init failed there, so nothing was applied: " + res.Failed(err).Error() + "; run Setup · Plan again"
+	}
+	return ""
 }

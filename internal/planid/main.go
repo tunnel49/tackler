@@ -47,6 +47,11 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 			r.Stage, r.StateGeneration, strings.Join(r.Modules, ","), strings.Join(r.Untaint, " "), strings.Join(imports, " "))); err != nil {
 			return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
 		}
+		if r.Move != nil {
+			if err := appendTo(output, "move-from="+r.Move.From+"\nmove-to="+r.Move.To+"\n"); err != nil {
+				return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
+			}
+		}
 		fmt.Fprintf(stdout, "Plan %s matches its files.\n", id)
 		return 0
 	}
