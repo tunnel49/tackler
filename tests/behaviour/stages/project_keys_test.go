@@ -18,3 +18,18 @@ func TestAListedKeyIsPlannedInItsKeyRing(t *testing.T) {
 		units: "keys.project-factory",
 	})
 }
+
+// Scenario: A key taken out of the configuration
+// (The helper module set-units/ writes the stage copy's config/gcp/project-factory/ between the
+// apply and the plan; see key-taken-out.tftest.hcl. The plan fails, and its error names files.)
+func TestAKeyTakenOutOfTheConfiguration(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A key taken out of the configuration",
+		stage:      "2-project-factory",
+		file:       "key-taken-out.tftest.hcl",
+		units:      "keys.project-factory",
+		failingRun: "plan_without_the_key",
+		wantRE:     []string{`Error: [^!]*google_kms_crypto_key\.this\[\\?"vault/files\\?"\]`},
+	})
+}
