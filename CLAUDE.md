@@ -299,7 +299,11 @@ differences and the plan: tackler#153.
   directory with temporary `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`; `Invocation.Prepare` for what
   `Files` can't express; `Result`), `internal/testsupport/reattach` (serves a provider in the test
   process for tofu through `TF_REATTACH_PROVIDERS`) and `internal/testsupport/cachekey` (reads
-  the files and variables a test hands to tofu or go, so they key Go's test cache). Workflow tests read `.github/workflows/` as text in
+  the files and variables a test hands to tofu or go, so they key Go's test cache) and
+  `internal/testsupport/specrun` (the spec runner, a copy of loom's `internal/specrun`: runs a
+  spec's scenarios as subtests, each GIVEN/WHEN/THEN/AND step through a step definition matched
+  by its text, values in backticks as `{}`; change it in loom first; so far it runs
+  `require-operator`'s spec, `tests/behaviour/require-operator/steps_test.go`). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
 - Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
   baseline; no data source, every name from an input or main's fixed name but the logs
