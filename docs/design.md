@@ -14,6 +14,18 @@ key in Cloud KMS, and its own read-only and read-write service accounts,
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
+A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
+change `stage-state-move`): a bucket of the seed project by its `tackler-role` label (`state` is
+`STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
+moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
+own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
+as its `-ro` and seals the move (`move`: `from`, `to` in the record; `plan-id open` hands them on
+as `move-from`/`move-to`, Apply's `MOVE_FROM`/`MOVE_TO`). Apply checks the old state's generation
+as the old `-rw`, reads that generation (`gcloud storage cat <object>#<generation>`) and writes
+the bytes, still encrypted under the same key, as the new `-rw` with `--if-generation-match=0`,
+then `tofu init -reconfigure` at the new place before its new plan. Nothing deletes the old
+state (the contract step, tackler#176).
+
 ## Access (spec: `stage-access`)
 
 Who may do what in Google Cloud is stage 0's code (`tofu/0-bootstrap/access.tf`), and every

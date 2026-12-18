@@ -139,7 +139,11 @@ differences and the plan: tackler#153.
   `units` folder's ID, read with the stage's read-only access) is missing or can't be read,
   and `2-project-factory` likewise for `outputs/1-resman.json` (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing; a later stage's state key
-  not on the ring yet is left out, and stage 0 names it from its kept `random_string.state_key`), as Apply does; a stage
+  not on the ring yet is left out, and stage 0 names it from its kept `random_string.state_key`), as Apply does;
+  a stage's state is at the place `tofu/<stage>/state-place.json` names (bucket by `tackler-role`
+  label, prefix, accounts; none: `STATE_BUCKET`, the stage's name, `tackler-<name>`), and a state
+  still at its `from` place is planned there and sealed as a move, which Apply copies, unchanged
+  and never overwriting, before its new plan (spec `state-move`); a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
   `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL`, the runner's `GITHUB_REPOSITORY_ID`,
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2), `SIGNIN_IMAGE`

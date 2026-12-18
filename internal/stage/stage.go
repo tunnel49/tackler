@@ -193,7 +193,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
 		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
-			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports}, extra...)
+			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports, Move: apply.move}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
@@ -249,6 +249,10 @@ type planned struct {
 	// not in the state, and importOnly says that the import is the plan's only change.
 	imports    []importdesc.Description
 	importOnly bool
+	// move is the state's move Apply makes (spec state-move), and moveOnly says that the move is
+	// the plan's only change.
+	move     *planid.Move
+	moveOnly bool
 }
 
 // section is the run page section of the plan, and of the modules it left out.
@@ -308,6 +312,10 @@ func missingDeclared(stage string, declared map[string]bool, get func(string) st
 // the stage has changes.
 func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io.Writer) (planned, string) {
 	dir := filepath.Join("tofu", stage)
+	place, err := ReadPlace(j.path(dir), stage)
+	if err != nil {
+		return planned{}, err.Error()
+	}
 	// Adoption is told from the code before anything else (plan-refuses-adoption, Decision 1).
 	imports, err := FindImports(j.path(dir))
 	if err != nil {
@@ -345,16 +353,26 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		}
 		left = leftOut(why)
 	}
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-ro@" + cfg.seed + ".iam.gserviceaccount.com"
-	as := "--impersonate-service-account=" + account
-	tok, err := gcloud("auth", "print-access-token", as)
-	token := strings.TrimSpace(tok.Stdout)
-	if f := tok.Failed(err); f != nil || token == "" {
-		return planned{}, fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s: %v", account, account, orEmpty(f, "gcloud printed no token"))
+	at, from, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+	if err != nil {
+		return planned{}, err.Error()
 	}
-	fmt.Fprintln(stdout, "::add-mask::"+token)
-	state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+stage+"/default.tfstate", "--format=value(generation)", as)
+	token, as, msg := actAsReader(at.account("ro", cfg.seed), gcloud, stdout)
+	if msg != "" {
+		return planned{}, msg
+	}
+	state, err := gcloud("storage", "objects", "describe", at.object(), "--format=value(generation)", as)
+	var move *planid.Move
+	if err == nil && state.Code != 0 && noObject(state.Stderr) && from != nil {
+		// The state is still at the place it moves from: Plan plans from there, as that place's
+		// read-only account, and seals the move (spec state-move).
+		move = &planid.Move{From: from.object(), To: at.object()}
+		at = *from
+		if token, as, msg = actAsReader(at.account("ro", cfg.seed), gcloud, stdout); msg != "" {
+			return planned{}, msg
+		}
+		state, err = gcloud("storage", "objects", "describe", at.object(), "--format=value(generation)", as)
+	}
 	if err == nil && state.Code != 0 && noObject(state.Stderr) {
 		return planned{}, "stage " + stage + " has no state yet; it needs an approved run that reads the live objects (not built yet)"
 	}
@@ -380,7 +398,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
 	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
-		"-backend-config=bucket="+cfg.bucket, "-backend-config=prefix="+stage); res.Failed(err) != nil {
+		"-backend-config=bucket="+at.bucket, "-backend-config=prefix="+at.prefix); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
 	// The state is read once, never printed (design.md Decision 2 of import-declared-state):
@@ -440,7 +458,10 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	// The untaint and the imports are changes of their own: the stage is sealed even when its
 	// plan has no other (spec stage-import).
-	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0, generation: generation, text: plan.Stdout, left: left}
+	p := planned{stage: stage, changes: plan.Code == 2 || stage == cfg.untaintStage || len(needed) > 0 || move != nil, generation: generation, text: plan.Stdout, left: left}
+	if move != nil {
+		p.move, p.moveOnly = move, plan.Code == 0
+	}
 	if stage == cfg.untaintStage {
 		p.untaint, p.untaintOnly = cfg.untaint, plan.Code == 0
 	}

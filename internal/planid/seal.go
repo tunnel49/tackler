@@ -31,6 +31,14 @@ type Record struct {
 	Modules         []string `json:"modules"`
 	Untaint         []string `json:"untaint"`
 	Imports         []Import `json:"imports"`
+	Move            *Move    `json:"move,omitempty"`
+}
+
+// Move is a move of the stage's state Apply makes before its new plan (change
+// stage-state-move): from the old state object, at the record's state generation, to the new.
+type Move struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // Import is an object Apply imports: its address, its ID, its description's path from the
