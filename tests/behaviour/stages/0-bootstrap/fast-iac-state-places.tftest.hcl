@@ -193,18 +193,18 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's buckets and FAST's read-only role, given in this file only (it checks grants on them).
+# FAST's buckets' names (t49-<result>) and FAST's read-only role, given in this file only (it checks grants on them).
 override_resource {
-  target = google_storage_bucket.fast["iac-org-state"]
-  values = { name = "t49-orgsta" }
+  target = random_string.bucket["iac-org-state"]
+  values = { result = "orgsta" }
 }
 override_resource {
-  target = google_storage_bucket.fast["iac-stage-state"]
-  values = { name = "t49-stgsta" }
+  target = random_string.bucket["iac-stage-state"]
+  values = { result = "stgsta" }
 }
 override_resource {
-  target = google_storage_bucket.fast["iac-outputs"]
-  values = { name = "t49-outpts" }
+  target = random_string.bucket["iac-outputs"]
+  values = { result = "outpts" }
 }
 override_resource {
   target = google_project_iam_custom_role.storage_viewer
@@ -258,7 +258,7 @@ run "stage_0s_accounts_reach_iac_org_state" {
     error_message = "another grant is on iac-org-state"
   }
   assert {
-    condition     = alltrue([for g in google_storage_bucket_iam_member.iac : g.condition == tolist([])])
+    condition     = alltrue([for g in google_storage_bucket_iam_member.iac : try(length(g.condition), 0) == 0])
     error_message = "a grant on FAST's buckets has a condition, want the whole bucket as FAST grants it"
   }
 }

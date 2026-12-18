@@ -71,6 +71,13 @@ no account in between.
 The GitHub and sign-in stage (above), which FAST doesn't have, gets its IaC accounts under the
 same pattern, `iac-github-ro`/`-rw`, display names "IaC service account for GitHub (…)."
 
+### `storageViewer` in the seed project
+
+FAST's read-only storage role, which its read-only IaC accounts hold on their state places, is
+an organization custom role in FAST. Tackler makes it in the seed project, with the same ID and
+permissions, like its other custom roles: stage 0's read-write identity can manage roles there
+already, and the role is granted only on the seed project's buckets.
+
 ### `tackler-web`
 
 The sign-in service's runtime identity keeps its name: it is not an IaC identity, and FAST has
@@ -110,5 +117,5 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, acting only with their stage's key, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
-| State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
+| State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused; `iac-org-*` and `iac-pf-*` hold their places there, the GitHub stage's comes when it moves) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |

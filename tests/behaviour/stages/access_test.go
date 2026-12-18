@@ -532,7 +532,7 @@ func TestNothingNewForPlan(t *testing.T) {
 	})
 }
 
-// Requirement: FAST's IaC accounts use only their stage's key
+// Requirement: FAST's IaC accounts hold only their key and state places
 
 // Scenario: A FAST account uses its stage's key and no other
 func TestAFASTAccountUsesItsStagesKeyAndNoOther(t *testing.T) {
@@ -544,11 +544,11 @@ func TestAFASTAccountUsesItsStagesKeyAndNoOther(t *testing.T) {
 	})
 }
 
-// Scenario: A FAST account has no state place or role yet
-func TestAFASTAccountHasNoStatePlaceOrRoleYet(t *testing.T) {
+// Scenario: A FAST account has no role beyond its state yet
+func TestAFASTAccountHasNoRoleBeyondItsStateYet(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A FAST account has no state place or role yet",
+		name:  "A FAST account has no role beyond its state yet",
 		stage: "0-bootstrap",
 		file:  "fast-iac-nothing-else.tftest.hcl",
 	})
