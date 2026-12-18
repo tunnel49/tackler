@@ -362,13 +362,22 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 0 makes FAST's read-only storage role and the project factory's managed folder
+// Requirement: Stage 0 makes the project factory's managed folder
 
-// Scenario: The role and the managed folder are planned
-func TestTheRoleAndTheManagedFolderArePlanned(t *testing.T) {
+// Scenario: The managed folder is planned
+// (The plan is read by the scenario file; stage 0's code is read for the custom role, which a
+// plan can't show missing.)
+func TestTheManagedFolderIsPlanned(t *testing.T) {
 	t.Parallel()
+	for _, f := range readStage(t, "0-bootstrap") {
+		for i, line := range f.lines {
+			if strings.Contains(line, "storageViewer") {
+				t.Errorf("%s:%d: names the custom role storageViewer, want none planned: %s", f.path, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
 	runScenario(t, scenario{
-		name:  "The role and the managed folder are planned",
+		name:  "The managed folder is planned",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})

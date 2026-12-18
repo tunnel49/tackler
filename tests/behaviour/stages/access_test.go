@@ -554,44 +554,44 @@ func TestAFASTAccountHasNoRoleBeyondItsStateYet(t *testing.T) {
 	})
 }
 
-// Requirement: FAST's IaC accounts reach their state places
+// Requirement: FAST's IaC accounts reach only their state's objects
 // (One scenario file holds the four scenarios, a run each; each test runs it.)
 
-// Scenario: Stage 0's accounts reach iac-org-state
-func TestStage0sAccountsReachIacOrgState(t *testing.T) {
+// Scenario: Stage 0's accounts reach iac-org-state's objects
+func TestStage0sAccountsReachIacOrgStatesObjects(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Stage 0's accounts reach iac-org-state",
+		name:  "Stage 0's accounts reach iac-org-state's objects",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
 
-// Scenario: The project factory's accounts reach their managed folder
-func TestTheProjectFactorysAccountsReachTheirManagedFolder(t *testing.T) {
+// Scenario: The project factory's accounts reach their managed folder's objects
+func TestTheProjectFactorysAccountsReachTheirManagedFoldersObjects(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The project factory's accounts reach their managed folder",
+		name:  "The project factory's accounts reach their managed folder's objects",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
 
-// Scenario: Both stages' accounts reach iac-outputs
-func TestBothStagesAccountsReachIacOutputs(t *testing.T) {
+// Scenario: Only the project factory reads iac-outputs
+func TestOnlyTheProjectFactoryReadsIacOutputs(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Both stages' accounts reach iac-outputs",
+		name:  "Only the project factory reads iac-outputs",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
 
-// Scenario: A read-only IaC account can't write its state place
-func TestAReadOnlyIaCAccountCantWriteItsStatePlace(t *testing.T) {
+// Scenario: No IaC account manages a state place
+func TestNoIaCAccountManagesAStatePlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A read-only IaC account can't write its state place",
+		name:  "No IaC account manages a state place",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
