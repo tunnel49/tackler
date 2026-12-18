@@ -269,7 +269,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `sandbox`; data class `public`, `internal`, `confidential`, `restricted`); a missing or other
   class, or a name that isn't lowercase letters, digits and dashes starting with a letter, is
   refused by `modules/unit`'s input validation, naming unit and project; a display name over 30
-  characters by the Google provider's own check of `google_project`. Main's unit lists none.
+  characters by the Google provider's own check of `google_project`. Main's units list one
+  project, `weave`'s `loom` (`t49-weave-loom`, Loom's sandbox key; tackler#213).
 - **A random ID, kept:** `t49-` and main's `random_string` (six lowercase letters or digits,
   `hashicorp/random`), made at the first apply and kept in the stage's state for the project's
   life; what a project is for goes in its display name and labels. Redoing the stage's state
@@ -281,6 +282,21 @@ identities hold none of this any more, nor the read of `outputs/` (change
   block) fails, naming it. A rename takes one `moved` block for the entry
   (`module.unit["<unit>"].module.project["<old>"]` → `["<new>"]`, example in `maintenance.tf`),
   which moves the ID, the project and its APIs together.
+- **Keys:** a project file may list FAST's `kms.keyrings.<ring>` (`location`) and its
+  `keys.<key>`: one `google_kms_key_ring` per ring and one symmetric `ENCRYPT_DECRYPT` key per
+  key, both named `t49-` and six random characters (`random_string`, kept), the key labelled
+  `managed-by`, `tackler-stage` and `tackler-role=<ring>-<key>`; both `prevent_destroy`. A key's
+  `iam` (role → members) becomes one `google_kms_crypto_key_iam_member` per member.
+- **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
+  with Tackler's `github: {repository, repository_id, owner_id}`: the pool and an OIDC provider
+  for `https://token.actions.githubusercontent.com` that admits only that repository, pinned by
+  both IDs, on `refs/heads/main` (the stage builds the condition; docs/fast.md), mapping
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does. A key
+  member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
+  for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
+  direct workload identity federation, no service account in between. The read-write identity
+  makes these as the project's owner: Google makes a project's creator its owner (change
+  `project-keys-and-github-identity`, design.md).
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
   source (`google_storage_bucket_object_content`, the stage's only one), as stage 1 reads stage
   0's object. A unit not handed on yet gets no projects, and a `check` names it in the plan's

@@ -34,10 +34,10 @@ run "the_sandboxs_key_for_looms_main_environments_only" {
   }
   assert {
     condition = toset([for g in flatten([for u in module.unit : values(u.key_grants)]) : "${g.crypto_key_id} ${g.role} ${g.member}"]) == toset([
-      for env in ["prepare", "run", "finalize"] :
+      for env in ["prepare", "act", "finalize"] :
       "${module.unit["weave"].keys["loom/sandbox/artifacts"].id} roles/cloudkms.cryptoKeyEncrypterDecrypter principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/tunnel49/loom:${env}"
     ]) && length(flatten([for u in module.unit : values(u.key_grants)])) == 3
-    error_message = "the sandbox's key isn't granted exactly encrypt/decrypt to tunnel49/loom's environments prepare, run and finalize"
+    error_message = "the sandbox's key isn't granted exactly encrypt/decrypt to tunnel49/loom's environments prepare, act and finalize"
   }
   assert {
     condition = [for p in flatten([for u in module.unit : values(u.providers)]) : p.attribute_condition] == [

@@ -52,7 +52,18 @@ Tackler's own `integrity_tier` and `data_class`, which become labels.
 Stage `2-project-factory`'s read-write identity holds main's four unit roles on `units`
 (`projectCreator`, `projectIamAdmin`, `serviceUsageAdmin`, `folderViewer`, inherited by each
 unit folder) and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its
-teams folder: making a unit project needs no more.
+teams folder: making a unit project needs no more. In the projects it makes, it is owner as
+their creator (Google's default), which covers their key rings, keys, workload identity pools
+and the grants on them.
+
+A project file may also list FAST's `kms.keyrings` (location, keys, a key's `iam`) and
+`workload_identity_pools`, with two differences. A provider names a GitHub repository
+(`github: {repository, repository_id, owner_id}`) and Tackler builds its condition, always with
+`refs/heads/main`, instead of FAST's free `attribute_condition`, so no project file can admit
+another branch or repository by mistake. And a key's `iam` may name a GitHub environment's runs
+as `$github_environment:<pool>/<owner>/<repo>:<environment>`, which FAST v61.0.0 has no way to
+reference yet (a TODO in its `modules/project-factory/projects.tf`). Key ring and key names are
+opaque (above); FAST's names for them are the config keys.
 
 ### A stage for GitHub and the sign-in service
 

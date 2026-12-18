@@ -36,5 +36,5 @@ kms:
           iam:
             roles/cloudkms.cryptoKeyEncrypterDecrypter:
               - $github_environment:github/tunnel49/loom:prepare
-              - $github_environment:github/tunnel49/loom:run
+              - $github_environment:github/tunnel49/loom:act
               - $github_environment:github/tunnel49/loom:finalize

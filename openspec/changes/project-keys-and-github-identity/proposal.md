@@ -5,7 +5,7 @@ anyone signed in to GitHub can download a public repository's artifacts. It wrap
 data key with a symmetric Cloud KMS key, reached from GitHub Actions through Workload Identity
 Federation, and only its trusted jobs on `main` may use it. Tackler declares that key and that
 identity. Task tackler#213 (decisions on the issue: a project of its own in the `weave` unit,
-made by stage 2-project-factory; one GitHub environment per job: `prepare`, `run`, `finalize`,
+made by stage 2-project-factory; one GitHub environment per job: `prepare`, `act`, `finalize`,
 later `verify`).
 
 ## What Changes
@@ -24,7 +24,7 @@ later `verify`).
 - New config `config/gcp/project-factory/folders/weave/loom.yaml`: project `t49-weave-loom`
   (integrity tier `control`, data class `confidential`), key ring `sandbox` with key
   `artifacts` (Cloud KMS encrypt/decrypt only, for `tunnel49/loom`'s environments `prepare`,
-  `run` and `finalize`), pool `github` with provider `loom`.
+  `act` and `finalize`), pool `github` with provider `loom`.
 
 ## Capabilities
 
