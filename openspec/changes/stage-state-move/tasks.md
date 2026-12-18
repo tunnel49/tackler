@@ -17,3 +17,7 @@
 ## 4. Documentation
 
 - [ ] 4.1 CLAUDE.md, docs/design.md, docs/fast.md (the place file as FAST's providers file's counterpart)
+
+## 5. Found while building
+
+- [x] 5.1 The sealed move reaches Apply: `plan-id open` hands on `move-from` and `move-to`, Apply's workflow passes them as `MOVE_FROM` and `MOVE_TO` (design.md Decision 5)

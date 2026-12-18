@@ -180,6 +180,10 @@ func readRecord(dir string) (Record, error) {
 			Description *string `json:"description"`
 			SHA256      *string `json:"sha256"`
 		} `json:"imports"`
+		Move *struct {
+			From *string `json:"from"`
+			To   *string `json:"to"`
+		} `json:"move"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -222,6 +226,16 @@ func readRecord(dir string) (Record, error) {
 		ok = ok && LiteralAddress(im.To) && !strings.ContainsFunc(im.To, unicode.IsSpace) &&
 			!slices.ContainsFunc(r.Imports[:i], func(o Import) bool { return o.To == im.To }) &&
 			im.ID != "" && sha256Form.MatchString(im.SHA256) && underImports(r.Stage, im.Description)
+	}
+	// A move's objects are handed on as outputs (design.md Decision 5 of stage-state-move).
+	if raw.Move != nil {
+		if raw.Move.From == nil || raw.Move.To == nil {
+			return Record{}, errMalformed
+		}
+		r.Move = &Move{From: *raw.Move.From, To: *raw.Move.To}
+		for _, o := range []string{r.Move.From, r.Move.To} {
+			ok = ok && strings.HasPrefix(o, "gs://") && !strings.ContainsFunc(o, unicode.IsSpace)
+		}
 	}
 	if !ok {
 		return Record{}, errMalformed
