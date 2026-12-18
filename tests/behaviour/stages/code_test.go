@@ -1250,3 +1250,18 @@ func secretValues(repo string) []string {
 	}
 	return problems
 }
+
+// Requirement: Stage 0 holds the seed project and gives it FAST's display name
+
+// Scenario: The seed project is planned with FAST's display name
+// (managed-by and tackler-stage come from the provider's default_labels, which mock_provider
+// doesn't apply: read from the stage's provider block.)
+func TestTheSeedProjectIsPlannedWithFASTsDisplayName(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The seed project is planned with FAST's display name",
+		stage: "0-bootstrap",
+		file:  "seed-project-planned.tftest.hcl",
+	})
+	markedByTheProvider(t)
+}

@@ -9,6 +9,23 @@ locals {
   key_ring_name     = element(split("/", var.kms_key_ring), 5)
 }
 
+# The seed project itself, made by hand before the bootstrap run (taken into the state by
+# the bootstrap run, or by tofu/0-bootstrap/maintenance.tf for the live organization). Stage 0
+# sets its display name (FAST's) and labels only: it never moves the project that holds its own
+# state or changes its billing (design.md of change seed-project-in-stage-0, Decision 1).
+resource "google_project" "seed" {
+  project_id = var.seed_project
+  name       = local.org.seed_project
+  # managed-by and tackler-stage come from the provider's default_labels. Classes
+  # (docs/design.md): Tackler's own; it holds every stage's state.
+  labels          = { tackler-role = "seed", integrity-tier = "control", data-class = "confidential" }
+  deletion_policy = "PREVENT"
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [folder_id, org_id, billing_account, auto_create_network]
+  }
+}
+
 # The APIs stage 0's objects use, turned on in the seed project, one object per API. Every
 # resource in the seed project depends on them, so a run on a new seed project turns them on
 # first. Removing one from this list, or destroying it, never turns its API off, nor the APIs
