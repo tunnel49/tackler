@@ -297,3 +297,13 @@ and `resman-rw`, `iac-pf-rw` for `project-factory-rw`,
 - **WHEN** stage 0 is planned with the test inputs and a configuration giving `workloads-rw` one role on the seed project
 - **THEN** `iac-github-rw` holds that role on the seed project the test inputs name, and no other role on a project, folder, the organization or the billing account
 - **AND** none of the sign-in service's deploy grants `tackler-workloads-rw` holds beyond its configured roles names `iac-github-rw`
+
+### Requirement: Stage 0's read-write identity can rename the seed project
+Stage 0 SHALL grant `tackler-bootstrap-rw`, on the seed project, a custom role of the seed project
+holding only `resourcemanager.projects.update`, so it can change the seed project's display name
+and labels.
+
+#### Scenario: The bootstrap read-write identity may update the seed project
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `tackler-bootstrap-rw` holds `projects/t49-seedaa/roles/tacklerProjectUpdater` on the seed project `t49-seedaa`
+- **AND** that role holds exactly `resourcemanager.projects.update`

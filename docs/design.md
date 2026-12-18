@@ -159,7 +159,10 @@ project's APIs those objects use, the folder `units` under the organization, and
   `projects/core/iac-0.yaml`, FAST's `t49-prod-iac-core-0`) and labels (`tackler-role=seed`,
   `integrity-tier=control`, `data-class=internal`); it ignores `folder_id`, `org_id`,
   `billing_account` and `auto_create_network`, so a plan never moves it or changes its billing.
-  `prevent_destroy` and `deletion_policy = "PREVENT"`.
+  `prevent_destroy` and `deletion_policy = "PREVENT"`. `tackler-bootstrap-rw` didn't create it, so
+  it isn't its owner (as it is the logs project's): it holds stage 0's custom role
+  `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
+  update waits for that grant (tackler#211, after Apply 50311511887 got 403).
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,
