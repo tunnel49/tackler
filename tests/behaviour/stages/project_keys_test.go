@@ -34,13 +34,13 @@ func TestAKeyTakenOutOfTheConfiguration(t *testing.T) {
 	})
 }
 
-// Requirement: A project's GitHub provider admits only its repository's main branch
+// Requirement: A project's GitHub provider is made as its configuration says
 
-// Scenario: A provider for one repository's main branch
-func TestAProviderForOneRepositorysMainBranch(t *testing.T) {
+// Scenario: A GitHub provider as configured
+func TestAGitHubProviderAsConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A provider for one repository's main branch",
+		name:  "A GitHub provider as configured",
 		stage: "2-project-factory",
 		file:  "github-provider.tftest.hcl",
 		units: "keys.project-factory",

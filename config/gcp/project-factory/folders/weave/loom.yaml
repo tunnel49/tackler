@@ -12,16 +12,24 @@ services:
 integrity_tier: control
 data_class: confidential
 
-# GitHub Actions' tokens from tunnel49/loom, pinned by name, repository ID and owner ID, on
-# main only: the stage builds the condition (docs/fast.md).
+# GitHub Actions' tokens from tunnel49/loom on main only, pinned by name, repository ID and owner
+# ID (a repository made later under the same name, or moved to another owner, isn't trusted), as
+# Tackler's own provider in stage 0. attribute.repo_env names a run's environment for the key's
+# grants.
 workload_identity_pools:
   github:
     providers:
       loom:
-        github:
-          repository: tunnel49/loom
-          repository_id: "1489577150"
-          owner_id: "4225280"
+        identity_provider:
+          oidc:
+            template: github
+        attribute_condition: >-
+          assertion.repository == 'tunnel49/loom'
+          && assertion.repository_id == '1489577150'
+          && assertion.repository_owner_id == '4225280'
+          && assertion.ref == 'refs/heads/main'
+        attribute_mapping:
+          attribute.repo_env: "assertion.repository + ':' + assertion.environment"
 
 # The sandbox's artifact key (key ring and key named t49-<6 random characters>; label
 # tackler-role=sandbox-artifacts): encrypt and decrypt only, for one GitHub environment per

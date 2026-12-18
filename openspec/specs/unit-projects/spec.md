@@ -139,14 +139,14 @@ For each key a project lists under `kms.keyrings.<ring>.keys.<key>`, stage 2 SHA
 - **WHEN** stage 2 is applied with the test inputs and the test projects, `example` listing key ring `vault` with key `files`, then planned again with the key taken out
 - **THEN** that plan fails, and its message names `files`
 
-### Requirement: A project's GitHub provider admits only its repository's main branch
-For each provider a project lists under `workload_identity_pools.<pool>.providers.<provider>`, naming a GitHub `repository`, its `repository_id` and its `owner_id`, stage 2 SHALL make the pool in the project and a provider in it for GitHub Actions' tokens that admits only runs of that repository, pinned by both IDs, on `refs/heads/main`, and maps each token's repository and environment to `attribute.repo_env` (`<owner>/<repo>:<environment>`).
+### Requirement: A project's GitHub provider is made as its configuration says
+For each provider a project lists under `workload_identity_pools.<pool>.providers.<provider>` with FAST's `identity_provider.oidc.template: github`, stage 2 SHALL make the pool in the project and a provider in it for GitHub Actions' tokens (issuer `https://token.actions.githubusercontent.com`), whose condition is the provider's `attribute_condition` as written and whose attribute mapping is FAST's GitHub mapping merged with the provider's `attribute_mapping`.
 
-#### Scenario: A provider for one repository's main branch
-- **WHEN** stage 2 is planned with the test inputs and the test projects, `example` listing pool `github` with provider `demo` for repository `acme/demo`, repository ID `111`, owner ID `222`
+#### Scenario: A GitHub provider as configured
+- **WHEN** stage 2 is planned with the test inputs and the test projects, `example` listing pool `github` with provider `demo` (template `github`, condition `assertion.repository == 'acme/demo' && assertion.ref == 'refs/heads/main'`, mapping `attribute.repo_env` to `assertion.repository + ':' + assertion.environment`)
 - **THEN** exactly one pool `github` is planned in `t49-weave-example`'s project, with one provider `demo` whose issuer is `https://token.actions.githubusercontent.com`
-- **AND** the provider admits a token only when its repository is `acme/demo`, its repository ID `111`, its owner ID `222` and its ref `refs/heads/main`
-- **AND** it maps `attribute.repo_env` to the token's repository and environment, joined by `:`
+- **AND** the provider's condition is exactly the configured one
+- **AND** its mapping holds `attribute.repo_env` as configured and FAST's `google.subject` from `assertion.sub`
 
 ### Requirement: A key's grants go to the listed members and GitHub environments
 For each role a key lists under `iam`, stage 2 SHALL grant that role on the key to each listed member, adding the member and never setting the key's whole policy. A member written `$github_environment:<pool>/<owner>/<repo>:<environment>` SHALL stand for the runs of that environment admitted by the project's pool of that name; any other member SHALL be granted as written. Nothing else SHALL be granted on the key.

@@ -1,7 +1,7 @@
-# Scenario: A provider for one repository's main branch
+# Scenario: A GitHub provider as configured
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with keys.project-factory/: weave's example lists pool github with provider demo for
-# repository acme/demo (repository ID 111, owner ID 222). Applied with stand-in
+# Runs with keys.project-factory/: weave's example lists pool github with provider demo
+# (template github, its condition and its mapping of attribute.repo_env). Applied with stand-in
 # providers, then planned again, so the project's ID is known.
 
 mock_provider "google" {}
@@ -23,7 +23,7 @@ run "apply_with_the_provider" {
   command = apply
 }
 
-run "a_provider_for_one_repositorys_main_branch" {
+run "a_github_provider_as_configured" {
   command = plan
 
   assert {
@@ -44,11 +44,14 @@ run "a_provider_for_one_repositorys_main_branch" {
     error_message = "the stage does not make exactly one provider, demo in pool github, for GitHub Actions' tokens"
   }
   assert {
-    condition     = module.unit["weave"].providers["example/github/demo"].attribute_condition == "assertion.repository == 'acme/demo' && assertion.repository_id == '111' && assertion.repository_owner_id == '222' && assertion.ref == 'refs/heads/main'"
-    error_message = "provider demo doesn't admit exactly acme/demo (IDs 111, 222) on refs/heads/main: ${module.unit["weave"].providers["example/github/demo"].attribute_condition}"
+    condition     = module.unit["weave"].providers["example/github/demo"].attribute_condition == "assertion.repository == 'acme/demo' && assertion.ref == 'refs/heads/main'"
+    error_message = "provider demo's condition isn't exactly the configured one: ${module.unit["weave"].providers["example/github/demo"].attribute_condition}"
   }
   assert {
-    condition     = module.unit["weave"].providers["example/github/demo"].attribute_mapping["attribute.repo_env"] == "assertion.repository + ':' + assertion.environment"
-    error_message = "provider demo doesn't map attribute.repo_env to the token's repository and environment"
+    condition = (
+      module.unit["weave"].providers["example/github/demo"].attribute_mapping["attribute.repo_env"] == "assertion.repository + ':' + assertion.environment"
+      && module.unit["weave"].providers["example/github/demo"].attribute_mapping["google.subject"] == "assertion.sub"
+    )
+    error_message = "provider demo's mapping doesn't hold attribute.repo_env as configured and FAST's google.subject"
   }
 }

@@ -300,10 +300,10 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `managed-by`, `tackler-stage` and `tackler-role=<ring>-<key>`; both `prevent_destroy`. A key's
   `iam` (role → members) becomes one `google_kms_crypto_key_iam_member` per member.
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
-  with Tackler's `github: {repository, repository_id, owner_id}`: the pool and an OIDC provider
-  for `https://token.actions.githubusercontent.com` that admits only that repository, pinned by
-  both IDs, on `refs/heads/main` (the stage builds the condition; docs/fast.md), mapping
-  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does. A key
+  with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
+  `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
+  written and FAST's GitHub mapping merged with its `attribute_mapping` (Loom's maps
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). A key
   member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
   for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
   direct workload identity federation, no service account in between. The read-write identity

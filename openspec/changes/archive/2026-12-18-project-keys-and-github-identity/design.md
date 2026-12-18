@@ -21,10 +21,11 @@ the key's place and the environment names are on tackler#213.
    so an account in between would add an impersonation grant and nothing else.
    Alternative: a `loom-sandbox` account impersonated by the environments; rejected as one more
    object with no extra limit.
-2. **Tackler builds the provider's condition.** A provider names `repository`, `repository_id`
-   and `owner_id`; the stage always adds `ref == 'refs/heads/main'`, as Tackler's own provider
-   does. FAST takes a free `attribute_condition`, which would let a project file admit any
-   branch or repository by a typo. Kept difference, added to docs/fast.md.
+2. **The provider in FAST's form.** `identity_provider.oidc.template: github`,
+   `attribute_condition` and `attribute_mapping` are passed through as FAST's project module does;
+   `loom.yaml` writes the condition (repository, both IDs, `refs/heads/main`). A Tackler-only
+   `github:` block that built the condition was tried first and dropped: same provider, same one
+   line to review, plus an invented format.
 3. **`$github_environment:` members.** FAST v61.0.0 has no way to name a workload identity pool's
    principals in `iam` (its own TODO in `modules/project-factory/projects.tf`). Tackler adds one
    reference form, resolved with the project's number; other members pass through as written.

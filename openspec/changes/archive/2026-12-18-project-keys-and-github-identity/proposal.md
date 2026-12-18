@@ -15,9 +15,8 @@ later `verify`).
   them in the project, named `t49-` and six random characters (docs/fast.md: opaque IDs), the
   key's purpose in its label `tackler-role`, symmetric encrypt/decrypt, never destroyed by a plan.
 - A unit project's file may list GitHub workload identity pools and providers under FAST's
-  `workload_identity_pools.<pool>.providers.<provider>`; a provider names one GitHub repository
-  (name, repository ID, owner ID) and admits only that repository's `main` branch. Tackler builds
-  the condition itself instead of taking FAST's free `attribute_condition` (kept difference, docs/fast.md).
+  `workload_identity_pools.<pool>.providers.<provider>` (template `github`, its
+  `attribute_condition` and `attribute_mapping`), made as FAST makes them.
 - A key's `iam` grants a role to members; besides plain members, a member written
   `$github_environment:<pool>/<owner>/<repo>:<environment>` stands for the runs of that GitHub
   environment admitted by the project's pool (FAST has no such reference yet).
@@ -35,7 +34,7 @@ None.
 ### Modified Capabilities
 
 - `unit-projects`: adds "Stage 2 makes a project's listed keys, opaque and kept", "A project's
-  GitHub provider admits only its repository's main branch", "A key's grants go to the
+  GitHub provider is made as its configuration says", "A key's grants go to the
   listed members and GitHub environments", "Loom's project holds the sandbox's artifact key";
   "Stage 2 makes each listed project in its unit's folder" is replaced by "Stage 2 makes exactly
   the listed projects, each in its unit's folder", the same with main's one project planned.

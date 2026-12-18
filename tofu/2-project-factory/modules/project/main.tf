@@ -89,24 +89,39 @@ resource "google_project_service" "this" {
 }
 
 variable "workload_identity_pools" {
-  description = "FAST's workload_identity_pools: pool → { providers: provider → { github: { repository, repository_id, owner_id } } }."
+  description = "FAST's workload_identity_pools: pool → { providers: provider → { identity_provider: { oidc: { template: github } }, attribute_condition, attribute_mapping } }."
   type = map(object({
     providers = optional(map(object({
-      github = object({
-        repository    = string
-        repository_id = string
-        owner_id      = string
+      identity_provider = object({
+        oidc = object({
+          template = string
+        })
       })
+      attribute_condition = optional(string)
+      attribute_mapping   = optional(map(string), {})
     })), {})
   }))
   default = {}
 }
 
-# Each listed workload identity pool, and in it each provider for GitHub Actions' tokens. A
-# provider admits only its one repository, pinned by name and both IDs, on main: the condition
-# is built here, not taken from the configuration (docs/fast.md). attribute.repo_env
-# (<owner>/<repo>:<environment>) is what a grant to a GitHub environment names.
+# Each listed workload identity pool, and in it each provider, as FAST's project module makes
+# them (v61.0.0, identity-providers-defs.tf): template github is GitHub Actions' issuer and
+# FAST's attribute mapping for it, merged with the provider's own attribute_mapping; the
+# condition is the provider's attribute_condition as written.
 locals {
+  github_mapping = {
+    "google.subject"             = "assertion.sub"
+    "attribute.sub"              = "assertion.sub"
+    "attribute.actor"            = "assertion.actor"
+    "attribute.repository"       = "assertion.repository"
+    "attribute.repository_owner" = "assertion.repository_owner"
+    "attribute.ref"              = "assertion.ref"
+    "attribute.fast_sub"         = "\"repo:\" + assertion.repository + \":ref:\" + assertion.ref"
+    "attribute.workflow"         = "assertion.workflow"
+    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
+    "attribute.event_name"       = "assertion.event_name"
+    "attribute.pr_review_sub"    = "\"event:\" + assertion.event_name + \":workflow:\" + assertion.workflow"
+  }
   providers = merge([
     for pool, p in var.workload_identity_pools : { for name, v in p.providers : "${pool}/${name}" => merge(v, { pool = pool, name = name }) }
   ]...)
@@ -126,14 +141,8 @@ resource "google_iam_workload_identity_pool_provider" "this" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.this[each.value.pool].workload_identity_pool_id
   workload_identity_pool_provider_id = each.value.name
   display_name                       = each.value.name
-  attribute_mapping = {
-    "google.subject"        = "assertion.sub"
-    "attribute.repository"  = "assertion.repository"
-    "attribute.environment" = "assertion.environment"
-    "attribute.ref"         = "assertion.ref"
-    "attribute.repo_env"    = "assertion.repository + ':' + assertion.environment"
-  }
-  attribute_condition = "assertion.repository == '${each.value.github.repository}' && assertion.repository_id == '${each.value.github.repository_id}' && assertion.repository_owner_id == '${each.value.github.owner_id}' && assertion.ref == 'refs/heads/main'"
+  attribute_mapping                  = merge(local.github_mapping, each.value.attribute_mapping)
+  attribute_condition                = each.value.attribute_condition
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
