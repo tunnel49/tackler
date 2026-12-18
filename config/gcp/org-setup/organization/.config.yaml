@@ -29,7 +29,10 @@ groups:
 # (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named under stages:, here and in the other files: a read-only identity
 # holds nothing beyond its own state, and stage 0 refuses an entry for one
-# (tofu/0-bootstrap/checks.tf). Stage 0 is the only one with organization-wide power.
+# (tofu/0-bootstrap/checks.tf). Stage 0 is the only one with organization-wide power. Each
+# role here and in the other files also goes to FAST's read-write IaC account for the stage
+# (iac-org-rw for bootstrap-rw and resman-rw, iac-pf-rw, iac-github-rw; tackler#172) until
+# the keys take FAST's names (tackler#176).
 stages:
   bootstrap-rw:
     - roles/resourcemanager.organizationAdmin

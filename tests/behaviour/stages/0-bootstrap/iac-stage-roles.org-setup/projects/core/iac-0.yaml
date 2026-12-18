@@ -1,0 +1,3 @@
+stages:
+  workloads-rw:
+  - roles/secretmanager.admin

@@ -240,14 +240,24 @@ resource "google_storage_managed_folder_iam_member" "iac" {
 
 # What each stage's read-write service account may do beyond its state (config/gcp/org-setup/,
 # stages:). checks.tf refuses an entry for a read-only or unknown identity before anything is
-# planned. Roles for resman and workloads on their own folders are granted where those folders
-# are made.
+# planned. Each role goes as well to FAST's read-write IaC account that stands for the stage
+# (tackler#172): the configuration keeps one list per stage, under the tackler-* keys, until
+# the contract step (tackler#176). iac-org-rw stands for stage 0 and stage 1 (FAST's
+# 0-org-setup).
 locals {
+  iac_read_write = {
+    bootstrap-rw         = "iac-org-rw"
+    resman-rw            = "iac-org-rw"
+    "project-factory-rw" = "iac-pf-rw"
+    workloads-rw         = "iac-github-rw"
+  }
   # scope -> { "<identity> <role>" = { identity, role } }
   configured = {
-    for scope in ["seed_project", "organization", "units_folder", "billing_account"] : scope => merge([
-      for identity, roles in try(local.org.stages[scope], {}) : { for r in roles : "${identity} ${r}" => { identity = identity, role = r } }
-    ]...)
+    for scope in ["seed_project", "organization", "units_folder", "billing_account"] : scope => merge(flatten([
+      for identity, roles in try(local.org.stages[scope], {}) : [
+        for id in compact([identity, lookup(local.iac_read_write, identity, "")]) : { for r in roles : "${id} ${r}" => { identity = id, role = r } }
+      ]
+    ])...)
   }
 }
 
@@ -255,7 +265,7 @@ resource "google_project_iam_member" "stage" {
   for_each   = local.configured.seed_project
   project    = var.seed_project
   role       = each.value.role
-  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  member     = "serviceAccount:${local.accounts[each.value.identity].email}"
   depends_on = [terraform_data.config]
 }
 
@@ -263,7 +273,7 @@ resource "google_organization_iam_member" "stage" {
   for_each   = local.configured.organization
   org_id     = var.org_id
   role       = each.value.role
-  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  member     = "serviceAccount:${local.accounts[each.value.identity].email}"
   depends_on = [terraform_data.config]
 }
 
@@ -271,7 +281,7 @@ resource "google_folder_iam_member" "stage" {
   for_each   = local.configured.units_folder
   folder     = google_folder.units.name
   role       = each.value.role
-  member     = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  member     = "serviceAccount:${local.accounts[each.value.identity].email}"
   depends_on = [terraform_data.config]
 }
 
@@ -279,6 +289,6 @@ resource "google_billing_account_iam_member" "stage" {
   for_each           = local.configured.billing_account
   billing_account_id = var.billing_account
   role               = each.value.role
-  member             = "serviceAccount:${google_service_account.tackler[each.value.identity].email}"
+  member             = "serviceAccount:${local.accounts[each.value.identity].email}"
   depends_on         = [terraform_data.config]
 }

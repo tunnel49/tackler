@@ -247,6 +247,41 @@ func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
 	})
 }
 
+// Requirement: FAST's read-write IaC accounts hold their stages' configured roles
+
+// Scenario: iac-org-rw holds stage 0's and stage 1's configured roles
+func TestIacOrgRwHoldsStage0sAndStage1sConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-org-rw holds stage 0's and stage 1's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-org-rw-configured-roles.tftest.hcl",
+		config: "configured-roles.org-setup",
+	})
+}
+
+// Scenario: iac-pf-rw holds the project factory's configured roles
+func TestIacPfRwHoldsTheProjectFactorysConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-pf-rw holds the project factory's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-pf-rw-configured-roles.tftest.hcl",
+		config: "iac-stage-roles.org-setup",
+	})
+}
+
+// Scenario: iac-github-rw holds the workloads stage's configured roles
+func TestIacGithubRwHoldsTheWorkloadsStagesConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-github-rw holds the workloads stage's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-github-rw-configured-roles.tftest.hcl",
+		config: "iac-stage-roles.org-setup",
+	})
+}
+
 // Requirement: The configuration cannot widen a read-only identity
 
 // Scenario: A role for a read-only identity is refused
@@ -532,7 +567,7 @@ func TestNothingNewForPlan(t *testing.T) {
 	})
 }
 
-// Requirement: FAST's IaC accounts hold only their key and state places
+// Requirement: FAST's IaC accounts hold only their key, state places and stages' roles
 
 // Scenario: A FAST account uses its stage's key and no other
 func TestAFASTAccountUsesItsStagesKeyAndNoOther(t *testing.T) {
@@ -544,11 +579,11 @@ func TestAFASTAccountUsesItsStagesKeyAndNoOther(t *testing.T) {
 	})
 }
 
-// Scenario: A FAST account has no role beyond its state yet
-func TestAFASTAccountHasNoRoleBeyondItsStateYet(t *testing.T) {
+// Scenario: A FAST account holds nothing else
+func TestAFASTAccountHoldsNothingElse(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A FAST account has no role beyond its state yet",
+		name:  "A FAST account holds nothing else",
 		stage: "0-bootstrap",
 		file:  "fast-iac-nothing-else.tftest.hcl",
 	})

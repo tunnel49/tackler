@@ -1,5 +1,7 @@
-# Scenario: A FAST account has no role beyond its state yet
-# (openspec/specs/stage-access/spec.md.) Every grant resource of stage 0 (design.md Decision 6's
+# Scenario: A FAST account holds nothing else
+# (openspec/specs/stage-access/spec.md.) With the repository's
+# configuration: a read-write account's configured roles (the stage grants keyed by it) are its
+# stages'; which ones is checked with test configurations (iac-*-configured-roles.tftest.hcl). Every grant resource of stage 0 (design.md Decision 6's
 # addresses, tests/behaviour/stages/code_test.go) is read, with the repository's configuration;
 # only a grant on a service account has one as its object.
 
@@ -191,7 +193,7 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-run "a_fast_account_has_no_role_beyond_its_state_yet" {
+run "a_fast_account_holds_nothing_else" {
   command = plan
 
   assert {
@@ -223,7 +225,11 @@ run "a_fast_account_has_no_role_beyond_its_state_yet" {
       [for k, g in google_folder_iam_member.stage : { address = "google_folder_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.stage : { address = "google_billing_account_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.groups : { address = "google_billing_account_iam_member.groups[${k}]", member = g.member, on = "" }],
-    ) : x.address if strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]"])
-    error_message = "a grant other than acting as it, its stage's state key or its state places names one of FAST's IaC accounts"
+    ) : x.address if(strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")) && !can(regex("^google_(project|organization|folder|billing_account)_iam_member\\.stage\\[iac-(org|pf|github)-rw ", x.address))]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]"])
+    error_message = "a grant other than acting as it, its stage's state key, its state places or (for a read-write account) its stages' configured roles names one of FAST's IaC accounts"
+  }
+  assert {
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : !strcontains(g.member, "serviceAccount:iac-")])
+    error_message = "a grant on the state bucket itself names one of FAST's IaC accounts"
   }
 }

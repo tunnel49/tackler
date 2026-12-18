@@ -9,23 +9,23 @@ variables {
   seed_project_number = "123456789012"
   state_bucket        = "t49-tackler-state-aaaaaa"
   kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-  state_keys          = {
+  state_keys = {
     "0-bootstrap" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-workloads" = "t49-st2aaa"
   }
-  app_keys            = {
+  app_keys = {
     readonly = "t49-apprdo"
     repos    = "t49-apprep"
     labels   = "t49-applab"
     planning = "t49-applan"
   }
-  repo                = "example/tackler"
-  repo_id             = "1001"
-  owner_id            = "2002"
-  org_id              = "100000000001"
-  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
-  alert_email         = "alerts@example.com"
+  repo            = "example/tackler"
+  repo_id         = "1001"
+  owner_id        = "2002"
+  org_id          = "100000000001"
+  billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  alert_email     = "alerts@example.com"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
@@ -164,7 +164,7 @@ run "resman_rw_reads_what_stage_0_hands_on" {
   command = plan
 
   assert {
-    condition     = anytrue([for x in concat(
+    condition = anytrue([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.handed_on : { member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
@@ -172,13 +172,13 @@ run "resman_rw_reads_what_stage_0_hands_on" {
     error_message = "tackler-resman-rw may not read outputs/0-bootstrap.json (no grant of the state bucket to it with roles/storage.objectViewer and the condition clause resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\")"
   }
   assert {
-    condition     = alltrue([for x in concat(
+    condition = alltrue([for x in concat(
       [for k, g in google_storage_bucket_iam_member.state : { member = g.member, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.outputs : { member = g.member, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_storage_bucket_iam_member.handed_on : { member = g.member, cond = try(g.condition[0].expression, "") }],
-    ) : x.cond != "" && alltrue([for c in split(" || ", x.cond) : !strcontains(c, "/objects/outputs/") || contains([
-      "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"",
-      "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\"",
+      ) : x.cond != "" && alltrue([for c in split(" || ", x.cond) : !strcontains(c, "/objects/outputs/") || contains([
+        "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"",
+        "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/1-resman.json\"",
     ], c)]) if x.member == "serviceAccount:tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"])
     error_message = "a grant of the state bucket to tackler-resman-rw reaches an object under outputs/ other than outputs/0-bootstrap.json and outputs/1-resman.json (it has no condition, or a clause of its condition names outputs/ and is not resource.name == one of those two objects)"
   }
