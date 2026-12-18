@@ -5,7 +5,12 @@
 package behaviour_test
 
 import (
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // The spec's example: stage 2-project-factory moves to the bucket labelled iac-stage-state.
@@ -17,6 +22,73 @@ const (
  "from": {"bucket": "state", "prefix": "2-project-factory", "accounts": "tackler-project-factory"}}
 `
 )
+
+// The example's objects, accounts and tokens.
+const (
+	newBucket  = "t49-stgabc"
+	oldObject  = "gs://example-state/2-project-factory/default.tfstate"
+	newObject  = "gs://t49-stgabc/2-project-factory/default.tfstate"
+	oldGen     = "1700000000000002"
+	pfOldRO    = "tackler-project-factory-ro@example-seed.iam.gserviceaccount.com"
+	pfNewRO    = "iac-pf-ro@example-seed.iam.gserviceaccount.com"
+	pfNewROTok = "ya29.token-iac-pf-ro"
+	newMissing = "ERROR: (gcloud.storage.objects.describe) gs://t49-stgabc/2-project-factory/default.tfstate not found: 404.\n"
+)
+
+// bucketListing answers the listing of the seed project's buckets with their labels.
+var bucketListing = fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-orgxyz", "labels": {"tackler-role": "iac-org-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+	"gcloud", "storage", "buckets", "list")
+
+// moveRules answer as in the example: the new place's read-only account has a token; the new
+// place holds no state unless moved, and the old one holds generation oldGen.
+func moveRules(moved bool) []fakecli.Rule {
+	newState := fakecli.Answer{Stderr: newMissing, Exit: 1}
+	if moved {
+		newState = fakecli.Answer{Stdout: "1700000000000005\n"}
+	}
+	return []fakecli.Rule{
+		bucketListing,
+		fakecli.Prefix(fakecli.Answer{Stdout: pfNewROTok + "\n"}, "gcloud", impersonate(pfNewRO)...),
+		fakecli.Prefix(newState, "gcloud", "storage", "objects", "describe", newObject),
+		fakecli.Prefix(fakecli.Answer{Stdout: oldGen + "\n"}, "gcloud", "storage", "objects", "describe", oldObject),
+	}
+}
+
+// readRecord is the sealed record of a run.
+func readRecord(t *testing.T, path string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no sealed record: %v", err)
+	}
+	var r map[string]any
+	if err := json.Unmarshal(data, &r); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// initIn is the tofu init call in dir.
+func initIn(t *testing.T, calls []fakecli.Call, rel func(string) string, dir string) fakecli.Call {
+	t.Helper()
+	for _, c := range calls {
+		if c.Is("tofu", "init") && rel(c.Dir) == dir {
+			return c
+		}
+	}
+	t.Fatalf("no tofu init in %s", dir)
+	return fakecli.Call{}
+}
+
+// tokenOf is the access token a call hands OpenTofu.
+func tokenOf(c fakecli.Call) string {
+	for _, kv := range c.Env {
+		if v, ok := strings.CutPrefix(kv, "GOOGLE_OAUTH_ACCESS_TOKEN="); ok {
+			return v
+		}
+	}
+	return ""
+}
 
 // --- Requirement: A stage names its state place ---
 
@@ -42,4 +114,28 @@ func TestAMalformedPlaceStopsApplyBeforeAnyCall(t *testing.T) {
 	if len(res.Calls) != 0 {
 		t.Errorf("programs were called:\n%s", callList(res))
 	}
+}
+
+// --- Requirement: Plan seals a move of the state ---
+
+// Scenario: Plan seals a move
+func TestPlanSealsAMove(t *testing.T) {
+	res := sealRun(t, planRun{files: map[string]string{placeFile: movePlace}, answers: moveRules(false)})
+	succeeded(t, res)
+	pf := stageNamed(pfStage)
+	in := initIn(t, res.Calls, res.Rel, pfDir)
+	mentions(t, strings.Join(in.Args, " "), "-backend-config=bucket=example-state", "-backend-config=prefix=2-project-factory")
+	if got := tokenOf(in); got != pf.token {
+		t.Errorf("planned with token %q, want %s's (%s)", got, pfOldRO, pf.token)
+	}
+	r := readRecord(t, res.Path(sealed+"/"+record))
+	if r["stage"] != pfStage || r["state_generation"] != oldGen {
+		t.Errorf("sealed stage %v at generation %v, want %s at %s", r["stage"], r["state_generation"], pfStage, oldGen)
+	}
+	move, _ := r["move"].(map[string]any)
+	if move["from"] != oldObject || move["to"] != newObject {
+		t.Errorf("sealed move = %v, want from %s to %s", r["move"], oldObject, newObject)
+	}
+	section := sectionFrom(res.Summary, "## Stage 2-project-factory")
+	mentions(t, section, "State moves from "+oldObject+" to "+newObject)
 }

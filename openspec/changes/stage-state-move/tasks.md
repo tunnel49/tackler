@@ -1,11 +1,11 @@
 ## 1. The place
 
-- [ ] 1.1 Scenario "A malformed place stops the plan before any call" (and the same stop in Apply)
-- [ ] 1.2 A stage without `state-place.json` keeps today's place (existing Plan and Apply scenarios still pass)
+- [x] 1.1 Scenario "A malformed place stops the plan before any call" (and the same stop in Apply)
+- [x] 1.2 A stage without `state-place.json` keeps today's place (existing Plan and Apply scenarios still pass)
 
 ## 2. Plan
 
-- [ ] 2.1 Scenario "Plan seals a move"
+- [x] 2.1 Scenario "Plan seals a move"
 - [ ] 2.2 Scenario "A move already done is not sealed again"
 
 ## 3. Apply
