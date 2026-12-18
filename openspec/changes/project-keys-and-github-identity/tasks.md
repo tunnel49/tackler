@@ -1,6 +1,6 @@
 ## 1. Keys
 
-- [ ] 1.1 Scenario "A listed key is planned in its key ring": stage test passes
+- [x] 1.1 Scenario "A listed key is planned in its key ring": stage test passes
 - [ ] 1.2 Scenario "A key taken out of the configuration": stage test passes
 
 ## 2. GitHub identity

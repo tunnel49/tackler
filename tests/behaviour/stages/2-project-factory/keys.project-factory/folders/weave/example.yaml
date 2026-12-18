@@ -1,0 +1,11 @@
+services:
+- run.googleapis.com
+- storage.googleapis.com
+integrity_tier: product
+data_class: internal
+kms:
+  keyrings:
+    vault:
+      location: europe-north1
+      keys:
+        files: {}

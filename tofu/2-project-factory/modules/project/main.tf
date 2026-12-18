@@ -32,6 +32,17 @@ variable "data_class" {
   type = string
 }
 
+variable "kms" {
+  description = "FAST's kms: keyrings: ring → { location, keys: key → {} }."
+  type = object({
+    keyrings = optional(map(object({
+      location = string
+      keys     = optional(map(object({})), {})
+    })), {})
+  })
+  default = {}
+}
+
 # The random part of the project's ID: made at the first apply, kept in state for the
 # project's life.
 resource "random_string" "id" {
@@ -73,6 +84,75 @@ resource "google_project_service" "this" {
   # the APIs that depend on it.
   disable_on_destroy         = false
   disable_dependent_services = false
+}
+
+# Each listed key ring and key, named t49-<6 random> (opaque, kept: docs/fast.md); what a key is
+# for is its label tackler-role, <ring>-<key>.
+locals {
+  keys = merge([
+    for ring, r in var.kms.keyrings : { for key, k in r.keys : "${ring}/${key}" => { ring = ring, key = key } }
+  ]...)
+}
+
+resource "random_string" "key_ring" {
+  for_each = var.kms.keyrings
+  length   = 6
+  lower    = true
+  numeric  = true
+  upper    = false
+  special  = false
+}
+
+resource "google_kms_key_ring" "this" {
+  for_each   = var.kms.keyrings
+  project    = google_project.this.project_id
+  name       = "t49-${random_string.key_ring[each.key].result}"
+  location   = each.value.location
+  depends_on = [google_project_service.this]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "random_string" "key" {
+  for_each = local.keys
+  length   = 6
+  lower    = true
+  numeric  = true
+  upper    = false
+  special  = false
+}
+
+resource "google_kms_crypto_key" "this" {
+  for_each = local.keys
+  name     = "t49-${random_string.key[each.key].result}"
+  key_ring = google_kms_key_ring.this[each.value.ring].id
+  purpose  = "ENCRYPT_DECRYPT"
+
+  version_template {
+    algorithm = "GOOGLE_SYMMETRIC_ENCRYPTION"
+  }
+
+  labels = {
+    "managed-by"    = "tackler"
+    "tackler-stage" = "2-project-factory"
+    "tackler-role"  = "${each.value.ring}-${each.value.key}"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+output "key_rings" {
+  description = "The project's key rings, by their name in its configuration."
+  value       = google_kms_key_ring.this
+}
+
+output "keys" {
+  description = "The project's keys, by <ring>/<key> in its configuration."
+  value       = google_kms_crypto_key.this
 }
 
 output "project" {

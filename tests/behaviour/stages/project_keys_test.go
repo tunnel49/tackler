@@ -1,0 +1,20 @@
+// Behaviour tests for stage 2-project-factory's keys and GitHub identities, one per scenario of
+// the unit-projects spec (openspec/specs/unit-projects/spec.md). Each runs the scenario's
+// .tftest.hcl in tests/behaviour/stages/2-project-factory/ with stand-in providers, as
+// stages_test.go describes.
+package stages_test
+
+import "testing"
+
+// Requirement: Stage 2 makes a project's listed keys, opaque and kept
+
+// Scenario: A listed key is planned in its key ring
+func TestAListedKeyIsPlannedInItsKeyRing(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A listed key is planned in its key ring",
+		stage: "2-project-factory",
+		file:  "listed-key.tftest.hcl",
+		units: "keys.project-factory",
+	})
+}

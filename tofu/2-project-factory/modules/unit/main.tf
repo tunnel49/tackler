@@ -20,6 +20,7 @@ variable "projects" {
     services       = optional(list(string), [])
     integrity_tier = string
     data_class     = string
+    kms            = optional(any, {})
   }))
 
   validation {
@@ -59,9 +60,20 @@ module "project" {
   apis            = each.value.services
   integrity_tier  = each.value.integrity_tier
   data_class      = each.value.data_class
+  kms             = each.value.kms
 }
 
 output "projects" {
   description = "The unit's projects, by name."
   value       = { for name, p in module.project : name => p.project }
+}
+
+output "key_rings" {
+  description = "The unit's key rings, by <project>/<ring>."
+  value       = merge([for name, p in module.project : { for ring, r in p.key_rings : "${name}/${ring}" => r }]...)
+}
+
+output "keys" {
+  description = "The unit's keys, by <project>/<ring>/<key>."
+  value       = merge([for name, p in module.project : { for key, k in p.keys : "${name}/${key}" => k }]...)
 }

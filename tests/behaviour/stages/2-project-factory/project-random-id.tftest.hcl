@@ -10,8 +10,8 @@ mock_provider "google" {}
 
 # The test inputs: state bucket example-state, billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  state_bucket        = "example-state"
-  billing_account     = "0A0A0A-1B1B1B-2C2C2C"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }
 
 # The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and

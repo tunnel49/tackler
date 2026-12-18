@@ -9,8 +9,8 @@
 # Tackler's provider, stood in for, under the local name the stage gives the labels module.
 # The test inputs: state bucket example-state, billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  state_bucket        = "example-state"
-  billing_account     = "0A0A0A-1B1B1B-2C2C2C"
+  state_bucket    = "example-state"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }
 
 # Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
