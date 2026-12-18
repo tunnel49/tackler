@@ -16,7 +16,7 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 CLAUDE.md, docs/design.md, docs/fast.md (the place file as FAST's providers file's counterpart)
+- [x] 4.1 CLAUDE.md, docs/design.md, docs/fast.md (the place file as FAST's providers file's counterpart)
 
 ## 5. Found while building
 

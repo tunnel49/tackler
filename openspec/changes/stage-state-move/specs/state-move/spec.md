@@ -1,12 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: A stage names its state place
-A stage MAY name its state place in `tofu/<stage>/state-place.json`: a bucket of the seed project
-by its `tackler-role` label (or the state bucket), a prefix, the accounts that read and write it,
-and the place its state moves from. A stage without the file SHALL keep its state in the state
-bucket under its own name, read and written by its `tackler-<name>` accounts. Plan and Apply
-MAY read the names and labels of the seed project's buckets to find a named one, and SHALL stop
-before any call when the file can't be read as a place.
+A stage MAY name its state place in `tofu/<stage>/state-place.json`: a seed project bucket by
+its `tackler-role` label (or the state bucket), a prefix, its accounts, and the place it moves
+from. Without the file a stage SHALL keep its state in the state bucket under its own name, with
+its `tackler-<name>` accounts. Plan and Apply MAY read the names and labels of the seed project's
+buckets, and SHALL stop before any call when the file can't be read as a place.
 
 #### Scenario: A malformed place stops the plan before any call
 - **WHEN** `stage plan 2-project-factory` runs with a `tofu/2-project-factory/state-place.json` that names no prefix

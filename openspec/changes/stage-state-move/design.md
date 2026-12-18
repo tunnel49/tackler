@@ -42,14 +42,14 @@ temporary file is left. Then `tofu init -reconfigure` points the sealed stage's 
 new place, and Apply's new plan, as the new `-rw` (as every Apply plans), reads the copy back
 with the new identity and the key.
 
-### Decision 5: Apply learns the move from the seal
-
-The record holds `move` (`from`, `to`: the state objects); `plan-id open` hands them on as
-`move-from` and `move-to`, and Apply gets them as `MOVE_FROM` and `MOVE_TO`. Apply resolves the
-places from the stage's file as Plan does and stops if they aren't the sealed ones.
-
 ### Decision 4: A done move is recognised by the new place's state
 
 Plan checks the new place first: a state there is used and `from` ignored. So a copy that
 succeeded before a later failure is not repeated, and the next Plan plans from the new place.
 Nothing deletes or changes the old state; the contract step (tackler#176) does.
+
+### Decision 5: Apply learns the move from the seal
+
+The record holds `move` (`from`, `to`: the state objects); `plan-id open` hands them on as
+`move-from` and `move-to`, and Apply gets them as `MOVE_FROM` and `MOVE_TO`. Apply resolves the
+places from the stage's file as Plan does and stops if they aren't the sealed ones.
