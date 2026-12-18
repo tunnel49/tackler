@@ -8,7 +8,7 @@ display name. Task tackler#208, under tackler#177.
 
 - Stage 0 holds the seed project (the project the inputs name): display name from
   `config/gcp/org-setup/projects/core/iac-0.yaml` (`name: t49-prod-iac-core-0`, FAST's) and the
-  labels `tackler-role=seed`, `integrity-tier=control`, `data-class=confidential` beside the
+  labels `tackler-role=seed`, `integrity-tier=control`, `data-class=internal` beside the
   provider's `managed-by` and `tackler-stage`. It can't be destroyed by a plan.
 - Stage 0 never moves the seed project or changes its billing: they stay as they were made
   (design.md). Moving it into `foundation` is a separate decision.

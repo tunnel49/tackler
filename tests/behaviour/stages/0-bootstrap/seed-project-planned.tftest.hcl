@@ -183,8 +183,8 @@ run "seed_project_is_planned_with_fasts_display_name" {
     condition = try(google_project.seed.labels == tomap({
       tackler-role   = "seed"
       integrity-tier = "control"
-      data-class     = "confidential"
+      data-class     = "internal"
     }), false)
-    error_message = "the seed project does not set exactly the labels tackler-role=seed, integrity-tier=control and data-class=confidential (beside the provider's managed-by and tackler-stage)"
+    error_message = "the seed project does not set exactly the labels tackler-role=seed, integrity-tier=control and data-class=internal (beside the provider's managed-by and tackler-stage)"
   }
 }

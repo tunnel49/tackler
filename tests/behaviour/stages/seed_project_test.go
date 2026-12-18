@@ -30,7 +30,7 @@ func TestTheSeedProjectStaysWhereItIs(t *testing.T) {
 
 	labels := map[string]string{
 		"managed-by": "tackler", "tackler-stage": "0-bootstrap",
-		"tackler-role": "seed", "integrity-tier": "control", "data-class": "confidential",
+		"tackler-role": "seed", "integrity-tier": "control", "data-class": "internal",
 	}
 	attrs := map[string]any{
 		"auto_create_network": true,
@@ -39,7 +39,7 @@ func TestTheSeedProjectStaysWhereItIs(t *testing.T) {
 		"effective_labels":    labels,
 		"folder_id":           "123456789012",
 		"id":                  "projects/t49-seedaa",
-		"labels":              map[string]string{"tackler-role": "seed", "integrity-tier": "control", "data-class": "confidential"},
+		"labels":              map[string]string{"tackler-role": "seed", "integrity-tier": "control", "data-class": "internal"},
 		"name":                "t49-seed",
 		"number":              "123456789012",
 		"org_id":              "",

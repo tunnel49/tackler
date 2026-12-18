@@ -4,12 +4,12 @@
 Stage 0 SHALL hold the seed project the inputs name, with the display name the configuration
 gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler`,
 `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and
-`data-class=confidential`. A plan SHALL never move the seed project or change its billing.
+`data-class=internal`. A plan SHALL never move the seed project or change its billing.
 
 #### Scenario: The seed project is planned with FAST's display name
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
 - **THEN** one project with ID `t49-seedaa` and display name `t49-prod-iac-core-0` is planned
-- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and `data-class=confidential`
+- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and `data-class=internal`
 
 #### Scenario: The seed project stays where it is
 - **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels

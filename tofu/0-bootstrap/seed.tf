@@ -17,8 +17,8 @@ resource "google_project" "seed" {
   project_id = var.seed_project
   name       = local.org.seed_project
   # managed-by and tackler-stage come from the provider's default_labels. Classes
-  # (docs/design.md): Tackler's own; it holds every stage's state.
-  labels          = { tackler-role = "seed", integrity-tier = "control", data-class = "confidential" }
+  # (docs/design.md): Tackler's own, as the live seed project was labelled by hand.
+  labels          = { tackler-role = "seed", integrity-tier = "control", data-class = "internal" }
   deletion_policy = "PREVENT"
   lifecycle {
     prevent_destroy = true
