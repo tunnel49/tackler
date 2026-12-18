@@ -12,8 +12,8 @@ gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler
 - **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and `data-class=confidential`
 
 #### Scenario: The seed project stays where it is
-- **WHEN** stage 0 is planned against a state holding the seed project in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and no labels
-- **THEN** the plan updates the seed project in place, changing only its display name and labels, and creates and destroys nothing
+- **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels
+- **THEN** the plan updates the seed project in place, changing only its display name, and destroys nothing
 
 ## MODIFIED Requirements
 
