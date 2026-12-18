@@ -56,8 +56,17 @@ teams folder: making a unit project needs no more.
 
 ### A stage for GitHub and the sign-in service
 
-GitHub labels and the sign-in service's Cloud Run service have a stage of their own. FAST has
-no GitHub stage; the stage's name is chosen when it moves (tackler#153).
+GitHub labels, repository settings and the sign-in service's Cloud Run service have a stage of
+their own. FAST has no GitHub stage. Its name in FAST's pattern is `2-github`, a stage-2 peer of
+`2-networking` and `2-security`: an organization-wide area with its own credentials. Its state
+place is the managed folder `2-github/` in `iac-stage-state`; the directory, today
+`2-workloads`, is renamed when the stage moves (tackler#174).
+
+The stage is for the GitHub organization's configuration (labels, repository settings,
+rulesets, which Apps exist and where they are installed). The sign-in service is the part FAST
+would place elsewhere: by FAST's logic it is an application, a project-factory project with its
+own automation accounts and state. It stays in the GitHub stage until it moves out (an issue
+under tackler#153).
 
 ### No CI/CD service accounts
 
@@ -71,12 +80,16 @@ no account in between.
 The GitHub and sign-in stage (above), which FAST doesn't have, gets its IaC accounts under the
 same pattern, `iac-github-ro`/`-rw`, display names "IaC service account for GitHub (…)."
 
-### `storageViewer` in the seed project
+### Object roles on state places
 
-FAST's read-only storage role, which its read-only IaC accounts hold on their state places, is
-an organization custom role in FAST. Tackler makes it in the seed project, with the same ID and
-permissions, like its other custom roles: stage 0's read-write identity can manage roles there
-already, and the role is granted only on the seed project's buckets.
+FAST v61.0.0 gives each stage's `-rw` IaC account `roles/storage.admin` on its state place and on
+the bucket for handed-on files, and each `-ro` its custom role `storageViewer`; it doesn't say
+why. A state needs only its objects: Tackler gives `-rw` `roles/storage.objectUser` and `-ro`
+`roles/storage.objectViewer` on its own place, and no custom role. `storage.admin` would also let
+an account change its place's settings and who may reach it, or delete the bucket, and on the
+shared bucket for handed-on files overwrite another stage's file. There, a stage reads what it
+needs and writes only its own file (who writes which is decided when the files move,
+tackler#173).
 
 ### `tackler-web`
 
@@ -117,5 +130,5 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, acting only with their stage's key, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
-| State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused; `iac-org-*` and `iac-pf-*` hold their places there, the GitHub stage's comes when it moves) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
+| State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused; `iac-org-*` and `iac-pf-*` reach their state objects there, the GitHub stage's place comes when it moves) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
 | Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |

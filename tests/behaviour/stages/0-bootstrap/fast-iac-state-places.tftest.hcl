@@ -1,9 +1,10 @@
-# Scenario: The role and the managed folder are planned
-# Scenario: A read-only IaC account can't write its state place
-# Scenario: Stage 0's accounts reach iac-org-state
-# Scenario: The project factory's accounts reach their managed folder
-# Scenario: Both stages' accounts reach iac-outputs
-# (openspec/specs/stage-code/spec.md and stage-access/spec.md, change fast-iac-state-places.)
+# Scenario: The managed folders are planned
+# Scenario: The GitHub stage's accounts reach their managed folder's objects
+# Scenario: Stage 0's accounts reach iac-org-state's objects
+# Scenario: The project factory's accounts reach their managed folder's objects
+# Scenario: Only the project factory reads iac-outputs
+# Scenario: No IaC account manages a state place
+# (openspec/specs/stage-code/spec.md and stage-access/spec.md, change iac-state-object-roles.)
 # Every bucket and managed folder grant of stage 0 is read (design.md Decision 6's addresses).
 mock_provider "google" {}
 
@@ -193,7 +194,7 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's buckets' names (t49-<result>) and FAST's read-only role, given in this file only (it checks grants on them).
+# FAST's buckets' names (t49-<result>), given in this file only (it checks grants on them).
 override_resource {
   target = random_string.bucket["iac-org-state"]
   values = { result = "orgsta" }
@@ -206,93 +207,85 @@ override_resource {
   target = random_string.bucket["iac-outputs"]
   values = { result = "outpts" }
 }
-override_resource {
-  target = google_project_iam_custom_role.storage_viewer
-  values = { name = "projects/t49-seedaa/roles/storageViewer" }
-}
 
-run "the_role_and_the_managed_folder_are_planned" {
+run "the_managed_folders_are_planned" {
   command = plan
 
   assert {
-    condition     = google_project_iam_custom_role.storage_viewer.project == "t49-seedaa" && google_project_iam_custom_role.storage_viewer.role_id == "storageViewer"
-    error_message = "no custom role storageViewer is planned in t49-seedaa"
-  }
-  assert {
-    condition     = [for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"] == ["t49-stgsta 2-project-factory/"]
-    error_message = "the planned managed folders are not exactly 2-project-factory/ in iac-stage-state (t49-stgsta)"
+    condition     = toset([for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"]) == toset(["t49-stgsta 2-project-factory/", "t49-stgsta 2-github/"])
+    error_message = "the planned managed folders are not exactly 2-project-factory/ and 2-github/ in iac-stage-state (t49-stgsta)"
   }
 }
 
-run "a_read_only_iac_account_cant_write_its_state_place" {
-  command = plan
-
-  assert {
-    condition = toset(google_project_iam_custom_role.storage_viewer.permissions) == toset([
-      "storage.buckets.get", "storage.buckets.getIamPolicy", "storage.buckets.getObjectInsights",
-      "storage.buckets.list", "storage.buckets.listEffectiveTags", "storage.buckets.listTagBindings",
-      "storage.managedFolders.get", "storage.managedFolders.getIamPolicy", "storage.managedFolders.list",
-      "storage.multipartUploads.list", "storage.multipartUploads.listParts", "storage.objects.get",
-      "storage.objects.getIamPolicy", "storage.objects.list",
-    ])
-    error_message = "storageViewer's permissions are not exactly FAST v61.0.0's"
-  }
-  assert {
-    condition     = length([for p in google_project_iam_custom_role.storage_viewer.permissions : p if can(regex("\\.(create|delete|update|setIamPolicy|restore|move|overrideUnlockedRetention|abort)$", p))]) == 0
-    error_message = "storageViewer holds a permission that writes"
-  }
-}
-
-run "stage_0s_accounts_reach_iac_org_state" {
+run "stage_0s_accounts_reach_iac_org_states_objects" {
   command = plan
 
   assert {
     condition = toset([for g in google_storage_bucket_iam_member.iac : "${g.member} ${g.role}" if g.bucket == "t49-orgsta"]) == toset([
-      "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.admin",
-      "serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com projects/t49-seedaa/roles/storageViewer",
+      "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
-    error_message = "the grants on iac-org-state are not exactly iac-org-rw's storage.admin and iac-org-ro's storageViewer"
+    error_message = "the grants on iac-org-state are not exactly iac-org-rw's objectUser and iac-org-ro's objectViewer"
   }
   assert {
-    condition = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-orgsta"])
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-orgsta"])
     error_message = "another grant is on iac-org-state"
-  }
-  assert {
-    condition     = alltrue([for g in google_storage_bucket_iam_member.iac : try(length(g.condition), 0) == 0])
-    error_message = "a grant on FAST's buckets has a condition, want the whole bucket as FAST grants it"
   }
 }
 
-run "the_project_factorys_accounts_reach_their_managed_folder" {
+run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
   command = plan
 
   assert {
-    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}"]) == toset([
-      "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.admin",
-      "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com projects/t49-seedaa/roles/storageViewer",
+    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}" if g.managed_folder == "2-project-factory/"]) == toset([
+      "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
-    error_message = "the managed folder grants are not exactly iac-pf-rw's storage.admin and iac-pf-ro's storageViewer on 2-project-factory/"
+    error_message = "the managed folder grants are not exactly iac-pf-rw's objectUser and iac-pf-ro's objectViewer on 2-project-factory/"
   }
   assert {
-    condition = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-stgsta"])
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-stgsta"])
     error_message = "a grant is on the bucket iac-stage-state itself"
   }
 }
 
-run "both_stages_accounts_reach_iac_outputs" {
+run "the_github_stages_accounts_reach_their_managed_folders_objects" {
+  command = plan
+
+  assert {
+    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}" if g.managed_folder == "2-github/"]) == toset([
+      "t49-stgsta 2-github/ serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "t49-stgsta 2-github/ serviceAccount:iac-github-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
+    ])
+    error_message = "the grants on 2-github/ are not exactly iac-github-rw's objectUser and iac-github-ro's objectViewer"
+  }
+}
+
+run "only_the_project_factory_reads_iac_outputs" {
   command = plan
 
   assert {
     condition = toset([for g in google_storage_bucket_iam_member.iac : "${g.member} ${g.role}" if g.bucket == "t49-outpts"]) == toset([
-      "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.admin",
-      "serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.admin",
-      "serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com projects/t49-seedaa/roles/storageViewer",
-      "serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com projects/t49-seedaa/roles/storageViewer",
+      "serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
+      "serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
-    error_message = "the grants on iac-outputs are not exactly storage.admin for iac-org-rw and iac-pf-rw and storageViewer for iac-org-ro and iac-pf-ro"
+    error_message = "the grants on iac-outputs are not exactly objectViewer for iac-pf-ro and iac-pf-rw"
   }
   assert {
     condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-outpts"])
     error_message = "another grant is on iac-outputs"
+  }
+}
+
+run "no_iac_account_manages_a_state_place" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_managed_folder_iam_member.iac)) : contains(["roles/storage.objectUser", "roles/storage.objectViewer"], g.role)])
+    error_message = "an IaC account holds a role other than objectUser or objectViewer on a FAST state place"
+  }
+  assert {
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_managed_folder_iam_member.iac)) : try(length(g.condition), 0) == 0])
+    error_message = "a grant on a FAST state place has a condition"
   }
 }

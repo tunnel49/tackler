@@ -251,26 +251,30 @@ the organization or the billing account.
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, and its grants on FAST's state buckets or a managed folder in them
 
-### Requirement: FAST's IaC accounts reach their state places
-As in FAST, a stage's read-write IaC account SHALL hold `roles/storage.admin` on its stage's
-state place and on `iac-outputs`, and its read-only account FAST's `storageViewer` there.
-Stage 0's place is the bucket `iac-org-state`, the project factory's the managed folder
-`2-project-factory/` in `iac-stage-state`. No other identity SHALL hold a grant on FAST's
-buckets or the managed folder, and the `iac-github-*` accounts none yet.
+### Requirement: FAST's IaC accounts reach only their state's objects
+A stage's read-write IaC account SHALL hold `roles/storage.objectUser` on its stage's state
+place and its read-only account `roles/storage.objectViewer`: `iac-org-state` for stage 0, the
+managed folders `2-project-factory/` and `2-github/` in `iac-stage-state` for the others. Only
+the project factory's accounts SHALL read `iac-outputs`. No other identity SHALL hold a grant
+on FAST's buckets or the managed folders.
 
-#### Scenario: Stage 0's accounts reach iac-org-state
+#### Scenario: Stage 0's accounts reach iac-org-state's objects
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** on the bucket `iac-org-state`, `iac-org-rw` holds `roles/storage.admin` and `iac-org-ro` the seed project's `storageViewer`, and no one else holds a grant
+- **THEN** on the bucket `iac-org-state`, `iac-org-rw` holds `roles/storage.objectUser` and `iac-org-ro` `roles/storage.objectViewer`, and no one else holds a grant
 
-#### Scenario: The project factory's accounts reach their managed folder
+#### Scenario: The project factory's accounts reach their managed folder's objects
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** on the managed folder `2-project-factory/` of `iac-stage-state`, `iac-pf-rw` holds `roles/storage.admin` and `iac-pf-ro` the seed project's `storageViewer`, and no one else holds a grant
+- **THEN** on the managed folder `2-project-factory/` of `iac-stage-state`, `iac-pf-rw` holds `roles/storage.objectUser` and `iac-pf-ro` `roles/storage.objectViewer`, and no one else holds a grant
 - **AND** no planned grant is on the bucket `iac-stage-state` itself
 
-#### Scenario: Both stages' accounts reach iac-outputs
+#### Scenario: The GitHub stage's accounts reach their managed folder's objects
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** on the bucket `iac-outputs`, `iac-org-rw` and `iac-pf-rw` hold `roles/storage.admin` and `iac-org-ro` and `iac-pf-ro` the seed project's `storageViewer`, and no one else holds a grant
+- **THEN** on the managed folder `2-github/` of `iac-stage-state`, `iac-github-rw` holds `roles/storage.objectUser` and `iac-github-ro` `roles/storage.objectViewer`, and no one else holds a grant
 
-#### Scenario: A read-only IaC account can't write its state place
+#### Scenario: Only the project factory reads iac-outputs
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the seed project's `storageViewer` holds exactly FAST v61.0.0's permissions, none of which creates, overwrites or deletes an object or changes a bucket, managed folder or policy
+- **THEN** on the bucket `iac-outputs`, `iac-pf-ro` and `iac-pf-rw` hold `roles/storage.objectViewer`, and no one else holds a grant
+
+#### Scenario: No IaC account manages a state place
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folders, and no planned grant has a condition there

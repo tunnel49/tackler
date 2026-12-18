@@ -176,10 +176,10 @@ resource "google_storage_bucket" "fast" {
 }
 
 # Later stages' state places in iac-stage-state: a managed folder per stage (FAST v61.0.0,
-# iac-0's managed_folders), keyed by stage directory. The GitHub stage's comes when it moves and
-# its name is chosen (tackler#174).
+# iac-0's managed_folders), keyed by stage directory. 2-github is the GitHub and sign-in stage's
+# name in FAST's pattern; its directory is renamed when it moves (tackler#174).
 resource "google_storage_managed_folder" "stage" {
-  for_each = toset(["2-project-factory"])
+  for_each = toset(["2-project-factory", "2-github"])
   bucket   = google_storage_bucket.fast["iac-stage-state"].name
   name     = "${each.key}/"
 }
@@ -229,25 +229,6 @@ resource "google_service_account" "iac" {
   display_name = each.value.title
   description  = local.description
   depends_on   = [google_project_service.seed]
-}
-
-# FAST's read-only storage role (FAST v61.0.0, organization/custom-roles/storage_viewer.yaml,
-# "a descoped version of storage.admin"), given to the read-only IaC accounts on their state
-# places. Made in the seed project, like Tackler's other custom roles, not on the organization
-# (docs/fast.md); same ID and permissions as FAST's.
-resource "google_project_iam_custom_role" "storage_viewer" {
-  project     = var.seed_project
-  role_id     = "storageViewer"
-  title       = "Storage viewer"
-  description = "FAST's read-only storage role: read a state place, write nothing"
-  permissions = [
-    "storage.buckets.get", "storage.buckets.getIamPolicy", "storage.buckets.getObjectInsights",
-    "storage.buckets.list", "storage.buckets.listEffectiveTags", "storage.buckets.listTagBindings",
-    "storage.managedFolders.get", "storage.managedFolders.getIamPolicy", "storage.managedFolders.list",
-    "storage.multipartUploads.list", "storage.multipartUploads.listParts", "storage.objects.get",
-    "storage.objects.getIamPolicy", "storage.objects.list",
-  ]
-  depends_on = [google_project_service.seed]
 }
 
 # Importing an App key takes two grants: import jobs live on the key ring, key versions on a
