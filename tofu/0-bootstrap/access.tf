@@ -199,6 +199,38 @@ resource "google_storage_bucket_iam_member" "handed_on" {
   }
 }
 
+# FAST's state places (FAST v61.0.0, iac-0's buckets): each stage's read-write IaC account
+# holds roles/storage.admin on its place and on iac-outputs, its read-only one storageViewer.
+# Stage 0's place is the bucket iac-org-state, the project factory's its managed folder in
+# iac-stage-state. The GitHub stage's accounts get theirs when it moves (tackler#174).
+locals {
+  iac_role = {
+    rw = "roles/storage.admin"
+    ro = google_project_iam_custom_role.storage_viewer.name
+  }
+  iac_places = {
+    "iac-org-state" = ["iac-org-ro", "iac-org-rw"]
+    "iac-outputs"   = ["iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw"]
+  }
+}
+
+resource "google_storage_bucket_iam_member" "iac" {
+  for_each = merge([
+    for bucket, ids in local.iac_places : { for id in ids : "${bucket} ${id}" => { bucket = bucket, id = id } }
+  ]...)
+  bucket = google_storage_bucket.fast[each.value.bucket].name
+  role   = local.iac_role[local.iac_accounts[each.value.id].mode]
+  member = "serviceAccount:${google_service_account.iac[each.value.id].email}"
+}
+
+resource "google_storage_managed_folder_iam_member" "iac" {
+  for_each       = toset(["iac-pf-ro", "iac-pf-rw"])
+  bucket         = google_storage_managed_folder.stage["2-project-factory"].bucket
+  managed_folder = google_storage_managed_folder.stage["2-project-factory"].name
+  role           = local.iac_role[local.iac_accounts[each.key].mode]
+  member         = "serviceAccount:${google_service_account.iac[each.key].email}"
+}
+
 # What each stage's read-write service account may do beyond its state (config/gcp/org-setup/,
 # stages:). checks.tf refuses an entry for a read-only or unknown identity before anything is
 # planned. Roles for resman and workloads on their own folders are granted where those folders

@@ -69,7 +69,13 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   display names), made beside the `tackler-*` ones until each stage moves to them
   (tackler#172): the `plan` environment may act as each `-ro` and approved Apply runs as each
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
-  Nothing else yet: no state place and no role, until their stage moves. Grants that go to both
+  Their state places, as FAST grants them: `roles/storage.admin` to `iac-org-rw` on
+  `iac-org-state`, to `iac-pf-rw` on the managed folder `2-project-factory/` in
+  `iac-stage-state`, and to both on `iac-outputs`; the seed project's `storageViewer` (FAST's
+  read-only storage role) to `iac-org-ro` and `iac-pf-ro` on the same places
+  (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
+  `iac-github-*` get theirs when the GitHub stage moves (tackler#174). No role beyond state
+  until their stage moves. Grants that go to both
   kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
   by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
@@ -104,7 +110,10 @@ project's APIs those objects use, the folder `units` under the organization, and
   `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
   settings and `prevent_destroy`, each named `t49-` and six random characters
   (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. No
-  grant and no stage uses them yet; the stages move to them in later changes (tackler#172).
+  stage uses them yet; the stages move to them in later changes (tackler#173). In
+  `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
+  stage, keyed by stage directory (`2-project-factory/` so far); `google_project_iam_custom_role.storage_viewer`
+  is FAST's `storageViewer`, with FAST's permissions.
 - **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and

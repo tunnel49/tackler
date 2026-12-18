@@ -204,12 +204,12 @@ keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage t
 ### Requirement: Stage 0 makes FAST's three state buckets
 Beside the state bucket, stage 0 SHALL make FAST's three buckets in the seed project,
 `iac-org-state`, `iac-stage-state` and `iac-outputs`, each with an opaque random name, labelled
-with FAST's name and set up as the state bucket. Stage 0 SHALL grant no access on them yet.
+with FAST's name and set up as the state bucket. Access on them is granted only as the
+`stage-access` requirement "FAST's IaC accounts reach their state places" says.
 
 #### Scenario: The three buckets are planned
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** three more buckets are planned in the seed project the inputs name, labelled `tackler-role=iac-org-state`, `tackler-role=iac-stage-state` and `tackler-role=iac-outputs`, each in location `EUROPE-NORTH1` with versioning on, uniform bucket-level access on and public access prevention enforced
-- **AND** no planned grant is on any of them
 
 #### Scenario: Their names are opaque
 - **WHEN** stage 0 is applied with stand-in providers and the test inputs
@@ -225,3 +225,12 @@ project, a read-only and a read-write one per stage: `iac-org-ro` and `iac-org-r
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** six more service accounts are planned in the seed project the inputs name: `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro` and `iac-github-rw`
 - **AND** their display names are `IaC service account for <org setup|project factory|GitHub> (<read-only|read-write>).`
+
+### Requirement: Stage 0 makes FAST's read-only storage role and the project factory's managed folder
+Stage 0 SHALL make FAST's custom role `storageViewer` in the seed project, with FAST v61.0.0's
+permissions, and the managed folder `2-project-factory/` in the bucket `iac-stage-state`.
+
+#### Scenario: The role and the managed folder are planned
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** a custom role `storageViewer` is planned in the seed project the inputs name
+- **AND** a managed folder `2-project-factory/` is planned in the bucket labelled `tackler-role=iac-stage-state`, and no other managed folder

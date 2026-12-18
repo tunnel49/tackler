@@ -352,21 +352,25 @@ func TestReplacingAFASTStateBucketFails(t *testing.T) {
 // Requirement: Stage 0 makes FAST's three state buckets
 
 // Scenario: The three buckets are planned
-// (The plan is read by the scenario file; stage 0's code is read too: nothing but the buckets'
-// own blocks refers to google_storage_bucket.fast, so no grant is on them.)
+// (Who may reach them: requirement "FAST's IaC accounts reach their state places".)
 func TestTheThreeBucketsArePlanned(t *testing.T) {
 	t.Parallel()
-	for _, f := range readStage(t, "0-bootstrap") {
-		for i, line := range f.lines {
-			if strings.Contains(line, "google_storage_bucket.fast") {
-				t.Errorf("%s:%d: refers to a FAST bucket, want nothing to use them yet: %s", f.path, i+1, strings.TrimSpace(line))
-			}
-		}
-	}
 	runScenario(t, scenario{
 		name:  "The three buckets are planned",
 		stage: "0-bootstrap",
 		file:  "fast-buckets.tftest.hcl",
+	})
+}
+
+// Requirement: Stage 0 makes FAST's read-only storage role and the project factory's managed folder
+
+// Scenario: The role and the managed folder are planned
+func TestTheRoleAndTheManagedFolderArePlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The role and the managed folder are planned",
+		stage: "0-bootstrap",
+		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
 
@@ -469,6 +473,8 @@ var grantAddresses = map[string]string{
 	"google_storage_bucket_iam_member.state":              "stage-access",
 	"google_storage_bucket_iam_member.outputs":            "stage-access",
 	"google_storage_bucket_iam_member.handed_on":          "stage-access",
+	"google_storage_bucket_iam_member.iac":                "stage-access",
+	"google_storage_managed_folder_iam_member.iac":        "stage-access",
 	"google_kms_key_ring_iam_member.find_keys":            "stage-access",
 	"google_kms_key_ring_iam_member.app_import":           "stage-access",
 	"google_kms_key_ring_iam_member.list_keys":            "stage-access",
