@@ -205,6 +205,8 @@ type newOrg struct {
 	// pin replaces the pinned SHA-256; serve replaces the served archive.
 	pin   string
 	serve []byte
+	// plant are files written into the clone (path from its top -> content).
+	plant map[string]string
 }
 
 // newRun is what a new-organization run gave.
@@ -473,10 +475,21 @@ func runNew(t *testing.T, r newOrg) newRun {
 	}
 	runner := newFixtureRunner(t, fake, true)
 	res := inproc.Invoke(t, inproc.Invocation{
-		Env:     env,
-		Unset:   append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
-		Prepare: prepareClone(root, sum),
-		Fake:    fake,
+		Env:   env,
+		Unset: append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
+		Prepare: func(t testing.TB, dir string) {
+			prepareClone(root, sum)(t, dir)
+			for rel, content := range r.plant {
+				p := filepath.Join(dir, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		Fake: fake,
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
 		return bootstrap.Main(runner, dir, r.args, env, stdout, stderr)
 	})

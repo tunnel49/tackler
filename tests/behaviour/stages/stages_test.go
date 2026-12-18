@@ -522,7 +522,39 @@ func buildTree(t *testing.T, src, tree, stage string) string {
 	if stage == "2-workloads" {
 		withTestCallback(t, filepath.Join(tree, "config", "github", "apps", "signin.json"))
 	}
+	withoutLiveImports(t, dir)
 	return dir
+}
+
+// withoutLiveImports takes the import blocks out of the copy's maintenance.tf: they adopt the
+// live organization's objects, while a stage test plans from no live state, and mock_provider
+// can't import. (maintenance.tf holds only blocks and comments, spec state-maintenance, so an
+// import block runs from its "import {" line to the next line that is "}".)
+func withoutLiveImports(t *testing.T, dir string) {
+	t.Helper()
+	path := filepath.Join(dir, "maintenance.tf")
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	in := false
+	for _, line := range strings.Split(string(data), "\n") {
+		switch {
+		case !in && strings.HasPrefix(strings.TrimSpace(line), "import {"):
+			in = true
+		case in:
+			in = strings.TrimSpace(line) != "}"
+		default:
+			kept = append(kept, line)
+		}
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // testCallback is the sign-in service's callback for the stage 2 test inputs (seed project

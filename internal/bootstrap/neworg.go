@@ -370,7 +370,8 @@ func (r *newRun) preparePassphrase(kept bool) error {
 	return os.WriteFile(r.path("passphrase"), []byte(r.passphrase+"\n"), 0o600)
 }
 
-// copyCode makes code/ a fresh copy of the clone's stage 0 and config/, with the override
+// copyCode makes code/ a fresh copy of the clone's stage 0 and config/, importing the seed
+// project in place of the clone's state maintenance, with the override
 // that keeps the state local when local is true.
 func (r *newRun) copyCode(local bool) error {
 	code := filepath.Join(r.work, "code")
@@ -381,6 +382,18 @@ func (r *newRun) copyCode(local bool) error {
 		if err := copyDir(filepath.Join(r.clone, filepath.FromSlash(rel)), filepath.Join(code, filepath.FromSlash(rel))); err != nil {
 			return fmt.Errorf("copying %s: %v", rel, err)
 		}
+	}
+	// The clone's state maintenance names the live organization's objects, never a new state's
+	// (design.md of change seed-project-in-stage-0, Decision 3); the run takes its own seed
+	// project into stage 0 instead.
+	for _, rel := range []string{"maintenance.tf", "imports"} {
+		if err := os.RemoveAll(filepath.Join(r.code(), rel)); err != nil {
+			return err
+		}
+	}
+	seed := fmt.Sprintf("import {\n  to = google_project.seed\n  id = %q\n}\n", r.s.Project)
+	if err := os.WriteFile(filepath.Join(r.code(), "bootstrap_import.tf"), []byte(seed), 0o600); err != nil {
+		return err
 	}
 	if !local {
 		return nil

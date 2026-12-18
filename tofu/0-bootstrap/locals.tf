@@ -20,7 +20,8 @@ locals {
       project        = local.setup_data.logs.name
       retention_days = local.setup_data.logs.log_buckets["audit-logs"].retention
     }
-    contacts = try(local.setup_data.organization.contacts, {})
+    seed_project = local.setup_data.seed_project.name
+    contacts     = try(local.setup_data.organization.contacts, {})
     groups = {
       for scope in ["organization", "billing_account"] : scope => try(local.setup_data[scope].groups, {})
     }

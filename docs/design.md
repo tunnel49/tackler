@@ -153,6 +153,13 @@ project's APIs those objects use, the folder `units` under the organization, and
   (EU, no access entries, so its ACL is Google's default and never written whole); and the
   essential contacts (`contacts:` takes only `alerts`, the address from the input
   `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
+- **The seed project:** made by hand before the bootstrap run and taken into stage 0's state
+  (the bootstrap run imports it; the live organization's import is in `maintenance.tf` with its
+  description in `imports/`). `google_project.seed` sets only its display name (`name` in
+  `projects/core/iac-0.yaml`, FAST's `t49-prod-iac-core-0`) and labels (`tackler-role=seed`,
+  `integrity-tier=control`, `data-class=internal`); it ignores `folder_id`, `org_id`,
+  `billing_account` and `auto_create_network`, so a plan never moves it or changes its billing.
+  `prevent_destroy` and `deletion_policy = "PREVENT"`.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,

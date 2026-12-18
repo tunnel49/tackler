@@ -1,0 +1,27 @@
+{
+  "to": "google_project.seed",
+  "id": "t49-u5fkpf",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 1,
+  "attributes": {
+    "auto_create_network": true,
+    "billing_account": "010E5B-D4F8B6-05B064",
+    "deletion_policy": "PREVENT",
+    "effective_labels": {
+      "data-class": "internal",
+      "integrity-tier": "control",
+      "managed-by": "tackler",
+      "tackler-role": "seed"
+    },
+    "folder_id": "",
+    "id": "projects/t49-u5fkpf",
+    "labels": {},
+    "name": "t49-seed",
+    "number": "737222645890",
+    "org_id": "589417250208",
+    "project_id": "t49-u5fkpf",
+    "tags": null,
+    "terraform_labels": {},
+    "timeouts": null
+  }
+}

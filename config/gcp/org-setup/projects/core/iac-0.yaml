@@ -1,6 +1,10 @@
 # The seed project (FAST's iac-0): what each stage's read-write service account may do there,
 # beyond its state (tofu/0-bootstrap/access.tf; read-write identities only, as in
 # organization/.config.yaml).
+
+# Display name (can change; FAST's). The ID is opaque: t49-<random>, made by hand before the
+# bootstrap run.
+name: t49-prod-iac-core-0
 stages:
   bootstrap-rw:
     - roles/cloudkms.admin

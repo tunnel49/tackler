@@ -1,3 +1,4 @@
+name: t49-prod-iac-core-0
 stages:
   bootstrap-rw:
   - roles/cloudkms.admin
