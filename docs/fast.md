@@ -56,8 +56,17 @@ teams folder: making a unit project needs no more.
 
 ### A stage for GitHub and the sign-in service
 
-GitHub labels and the sign-in service's Cloud Run service have a stage of their own. FAST has
-no GitHub stage; the stage's name is chosen when it moves (tackler#153).
+GitHub labels, repository settings and the sign-in service's Cloud Run service have a stage of
+their own. FAST has no GitHub stage. Its name in FAST's pattern is `2-github`, a stage-2 peer of
+`2-networking` and `2-security`: an organization-wide area with its own credentials. Its state
+place is the managed folder `2-github/` in `iac-stage-state`; the directory, today
+`2-workloads`, is renamed when the stage moves (tackler#174).
+
+The stage is for the GitHub organization's configuration (labels, repository settings,
+rulesets, which Apps exist and where they are installed). The sign-in service is the part FAST
+would place elsewhere: by FAST's logic it is an application, a project-factory project with its
+own automation accounts and state. It stays in the GitHub stage until it moves out (an issue
+under tackler#153).
 
 ### No CI/CD service accounts
 

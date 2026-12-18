@@ -71,12 +71,12 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
   Their state places' objects (object roles, not FAST's `storage.admin`; `docs/fast.md`):
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
-  managed folder `2-project-factory/` in `iac-stage-state`, `roles/storage.objectViewer` to
-  `iac-org-ro` and `iac-pf-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
+  managed folder `2-project-factory/` and to `iac-github-rw` on `2-github/`, both in
+  `iac-stage-state`, `roles/storage.objectViewer` to `iac-org-ro`, `iac-pf-ro` and
+  `iac-github-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
   `iac-pf-rw` only (writers come with tackler#173)
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
-  `iac-github-*` get theirs when the GitHub stage moves (tackler#174). No role beyond state
-  until their stage moves. Grants that go to both
+  No role beyond state until their stage moves. Grants that go to both
   kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
   by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
@@ -113,7 +113,8 @@ project's APIs those objects use, the folder `units` under the organization, and
   (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. No
   stage uses them yet; the stages move to them in later changes (tackler#173). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
-  stage, keyed by stage directory (`2-project-factory/` so far).
+  stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
+  stage's name in FAST's pattern, docs/fast.md).
 - **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and

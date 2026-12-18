@@ -200,12 +200,11 @@ resource "google_storage_bucket_iam_member" "handed_on" {
 }
 
 # FAST's state places (FAST v61.0.0, iac-0's buckets): stage 0's is the bucket iac-org-state,
-# the project factory's its managed folder in iac-stage-state. Each stage's read-write IaC
-# account holds objectUser on its place, its read-only one objectViewer: a state needs objects
+# the project factory's and the GitHub stage's a managed folder each in iac-stage-state. Each
+# stage's read-write IaC account holds objectUser on its place, its read-only one objectViewer: a state needs objects
 # only, so not FAST's storage.admin, which would also manage the place's settings and access
 # (docs/fast.md). iac-outputs is read by the project factory, the stage that reads a handed-on
-# value; who writes which file there comes when the handed-on files move (tackler#173). The
-# GitHub stage's accounts get their place when it moves (tackler#174).
+# value; who writes which file there comes when the handed-on files move (tackler#173).
 locals {
   iac_role = {
     rw = "roles/storage.objectUser"
@@ -227,9 +226,14 @@ resource "google_storage_bucket_iam_member" "iac" {
 }
 
 resource "google_storage_managed_folder_iam_member" "iac" {
-  for_each       = toset(["iac-pf-ro", "iac-pf-rw"])
-  bucket         = google_storage_managed_folder.stage["2-project-factory"].bucket
-  managed_folder = google_storage_managed_folder.stage["2-project-factory"].name
+  for_each = {
+    "iac-pf-ro"     = "2-project-factory"
+    "iac-pf-rw"     = "2-project-factory"
+    "iac-github-ro" = "2-github"
+    "iac-github-rw" = "2-github"
+  }
+  bucket         = google_storage_managed_folder.stage[each.value].bucket
+  managed_folder = google_storage_managed_folder.stage[each.value].name
   role           = local.iac_role[local.iac_accounts[each.key].mode]
   member         = "serviceAccount:${google_service_account.iac[each.key].email}"
 }
