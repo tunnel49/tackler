@@ -14,6 +14,9 @@ file. Those grants are not applied yet. Task tackler#199, under tackler#172.
   for `iac-org-rw`, the managed folder `2-project-factory/` for `iac-pf-rw`), read-only ones
   `roles/storage.objectViewer`.
 - FAST's custom role `storageViewer` is no longer made.
+- The GitHub and sign-in stage's place: a managed folder `2-github/` in `iac-stage-state`, its
+  FAST-pattern name (the stage directory is renamed when it moves, tackler#174), with the same
+  object roles for `iac-github-rw`/`-ro`.
 - `iac-outputs`: only `iac-pf-ro` and `iac-pf-rw` read it (`objectViewer`), as the project
   factory is the stage that reads a handed-on value today. No one writes it yet: who writes
   which file is decided when the handed-on files move and get their names (tackler#173), each
@@ -31,11 +34,11 @@ None.
 - `stage-access`: "FAST's IaC accounts reach their state places" is replaced by "FAST's IaC
   accounts reach only their state's objects".
 - `stage-code`: "Stage 0 makes FAST's read-only storage role and the project factory's managed
-  folder" is replaced by "Stage 0 makes the project factory's managed folder".
+  folder" is replaced by "Stage 0 makes the later stages' managed folders".
 
 ## Impact
 
 - `tofu/0-bootstrap/` (grants, the custom role removed), stage 0's tests, `docs/fast.md`,
   `docs/design.md`.
 - Live: nothing of change `fast-iac-state-places` was applied, so the next Apply of stage 0
-  adds a managed folder and six grants, and changes nothing that exists.
+  adds two managed folders and eight grants, and changes nothing that exists.

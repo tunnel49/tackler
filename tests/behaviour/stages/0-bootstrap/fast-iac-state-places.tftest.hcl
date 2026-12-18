@@ -1,4 +1,5 @@
-# Scenario: The managed folder is planned
+# Scenario: The managed folders are planned
+# Scenario: The GitHub stage's accounts reach their managed folder's objects
 # Scenario: Stage 0's accounts reach iac-org-state's objects
 # Scenario: The project factory's accounts reach their managed folder's objects
 # Scenario: Only the project factory reads iac-outputs
@@ -207,12 +208,12 @@ override_resource {
   values = { result = "outpts" }
 }
 
-run "the_managed_folder_is_planned" {
+run "the_managed_folders_are_planned" {
   command = plan
 
   assert {
-    condition     = [for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"] == ["t49-stgsta 2-project-factory/"]
-    error_message = "the planned managed folders are not exactly 2-project-factory/ in iac-stage-state (t49-stgsta)"
+    condition     = toset([for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"]) == toset(["t49-stgsta 2-project-factory/", "t49-stgsta 2-github/"])
+    error_message = "the planned managed folders are not exactly 2-project-factory/ and 2-github/ in iac-stage-state (t49-stgsta)"
   }
 }
 
@@ -236,7 +237,7 @@ run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
   command = plan
 
   assert {
-    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}"]) == toset([
+    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}" if g.managed_folder == "2-project-factory/"]) == toset([
       "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
       "t49-stgsta 2-project-factory/ serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
@@ -245,6 +246,18 @@ run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
   assert {
     condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-stgsta"])
     error_message = "a grant is on the bucket iac-stage-state itself"
+  }
+}
+
+run "the_github_stages_accounts_reach_their_managed_folders_objects" {
+  command = plan
+
+  assert {
+    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}" if g.managed_folder == "2-github/"]) == toset([
+      "t49-stgsta 2-github/ serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "t49-stgsta 2-github/ serviceAccount:iac-github-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
+    ])
+    error_message = "the grants on 2-github/ are not exactly iac-github-rw's objectUser and iac-github-ro's objectViewer"
   }
 }
 

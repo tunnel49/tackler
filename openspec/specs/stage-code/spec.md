@@ -226,11 +226,12 @@ project, a read-only and a read-write one per stage: `iac-org-ro` and `iac-org-r
 - **THEN** six more service accounts are planned in the seed project the inputs name: `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro` and `iac-github-rw`
 - **AND** their display names are `IaC service account for <org setup|project factory|GitHub> (<read-only|read-write>).`
 
-### Requirement: Stage 0 makes the project factory's managed folder
-Stage 0 SHALL make the managed folder `2-project-factory/` in the bucket `iac-stage-state`, and
+### Requirement: Stage 0 makes the later stages' managed folders
+Stage 0 SHALL make a managed folder per later stage in the bucket `iac-stage-state`,
+`2-project-factory/` and `2-github/` (the GitHub and sign-in stage's name in FAST's pattern), and
 no custom storage role.
 
-#### Scenario: The managed folder is planned
+#### Scenario: The managed folders are planned
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** a managed folder `2-project-factory/` is planned in the bucket labelled `tackler-role=iac-stage-state`, and no other managed folder
+- **THEN** the managed folders `2-project-factory/` and `2-github/` are planned in the bucket labelled `tackler-role=iac-stage-state`, and no other managed folder
 - **AND** no custom role `storageViewer` is planned

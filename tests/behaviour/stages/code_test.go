@@ -362,12 +362,12 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 0 makes the project factory's managed folder
+// Requirement: Stage 0 makes the later stages' managed folders
 
-// Scenario: The managed folder is planned
+// Scenario: The managed folders are planned
 // (The plan is read by the scenario file; stage 0's code is read for the custom role, which a
 // plan can't show missing.)
-func TestTheManagedFolderIsPlanned(t *testing.T) {
+func TestTheManagedFoldersArePlanned(t *testing.T) {
 	t.Parallel()
 	for _, f := range readStage(t, "0-bootstrap") {
 		for i, line := range f.lines {
@@ -377,7 +377,7 @@ func TestTheManagedFolderIsPlanned(t *testing.T) {
 		}
 	}
 	runScenario(t, scenario{
-		name:  "The managed folder is planned",
+		name:  "The managed folders are planned",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})

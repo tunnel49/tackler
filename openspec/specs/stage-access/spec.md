@@ -253,11 +253,10 @@ the organization or the billing account.
 
 ### Requirement: FAST's IaC accounts reach only their state's objects
 A stage's read-write IaC account SHALL hold `roles/storage.objectUser` on its stage's state
-place and its read-only account `roles/storage.objectViewer`: stage 0's is the bucket
-`iac-org-state`, the project factory's the managed folder `2-project-factory/` in
-`iac-stage-state`. On `iac-outputs`, only the project factory's two accounts SHALL hold a grant,
-`roles/storage.objectViewer`. No other identity SHALL hold a grant on FAST's buckets or the
-managed folder.
+place and its read-only account `roles/storage.objectViewer`: `iac-org-state` for stage 0, the
+managed folders `2-project-factory/` and `2-github/` in `iac-stage-state` for the others. Only
+the project factory's accounts SHALL read `iac-outputs`. No other identity SHALL hold a grant
+on FAST's buckets or the managed folders.
 
 #### Scenario: Stage 0's accounts reach iac-org-state's objects
 - **WHEN** stage 0 is planned with the test inputs
@@ -268,10 +267,14 @@ managed folder.
 - **THEN** on the managed folder `2-project-factory/` of `iac-stage-state`, `iac-pf-rw` holds `roles/storage.objectUser` and `iac-pf-ro` `roles/storage.objectViewer`, and no one else holds a grant
 - **AND** no planned grant is on the bucket `iac-stage-state` itself
 
+#### Scenario: The GitHub stage's accounts reach their managed folder's objects
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** on the managed folder `2-github/` of `iac-stage-state`, `iac-github-rw` holds `roles/storage.objectUser` and `iac-github-ro` `roles/storage.objectViewer`, and no one else holds a grant
+
 #### Scenario: Only the project factory reads iac-outputs
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** on the bucket `iac-outputs`, `iac-pf-ro` and `iac-pf-rw` hold `roles/storage.objectViewer`, and no one else holds a grant
 
 #### Scenario: No IaC account manages a state place
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folder, and no planned grant has a condition there
+- **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folders, and no planned grant has a condition there

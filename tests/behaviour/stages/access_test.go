@@ -555,7 +555,7 @@ func TestAFASTAccountHasNoRoleBeyondItsStateYet(t *testing.T) {
 }
 
 // Requirement: FAST's IaC accounts reach only their state's objects
-// (One scenario file holds the four scenarios, a run each; each test runs it.)
+// (One scenario file holds the five scenarios, a run each; each test runs it.)
 
 // Scenario: Stage 0's accounts reach iac-org-state's objects
 func TestStage0sAccountsReachIacOrgStatesObjects(t *testing.T) {
@@ -572,6 +572,16 @@ func TestTheProjectFactorysAccountsReachTheirManagedFoldersObjects(t *testing.T)
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The project factory's accounts reach their managed folder's objects",
+		stage: "0-bootstrap",
+		file:  "fast-iac-state-places.tftest.hcl",
+	})
+}
+
+// Scenario: The GitHub stage's accounts reach their managed folder's objects
+func TestTheGitHubStagesAccountsReachTheirManagedFoldersObjects(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The GitHub stage's accounts reach their managed folder's objects",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
