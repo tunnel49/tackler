@@ -165,8 +165,8 @@ run "baseline_objects_have_mains_names" {
     error_message = "the folder google_folder.foundation is not foundation"
   }
   assert {
-    condition     = try(google_project.logs.name == "t49-logs", false)
-    error_message = "the logs project's display name (google_project.logs) is not t49-logs"
+    condition     = try(google_project.logs.name == "t49-prod-audit-logs-0", false)
+    error_message = "the logs project's display name (google_project.logs) is not t49-prod-audit-logs-0"
   }
   assert {
     condition     = try(google_logging_project_bucket_config.audit.bucket_id == "audit-logs", false)

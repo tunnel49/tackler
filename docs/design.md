@@ -155,7 +155,7 @@ project's APIs those objects use, the folder `units` under the organization, and
   `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
-  3.9.1), made at the first apply and kept in the state; the display name (`logs.project`, `t49-logs`) and labels (`tackler-role=audit-logs`,
+  3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,
   `integrity-tier=control`, `data-class=confidential`) say what it is. `prevent_destroy` and
   `deletion_policy = "PREVENT"`.
 - **State keys' kept names:** stage 0's other `random_` resource, `random_string.state_key`, one

@@ -52,7 +52,7 @@ roles stage 0's read-write identity gets for the rest of the stage (`stages:` in
 run applies all of it. The Cloud Identity groups stage 0 grants to must exist first (made by
 hand; only admin accounts as members).
 
-You make the seed project yourself, before the run. Give it the display name `t49-seed` and an
+You make the seed project yourself, before the run. Give it FAST's display name `t49-prod-iac-core-0` and an
 opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler project ID is
 (docs/fast.md, "Opaque, random IDs").
 
@@ -132,7 +132,7 @@ stage 0.
 
 The first Plan shows no change for stage 0: the run applied all of it, the organization
 baseline (`config/gcp/org-setup/`) included: folder `foundation`, the admin groups' roles, the
-organization policies, the logs project (`t49-<6>`, named `t49-logs`) with its log bucket
+organization policies, the logs project (`t49-<6>`, named `t49-prod-audit-logs-0`, FAST's name) with its log bucket
 `audit-logs`, the organization sink and its grant, the dataset `billing_export`, the essential
 contact, the folder `units` and the object stage 0 hands on to stage 1,
 `outputs/0-bootstrap.json` (the folder's ID). So the first Plan goes straight on to stage 1,
@@ -141,7 +141,7 @@ whose first Plan shows a folder inside `units` for each unit in `config/gcp/proj
 
 **The billing export, by hand, after the bootstrap run.** The API can't turn it on: Console → Billing →
 the billing account → Billing export → BigQuery export → Edit settings, for both **Standard
-usage cost** and **Detailed usage cost**: project the logs project (`t49-logs`), dataset
+usage cost** and **Detailed usage cost**: project the logs project (`t49-prod-audit-logs-0`), dataset
 `billing_export`. Google may ask to turn on an API in the logs project; let it.
 
 **Gaps on a new organization** (not solved yet, `docs/owner-review.md`; not a problem at the
