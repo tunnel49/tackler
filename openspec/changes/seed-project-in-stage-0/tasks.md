@@ -1,7 +1,7 @@
 ## 1. Stage 0 holds the seed project
 
 - [x] 1.1 Scenario "The seed project is planned with FAST's display name"
-- [ ] 1.2 Scenario "Replacing the seed project fails"
+- [x] 1.2 Scenario "Replacing the seed project fails"
 - [ ] 1.3 Scenario "The seed project stays where it is"
 - [ ] 1.4 Existing stage 0 scenarios still pass with the seed project in the plan
 

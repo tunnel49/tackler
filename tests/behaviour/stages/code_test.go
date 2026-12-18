@@ -1265,3 +1265,15 @@ func TestTheSeedProjectIsPlannedWithFASTsDisplayName(t *testing.T) {
 	})
 	markedByTheProvider(t)
 }
+
+// Scenario: Replacing the seed project fails
+func TestReplacingTheSeedProjectFails(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "Replacing the seed project fails",
+		stage:      "0-bootstrap",
+		file:       "replace-seed-project.tftest.hcl",
+		failingRun: "plan_replacing_the_seed_project",
+		wantRE:     []string{`Resource instance google_project\.seed has prevent_destroy set, but the plan calls for it to be destroyed`},
+	})
+}
