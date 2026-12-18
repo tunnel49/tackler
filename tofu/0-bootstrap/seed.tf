@@ -20,6 +20,8 @@ resource "google_project" "seed" {
   # (docs/design.md): Tackler's own, as the live seed project was labelled by hand.
   labels          = { tackler-role = "seed", integrity-tier = "control", data-class = "internal" }
   deletion_policy = "PREVENT"
+  # Changed only once tackler-bootstrap-rw may update it (access.tf, project_updater).
+  depends_on = [google_project_iam_member.project_updater]
   lifecycle {
     prevent_destroy = true
     ignore_changes  = [folder_id, org_id, billing_account, auto_create_network]
@@ -301,6 +303,17 @@ resource "google_project_iam_custom_role" "run_deployer" {
     "run.routes.get", "run.routes.list",
   ]
   depends_on = [google_project_service.seed]
+}
+
+# Updating the seed project (its display name and labels, google_project.seed): stage 0's
+# read-write identity didn't create it, so it isn't its owner as it is the logs project's.
+resource "google_project_iam_custom_role" "project_updater" {
+  project     = var.seed_project
+  role_id     = "tacklerProjectUpdater"
+  title       = "tackler project updater"
+  description = "Update the seed project's display name and labels"
+  permissions = ["resourcemanager.projects.update"]
+  depends_on  = [google_project_service.seed]
 }
 
 resource "google_project_iam_custom_role" "run_lister" {

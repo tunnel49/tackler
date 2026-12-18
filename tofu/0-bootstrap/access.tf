@@ -108,6 +108,13 @@ resource "google_artifact_registry_repository_iam_member" "push" {
 # On the seed project without a condition (change cloud-run-roles-unconditioned): a condition on
 # the service's name didn't match it on the first real Apply. The seed project holds no other
 # Cloud Run object; stage code and Apply refuse any other Cloud Run type.
+# tackler-bootstrap-rw may update the seed project (google_project.seed), which it doesn't own.
+resource "google_project_iam_member" "project_updater" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.project_updater.name
+  member  = "serviceAccount:${google_service_account.tackler["bootstrap-rw"].email}"
+}
+
 resource "google_project_iam_member" "run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name

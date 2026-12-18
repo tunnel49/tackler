@@ -641,3 +641,17 @@ func TestNoIaCAccountManagesAStatePlace(t *testing.T) {
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
+
+// Requirement: Stage 0's read-write identity can rename the seed project
+
+// Scenario: The bootstrap read-write identity may update the seed project
+// (Regression of the stage 0 Apply 50311511887: Google refused tackler-bootstrap-rw's update of
+// the seed project, 403.)
+func TestTheBootstrapReadWriteIdentityMayUpdateTheSeedProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The bootstrap read-write identity may update the seed project",
+		stage: "0-bootstrap",
+		file:  "bootstrap-rw-updates-seed.tftest.hcl",
+	})
+}
