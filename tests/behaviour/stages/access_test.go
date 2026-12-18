@@ -260,6 +260,28 @@ func TestIacOrgRwHoldsStage0sAndStage1sConfiguredRoles(t *testing.T) {
 	})
 }
 
+// Scenario: iac-pf-rw holds the project factory's configured roles
+func TestIacPfRwHoldsTheProjectFactorysConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-pf-rw holds the project factory's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-pf-rw-configured-roles.tftest.hcl",
+		config: "iac-stage-roles.org-setup",
+	})
+}
+
+// Scenario: iac-github-rw holds the workloads stage's configured roles
+func TestIacGithubRwHoldsTheWorkloadsStagesConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-github-rw holds the workloads stage's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-github-rw-configured-roles.tftest.hcl",
+		config: "iac-stage-roles.org-setup",
+	})
+}
+
 // Requirement: The configuration cannot widen a read-only identity
 
 // Scenario: A role for a read-only identity is refused

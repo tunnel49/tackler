@@ -13,23 +13,23 @@ variables {
   seed_project_number = "123456789012"
   state_bucket        = "t49-tackler-state-aaaaaa"
   kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-  state_keys          = {
+  state_keys = {
     "0-bootstrap" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-workloads" = "t49-st2aaa"
   }
-  app_keys            = {
+  app_keys = {
     readonly = "t49-apprdo"
     repos    = "t49-apprep"
     labels   = "t49-applab"
     planning = "t49-applan"
   }
-  repo                = "example/tackler"
-  repo_id             = "1001"
-  owner_id            = "2002"
-  org_id              = "100000000001"
-  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
-  alert_email         = "alerts@example.com"
+  repo            = "example/tackler"
+  repo_id         = "1001"
+  owner_id        = "2002"
+  org_id          = "100000000001"
+  billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  alert_email     = "alerts@example.com"
 }
 
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
@@ -192,7 +192,7 @@ run "configured_group_roles_are_granted_to_the_group" {
     error_message = "the planned grants naming admins@example.com are not exactly group:admins@example.com with roles/browser and roles/iam.securityReviewer on the organization 100000000001 and roles/billing.viewer on the billing account AAAAAA-BBBBBB-CCCCCC"
   }
   assert {
-    condition     = length([for x in concat(
+    condition = length([for x in concat(
       [for k, g in google_service_account_iam_member.impersonate : { member = g.member, role = g.role, on = g.service_account_id }],
       [for k, g in google_kms_crypto_key_iam_member.state : { member = g.member, role = g.role, on = g.crypto_key_id }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { member = g.member, role = g.role, on = g.crypto_key_id }],
@@ -211,7 +211,7 @@ run "configured_group_roles_are_granted_to_the_group" {
       [{ member = google_project_iam_member.audit_sink.member, role = google_project_iam_member.audit_sink.role, on = "projects/${trimprefix(google_project_iam_member.audit_sink.project, "projects/")}" }],
       [for k, g in google_organization_iam_member.groups : { member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}" }],
       [for k, g in google_billing_account_iam_member.groups : { member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}" }],
-      ) : x if strcontains(x.member, "admins@example.com")]) == 3
+    ) : x if strcontains(x.member, "admins@example.com")]) == 3
     error_message = "admins@example.com is named by other than exactly three planned grants"
   }
 }

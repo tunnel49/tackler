@@ -25,23 +25,23 @@ variables {
   seed_project_number = "123456789012"
   state_bucket        = "t49-tackler-state-aaaaaa"
   kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
-  state_keys          = {
+  state_keys = {
     "0-bootstrap" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-workloads" = "t49-st2aaa"
   }
-  app_keys            = {
+  app_keys = {
     readonly = "t49-apprdo"
     repos    = "t49-apprep"
     labels   = "t49-applab"
     planning = "t49-applan"
   }
-  repo                = "example/tackler"
-  repo_id             = "1001"
-  owner_id            = "2002"
-  org_id              = "100000000001"
-  billing_account     = "AAAAAA-BBBBBB-CCCCCC"
-  alert_email         = "alerts@example.com"
+  repo            = "example/tackler"
+  repo_id         = "1001"
+  owner_id        = "2002"
+  org_id          = "100000000001"
+  billing_account = "AAAAAA-BBBBBB-CCCCCC"
+  alert_email     = "alerts@example.com"
 }
 
 run "apply_with_the_test_inputs" {
@@ -187,7 +187,7 @@ run "rename_the_logs_project" {
 }
 
 run "plan_with_the_logs_project_renamed" {
-  command   = plan
+  command = plan
   providers = {
     google = google.planner
   }

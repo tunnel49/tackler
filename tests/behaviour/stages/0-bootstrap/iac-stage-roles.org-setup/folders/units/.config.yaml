@@ -1,0 +1,3 @@
+stages:
+  project-factory-rw:
+  - roles/resourcemanager.projectCreator
