@@ -370,6 +370,18 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	})
 }
 
+// Requirement: Stage 0 makes FAST's read-only storage role and the project factory's managed folder
+
+// Scenario: The role and the managed folder are planned
+func TestTheRoleAndTheManagedFolderArePlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The role and the managed folder are planned",
+		stage: "0-bootstrap",
+		file:  "fast-iac-state-places.tftest.hcl",
+	})
+}
+
 // Requirement: Stage 0 makes FAST's IaC service accounts
 
 // Scenario: The six accounts are planned
