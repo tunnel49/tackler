@@ -42,7 +42,7 @@ func TestTheLogsProjectsIDIsKept(t *testing.T) {
 		planRun: "plan_with_the_logs_project_renamed",
 		want: []string{
 			"# google_project.logs will be updated in-place",
-			`~ name = "t49-logs" -> "t49-audit"`,
+			`~ name = "t49-prod-audit-logs-0" -> "t49-audit"`,
 		},
 		wantRE: []string{`Plan: 0 to add, \d+ to change, 0 to destroy\.`},
 	})

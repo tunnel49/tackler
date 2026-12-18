@@ -2,7 +2,7 @@
 # audit logs and the billing export.
 
 # Display name (can change). The ID is opaque: t49-<random>, made once and kept.
-name: t49-logs
+name: t49-prod-audit-logs-0
 log_buckets:
   audit-logs:
     # How long the log bucket keeps the organization's audit logs, in days.

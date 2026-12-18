@@ -173,8 +173,8 @@ run "logs_project_is_planned_in_foundation" {
   command = plan
 
   assert {
-    condition     = try(google_project.logs.name == "t49-logs", false)
-    error_message = "stage 0 plans no project with display name t49-logs (google_project.logs)"
+    condition     = try(google_project.logs.name == "t49-prod-audit-logs-0", false)
+    error_message = "stage 0 plans no project with display name t49-prod-audit-logs-0 (google_project.logs)"
   }
   assert {
     condition     = try(google_project.logs.folder_id == "222200000001", false)
