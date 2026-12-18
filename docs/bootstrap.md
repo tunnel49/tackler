@@ -52,7 +52,8 @@ roles stage 0's read-write identity gets for the rest of the stage (`stages:` in
 run applies all of it. The Cloud Identity groups stage 0 grants to must exist first (made by
 hand; only admin accounts as members).
 
-You make the seed project yourself, before the run. Give it FAST's display name `t49-prod-iac-core-0` and an
+You make the seed project yourself, before the run; the run takes it into stage 0, which gives it
+FAST's display name `t49-prod-iac-core-0` and its labels. Give it an
 opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler project ID is
 (docs/fast.md, "Opaque, random IDs").
 
@@ -151,8 +152,9 @@ cut-over, where main's state carries these objects):
   `iam.automaticIamGrantsForDefaultServiceAccounts` and `storage.uniformBucketLevelAccess`
   itself on a new organization, and creating a policy that exists fails, so that first Apply
   fails at them until adoption (tackler issue 48) or a bootstrap step takes them over.
-- Stage 0 makes `foundation`, but the seed project stays where you made it; main kept the seed
-  project in `foundation`. Moving it in is by hand until that is decided.
+- Stage 0 makes `foundation`, but the seed project stays where you made it, linked to the
+  billing account you linked it to: stage 0 holds it but never moves it or changes its billing.
+  main kept the seed project in `foundation`. Moving it in is by hand until that is decided.
 
 ### The work directory
 

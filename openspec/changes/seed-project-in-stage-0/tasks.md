@@ -15,4 +15,4 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 docs/bootstrap.md, docs/design.md, docs/fast.md
+- [x] 4.1 docs/bootstrap.md, docs/design.md, docs/fast.md
