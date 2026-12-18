@@ -304,3 +304,35 @@ func TestAFailedCopyAppliesNothing(t *testing.T) {
 		t.Errorf("a new plan was made after the failed copy:\n%s", callList(res))
 	}
 }
+
+// --- Mechanics (design.md of stage-state-move) ---
+
+// Decision 2: a label names exactly one bucket, or the run stops naming the count.
+func TestALabelOnTwoBucketsStopsThePlan(t *testing.T) {
+	twoBuckets := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}, {"name": "t49-stgdef", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+		"gcloud", "storage", "buckets", "list")
+	res := start(t, run{
+		args:    []string{"plan", pfStage},
+		dirs:    []string{pfDir},
+		files:   map[string]string{placeFile: movePlace},
+		answers: append([]fakecli.Rule{twoBuckets}, moveRules(false)...),
+	})
+	msg := stopped(t, res, pfDir+"/plan.tfplan")
+	mentions(t, msg, "2 buckets labelled tackler-role=iac-stage-state")
+	if len(calls(res, "tofu")) != 0 {
+		t.Errorf("OpenTofu was run:\n%s", callList(res))
+	}
+}
+
+// Decision 5: Apply makes only the sealed move; a place that now resolves elsewhere stops it
+// before anything is copied.
+func TestASealedMoveToAnotherPlaceStopsApply(t *testing.T) {
+	moved := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-stgdef", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+		"gcloud", "storage", "buckets", "list")
+	res := moveApply(t, moved)
+	msg := moveStopped(t, res)
+	mentions(t, msg, "is not the one tofu/2-project-factory/state-place.json names")
+	if got := writesTo(res, "gs://t49-stgdef/2-project-factory/default.tfstate"); len(got) != 0 {
+		t.Errorf("the state was copied: %s", got[0].Line())
+	}
+}
