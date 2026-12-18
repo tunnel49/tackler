@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
+	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
 // The spec's example: stage 2-project-factory moves to the bucket labelled iac-stage-state.
@@ -156,5 +157,107 @@ func TestAMoveAlreadyDoneIsNotSealedAgain(t *testing.T) {
 	mentions(t, section, "Changes: none")
 	if strings.Contains(section, "State moves") {
 		t.Errorf("the section says the state moves:\n%s", section)
+	}
+}
+
+// --- Requirement: Apply moves the state before it plans ---
+
+const (
+	pfOldRW     = "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"
+	pfNewRW     = "iac-pf-rw@example-seed.iam.gserviceaccount.com"
+	pfOldRWTok  = "ya29.token-pf-rw"
+	pfNewRWTok  = "ya29.token-iac-pf-rw"
+	stateBytes  = "{\"serial\":1,\"encrypted_data\":\"c3RhdGUgb2YgMi1wcm9qZWN0LWZhY3Rvcnk=\",\"encryption_version\":\"v0\"}"
+	preFailed   = "ERROR: (gcloud.storage.cp) HTTPError 412: At least one of the pre-conditions you specified did not hold.\n"
+	pfFreshPlan = "tofu/2-project-factory/fresh.tfplan"
+)
+
+// moveApply is a valid apply of the sealed move of the example, with answers tried first.
+func moveApply(t *testing.T, answers ...fakecli.Rule) inproc.Result {
+	t.Helper()
+	env := applyEnv()
+	env["MOVE_FROM"], env["MOVE_TO"], env["PLANNED_GENERATION"] = oldObject, newObject, oldGen
+	files := sealedFiles(pfStage)
+	files[placeFile] = movePlace
+	plan := validPlan()
+	fake := fakecli.InProcess(t)
+	fake.Answer(t, answers...)
+	fake.Answer(t,
+		bucketListing,
+		listing(validRing()),
+		fakecli.Prefix(fakecli.Answer{Stdout: pfOldRWTok + "\n"}, "gcloud", impersonate(pfOldRW)...),
+		fakecli.Prefix(fakecli.Answer{Stdout: pfNewRWTok + "\n"}, "gcloud", impersonate(pfNewRW)...),
+		fakecli.Prefix(fakecli.Answer{Stdout: oldGen + "\n"}, "gcloud", "storage", "objects", "describe", oldObject),
+		fakecli.Prefix(fakecli.Answer{Stdout: stateBytes}, "gcloud", "storage", "cat", oldObject+"#"+oldGen),
+		fakecli.Prefix(fakecli.Answer{}, "gcloud", "storage", "cp", "-", newObject),
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(pfDir),
+		fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(pfDir),
+		fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(pfDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan"}}, "tofu", "plan").In(pfDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(pfDir),
+	)
+	fake.Answer(t, accessRules()...)
+	return runStageWith(t, fake, "", nil, []string{"apply", pfStage}, inproc.Invocation{Env: env, Files: files})
+}
+
+// writesTo are the gcloud calls that write or delete object: a copy or move to it (its last
+// argument that is not a flag), or any other storage call naming it but a read.
+func writesTo(res inproc.Result, object string) []fakecli.Call {
+	var out []fakecli.Call
+	for _, c := range calls(res, "gcloud", "storage") {
+		var positional []string
+		for _, a := range c.Args[1:] {
+			if !strings.HasPrefix(a, "--") {
+				positional = append(positional, a)
+			}
+		}
+		switch {
+		case c.Is("gcloud", "storage", "cp") || c.Is("gcloud", "storage", "mv"):
+			if positional[len(positional)-1] == object {
+				out = append(out, c)
+			}
+		case c.Is("gcloud", "storage", "objects", "describe") || c.Is("gcloud", "storage", "cat"):
+		case names(c, object):
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Scenario: Apply moves the state, then applies
+func TestApplyMovesTheStateThenApplies(t *testing.T) {
+	res := moveApply(t)
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d\nstderr:\n%s\ncalls:\n%s", res.Code, res.Stderr, callList(res))
+	}
+	uploads := writesTo(res, newObject)
+	if len(uploads) != 1 || uploads[0].Stdin != stateBytes {
+		t.Fatalf("want one write of the old state's bytes to %s, got:\n%s", newObject, callList(res))
+	}
+	if got := writesTo(res, oldObject); len(got) != 0 {
+		t.Errorf("the old state was written: %s", got[0].Line())
+	}
+	var plans, applied []fakecli.Call
+	for _, c := range res.Calls {
+		switch {
+		case c.Is("tofu", "init") || c.Is("tofu", "plan"):
+			plans = append(plans, c)
+		case c.Is("tofu", "apply"):
+			applied = append(applied, c)
+		}
+	}
+	if len(plans) == 0 || len(applied) != 1 {
+		t.Fatalf("want a new plan and one apply, calls:\n%s", callList(res))
+	}
+	mentions(t, strings.Join(plans[0].Args, " "), "-backend-config=bucket="+newBucket, "-backend-config=prefix=2-project-factory")
+	for _, c := range append(plans, applied...) {
+		if tokenOf(c) != pfNewRWTok {
+			t.Errorf("%s runs with token %q, want %s's", c.Line(), tokenOf(c), pfNewRW)
+		}
+	}
+	upload := func(c fakecli.Call) bool { return c.Is("gcloud", "storage", "cp") }
+	newPlan := func(c fakecli.Call) bool { return c.Is("tofu", "plan") }
+	if callIndex(res, upload) > callIndex(res, newPlan) {
+		t.Errorf("the state was copied after the new plan:\n%s", callList(res))
 	}
 }

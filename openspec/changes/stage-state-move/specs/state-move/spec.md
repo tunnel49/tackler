@@ -37,7 +37,7 @@ from the copy. The old state SHALL be left as it was.
 #### Scenario: Apply moves the state, then applies
 - **WHEN** a valid apply of that sealed move runs and the old state's generation is still `1700000000000002`
 - **THEN** `gs://t49-stgabc/2-project-factory/default.tfstate` holds exactly the bytes of the old state object, and the old object is unchanged
-- **AND** the new plan is made as `iac-pf-ro` from the new place, and the stage is applied as `iac-pf-rw`
+- **AND** the new plan is made from the new place, and the stage is applied, as `iac-pf-rw`
 
 ### Requirement: A move that can't be done safely applies nothing
 Apply SHALL stop before copying when the old state's generation differs from the sealed one, and

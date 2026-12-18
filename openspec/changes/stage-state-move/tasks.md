@@ -6,11 +6,11 @@
 ## 2. Plan
 
 - [x] 2.1 Scenario "Plan seals a move"
-- [ ] 2.2 Scenario "A move already done is not sealed again"
+- [x] 2.2 Scenario "A move already done is not sealed again"
 
 ## 3. Apply
 
-- [ ] 3.1 Scenario "Apply moves the state, then applies"
+- [x] 3.1 Scenario "Apply moves the state, then applies"
 - [ ] 3.2 Scenario "The state changed between Plan and Apply"
 - [ ] 3.3 Scenario "A failed copy applies nothing"
 

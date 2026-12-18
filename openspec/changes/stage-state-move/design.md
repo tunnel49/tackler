@@ -33,11 +33,20 @@ change, applied before the first move.
 ### Decision 3: A byte-for-byte copy, through the job, never overwriting
 
 The state stays encrypted with the same key, so the move is an object copy, not a `tofu state`
-operation. No account can both read the old place and write the new one, so Apply reads the
-object as the old `-rw` into a temporary file (never shown, removed at the end) and writes it as
-the new `-rw` only if no object exists there (generation precondition 0), and only if the old
-object's generation is still the sealed one (read with that precondition). The new plan, as the
-new `-ro`, reads the copy back with the new identity and the key.
+operation. No account can both read the old place and write the new one, so Apply first checks
+the old object's generation against the sealed one (`objects describe`, as the old `-rw`), then
+reads that generation (`gcloud storage cat <object>#<generation>`, as the old `-rw`; its output
+is never shown) and writes the bytes on standard input (`gcloud storage cp - <new object>
+--if-generation-match=0`, as the new `-rw`), so nothing already there is overwritten and no
+temporary file is left. Then `tofu init -reconfigure` points the sealed stage's backend at the
+new place, and Apply's new plan, as the new `-rw` (as every Apply plans), reads the copy back
+with the new identity and the key.
+
+### Decision 5: Apply learns the move from the seal
+
+The record holds `move` (`from`, `to`: the state objects); `plan-id open` hands them on as
+`move-from` and `move-to`, and Apply gets them as `MOVE_FROM` and `MOVE_TO`. Apply resolves the
+places from the stage's file as Plan does and stops if they aren't the sealed ones.
 
 ### Decision 4: A done move is recognised by the new place's state
 
