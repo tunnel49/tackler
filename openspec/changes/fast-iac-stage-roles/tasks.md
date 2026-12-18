@@ -8,4 +8,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 `docs/design.md` (Access: the IaC accounts' configured roles), `docs/fast.md` (the IaC accounts' row; the roles kept under the `tackler-*` keys until tackler#176), and the comments in `config/gcp/org-setup/` that say only the `tackler-*` read-write identities get the roles
+- [x] 2.1 `docs/design.md` (Access: the IaC accounts' configured roles), `docs/fast.md` (the IaC accounts' row; the roles kept under the `tackler-*` keys until tackler#176), and the comments in `config/gcp/org-setup/` that say only the `tackler-*` read-write identities get the roles

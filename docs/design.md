@@ -76,7 +76,12 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `iac-github-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
   `iac-pf-rw` only (writers come with tackler#173)
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
-  No role beyond state until their stage moves. Grants that go to both
+  Each `-rw` also holds, on the same object, every role `config/gcp/org-setup/` gives under
+  `stages:` to the `tackler-*-rw` it stands for (`iac-org-rw` for `bootstrap-rw` and
+  `resman-rw`, `iac-pf-rw` for `project-factory-rw`, `iac-github-rw` for `workloads-rw`): the
+  configuration keeps one list per stage, under the `tackler-*` keys, until the contract step
+  (tackler#176); `-ro` holds nothing beyond its state. Not the sign-in service's deploy grants
+  (tackler#201). Grants that go to both
   kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
   by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
