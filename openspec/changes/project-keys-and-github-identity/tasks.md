@@ -6,7 +6,7 @@
 ## 2. GitHub identity
 
 - [x] 2.1 Scenario "A provider for one repository's main branch": stage test passes
-- [ ] 2.2 Scenario "A key granted to a GitHub environment": stage test passes
+- [x] 2.2 Scenario "A key granted to a GitHub environment": stage test passes
 
 ## 3. Loom's project
 

@@ -90,3 +90,8 @@ output "providers" {
   description = "The unit's workload identity providers, by <project>/<pool>/<provider>."
   value       = merge([for name, p in module.project : { for k, v in p.providers : "${name}/${k}" => v }]...)
 }
+
+output "key_grants" {
+  description = "The grants on the unit's keys, by <project> <ring>/<key> <role> <member>."
+  value       = merge([for name, p in module.project : { for k, v in p.key_grants : "${name} ${k}" => v }]...)
+}

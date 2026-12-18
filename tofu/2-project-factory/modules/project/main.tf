@@ -33,11 +33,13 @@ variable "data_class" {
 }
 
 variable "kms" {
-  description = "FAST's kms: keyrings: ring → { location, keys: key → {} }."
+  description = "FAST's kms: keyrings: ring → { location, keys: key → { iam: role → members } }."
   type = object({
     keyrings = optional(map(object({
       location = string
-      keys     = optional(map(object({})), {})
+      keys = optional(map(object({
+        iam = optional(map(list(string)), {})
+      })), {})
     })), {})
   })
   default = {}
@@ -151,7 +153,24 @@ output "providers" {
 # for is its label tackler-role, <ring>-<key>.
 locals {
   keys = merge([
-    for ring, r in var.kms.keyrings : { for key, k in r.keys : "${ring}/${key}" => { ring = ring, key = key } }
+    for ring, r in var.kms.keyrings : { for key, k in r.keys : "${ring}/${key}" => { ring = ring, key = key, iam = k.iam } }
+  ]...)
+
+  # Each key's grants, one per role and member. A member $github_environment:<pool>/<owner>/<repo>:<env>
+  # is the runs of that GitHub environment the project's pool admits (attribute.repo_env); any
+  # other member is granted as written.
+  key_grants = merge([
+    for key, k in local.keys : merge([
+      for role, members in k.iam : {
+        for m in members : "${key} ${role} ${m}" => {
+          key    = key
+          role   = role
+          member = m
+          # <pool>/<owner>/<repo>:<env> split at its first slash, or null for a plain member.
+          environment = startswith(m, "$github_environment:") ? regex("^([^/]+)/(.+)$", trimprefix(m, "$github_environment:")) : null
+        }
+      }
+    ]...)
   ]...)
 }
 
@@ -204,6 +223,25 @@ resource "google_kms_crypto_key" "this" {
   lifecycle {
     prevent_destroy = true
   }
+}
+
+resource "google_kms_crypto_key_iam_member" "this" {
+  for_each      = local.key_grants
+  crypto_key_id = google_kms_crypto_key.this[each.value.key].id
+  role          = each.value.role
+  member = (
+    each.value.environment == null ? each.value.member : format(
+      "principalSet://iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/attribute.repo_env/%s",
+      google_project.this.number,
+      google_iam_workload_identity_pool.this[each.value.environment[0]].workload_identity_pool_id,
+      each.value.environment[1],
+    )
+  )
+}
+
+output "key_grants" {
+  description = "The grants on the project's keys."
+  value       = google_kms_crypto_key_iam_member.this
 }
 
 output "key_rings" {

@@ -8,7 +8,10 @@ kms:
     vault:
       location: europe-north1
       keys:
-        files: {}
+        files:
+          iam:
+            roles/cloudkms.cryptoKeyEncrypterDecrypter:
+            - $github_environment:github/acme/demo:build
 workload_identity_pools:
   github:
     providers:

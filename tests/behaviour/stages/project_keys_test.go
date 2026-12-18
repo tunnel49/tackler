@@ -46,3 +46,16 @@ func TestAProviderForOneRepositorysMainBranch(t *testing.T) {
 		units: "keys.project-factory",
 	})
 }
+
+// Requirement: A key's grants go to the listed members and GitHub environments
+
+// Scenario: A key granted to a GitHub environment
+func TestAKeyGrantedToAGitHubEnvironment(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A key granted to a GitHub environment",
+		stage: "2-project-factory",
+		file:  "key-grant.tftest.hcl",
+		units: "keys.project-factory",
+	})
+}
