@@ -130,6 +130,19 @@ func TestThePlanEnvironmentListsTheKeysAndNothingMore(t *testing.T) {
 	})
 }
 
+// Requirement: Plan and Apply runs list the seed project's buckets
+// (openspec/changes/state-buckets-listed/specs/stage-access/spec.md)
+
+// Scenario: Plan and Apply runs list the buckets and nothing more
+func TestPlanAndApplyRunsListTheBucketsAndNothingMore(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Plan and Apply runs list the buckets and nothing more",
+		stage: "0-bootstrap",
+		file:  "plan-apply-list-buckets.tftest.hcl",
+	})
+}
+
 // Scenario: The plan environment holds nothing else
 func TestThePlanEnvironmentHoldsNothingElse(t *testing.T) {
 	t.Parallel()

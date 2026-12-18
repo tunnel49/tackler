@@ -283,6 +283,17 @@ resource "google_project_iam_custom_role" "key_lister" {
   depends_on  = [google_project_service.seed]
 }
 
+# Plan and Apply find a stage's state place by its bucket's tackler-role label (spec state-move):
+# listing the seed project's buckets gives their names and labels, no object, setting or access.
+resource "google_project_iam_custom_role" "bucket_lister" {
+  project     = var.seed_project
+  role_id     = "tacklerBucketLister"
+  title       = "tackler bucket lister"
+  description = "List the seed project's buckets with their names and labels; no object, setting or access"
+  permissions = ["storage.buckets.list"]
+  depends_on  = [google_project_service.seed]
+}
+
 # Deploying the sign-in service (stage 2, as workloads-rw), in two roles (design.md Decision 1
 # of signin-deploy-review-fixes): run_deployer acts on the existing service (read, changed and
 # deleted) and is granted limited to the service tackler (access.tf); run_lister holds what

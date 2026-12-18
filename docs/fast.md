@@ -105,7 +105,8 @@ follows FAST: the bucket for handed-on files.
 A stage's state place is likewise not a generated `<stage>-providers.tf` in `iac-outputs`: it is
 committed beside the stage's code, `tofu/<stage>/state-place.json` (the bucket by its
 `tackler-role` label, the prefix and the accounts), so a move is a change a pull request shows
-and Plan seals (spec `state-move`).
+and Plan seals (spec `state-move`). Plan and Apply find the bucket by listing the seed project's
+buckets (`tacklerBucketLister`, which FAST's CI doesn't need).
 
 ### Labels, not tags
 

@@ -48,7 +48,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   read-only identities (`tackler-*` and FAST's `iac-*`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
   `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
-  stage 2 whether each App key has an enabled version), and nothing else: no key material, no use of any key, no App key (the read-only
+  stage 2 whether each App key has an enabled version), and, as approved Apply runs may too, list
+  the seed project's buckets with their labels (custom role `tacklerBucketLister`, only
+  `storage.buckets.list`, on the seed project; a stage's state place is found by label, spec
+  `state-move`), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
   bootstrap program's access sweep removes that viewer role afterwards (it grants
