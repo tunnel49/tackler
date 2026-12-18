@@ -9,3 +9,11 @@ kms:
       location: europe-north1
       keys:
         files: {}
+workload_identity_pools:
+  github:
+    providers:
+      demo:
+        github:
+          repository: acme/demo
+          repository_id: "111"
+          owner_id: "222"

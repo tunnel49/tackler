@@ -17,10 +17,11 @@ variable "billing_account" {
 variable "projects" {
   description = "name → { services, integrity_tier, data_class }, from config/gcp/project-factory/ (folders/<unit>/<name>.yaml)."
   type = map(object({
-    services       = optional(list(string), [])
-    integrity_tier = string
-    data_class     = string
-    kms            = optional(any, {})
+    services                = optional(list(string), [])
+    integrity_tier          = string
+    data_class              = string
+    kms                     = optional(any, {})
+    workload_identity_pools = optional(any, {})
   }))
 
   validation {
@@ -61,6 +62,8 @@ module "project" {
   integrity_tier  = each.value.integrity_tier
   data_class      = each.value.data_class
   kms             = each.value.kms
+
+  workload_identity_pools = each.value.workload_identity_pools
 }
 
 output "projects" {
@@ -76,4 +79,14 @@ output "key_rings" {
 output "keys" {
   description = "The unit's keys, by <project>/<ring>/<key>."
   value       = merge([for name, p in module.project : { for key, k in p.keys : "${name}/${key}" => k }]...)
+}
+
+output "pools" {
+  description = "The unit's workload identity pools, by <project>/<pool>."
+  value       = merge([for name, p in module.project : { for pool, v in p.pools : "${name}/${pool}" => v }]...)
+}
+
+output "providers" {
+  description = "The unit's workload identity providers, by <project>/<pool>/<provider>."
+  value       = merge([for name, p in module.project : { for k, v in p.providers : "${name}/${k}" => v }]...)
 }

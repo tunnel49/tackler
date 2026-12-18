@@ -86,6 +86,67 @@ resource "google_project_service" "this" {
   disable_dependent_services = false
 }
 
+variable "workload_identity_pools" {
+  description = "FAST's workload_identity_pools: pool → { providers: provider → { github: { repository, repository_id, owner_id } } }."
+  type = map(object({
+    providers = optional(map(object({
+      github = object({
+        repository    = string
+        repository_id = string
+        owner_id      = string
+      })
+    })), {})
+  }))
+  default = {}
+}
+
+# Each listed workload identity pool, and in it each provider for GitHub Actions' tokens. A
+# provider admits only its one repository, pinned by name and both IDs, on main: the condition
+# is built here, not taken from the configuration (docs/fast.md). attribute.repo_env
+# (<owner>/<repo>:<environment>) is what a grant to a GitHub environment names.
+locals {
+  providers = merge([
+    for pool, p in var.workload_identity_pools : { for name, v in p.providers : "${pool}/${name}" => merge(v, { pool = pool, name = name }) }
+  ]...)
+}
+
+resource "google_iam_workload_identity_pool" "this" {
+  for_each                  = var.workload_identity_pools
+  project                   = google_project.this.project_id
+  workload_identity_pool_id = each.key
+  display_name              = each.key
+  depends_on                = [google_project_service.this]
+}
+
+resource "google_iam_workload_identity_pool_provider" "this" {
+  for_each                           = local.providers
+  project                            = google_project.this.project_id
+  workload_identity_pool_id          = google_iam_workload_identity_pool.this[each.value.pool].workload_identity_pool_id
+  workload_identity_pool_provider_id = each.value.name
+  display_name                       = each.value.name
+  attribute_mapping = {
+    "google.subject"        = "assertion.sub"
+    "attribute.repository"  = "assertion.repository"
+    "attribute.environment" = "assertion.environment"
+    "attribute.ref"         = "assertion.ref"
+    "attribute.repo_env"    = "assertion.repository + ':' + assertion.environment"
+  }
+  attribute_condition = "assertion.repository == '${each.value.github.repository}' && assertion.repository_id == '${each.value.github.repository_id}' && assertion.repository_owner_id == '${each.value.github.owner_id}' && assertion.ref == 'refs/heads/main'"
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+}
+
+output "pools" {
+  description = "The project's workload identity pools, by name."
+  value       = google_iam_workload_identity_pool.this
+}
+
+output "providers" {
+  description = "The project's workload identity providers, by <pool>/<provider>."
+  value       = google_iam_workload_identity_pool_provider.this
+}
+
 # Each listed key ring and key, named t49-<6 random> (opaque, kept: docs/fast.md); what a key is
 # for is its label tackler-role, <ring>-<key>.
 locals {

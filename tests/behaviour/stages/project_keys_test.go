@@ -33,3 +33,16 @@ func TestAKeyTakenOutOfTheConfiguration(t *testing.T) {
 		wantRE:     []string{`Error: [^!]*google_kms_crypto_key\.this\[\\?"vault/files\\?"\]`},
 	})
 }
+
+// Requirement: A project's GitHub provider admits only its repository's main branch
+
+// Scenario: A provider for one repository's main branch
+func TestAProviderForOneRepositorysMainBranch(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A provider for one repository's main branch",
+		stage: "2-project-factory",
+		file:  "github-provider.tftest.hcl",
+		units: "keys.project-factory",
+	})
+}
