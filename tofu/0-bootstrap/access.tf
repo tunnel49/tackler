@@ -199,27 +199,30 @@ resource "google_storage_bucket_iam_member" "handed_on" {
   }
 }
 
-# FAST's state places (FAST v61.0.0, iac-0's buckets): each stage's read-write IaC account
-# holds roles/storage.admin on its place and on iac-outputs, its read-only one storageViewer.
-# Stage 0's place is the bucket iac-org-state, the project factory's its managed folder in
-# iac-stage-state. The GitHub stage's accounts get theirs when it moves (tackler#174).
+# FAST's state places (FAST v61.0.0, iac-0's buckets): stage 0's is the bucket iac-org-state,
+# the project factory's its managed folder in iac-stage-state. Each stage's read-write IaC
+# account holds objectUser on its place, its read-only one objectViewer: a state needs objects
+# only, so not FAST's storage.admin, which would also manage the place's settings and access
+# (docs/fast.md). iac-outputs is read by the project factory, the stage that reads a handed-on
+# value; who writes which file there comes when the handed-on files move (tackler#173). The
+# GitHub stage's accounts get their place when it moves (tackler#174).
 locals {
   iac_role = {
-    rw = "roles/storage.admin"
-    ro = google_project_iam_custom_role.storage_viewer.name
+    rw = "roles/storage.objectUser"
+    ro = "roles/storage.objectViewer"
   }
   iac_places = {
-    "iac-org-state" = ["iac-org-ro", "iac-org-rw"]
-    "iac-outputs"   = ["iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw"]
+    "iac-org-state" = { "iac-org-ro" = "ro", "iac-org-rw" = "rw" }
+    "iac-outputs"   = { "iac-pf-ro" = "ro", "iac-pf-rw" = "ro" }
   }
 }
 
 resource "google_storage_bucket_iam_member" "iac" {
   for_each = merge([
-    for bucket, ids in local.iac_places : { for id in ids : "${bucket} ${id}" => { bucket = bucket, id = id } }
+    for bucket, ids in local.iac_places : { for id, access in ids : "${bucket} ${id}" => { bucket = bucket, id = id, access = access } }
   ]...)
   bucket = google_storage_bucket.fast[each.value.bucket].name
-  role   = local.iac_role[local.iac_accounts[each.value.id].mode]
+  role   = local.iac_role[each.value.access]
   member = "serviceAccount:${google_service_account.iac[each.value.id].email}"
 }
 

@@ -231,25 +231,6 @@ resource "google_service_account" "iac" {
   depends_on   = [google_project_service.seed]
 }
 
-# FAST's read-only storage role (FAST v61.0.0, organization/custom-roles/storage_viewer.yaml,
-# "a descoped version of storage.admin"), given to the read-only IaC accounts on their state
-# places. Made in the seed project, like Tackler's other custom roles, not on the organization
-# (docs/fast.md); same ID and permissions as FAST's.
-resource "google_project_iam_custom_role" "storage_viewer" {
-  project     = var.seed_project
-  role_id     = "storageViewer"
-  title       = "Storage viewer"
-  description = "FAST's read-only storage role: read a state place, write nothing"
-  permissions = [
-    "storage.buckets.get", "storage.buckets.getIamPolicy", "storage.buckets.getObjectInsights",
-    "storage.buckets.list", "storage.buckets.listEffectiveTags", "storage.buckets.listTagBindings",
-    "storage.managedFolders.get", "storage.managedFolders.getIamPolicy", "storage.managedFolders.list",
-    "storage.multipartUploads.list", "storage.multipartUploads.listParts", "storage.objects.get",
-    "storage.objects.getIamPolicy", "storage.objects.list",
-  ]
-  depends_on = [google_project_service.seed]
-}
-
 # Importing an App key takes two grants: import jobs live on the key ring, key versions on a
 # key. The ring role can't touch a key; the key role is granted on the App keys only, so
 # app-import can never add a version to a state key. Neither can sign, decrypt or destroy.
