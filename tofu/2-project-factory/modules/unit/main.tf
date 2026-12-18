@@ -17,9 +17,11 @@ variable "billing_account" {
 variable "projects" {
   description = "name → { services, integrity_tier, data_class }, from config/gcp/project-factory/ (folders/<unit>/<name>.yaml)."
   type = map(object({
-    services       = optional(list(string), [])
-    integrity_tier = string
-    data_class     = string
+    services                = optional(list(string), [])
+    integrity_tier          = string
+    data_class              = string
+    kms                     = optional(any, {})
+    workload_identity_pools = optional(any, {})
   }))
 
   validation {
@@ -59,9 +61,37 @@ module "project" {
   apis            = each.value.services
   integrity_tier  = each.value.integrity_tier
   data_class      = each.value.data_class
+  kms             = each.value.kms
+
+  workload_identity_pools = each.value.workload_identity_pools
 }
 
 output "projects" {
   description = "The unit's projects, by name."
   value       = { for name, p in module.project : name => p.project }
+}
+
+output "key_rings" {
+  description = "The unit's key rings, by <project>/<ring>."
+  value       = merge([for name, p in module.project : { for ring, r in p.key_rings : "${name}/${ring}" => r }]...)
+}
+
+output "keys" {
+  description = "The unit's keys, by <project>/<ring>/<key>."
+  value       = merge([for name, p in module.project : { for key, k in p.keys : "${name}/${key}" => k }]...)
+}
+
+output "pools" {
+  description = "The unit's workload identity pools, by <project>/<pool>."
+  value       = merge([for name, p in module.project : { for pool, v in p.pools : "${name}/${pool}" => v }]...)
+}
+
+output "providers" {
+  description = "The unit's workload identity providers, by <project>/<pool>/<provider>."
+  value       = merge([for name, p in module.project : { for k, v in p.providers : "${name}/${k}" => v }]...)
+}
+
+output "key_grants" {
+  description = "The grants on the unit's keys, by <project> <ring>/<key> <role> <member>."
+  value       = merge([for name, p in module.project : { for k, v in p.key_grants : "${name} ${k}" => v }]...)
 }

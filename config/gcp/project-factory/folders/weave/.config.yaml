@@ -4,8 +4,9 @@
 # to stage 2-project-factory (outputs/1-resman.json). The folder is named after the directory.
 #
 # Each other file folders/<unit>/<name>.yaml is a project of the unit, made by stage
-# 2-project-factory in the unit's folder (docs/design.md, Stage 2-project-factory). None yet; add one when a
-# need comes up, e.g. folders/weave/example.yaml:
+# 2-project-factory in the unit's folder (docs/design.md, Stage 2-project-factory), such as
+# loom.yaml (Loom's project, with its key and GitHub identity). A project needs no more than,
+# e.g. folders/weave/example.yaml:
 #   services: [run.googleapis.com]
 #   integrity_tier: product
 #   data_class: internal

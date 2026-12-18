@@ -1,0 +1,48 @@
+# Loom's project in unit weave (tunnel49/loom, the AI factory): display name t49-weave-loom, ID
+# t49-<6 random characters> (docs/fast.md). Made by stage 2-project-factory (spec unit-projects).
+#
+# It holds the key that Loom's agent sandbox wraps each run artifact's data key with (envelope
+# encryption; loom docs/sandbox.md, "Every artifact is encrypted"; tackler#213): anyone signed in
+# to GitHub can download a public repository's artifacts, so only the pipeline's trusted jobs on
+# main may use the key. They reach it through workload identity, no key or credential in GitHub.
+services:
+  - cloudkms.googleapis.com
+  - iam.googleapis.com
+  - sts.googleapis.com
+integrity_tier: control
+data_class: confidential
+
+# GitHub Actions' tokens from tunnel49/loom on main only, pinned by name, repository ID and owner
+# ID (a repository made later under the same name, or moved to another owner, isn't trusted), as
+# Tackler's own provider in stage 0. attribute.repo_env names a run's environment for the key's
+# grants.
+workload_identity_pools:
+  github:
+    providers:
+      loom:
+        identity_provider:
+          oidc:
+            template: github
+        attribute_condition: >-
+          assertion.repository == 'tunnel49/loom'
+          && assertion.repository_id == '1489577150'
+          && assertion.repository_owner_id == '4225280'
+          && assertion.ref == 'refs/heads/main'
+        attribute_mapping:
+          attribute.repo_env: "assertion.repository + ':' + assertion.environment"
+
+# The sandbox's artifact key (key ring and key named t49-<6 random characters>; label
+# tackler-role=sandbox-artifacts): encrypt and decrypt only, for one GitHub environment per
+# trusted job of the pipeline, each restricted to main in tunnel49/loom. GitHub's token names no
+# job, so the environment is the binding. verify comes once that job exists.
+kms:
+  keyrings:
+    sandbox:
+      location: europe-north1
+      keys:
+        artifacts:
+          iam:
+            roles/cloudkms.cryptoKeyEncrypterDecrypter:
+              - $github_environment:github/tunnel49/loom:prepare
+              - $github_environment:github/tunnel49/loom:act
+              - $github_environment:github/tunnel49/loom:finalize

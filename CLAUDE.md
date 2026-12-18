@@ -42,7 +42,8 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      .config.yaml, billing-accounts/default.yaml (groups, stages); stages:
                      the read-write identities' roles, groups: the groups' roles; project-factory/: the units in FAST's
                      project-factory dataset, folders/<unit>/.config.yaml a unit (stage 1's
-                     folder), folders/<unit>/<name>.yaml one of its projects (stage 2-project-factory))
+                     folder), folders/<unit>/<name>.yaml one of its projects with its keys and GitHub
+                     identities (stage 2-project-factory; weave/loom.yaml: Loom's sandbox key))
 tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 1-resman, 2-project-factory (the
                      unit projects), 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made

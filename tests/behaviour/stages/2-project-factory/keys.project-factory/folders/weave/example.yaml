@@ -1,0 +1,24 @@
+services:
+- run.googleapis.com
+- storage.googleapis.com
+integrity_tier: product
+data_class: internal
+kms:
+  keyrings:
+    vault:
+      location: europe-north1
+      keys:
+        files:
+          iam:
+            roles/cloudkms.cryptoKeyEncrypterDecrypter:
+            - $github_environment:github/acme/demo:build
+workload_identity_pools:
+  github:
+    providers:
+      demo:
+        identity_provider:
+          oidc:
+            template: github
+        attribute_condition: assertion.repository == 'acme/demo' && assertion.ref == 'refs/heads/main'
+        attribute_mapping:
+          attribute.repo_env: "assertion.repository + ':' + assertion.environment"
