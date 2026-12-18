@@ -7,7 +7,7 @@
 
 ## 2. The bootstrap run
 
-- [ ] 2.1 Scenario "The seed project is taken into stage 0"
+- [x] 2.1 Scenario "The seed project is taken into stage 0"
 
 ## 3. The live seed project
 

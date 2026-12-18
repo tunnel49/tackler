@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
@@ -320,6 +322,34 @@ func TestStage0IsAppliedWhole(t *testing.T) {
 	_, ai := firstCall(res, isApply)
 	if ai < pi {
 		t.Errorf("applied before planning")
+	}
+}
+
+// Scenario: The seed project is taken into stage 0
+func TestTheSeedProjectIsTakenIntoStage0(t *testing.T) {
+	// The move fails, so the copy of the code the run planned is still there to read. The clone's
+	// state maintenance imports another organization's seed project.
+	res := runNew(t, newOrg{fail: stopMove, plant: map[string]string{
+		"tofu/0-bootstrap/maintenance.tf":                       "# 2026-12-18: the live organization's seed project\nimport {\n  to = google_project.seed\n  id = \"t49-live00\"\n}\n",
+		"tofu/0-bootstrap/imports/2026-12-18-seed-project.json": `{"to":"google_project.seed","id":"t49-live00","provider":"provider[\\"registry.opentofu.org/hashicorp/google\\"]","schema_version":1,"attributes":{}}`,
+	}})
+	plan, i := firstCall(res, isPlan)
+	if i < 0 {
+		t.Fatalf("no plan\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	}
+	blocks, err := stage.FindImports(plan.Dir)
+	if err != nil {
+		t.Fatalf("the planned code's import blocks can't be read: %v", err)
+	}
+	var got []string
+	for _, b := range blocks {
+		got = append(got, b.To+" "+b.ID)
+	}
+	if want := []string{"google_project.seed \"" + newSeed + "\""}; !slices.Equal(got, want) {
+		t.Errorf("the planned code imports %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(plan.Dir, "imports")); err == nil {
+		t.Errorf("the planned code holds the clone's imports/")
 	}
 }
 
