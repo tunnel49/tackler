@@ -1,7 +1,6 @@
-# Scenario: Main's unit lists no project
+# Scenario: Main's units list Loom's project only
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the repository's config/gcp/project-factory/. The Go test reads the plan (tofu test
-# -verbose prints it): it adds nothing.
+# Runs with the repository's config/gcp/project-factory/.
 
 mock_provider "google" {}
 
@@ -18,6 +17,11 @@ override_data {
   values = { content = "{\"units\":{\"weave\":\"222222222222\",\"lab\":\"333333333333\"}}" }
 }
 
-run "mains_unit_lists_no_project" {
+run "mains_units_list_looms_project_only" {
   command = plan
+
+  assert {
+    condition     = [for p in flatten([for u in module.unit : values(u.projects)]) : "${p.name} in ${p.folder_id}"] == ["t49-weave-loom in 222222222222"]
+    error_message = "the stage does not plan exactly one project, t49-weave-loom in folder 222222222222"
+  }
 }

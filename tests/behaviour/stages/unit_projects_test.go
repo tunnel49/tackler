@@ -13,18 +13,15 @@ import (
 	"testing"
 )
 
-// Requirement: Stage 2 makes each listed project in its unit's folder
+// Requirement: Stage 2 makes exactly the listed projects, each in its unit's folder
 
-// Scenario: Main's unit lists no project
-// (The plan succeeds and adds nothing: no project.)
-func TestMainsUnitListsNoProject(t *testing.T) {
+// Scenario: Main's units list Loom's project only
+func TestMainsUnitsListLoomsProjectOnly(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "Main's unit lists no project",
-		stage:   "2-project-factory",
-		file:    "main-unit-no-project.tftest.hcl",
-		planRun: "mains_unit_lists_no_project",
-		want:    []string{"No changes."},
+		name:  "Main's units list Loom's project only",
+		stage: "2-project-factory",
+		file:  "main-units-loom-only.tftest.hcl",
 	})
 }
 
