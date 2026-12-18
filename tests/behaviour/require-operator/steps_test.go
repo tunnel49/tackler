@@ -12,7 +12,7 @@ import (
 )
 
 // spec is the require-operator spec, run as this command's behaviour test.
-const spec = "../../../openspec/changes/run-require-operator-spec/specs/require-operator/spec.md"
+const spec = "../../../openspec/specs/require-operator/spec.md"
 
 // TestSpec runs every scenario of the require-operator spec through the step definitions below.
 func TestSpec(t *testing.T) {

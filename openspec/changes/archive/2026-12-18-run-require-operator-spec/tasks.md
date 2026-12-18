@@ -17,4 +17,4 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 CLAUDE.md names the runner in test support and the require-operator spec as run by it
+- [x] 3.1 CLAUDE.md names the runner in test support and the require-operator spec as run by it
