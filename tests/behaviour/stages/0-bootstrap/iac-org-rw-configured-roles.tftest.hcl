@@ -1,5 +1,5 @@
 # Scenario: iac-org-rw holds stage 0's and stage 1's configured roles
-# (openspec/changes/fast-iac-stage-roles/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md.)
 # Runs with configured-roles.org-setup/: bootstrap-rw one role on the seed project, one on the
 # organization and one on the billing account, resman-rw one on the units folder.
 

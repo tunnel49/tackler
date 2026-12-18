@@ -1,6 +1,6 @@
 # Scenario: Configured roles reach the read-write identities
 # (openspec/specs/stage-access/spec.md, as modified by
-# openspec/changes/fast-iac-stage-roles/specs/stage-access/spec.md.)
+# openspec/specs/stage-access/spec.md.)
 # Runs with configured-roles.org-setup/. Reads the grants to the tackler-* identities only
 # (FAST's IaC accounts' are iac-org-rw-configured-roles.tftest.hcl's).
 

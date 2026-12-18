@@ -1,5 +1,5 @@
 # Scenario: A FAST account holds nothing else
-# (openspec/changes/fast-iac-stage-roles/specs/stage-access/spec.md.) With the repository's
+# (openspec/specs/stage-access/spec.md.) With the repository's
 # configuration: a read-write account's configured roles (the stage grants keyed by it) are its
 # stages'; which ones is checked with test configurations (iac-*-configured-roles.tftest.hcl). Every grant resource of stage 0 (design.md Decision 6's
 # addresses, tests/behaviour/stages/code_test.go) is read, with the repository's configuration;

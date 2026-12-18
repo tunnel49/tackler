@@ -1,5 +1,5 @@
 # Scenario: iac-pf-rw holds the project factory's configured roles
-# (openspec/changes/fast-iac-stage-roles/specs/stage-access/spec.md.)
+# (openspec/specs/stage-access/spec.md.)
 # Runs with iac-stage-roles.org-setup/: project-factory-rw one role on the units folder and one on
 # the billing account, workloads-rw one on the seed project.
 

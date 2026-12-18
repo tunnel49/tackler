@@ -130,7 +130,7 @@ only what stage 1 hands on, `outputs/1-resman.json`, and SHALL read what stage 0
 
 #### Scenario: Configured roles reach the read-write identities
 - **WHEN** stage 0 is planned with the test inputs and a configuration giving `bootstrap-rw` one role on the seed project, one on the organization and one on the billing account, and `resman-rw` one on the `units` folder
-- **THEN** exactly those four grants are planned, the first three each on the object the test inputs name and `resman-rw`'s on the `units` folder stage 0 makes
+- **THEN** exactly those four grants to `tackler-*` identities are planned, the first three each on the object the test inputs name and `resman-rw`'s on the `units` folder stage 0 makes
 
 ### Requirement: The configuration cannot widen a read-only identity
 An entry in `config/gcp/org-setup/` that would give a read-only identity, or an identity that is not
@@ -235,22 +235,6 @@ identity.
 - **THEN** `tackler-web` holds `roles/secretmanager.secretAccessor` on the secret `github-app-signin` and `projects/t49-seedaa/roles/tacklerKeyLister` on the key ring
 - **AND** no other planned grant names `tackler-web`
 
-### Requirement: FAST's IaC accounts hold only their key and state places
-Each of FAST's IaC accounts SHALL be able to encrypt and decrypt with its stage's state key
-(`iac-org-*` with stage `0-bootstrap`'s, `iac-pf-*` with `2-project-factory`'s, `iac-github-*`
-with `2-workloads`'s) and with no other key. Until its stage moves to it, it SHALL hold no other
-grant than its state places: no access to the state bucket and no role on a project, folder,
-the organization or the billing account.
-
-#### Scenario: A FAST account uses its stage's key and no other
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-bootstrap`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
-- **AND** no planned grant names any of them on another key
-
-#### Scenario: A FAST account has no role beyond its state yet
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, and its grants on FAST's state buckets or a managed folder in them
-
 ### Requirement: FAST's IaC accounts reach only their state's objects
 A stage's read-write IaC account SHALL hold `roles/storage.objectUser` on its stage's state
 place and its read-only account `roles/storage.objectViewer`: `iac-org-state` for stage 0, the
@@ -278,3 +262,38 @@ on FAST's buckets or the managed folders.
 #### Scenario: No IaC account manages a state place
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folders, and no planned grant has a condition there
+
+### Requirement: FAST's IaC accounts hold only their key, state places and stages' roles
+Each of FAST's IaC accounts SHALL be able to encrypt and decrypt with its stage's state key
+(`iac-org-*` with stage `0-bootstrap`'s, `iac-pf-*` with `2-project-factory`'s, `iac-github-*`
+with `2-workloads`'s) and with no other key. Beyond its state places, a read-only IaC account
+SHALL hold no grant, and a read-write one only its stages' configured roles.
+
+#### Scenario: A FAST account uses its stage's key and no other
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-bootstrap`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
+- **AND** no planned grant names any of them on another key
+
+#### Scenario: A FAST account holds nothing else
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
+- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, and, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, the grants of their stages' configured roles
+- **AND** no grant on the state bucket itself names any of them
+
+### Requirement: FAST's read-write IaC accounts hold their stages' configured roles
+Each role `config/gcp/org-setup/` gives under `stages:` SHALL also be granted, on the same
+object, to the read-write IaC account standing for that stage: `iac-org-rw` for `bootstrap-rw`
+and `resman-rw`, `iac-pf-rw` for `project-factory-rw`,
+`iac-github-rw` for `workloads-rw`.
+
+#### Scenario: iac-org-rw holds stage 0's and stage 1's configured roles
+- **WHEN** stage 0 is planned with the test inputs and a configuration giving `bootstrap-rw` one role on the seed project, one on the organization and one on the billing account, and `resman-rw` one on the `units` folder
+- **THEN** `iac-org-rw` holds each of those four roles on the same object as the `tackler-*` identity it was configured for, and no other role on a project, folder, the organization or the billing account
+
+#### Scenario: iac-pf-rw holds the project factory's configured roles
+- **WHEN** stage 0 is planned with the test inputs and a configuration giving `project-factory-rw` one role on the `units` folder and one on the billing account
+- **THEN** `iac-pf-rw` holds those two roles on the `units` folder stage 0 makes and on the billing account the test inputs name, and no other role on a project, folder, the organization or the billing account
+
+#### Scenario: iac-github-rw holds the workloads stage's configured roles
+- **WHEN** stage 0 is planned with the test inputs and a configuration giving `workloads-rw` one role on the seed project
+- **THEN** `iac-github-rw` holds that role on the seed project the test inputs name, and no other role on a project, folder, the organization or the billing account
+- **AND** none of the sign-in service's deploy grants `tackler-workloads-rw` holds beyond its configured roles names `iac-github-rw`
