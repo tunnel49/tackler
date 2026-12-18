@@ -26,3 +26,16 @@ The bootstrap run plans stage 0 from a copy of the clone. In that copy it leaves
 `maintenance.tf` and `imports/` (they name the live organization's objects) and writes an
 `import` block for `google_project.seed` with the seed project it runs in, removed with the
 local-state override after the apply. The import is part of the plan it shows and applies.
+
+### Decision 4: Stage tests leave the live imports out
+
+A stage test plans from no live state, and `mock_provider` can't import (OpenTofu crashes on an
+import in a test), so the stage test harness takes `import` blocks out of its copy of
+`maintenance.tf`. The description is still checked by ci's rules and Plan's schema check.
+
+### Decision 5: The labels as the live project has them
+
+The live seed project already carries `tackler-role=seed`, `integrity-tier=control`,
+`data-class=internal` and `managed-by=tackler` (set by hand); stage 0 keeps those values and adds
+`tackler-stage=0-bootstrap`. An import records `labels` and `terraform_labels` empty and every
+live label in `effective_labels` (provider 8.12.0), as the description holds them.
