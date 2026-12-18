@@ -59,3 +59,15 @@ func TestAKeyGrantedToAGitHubEnvironment(t *testing.T) {
 		units: "keys.project-factory",
 	})
 }
+
+// Requirement: Loom's project holds the sandbox's artifact key
+
+// Scenario: The sandbox's key, for Loom's main environments only
+func TestTheSandboxsKeyForLoomsMainEnvironmentsOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The sandbox's key, for Loom's main environments only",
+		stage: "2-project-factory",
+		file:  "loom-sandbox-key.tftest.hcl",
+	})
+}

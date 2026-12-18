@@ -1,0 +1,40 @@
+# Loom's project in unit weave (tunnel49/loom, the AI factory): display name t49-weave-loom, ID
+# t49-<6 random characters> (docs/fast.md). Made by stage 2-project-factory (spec unit-projects).
+#
+# It holds the key that Loom's agent sandbox wraps each run artifact's data key with (envelope
+# encryption; loom docs/sandbox.md, "Every artifact is encrypted"; tackler#213): anyone signed in
+# to GitHub can download a public repository's artifacts, so only the pipeline's trusted jobs on
+# main may use the key. They reach it through workload identity, no key or credential in GitHub.
+services:
+  - cloudkms.googleapis.com
+  - iam.googleapis.com
+  - sts.googleapis.com
+integrity_tier: control
+data_class: confidential
+
+# GitHub Actions' tokens from tunnel49/loom, pinned by name, repository ID and owner ID, on
+# main only: the stage builds the condition (docs/fast.md).
+workload_identity_pools:
+  github:
+    providers:
+      loom:
+        github:
+          repository: tunnel49/loom
+          repository_id: "1489577150"
+          owner_id: "4225280"
+
+# The sandbox's artifact key (key ring and key named t49-<6 random characters>; label
+# tackler-role=sandbox-artifacts): encrypt and decrypt only, for one GitHub environment per
+# trusted job of the pipeline, each restricted to main in tunnel49/loom. GitHub's token names no
+# job, so the environment is the binding. verify comes once that job exists.
+kms:
+  keyrings:
+    sandbox:
+      location: europe-north1
+      keys:
+        artifacts:
+          iam:
+            roles/cloudkms.cryptoKeyEncrypterDecrypter:
+              - $github_environment:github/tunnel49/loom:prepare
+              - $github_environment:github/tunnel49/loom:run
+              - $github_environment:github/tunnel49/loom:finalize
