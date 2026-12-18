@@ -496,6 +496,7 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.run_deployer":              "stage-access",
 	"google_project_iam_member.run_lister":                "stage-access",
 	"google_project_iam_member.project_updater":           "stage-access",
+	"google_project_iam_member.bucket_lister":             "stage-access",
 	"google_organization_iam_member.stage":                "stage-access",
 	"google_folder_iam_member.stage":                      "stage-access",
 	"google_billing_account_iam_member.stage":             "stage-access",

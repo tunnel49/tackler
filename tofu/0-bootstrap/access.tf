@@ -46,6 +46,14 @@ resource "google_kms_key_ring_iam_member" "list_keys" {
   member      = local.environment.plan
 }
 
+# Plan and approved Apply runs list the seed project's buckets to find a state place by label.
+resource "google_project_iam_member" "bucket_lister" {
+  for_each = { for env in ["plan", "apply"] : env => local.environment[env] }
+  project  = var.seed_project
+  role     = google_project_iam_custom_role.bucket_lister.name
+  member   = each.value
+}
+
 # app-import: import jobs on the ring, new versions on the App keys only (never a state key).
 resource "google_kms_key_ring_iam_member" "app_import" {
   key_ring_id = google_kms_key_ring.tackler.id
