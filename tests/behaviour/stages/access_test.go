@@ -247,6 +247,19 @@ func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
 	})
 }
 
+// Requirement: FAST's read-write IaC accounts hold their stages' configured roles
+
+// Scenario: iac-org-rw holds stage 0's and stage 1's configured roles
+func TestIacOrgRwHoldsStage0sAndStage1sConfiguredRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:   "iac-org-rw holds stage 0's and stage 1's configured roles",
+		stage:  "0-bootstrap",
+		file:   "iac-org-rw-configured-roles.tftest.hcl",
+		config: "configured-roles.org-setup",
+	})
+}
+
 // Requirement: The configuration cannot widen a read-only identity
 
 // Scenario: A role for a read-only identity is refused
