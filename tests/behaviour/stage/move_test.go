@@ -139,3 +139,22 @@ func TestPlanSealsAMove(t *testing.T) {
 	section := sectionFrom(res.Summary, "## Stage 2-project-factory")
 	mentions(t, section, "State moves from "+oldObject+" to "+newObject)
 }
+
+// Scenario: A move already done is not sealed again
+func TestAMoveAlreadyDoneIsNotSealedAgain(t *testing.T) {
+	res := sealRun(t, planRun{files: map[string]string{placeFile: movePlace}, answers: moveRules(true)})
+	succeeded(t, res)
+	in := initIn(t, res.Calls, res.Rel, pfDir)
+	mentions(t, strings.Join(in.Args, " "), "-backend-config=bucket="+newBucket, "-backend-config=prefix=2-project-factory")
+	if got := tokenOf(in); got != pfNewROTok {
+		t.Errorf("planned with token %q, want %s's (%s)", got, pfNewRO, pfNewROTok)
+	}
+	if res.Exists(sealed) {
+		t.Errorf("a stage was sealed:\n%s", res.Summary)
+	}
+	section := sectionFrom(res.Summary, "## Stage 2-project-factory")
+	mentions(t, section, "Changes: none")
+	if strings.Contains(section, "State moves") {
+		t.Errorf("the section says the state moves:\n%s", section)
+	}
+}
