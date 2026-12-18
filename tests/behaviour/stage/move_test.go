@@ -261,3 +261,46 @@ func TestApplyMovesTheStateThenApplies(t *testing.T) {
 		t.Errorf("the state was copied after the new plan:\n%s", callList(res))
 	}
 }
+
+// --- Requirement: A move that can't be done safely applies nothing ---
+
+// moveStopped checks that a move's apply stopped with one ::error:: line, applied nothing and
+// wrote nothing to the old state, and returns the line.
+func moveStopped(t *testing.T, res inproc.Result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	nothingApplied(t, res)
+	if got := writesTo(res, oldObject); len(got) != 0 {
+		t.Errorf("the old state was written: %s", got[0].Line())
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Fatalf("want one ::error:: line, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	return lines[0]
+}
+
+// Scenario: The state changed between Plan and Apply
+func TestTheStateChangedBetweenPlanAndApply(t *testing.T) {
+	res := moveApply(t, fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe", oldObject))
+	msg := moveStopped(t, res)
+	mentions(t, msg, "state of stage 2-project-factory has changed since it was planned")
+	if got := writesTo(res, newObject); len(got) != 0 {
+		t.Errorf("the state was copied: %s", got[0].Line())
+	}
+	if len(calls(res, "gcloud", "storage", "cat")) != 0 {
+		t.Errorf("the old state was read for a copy:\n%s", callList(res))
+	}
+}
+
+// Scenario: A failed copy applies nothing
+func TestAFailedCopyAppliesNothing(t *testing.T) {
+	res := moveApply(t, fakecli.Prefix(fakecli.Answer{Stderr: preFailed, Exit: 1}, "gcloud", "storage", "cp", "-", newObject))
+	msg := moveStopped(t, res)
+	mentions(t, msg, "HTTPError 412: At least one of the pre-conditions you specified did not hold.", "nothing was applied to stage 2-project-factory")
+	if len(calls(res, "tofu", "plan")) != 0 {
+		t.Errorf("a new plan was made after the failed copy:\n%s", callList(res))
+	}
+}

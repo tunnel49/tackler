@@ -11,8 +11,8 @@
 ## 3. Apply
 
 - [x] 3.1 Scenario "Apply moves the state, then applies"
-- [ ] 3.2 Scenario "The state changed between Plan and Apply"
-- [ ] 3.3 Scenario "A failed copy applies nothing"
+- [x] 3.2 Scenario "The state changed between Plan and Apply"
+- [x] 3.3 Scenario "A failed copy applies nothing"
 
 ## 4. Documentation
 
