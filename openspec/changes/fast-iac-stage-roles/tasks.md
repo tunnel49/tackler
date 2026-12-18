@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario "Configured roles reach the read-write identities" (counts the `tackler-*` grants only)
 - [x] 1.3 Scenario "iac-pf-rw holds the project factory's configured roles"
 - [x] 1.4 Scenario "iac-github-rw holds the workloads stage's configured roles"
-- [ ] 1.5 Scenario "A FAST account holds nothing else" (replaces "A FAST account has no role beyond its state yet")
+- [x] 1.5 Scenario "A FAST account holds nothing else" (replaces "A FAST account has no role beyond its state yet")
 
 ## 2. Documentation
 
