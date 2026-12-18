@@ -131,4 +131,4 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, with their stage's key, state places and, for `-rw`, the configured roles of the `tackler-*-rw` they stand for, kept under the `tackler-*` keys in `config/gcp/org-setup/`, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused; `iac-org-*` and `iac-pf-*` reach their state objects there, the GitHub stage's place comes when it moves) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
-| Display names | `t49-seed`, `t49-logs` | `t49-prod-iac-core-0`, `t49-prod-audit-logs-0` |
+| Seed project display name | `t49-seed` on the live seed project (stage 0 doesn't hold it yet; the bootstrap guide asks new ones for FAST's name) | `t49-prod-iac-core-0` |

@@ -6,4 +6,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 docs/bootstrap.md (the seed project's and logs project's display names), docs/design.md, docs/fast.md
+- [x] 2.1 docs/bootstrap.md (the seed project's and logs project's display names), docs/design.md, docs/fast.md
