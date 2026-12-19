@@ -1,8 +1,11 @@
 # Folder units: what each stage's read-write service account may do there, beyond its state
 # (tofu/0-bootstrap/access.tf; read-write identities only, as in organization/.config.yaml).
 # Stage 1 is confined to this folder. Stage 2-project-factory makes the units' projects with
-# main's four unit roles, held here and so inherited by every unit folder (FAST gives its project
-# factory owner on its teams folder; docs/fast.md).
+# main's four unit roles and the roles for what a project file may list (keys, workload identity
+# pools), held here and so inherited by every unit folder and project. Being a project's creator
+# counts for nothing: every resource type stage 2-project-factory declares needs its role here or
+# on the billing account (tests/behaviour/stages/stage_roles_test.go). FAST gives its project
+# factory owner on its teams folder; docs/fast.md.
 stages:
   resman-rw:
     - roles/resourcemanager.folderAdmin
@@ -11,3 +14,5 @@ stages:
     - roles/resourcemanager.projectIamAdmin
     - roles/serviceusage.serviceUsageAdmin
     - roles/resourcemanager.folderViewer
+    - roles/cloudkms.admin                 # a unit project's key rings, keys and their grants
+    - roles/iam.workloadIdentityPoolAdmin  # a unit project's workload identity pools and providers
