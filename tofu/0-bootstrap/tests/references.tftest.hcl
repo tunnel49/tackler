@@ -244,8 +244,8 @@ run "state_bucket_grants_name_the_account_by_reference" {
     error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
   }
   assert {
-    condition     = length(google_storage_bucket_iam_member.outputs) == 2 && alltrue([for k, g in google_storage_bucket_iam_member.outputs : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
-    error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email"
+    condition     = length(google_storage_bucket_iam_member.outputs) == 4 && alltrue([for k, g in google_storage_bucket_iam_member.outputs : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email or google_service_account.iac[k].email"
   }
 }
 

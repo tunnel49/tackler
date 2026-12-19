@@ -185,12 +185,17 @@ resource "google_storage_bucket_iam_member" "state" {
 }
 
 # outputs/ carries the values stage 1 hands on (resman-rw writes outputs/1-resman.json, above);
-# stage 2-project-factory reads them, in Plan too. No other identity does.
+# stage 2-project-factory reads them, in Plan too. No other identity does. FAST's iac-pf-* read
+# them as well, so the stage still finds them once its state has moved to their place
+# (tackler#219); they move to iac-outputs when stage 1 folds into stage 0 (tackler#175).
 resource "google_storage_bucket_iam_member" "outputs" {
-  for_each = { for k, sa in local.service_accounts : k => sa if sa.stage == "project-factory" }
-  bucket   = google_storage_bucket.state.name
-  role     = "roles/storage.objectViewer"
-  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  for_each = merge(
+    { for k, sa in local.service_accounts : k => sa if sa.stage == "project-factory" },
+    { for k, sa in local.iac_accounts : k => sa if sa.stage == "project-factory" },
+  )
+  bucket = google_storage_bucket.state.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${local.accounts[each.key].email}"
   condition {
     title      = "outputs only"
     expression = "resource.name.startsWith(\"${local.bucket_object}outputs/\")"

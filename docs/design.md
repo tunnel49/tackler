@@ -43,7 +43,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
   stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
   that object's name only), and `tackler-project-factory-ro` reads `outputs/`, the values stage 1 hands
-  on.
+  on. So do FAST's `iac-pf-ro` and `iac-pf-rw`, so the project factory stage still finds them once
+  its state has moved to their place (tackler#219), until the values move to `iac-outputs`
+  (tackler#175).
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   read-only identities (`tackler-*` and FAST's `iac-*`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and

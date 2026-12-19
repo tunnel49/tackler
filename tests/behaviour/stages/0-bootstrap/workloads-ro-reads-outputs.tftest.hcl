@@ -87,13 +87,47 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
-# form; a file that checks their grants gives each its own.
+# FAST's IaC accounts, each its own stand-in (this file checks the project factory's grants).
 override_resource {
-  target = google_service_account.iac
+  target = google_service_account.iac["iac-org-ro"]
   values = {
-    email = "iac@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -162,5 +196,13 @@ run "workloads_ro_reads_the_handed_on_values" {
   assert {
     condition     = try(google_storage_bucket_iam_member.outputs["project-factory-ro"].member == "serviceAccount:tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["project-factory-ro"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["project-factory-ro"].role == "roles/storage.objectViewer" && strcontains(google_storage_bucket_iam_member.outputs["project-factory-ro"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/"), false)
     error_message = "tackler-project-factory-ro may not read the objects under outputs/ (google_storage_bucket_iam_member.outputs[\"project-factory-ro\"]: roles/storage.objectViewer, condition on projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
+  }
+  assert {
+    condition     = try(google_storage_bucket_iam_member.outputs["iac-pf-ro"].member == "serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["iac-pf-ro"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["iac-pf-ro"].role == "roles/storage.objectViewer" && google_storage_bucket_iam_member.outputs["iac-pf-ro"].condition[0].expression == "resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/\")", false)
+    error_message = "iac-pf-ro may not read the objects under outputs/ in the state bucket, and only those (google_storage_bucket_iam_member.outputs[\"iac-pf-ro\"]: roles/storage.objectViewer, condition on projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
+  }
+  assert {
+    condition     = try(google_storage_bucket_iam_member.outputs["iac-pf-rw"].member == "serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.outputs["iac-pf-rw"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.outputs["iac-pf-rw"].role == "roles/storage.objectViewer" && google_storage_bucket_iam_member.outputs["iac-pf-rw"].condition[0].expression == "resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/\")", false)
+    error_message = "iac-pf-rw may not read the objects under outputs/ in the state bucket, and only those (google_storage_bucket_iam_member.outputs[\"iac-pf-rw\"]: roles/storage.objectViewer, condition on projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/)"
   }
 }

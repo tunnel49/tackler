@@ -39,14 +39,15 @@ account, no bucket settings, no other stage's state or key, and no create, repla
 - **AND** none lets it act as another identity, sign with a key or read a secret
 
 ### Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
-The read-only identity of stage `2-project-factory`, `tackler-project-factory-ro`, SHALL be
-able to read the values stage 1 hands on in the bucket (`outputs/`); no other read-only
+The read-only identities of stage `2-project-factory`, `tackler-project-factory-ro` and FAST's
+`iac-pf-ro`, SHALL be able to read the values stage 1 hands on in the bucket (`outputs/`), and
+so SHALL the stage's read-write IaC account `iac-pf-rw`; no other read-only
 identity SHALL, `tackler-workloads-ro` included, and
 `tackler-resman-ro` SHALL read under `outputs/` only what stage 0 hands on.
 
 #### Scenario: Stage 2's read-only identity reads the handed-on values
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-project-factory-ro` may read the objects under `outputs/` in the state bucket
+- **THEN** `tackler-project-factory-ro`, `iac-pf-ro` and `iac-pf-rw` may each read the objects under `outputs/` in the state bucket, and only those
 - **AND** no planned grant of the state bucket lets `tackler-workloads-ro` read under `outputs/`
 
 #### Scenario: Earlier read-only identities don't read the handed-on values
@@ -267,7 +268,8 @@ on FAST's buckets or the managed folders.
 Each of FAST's IaC accounts SHALL be able to encrypt and decrypt with its stage's state key
 (`iac-org-*` with stage `0-bootstrap`'s, `iac-pf-*` with `2-project-factory`'s, `iac-github-*`
 with `2-workloads`'s) and with no other key. Beyond its state places, a read-only IaC account
-SHALL hold no grant, and a read-write one only its stages' configured roles.
+SHALL hold no grant, and a read-write one only its stages' configured roles, but for the
+project factory's two accounts' read of the values stage 1 hands on.
 
 #### Scenario: A FAST account uses its stage's key and no other
 - **WHEN** stage 0 is planned with the test inputs
@@ -276,8 +278,8 @@ SHALL hold no grant, and a read-write one only its stages' configured roles.
 
 #### Scenario: A FAST account holds nothing else
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, and, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, the grants of their stages' configured roles
-- **AND** no grant on the state bucket itself names any of them
+- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw` the grants of their stages' configured roles, and for `iac-pf-ro` and `iac-pf-rw` their read of `outputs/` in the state bucket
+- **AND** no other grant on the state bucket names any of them
 
 ### Requirement: FAST's read-write IaC accounts hold their stages' configured roles
 Each role `config/gcp/org-setup/` gives under `stages:` SHALL also be granted, on the same
