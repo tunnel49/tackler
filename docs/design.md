@@ -15,7 +15,8 @@ before the stage's directory exists; a stage added later gets its key's name fro
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
 A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
-change `stage-state-move`): a bucket of the seed project by its `tackler-role` label (`state` is
+change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
+`2-project-factory/` in `iac-stage-state`, tackler#222): a bucket of the seed project by its `tackler-role` label (`state` is
 `STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
