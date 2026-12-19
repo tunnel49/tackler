@@ -272,7 +272,8 @@ the run after its Apply.
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
 here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
 after `1-resman` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
-read-write identity's roles are configuration: main's four unit roles on the folder `units`
+read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
+`iam.workloadIdentityPoolAdmin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
 `billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-workloads`'
 identities hold none of this any more, nor the read of `outputs/` (change
@@ -312,8 +313,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
   for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
   direct workload identity federation, no service account in between. The read-write identity
-  makes these as the project's owner: Google makes a project's creator its owner (change
-  `project-keys-and-github-identity`, design.md).
+  makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
+  project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
 - **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
   source (`google_storage_bucket_object_content`, the stage's only one), as stage 1 reads stage
   0's object. A unit not handed on yet gets no projects, and a `check` names it in the plan's

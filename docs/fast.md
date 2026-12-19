@@ -51,10 +51,10 @@ Tackler's own `integrity_tier` and `data_class`, which become labels.
 
 Stage `2-project-factory`'s read-write identity holds main's four unit roles on `units`
 (`projectCreator`, `projectIamAdmin`, `serviceUsageAdmin`, `folderViewer`, inherited by each
-unit folder) and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its
-teams folder: making a unit project needs no more. In the projects it makes, it is owner as
-their creator (Google's default), which covers their key rings, keys, workload identity pools
-and the grants on them.
+unit folder), `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` for what a project file may
+list, and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its teams
+folder. Being a project's creator (owner, by Google's default) is not relied on: a stage test
+checks that every resource type the stage declares has its role configured.
 
 A project file may also list FAST's `kms.keyrings` (location, keys, a key's `iam`) and
 `workload_identity_pools` (template `github`, `attribute_condition`, `attribute_mapping`), with
