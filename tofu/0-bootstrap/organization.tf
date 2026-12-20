@@ -1,8 +1,23 @@
 # The organization's objects stage 0 makes (docs/design.md, Stage 0): folder units, which holds
-# the units stage 1 makes. Its configured roles are granted in access.tf, by reference.
+# a folder for each unit. Its configured roles are granted in access.tf, by reference.
 resource "google_folder" "units" {
   display_name = "units"
   parent       = "organizations/${var.org_id}"
+}
+
+# One folder for each unit, directly inside the folder units. The units are in FAST's
+# project-factory dataset (config/gcp/project-factory/, FAST v61.0.0): each
+# folders/<unit>/.config.yaml is a unit. Read from the repository, not from Google Cloud.
+resource "google_folder" "unit" {
+  for_each     = { for c in fileset("${path.module}/../../config/gcp/project-factory", "folders/*/.config.yaml") : split("/", c)[1] => {} }
+  display_name = each.key
+  parent       = google_folder.units.name
+
+  # A unit taken out of config/gcp/project-factory/ keeps its folder: a plan that would delete
+  # one fails.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # The organization baseline (spec organization-baseline): folder foundation holds what every
@@ -149,10 +164,14 @@ resource "google_essential_contacts_contact" "org" {
   }
 }
 
-# What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
+# What stage 0 hands on: the units folder's ID and the unit folders' IDs by unit, in the state
+# bucket. Stage 1 passes the unit folders on until the project factory reads them here (tackler#175).
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
   name         = "outputs/0-bootstrap.json"
   content_type = "application/json"
-  content      = jsonencode({ units_folder = google_folder.units.folder_id })
+  content = jsonencode({
+    units_folder = google_folder.units.folder_id
+    units        = { for unit, folder in google_folder.unit : unit => folder.folder_id }
+  })
 }

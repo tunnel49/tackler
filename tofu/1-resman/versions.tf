@@ -1,4 +1,4 @@
-# Stage 1, resman: one folder for each unit inside the folder units (docs/design.md, Stage 1).
+# Stage 1, resman: passes the unit folders' IDs on from stage 0 (docs/design.md, Stage 1).
 terraform {
   required_version = "~> 1.13"
 

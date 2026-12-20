@@ -1,0 +1,21 @@
+{
+  "to": "google_folder.unit[\"weave\"]",
+  "id": "folders/814944219642",
+  "provider": "provider[\"registry.opentofu.org/hashicorp/google\"]",
+  "schema_version": 0,
+  "attributes": {
+    "configured_capabilities": [],
+    "create_time": "2026-12-13T12:42:40.642Z",
+    "deletion_policy": "DELETE",
+    "deletion_protection": true,
+    "display_name": "weave",
+    "folder_id": "814944219642",
+    "id": "folders/814944219642",
+    "lifecycle_state": "ACTIVE",
+    "management_project": "",
+    "name": "folders/814944219642",
+    "parent": "folders/311878770257",
+    "tags": null,
+    "timeouts": null
+  }
+}
