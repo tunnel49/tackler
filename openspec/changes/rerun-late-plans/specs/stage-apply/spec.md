@@ -19,7 +19,7 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `requeue-plans`, which gets `GITHUB_TOKEN` from `github.token` and `PLAN_RUNS` from the output `late` of the job `cancel-plans` through `env:`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `requeue-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
 - **AND** no `run:` in the workflow contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
@@ -45,12 +45,12 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 
 ### Requirement: Apply re-runs the Plans that arrived after it started
 Once its job `apply` holds the group `tackler-state` and has checked the operator, Apply SHALL
-re-run, before any other check, the Plan runs that `cancel-plans` cancelled and handed on as
-late (spec `requeue-plans`), so they run after the Apply whether it succeeds or fails. Plan runs
+re-run, before any other check, the Plan runs cancelled since the Apply started (spec
+`requeue-plans`), so they run after the Apply whether it succeeds or fails. Plan runs
 created before the Apply started SHALL NOT run again. A run waiting for the group SHALL never be
 replaced by a later one.
 
 #### Scenario: Apply re-runs the late Plans behind itself
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the job `cancel-plans` has the output `late` from its step that runs `cancel-plans`, and the job `apply`'s step that runs `requeue-plans` comes directly after its step that runs `require-operator` and before every other step but the checkout and the toolchain
+- **THEN** the job `apply`'s step that runs `requeue-plans` comes directly after its step that runs `require-operator` and before every other step but the checkout and the toolchain
 - **AND** no step of the job `cancel-plans` runs `requeue-plans`
