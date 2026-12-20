@@ -22,10 +22,11 @@ const (
 	commit = "aaaabbbbccccddddeeeeffff0000111122223333"
 )
 
-// runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>.
+// runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>, and
+// 1700000000000002 for 2-project-factory (stage 1's, before stage 1 folded into stage 0).
 func runGeneration(s roStage) string {
 	if s.tag == "pf" {
-		return "1700000000000009"
+		return "1700000000000002"
 	}
 	return fmt.Sprintf("170000000000000%d", s.n+1)
 }
@@ -599,7 +600,7 @@ func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
 
 // Scenario: A key is doubled on the ring
 func TestAKeyIsDoubledOnTheRing(t *testing.T) {
-	r := planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-2-project-factory"}))}}
+	r := planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-pfb", "state-2-project-factory"}))}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
 	mentions(t, msg, "2 keys labelled tackler-role=state-2-project-factory")
@@ -671,7 +672,7 @@ func TestTheFirstStageCantBePlanned(t *testing.T) {
 func TestOutputsOfARunThatStopsAtAStage(t *testing.T) {
 	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-project-factory", "changes=true", "modules=labels,repos", "state-generation=1700000000000009")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-project-factory", "changes=true", "modules=labels,repos", "state-generation=1700000000000002")
 }
 
 // Scenario: Outputs of a run with nothing to apply
@@ -701,8 +702,8 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 
 // --- Requirement: The run page says what was planned and what comes next ---
 
-// Scenario: The run page of a run that stops at stage 1
-func TestTheRunPageOfARunThatStopsAtStage1(t *testing.T) {
+// Scenario: The run page of a run that stops at the project factory stage
+func TestTheRunPageOfARunThatStopsAtTheProjectFactoryStage(t *testing.T) {
 	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
@@ -799,7 +800,7 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		"access refused":                       {planRun{answers: []fakecli.Rule{refuse(factory.account, false)}}, 1},
 		"key ring malformed":                   {planRun{env: map[string]string{"KEYRING": "example-ring"}}, 1},
 		"key missing":                          {planRun{answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}}, 1},
-		"key doubled":                          {planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-2-project-factory"}))}}, 1},
+		"key doubled":                          {planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-pfb", "state-2-project-factory"}))}}, 1},
 		"ring can't be listed":                 {planRun{answers: []fakecli.Rule{listRefused}}, 1},
 		"directory missing":                    {planRun{missing: []string{workloads.dir()}}, 1},
 		"bootstrapping":                        {planRun{changes: bootstrap.name, missing: []string{factory.dir(), workloads.dir()}}, 0},

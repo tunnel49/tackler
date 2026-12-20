@@ -1357,7 +1357,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-1", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
 	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1410,10 +1410,10 @@ func TestTheStagesKeyIsMissingOrDoubled(t *testing.T) {
 		mentions(t, msg, "tackler-role=state-2-project-factory", "example-ring")
 	})
 	t.Run("doubled", func(t *testing.T) {
-		ring := append(validRing(), ringKey{"key-1b", "state-2-project-factory"})
+		ring := append(validRing(), ringKey{"key-pfb", "state-2-project-factory"})
 		res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 		msg := keyStopped(t, res, stageNamed(stage))
-		mentions(t, msg, "2 keys labelled tackler-role=state-2-project-factory", "key-1", "key-1b")
+		mentions(t, msg, "2 keys labelled tackler-role=state-2-project-factory", "key-pf", "key-pfb")
 	})
 }
 

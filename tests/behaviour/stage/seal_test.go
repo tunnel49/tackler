@@ -360,7 +360,7 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 		"the dependency lock's content":  {init: &initFiles{lock: "another lock of %s"}},
 		"the provider binary's content":  {init: &initFiles{provider: "another provider binary of %s"}},
 		"an extra file under .terraform": {init: &initFiles{extra: map[string]string{".terraform/modules/modules.json": `{"Modules":[],"stage":"%s"}`}}},
-		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000008\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
+		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
 		"the modules":                    {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
 		"the run's number":               {env: map[string]string{"GITHUB_RUN_ID": "556"}},
 		"the commit":                     {env: map[string]string{"GITHUB_SHA": "1111222233334444555566667777888899990000"}},

@@ -16,10 +16,10 @@ fake that serves the runs a scenario describes and records every request, and th
 successful, at the commit. "A valid check" is `plan-id check-run` with the plan ID
 `555:0123456789abcdef`, the repository, the commit, the fake API and the token, while GitHub holds
 an acceptable run 555. "A sealed plan" is a copy of the directory `sealed-plan/` that a valid
-`stage plan-run` (spec `plan-run`) with run number 555 at the commit left when stage `1-resman`
+`stage plan-run` (spec `plan-run`) with run number 555 at the commit left when stage `2-project-factory`
 had changes in modules `labels` and `repos` at state generation `1700000000000002`, and "its
 plan ID" is the plan ID that run's page shows. "A valid open" is `plan-id open fetched`, started
-in a directory that holds `tofu/1-resman/` (with only a `main.tf`) and, in `fetched/`, a sealed
+in a directory that holds `tofu/2-project-factory/` (with only a `main.tf`) and, in `fetched/`, a sealed
 plan, given its plan ID and the commit. "Refused" means: exit code 1, one line on stderr that
 starts with `::error::` and names the cause, nothing written to `GITHUB_OUTPUT`, and nothing
 created or changed under `tofu/`. No scenario runs `gcloud` or `tofu`: `plan-id` runs no program.
@@ -156,7 +156,7 @@ that says the files don't match the plan ID.
 - **THEN** it is refused with a message that contains `don't match plan ID`
 
 #### Scenario: An added file is refused
-- **WHEN** a valid open is made after a file `1-resman/.terraform/providers/extra` was added to the sealed plan
+- **WHEN** a valid open is made after a file `2-project-factory/.terraform/providers/extra` was added to the sealed plan
 - **THEN** it is refused
 
 #### Scenario: Another hash is refused
@@ -174,12 +174,12 @@ lock and provider directory (and for stage `2-workloads` its record of the modul
 `plan-run`), or a symbolic link, naming what is outside it.
 
 #### Scenario: A file outside the seal is refused
-- **WHEN** a valid open is made after a file `1-resman/main.tf`, `0-bootstrap/plan.tfplan` or `README.md` was added to the sealed plan
+- **WHEN** a valid open is made after a file `2-project-factory/main.tf`, `0-bootstrap/plan.tfplan` or `README.md` was added to the sealed plan
 - **THEN** it is refused with a message that contains `not part of the sealed plan` and that file's path
 
 #### Scenario: A symbolic link is refused
-- **WHEN** a valid open is made after the saved plan `1-resman/plan.tfplan` was replaced by a symbolic link to a file with the same content
-- **THEN** it is refused with a message that contains `not part of the sealed plan` and `1-resman/plan.tfplan`
+- **WHEN** a valid open is made after the saved plan `2-project-factory/plan.tfplan` was replaced by a symbolic link to a file with the same content
+- **THEN** it is refused with a message that contains `not part of the sealed plan` and `2-project-factory/plan.tfplan`
 
 ### Requirement: The record must belong to the plan ID's run and Apply's commit
 `plan-id open <dir>` SHALL refuse files whose record names another run than the plan ID's, or
@@ -202,12 +202,12 @@ in `tofu/<stage>/` of the current directory, with the provider binaries executab
 
 #### Scenario: Outputs of an opened plan
 - **WHEN** a valid open is made
-- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=1-resman`, `state-generation=1700000000000002`, `modules=labels,repos`, `untaint=` and `imports=`
+- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-project-factory`, `state-generation=1700000000000002`, `modules=labels,repos`, `untaint=` and `imports=`
 
 #### Scenario: The sealed files are laid over the checkout
 - **WHEN** a valid open is made
-- **THEN** `tofu/1-resman/plan.tfplan`, `tofu/1-resman/.terraform.lock.hcl` and every file under `tofu/1-resman/.terraform/` have exactly the content the sealed plan holds for them, and `tofu/1-resman/main.tf` is unchanged
-- **AND** every provider binary under `tofu/1-resman/.terraform/providers/` is executable, and nothing else is created under `tofu/`
+- **THEN** `tofu/2-project-factory/plan.tfplan`, `tofu/2-project-factory/.terraform.lock.hcl` and every file under `tofu/2-project-factory/.terraform/` have exactly the content the sealed plan holds for them, and `tofu/2-project-factory/main.tf` is unchanged
+- **AND** every provider binary under `tofu/2-project-factory/.terraform/providers/` is executable, and nothing else is created under `tofu/`
 
 #### Scenario: A stage 2 plan's modules
 - **WHEN** a valid open is made of a sealed plan whose stage was `2-workloads`, with changes only outside any module, and `tofu/2-workloads/` exists
@@ -227,7 +227,7 @@ and its message SHALL NOT contain the stage, state generation or modules of the 
 
 #### Scenario: A refused open reports and places nothing
 - **WHEN** a valid open is made after the saved plan was changed, and `GITHUB_OUTPUT` already holds text
-- **THEN** it is refused, `GITHUB_OUTPUT` holds only that text, nothing exists under `tofu/1-resman/` but `main.tf`
+- **THEN** it is refused, `GITHUB_OUTPUT` holds only that text, nothing exists under `tofu/2-project-factory/` but `main.tf`
 - **AND** neither stdout nor stderr contains `1700000000000002` or `labels`
 
 #### Scenario: A refused check reports nothing

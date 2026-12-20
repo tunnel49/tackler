@@ -9,25 +9,25 @@ plan ID before it takes any Google credential. For stage `2-workloads`, Apply ob
 module credentials itself: read access for planning, write access only for the modules the
 approved plan changes and only after the plans agree, and it revokes every GitHub token it made.
 
-Conventions used in the scenarios below. "A valid apply" is `stage apply 1-resman`, started in a
-directory that holds `tofu/1-resman/` with a `main.tf` and the files `plan-id open` (spec
+Conventions used in the scenarios below. "A valid apply" is `stage apply 2-project-factory`, started in a
+directory that holds `tofu/2-project-factory/` with a `main.tf` and the files `plan-id open` (spec
 `plan-id`) lays there for an opened sealed plan: the saved plan `plan.tfplan`, the dependency
 lock `.terraform.lock.hcl` and a provider binary under `.terraform/providers/`; with the settings
 `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
 valid apply the stage's read-write access (that of
-`tackler-resman-rw@example-seed.iam.gserviceaccount.com`) can be obtained and gives the token
-`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), OpenTofu succeeds, "the
+`tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`) can be obtained and gives the token
+`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`), OpenTofu succeeds, "the
 approved plan" (the saved plan `plan.tfplan`, as OpenTofu shows it) updates `google_folder.units`
 by changing its `display_name`, and "the new plan" (the plan Apply makes itself) proposes exactly
-the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/1-resman/`.
+the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/2-project-factory/`.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
-nothing applied, nothing written to `GITHUB_STEP_SUMMARY`, and no `tofu/1-resman/fresh.tfplan`
+nothing applied, nothing written to `GITHUB_STEP_SUMMARY`, and no `tofu/2-project-factory/fresh.tfplan`
 left. "Refused for a difference" means: exit code 1, one line on stderr that starts with
-`::error::` and contains `nothing was applied to stage 1-resman`, nothing applied, the
+`::error::` and contains `nothing was applied to stage 2-project-factory`, nothing applied, the
 differences on the run page (requirement "A difference is shown by name, never by value"), and no
-`tofu/1-resman/fresh.tfplan` left. How the access is obtained, the exact calls, and how the
+`tofu/2-project-factory/fresh.tfplan` left. How the access is obtained, the exact calls, and how the
 plans are read and compared are in design.md; the scenarios state only what results.
 
 "A valid stage 2 apply" is `stage apply 2-workloads`, made as a valid apply but for stage
@@ -71,7 +71,7 @@ exactly the two arguments `apply` and a stage, and no flags.
 - **AND** the stage was applied exactly once
 
 #### Scenario: Wrong arguments to apply
-- **WHEN** the command is run as `stage apply`, `stage apply 1-resman 2-workloads`, `stage apply -auto-approve` or `stage apply --stage=1-resman`
+- **WHEN** the command is run as `stage apply`, `stage apply 2-project-factory 2-workloads`, `stage apply -auto-approve` or `stage apply --stage=2-project-factory`
 - **THEN** it exits 2 and prints a usage line `usage: stage apply <stage>` on stderr
 - **AND** it calls neither `gcloud` nor `tofu` and writes nothing to `GITHUB_STEP_SUMMARY`
 
@@ -84,7 +84,7 @@ can't be obtained it SHALL stop before reading the state.
 
 #### Scenario: The stage is applied with its read-write access
 - **WHEN** a valid apply is made
-- **THEN** the state of stage `1-resman` is read, and every OpenTofu step is taken, with only the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com`
+- **THEN** the state of stage `2-project-factory` is read, and every OpenTofu step is taken, with only the read-write access of `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`
 - **AND** no read-only account's access and no other stage's access is obtained
 
 #### Scenario: The job's own credentials don't reach OpenTofu during Apply
@@ -98,8 +98,8 @@ can't be obtained it SHALL stop before reading the state.
 - **AND** `ya29.token-rw` appears nowhere else in stdout or stderr, nowhere in `GITHUB_STEP_SUMMARY`, and in no argument of any `gcloud` or `tofu` call
 
 #### Scenario: Only the approver's own first run can act as the stage
-- **WHEN** a valid apply is made but the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
-- **THEN** it stops with a message that contains `can't act as tackler-resman-rw@example-seed.iam.gserviceaccount.com` and `only the approver's own first attempt of Setup · Apply`
+- **WHEN** a valid apply is made but the read-write access of `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
+- **THEN** it stops with a message that contains `can't act as tackler-project-factory-rw@example-seed.iam.gserviceaccount.com` and `only the approver's own first attempt of Setup · Apply`
 - **AND** the stage's state is not read and it calls no `tofu`
 
 #### Scenario: Stage 2 is applied with its read-write access
@@ -113,17 +113,17 @@ or when its version can't be read.
 
 #### Scenario: The state has changed since the plan
 - **WHEN** a valid apply is made but the state object's generation is `1700000000000009`
-- **THEN** it stops with a message that contains `the state of stage 1-resman has changed since it was planned` and `run Setup · Plan again`
+- **THEN** it stops with a message that contains `the state of stage 2-project-factory has changed since it was planned` and `run Setup · Plan again`
 - **AND** it calls no `tofu`
 
 #### Scenario: The state is gone
-- **WHEN** a valid apply is made but stage `1-resman`'s state object `gs://example-state/1-resman/default.tfstate` does not exist
-- **THEN** it stops with a message that contains `stage 1-resman has no state`
+- **WHEN** a valid apply is made but stage `2-project-factory`'s state object `gs://example-state/2-project-factory/default.tfstate` does not exist
+- **THEN** it stops with a message that contains `stage 2-project-factory has no state`
 - **AND** it calls no `tofu`
 
 #### Scenario: The state's version can't be read
 - **WHEN** a valid apply is made but reading the state object's generation is denied, or gives something that is not a whole number
-- **THEN** it stops with a message that contains `can't read the state of stage 1-resman`
+- **THEN** it stops with a message that contains `can't read the state of stage 2-project-factory`
 - **AND** it calls no `tofu`
 
 ### Requirement: Apply plans again against the live objects with the sealed providers
@@ -139,16 +139,16 @@ No setting SHALL turn reading the live objects off.
 
 #### Scenario: The sealed providers are used
 - **WHEN** a valid apply is made
-- **THEN** every `tofu` call runs in `tofu/1-resman/` and none of them initialises the stage (`init`)
-- **AND** afterwards `tofu/1-resman/.terraform.lock.hcl` and every file under `tofu/1-resman/.terraform/` are unchanged
+- **THEN** every `tofu` call runs in `tofu/2-project-factory/` and none of them initialises the stage (`init`)
+- **AND** afterwards `tofu/2-project-factory/.terraform.lock.hcl` and every file under `tofu/2-project-factory/.terraform/` are unchanged
 
 #### Scenario: The new plan fails
 - **WHEN** a valid apply is made but OpenTofu's plan exits with a code other than 0 and 2
-- **THEN** it stops with a message that contains `tofu plan failed for stage 1-resman`
+- **THEN** it stops with a message that contains `tofu plan failed for stage 2-project-factory`
 
 #### Scenario: A plan can't be read
 - **WHEN** a valid apply is made but showing the approved plan, or the new plan, as JSON fails or prints something that is not JSON
-- **THEN** it stops with a message that contains `can't read the plan of stage 1-resman`
+- **THEN** it stops with a message that contains `can't read the plan of stage 2-project-factory`
 
 ### Requirement: Plans that propose the same changes agree
 The plans SHALL agree when they create, change, replace, move or delete the same objects, change
@@ -211,7 +211,7 @@ the live objects. No other stop of Apply SHALL write to the state.
 
 #### Scenario: Recording the live objects fails
 - **WHEN** a valid apply is made but the new plan also updates `google_folder.weave`, and recording the live objects fails, OpenTofu printing `Error: example failure` on standard error
-- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `nothing was applied to stage 1-resman`, `the state may not have been updated` and `Error: example failure`
+- **THEN** the command exits 1 with one line on stderr that starts with `::error::` and contains `nothing was applied to stage 2-project-factory`, `the state may not have been updated` and `Error: example failure`
 - **AND** nothing is applied
 
 #### Scenario: Other stops record nothing
@@ -231,7 +231,7 @@ stdout, stderr or the run page.
 
 #### Scenario: The run page lists the differences
 - **WHEN** a valid apply is made but the new plan replaces `google_folder.units` instead of updating it, and also updates `google_folder.weave` by changing its `labels`
-- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 1-resman: not applied`
+- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 2-project-factory: not applied`
 - **AND** that section names `google_folder.units` with `update` as the approved plan's action and `replace` as the new plan's, and names `google_folder.weave` with no action in the approved plan, `update` in the new plan, and the attribute `labels`
 
 #### Scenario: The log lists the differences
@@ -255,7 +255,7 @@ to the run page that says the stage was applied.
 
 #### Scenario: The new plan is what is applied
 - **WHEN** a valid apply is made
-- **THEN** OpenTofu applied `fresh.tfplan` in `tofu/1-resman/` once, and never `plan.tfplan`
+- **THEN** OpenTofu applied `fresh.tfplan` in `tofu/2-project-factory/` once, and never `plan.tfplan`
 
 #### Scenario: The state lock is held
 - **WHEN** a valid apply is made with `TF_CLI_ARGS_apply=-lock=false` in its environment
@@ -263,7 +263,7 @@ to the run page that says the stage was applied.
 
 #### Scenario: The run page says the stage was applied
 - **WHEN** a valid apply is made and `GITHUB_STEP_SUMMARY` already holds text
-- **THEN** that text is kept, followed by a section that starts with the line `## Stage 1-resman: applied`
+- **THEN** that text is kept, followed by a section that starts with the line `## Stage 2-project-factory: applied`
 
 ### Requirement: A failed apply says what was done
 When OpenTofu's apply of the new plan fails, the command SHALL stop with a message that says the
@@ -272,7 +272,7 @@ own output through.
 
 #### Scenario: The apply fails
 - **WHEN** a valid apply is made but OpenTofu's apply exits 1, printing `Error: example failure` on stderr
-- **THEN** the command exits 1 and stderr holds a line that starts with `::error::` and contains `tofu apply failed for stage 1-resman` and `the state records what was done`
+- **THEN** the command exits 1 and stderr holds a line that starts with `::error::` and contains `tofu apply failed for stage 2-project-factory` and `the state records what was done`
 - **AND** stderr also holds `Error: example failure`
 
 ### Requirement: The state and plans are encrypted with the stage's key
@@ -282,7 +282,7 @@ set.
 
 #### Scenario: Apply's encryption uses the stage's key
 - **WHEN** a valid apply is made with `TF_ENCRYPTION` set to a configuration with an `unencrypted` method
-- **THEN** every `tofu` call's `TF_ENCRYPTION` is exactly the configuration `stage-plan`'s design gives (Decision "Encryption"), with `kms_encryption_key = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-1"`
+- **THEN** every `tofu` call's `TF_ENCRYPTION` is exactly the configuration `stage-plan`'s design gives (Decision "Encryption"), with `kms_encryption_key = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-pf"`
 
 ### Requirement: People read "stage", never "root", in Apply's text
 Text `stage apply` writes itself SHALL NOT contain the word `root` and SHALL NOT point at main's
@@ -508,12 +508,12 @@ such object and saying that an import needs a description and a new Plan.
 
 #### Scenario: The new plan adopts an object
 - **WHEN** a valid apply is made but the new plan also imports `google_folder.audit` (`importing` with id `folders/456`), with no other change to it, and no import was sealed
-- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman`, `would adopt google_folder.audit` and `needs a description`
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-project-factory`, `would adopt google_folder.audit` and `needs a description`
 - **AND** nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
 
 #### Scenario: The approved plan adopts an object
 - **WHEN** a valid apply is made but both the approved plan and the new plan also import `google_folder.audit` with id `folders/456`
-- **THEN** it stops with a message that contains `nothing was applied to stage 1-resman` and `would adopt google_folder.audit`
+- **THEN** it stops with a message that contains `nothing was applied to stage 2-project-factory` and `would adopt google_folder.audit`
 - **AND** nothing is applied
 
 #### Scenario: Stage 2 gets no write access for a plan that adopts
@@ -548,8 +548,8 @@ A valid apply has `KEYRING` and no `STATE_KEY_<N>_<NAME>` (design.md of `missing
 - **AND** it calls neither `gcloud` nor `tofu`
 
 #### Scenario: No approved plan in the stage
-- **WHEN** a valid apply is made but `tofu/1-resman/plan.tfplan` does not exist
-- **THEN** it stops with a message that contains `no approved plan for stage 1-resman` and `plan-id open`
+- **WHEN** a valid apply is made but `tofu/2-project-factory/plan.tfplan` does not exist
+- **THEN** it stops with a message that contains `no approved plan for stage 2-project-factory` and `plan-id open`
 - **AND** it calls neither `gcloud` nor `tofu`
 
 ### Requirement: Apply finds the stage's key on the key ring by its label
@@ -559,18 +559,18 @@ stage's read-write access, and use the one key labelled `tackler-role=state-<sta
 missing or doubled key, or a listing that fails, SHALL stop it before the read-write access.
 
 #### Scenario: Apply finds the key by its label
-- **WHEN** a valid apply is made in which the key labelled `tackler-role=state-1-resman` is named `t49-k3y1rs`
+- **WHEN** a valid apply is made in which the key labelled `tackler-role=state-2-project-factory` is named `t49-k3y1rs`
 - **THEN** the stage was applied and every `tofu` call's encryption uses `projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/t49-k3y1rs`
-- **AND** the key ring was listed without acting as any other account, before the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com` was obtained
+- **AND** the key ring was listed without acting as any other account, before the read-write access of `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com` was obtained
 
 #### Scenario: Apply's key is missing or the ring can't be listed
-- **WHEN** a valid apply is made but the key ring holds no key labelled `tackler-role=state-1-resman`, and again but listing the keys of the key ring fails
-- **THEN** it stops with a message that contains `tackler-role=state-1-resman` (the first time) or `can't list the keys of projects/example-seed/locations/europe-north1/keyRings/example-ring` (the second)
+- **WHEN** a valid apply is made but the key ring holds no key labelled `tackler-role=state-2-project-factory`, and again but listing the keys of the key ring fails
+- **THEN** it stops with a message that contains `tackler-role=state-2-project-factory` (the first time) or `can't list the keys of projects/example-seed/locations/europe-north1/keyRings/example-ring` (the second)
 - **AND** the read-write access is not obtained, the state is not read, nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
 
 #### Scenario: Stage 0's Apply gets the names of its keys
 - **WHEN** `stage apply 0-bootstrap` is made as a valid apply but for stage `0-bootstrap`, with `PLANNED_GENERATION=1700000000000001` and that state generation
-- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
+- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
 
 ### Requirement: The Apply workflow names the key ring, not the keys
 `.github/workflows/apply.yaml` SHALL give `stage apply` the key ring from repository variable
@@ -594,12 +594,12 @@ OpenTofu.
 - **AND** `999` reaches no `tofu` call
 
 #### Scenario: Apply's declared setting is missing
-- **WHEN** a valid apply is made in which `tofu/1-resman/` declares `billing_account` and `BILLING_ACCOUNT` is unset
+- **WHEN** a valid apply is made in which `tofu/2-project-factory/` declares `billing_account` and `BILLING_ACCOUNT` is unset
 - **THEN** it stops with a message that names `BILLING_ACCOUNT`
 - **AND** it calls neither `gcloud` nor `tofu`, nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
 
 #### Scenario: Apply passes only the declared settings
-- **WHEN** a valid apply is made in which `tofu/1-resman/` declares no input of `stage-plan`'s table, with `ORG_ID=111122223333` set
+- **WHEN** a valid apply is made in which `tofu/2-project-factory/` declares no input of `stage-plan`'s table, with `ORG_ID=111122223333` set
 - **THEN** the stage is applied and no `tofu` call gets any input of the table
 
 ### Requirement: Apply installs Tackler's provider from the checked-out code
@@ -701,7 +701,7 @@ updates a Cloud Run resource of a type other than `google_cloud_run_v2_service`.
 - **AND** `ya29.token-rw` appears nowhere in stdout, stderr or `GITHUB_STEP_SUMMARY`
 
 #### Scenario: A plan that deploys no image pushes nothing
-- **WHEN** a valid stage 2 apply is made (both plans change a label only), and again a valid apply of stage `1-resman`
+- **WHEN** a valid stage 2 apply is made (both plans change a label only), and again a valid apply of stage `2-project-factory`
 - **THEN** the stage is applied, and no request is made to any registry
 
 ### Requirement: Apply gives stage 2 the sign-in image's digest as Plan does
