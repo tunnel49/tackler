@@ -43,8 +43,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   no lock; no other identity, key or secret.
   Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
   stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
-  that object's name only), and `tackler-project-factory-ro` reads `outputs/`, the values stage 1 hands
-  on. So do FAST's `iac-pf-ro` and `iac-pf-rw`, so the project factory stage still finds them once
+  that object's name only), and `tackler-project-factory-ro` reads `outputs/`, where stage 0 hands
+  on the unit folders. So do FAST's `iac-pf-ro` and `iac-pf-rw`, so the project factory stage still finds them once
   its state has moved to their place (tackler#219), until the values move to `iac-outputs`
   (tackler#175).
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
@@ -261,7 +261,8 @@ applied as `tackler-resman-rw`, like stage 0.
   `tackler-workloads-ro` are gone, since Plan reads nothing live.
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…}}`, the `units` stage 0 hands on, and nothing else
-  (nothing secret); stage `2-project-factory` reads it.
+  (nothing secret). Nothing reads it any more (change `project-factory-reads-stage-0`); it goes
+  with stage 1 (tackler#175).
 - **Labels:** stage 1 makes nothing that takes labels.
 - **Versions and state:** as stage 0: OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 with the
   lock file committed, `backend "gcs"` with prefix `1-resman`, enforced encryption of state and
@@ -320,12 +321,12 @@ identities hold none of this any more, nor the read of `outputs/` (change
   direct workload identity federation, no service account in between. The read-write identity
   makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
   project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
-- **The hand-on:** the unit folders' IDs come only from `outputs/1-resman.json`, read by a data
-  source (`google_storage_bucket_object_content`, the stage's only one), as stage 1 reads stage
-  0's object. A unit not handed on yet gets no projects, and a `check` names it in the plan's
-  output ("stage 1 has not handed on yet: <units>"), a warning, not a failure: the rest of
-  the stage still plans and applies, and the unit's projects come in the run after stage 1's
-  Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
+- **The hand-on:** the unit folders' IDs come only from `outputs/0-bootstrap.json` (`units`),
+  read by a data source (`google_storage_bucket_object_content`, the stage's only one), as stage
+  1 reads it (change `project-factory-reads-stage-0`). A unit not handed on yet gets no projects,
+  and a `check` names it in the plan's output ("stage 0 has not handed on yet: <units>"), a
+  warning, not a failure: the rest of the stage still plans and applies, and the unit's
+  projects come in the run after stage 0's Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
 - **Access:** `tackler-project-factory-ro` and `-rw` read `outputs/`, and `-rw` has its roles
   on the folder `units` (inherited by each unit folder) and the billing account, as
   configuration. The stage has no GitHub provider, so no GitHub credential.
@@ -423,8 +424,7 @@ impersonation; the job's sign-in itself is left as it is.
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
   stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
-  (what stage 0 hands on), for `2-project-factory` of `outputs/1-resman.json` (what stage 1 hands
-  on), impersonating the same account, then
+  (what stage 0 hands on), for `2-project-factory` of the same object (it holds the unit folders), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
   the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
   description of an object not in the state), then either `tofu plan -refresh=false
@@ -1416,7 +1416,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
   mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 1 (of `outputs/1-resman.json` in stage 2-project-factory), no
+  the read of `outputs/0-bootstrap.json` in stage 1 (and in stage 2-project-factory), no
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may

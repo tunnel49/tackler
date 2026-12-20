@@ -159,31 +159,6 @@ plan or in the state.
 - **WHEN** the code under `tofu/2-workloads/` is read
 - **THEN** the input `token_labels` is declared with `ephemeral = true` and `sensitive = true`, and so is every other input whose name starts with `token_`
 
-### Requirement: A stage reads only its inputs and handed-on values while it is planned
-No stage's code SHALL read Google Cloud, GitHub or Gandi while it is planned. What a stage needs
-to know about existing objects SHALL come from its inputs or from values an earlier stage hands
-on in the state bucket.
-
-#### Scenario: Stage 0 has no data source
-- **WHEN** the code under `tofu/0-bootstrap/` is read
-- **THEN** it declares no data source of the Google, GitHub or Gandi providers
-
-#### Scenario: Stage 1 reads only what stage 0 handed on
-- **WHEN** the code under `tofu/1-resman/` is read
-- **THEN** its only data source of the Google, GitHub or Gandi providers reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
-
-#### Scenario: Stage 2 reads only what stage 1 handed on
-- **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
-- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `outputs/1-resman.json` of the state bucket its inputs name
-
-#### Scenario: The seed project's number comes from an input
-- **WHEN** stage 0 is planned with the test inputs, whose seed project number is `123456789012`
-- **THEN** every planned grant to the `plan` environment or to approved runs names the identity pool under `projects/123456789012/`
-
-#### Scenario: A missing input stops the plan
-- **WHEN** stage 0 is planned with the test inputs but without the seed project number
-- **THEN** the plan fails naming the missing input, and nothing is planned
-
 ### Requirement: Stage 0 makes the sign-in App's secret, never a version
 Stage 0 SHALL make the Secret Manager secret `github-app-signin` in the seed project, kept in the stage's location, and SHALL declare no secret version of any secret, so that no secret's value is ever in its plan or state.
 
@@ -260,3 +235,28 @@ gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler
 #### Scenario: The seed project stays where it is
 - **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels
 - **THEN** the plan updates the seed project in place, changing only its display name, and destroys nothing
+
+### Requirement: A stage reads only its inputs and what an earlier stage hands on while it is planned
+No stage's code SHALL read Google Cloud, GitHub or Gandi while it is planned. What a stage needs
+to know about existing objects SHALL come from its inputs or from values an earlier stage hands
+on in the state bucket.
+
+#### Scenario: Stage 0 has no data source
+- **WHEN** the code under `tofu/0-bootstrap/` is read
+- **THEN** it declares no data source of the Google, GitHub or Gandi providers
+
+#### Scenario: Stage 1 reads only what stage 0 handed on
+- **WHEN** the code under `tofu/1-resman/` is read
+- **THEN** its only data source of the Google, GitHub or Gandi providers reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
+
+#### Scenario: Stage 2 reads only what stage 0 hands on
+- **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
+- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
+
+#### Scenario: The seed project's number comes from an input
+- **WHEN** stage 0 is planned with the test inputs, whose seed project number is `123456789012`
+- **THEN** every planned grant to the `plan` environment or to approved runs names the identity pool under `projects/123456789012/`
+
+#### Scenario: A missing input stops the plan
+- **WHEN** stage 0 is planned with the test inputs but without the seed project number
+- **THEN** the plan fails naming the missing input, and nothing is planned
