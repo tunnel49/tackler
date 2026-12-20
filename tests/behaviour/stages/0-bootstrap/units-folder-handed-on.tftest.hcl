@@ -178,7 +178,7 @@ run "units_folders_id_is_handed_on" {
     error_message = "the handed-on object outputs/0-bootstrap.json is not planned with content type application/json"
   }
   assert {
-    condition     = try(nonsensitive(google_storage_bucket_object.handed_on.content) == "{\"units_folder\":\"111111111111\"}", false)
-    error_message = "the handed-on object's content is not exactly {\"units_folder\":\"111111111111\"}"
+    condition     = try(jsondecode(nonsensitive(google_storage_bucket_object.handed_on.content)).units_folder == "111111111111", false)
+    error_message = "the handed-on object's content is not a JSON object whose units_folder is \"111111111111\""
   }
 }

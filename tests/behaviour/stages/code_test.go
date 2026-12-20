@@ -709,6 +709,16 @@ func TestTheUnitsFoldersIDIsHandedOn(t *testing.T) {
 	})
 }
 
+// Scenario: The unit folders' IDs are handed on with it
+func TestTheUnitFoldersIDsAreHandedOnWithIt(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The unit folders' IDs are handed on with it",
+		stage: "0-bootstrap",
+		file:  "unit-folders-handed-on.tftest.hcl",
+	})
+}
+
 // Scenario: Stage 0 hands on nothing else
 // (read from the code, since `tofu test` can't list every planned object: each
 // google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the

@@ -164,10 +164,14 @@ resource "google_essential_contacts_contact" "org" {
   }
 }
 
-# What stage 0 hands on to stage 1: the units folder's ID, in the state bucket.
+# What stage 0 hands on: the units folder's ID and the unit folders' IDs by unit, in the state
+# bucket. Stage 1 passes the unit folders on until the project factory reads them here (tackler#175).
 resource "google_storage_bucket_object" "handed_on" {
   bucket       = google_storage_bucket.state.name
   name         = "outputs/0-bootstrap.json"
   content_type = "application/json"
-  content      = jsonencode({ units_folder = google_folder.units.folder_id })
+  content = jsonencode({
+    units_folder = google_folder.units.folder_id
+    units        = { for unit, folder in google_folder.unit : unit => folder.folder_id }
+  })
 }
