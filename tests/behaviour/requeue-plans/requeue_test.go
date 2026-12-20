@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"go/parser"
 	"go/token"
+	"net"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -271,4 +272,56 @@ func TestPlanRunsThatArrivedAfterTheApplyStartedAreRerun(t *testing.T) {
 	}
 	sameRuns(t, rerun(t, api), "14", "15")
 	mentions(t, res.Stdout, "14", "15")
+}
+
+// --- Requirement: GitHub's refusal stops requeue-plans with GitHub's own message ---
+
+const refusal = `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}`
+
+// Scenario: GitHub refuses to show the Apply run
+func TestGitHubRefusesToShowTheApplyRun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 14, "2026-12-20T10:00:40Z")
+	api.FailPath(http.MethodGet, "/repos/tunnel49/tackler/actions/runs/17", http.StatusNotFound, `{"message":"Not Found","status":"404"}`)
+	res := runRequeue(t, api, requeue{})
+	mentions(t, stopped(t, res), "run 17", "Not Found")
+	sameRuns(t, rerun(t, api))
+}
+
+// Scenario: GitHub refuses to list the Plan runs to re-run
+func TestGitHubRefusesToListThePlanRunsToRerun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 14, "2026-12-20T10:00:40Z")
+	api.FailPath(http.MethodGet, "/repos/tunnel49/tackler/actions/workflows/plan.yaml/runs", http.StatusForbidden, refusal)
+	res := runRequeue(t, api, requeue{})
+	mentions(t, stopped(t, res), "Resource not accessible by integration")
+	sameRuns(t, rerun(t, api))
+	tokenNotShown(t, res)
+}
+
+// Scenario: GitHub refuses to re-run a Plan run
+func TestGitHubRefusesToRerunAPlanRun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 14, "2026-12-20T10:00:40Z")
+	cancelledPlan(api, 15, "2026-12-20T10:00:50Z")
+	api.FailPath(http.MethodPost, "/repos/tunnel49/tackler/actions/runs/14/rerun", http.StatusForbidden, refusal)
+	res := runRequeue(t, api, requeue{})
+	mentions(t, stopped(t, res), "run 14", "Resource not accessible by integration")
+	if got := rerun(t, api); slices.Contains(got, "15") {
+		t.Errorf("run 15 was re-run after GitHub refused run 14: %v", got)
+	}
+	tokenNotShown(t, res)
+}
+
+// Scenario: GitHub can't be reached by requeue-plans
+func TestGitHubCantBeReachedByRequeuePlans(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String()
+	l.Close()
+	api := githubapi.New(t)
+	res := runRequeue(t, api, requeue{env: map[string]string{"GITHUB_API_URL": closed}})
+	mentions(t, stopped(t, res), "connection refused")
 }
