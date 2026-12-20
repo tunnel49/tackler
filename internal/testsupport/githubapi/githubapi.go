@@ -38,6 +38,8 @@ type Run struct {
 	Event      string // push, workflow_dispatch, …
 	Status     string // queued, in_progress, completed
 	Conclusion string // success, failure, …; empty is JSON null
+	CreatedAt  string // created_at, as GitHub writes it (2026-12-20T10:00:00Z); empty is left out
+	StartedAt  string // run_started_at, the start of the run's latest attempt; empty is left out
 	// Repository is repository.full_name; empty means the repository the run is set for.
 	Repository string
 	// JSON, when set, is served as the whole body instead of the fields above.
@@ -404,7 +406,9 @@ func runJSON(repo string, r Run) string {
 		Status     string     `json:"status"`
 		Conclusion *string    `json:"conclusion"`
 		Repository repository `json:"repository"`
-	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}})
+		CreatedAt  string     `json:"created_at,omitempty"`
+		StartedAt  string     `json:"run_started_at,omitempty"`
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
 	if err != nil {
 		panic(err)
 	}

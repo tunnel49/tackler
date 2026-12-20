@@ -8,7 +8,10 @@ import (
 	"bytes"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -187,4 +190,69 @@ func TestRequeuePlansSettingsAreMalformed(t *testing.T) {
 	res := runRequeue(t, api, requeue{env: map[string]string{"GITHUB_REPOSITORY": "tackler", "GITHUB_API_URL": "example-api"}})
 	mentions(t, stopped(t, res), "GITHUB_REPOSITORY", "GITHUB_API_URL")
 	noRequest(t, api)
+}
+
+const (
+	planPath   = ".github/workflows/plan.yaml"
+	applyStart = "2026-12-20T10:00:00Z"
+)
+
+// withApply is a fake GitHub API serving Apply run 17, which started at applyStart.
+func withApply(t *testing.T) *githubapi.Server {
+	t.Helper()
+	api := githubapi.New(t)
+	api.SetRun(repo, githubapi.Run{ID: 17, Path: ".github/workflows/apply.yaml", Status: "in_progress",
+		CreatedAt: "2026-12-20T09:59:30Z", StartedAt: applyStart})
+	return api
+}
+
+// cancelledPlan adds a cancelled Plan run id, created at created.
+func cancelledPlan(api *githubapi.Server, id int64, created string) {
+	api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, Status: "completed", Conclusion: "cancelled",
+		CreatedAt: created, StartedAt: created})
+}
+
+var rerunOf = regexp.MustCompile(`^/repos/tunnel49/tackler/actions/runs/([0-9]+)/rerun$`)
+
+// rerun are the runs GitHub was asked to re-run, in order, each as often as it was asked,
+// checking that every request carries the job's token.
+func rerun(t *testing.T, api *githubapi.Server) []string {
+	t.Helper()
+	var out []string
+	for _, r := range api.Requests() {
+		if r.Token != ghToken {
+			t.Errorf("%s %s is sent with token %q, want the job's", r.Method, r.Path, r.Token)
+		}
+		if strings.HasSuffix(r.Path, "/rerun") {
+			m := rerunOf.FindStringSubmatch(r.Path)
+			if r.Method != http.MethodPost || m == nil {
+				t.Errorf("unexpected re-run request %s %s", r.Method, r.Path)
+				continue
+			}
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// sameRuns checks that got holds exactly want, each once, in any order.
+func sameRuns(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	g := slices.Clone(got)
+	slices.Sort(g)
+	if !slices.Equal(g, want) {
+		t.Errorf("runs re-run = %v, want %v, each once", got, want)
+	}
+}
+
+// Scenario: No Plan run to re-run
+func TestNoPlanRunToRerun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 12, "2026-12-20T09:58:00Z")
+	res := runRequeue(t, api, requeue{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, rerun(t, api))
+	mentions(t, res.Stdout, "No Setup · Plan run to re-run")
 }

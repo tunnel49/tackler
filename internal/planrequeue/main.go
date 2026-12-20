@@ -32,6 +32,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if problems := settings(repo, api, token, runID); len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
+	fmt.Fprintln(stdout, "No Setup · Plan run to re-run")
 	return 0
 }
 
