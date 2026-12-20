@@ -12,7 +12,7 @@ variable "name" {
 }
 
 variable "folder_id" {
-  description = "The unit's folder ID, as stage 1 hands it on."
+  description = "The unit's folder ID, as stage 0 hands it on."
   type        = string
 }
 

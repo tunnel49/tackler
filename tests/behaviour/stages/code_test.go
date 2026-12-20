@@ -46,12 +46,12 @@ func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
 	readsOnlyHandedOn(t, "1-resman", "outputs/0-bootstrap.json")
 }
 
-// Scenario: Stage 2 reads only what stage 1 handed on
+// Scenario: Stage 2 reads only what stage 0 hands on
 // (as stage 1's: its modules included, since readStage reads modules/ too; Tackler's own
 // provider's data sources are github_*, its local name in stage 2, which liveData matches.)
-func TestStage2ReadsOnlyWhatStage1HandedOn(t *testing.T) {
+func TestStage2ReadsOnlyWhatStage0HandsOn(t *testing.T) {
 	t.Parallel()
-	readsOnlyHandedOn(t, "2-project-factory", "outputs/1-resman.json")
+	readsOnlyHandedOn(t, "2-project-factory", "outputs/0-bootstrap.json")
 }
 
 // readsOnlyHandedOn fails the test unless tofu/<stage>/'s one live data source is a

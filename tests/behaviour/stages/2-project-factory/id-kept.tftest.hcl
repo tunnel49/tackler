@@ -17,7 +17,7 @@ variables {
 }
 
 # Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
-# the stand-in outputs/1-resman.json hands on the unit folders 222222222222 (weave) and
+# the stand-in outputs/0-bootstrap.json hands on the unit folders 222222222222 (weave) and
 # 333333333333 (lab).
 mock_provider "google" {}
 

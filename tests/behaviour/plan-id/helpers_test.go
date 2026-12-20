@@ -235,8 +235,6 @@ func planRunRules(s seal) []fakecli.Rule {
 	return append(rules,
 		// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
 		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/outputs/0-bootstrap.json"),
-		// Stage 1 has handed on: the object exists (change stage-2-unit-projects).
-		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000010\n"}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/outputs/1-resman.json"),
 		fakecli.Prefix(fakecli.Answer{Stdout: ringListing()}, "gcloud", "kms", "keys", "list"),
 		fakecli.Exact(fakecli.Answer{Stdout: "ya29.job-token\n"}, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\n", Exit: 1}, "gcloud", "auth", "print-access-token"),

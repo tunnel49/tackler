@@ -10,7 +10,7 @@ variables {
   billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }
 
-# The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and
+# The stand-in outputs/0-bootstrap.json, handing on the unit folders 222222222222 (weave) and
 # 333333333333 (lab).
 override_data {
   target = data.google_storage_bucket_object_content.handed_on
