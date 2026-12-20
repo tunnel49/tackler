@@ -53,6 +53,16 @@ resource "google_project" "logs" {
   }
 }
 
+# Lets iac-org-rw update the logs project (its display name and labels; access.tf,
+# iac_org_logs_updater), as the seed project's tacklerProjectUpdater does there.
+resource "google_project_iam_custom_role" "logs_updater" {
+  project     = google_project.logs.project_id
+  role_id     = "tacklerProjectUpdater"
+  title       = "tackler project updater"
+  description = "Update the project's display name and labels; nothing else"
+  permissions = ["resourcemanager.projects.update"]
+}
+
 # The logs project's APIs, never turned off by a plan (as the seed project's).
 resource "google_project_service" "logs" {
   for_each                   = toset(["logging.googleapis.com", "bigquery.googleapis.com"])

@@ -668,3 +668,13 @@ func TestTheBootstrapReadWriteIdentityMayUpdateTheSeedProject(t *testing.T) {
 		file:  "bootstrap-rw-updates-seed.tftest.hcl",
 	})
 }
+
+// Scenario: iac-org-rw may update the seed and logs projects
+func TestIacOrgRwMayUpdateTheSeedAndLogsProjects(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "iac-org-rw may update the seed and logs projects",
+		stage: "0-bootstrap",
+		file:  "iac-org-rw-updates-projects.tftest.hcl",
+	})
+}
