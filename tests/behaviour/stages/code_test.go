@@ -104,6 +104,13 @@ func TestAMissingInputStopsThePlan(t *testing.T) {
 
 // Requirement: Kept objects are named from inputs, never anew
 
+// inLogsProject are the objects of stage 0 outside the baseline that are in the logs project:
+// iac-org-rw's update of it (spec stage-access).
+var inLogsProject = map[string]bool{
+	"google_project_iam_custom_role.logs_updater":    true,
+	"google_project_iam_member.iac_org_logs_updater": true,
+}
+
 // Scenario: Keys, ring, bucket and project come from the inputs
 // (The run checks names and labels; every planned object with a project, outside the
 // organization baseline (baselineAddresses, baseline_test.go) and folder units, is in the seed
@@ -119,7 +126,7 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 		check: func(t *testing.T, plan string) {
 			seen := 0
 			for _, o := range plannedObjects(plan) {
-				if baselineAddresses[strings.SplitN(o.addr, "[", 2)[0]] || o.addr == "google_folder.units" {
+				if baselineAddresses[strings.SplitN(o.addr, "[", 2)[0]] || o.addr == "google_folder.units" || inLogsProject[o.addr] {
 					continue
 				}
 				project, ok := o.attrs["project"]
@@ -490,6 +497,8 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.run_deployer":              "stage-access",
 	"google_project_iam_member.run_lister":                "stage-access",
 	"google_project_iam_member.project_updater":           "stage-access",
+	"google_project_iam_member.iac_org_seed_updater":      "stage-access",
+	"google_project_iam_member.iac_org_logs_updater":      "stage-access",
 	"google_project_iam_member.bucket_lister":             "stage-access",
 	"google_organization_iam_member.stage":                "stage-access",
 	"google_folder_iam_member.stage":                      "stage-access",

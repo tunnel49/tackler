@@ -1,4 +1,5 @@
 # Scenario: Stage 0's read-write identity writes what stage 0 hands on
+# (tackler-bootstrap-rw and iac-org-rw.)
 # (openspec/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
@@ -97,6 +98,13 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_kms_crypto_key.state["bootstrap"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa" }
 }
@@ -175,5 +183,21 @@ run "bootstrap_rw_writes_what_stage_0_hands_on" {
       [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
     ) : x.cond != "" && (!strcontains(x.cond, "/objects/outputs/") || x.cond == "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"") if x.member == "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"])
     error_message = "a grant of the state bucket to tackler-bootstrap-rw reaches outputs/ beyond outputs/0-bootstrap.json (it has no condition, or its condition names outputs/ and is not resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\")"
+  }
+  assert {
+    condition = anytrue([for x in concat(
+      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+    ) : x.on == "t49-tackler-state-aaaaaa" && x.role == "roles/storage.objectUser" && x.cond == "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"" if x.member == "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com"])
+    error_message = "iac-org-rw may not create and overwrite outputs/0-bootstrap.json (no grant of the state bucket to it with roles/storage.objectUser and the condition resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\")"
+  }
+  assert {
+    condition = alltrue([for x in concat(
+      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.outputs : { address = "bucket_outputs[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "bucket_handed_on[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+    ) : x.cond != "" && (!strcontains(x.cond, "/objects/outputs/") || x.cond == "resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\"") if x.member == "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com"])
+    error_message = "a grant of the state bucket to iac-org-rw reaches outputs/ beyond outputs/0-bootstrap.json (it has no condition, or its condition names outputs/ and is not resource.name == \"projects/_/buckets/t49-tackler-state-aaaaaa/objects/outputs/0-bootstrap.json\")"
   }
 }

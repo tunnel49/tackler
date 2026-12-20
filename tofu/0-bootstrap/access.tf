@@ -123,6 +123,21 @@ resource "google_project_iam_member" "project_updater" {
   member  = "serviceAccount:${google_service_account.tackler["bootstrap-rw"].email}"
 }
 
+# iac-org-rw, which applies stage 0 once it moves to FAST's place (tackler#175), may update the
+# seed project and the logs project. tackler-bootstrap-rw owns the logs project as its creator;
+# iac-org-rw gets the logs project's own tacklerProjectUpdater (organization.tf).
+resource "google_project_iam_member" "iac_org_seed_updater" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.project_updater.name
+  member  = "serviceAccount:${google_service_account.iac["iac-org-rw"].email}"
+}
+
+resource "google_project_iam_member" "iac_org_logs_updater" {
+  project = google_project.logs.project_id
+  role    = google_project_iam_custom_role.logs_updater.name
+  member  = "serviceAccount:${google_service_account.iac["iac-org-rw"].email}"
+}
+
 resource "google_project_iam_member" "run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name
@@ -202,17 +217,19 @@ resource "google_storage_bucket_iam_member" "outputs" {
   }
 }
 
-# The object stage 0 hands on to stage 1 (organization.tf): stage 0's read-write identity writes
-# it, and nothing else under outputs/; both of stage 1's identities read it.
+# The object stage 0 hands on (organization.tf): stage 0's read-write identities, tackler's and
+# FAST's iac-org-rw (which applies stage 0 from tackler#175 on), write it, and nothing else under
+# outputs/; both of stage 1's identities read it.
 resource "google_storage_bucket_iam_member" "handed_on" {
   for_each = {
     bootstrap-rw = "roles/storage.objectUser"
+    iac-org-rw   = "roles/storage.objectUser"
     resman-ro    = "roles/storage.objectViewer"
     resman-rw    = "roles/storage.objectViewer"
   }
   bucket = google_storage_bucket.state.name
   role   = each.value
-  member = "serviceAccount:${google_service_account.tackler[each.key].email}"
+  member = "serviceAccount:${local.accounts[each.key].email}"
   condition {
     title      = "outputs/0-bootstrap.json only"
     expression = "resource.name == \"${local.bucket_object}${google_storage_bucket_object.handed_on.name}\""
