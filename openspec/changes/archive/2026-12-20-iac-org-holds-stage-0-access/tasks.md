@@ -6,4 +6,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 `docs/design.md` (Access), comments in `tofu/0-bootstrap/access.tf`
+- [x] 2.1 `docs/design.md` (Access), comments in `tofu/0-bootstrap/access.tf`

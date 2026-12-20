@@ -100,7 +100,10 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `resman-rw`, `iac-pf-rw` for `project-factory-rw`, `iac-github-rw` for `workloads-rw`): the
   configuration keeps one list per stage, under the `tackler-*` keys, until the contract step
   (tackler#176); `-ro` holds nothing beyond its state. Not the sign-in service's deploy grants
-  (tackler#201). Grants that go to both
+  (tackler#201). Before stage 0 runs as `iac-org-rw` (tackler#175), it also gets what
+  `bootstrap-rw` holds outside the configuration: the seed project's `tacklerProjectUpdater`, the
+  logs project's own `tacklerProjectUpdater` on the logs project (`bootstrap-rw` owns that one as
+  its creator), and the write of `outputs/0-bootstrap.json` (tackler#234). Grants that go to both
   kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
   by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a

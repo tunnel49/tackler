@@ -33,8 +33,8 @@ None.
 ### Modified Capabilities
 
 - `stage-access`: "Stage 0 hands on to stage 1 alone" lets `iac-org-rw` write the handed-on
-  object too; "Stage 0's read-write identity can rename the seed project" becomes "Stage 0's
-  read-write identities can update the seed and logs projects"; "FAST's IaC accounts hold only
+  object too; "Stage 0's read-write identity can rename the seed project" also gives `iac-org-rw` the
+  update of the seed and logs projects; "FAST's IaC accounts hold only
   their key, state places and stages' roles" allows `iac-org-rw` these grants.
 
 ## Impact
