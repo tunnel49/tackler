@@ -1,6 +1,6 @@
 # Stage 0, bootstrap: who may do what in Google Cloud (docs/design.md, Access and Stage 0).
-# Planned as tackler-bootstrap-ro, applied as tackler-bootstrap-rw (cmd/stage). Built and tested
-# only: nothing is adopted yet, so it is applied to nothing until request 6.
+# Planned as iac-org-ro, applied as iac-org-rw, its state in iac-org-state (state-place.json;
+# cmd/stage).
 terraform {
   required_version = "~> 1.13"
 
