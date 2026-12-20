@@ -8,3 +8,9 @@ import {
   to = google_project.seed
   id = "t49-u5fkpf"
 }
+
+# 2026-12-20: the unit folder weave, made by stage 1, is taken into stage 0 (tackler#225, FAST's 0-org-setup)
+import {
+  to = google_folder.unit["weave"]
+  id = "folders/814944219642"
+}

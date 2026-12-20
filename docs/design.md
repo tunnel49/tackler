@@ -126,8 +126,8 @@ the four App keys (import-only RSA 2048 signing keys), the state bucket, the sec
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
 and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
-project's APIs those objects use, the folder `units` under the organization, and the object
-`outputs/0-bootstrap.json` it hands on to stage 1; and the organization baseline (spec
+project's APIs those objects use, the folder `units` under the organization with a folder for
+each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and the organization baseline (spec
 `organization-baseline`, below).
 
 - **FAST's state buckets:** beside the state bucket, `google_storage_bucket.fast` makes FAST's
@@ -148,9 +148,16 @@ project's APIs those objects use, the folder `units` under the organization, and
   (turning an API on creates nothing).
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
   `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
+- **Unit folders** (`organization.tf`, spec `unit-folders`; from stage 1, change
+  `unit-folders-in-stage-0`, tackler#225): one `google_folder.unit` per unit in
+  `config/gcp/project-factory/` (`folders/<unit>/.config.yaml`, read with `fileset()`), directly
+  inside `units`, the unit's name as display name, `prevent_destroy`: a unit taken out of the
+  configuration fails the plan, naming it; removing one is by hand. The live `weave` was
+  imported (`maintenance.tf`, `imports/`) and forgotten by stage 1.
 - **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
-  JSON object `outputs/0-bootstrap.json` in the state bucket, `{"units_folder":"<id>"}`, the
-  `units` folder's numeric ID, and nothing else (nothing secret). Stage 1 needs the ID, which
+  JSON object `outputs/0-bootstrap.json` in the state bucket,
+  `{"units":{"<unit>":"<folder id>",…},"units_folder":"<id>"}`, the unit folders' and the
+  `units` folder's numeric IDs, and nothing else (nothing secret). Stage 1 needs the ID, which
   exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
   `handed_on` lets `bootstrap-rw` write it and `resman-ro` and `resman-rw` read it (`resman-rw`
   for the new plan Apply makes).
@@ -236,13 +243,13 @@ project's APIs those objects use, the folder `units` under the organization, and
 
 ## Stage 1 (spec: `unit-folders`)
 
-`tofu/1-resman/` decides where each unit lives and what stage 2 may do there. Planned as
-`tackler-resman-ro`, applied as `tackler-resman-rw`, like stage 0.
+`tofu/1-resman/` passes the unit folders' IDs on from stage 0 to the project factory, until it
+folds into stage 0 as FAST's `0-org-setup` (tackler#175). Planned as `tackler-resman-ro`,
+applied as `tackler-resman-rw`, like stage 0.
 
-- **Folders:** one `google_folder.unit` per unit in `config/gcp/project-factory/` (`folders/<unit>/.config.yaml`, read with `fileset()`,
-  from the repository, not from Google Cloud), directly inside the folder `units`, the unit's
-  name as display name. Main's one unit, `weave`, stays.
-- **The `units` folder's ID, from stage 0:** a data source reads `outputs/0-bootstrap.json` from
+- **No folders:** stage 0 makes the unit folders (change `unit-folders-in-stage-0`); stage 1's
+  `maintenance.tf` forgets its `google_folder.unit` with a `removed` block (`destroy = false`).
+- **What stage 0 hands on:** a data source reads `outputs/0-bootstrap.json` from
   the state bucket (`google_storage_bucket_object_content`, the stage's only data source), as
   main's stage 2 reads what stage 1 hands on. Not an input the command passes: the code can read
   it itself, and `stage plan`'s check that the object exists stays the clear stop when it
@@ -253,12 +260,9 @@ project's APIs those objects use, the folder `units` under the organization, and
   2-project-factory"; change `workloads-drops-project-roles`), and main's three viewer roles for
   `tackler-workloads-ro` are gone, since Plan reads nothing live.
 - **The hand-on:** `outputs/1-resman.json` in the state bucket,
-  `{"units":{"<unit>":"<folder id>",…}}`, and nothing else (nothing secret); stage `2-project-factory` reads it.
-- **No deletes:** unit folders have `prevent_destroy`, so a plan that would destroy or replace
-  one (a unit taken out of `config/gcp/project-factory/`) fails, naming it. New compared with main. Removing a
-  unit is by hand: a person deletes the folder and removes it from stage 1's state; there is no
-  exception path in the code.
-- **Labels:** stage 1 makes nothing that takes labels (folders take none).
+  `{"units":{"<unit>":"<folder id>",…}}`, the `units` stage 0 hands on, and nothing else
+  (nothing secret); stage `2-project-factory` reads it.
+- **Labels:** stage 1 makes nothing that takes labels.
 - **Versions and state:** as stage 0: OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 with the
   lock file committed, `backend "gcs"` with prefix `1-resman`, enforced encryption of state and
   plan from `TF_ENCRYPTION`.

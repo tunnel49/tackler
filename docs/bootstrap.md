@@ -135,10 +135,10 @@ The first Plan shows no change for stage 0: the run applied all of it, the organ
 baseline (`config/gcp/org-setup/`) included: folder `foundation`, the admin groups' roles, the
 organization policies, the logs project (`t49-<6>`, named `t49-prod-audit-logs-0`, FAST's name) with its log bucket
 `audit-logs`, the organization sink and its grant, the dataset `billing_export`, the essential
-contact, the folder `units` and the object stage 0 hands on to stage 1,
-`outputs/0-bootstrap.json` (the folder's ID). So the first Plan goes straight on to stage 1,
-whose first Plan shows a folder inside `units` for each unit in `config/gcp/project-factory/`
-(`weave`), its grants to `tackler-workloads-rw` and `outputs/1-resman.json`.
+contact, the folder `units` with a folder inside it for each unit in
+`config/gcp/project-factory/` (`weave`), and the object stage 0 hands on,
+`outputs/0-bootstrap.json` (the folders' IDs). So the first Plan goes straight on to stage 1,
+whose first Plan shows `outputs/1-resman.json`.
 
 **The billing export, by hand, after the bootstrap run.** The API can't turn it on: Console → Billing →
 the billing account → Billing export → BigQuery export → Edit settings, for both **Standard
