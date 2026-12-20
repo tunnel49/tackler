@@ -38,17 +38,11 @@ func noLiveDataSource(t *testing.T, stage string) {
 	}
 }
 
-// Scenario: Stage 1 reads only what stage 0 handed on
-// (read from the code: the one live data source reads the object's content, named by a fixed
-// `name`, from the bucket stage 1's input state_bucket names, once: no count or for_each.)
-func TestStage1ReadsOnlyWhatStage0HandedOn(t *testing.T) {
-	t.Parallel()
-	readsOnlyHandedOn(t, "1-resman", "outputs/0-bootstrap.json")
-}
-
 // Scenario: Stage 2 reads only what stage 0 hands on
-// (as stage 1's: its modules included, since readStage reads modules/ too; Tackler's own
-// provider's data sources are github_*, its local name in stage 2, which liveData matches.)
+// (read from the code: the one live data source reads the object's content, named by a fixed
+// `name`, from the bucket the stage's input state_bucket names, once: no count or for_each; its
+// modules included, since readStage reads modules/ too; Tackler's own provider's data sources
+// are github_*, its local name in stage 2, which liveData matches.)
 func TestStage2ReadsOnlyWhatStage0HandsOn(t *testing.T) {
 	t.Parallel()
 	readsOnlyHandedOn(t, "2-project-factory", "outputs/0-bootstrap.json")
@@ -458,7 +452,7 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 			}
 		}
 	}
-	for _, stage := range []string{"0-bootstrap", "1-resman"} {
+	for _, stage := range []string{"0-bootstrap"} {
 		t.Run(stage, func(t *testing.T) {
 			runScenario(t, scenario{
 				name:  "The stage tests run without credentials",

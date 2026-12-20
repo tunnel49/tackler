@@ -282,18 +282,18 @@ func hasError(log, msg string) bool {
 	return false
 }
 
-// stage1Maintenance is tofu/1-resman/maintenance.tf before the pull request: one comment line.
+// stage1Maintenance is tofu/2-project-factory/maintenance.tf before the pull request: one comment line.
 const stage1Maintenance = "# State maintenance of stage 1.\n"
 
 // Scenario: Added blocks pass
 func TestAddedBlocksPass(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed) + modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed) + modified("tofu/2-workloads/maintenance.tf"),
 		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription) + addsRename,
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf":    stage1Maintenance + auditBlock,
-			auditDescribed:                    auditDescription,
-			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                          auditDescription,
+			"tofu/2-workloads/maintenance.tf":       stage2Maintenance + renameBlock,
 		},
 	})
 	wantTrack(t, "Added blocks pass", res, "maintenance")
@@ -366,17 +366,17 @@ index 3b18e51..8d1f2a4 100644
 // Scenario: A deleted maintenance.tf is refused
 func TestADeletedMaintenanceTfIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: deleted("tofu/1-resman/maintenance.tf"),
-		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+		listing: deleted("tofu/2-project-factory/maintenance.tf"),
+		diff: `diff --git a/tofu/2-project-factory/maintenance.tf b/tofu/2-project-factory/maintenance.tf
 deleted file mode 100644
 index 6a7b8c9..0000000
---- a/tofu/1-resman/maintenance.tf
+--- a/tofu/2-project-factory/maintenance.tf
 +++ /dev/null
 @@ -1 +0,0 @@
 -# State maintenance of stage 1.
 `,
 	})
-	wantRefused(t, "A deleted maintenance.tf is refused", res, "tofu/1-resman/maintenance.tf", "a maintenance pull request deletes no file")
+	wantRefused(t, "A deleted maintenance.tf is refused", res, "tofu/2-project-factory/maintenance.tf", "a maintenance pull request deletes no file")
 }
 
 // Scenario: A renamed maintenance.tf is refused
@@ -408,16 +408,16 @@ func TestAChangedFileModeIsRefused(t *testing.T) {
 // Scenario: A line added inside a block already there is refused
 func TestALineAddedInsideABlockAlreadyThereIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf"),
+		listing: modified("tofu/2-project-factory/maintenance.tf"),
 		// Before: a dated removed block on lines 3 to 6, from on line 5.
-		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+		diff: `diff --git a/tofu/2-project-factory/maintenance.tf b/tofu/2-project-factory/maintenance.tf
 index 6a7b8c9..0d1e2f3 100644
---- a/tofu/1-resman/maintenance.tf
-+++ b/tofu/1-resman/maintenance.tf
+--- a/tofu/2-project-factory/maintenance.tf
++++ b/tofu/2-project-factory/maintenance.tf
 @@ -5,0 +6 @@
 +  lifecycle { destroy = false }
 `,
-		files: map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+		files: map[string]string{"tofu/2-project-factory/maintenance.tf": stage1Maintenance + `
 # 2026-12-14: weave's folder is managed by hand from now on
 removed {
   from = google_folder.unit
@@ -425,15 +425,15 @@ removed {
 }
 `},
 	})
-	wantRefused(t, "A line added inside a block already there is refused", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
+	wantRefused(t, "A line added inside a block already there is refused", res, "tofu/2-project-factory/maintenance.tf:6", "a maintenance pull request adds whole blocks")
 
 	// Again with lines that are themselves a whole dated import block, lines 6 to 10.
 	res = decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf"),
-		diff: `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+		listing: modified("tofu/2-project-factory/maintenance.tf"),
+		diff: `diff --git a/tofu/2-project-factory/maintenance.tf b/tofu/2-project-factory/maintenance.tf
 index 6a7b8c9..0d1e2f3 100644
---- a/tofu/1-resman/maintenance.tf
-+++ b/tofu/1-resman/maintenance.tf
+--- a/tofu/2-project-factory/maintenance.tf
++++ b/tofu/2-project-factory/maintenance.tf
 @@ -5,0 +6,5 @@
 +# 2026-12-14: adopt the weave folder made by hand
 +import {
@@ -441,7 +441,7 @@ index 6a7b8c9..0d1e2f3 100644
 +  id = "folders/123456789012"
 +}
 `,
-		files: map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+		files: map[string]string{"tofu/2-project-factory/maintenance.tf": stage1Maintenance + `
 # 2026-12-14: weave's folder is managed by hand from now on
 removed {
   from = google_folder.unit
@@ -454,7 +454,7 @@ import {
 }
 `},
 	})
-	wantRefused(t, "A line added inside a block already there is refused (a whole block)", res, "tofu/1-resman/maintenance.tf:6", "a maintenance pull request adds whole blocks")
+	wantRefused(t, "A line added inside a block already there is refused (a whole block)", res, "tofu/2-project-factory/maintenance.tf:6", "a maintenance pull request adds whole blocks")
 }
 
 // Scenario: An added block that breaks a rule is refused
@@ -484,7 +484,7 @@ func TestAMaintenanceTfThePullRequestDidntTouchIsCheckedToo(t *testing.T) {
 		diff:    addsRename,
 		files: map[string]string{
 			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + `
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + `
 import {
   to = google_folder.unit["weave"]
   id = "folders/123456789012"
@@ -492,7 +492,7 @@ import {
 `,
 		},
 	})
-	wantRefused(t, "A maintenance.tf the pull request didn't touch is checked too", res, "tofu/1-resman/maintenance.tf:3")
+	wantRefused(t, "A maintenance.tf the pull request didn't touch is checked too", res, "tofu/2-project-factory/maintenance.tf:3")
 }
 
 // Scenario: OpenTofu can't read a maintenance.tf
@@ -636,10 +636,10 @@ import {
 
 // addsAuditBlock is git's diff of a pull request that adds auditBlock to stage 1's
 // maintenance.tf.
-const addsAuditBlock = `diff --git a/tofu/1-resman/maintenance.tf b/tofu/1-resman/maintenance.tf
+const addsAuditBlock = `diff --git a/tofu/2-project-factory/maintenance.tf b/tofu/2-project-factory/maintenance.tf
 index 6a7b8c9..0d1e2f3 100644
---- a/tofu/1-resman/maintenance.tf
-+++ b/tofu/1-resman/maintenance.tf
+--- a/tofu/2-project-factory/maintenance.tf
++++ b/tofu/2-project-factory/maintenance.tf
 @@ -1,0 +2,6 @@
 +
 +# 2026-12-14: adopt the audit folder made by hand
@@ -661,7 +661,7 @@ const auditDescription = `{
 `
 
 // auditDescribed is the place of auditDescription.
-const auditDescribed = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+const auditDescribed = "tofu/2-project-factory/imports/2026-12-14-audit-folder.json"
 
 // addsFile is git's diff of a pull request that adds the file p holding content.
 func addsFile(p, content string) string {
@@ -673,11 +673,11 @@ func addsFile(p, content string) string {
 // Scenario: A pull request that adds an import block with its description
 func TestAPullRequestThatAddsAnImportBlockWithItsDescription(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed),
 		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
-			auditDescribed:                 auditDescription,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                          auditDescription,
 		},
 	})
 	wantTrack(t, "A pull request that adds an import block with its description", res, "maintenance")
@@ -685,13 +685,13 @@ func TestAPullRequestThatAddsAnImportBlockWithItsDescription(t *testing.T) {
 
 // Scenario: A JSON file elsewhere is another file
 func TestAJSONFileElsewhereIsAnotherFile(t *testing.T) {
-	const elsewhere = "tofu/1-resman/audit-folder.json"
+	const elsewhere = "tofu/2-project-factory/audit-folder.json"
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(elsewhere),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(elsewhere),
 		diff:    addsAuditBlock + addsFile(elsewhere, auditDescription),
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
-			elsewhere:                      auditDescription,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			elsewhere:                               auditDescription,
 		},
 	})
 	wantTrack(t, "A JSON file elsewhere is another file", res, "normal")
@@ -700,18 +700,18 @@ func TestAJSONFileElsewhereIsAnotherFile(t *testing.T) {
 // Scenario: An added import block without its description is refused
 func TestAnAddedImportBlockWithoutItsDescriptionIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf"),
+		listing: modified("tofu/2-project-factory/maintenance.tf"),
 		diff:    addsAuditBlock,
-		files:   map[string]string{"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock},
+		files:   map[string]string{"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock},
 	})
 	wantRefused(t, "An added import block without its description is refused", res,
-		"tofu/1-resman/maintenance.tf:4", "google_folder.audit", "no description")
+		"tofu/2-project-factory/maintenance.tf:4", "google_folder.audit", "no description")
 }
 
 // Scenario: A changed description is refused
 func TestAChangedDescriptionIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + modified(auditDescribed),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + modified(auditDescribed),
 		diff: addsAuditBlock + `diff --git a/` + auditDescribed + ` b/` + auditDescribed + `
 index 3b18e51..8d1f2a4 100644
 --- a/` + auditDescribed + `
@@ -721,8 +721,8 @@ index 3b18e51..8d1f2a4 100644
 +  "attributes": {"display_name": "described-value-x", "parent": "organizations/1"}
 `,
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
-			auditDescribed:                 auditDescription,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                          auditDescription,
 		},
 	})
 	wantRefused(t, "A changed description is refused", res, auditDescribed, "a maintenance pull request only adds new descriptions")
@@ -732,11 +732,11 @@ index 3b18e51..8d1f2a4 100644
 func TestAnAddedDescriptionThatBreaksARuleIsRefused(t *testing.T) {
 	withNotes := strings.Replace(auditDescription, `"schema_version": 0,`, `"schema_version": 0, "notes": "made by hand",`, 1)
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed),
 		diff:    addsAuditBlock + addsFile(auditDescribed, withNotes),
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
-			auditDescribed:                 withNotes,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                          withNotes,
 		},
 	})
 	wantRefused(t, "An added description that breaks a rule is refused", res, auditDescribed)
@@ -745,11 +745,11 @@ func TestAnAddedDescriptionThatBreaksARuleIsRefused(t *testing.T) {
 // Scenario: The added descriptions are listed
 func TestTheAddedDescriptionsAreListed(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed),
 		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription),
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + auditBlock,
-			auditDescribed:                 auditDescription,
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
+			auditDescribed:                          auditDescription,
 		},
 	})
 	wantTrack(t, "The added descriptions are listed", res, "maintenance")
@@ -765,7 +765,7 @@ func TestTheAddedDescriptionsAreListed(t *testing.T) {
 		}
 		return false
 	}
-	if !holds("tofu/1-resman/maintenance.tf:4", "import", "google_folder.audit") {
+	if !holds("tofu/2-project-factory/maintenance.tf:4", "import", "google_folder.audit") {
 		t.Errorf("the step summary doesn't list the import block:\n%s", res.Summary)
 	}
 	if !holds(auditDescribed, "google_folder.audit", "folders/456") {
@@ -784,11 +784,11 @@ func TestTheAddedDescriptionsAreListedWithABacktick(t *testing.T) {
 	const id = "folders/4`56"
 	tick := func(s string) string { return strings.ReplaceAll(s, `"folders/456"`, `"`+id+`"`) }
 	res := decide(t, decision{
-		listing: modified("tofu/1-resman/maintenance.tf") + added(auditDescribed),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed),
 		diff:    tick(addsAuditBlock) + addsFile(auditDescribed, tick(auditDescription)),
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": stage1Maintenance + tick(auditBlock),
-			auditDescribed:                 tick(auditDescription),
+			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + tick(auditBlock),
+			auditDescribed:                          tick(auditDescription),
 		},
 	})
 	wantTrack(t, "The added descriptions are listed", res, "maintenance")

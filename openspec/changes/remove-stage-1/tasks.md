@@ -9,7 +9,7 @@
 
 ## 2. Stage 1's code goes
 
-- [ ] 2.1 `tofu/1-resman/` and `tests/behaviour/stages/1-resman/` removed; scenarios of stage-code and unit-folders about stage 1 removed with them
+- [x] 2.1 `tofu/1-resman/` and `tests/behaviour/stages/1-resman/` removed; scenarios of stage-code and unit-folders about stage 1 removed with them
 - [ ] 2.2 Specs and tests that used `1-resman` as their example stage use `2-project-factory`
 
 ## 3. Documentation
