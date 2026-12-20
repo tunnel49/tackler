@@ -6,8 +6,9 @@ change.
 
 ## Stages
 
-The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`, `1-resman`,
-`2-project-factory`, `2-workloads`; FAST's names, tackler#153). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
+The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`,
+`2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
+stage 0). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
 key in Cloud KMS, and its own read-only and read-write service accounts,
 `tackler-<name>-ro` and `tackler-<name>-rw` in the seed project (`<name>` after the number:
 `tackler-project-factory-rw`). Stage 0 makes a stage's accounts, key and access to its own state
@@ -241,43 +242,22 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   organization or main's stage 0 state, until request 6 adopts the existing objects. Applying it would not remove what main granted beyond it (additive grants); those
   removals are cut-over items.
 
-## Stage 1 (spec: `unit-folders`)
+## Stage 1 (gone)
 
-`tofu/1-resman/` passes the unit folders' IDs on from stage 0 to the project factory, until it
-folds into stage 0 as FAST's `0-org-setup` (tackler#175). Planned as `tackler-resman-ro`,
-applied as `tackler-resman-rw`, like stage 0.
-
-- **No folders:** stage 0 makes the unit folders (change `unit-folders-in-stage-0`); stage 1's
-  `maintenance.tf` forgets its `google_folder.unit` with a `removed` block (`destroy = false`).
-- **What stage 0 hands on:** a data source reads `outputs/0-bootstrap.json` from
-  the state bucket (`google_storage_bucket_object_content`, the stage's only data source), as
-  main's stage 2 reads what stage 1 hands on. Not an input the command passes: the code can read
-  it itself, and `stage plan`'s check that the object exists stays the clear stop when it
-  doesn't (see "Plan").
-- **Inputs:** `state_bucket`, the setting it declares (`STATE_BUCKET`).
-- **No grants:** stage 1 grants nothing. Main's four roles for `tackler-workloads-rw` on each
-  unit folder became stage `2-project-factory`'s, held on the folder `units` (see "Stage
-  2-project-factory"; change `workloads-drops-project-roles`), and main's three viewer roles for
-  `tackler-workloads-ro` are gone, since Plan reads nothing live.
-- **The hand-on:** `outputs/1-resman.json` in the state bucket,
-  `{"units":{"<unit>":"<folder id>",…}}`, the `units` stage 0 hands on, and nothing else
-  (nothing secret). Nothing reads it any more (change `project-factory-reads-stage-0`); it goes
-  with stage 1 (tackler#175).
-- **Labels:** stage 1 makes nothing that takes labels.
-- **Versions and state:** as stage 0: OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 with the
-  lock file committed, `backend "gcs"` with prefix `1-resman`, enforced encryption of state and
-  plan from `TF_ENCRYPTION`.
-
-On an organization where stage 0 was applied before this change, stage 0 shows a change first
-(`resman-rw`'s narrowed `outputs/` grants); a Plan run stops there, and stage 1 is planned in
-the run after its Apply.
+Stage 1, `1-resman`, folded into stage 0 as in FAST's `0-org-setup` (tackler#175): stage 0
+makes and hands on the unit folders, and `tofu/1-resman/` is gone (change `remove-stage-1`).
+Plan plans no stage 1, a sealed plan of it is refused, and it is no stage to untaint in. What
+stage 0 still makes for it stays until tackler#176 (contract): `tackler-resman-ro`/`-rw`, its
+state key (stage 0 is still given that key's name in `state_keys`, so it is not renamed; the
+command's `keyStages`), its state at `1-resman/` and `outputs/1-resman.json`, read by nothing,
+and stage 0's grants around them.
 
 ## Stage 2-project-factory
 
 `tofu/2-project-factory/`, FAST's stage for projects (tackler#171), makes each unit's Google
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
 here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
-after `1-resman` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
+after `0-bootstrap` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
 read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
 `iam.workloadIdentityPoolAdmin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
@@ -423,7 +403,7 @@ impersonation; the job's sign-in itself is left as it is.
   the `import`-block check, then `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
-  stage `1-resman` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
+  stage `2-project-factory` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
   (what stage 0 hands on), for `2-project-factory` of the same object (it holds the unit folders), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
   the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
@@ -477,8 +457,8 @@ impersonation; the job's sign-in itself is left as it is.
   listed ("can't list the keys of <ring>; check that stage 0 lets this job's environment list
   them: …"), a key the stage needs missing or doubled ("no key labelled tackler-role=<x> on key
   ring <ring>", "<n> keys labelled …: <names>"), all before the `-ro` access; the `-ro` account
-  can't be impersonated, no state yet, a state that can't be read, for stages `1-resman` and
-  `2-workloads` nothing handed on by the stage before yet ("stage <n> has handed nothing on yet
+  can't be impersonated, no state yet, a state that can't be read, for stage
+  `2-project-factory` nothing handed on by the stage before yet ("stage <n> has handed nothing on yet
   (<object>); apply stage <n> first", when gcloud says the object matched no objects) or the
   handed-on object can't be read for any other reason ("can't read <object>: <error>"), an
   object to adopt (in the code or the saved plan), OpenTofu failing. The hand-on check is the
@@ -504,8 +484,8 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
-`stage plan-run` is the whole Plan run: it plans `0-bootstrap`, `1-resman`, `2-workloads` in
-that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
+`stage plan-run` is the whole Plan run: it plans `0-bootstrap`, `2-project-factory`, `2-workloads`
+in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
@@ -836,7 +816,7 @@ carried out by Apply only in the approver's own run, from the plan ID. No unseal
 no access change.
 
 - **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
-  `untaint-stage` (a choice of `none`, `0-bootstrap`, `1-resman`, `2-workloads`, default `none`)
+  `untaint-stage` (a choice of `none`, `0-bootstrap`, `2-project-factory`, `2-workloads`, default `none`)
   and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
   as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
   addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
@@ -1364,7 +1344,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   (`internal/testsupport/inproc`: a fresh working directory, the test's environment only,
   temporary `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY`), with the in-process fake `gcloud` and
   `tofu` as its `run.Runner` (`fakecli.InProcess(t).Runner()`). The fake records every call with its directory and environment and fails on any call a test didn't
-  script (`fakecli.Rule.Dir` matches a call's working directory, e.g. `tofu/1-resman`). Each test
+  script (`fakecli.Rule.Dir` matches a call's working directory, e.g. `tofu/2-project-factory`). Each test
   names the spec scenario it covers in a `// Scenario: <name>` comment. Behaviour tests check
   outcomes (which stages were planned, with whose access, what is reported); the exact calls
   and environments are pinned by unit tests in `internal/stage`.
@@ -1416,12 +1396,12 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
   mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 1 (and in stage 2-project-factory), no
+  the read of `outputs/0-bootstrap.json` in stage 2-project-factory, no
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
   name its own `project-factory/` directory, which replaces the copy's `config/gcp/project-factory/`; a
-  directory beside its `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). Stage 1
+  directory beside its `.tftest.hcl` is copied in as a helper module (`./tests/<dir>`). Stage 0
   reads its units with `fileset()`, not from an input, so "A unit taken out of the configuration"
   applies the helper module `take-lab-out/` between two runs of the stage: it rewrites the test
   copy's `config/gcp/project-factory/` (built-in `terraform_data` with a `local-exec`, never the repository's). The stage's own mechanics tests (input validations, custom roles, grants by

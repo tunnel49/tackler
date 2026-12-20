@@ -38,7 +38,8 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-bootstrap`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `1-resman` and `2-workloads`: for each one not yet in the bucket, writes
+7. Starts the states of `1-resman` (still, until tackler#176 takes away what stage 0 makes for
+   the old stage 1) and `2-workloads`: for each one not yet in the bucket, writes
    an empty state at `gs://<bucket>/<stage>/` with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
    alone; it must hold no resource. A state already there is left as it is, and the program
@@ -137,8 +138,8 @@ organization policies, the logs project (`t49-<6>`, named `t49-prod-audit-logs-0
 `audit-logs`, the organization sink and its grant, the dataset `billing_export`, the essential
 contact, the folder `units` with a folder inside it for each unit in
 `config/gcp/project-factory/` (`weave`), and the object stage 0 hands on,
-`outputs/0-bootstrap.json` (the folders' IDs). So the first Plan goes straight on to stage 1,
-whose first Plan shows `outputs/1-resman.json`.
+`outputs/0-bootstrap.json` (the folders' IDs). So the first Plan goes straight on to the
+project factory stage, `2-project-factory`.
 
 **The billing export, by hand, after the bootstrap run.** The API can't turn it on: Console → Billing →
 the billing account → Billing export → BigQuery export → Edit settings, for both **Standard
