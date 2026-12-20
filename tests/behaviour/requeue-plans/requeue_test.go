@@ -135,3 +135,56 @@ func TestWrongArgumentsToRequeuePlans(t *testing.T) {
 		})
 	}
 }
+
+func errorLines(stderr string) []string {
+	var out []string
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// stopped checks "Stopped" as the spec defines it, and returns the ::error:: line.
+func stopped(t *testing.T, res result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (stopped)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) != 1 {
+		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[0]
+}
+
+func mentions(t *testing.T, msg string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(msg, p) {
+			t.Errorf("message %q does not contain %q", msg, p)
+		}
+	}
+}
+
+// --- Requirement: requeue-plans checks its settings before any call ---
+
+// Scenario: requeue-plans's settings are missing or malformed (no GITHUB_TOKEN, GITHUB_RUN_ID=latest)
+func TestRequeuePlansSettingsAreMissing(t *testing.T) {
+	api := githubapi.New(t)
+	res := runRequeue(t, api, requeue{unset: []string{"GITHUB_TOKEN"}, env: map[string]string{"GITHUB_RUN_ID": "latest"}})
+	mentions(t, stopped(t, res), "GITHUB_TOKEN", "GITHUB_RUN_ID")
+	noRequest(t, api)
+}
+
+// Scenario: requeue-plans's settings are missing or malformed (GITHUB_REPOSITORY=tackler, GITHUB_API_URL=example-api)
+func TestRequeuePlansSettingsAreMalformed(t *testing.T) {
+	api := githubapi.New(t)
+	res := runRequeue(t, api, requeue{env: map[string]string{"GITHUB_REPOSITORY": "tackler", "GITHUB_API_URL": "example-api"}})
+	mentions(t, stopped(t, res), "GITHUB_REPOSITORY", "GITHUB_API_URL")
+	noRequest(t, api)
+}
