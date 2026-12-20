@@ -419,7 +419,7 @@ func TestApplyIsToldTheStageByTheOpenedPlan(t *testing.T) {
 	}
 }
 
-// concurrencyOf checks the workflow's concurrency group and cancel-in-progress.
+// concurrencyOf checks the workflow's concurrency group, cancel-in-progress and queue.
 func concurrencyOf(t *testing.T, workflow string, lines []line) {
 	t.Helper()
 	found := 0
@@ -428,17 +428,19 @@ func concurrencyOf(t *testing.T, workflow string, lines []line) {
 			continue
 		}
 		found++
-		group, cancel := "", ""
+		group, cancel, queue := "", "", ""
 		for _, c := range direct(children(lines, i)) {
 			switch c.key {
 			case "group":
 				group = c.value
 			case "cancel-in-progress":
 				cancel = c.value
+			case "queue":
+				queue = c.value
 			}
 		}
-		if group != "tackler-state" || cancel != "false" {
-			t.Errorf("%s line %d: concurrency group %q, cancel-in-progress %q; want tackler-state and false", workflow, l.n, group, cancel)
+		if group != "tackler-state" || cancel != "false" || queue != "max" {
+			t.Errorf("%s line %d: concurrency group %q, cancel-in-progress %q, queue %q; want tackler-state, false and max", workflow, l.n, group, cancel, queue)
 		}
 	}
 	if found != 1 {

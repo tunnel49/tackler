@@ -68,10 +68,12 @@ jobs:
     environment: apply
     # Shared with Plan's workflow: a Plan and an Apply never run at the same time, an Apply waits
     # for another Apply, and a Plan started while this job runs waits for it. Job level, so that
-    # the job cancel-plans isn't held back by the Plans it cancels.
+    # the job cancel-plans isn't held back by the Plans it cancels. queue: max: every waiting run
+    # keeps its place, none is replaced by a later one.
     concurrency:
       group: tackler-state
       cancel-in-progress: false
+      queue: max
     env:
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
