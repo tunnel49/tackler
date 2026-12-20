@@ -397,7 +397,7 @@ func TestMainsStateKeySettingsHaveNoEffectOnApply(t *testing.T) {
 
 // Scenario: Unknown stage to apply
 func TestUnknownStageToApply(t *testing.T) {
-	for _, name := range []string{"3-nothing", "factory"} {
+	for _, name := range []string{"3-nothing", "resman"} {
 		t.Run(name, func(t *testing.T) {
 			res := startApply(t, apply{args: []string{"apply", name}})
 			msg := applyStopped(t, res)

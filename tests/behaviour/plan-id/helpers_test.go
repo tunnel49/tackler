@@ -128,12 +128,12 @@ const (
 	mainTF   = "# the stage's configuration, as checked out\n"
 )
 
-var stages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
+var stages = []string{"0-bootstrap", "2-project-factory", "2-workloads"}
 
-// generation is each stage's state generation: 170000000000000<n+1> for stage n, 1700000000000005
-// for 2-project-factory, which came after the others.
-var generation = map[string]string{"0-bootstrap": "1700000000000001", "1-resman": "1700000000000002",
-	"2-project-factory": "1700000000000005", "2-workloads": "1700000000000003"}
+// generation is each stage's state generation: 170000000000000<n+1> for stage n, 1700000000000002
+// for 2-project-factory (stage 1's, before stage 1 folded into stage 0).
+var generation = map[string]string{"0-bootstrap": "1700000000000001", "2-project-factory": "1700000000000002",
+	"2-workloads": "1700000000000003"}
 
 // moduleChange is a resource change in a module; module "" is outside any module.
 type moduleChange struct {
@@ -170,7 +170,7 @@ func showJSON(changes []moduleChange) string {
 
 // seal describes the `stage plan-run` that makes a sealed plan.
 type seal struct {
-	stage   string         // the stage with changes; default 1-resman
+	stage   string         // the stage with changes; default 2-project-factory
 	changes []moduleChange // default: modules labels and repos
 	// untaint, when set, are the objects to untaint in the stage (change sealed-untaint): the
 	// run is given them, and the stage's state holds them tainted.
@@ -268,7 +268,7 @@ var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+:[0-9a-f]{16}
 func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	t.Helper()
 	if s.stage == "" {
-		s.stage = "1-resman"
+		s.stage = "2-project-factory"
 	}
 	if s.changes == nil {
 		s.changes = []moduleChange{{"module.repos", "create"}, {"module.labels", "update"}}
@@ -295,7 +295,7 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
 	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
 	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files, Fake: fake},
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-bootstrap", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})
@@ -352,7 +352,7 @@ type open struct {
 	env    map[string]string
 	unset  []string
 	output string
-	// files replace the checkout (default: tofu/1-resman/main.tf).
+	// files replace the checkout (default: tofu/2-project-factory/main.tf).
 	files map[string]string
 	// change changes the copy of the sealed plan in fetched/ (dir is the working directory).
 	change func(t testing.TB, dir string)
@@ -381,7 +381,7 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 		o.args = []string{"open", "fetched"}
 	}
 	if o.files == nil {
-		o.files = map[string]string{"tofu/1-resman/main.tf": mainTF}
+		o.files = map[string]string{"tofu/2-project-factory/main.tf": mainTF}
 	}
 	planID := id
 	if o.planID != nil {

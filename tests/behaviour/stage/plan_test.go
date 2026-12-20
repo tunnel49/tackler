@@ -507,7 +507,7 @@ func TestTheSeedProjectOrBucketIsMalformed(t *testing.T) {
 
 // Scenario: Unknown stage
 func TestUnknownStage(t *testing.T) {
-	for _, name := range []string{"3-nothing", "factory"} {
+	for _, name := range []string{"3-nothing", "resman"} {
 		t.Run(name, func(t *testing.T) {
 			res := start(t, run{args: []string{"plan", name}})
 			msg := stopped(t, res, "")

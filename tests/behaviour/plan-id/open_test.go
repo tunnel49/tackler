@@ -38,7 +38,7 @@ func changeByte(rel string) func(t testing.TB, dir string) {
 	}
 }
 
-// changeRecord changes one byte of the record, keeping it a valid record of stage 1-resman: a
+// changeRecord changes one byte of the record, keeping it a valid record of stage 2-project-factory: a
 // digit of its state generation (design.md Decision 2 writes the generation in the record).
 func changeRecord(t testing.TB, dir string) {
 	t.Helper()
@@ -118,9 +118,9 @@ func TestNotAPlanIDWhenOpening(t *testing.T) {
 // Scenario: A changed sealed file is refused
 func TestAChangedSealedFileIsRefused(t *testing.T) {
 	cases := map[string]func(t testing.TB, dir string){
-		"the saved plan":      changeByte("1-resman/plan.tfplan"),
-		"the dependency lock": changeByte("1-resman/" + lockFile),
-		"a provider binary":   changeByte("1-resman/" + provider),
+		"the saved plan":      changeByte("2-project-factory/plan.tfplan"),
+		"the dependency lock": changeByte("2-project-factory/" + lockFile),
+		"a provider binary":   changeByte("2-project-factory/" + provider),
 		"the record":          changeRecord,
 	}
 	for name, change := range cases {
@@ -135,8 +135,8 @@ func TestAChangedSealedFileIsRefused(t *testing.T) {
 // Scenario: A removed sealed file is refused
 func TestARemovedSealedFileIsRefused(t *testing.T) {
 	for name, rel := range map[string]string{
-		"the dependency lock": "1-resman/" + lockFile,
-		"a provider binary":   "1-resman/" + provider,
+		"the dependency lock": "2-project-factory/" + lockFile,
+		"a provider binary":   "2-project-factory/" + provider,
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := runOpen(t, open{change: remove(rel)})
@@ -148,7 +148,7 @@ func TestARemovedSealedFileIsRefused(t *testing.T) {
 
 // Scenario: An added file is refused
 func TestAnAddedFileIsRefused(t *testing.T) {
-	o := runOpen(t, open{change: add("1-resman/.terraform/providers/extra")})
+	o := runOpen(t, open{change: add("2-project-factory/.terraform/providers/extra")})
 	refused(t, o.Result, "", o.before)
 }
 
@@ -183,7 +183,7 @@ func TestAnEmptyOrMissingDirectoryIsRefused(t *testing.T) {
 
 // Scenario: A file outside the seal is refused
 func TestAFileOutsideTheSealIsRefused(t *testing.T) {
-	for _, rel := range []string{"1-resman/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
+	for _, rel := range []string{"2-project-factory/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
 		t.Run(rel, func(t *testing.T) {
 			o := runOpen(t, open{change: add(rel)})
 			msg := refused(t, o.Result, "", o.before)
@@ -196,7 +196,7 @@ func TestAFileOutsideTheSealIsRefused(t *testing.T) {
 func TestASymbolicLinkIsRefused(t *testing.T) {
 	o := runOpen(t, open{change: func(t testing.TB, dir string) {
 		t.Helper()
-		plan := in(dir, "1-resman/plan.tfplan")
+		plan := in(dir, "2-project-factory/plan.tfplan")
 		data, err := os.ReadFile(plan)
 		if err != nil {
 			t.Fatal(err)
@@ -217,7 +217,7 @@ func TestASymbolicLinkIsRefused(t *testing.T) {
 		}
 	}})
 	msg := refused(t, o.Result, "", o.before)
-	mentions(t, msg, "not part of the sealed plan", "1-resman/plan.tfplan")
+	mentions(t, msg, "not part of the sealed plan", "2-project-factory/plan.tfplan")
 }
 
 // --- Requirement: The record must belong to the plan ID's run and Apply's commit ---
@@ -248,7 +248,7 @@ func TestApplyRunsAtAnotherCommit(t *testing.T) {
 func TestOutputsOfAnOpenedPlan(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=1-resman", "state-generation=1700000000000002", "modules=labels,repos", "untaint=", "imports=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-project-factory", "state-generation=1700000000000002", "modules=labels,repos", "untaint=", "imports=")
 }
 
 // Scenario: The sealed files are laid over the checkout
@@ -256,10 +256,10 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 	o := runOpen(t, open{})
 	succeeded(t, o.Result)
 
-	// What the sealed plan holds for the stage: every file under 1-resman/ in it.
-	want := map[string]string{"1-resman/main.tf": mainTF}
+	// What the sealed plan holds for the stage: every file under 2-project-factory/ in it.
+	want := map[string]string{"2-project-factory/main.tf": mainTF}
 	for _, f := range listFiles(t, o.sealed) {
-		rel, ok := strings.CutPrefix(f, "1-resman/")
+		rel, ok := strings.CutPrefix(f, "2-project-factory/")
 		if !ok {
 			continue
 		}
@@ -267,9 +267,9 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want["1-resman/"+rel] = string(data)
+		want["2-project-factory/"+rel] = string(data)
 	}
-	for _, f := range []string{"1-resman/plan.tfplan", "1-resman/" + lockFile, "1-resman/" + provider} {
+	for _, f := range []string{"2-project-factory/plan.tfplan", "2-project-factory/" + lockFile, "2-project-factory/" + provider} {
 		if _, ok := want[f]; !ok {
 			t.Fatalf("the sealed plan holds no %s; it holds %q", f, listFiles(t, o.sealed))
 		}
@@ -303,7 +303,7 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 
 	providers := 0
 	for _, f := range got {
-		if !strings.HasPrefix(f, "1-resman/.terraform/providers/") {
+		if !strings.HasPrefix(f, "2-project-factory/.terraform/providers/") {
 			continue
 		}
 		providers++
@@ -317,7 +317,7 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 		}
 	}
 	if providers == 0 {
-		t.Errorf("no provider binary under tofu/1-resman/.terraform/providers/")
+		t.Errorf("no provider binary under tofu/2-project-factory/.terraform/providers/")
 	}
 }
 
@@ -394,7 +394,7 @@ func TestAnOpenedPlansObjectsToImport(t *testing.T) {
 // --- Requirement: The sealed objects reach Apply only through the opened plan (change
 // sealed-untaint) ---
 
-// resealed is a copy of a sealed plan of stage 1-resman whose record is changed by edit, and
+// resealed is a copy of a sealed plan of stage 2-project-factory whose record is changed by edit, and
 // the plan ID its files hash to: the scenario's "resealed so that they hash to the plan ID",
 // the only place these tests compute a hash.
 func resealed(t *testing.T, edit func(record map[string]any)) (dir, id string) {
@@ -494,10 +494,10 @@ func TestARefusedOpenNamesNoObjectToUntaint(t *testing.T) {
 // Scenario: A refused open reports and places nothing
 func TestARefusedOpenReportsAndPlacesNothing(t *testing.T) {
 	earlier := "earlier=kept\n"
-	o := runOpen(t, open{output: earlier, change: changeByte("1-resman/plan.tfplan")})
+	o := runOpen(t, open{output: earlier, change: changeByte("2-project-factory/plan.tfplan")})
 	refused(t, o.Result, earlier, o.before)
-	if got := listFiles(t, o.Path("tofu/1-resman")); len(got) != 1 || got[0] != "main.tf" {
-		t.Errorf("tofu/1-resman/ holds %q, want only main.tf", got)
+	if got := listFiles(t, o.Path("tofu/2-project-factory")); len(got) != 1 || got[0] != "main.tf" {
+		t.Errorf("tofu/2-project-factory/ holds %q, want only main.tf", got)
 	}
 	for what, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
 		for _, s := range []string{"1700000000000002", "labels"} {
@@ -527,7 +527,7 @@ func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
 		"an empty ID":                  changed("id", ""),
 		"an ID that is not a string":   changed("id", 7),
 		"no path":                      without("description"),
-		"a path in another stage":      changed("description", "tofu/1-resman/imports/2026-12-14-signin-service.json"),
+		"a path in another stage":      changed("description", "tofu/2-project-factory/imports/2026-12-14-signin-service.json"),
 		"a path outside imports/":      changed("description", "tofu/2-workloads/2026-12-14-signin-service.json"),
 		"a path out of imports/ by ..": changed("description", "tofu/2-workloads/imports/../main.tf"),
 		"an absolute path":             changed("description", "/tofu/2-workloads/imports/2026-12-14-signin-service.json"),
@@ -565,5 +565,28 @@ func TestARefusedOpenNamesNoObjectToImport(t *testing.T) {
 		if strings.Contains(text, serviceAddr) {
 			t.Errorf("%s names an object to import:\n%s", name, text)
 		}
+	}
+}
+
+// --- Requirement: A sealed plan is of one of the stages (change remove-stage-1) ---
+
+// Scenario: A sealed plan of stage 1 is refused
+func TestASealedPlanOfStage1IsRefused(t *testing.T) {
+	for _, name := range []string{"1-resman", "3-nothing"} {
+		t.Run(name, func(t *testing.T) {
+			dir, id := resealed(t, func(r map[string]any) { r["stage"] = name })
+			// The stage's sealed files under its own name, as a seal of that stage holds them.
+			if err := os.Rename(filepath.Join(dir, "2-project-factory"), filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+			hash, err := planid.HashDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id = "555:" + hash
+			o := runOpenOf(t, open{files: map[string]string{"tofu/" + name + "/main.tf": mainTF}}, dir, id)
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, "malformed")
+		})
 	}
 }

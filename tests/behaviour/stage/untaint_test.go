@@ -216,9 +216,12 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 
 // Scenario: Unknown stage to untaint in
 func TestUnknownStageToUntaintIn(t *testing.T) {
-	for _, s := range []string{"3-nothing", "factory"} {
+	for _, s := range []string{"3-nothing", "resman", "1-resman"} {
 		t.Run(s, func(t *testing.T) {
-			res := untaintRun(t, planRun{files: map[string]string{sealed + "/" + record: "{}\n"}}, s, serviceAddr)
+			// tofu/1-resman/ exists: stage 1 folded into stage 0 (change remove-stage-1), so its
+			// directory alone doesn't make it a stage.
+			files := map[string]string{sealed + "/" + record: "{}\n", stage1.dir() + "/main.tf": ""}
+			res := untaintRun(t, planRun{files: files}, s, serviceAddr)
 			msg := runStopped(t, res)
 			mentions(t, msg, "unknown stage", s)
 			usesNoStage(t, res)

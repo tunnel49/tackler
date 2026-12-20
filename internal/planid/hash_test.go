@@ -21,15 +21,15 @@ func sum(s string) string {
 func sealedFiles() []planid.File {
 	return []planid.File{
 		{Path: "plan-meta.json", Content: []byte("{}\n")},
-		{Path: "1-resman/plan.tfplan", Content: []byte("saved plan")},
-		{Path: "1-resman/.terraform.lock.hcl", Content: []byte("lock")},
+		{Path: "2-project-factory/plan.tfplan", Content: []byte("saved plan")},
+		{Path: "2-project-factory/.terraform.lock.hcl", Content: []byte("lock")},
 	}
 }
 
 // Scenario: The plan ID on the run page (the hash's form).
 func TestHashIsTheFirst16DigitsOverSortedLines(t *testing.T) {
-	lines := "1-resman/.terraform.lock.hcl\x00" + sum("lock") + "\n" +
-		"1-resman/plan.tfplan\x00" + sum("saved plan") + "\n" +
+	lines := "2-project-factory/.terraform.lock.hcl\x00" + sum("lock") + "\n" +
+		"2-project-factory/plan.tfplan\x00" + sum("saved plan") + "\n" +
 		"plan-meta.json\x00" + sum("{}\n") + "\n"
 	want := sum(lines)[:16]
 	if got := planid.Hash(sealedFiles()); got != want {
@@ -52,10 +52,10 @@ func TestHashChangesWithAnythingSealed(t *testing.T) {
 	changes := map[string]func([]planid.File) []planid.File{
 		"a changed byte": func(f []planid.File) []planid.File { f[1].Content = []byte("saved plaN"); return f },
 		"an added file": func(f []planid.File) []planid.File {
-			return append(f, planid.File{Path: "1-resman/.terraform/x", Content: nil})
+			return append(f, planid.File{Path: "2-project-factory/.terraform/x", Content: nil})
 		},
 		"a removed file": func(f []planid.File) []planid.File { return f[:2] },
-		"a renamed file": func(f []planid.File) []planid.File { f[2].Path = "1-resman/.terraform/lock"; return f },
+		"a renamed file": func(f []planid.File) []planid.File { f[2].Path = "2-project-factory/.terraform/lock"; return f },
 	}
 	for name, change := range changes {
 		if got := planid.Hash(change(sealedFiles())); got == base {
