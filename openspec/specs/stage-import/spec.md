@@ -162,8 +162,8 @@ the plan proposes, never for an import alone.
 - **THEN** the command exits 0, `GITHUB_OUTPUT` holds `changes=true`, `modules=` and the state generation, and `tofu/2-workloads/plan.tfplan` exists afterwards
 
 #### Scenario: An import in an earlier stage stops the run there
-- **WHEN** a valid run is made in which `tofu/1-resman/` holds a dated `import` block for `google_folder.audit` with `id = "folders/456"` and its description, stage `1-resman`'s state doesn't hold it, and the plan against the seeded copy proposes nothing
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=1-resman` and `changes=true`, stage `1-resman` is sealed and stage `2-workloads` is not used
+- **WHEN** a valid run is made in which `tofu/2-project-factory/` holds a dated `import` block for `google_folder.audit` with `id = "folders/456"` and its description, stage `2-project-factory`'s state doesn't hold it, and the plan against the seeded copy proposes nothing
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-project-factory` and `changes=true`, stage `2-project-factory` is sealed and stage `2-workloads` is not used
 
 ### Requirement: The run page lists the objects to import
 In the stage's section, before the plan's text, the run page SHALL list the objects Apply will
@@ -180,7 +180,7 @@ SHALL show no value of a description.
 - **THEN** the section that starts with `## Stage 2-workloads` holds the lines `Changes: yes (modules: labels)` and `Objects Apply will import:`
 
 #### Scenario: No import list without objects to import
-- **WHEN** a valid run is made in which stage `1-resman` has changes and no stage holds a description
+- **WHEN** a valid run is made in which stage `2-project-factory` has changes and no stage holds a description
 - **THEN** no line of `GITHUB_STEP_SUMMARY` starts with `Objects Apply will import`
 
 ### Requirement: The imports are sealed with the plan
@@ -197,7 +197,7 @@ list when there are none, so that the plan ID covers them.
 - **THEN** `plan-id open` reports `stage=2-workloads`, `state-generation=1700000000000003`, `modules=`, `untaint=` and `imports=google_cloud_run_v2_service.tackler`
 
 #### Scenario: A run without imports seals an empty list
-- **WHEN** a valid run is made in which stage `1-resman` has changes and no stage holds a description, and `plan-id open` is given its plan ID and seal
+- **WHEN** a valid run is made in which stage `2-project-factory` has changes and no stage holds a description, and `plan-id open` is given its plan ID and seal
 - **THEN** `plan-id open` reports `imports=` (empty)
 
 ### Requirement: The sealed imports reach Apply only through the opened plan
@@ -328,8 +328,8 @@ step), and the run page SHALL list the objects imported.
 - **THEN** the command exits 0, the stage was applied, no write token is made, the section `## Stage 2-workloads: write access` holds the line `Write access: none`, and each token the fake GitHub API made was revoked
 
 #### Scenario: Import in a stage without module credentials
-- **WHEN** a valid apply (spec `stage-apply`) is made given the sealed import `google_folder.audit`, with its `import` block in `tofu/1-resman/maintenance.tf` and its description, the approved plan proposing its valid change and the new plan the same plus the import of `google_folder.audit` with `folders/456`, reading exactly the described object
-- **THEN** the command exits 0 and `tofu/1-resman/` was applied with only the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com`
+- **WHEN** a valid apply (spec `stage-apply`) is made given the sealed import `google_folder.audit`, with its `import` block in `tofu/2-project-factory/maintenance.tf` and its description, the approved plan proposing its valid change and the new plan the same plus the import of `google_folder.audit` with `folders/456`, reading exactly the described object
+- **THEN** the command exits 0 and `tofu/2-project-factory/` was applied with only the read-write access of `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`
 
 ### Requirement: Descriptions and the state are never shown
 No run SHALL print or write a value of a description, of the stage's state or of a live object:

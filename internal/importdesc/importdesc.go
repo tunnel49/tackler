@@ -109,7 +109,7 @@ func ReadAll(root string) (descs []Description, problems []error, err error) {
 }
 
 // Read lists and reads the descriptions in the imports/ directory of stage (a stage
-// directory's path from root, the repository's top, with slashes, e.g. "tofu/1-resman"),
+// directory's path from root, the repository's top, with slashes, e.g. "tofu/2-project-factory"),
 // sorted by path. A file that is not a description in its place and form is a problem, one
 // error per file; err is a directory Read can't list.
 func Read(root, stage string) (descs []Description, problems []error, err error) {

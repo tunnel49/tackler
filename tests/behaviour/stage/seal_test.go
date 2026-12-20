@@ -154,23 +154,23 @@ func TestTheRunsNumberOrCommitIsMissingOrMalformed(t *testing.T) {
 
 // Scenario: The stage to apply is sealed
 func TestTheStageToApplyIsSealed(t *testing.T) {
-	res := sealRun(t, planRun{changes: resman.name})
+	res := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	if !res.Exists(sealed) {
 		t.Fatalf("%s/ does not exist after the run", sealed)
 	}
 
-	stageFiles := readFiles(t, res.Path(resman.dir()))
+	stageFiles := readFiles(t, res.Path(factory.dir()))
 	want := map[string]bool{record: true}
 	for f := range stageFiles {
 		if f == "plan.tfplan" || f == lockFile || strings.HasPrefix(f, ".terraform/") {
-			want[resman.name+"/"+f] = true
+			want[factory.name+"/"+f] = true
 		}
 	}
 	// The fakes must have left what the scenario needs, or the comparison proves nothing.
 	for _, f := range []string{"plan.tfplan", lockFile, provider} {
 		if _, ok := stageFiles[f]; !ok {
-			t.Fatalf("%s/%s was not left by the fakes; %s holds %q", resman.dir(), f, resman.dir(), files(t, res.Path(resman.dir())))
+			t.Fatalf("%s/%s was not left by the fakes; %s holds %q", factory.dir(), f, factory.dir(), files(t, res.Path(factory.dir())))
 		}
 	}
 
@@ -183,8 +183,8 @@ func TestTheStageToApplyIsSealed(t *testing.T) {
 		if f == record {
 			continue
 		}
-		if orig := stageFiles[strings.TrimPrefix(f, resman.name+"/")]; content != orig {
-			t.Errorf("%s/%s holds %q, want %q (the content of %s/%s)", sealed, f, content, orig, resman.dir(), strings.TrimPrefix(f, resman.name+"/"))
+		if orig := stageFiles[strings.TrimPrefix(f, factory.name+"/")]; content != orig {
+			t.Errorf("%s/%s holds %q, want %q (the content of %s/%s)", sealed, f, content, orig, factory.dir(), strings.TrimPrefix(f, factory.name+"/"))
 		}
 	}
 	for f := range want {
@@ -230,8 +230,8 @@ func TestAStaleSealedPlanIsReplaced(t *testing.T) {
 	res := sealRun(t, planRun{
 		changes: bootstrap.name,
 		files: map[string]string{
-			sealed + "/1-resman/plan.tfplan": "stale plan",
-			sealed + "/stale.txt":            "stale",
+			sealed + "/2-project-factory/plan.tfplan": "stale plan",
+			sealed + "/stale.txt":                     "stale",
 		},
 	})
 	succeeded(t, res)
@@ -255,11 +255,11 @@ func TestAStaleSealedPlanIsReplaced(t *testing.T) {
 
 // Scenario: The plan ID on the run page
 func TestThePlanIDOnTheRunPage(t *testing.T) {
-	res := sealRun(t, planRun{changes: resman.name})
+	res := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	sec := sectionFrom(res.Summary, "## Stage to apply: 1-resman")
+	sec := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
 	if sec == "" {
-		t.Fatalf("no section `## Stage to apply: 1-resman`:\n%s", res.Summary)
+		t.Fatalf("no section `## Stage to apply: 2-project-factory`:\n%s", res.Summary)
 	}
 	// Scenario: The plan ID on the run page (change plan-id-copy-and-apply-link): the line
 	// `Plan ID:`, an empty line, then the ID alone between two lines of three backticks.
@@ -327,7 +327,7 @@ func TestNoPlanIDWhenTheRunStops(t *testing.T) {
 	res := sealRun(t, planRun{
 		files: map[string]string{sealed + "/" + record: "{}\n"},
 		answers: []fakecli.Rule{
-			fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir()),
+			fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(factory.dir()),
 		},
 	})
 	runStopped(t, res)
@@ -340,9 +340,9 @@ func TestNoPlanIDWhenTheRunStops(t *testing.T) {
 
 // Scenario: The same seal gives the same plan ID
 func TestTheSameSealGivesTheSamePlanID(t *testing.T) {
-	first := sealRun(t, planRun{changes: resman.name})
+	first := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, first)
-	second := sealRun(t, planRun{changes: resman.name})
+	second := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, second)
 	if a, b := planIDOf(t, first), planIDOf(t, second); a != b {
 		t.Errorf("the two runs show plan IDs %s and %s, want the same", a, b)
@@ -351,7 +351,7 @@ func TestTheSameSealGivesTheSamePlanID(t *testing.T) {
 
 // Scenario: A different seal gives a different plan ID
 func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
-	first := sealRun(t, planRun{changes: resman.name})
+	first := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, first)
 	base := planIDOf(t, first)
 
@@ -360,14 +360,14 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 		"the dependency lock's content":  {init: &initFiles{lock: "another lock of %s"}},
 		"the provider binary's content":  {init: &initFiles{provider: "another provider binary of %s"}},
 		"an extra file under .terraform": {init: &initFiles{extra: map[string]string{".terraform/modules/modules.json": `{"Modules":[],"stage":"%s"}`}}},
-		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", resman.object())}},
+		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
 		"the modules":                    {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
 		"the run's number":               {env: map[string]string{"GITHUB_RUN_ID": "556"}},
 		"the commit":                     {env: map[string]string{"GITHUB_SHA": "1111222233334444555566667777888899990000"}},
 	}
 	for name, r := range variants {
 		t.Run(name, func(t *testing.T) {
-			r.changes = resman.name
+			r.changes = factory.name
 			res := sealRun(t, r)
 			succeeded(t, res)
 			id := planIDOf(t, res)

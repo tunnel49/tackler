@@ -13,9 +13,9 @@ import (
 )
 
 func TestTextOfHeadingsCodeBlocksSpansAndLinks(t *testing.T) {
-	md := "## Stage 1-resman\n\nChanges: yes\n\n````text\nPlan: 1 to add.\n```inner```\n````\n\n" +
+	md := "## Stage 2-project-factory\n\nChanges: yes\n\n````text\nPlan: 1 to add.\n```inner```\n````\n\n" +
 		"- `google_folder.units`\n- `` a`b ``\n\nTo apply it, [start Setup · Apply](https://example/apply.yaml) now.\n"
-	want := "Stage 1-resman\n\nChanges: yes\n\n  Plan: 1 to add.\n  ```inner```\n\n" +
+	want := "Stage 2-project-factory\n\nChanges: yes\n\n  Plan: 1 to add.\n  ```inner```\n\n" +
 		"- google_folder.units\n- a`b\n\nTo apply it, start Setup · Apply (https://example/apply.yaml) now.\n"
 	if got := runpage.Text(md); got != want {
 		t.Errorf("Text =\n%q\nwant\n%q", got, want)

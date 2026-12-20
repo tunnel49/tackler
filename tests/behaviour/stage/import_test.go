@@ -380,7 +380,7 @@ func TestASavedPlanMadeAgainstTheCopyThatStillImportsIsNotKept(t *testing.T) {
 	res := importRun(t, planRun{show: importing.JSON()})
 	msg := runStopped(t, res)
 	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr)
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
 	}
@@ -418,7 +418,7 @@ func TestUntaintAndImportInOneStage(t *testing.T) {
 	succeeded(t, res)
 	var stage2Plans int
 	for _, c := range calls(res, "tofu", "plan") {
-		if d := res.Rel(c.Dir); d != bootstrap.dir() && d != resman.dir() && d != factory.dir() {
+		if d := res.Rel(c.Dir); d != bootstrap.dir() && d != factory.dir() && d != factory.dir() {
 			stage2Plans++
 		}
 	}
@@ -515,25 +515,25 @@ func TestAnImportInAnEarlierStageStopsTheRunThere(t *testing.T) {
 	attributes := map[string]any{"display_name": "Audit", "parent": "organizations/123"}
 	res := sealRun(t, planRun{
 		files: map[string]string{
-			resman.dir() + "/maintenance.tf":                       importBlock(auditAddr, "folders/456"),
-			resman.dir() + "/imports/2026-12-14-audit-folder.json": asJSON(descriptionOf(auditAddr, "folders/456", attributes)),
+			factory.dir() + "/maintenance.tf":                       importBlock(auditAddr, "folders/456"),
+			factory.dir() + "/imports/2026-12-14-audit-folder.json": asJSON(descriptionOf(auditAddr, "folders/456", attributes)),
 		},
 		answers: []fakecli.Rule{
-			fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units"}})}, "tofu", "state", "pull").In(resman.dir()),
+			fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units"}})}, "tofu", "state", "pull").In(factory.dir()),
 			fakecli.Exact(fakecli.Answer{Stdout: schemaJSON(map[string]resourceSchema{"google_folder": {attributes: []string{"display_name", "parent"}}})},
-				"tofu", "providers", "schema", "-json").In(resman.dir()),
+				"tofu", "providers", "schema", "-json").In(factory.dir()),
 		},
 		show:     showJSON(nil, false),
 		fallback: copyRules(planRun{}),
 	})
 	succeeded(t, res)
-	for _, l := range []string{"stage=1-resman", "changes=true"} {
+	for _, l := range []string{"stage=2-project-factory", "changes=true"} {
 		if !hasLine(res.Output, l) {
 			t.Errorf("GITHUB_OUTPUT has no line %s:\n%s", l, res.Output)
 		}
 	}
-	if !res.Exists(sealed + "/" + resman.name + "/plan.tfplan") {
-		t.Errorf("stage 1-resman is not sealed")
+	if !res.Exists(sealed + "/" + factory.name + "/plan.tfplan") {
+		t.Errorf("stage 2-project-factory is not sealed")
 	}
 	notUsed(t, res, workloads, workloads.key)
 }
@@ -588,7 +588,7 @@ func TestTheImportBesideOtherChanges(t *testing.T) {
 
 // Scenario: No import list without objects to import
 func TestNoImportListWithoutObjectsToImport(t *testing.T) {
-	res := sealRun(t, planRun{changes: resman.name})
+	res := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	if hasLineStarting(res.Summary, "Objects Apply will import") {
 		t.Errorf("the run page lists objects to import:\n%s", res.Summary)
@@ -747,7 +747,7 @@ func TestTheRecordListsTheImports(t *testing.T) {
 
 // Scenario: A run without imports seals an empty list
 func TestARunWithoutImportsSealsAnEmptyList(t *testing.T) {
-	res := sealRun(t, planRun{changes: resman.name})
+	res := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	opened := openSeal(t, res)
 	if opened.Code != 0 {

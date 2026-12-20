@@ -61,7 +61,7 @@ func TestStage2PlannedWithAModuleLeftOut(t *testing.T) {
 
 // Scenario: Stage 2 not reached
 func TestStage2NotReached(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name, files: map[string]string{manualSteps: "[]\n"}})
+	res := startRun(t, planRun{changes: factory.name, files: map[string]string{manualSteps: "[]\n"}})
 	succeeded(t, res)
 	if res.Exists(manualSteps) {
 		t.Errorf("%s is left", manualSteps)

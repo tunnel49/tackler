@@ -35,7 +35,7 @@ objects to untaint there. Without them, empty, or with the stage `none` and no a
 SHALL be exactly as without this capability.
 
 #### Scenario: A run without untaint inputs is as before
-- **WHEN** a valid run in which stage `1-resman` has changes is made with the untaint inputs unset, again with both empty (as a push to main gives them), and again with the stage `none` and no addresses
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made with the untaint inputs unset, again with both empty (as a push to main gives them), and again with the stage `none` and no addresses
 - **THEN** the three runs make the same external calls and write the same `GITHUB_OUTPUT`, run page and `sealed-plan/`
 - **AND** `plan-id open` of that seal reports `untaint=` (empty)
 
@@ -50,7 +50,7 @@ stop when the stage is not a known stage, an address is not one literal resource
 given twice, or addresses are given without a stage or a stage without addresses.
 
 #### Scenario: Unknown stage to untaint in
-- **WHEN** an untaint run is made with the stage `3-nothing`, and again with `resman`
+- **WHEN** an untaint run is made with the stage `3-nothing`, again with `resman`, and again with `1-resman` (folded into stage 0)
 - **THEN** it stops with a message that contains `unknown stage` and the stage given
 - **AND** it uses no stage and leaves no `sealed-plan/`, even when `sealed-plan/plan-meta.json` existed before the run
 
@@ -79,18 +79,18 @@ when one of them has changes it SHALL stop, naming that stage, so that no earlie
 in place of the untaint.
 
 #### Scenario: An earlier stage has changes
-- **WHEN** an untaint run is made and stage `1-resman` has changes, and `sealed-plan/plan-meta.json` exists before the run
-- **THEN** it stops with a message that contains `can't untaint in stage 2-workloads before stage 1-resman is applied` and `Setup · Plan`
-- **AND** stages `0-bootstrap` and `1-resman` were planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
+- **WHEN** an untaint run is made and stage `2-project-factory` has changes, and `sealed-plan/plan-meta.json` exists before the run
+- **THEN** it stops with a message that contains `can't untaint in stage 2-workloads before stage 2-project-factory is applied` and `Setup · Plan`
+- **AND** stages `0-bootstrap` and `2-project-factory` were planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
 
 #### Scenario: Untaint in the first stage
-- **WHEN** a valid run is made with the untaint inputs `0-bootstrap` and `google_folder.units`, stage `0-bootstrap`'s state holds `google_folder.units` tainted, and stage `1-resman` would have changes
+- **WHEN** a valid run is made with the untaint inputs `0-bootstrap` and `google_folder.units`, stage `0-bootstrap`'s state holds `google_folder.units` tainted, and stage `2-project-factory` would have changes
 - **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-bootstrap`, and stage `0-bootstrap` is sealed
-- **AND** stages `1-resman` and `2-workloads` are not used
+- **AND** stages `2-project-factory` and `2-workloads` are not used
 
 #### Scenario: The run stops at the named stage
-- **WHEN** a valid run is made with the untaint inputs `1-resman` and `google_folder.units`, stage `1-resman`'s state holds `google_folder.units` tainted, and no stage has other changes
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=1-resman` and `changes=true`, and stage `1-resman` is sealed
+- **WHEN** a valid run is made with the untaint inputs `2-project-factory` and `google_folder.units`, stage `2-project-factory`'s state holds `google_folder.units` tainted, and no stage has other changes
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-project-factory` and `changes=true`, and stage `2-project-factory` is sealed
 - **AND** stage `2-workloads` is not used
 
 ### Requirement: Only tainted objects in the state are untainted
@@ -176,7 +176,7 @@ section SHALL be as for any sealed stage.
 - **THEN** the section that starts with `## Stage 2-workloads` holds the lines `Changes: yes (modules: labels)` and `Objects Apply will untaint:`
 
 #### Scenario: No untaint list without untaint inputs
-- **WHEN** a valid run is made in which stage `1-resman` has changes, without untaint inputs
+- **WHEN** a valid run is made in which stage `2-project-factory` has changes, without untaint inputs
 - **THEN** no line of `GITHUB_STEP_SUMMARY` starts with `Objects Apply will untaint`
 
 ### Requirement: The sealed objects reach Apply only through the opened plan
@@ -249,8 +249,8 @@ stage's read-write access and key, and SHALL list them on the run page.
 - **THEN** it stops as `stage-apply` says ("A read credential can't be obtained") and nothing was untainted
 
 #### Scenario: Untaint in a stage without module credentials
-- **WHEN** a valid apply (spec `stage-apply`) is made given the address `google_folder.units` to untaint, its approved and new plans both proposing no change, and stage `1-resman`'s state holding `google_folder.units` tainted
-- **THEN** the command exits 0, `google_folder.units` was untainted in `tofu/1-resman/` with only the read-write access of `tackler-resman-rw@example-seed.iam.gserviceaccount.com`, and the stage was applied
+- **WHEN** a valid apply (spec `stage-apply`) is made given the address `google_folder.units` to untaint, its approved and new plans both proposing no change, and stage `2-project-factory`'s state holding `google_folder.units` tainted
+- **THEN** the command exits 0, `google_folder.units` was untainted in `tofu/2-project-factory/` with only the read-write access of `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`, and the stage was applied
 
 ### Requirement: Plans that disagree after an untaint say the state changed
 When the plans disagree after the untaint, `stage apply` SHALL be refused for a difference as
@@ -294,7 +294,7 @@ through `env:`, never in a shell line.
 
 #### Scenario: Plan's untaint inputs
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-bootstrap`, `1-resman` and `2-workloads` with default `none`, and the addresses, a `string` with an empty default
+- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-bootstrap`, `2-project-factory` and `2-workloads` with default `none`, and the addresses, a `string` with an empty default
 
 #### Scenario: The untaint inputs never reach a shell line
 - **WHEN** `.github/workflows/plan.yaml` is read as text

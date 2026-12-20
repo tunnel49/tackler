@@ -55,7 +55,7 @@ func noObject(stderr string) bool {
 // handedOn names, for each stage that needs one, the stage whose handed-on object
 // (outputs/<stage>.json in the state bucket) it reads before planning: stage 0's, which holds
 // the units folder and the unit folders (tackler#230).
-var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-project-factory": "0-bootstrap"}
+var handedOn = map[string]string{"2-project-factory": "0-bootstrap"}
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
@@ -112,8 +112,13 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 	return 0
 }
 
-// stages are the stages the Plan run plans, in order.
-var stages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
+// stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
+// (tackler#175).
+var stages = []string{"0-bootstrap", "2-project-factory", "2-workloads"}
+
+// keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
+// stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
+var keyStages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"

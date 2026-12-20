@@ -163,14 +163,14 @@ func TestMainOpenReports(t *testing.T) {
 	if code != 0 || stderr.Len() != 0 || stdout.String() != "Plan "+id+" matches its files.\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
-	if got := read(t, out); got != "earlier=kept\nstage=1-resman\nstate-generation=1700000000000002\nmodules=labels,repos\nuntaint=\nimports=\n" {
+	if got := read(t, out); got != "earlier=kept\nstage=2-project-factory\nstate-generation=1700000000000002\nmodules=labels,repos\nuntaint=\nimports=\n" {
 		t.Errorf("output %q", got)
 	}
 }
 
 // Scenario: A refused open reports and places nothing
 func TestMainOpenRefuses(t *testing.T) {
-	id := openDir(t, with(fetched(), "1-resman/plan.tfplan", "changed"), nil)
+	id := openDir(t, with(fetched(), "2-project-factory/plan.tfplan", "changed"), nil)
 	out := outputFile(t, "")
 	var stdout, stderr bytes.Buffer
 	code := planid.Main("", []string{"open", "fetched"}, []string{"PLAN_ID=" + id, "GITHUB_SHA=" + otherCommit, "GITHUB_OUTPUT=" + out}, &stdout, &stderr)

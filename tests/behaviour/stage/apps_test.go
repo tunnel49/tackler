@@ -159,7 +159,7 @@ func TestOtherStagesCheckNoApp(t *testing.T) {
 	for f := range appFiles(t) {
 		noApps = append(noApps, f)
 	}
-	for _, s := range []string{"0-bootstrap", "1-resman"} {
+	for _, s := range []string{"0-bootstrap", "2-project-factory"} {
 		t.Run(s, func(t *testing.T) {
 			res := startRO(t, run{
 				args: []string{"plan", s}, dirs: []string{"tofu/" + s}, remove: noApps,

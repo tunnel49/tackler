@@ -221,7 +221,7 @@ func TestNoPublicGrantRefusesAPlantedOne(t *testing.T) {
 }`, "allAuthenticatedUsers"},
 		{"a Cloud Run IAM resource", "2-workloads/planted.tf",
 			`resource "google_cloud_run_v2_service_iam_member" "planted" {}`, "google_cloud_run_v2_service_iam_member"},
-		{"a Cloud Run IAM resource, google-beta", "1-resman/planted.tf",
+		{"a Cloud Run IAM resource, google-beta", "2-project-factory/planted.tf",
 			`resource "google-beta_cloud_run_service_iam_binding" "planted" {}`, "google-beta_cloud_run_service_iam_binding"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -443,7 +443,7 @@ func TestStageCodeDeclaresNoOtherCloudRunResourceRefusesAPlantedOne(t *testing.T
 		{"google_cloud_run_service", "2-workloads/planted.tf"},
 		{"google_cloud_run_v2_job", "2-workloads/modules/planted/main.tf"},
 		{"google_cloud_run_v2_worker_pool", "0-bootstrap/planted.tf"},
-		{"google_cloud_run_domain_mapping", "1-resman/planted.tf"},
+		{"google_cloud_run_domain_mapping", "2-project-factory/planted.tf"},
 		{"google-beta_cloud_run_v2_job", "2-workloads/planted.tf"},
 	} {
 		t.Run(c.typ, func(t *testing.T) {

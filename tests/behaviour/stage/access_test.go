@@ -23,9 +23,9 @@ import (
 type roStage struct {
 	n       int    // the stage's number
 	tag     string // what tells its token, key and generation apart: 1, or pf
-	name    string // 1-resman
-	short   string // resman
-	account string // tackler-resman-ro@example-seed.iam.gserviceaccount.com
+	name    string // 2-project-factory
+	short   string // factory
+	account string // tackler-project-factory-ro@example-seed.iam.gserviceaccount.com
 	token   string // ya29.token-1
 	key     string // the stage's key on the valid key ring (…/key-1)
 }
@@ -41,7 +41,7 @@ var roStages = func() []roStage {
 	for _, s := range []struct {
 		n          int
 		short, tag string
-	}{{0, "bootstrap", "0"}, {1, "resman", "1"}, {2, "project-factory", "pf"}, {2, "workloads", "2"}} {
+	}{{0, "bootstrap", "0"}, {2, "project-factory", "pf"}, {2, "workloads", "2"}} {
 		out = append(out, roStage{
 			n:       s.n,
 			name:    fmt.Sprintf("%d-%s", s.n, s.short),

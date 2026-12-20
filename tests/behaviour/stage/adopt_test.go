@@ -25,14 +25,14 @@ const (
 	adoptMsg = "needs an approved run that reads the live objects"
 	// noDescription is what Plan's stop says from change import-declared-state on.
 	noDescription = "no description"
-	adoptUnits    = "stage 1-resman would adopt google_folder.units"
+	adoptUnits    = "stage 2-project-factory would adopt google_folder.units"
 	reposLoomA    = `module.repos.github_repository.repo["loom"]`
 	auditAddr     = "google_folder.audit"
 	unitsAddr     = "google_folder.units"
-	cantCheck     = "stage 1-resman has an import block Plan can't check"
+	cantCheck     = "stage 2-project-factory has an import block Plan can't check"
 	ownBlock      = "its own import block"
-	cantCode      = "can't read the code of stage 1-resman"
-	cantState     = "can't read the state of stage 1-resman"
+	cantCode      = "can't read the code of stage 2-project-factory"
+	cantState     = "can't read the state of stage 2-project-factory"
 )
 
 // importTF is an `import` block in native syntax.
@@ -109,7 +109,7 @@ func noPlanCall(t *testing.T, res inproc.Result) {
 	}
 }
 
-// adoptRun is a valid run of `stage plan 1-resman` with the given code files in tofu/1-resman/
+// adoptRun is a valid run of `stage plan 2-project-factory` with the given code files in tofu/2-project-factory/
 // (name -> content) and the stage's state holding the given addresses.
 func adoptRun(t *testing.T, code map[string]string, state []string, answers ...fakecli.Rule) inproc.Result {
 	t.Helper()
@@ -133,7 +133,7 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 	}, []string{"google_folder.weave"})
 	msg := stopped(t, res, savedPlan)
 	// Change import-declared-state: the stop says a description is needed, and where.
-	mentions(t, msg, adoptUnits, noDescription, "tofu/1-resman/imports/")
+	mentions(t, msg, adoptUnits, noDescription, "tofu/2-project-factory/imports/")
 	noPlanCall(t, res)
 	// Nothing is read in Google Cloud but the stage's own state.
 	onlyStateRead(t, res, stageNamed(stage))
@@ -154,7 +154,7 @@ func TestEveryObjectToAdoptIsNamed(t *testing.T) {
 		"repos.tf": importTF(reposLoomA, "loom"),
 	}, []string{auditAddr})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "stage 1-resman would adopt google_folder.units, "+reposLoomA)
+	mentions(t, msg, "stage 2-project-factory would adopt google_folder.units, "+reposLoomA)
 	if strings.Contains(msg, auditAddr) {
 		t.Errorf("message %q names %s, which is already in the state", msg, auditAddr)
 	}
@@ -333,11 +333,11 @@ func TestASavedPlanThatAdoptsIsNotKept(t *testing.T) {
 func TestAReachedStageWouldAdoptAnObject(t *testing.T) {
 	r := planRun{
 		files: map[string]string{
-			resman.dir() + "/main.tf":  unitsTF,
-			resman.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
-			sealed + "/" + record:      "{}\n",
+			factory.dir() + "/main.tf":  unitsTF,
+			factory.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
+			sealed + "/" + record:       "{}\n",
 		},
-		answers: []fakecli.Rule{pullAnswer(stateJSON("google_folder.weave")).In(resman.dir())},
+		answers: []fakecli.Rule{pullAnswer(stateJSON("google_folder.weave")).In(factory.dir())},
 	}
 	res := sealRun(t, r)
 	msg := runStopped(t, res)
@@ -356,10 +356,10 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	r := planRun{
 		changes: bootstrap.name,
 		files: map[string]string{
-			resman.dir() + "/main.tf":  unitsTF,
-			resman.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
+			factory.dir() + "/main.tf":  unitsTF,
+			factory.dir() + "/adopt.tf": importTF(unitsAddr, "folders/123"),
 		},
-		answers: []fakecli.Rule{pullAnswer(stateJSON()).In(resman.dir())},
+		answers: []fakecli.Rule{pullAnswer(stateJSON()).In(factory.dir())},
 	}
 	res := sealRun(t, r)
 	succeeded(t, res)
@@ -372,7 +372,7 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	if !res.Exists(sealed + "/" + bootstrap.name + "/plan.tfplan") {
 		t.Errorf("%s/%s/plan.tfplan does not exist after the run (stage %s not sealed)", sealed, bootstrap.name, bootstrap.name)
 	}
-	notUsed(t, res, resman, keyOf(r, resman))
+	notUsed(t, res, factory, keyOf(r, factory))
 }
 
 // --- stage-apply, Requirement: Apply adopts only the sealed imports (change
@@ -393,7 +393,7 @@ func auditImport() tofuplan.Change {
 func TestTheNewPlanAdoptsAnObject(t *testing.T) {
 	res := startApply(t, apply{fresh: planOf(unitsUpdate("Business units"), auditImport())})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit", "needs a description")
+	mentions(t, msg, "nothing was applied to stage 2-project-factory", "would adopt google_folder.audit", "needs a description")
 }
 
 // Scenario: The approved plan adopts an object
@@ -401,7 +401,7 @@ func TestTheApprovedPlanAdoptsAnObject(t *testing.T) {
 	both := planOf(unitsUpdate("Business units"), auditImport())
 	res := startApply(t, apply{approved: both, fresh: both})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 1-resman", "would adopt google_folder.audit")
+	mentions(t, msg, "nothing was applied to stage 2-project-factory", "would adopt google_folder.audit")
 }
 
 // Scenario: Stage 2 gets no write access for a plan that adopts

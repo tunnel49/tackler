@@ -33,8 +33,8 @@ func noCalls(t *testing.T, res inproc.Result) {
 }
 
 func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
-	for _, args := range [][]string{{"apply"}, {"apply", "1-resman", "2-workloads"}, {"apply", "-auto-approve"}, {"apply", "--stage=1-resman"}} {
-		res := applyResman(t, applyFake(t), func(o *options) { o.Args = args })
+	for _, args := range [][]string{{"apply"}, {"apply", "2-project-factory", "2-workloads"}, {"apply", "-auto-approve"}, {"apply", "--stage=2-project-factory"}} {
+		res := applyFactory(t, applyFake(t), func(o *options) { o.Args = args })
 		if res.Code != 2 || res.Stderr != "usage: stage apply <stage>\n" {
 			t.Errorf("%q: exit %d, stderr %q", args, res.Code, res.Stderr)
 		}
@@ -43,8 +43,8 @@ func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
 }
 
 func TestAnUnknownStageIsNamedBeforeTheSettings(t *testing.T) {
-	for _, stage := range []string{"3-nothing", "resman", "1-RESMAN", "../1-resman"} {
-		res := applyResman(t, applyFake(t), func(o *options) {
+	for _, stage := range []string{"3-nothing", "factory", "1-RESMAN", "../2-project-factory"} {
+		res := applyFactory(t, applyFake(t), func(o *options) {
 			o.Args = []string{"apply", stage}
 			o.Env = map[string]string{}
 			o.Files["tofu/3-nothing.txt"] = ""
@@ -76,7 +76,7 @@ func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
 			want: `missing settings: STATE_BUCKET; PLANNED_GENERATION is not a state generation (digits only): "-1"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t), func(o *options) {
+			res := applyFactory(t, applyFake(t), func(o *options) {
 				for k, v := range tc.env {
 					o.Env[k] = v
 				}
@@ -103,7 +103,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
 			"gs://example-state/0-bootstrap/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
-	res := applyResman(t, f, func(o *options) {
+	res := applyFactory(t, f, func(o *options) {
 		o.Args = []string{"apply", "0-bootstrap"}
 		o.Files = map[string]string{"tofu/0-bootstrap/main.tf": "", "tofu/0-bootstrap/plan.tfplan": "approved plan"}
 	})
@@ -124,41 +124,41 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 }
 
 func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {
-	res := applyResman(t, applyFake(t), func(o *options) { delete(o.Files, "tofu/1-resman/plan.tfplan") })
-	wantStop(t, res, "no approved plan for stage 1-resman in tofu/1-resman/; plan-id open places it")
+	res := applyFactory(t, applyFake(t), func(o *options) { delete(o.Files, "tofu/2-project-factory/plan.tfplan") })
+	wantStop(t, res, "no approved plan for stage 2-project-factory in tofu/2-project-factory/; plan-id open places it")
 	noCalls(t, res)
-	res = applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
+	res = applyFactory(t, applyFake(t), workloads, stage2Config(t), func(o *options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
 	wantStop(t, res, "no approved plan for stage 2-workloads in tofu/2-workloads/; plan-id open places it")
 	noCalls(t, res)
 }
 
 func TestApplysStopMessages(t *testing.T) {
-	const differ = "nothing was applied to stage 1-resman: the live objects need other changes than the plan you approved (listed above and on the run page); " +
-		"nothing live was changed, and the state of stage 1-resman now records the live objects, so this plan ID can't be applied: " +
+	const differ = "nothing was applied to stage 2-project-factory: the live objects need other changes than the plan you approved (listed above and on the run page); " +
+		"nothing live was changed, and the state of stage 2-project-factory now records the live objects, so this plan ID can't be applied: " +
 		"run Setup · Plan again, whose plan shows the change they need, and apply that with Setup · Apply."
 	for name, tc := range map[string]struct {
 		rule fakecli.Rule
 		want string
 	}{
 		"can't act": {fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...),
-			"can't act as " + resmanRW + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): exit status 1, nothing on standard error"},
+			"can't act as " + factoryRW + ": only the approver's own first attempt of Setup · Apply may act as it (a re-run, or a run someone else started, gets nothing): exit status 1, nothing on standard error"},
 		"no state": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", rwDescribeCall...),
-			"stage 1-resman has no state: Apply can't tell whether it is the planned one; run Setup · Plan again"},
+			"stage 2-project-factory has no state: Apply can't tell whether it is the planned one; run Setup · Plan again"},
 		"state denied": {fakecli.Exact(fakecli.Answer{Stderr: "ERROR: HTTPError 403: denied\nmore\n", Exit: 1}, "gcloud", rwDescribeCall...),
-			"can't read the state of stage 1-resman: exit status 1: ERROR: HTTPError 403: denied%0Amore"},
+			"can't read the state of stage 2-project-factory: exit status 1: ERROR: HTTPError 403: denied%0Amore"},
 		"not a generation": {fakecli.Exact(fakecli.Answer{Stdout: "12.5\n"}, "gcloud", rwDescribeCall...),
-			"can't read the state of stage 1-resman: its generation is not a number"},
+			"can't read the state of stage 2-project-factory: its generation is not a number"},
 		"state changed": {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...),
-			"the state of stage 1-resman has changed since it was planned (generation 1700000000000009, planned at 1700000000000002): run Setup · Plan again"},
-		"approved unreadable": {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), "can't read the plan of stage 1-resman: invalid character 'e' in literal true (expecting 'r')"},
-		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...), "tofu plan failed for stage 1-resman: exit status 1, nothing on standard error"},
-		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), "can't read the plan of stage 1-resman: exit status 1, nothing on standard error"},
+			"the state of stage 2-project-factory has changed since it was planned (generation 1700000000000009, planned at 1700000000000002): run Setup · Plan again"},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), "can't read the plan of stage 2-project-factory: invalid character 'e' in literal true (expecting 'r')"},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...), "tofu plan failed for stage 2-project-factory: exit status 1, nothing on standard error"},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), "can't read the plan of stage 2-project-factory: exit status 1, nothing on standard error"},
 		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), differ},
 		"apply fails": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
-			"tofu apply failed for stage 1-resman: exit status 1, nothing on standard error; the state records what was done. Run Setup · Plan again to see what is left."},
+			"tofu apply failed for stage 2-project-factory: exit status 1, nothing on standard error; the state records what was done. Run Setup · Plan again to see what is left."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t, tc.rule))
+			res := applyFactory(t, applyFake(t, tc.rule))
 			var errs []string
 			for _, l := range strings.Split(res.Stderr, "\n") {
 				if strings.HasPrefix(l, "::error::") {
@@ -188,10 +188,10 @@ func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
 		},
 		Outputs: map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "x", After: "y"}},
 	}
-	res := applyResman(t, applyFake(t,
+	res := applyFactory(t, applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)), withEarlierSummary)
-	want := earlier + "## Stage 1-resman: not applied\n\n" +
+	want := earlier + "## Stage 2-project-factory: not applied\n\n" +
 		"Apply planned again against the live objects, and that plan proposes other changes than the plan you approved. Nothing was applied, and no live object was changed.\n\n" +
 		"| Object | Approved plan | New plan | Attributes that differ |\n" +
 		"|---|---|---|---|\n" +
@@ -207,7 +207,7 @@ func TestTheRunPageListsTheDifferencesByName(t *testing.T) {
 }
 
 func TestTheRunPageSaysWhenRecordingTheLiveObjectsFailed(t *testing.T) {
-	res := applyResman(t, applyFake(t,
+	res := applyFactory(t, applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...),
 		fakecli.Exact(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", refreshCall...)))
 	want := "Recording the live objects in the state failed (the log holds OpenTofu's error), so the state may not have been updated. Run Setup · Plan again.\n\n"
@@ -224,8 +224,8 @@ func TestTheLogListsTheDifferencesByName(t *testing.T) {
 		},
 		Outputs: map[string]tofuplan.Output{"folders": {Actions: []string{"update"}, Before: "x", After: "output-live"}},
 	}
-	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)))
-	want := "Stage 1-resman: the new plan differs from the approved plan in:\n" +
+	res := applyFactory(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", showFreshCall...)))
+	want := "Stage 2-project-factory: the new plan differs from the approved plan in:\n" +
 		"  google_folder.units: approved plan update, new plan replace\n" +
 		"  google_folder.weave: approved plan none, new plan update; attributes that differ: labels\n" +
 		"  output folders: approved plan none, new plan update\n" +
@@ -236,8 +236,8 @@ func TestTheLogListsTheDifferencesByName(t *testing.T) {
 }
 
 func TestTheRunPageSaysTheStageWasApplied(t *testing.T) {
-	res := applyResman(t, applyFake(t), withEarlierSummary)
-	want := earlier + "## Stage 1-resman: applied\n\n" +
+	res := applyFactory(t, applyFake(t), withEarlierSummary)
+	want := earlier + "## Stage 2-project-factory: applied\n\n" +
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
 	if res.Code != 0 || res.Summary != want {
 		t.Errorf("exit %d, run page:\n%s\nwant:\n%s", res.Code, res.Summary, want)
@@ -250,7 +250,7 @@ func TestOtherStopsWriteNothingToTheRunPage(t *testing.T) {
 		"plan fails":    fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", freshPlanCall...),
 		"apply fails":   fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...),
 	} {
-		res := applyResman(t, applyFake(t, rule), withEarlierSummary)
+		res := applyFactory(t, applyFake(t, rule), withEarlierSummary)
 		if res.Code != 1 || res.Summary != earlier {
 			t.Errorf("%s: exit %d, run page %q", name, res.Code, res.Summary)
 		}
@@ -259,12 +259,12 @@ func TestOtherStopsWriteNothingToTheRunPage(t *testing.T) {
 
 func TestARunPageThatCantBeWrittenIsSaid(t *testing.T) {
 	unwritable := func(o *options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" }
-	res := applyResman(t, applyFake(t), unwritable)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::stage 1-resman was applied, but the run page can't be written: ") {
+	res := applyFactory(t, applyFake(t), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::stage 2-project-factory was applied, but the run page can't be written: ") {
 		t.Errorf("applied: exit %d, stderr %q", res.Code, res.Stderr)
 	}
-	res = applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)), unwritable)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::nothing was applied to stage 1-resman: ") ||
+	res = applyFactory(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)), unwritable)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "::error::nothing was applied to stage 2-project-factory: ") ||
 		!strings.Contains(res.Stderr, " (the run page can't be written: ") {
 		t.Errorf("differ: exit %d, stderr %q", res.Code, res.Stderr)
 	}

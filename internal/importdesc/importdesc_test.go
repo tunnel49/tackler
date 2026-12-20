@@ -40,8 +40,8 @@ const auditFolder = `{
 
 // Scenario: A description in its place is accepted
 func TestReadReadsADescriptionInItsPlace(t *testing.T) {
-	root := tree(t, map[string]string{"tofu/1-resman/imports/2026-12-14-audit-folder.json": auditFolder})
-	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+	root := tree(t, map[string]string{"tofu/2-project-factory/imports/2026-12-14-audit-folder.json": auditFolder})
+	descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("Read: %v %v", problems, err)
 	}
@@ -49,7 +49,7 @@ func TestReadReadsADescriptionInItsPlace(t *testing.T) {
 		t.Fatalf("Read found %d descriptions, want 1", len(descs))
 	}
 	d := descs[0]
-	if d.Path != "tofu/1-resman/imports/2026-12-14-audit-folder.json" || d.To != "google_folder.audit" || d.ID != "folders/456" ||
+	if d.Path != "tofu/2-project-factory/imports/2026-12-14-audit-folder.json" || d.To != "google_folder.audit" || d.ID != "folders/456" ||
 		d.Provider != `provider["registry.opentofu.org/hashicorp/google"]` || d.SchemaVersion != 0 {
 		t.Errorf("Read gives %+v", d)
 	}
@@ -60,8 +60,8 @@ func TestReadReadsADescriptionInItsPlace(t *testing.T) {
 
 // A stage without an imports/ directory has no description.
 func TestReadWithoutAnImportsDirectory(t *testing.T) {
-	root := tree(t, map[string]string{"tofu/1-resman/main.tf": ""})
-	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+	root := tree(t, map[string]string{"tofu/2-project-factory/main.tf": ""})
+	descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
 	if err != nil || len(problems) != 0 || len(descs) != 0 {
 		t.Errorf("Read gives %v %v %v, want nothing", descs, problems, err)
 	}
@@ -71,12 +71,12 @@ func TestReadWithoutAnImportsDirectory(t *testing.T) {
 func TestCheckPathRefusesTheWrongPlaceOrName(t *testing.T) {
 	for _, p := range []string{
 		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
-		"tofu/1-resman/imports/audit-folder.json",
-		"tofu/1-resman/imports/2026-02-30-audit-folder.json",
-		"tofu/1-resman/imports/2026-12-14-audit-folder.yaml",
-		"tofu/1-resman/imports/2026-12-14-Audit_folder.json",
-		"tofu/1-resman/imports/2026-12-14-.json",
-		"tofu/1-resman/imports/sub/2026-12-14-audit-folder.json",
+		"tofu/2-project-factory/imports/audit-folder.json",
+		"tofu/2-project-factory/imports/2026-02-30-audit-folder.json",
+		"tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml",
+		"tofu/2-project-factory/imports/2026-12-14-Audit_folder.json",
+		"tofu/2-project-factory/imports/2026-12-14-.json",
+		"tofu/2-project-factory/imports/sub/2026-12-14-audit-folder.json",
 		"tofu/imports/2026-12-14-audit-folder.json",
 	} {
 		err := importdesc.CheckPath(p)
@@ -84,16 +84,16 @@ func TestCheckPathRefusesTheWrongPlaceOrName(t *testing.T) {
 			t.Errorf("CheckPath(%s) = %v, want a refusal that names the file", p, err)
 		}
 	}
-	if err := importdesc.CheckPath("tofu/1-resman/imports/2026-12-14-audit-folder-2.json"); err != nil {
+	if err := importdesc.CheckPath("tofu/2-project-factory/imports/2026-12-14-audit-folder-2.json"); err != nil {
 		t.Errorf("CheckPath refuses a description in its place: %v", err)
 	}
 }
 
 // Read names a file in the stage's imports/ directory with the wrong name.
 func TestReadRefusesAFileWithTheWrongName(t *testing.T) {
-	root := tree(t, map[string]string{"tofu/1-resman/imports/audit-folder.json": auditFolder})
-	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
-	if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), "tofu/1-resman/imports/audit-folder.json") {
+	root := tree(t, map[string]string{"tofu/2-project-factory/imports/audit-folder.json": auditFolder})
+	descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
+	if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), "tofu/2-project-factory/imports/audit-folder.json") {
 		t.Errorf("Read gives %v %v %v, want one problem naming the file", descs, problems, err)
 	}
 }
@@ -101,7 +101,7 @@ func TestReadRefusesAFileWithTheWrongName(t *testing.T) {
 // Scenario: A description not in the form is refused (and spec stage-import's "A description
 // not in the form")
 func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
-	const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+	const p = "tofu/2-project-factory/imports/2026-12-14-audit-folder.json"
 	for name, content := range map[string]string{
 		"not JSON":                  "described-value-x\n",
 		"JSON cut short":            `{"to": "described-value-x`,
@@ -136,7 +136,7 @@ func TestReadRefusesADescriptionNotInTheForm(t *testing.T) {
 				t.Fatal("the case doesn't change the description")
 			}
 			root := tree(t, map[string]string{p: content})
-			descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+			descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
 			if err != nil || len(descs) != 0 || len(problems) != 1 {
 				t.Fatalf("Read gives %v %v %v, want one problem", descs, problems, err)
 			}
@@ -171,25 +171,25 @@ func TestReadRefusesALink(t *testing.T) {
 	}
 	for name, setUp := range map[string]func(t *testing.T, root string) string{
 		"a description that is a link": func(t *testing.T, root string) string {
-			const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+			const p = "tofu/2-project-factory/imports/2026-12-14-audit-folder.json"
 			link(t, root, p, filepath.Join(outside, "elsewhere", "2026-12-14-audit-folder.json"))
 			return p
 		},
 		"a description that is a link to a device": func(t *testing.T, root string) string {
-			const p = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+			const p = "tofu/2-project-factory/imports/2026-12-14-audit-folder.json"
 			link(t, root, p, os.DevNull)
 			return p
 		},
 		"an imports directory that is a link": func(t *testing.T, root string) string {
-			const p = "tofu/1-resman/imports"
+			const p = "tofu/2-project-factory/imports"
 			link(t, root, p, filepath.Join(outside, "elsewhere"))
 			return p
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := tree(t, map[string]string{"tofu/1-resman/main.tf": ""})
+			root := tree(t, map[string]string{"tofu/2-project-factory/main.tf": ""})
 			p := setUp(t, root)
-			descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+			descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
 			if err != nil || len(descs) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Error(), p) {
 				t.Errorf("Read gives %v %v %v, want one problem naming %s", descs, problems, err, p)
 			}
@@ -203,18 +203,18 @@ func TestReadRefusesALink(t *testing.T) {
 
 // An aliased provider's address is in the form.
 func TestReadAcceptsAnAliasedProvider(t *testing.T) {
-	root := tree(t, map[string]string{"tofu/1-resman/imports/2026-12-14-audit-folder.json": strings.Replace(auditFolder,
+	root := tree(t, map[string]string{"tofu/2-project-factory/imports/2026-12-14-audit-folder.json": strings.Replace(auditFolder,
 		`"provider[\"registry.opentofu.org/hashicorp/google\"]"`, `"provider[\"registry.opentofu.org/hashicorp/google\"].beta"`, 1)})
-	if _, problems, err := importdesc.Read(root, "tofu/1-resman"); err != nil || len(problems) != 0 {
+	if _, problems, err := importdesc.Read(root, "tofu/2-project-factory"); err != nil || len(problems) != 0 {
 		t.Errorf("Read refuses an aliased provider: %v %v", problems, err)
 	}
 }
 
-// described is a description of google_folder.audit read from tofu/1-resman.
+// described is a description of google_folder.audit read from tofu/2-project-factory.
 func described(t *testing.T) importdesc.Description {
 	t.Helper()
-	root := tree(t, map[string]string{"tofu/1-resman/imports/2026-12-14-audit-folder.json": auditFolder})
-	descs, problems, err := importdesc.Read(root, "tofu/1-resman")
+	root := tree(t, map[string]string{"tofu/2-project-factory/imports/2026-12-14-audit-folder.json": auditFolder})
+	descs, problems, err := importdesc.Read(root, "tofu/2-project-factory")
 	if err != nil || len(problems) != 0 || len(descs) != 1 {
 		t.Fatalf("Read: %v %v %v", descs, problems, err)
 	}
@@ -222,7 +222,7 @@ func described(t *testing.T) importdesc.Description {
 }
 
 // auditBlock is the import block for google_folder.audit on line 3 of stage 1's maintenance.tf.
-var auditBlock = importdesc.Block{File: "tofu/1-resman/maintenance.tf", Line: 3, To: "google_folder.audit", ID: `"folders/456"`}
+var auditBlock = importdesc.Block{File: "tofu/2-project-factory/maintenance.tf", Line: 3, To: "google_folder.audit", ID: `"folders/456"`}
 
 // A block and its description are paired.
 func TestPairPairsABlockWithItsDescription(t *testing.T) {
@@ -246,7 +246,7 @@ func TestPairNamesABlockWithoutADescription(t *testing.T) {
 	if !errors.As(problems[0], &p) || p.Kind != importdesc.NoDescription || p.To != "google_folder.audit" {
 		t.Errorf("the problem is %#v, want NoDescription for google_folder.audit", problems[0])
 	}
-	for _, want := range []string{"tofu/1-resman/maintenance.tf:3", "google_folder.audit", "no description", "tofu/1-resman/imports/"} {
+	for _, want := range []string{"tofu/2-project-factory/maintenance.tf:3", "google_folder.audit", "no description", "tofu/2-project-factory/imports/"} {
 		if !strings.Contains(problems[0].Error(), want) {
 			t.Errorf("the problem %q doesn't hold %q", problems[0], want)
 		}
@@ -295,7 +295,7 @@ func TestPairNamesADescriptionWithAnotherID(t *testing.T) {
 			if len(pairs) != 0 {
 				t.Errorf("Pair pairs them: %+v", pairs)
 			}
-			wantProblem(t, problems, importdesc.OtherID, d.Path, "tofu/1-resman/maintenance.tf:3", "google_folder.audit", "id")
+			wantProblem(t, problems, importdesc.OtherID, d.Path, "tofu/2-project-factory/maintenance.tf:3", "google_folder.audit", "id")
 			if msg := problems[0].Error(); strings.Contains(msg, "folders/") {
 				t.Errorf("the problem shows an ID: %q", msg)
 			}
@@ -318,7 +318,7 @@ func TestPairReadsALiteralIDWithEscapes(t *testing.T) {
 func TestPairNamesTwoDescriptionsOfOneObject(t *testing.T) {
 	d := described(t)
 	second := d
-	second.Path = "tofu/1-resman/imports/2026-12-15-audit.json"
+	second.Path = "tofu/2-project-factory/imports/2026-12-15-audit.json"
 	pairs, problems := importdesc.Pair([]importdesc.Block{auditBlock}, []importdesc.Description{d, second})
 	if len(pairs) != 0 {
 		t.Errorf("Pair pairs them: %+v", pairs)
@@ -336,5 +336,5 @@ func TestPairNamesTwoBlocksForOneDescription(t *testing.T) {
 	if len(pairs) != 0 {
 		t.Errorf("Pair pairs them: %+v", pairs)
 	}
-	wantProblem(t, problems, importdesc.TwoBlocks, d.Path, "tofu/1-resman/maintenance.tf:3", "tofu/1-resman/maintenance.tf:9", "google_folder.audit")
+	wantProblem(t, problems, importdesc.TwoBlocks, d.Path, "tofu/2-project-factory/maintenance.tf:3", "tofu/2-project-factory/maintenance.tf:9", "google_folder.audit")
 }

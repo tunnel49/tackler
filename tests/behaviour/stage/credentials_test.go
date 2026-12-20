@@ -1070,7 +1070,7 @@ func TestStage2IsAppliedWithItsReadWriteAccess(t *testing.T) {
 	}
 	others := []string{
 		"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
-		"tackler-resman-rw@example-seed.iam.gserviceaccount.com",
+		"tackler-project-factory-rw@example-seed.iam.gserviceaccount.com",
 	}
 	for _, s := range roStages {
 		others = append(others, s.account)

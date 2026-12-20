@@ -77,7 +77,7 @@ func fails(t *testing.T, scenario string, files map[string]string, want ...strin
 // Scenario: A resource in a maintenance.tf is refused
 func TestAResourceInAMaintenanceTfIsRefused(t *testing.T) {
 	fails(t, "A resource in a maintenance.tf is refused", map[string]string{
-		"tofu/1-resman/maintenance.tf": `# Maintenance of stage 1.
+		"tofu/2-project-factory/maintenance.tf": `# Maintenance of stage 1.
 
 # 2026-12-14: a resource has no place here
 resource "google_folder" "extra" {
@@ -85,7 +85,7 @@ resource "google_folder" "extra" {
   parent       = "organizations/1"
 }
 `,
-	}, "tofu/1-resman/maintenance.tf:4", "resource")
+	}, "tofu/2-project-factory/maintenance.tf:4", "resource")
 }
 
 // Scenario: Any other block in a maintenance.tf is refused
@@ -99,8 +99,8 @@ func TestAnyOtherBlockInAMaintenanceTfIsRefused(t *testing.T) {
 	} {
 		t.Run(kind, func(t *testing.T) {
 			fails(t, "Any other block in a maintenance.tf is refused", map[string]string{
-				"tofu/1-resman/maintenance.tf": "# Maintenance of stage 1.\n\n" + header + "\n  x = 1\n}\n",
-			}, "tofu/1-resman/maintenance.tf:3", kind)
+				"tofu/2-project-factory/maintenance.tf": "# Maintenance of stage 1.\n\n" + header + "\n  x = 1\n}\n",
+			}, "tofu/2-project-factory/maintenance.tf:3", kind)
 		})
 	}
 }
@@ -109,8 +109,8 @@ func TestAnyOtherBlockInAMaintenanceTfIsRefused(t *testing.T) {
 // check: a line that is neither a block, a comment nor blank)
 func TestALineOutsideAnyBlockInAMaintenanceTfIsRefused(t *testing.T) {
 	fails(t, "A maintenance.tf holds only maintenance blocks", map[string]string{
-		"tofu/1-resman/maintenance.tf": "# Maintenance of stage 1.\n\nx = 1\n",
-	}, "tofu/1-resman/maintenance.tf:3", "maintenance.tf")
+		"tofu/2-project-factory/maintenance.tf": "# Maintenance of stage 1.\n\nx = 1\n",
+	}, "tofu/2-project-factory/maintenance.tf:3", "maintenance.tf")
 }
 
 // Scenario: A dated block is accepted
@@ -228,8 +228,8 @@ func TestAnImportOrRemovedBlockInAnotherFileIsRefused(t *testing.T) {
 	} {
 		t.Run(kind, func(t *testing.T) {
 			fails(t, "An import or removed block in another file is refused", map[string]string{
-				"tofu/1-resman/units.tf": lines(3) + "# 2026-12-14: adopt the folder\n" + kind + " {\n" + body + "}\n",
-			}, "tofu/1-resman/units.tf:5", kind, "maintenance.tf")
+				"tofu/2-project-factory/units.tf": lines(3) + "# 2026-12-14: adopt the folder\n" + kind + " {\n" + body + "}\n",
+			}, "tofu/2-project-factory/units.tf:5", kind, "maintenance.tf")
 		})
 	}
 }
@@ -266,7 +266,7 @@ func TestAMaintenanceTfOutsideAStagesCodeIsRefused(t *testing.T) {
 	}
 }
 
-// auditImport is tofu/1-resman/maintenance.tf holding a dated import block for
+// auditImport is tofu/2-project-factory/maintenance.tf holding a dated import block for
 // google_folder.audit on line 3.
 const auditImport = `
 # 2026-12-14: adopt the audit folder made by hand
@@ -288,21 +288,21 @@ const auditDescription = `{
 `
 
 // auditDescribed is the place of auditDescription.
-const auditDescribed = "tofu/1-resman/imports/2026-12-14-audit-folder.json"
+const auditDescribed = "tofu/2-project-factory/imports/2026-12-14-audit-folder.json"
 
 // Scenario: An import in a stage's maintenance.tf is accepted
 func TestAnImportInAStagesMaintenanceTfIsAccepted(t *testing.T) {
 	passes(t, "An import in a stage's maintenance.tf is accepted", map[string]string{
-		"tofu/1-resman/maintenance.tf": auditImport,
-		auditDescribed:                 auditDescription,
+		"tofu/2-project-factory/maintenance.tf": auditImport,
+		auditDescribed:                          auditDescription,
 	})
 }
 
 // Scenario: A description in its place is accepted
 func TestADescriptionInItsPlaceIsAccepted(t *testing.T) {
 	passes(t, "A description in its place is accepted", map[string]string{
-		"tofu/1-resman/maintenance.tf": auditImport,
-		auditDescribed:                 auditDescription,
+		"tofu/2-project-factory/maintenance.tf": auditImport,
+		auditDescribed:                          auditDescription,
 	})
 }
 
@@ -338,7 +338,7 @@ func TestARemovedBlockThatForgetsIsAccepted(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			passes(t, "A removed block that forgets is accepted", map[string]string{
-				"tofu/1-resman/maintenance.tf": "# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n" + lifecycle + "}\n",
+				"tofu/2-project-factory/maintenance.tf": "# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n" + lifecycle + "}\n",
 			})
 		})
 	}
@@ -347,29 +347,29 @@ func TestARemovedBlockThatForgetsIsAccepted(t *testing.T) {
 // Scenario: A removed block without its lifecycle is refused
 func TestARemovedBlockWithoutItsLifecycleIsRefused(t *testing.T) {
 	fails(t, "A removed block without its lifecycle is refused", map[string]string{
-		"tofu/1-resman/maintenance.tf": "\n# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n}\n",
-	}, "tofu/1-resman/maintenance.tf:3", "destroy = false")
+		"tofu/2-project-factory/maintenance.tf": "\n# 2026-12-14: weave's folder is managed by hand from now on\nremoved {\n  from = google_folder.unit\n}\n",
+	}, "tofu/2-project-factory/maintenance.tf:3", "destroy = false")
 }
 
 // Scenario: A removed block that destroys is refused
 func TestARemovedBlockThatDestroysIsRefused(t *testing.T) {
 	fails(t, "A removed block that destroys is refused", map[string]string{
-		"tofu/1-resman/maintenance.tf": "# 2026-12-14: weave's folder goes\nremoved {\n  from = google_folder.unit\n  lifecycle { destroy = true }\n}\n",
-	}, "tofu/1-resman/maintenance.tf:2", "destroy = false")
+		"tofu/2-project-factory/maintenance.tf": "# 2026-12-14: weave's folder goes\nremoved {\n  from = google_folder.unit\n  lifecycle { destroy = true }\n}\n",
+	}, "tofu/2-project-factory/maintenance.tf:2", "destroy = false")
 }
 
 // Scenario: A description in the wrong place or with the wrong name is refused
 func TestADescriptionInTheWrongPlaceOrWithTheWrongNameIsRefused(t *testing.T) {
 	for _, file := range []string{
 		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
-		"tofu/1-resman/imports/audit-folder.json",
-		"tofu/1-resman/imports/2026-02-30-audit-folder.json",
-		"tofu/1-resman/imports/2026-12-14-audit-folder.yaml",
+		"tofu/2-project-factory/imports/audit-folder.json",
+		"tofu/2-project-factory/imports/2026-02-30-audit-folder.json",
+		"tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml",
 	} {
 		t.Run(file, func(t *testing.T) {
 			fails(t, "A description in the wrong place or with the wrong name is refused", map[string]string{
-				"tofu/1-resman/maintenance.tf": auditImport,
-				file:                           auditDescription,
+				"tofu/2-project-factory/maintenance.tf": auditImport,
+				file:                                    auditDescription,
 			}, file)
 		})
 	}
@@ -388,8 +388,8 @@ func TestADescriptionNotInTheFormIsRefused(t *testing.T) {
 				t.Fatal("the case doesn't change the description")
 			}
 			fails(t, "A description not in the form is refused", map[string]string{
-				"tofu/1-resman/maintenance.tf": auditImport,
-				auditDescribed:                 content,
+				"tofu/2-project-factory/maintenance.tf": auditImport,
+				auditDescribed:                          content,
 			}, auditDescribed)
 		})
 	}
@@ -398,16 +398,16 @@ func TestADescriptionNotInTheFormIsRefused(t *testing.T) {
 // Scenario: An import block without a description
 func TestAnImportBlockWithoutADescription(t *testing.T) {
 	fails(t, "An import block without a description", map[string]string{
-		"tofu/1-resman/maintenance.tf": auditImport,
-	}, "tofu/1-resman/maintenance.tf:3", "google_folder.audit", "description")
+		"tofu/2-project-factory/maintenance.tf": auditImport,
+	}, "tofu/2-project-factory/maintenance.tf:3", "google_folder.audit", "description")
 }
 
 // Scenario: A description without an import block
 func TestADescriptionWithoutAnImportBlock(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"no block": {
-			"tofu/1-resman/maintenance.tf": "# State maintenance of stage 1.\n",
-			auditDescribed:                 auditDescription,
+			"tofu/2-project-factory/maintenance.tf": "# State maintenance of stage 1.\n",
+			auditDescribed:                          auditDescription,
 		},
 		"the block in another stage": {
 			"tofu/2-workloads/maintenance.tf": auditImport,
@@ -432,9 +432,9 @@ func TestADescriptionWithAnotherID(t *testing.T) {
 				description = strings.Replace(auditDescription, `"id": "folders/456"`, `"id": "folders/789"`, 1)
 			}
 			fails(t, "A description with another ID", map[string]string{
-				"tofu/1-resman/maintenance.tf": maintenance,
-				auditDescribed:                 description,
-			}, auditDescribed, "tofu/1-resman/maintenance.tf:3", "id")
+				"tofu/2-project-factory/maintenance.tf": maintenance,
+				auditDescribed:                          description,
+			}, auditDescribed, "tofu/2-project-factory/maintenance.tf:3", "id")
 		})
 	}
 }
@@ -442,8 +442,8 @@ func TestADescriptionWithAnotherID(t *testing.T) {
 // Scenario: Two descriptions of one object
 func TestTwoDescriptionsOfOneObject(t *testing.T) {
 	fails(t, "Two descriptions of one object", map[string]string{
-		"tofu/1-resman/maintenance.tf":                auditImport,
-		auditDescribed:                                auditDescription,
-		"tofu/1-resman/imports/2026-12-15-audit.json": auditDescription,
-	}, auditDescribed, "tofu/1-resman/imports/2026-12-15-audit.json", "google_folder.audit")
+		"tofu/2-project-factory/maintenance.tf":                auditImport,
+		auditDescribed:                                         auditDescription,
+		"tofu/2-project-factory/imports/2026-12-15-audit.json": auditDescription,
+	}, auditDescribed, "tofu/2-project-factory/imports/2026-12-15-audit.json", "google_folder.audit")
 }

@@ -14,7 +14,7 @@ import (
 )
 
 // Scenario: Only the stage's own state is read
-// (its "with its backend in bucket example-state under prefix 1-resman": the stage command's
+// (its "with its backend in bucket example-state under prefix 2-project-factory": the stage command's
 // tests run a stand-in tofu, so the code's own part is read here, for every stage under tofu/;
 // the `encryption` block is what "Encryption uses the stage's key and is enforced" needs from the
 // code: state and plan enforced, key and method only from TF_ENCRYPTION.)
@@ -73,7 +73,7 @@ func TestOnlyTheStagesOwnStateIsReadEveryStageKeepsItsStateInTheBucket(t *testin
 			}
 		})
 	}
-	for _, stage := range []string{"0-bootstrap", "1-resman", "2-workloads"} {
+	for _, stage := range []string{"0-bootstrap", "2-project-factory", "2-workloads"} {
 		if !read[stage] {
 			t.Errorf("tofu/%s/ was not read", stage)
 		}

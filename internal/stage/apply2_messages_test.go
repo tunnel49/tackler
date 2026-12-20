@@ -144,7 +144,7 @@ func TestTheWriteAccessSection(t *testing.T) {
 
 func TestStagesOtherThan2GetNoModuleCredential(t *testing.T) {
 	api := githubFake(t)
-	res := applyResman(t, applyFake(t), func(o *options) {
+	res := applyFactory(t, applyFake(t), func(o *options) {
 		o.Env["KEYRING"] = ring
 		o.Env["GITHUB_API_URL"] = api.URL()
 		o.Env["GITHUB_REPOSITORY_OWNER"] = "tunnel49"

@@ -13,15 +13,15 @@ import (
 )
 
 const (
-	resmanRW   = "tackler-resman-rw@example-seed.iam.gserviceaccount.com"
+	factoryRW  = "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"
 	rwTok      = "ya29.rw"
 	plannedGen = "1700000000000002"
 )
 
 var (
-	rwTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + resmanRW}
-	rwDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate",
-		"--format=value(generation)", "--impersonate-service-account=" + resmanRW}
+	rwTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRW}
+	rwDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-project-factory/default.tfstate",
+		"--format=value(generation)", "--impersonate-service-account=" + factoryRW}
 	showApprovedCall = []string{"show", "-json", "plan.tfplan"}
 	freshPlanCall    = []string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"}
 	showFreshCall    = []string{"show", "-json", "fresh.tfplan"}
@@ -41,7 +41,7 @@ func unitsPlan(to string) string {
 		Before: map[string]any{"display_name": "Units"}, After: map[string]any{"display_name": to}}}}.JSON()
 }
 
-// applyFake answers a valid apply of stage 1-resman: the plans agree unless an extra rule
+// applyFake answers a valid apply of stage 2-project-factory: the plans agree unless an extra rule
 // answers otherwise.
 func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	f := fakecli.InProcess(t)
@@ -60,9 +60,9 @@ func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 	return f
 }
 
-func applyResman(t *testing.T, f *fakecli.Fake, opts ...func(*options)) inproc.Result {
-	o := options{Args: []string{"apply", "1-resman"}, Invocation: inproc.Invocation{Env: applySettings(),
-		Files: map[string]string{"tofu/1-resman/main.tf": "", "tofu/1-resman/plan.tfplan": "approved plan"}}}
+func applyFactory(t *testing.T, f *fakecli.Fake, opts ...func(*options)) inproc.Result {
+	o := options{Args: []string{"apply", "2-project-factory"}, Invocation: inproc.Invocation{Env: applySettings(),
+		Files: map[string]string{"tofu/2-project-factory/main.tf": "", "tofu/2-project-factory/plan.tfplan": "approved plan"}}}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -82,20 +82,20 @@ var validApplyCalls = []string{line("gcloud", listCall), line("gcloud", rwTokenC
 	line("tofu", showApprovedCall), line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", applyCall)}
 
 func TestApplyMakesExactlyItsCallsInOrder(t *testing.T) {
-	res := applyResman(t, applyFake(t))
+	res := applyFactory(t, applyFake(t))
 	wantProgramCalls(t, res, validApplyCalls...)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	for _, c := range res.Calls {
-		if c.Program == "tofu" && res.Rel(c.Dir) != "tofu/1-resman" {
+		if c.Program == "tofu" && res.Rel(c.Dir) != "tofu/2-project-factory" {
 			t.Errorf("%s runs in %s", c.Line(), res.Rel(c.Dir))
 		}
 	}
 }
 
 func TestTheNewPlansTextIsNotShownButItsDiagnosticsAre(t *testing.T) {
-	res := applyResman(t, applyFake(t))
+	res := applyFactory(t, applyFake(t))
 	if strings.Contains(res.Stdout+res.Stderr, "new plan text") {
 		t.Errorf("the new plan's text is shown:\nstdout %q\nstderr %q", res.Stdout, res.Stderr)
 	}
@@ -135,7 +135,7 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(7)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t, tc.rule))
+			res := applyFactory(t, applyFake(t, tc.rule))
 			wantProgramCalls(t, res, tc.want...)
 			if res.Code != 1 || !strings.HasPrefix(res.Stderr, "::error::") && !strings.Contains(res.Stderr, "\n::error::") {
 				t.Errorf("exit %d, stderr %q", res.Code, res.Stderr)
@@ -146,7 +146,7 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 
 // The refresh's output can hold the live objects' values: none of it is shown.
 func TestTheRefreshsOutputIsNotShown(t *testing.T) {
-	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)))
+	res := applyFactory(t, applyFake(t, fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...)))
 	if res.Code != 1 || len(refreshCalls(res)) != 1 {
 		t.Fatalf("exit %d, calls:\n%s", res.Code, strings.Join(callLines(res), "\n"))
 	}
@@ -167,7 +167,9 @@ func refreshCalls(res inproc.Result) []string {
 	return out
 }
 
-func withStaleFreshPlan(o *options) { o.Files["tofu/1-resman/fresh.tfplan"] = "stale new plan" }
+func withStaleFreshPlan(o *options) {
+	o.Files["tofu/2-project-factory/fresh.tfplan"] = "stale new plan"
+}
 
 func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
 	for name, rule := range map[string]fakecli.Rule{
@@ -184,8 +186,8 @@ func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
 			if name != "applied" {
 				rules = append(rules, rule)
 			}
-			res := applyResman(t, applyFake(t, rules...), withStaleFreshPlan)
-			if res.Exists("tofu/1-resman/fresh.tfplan") {
+			res := applyFactory(t, applyFake(t, rules...), withStaleFreshPlan)
+			if res.Exists("tofu/2-project-factory/fresh.tfplan") {
 				t.Errorf("fresh.tfplan left behind (exit %d)", res.Code)
 			}
 		})
@@ -194,9 +196,9 @@ func TestTheNewPlansFileIsRemovedOnEveryOutcome(t *testing.T) {
 
 func TestAStaleNewPlanIsRemovedBeforeAnythingIsCalled(t *testing.T) {
 	// A stop on a malformed setting, before any call.
-	res := applyResman(t, applyFake(t, fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...)),
+	res := applyFactory(t, applyFake(t, fakecli.Exact(fakecli.Answer{Exit: 1}, "gcloud", rwTokenCall...)),
 		withStaleFreshPlan, func(o *options) { o.Env["PLANNED_GENERATION"] = "x" })
-	if res.Exists("tofu/1-resman/fresh.tfplan") {
+	if res.Exists("tofu/2-project-factory/fresh.tfplan") {
 		t.Errorf("a stale fresh.tfplan survives a stop on the settings")
 	}
 }

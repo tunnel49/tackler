@@ -43,15 +43,15 @@ func plainText(t *testing.T, log string) {
 
 // Scenario: The Plan run's page is in the log
 func TestThePlanRunsPageIsInTheLog(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	id := planIDOf(t, res)
 	logHolds(t, res.Stderr,
 		"Stage 0-bootstrap", "Changes: none", "State generation: "+runGeneration(bootstrap),
 		strings.TrimSpace(noChangesOut),
-		"Stage 1-resman", "Changes: yes (modules: labels, repos)", "State generation: "+runGeneration(resman),
+		"Stage 2-project-factory", "Changes: yes (modules: labels, repos)", "State generation: "+runGeneration(factory),
 		strings.TrimSpace(planStdout),
-		"Stage to apply: 1-resman", "Plan ID:", id,
+		"Stage to apply: 2-project-factory", "Plan ID:", id,
 		"To apply it, start Setup · Apply (https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.")
 	plainText(t, res.Stderr)
 }
@@ -62,7 +62,7 @@ func TestOneStagesPlanSectionIsInTheLog(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("exit %d\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	logHolds(t, res.Stderr, "Stage 1-resman", "State generation: "+generation, strings.TrimSpace(planStdout))
+	logHolds(t, res.Stderr, "Stage 2-project-factory", "State generation: "+generation, strings.TrimSpace(planStdout))
 	plainText(t, res.Stderr)
 }
 
@@ -70,7 +70,7 @@ func TestOneStagesPlanSectionIsInTheLog(t *testing.T) {
 func TestAPlanLineThatLooksLikeAWorkflowCommandStaysText(t *testing.T) {
 	command := "::error::not a command"
 	plan := fakecli.Answer{Stdout: command + "\n" + planStdout, Exit: 2, Files: map[string]string{"plan.tfplan": "saved"}}
-	res := startRun(t, planRun{changes: resman.name, answers: []fakecli.Rule{fakecli.Prefix(plan, "tofu", "plan").In(resman.dir())}})
+	res := startRun(t, planRun{changes: factory.name, answers: []fakecli.Rule{fakecli.Prefix(plan, "tofu", "plan").In(factory.dir())}})
 	succeeded(t, res)
 	// The runner reads no command between `::stop-commands::<token>` and `::<token>::`.
 	lines := strings.Split(res.Stderr, "\n")

@@ -33,11 +33,11 @@ func TestAnAcceptableRunIsAccepted(t *testing.T) {
 // Scenario: Wrong arguments to plan-id
 func TestWrongArgumentsToPlanID(t *testing.T) {
 	checkout := map[string]string{
-		"tofu/1-resman/main.tf":        mainTF,
-		"fetched/plan-meta.json":       "{}\n",
-		"fetched/1-resman/plan.tfplan": "saved plan of 1-resman",
-		"fetched/1-resman/" + lockFile: "lock of 1-resman",
-		"fetched/1-resman/" + provider: "provider binary of 1-resman",
+		"tofu/2-project-factory/main.tf":        mainTF,
+		"fetched/plan-meta.json":                "{}\n",
+		"fetched/2-project-factory/plan.tfplan": "saved plan of 2-project-factory",
+		"fetched/2-project-factory/" + lockFile: "lock of 2-project-factory",
+		"fetched/2-project-factory/" + provider: "provider binary of 2-project-factory",
 	}
 	for _, args := range [][]string{
 		{},

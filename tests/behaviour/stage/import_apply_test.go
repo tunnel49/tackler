@@ -174,10 +174,10 @@ func TestStage2ImportsAnExistingServiceWithReadCredentialsOnly(t *testing.T) {
 	allRevoked(t, res)
 }
 
-// auditDesc is the description of google_folder.audit in stage 1-resman.
-const auditDesc = "tofu/1-resman/imports/2026-12-14-audit.json"
+// auditDesc is the description of google_folder.audit in stage 2-project-factory.
+const auditDesc = "tofu/2-project-factory/imports/2026-12-14-audit.json"
 
-// auditImportApply is a valid apply of stage 1-resman given the sealed import
+// auditImportApply is a valid apply of stage 2-project-factory given the sealed import
 // google_folder.audit, with its block and description: the approved plan proposes its valid
 // change and no change to google_folder.audit, the new plan the same and imports it with
 // folders/456, reading exactly the described object.
@@ -188,8 +188,8 @@ func auditImportApply(t *testing.T) inproc.Result {
 	return startApply(t, apply{
 		env: map[string]string{importList: auditAddr},
 		files: map[string]string{
-			"tofu/1-resman/maintenance.tf": importBlock(auditAddr, "folders/456"),
-			auditDesc:                      asJSON(descriptionOf(auditAddr, "folders/456", folder("Audit"))),
+			"tofu/2-project-factory/maintenance.tf": importBlock(auditAddr, "folders/456"),
+			auditDesc:                               asJSON(descriptionOf(auditAddr, "folders/456", folder("Audit"))),
 		},
 		approved: planOf(unitsUpdate("Business units"), noOp),
 		fresh:    planOf(unitsUpdate("Business units"), auditImport()),

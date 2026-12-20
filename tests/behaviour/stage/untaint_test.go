@@ -54,7 +54,7 @@ func comparableCalls(res inproc.Result) []string {
 
 // Scenario: A run without untaint inputs is as before (the three runs agree)
 func TestARunWithoutUntaintInputsIsAsBefore(t *testing.T) {
-	base := sealRun(t, planRun{changes: resman.name})
+	base := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, base)
 	// plan-id open of that seal reports untaint= (empty).
 	if opened := openSeal(t, base); opened.Code != 0 || !hasLine(opened.Output, "untaint=") {
@@ -66,7 +66,7 @@ func TestARunWithoutUntaintInputsIsAsBefore(t *testing.T) {
 	}
 	for name, r := range variants {
 		t.Run(name, func(t *testing.T) {
-			r.changes = resman.name
+			r.changes = factory.name
 			res := sealRun(t, r)
 			succeeded(t, res)
 			if a, b := strings.Join(comparableCalls(base), "\n"), strings.Join(comparableCalls(res), "\n"); a != b {
@@ -216,9 +216,12 @@ func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result 
 
 // Scenario: Unknown stage to untaint in
 func TestUnknownStageToUntaintIn(t *testing.T) {
-	for _, s := range []string{"3-nothing", "resman"} {
+	for _, s := range []string{"3-nothing", "resman", "1-resman"} {
 		t.Run(s, func(t *testing.T) {
-			res := untaintRun(t, planRun{files: map[string]string{sealed + "/" + record: "{}\n"}}, s, serviceAddr)
+			// tofu/1-resman/ exists: stage 1 folded into stage 0 (change remove-stage-1), so its
+			// directory alone doesn't make it a stage.
+			files := map[string]string{sealed + "/" + record: "{}\n", stage1.dir() + "/main.tf": ""}
+			res := untaintRun(t, planRun{files: files}, s, serviceAddr)
 			msg := runStopped(t, res)
 			mentions(t, msg, "unknown stage", s)
 			usesNoStage(t, res)
@@ -302,10 +305,10 @@ func TestTheUntaintInputsCantAddLinesToTheLog(t *testing.T) {
 
 // Scenario: An earlier stage has changes
 func TestAnEarlierStageHasChanges(t *testing.T) {
-	res := untaintRun(t, planRun{changes: resman.name, files: map[string]string{sealed + "/" + record: "{}\n"}}, workloads.name, serviceAddr)
+	res := untaintRun(t, planRun{changes: factory.name, files: map[string]string{sealed + "/" + record: "{}\n"}}, workloads.name, serviceAddr)
 	msg := runStopped(t, res)
-	mentions(t, msg, "can't untaint in stage 2-workloads before stage 1-resman is applied", "Setup · Plan")
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	mentions(t, msg, "can't untaint in stage 2-workloads before stage 2-project-factory is applied", "Setup · Plan")
+	wantPlanned(t, res, bootstrap.name, factory.name)
 	notUsed(t, res, workloads, workloads.key)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run; it holds %q", sealed, files(t, res.Path(sealed)))
@@ -319,7 +322,7 @@ func TestAnUntaintAddressNotInTheState(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, "google_cloud_run_v2_service.missing")
 	msg := runStopped(t, res)
 	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-workloads")
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+	wantPlanned(t, res, bootstrap.name, factory.name)
 }
 
 // Scenario: An object that isn't tainted
@@ -327,7 +330,7 @@ func TestAnUntaintObjectThatIsntTainted(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, projectAddr)
 	msg := runStopped(t, res)
 	mentions(t, msg, projectAddr, "is not tainted")
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+	wantPlanned(t, res, bootstrap.name, factory.name)
 }
 
 // Scenario: Every refused address is named
@@ -339,7 +342,7 @@ func TestEveryRefusedUntaintAddressIsNamed(t *testing.T) {
 	if strings.Contains(msg, serviceAddr) {
 		t.Errorf("the message names %s, which is tainted in the state: %q", serviceAddr, msg)
 	}
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+	wantPlanned(t, res, bootstrap.name, factory.name)
 }
 
 // noCopyLeft checks that tofu/ holds only the stages' directories and that no sealed-plan/
@@ -478,7 +481,7 @@ func sameState(t *testing.T, got, want string) {
 func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
 		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
 	}
@@ -678,19 +681,19 @@ func TestThePlansOtherChangesAreSealedWithTheUntaint(t *testing.T) {
 // Scenario: The run stops at the named stage
 func TestTheUntaintRunStopsAtTheNamedStage(t *testing.T) {
 	res := sealRun(t, planRun{
-		env:      map[string]string{untaintStage: resman.name, untaintList: unitsAddr},
-		answers:  []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(resman.dir())},
+		env:      map[string]string{untaintStage: factory.name, untaintList: unitsAddr},
+		answers:  []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(factory.dir())},
 		show:     showJSON(nil, false),
 		fallback: copyRules(planRun{}),
 	})
 	succeeded(t, res)
-	for _, l := range []string{"stage=1-resman", "changes=true"} {
+	for _, l := range []string{"stage=2-project-factory", "changes=true"} {
 		if !hasLine(res.Output, l) {
 			t.Errorf("GITHUB_OUTPUT has no line %s:\n%s", l, res.Output)
 		}
 	}
-	if !res.Exists(sealed + "/" + resman.name + "/plan.tfplan") {
-		t.Errorf("stage 1-resman is not sealed")
+	if !res.Exists(sealed + "/" + factory.name + "/plan.tfplan") {
+		t.Errorf("stage 2-project-factory is not sealed")
 	}
 	notUsed(t, res, workloads, workloads.key)
 }
@@ -698,7 +701,7 @@ func TestTheUntaintRunStopsAtTheNamedStage(t *testing.T) {
 // Scenario: Untaint in the first stage
 func TestUntaintInTheFirstStage(t *testing.T) {
 	res := sealRun(t, planRun{
-		changes:  resman.name,
+		changes:  factory.name,
 		env:      map[string]string{untaintStage: bootstrap.name, untaintList: unitsAddr},
 		answers:  []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(bootstrap.dir())},
 		fallback: copyRules(planRun{}),
@@ -710,7 +713,7 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 	if !res.Exists(sealed + "/" + bootstrap.name + "/plan.tfplan") {
 		t.Errorf("stage 0-bootstrap is not sealed")
 	}
-	notUsed(t, res, resman, resman.key)
+	notUsed(t, res, factory, factory.key)
 	notUsed(t, res, workloads, workloads.key)
 }
 
@@ -727,7 +730,7 @@ func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) in
 	}
 	return inproc.Invoke(t, inproc.Invocation{
 		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
-		Dirs:  []string{bootstrap.dir(), resman.dir(), workloads.dir()},
+		Dirs:  []string{bootstrap.dir(), factory.dir(), workloads.dir()},
 		Files: files,
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
@@ -816,7 +819,7 @@ func TestTheUntaintBesideOtherChanges(t *testing.T) {
 
 // Scenario: No untaint list without untaint inputs
 func TestNoUntaintListWithoutUntaintInputs(t *testing.T) {
-	res := sealRun(t, planRun{changes: resman.name})
+	res := sealRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	if hasLineStarting(res.Summary, "Objects Apply will untaint") {
 		t.Errorf("the run page lists objects to untaint:\n%s", res.Summary)

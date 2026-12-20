@@ -89,8 +89,8 @@ func TestOrganizationPoliciesAreWrittenOneRulePerObjectRefusesAPlantedOne(t *tes
 			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-bootstrap/planted.tf"},
 		{"a folder's policy through the older API in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
 			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
-		{"a project's policy through the older API in stage code", "tofu/1-resman/planted.tf",
-			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/1-resman/planted.tf"},
+		{"a project's policy through the older API in stage code", "tofu/2-project-factory/planted.tf",
+			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-project-factory/planted.tf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

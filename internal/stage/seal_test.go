@@ -41,23 +41,23 @@ func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 		env[k] = v
 	}
 	files := appFiles(t)
-	files["sealed-plan/plan-meta.json"], files["sealed-plan/1-resman/plan.tfplan"] = "stale", "stale"
+	files["sealed-plan/plan-meta.json"], files["sealed-plan/2-project-factory/plan.tfplan"] = "stale", "stale"
 	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files}})
+		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/2-project-factory", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files}})
 }
 
 // Scenario: The stage to apply is sealed
 func TestARunWithChangesSealsAfterPlanning(t *testing.T) {
-	res := sealRunOf(t, sealCase{changed: "1-resman"})
+	res := sealRunOf(t, sealCase{changed: "2-project-factory"})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	data, err := os.ReadFile(res.Path("sealed-plan/1-resman/plan.tfplan"))
-	if err != nil || string(data) != "plan of 1-resman" {
+	data, err := os.ReadFile(res.Path("sealed-plan/2-project-factory/plan.tfplan"))
+	if err != nil || string(data) != "plan of 2-project-factory" {
 		t.Errorf("sealed plan %q %v", data, err)
 	}
 	record, err := os.ReadFile(res.Path("sealed-plan/plan-meta.json"))
-	if err != nil || !strings.Contains(string(record), `"run_id": "555"`) || !strings.Contains(string(record), `"stage": "1-resman"`) {
+	if err != nil || !strings.Contains(string(record), `"run_id": "555"`) || !strings.Contains(string(record), `"stage": "2-project-factory"`) {
 		t.Errorf("record %s %v", record, err)
 	}
 }
@@ -70,10 +70,10 @@ func TestNothingIsSealedWithoutAStageToApply(t *testing.T) {
 	}{
 		"nothing changed":   {sealCase{}, 0},
 		"settings stop":     {sealCase{unset: []string{"SEED_PROJECT"}}, 1},
-		"plan fails":        {sealCase{changed: "1-resman", extra: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Exit: 1}, "tofu", "plan").In("tofu/1-resman")}}, 1},
-		"key listing stop":  {sealCase{changed: "1-resman", extra: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)}}, 1},
-		"output unwritable": {sealCase{changed: "1-resman", env: map[string]string{"GITHUB_OUTPUT": "/"}}, 1},
-		"page unwritable":   {sealCase{changed: "1-resman", env: map[string]string{"GITHUB_STEP_SUMMARY": "/"}}, 1},
+		"plan fails":        {sealCase{changed: "2-project-factory", extra: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Exit: 1}, "tofu", "plan").In("tofu/2-project-factory")}}, 1},
+		"key listing stop":  {sealCase{changed: "2-project-factory", extra: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)}}, 1},
+		"output unwritable": {sealCase{changed: "2-project-factory", env: map[string]string{"GITHUB_OUTPUT": "/"}}, 1},
+		"page unwritable":   {sealCase{changed: "2-project-factory", env: map[string]string{"GITHUB_STEP_SUMMARY": "/"}}, 1},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -91,8 +91,8 @@ func TestNothingIsSealedWithoutAStageToApply(t *testing.T) {
 // Scenario: The stage to apply is sealed (sealing comes before the results)
 func TestASealThatFailsStopsBeforeTheResults(t *testing.T) {
 	// tofu plan reports changes but leaves no saved plan: there is nothing to seal.
-	res := sealRunOf(t, sealCase{changed: "1-resman", extra: []fakecli.Rule{
-		fakecli.Prefix(fakecli.Answer{Exit: 2}, "tofu", "plan").In("tofu/1-resman")}})
+	res := sealRunOf(t, sealCase{changed: "2-project-factory", extra: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Exit: 2}, "tofu", "plan").In("tofu/2-project-factory")}})
 	if res.Code != 1 || !strings.HasPrefix(res.Stderr, "::error::") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}

@@ -16,14 +16,14 @@ var statePullCall = []string{"state", "pull"}
 
 func importBlock(to string) string { return "import {\n  to = " + to + "\n  id = \"x\"\n}\n" }
 
-// planResmanWith plans stage 1-resman with the given code files and state.
+// planResmanWith plans stage 2-project-factory with the given code files and state.
 func planResmanWith(t *testing.T, code map[string]string, state string, planExit int) inproc.Result {
-	f := resmanFake(t, planExit, fakecli.Exact(fakecli.Answer{Stdout: state}, "tofu", statePullCall...))
+	f := factoryFake(t, planExit, fakecli.Exact(fakecli.Answer{Stdout: state}, "tofu", statePullCall...))
 	files := map[string]string{}
 	for name, content := range code {
-		files["tofu/1-resman/"+name] = content
+		files["tofu/2-project-factory/"+name] = content
 	}
-	return runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
+	return runStage(t, f, options{Args: []string{"plan", "2-project-factory"}, Invocation: inproc.Invocation{
 		Env: planSettings(), Files: files}})
 }
 
@@ -43,7 +43,7 @@ func TestAdoptedAddressesAreSorted(t *testing.T) {
 		"a.tf": importBlock("google_folder.z") + importBlock("google_folder.b"),
 		"b.tf": importBlock("google_folder.m"),
 	}, `{}`, 2)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.b, google_folder.m, google_folder.z (") {
+	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 2-project-factory would adopt google_folder.b, google_folder.m, google_folder.z (") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall)
@@ -59,7 +59,7 @@ func TestAnImportBlockPlanCantCheckStopsBeforeAnyCall(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := planResmanWith(t, code, `{}`, 2)
-			want := "stage 1-resman has an import block Plan can't check (b.tf"
+			want := "stage 2-project-factory has an import block Plan can't check (b.tf"
 			if res.Code != 1 || !strings.Contains(res.Stderr, want) || !strings.Contains(res.Stderr, " line 3); write each object to adopt in its own import block, with to set to one literal address") {
 				t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 			}
@@ -72,14 +72,14 @@ func TestAnImportBlockPlanCantCheckStopsBeforeAnyCall(t *testing.T) {
 
 // Scenario: A saved plan that adopts is not kept
 func TestASavedPlanThatImportsIsDiscarded(t *testing.T) {
-	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: `{"resource_changes":[` +
+	f := factoryFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: `{"resource_changes":[` +
 		`{"address":"google_folder.units","change":{"actions":["no-op"],"importing":{"id":"folders/123"}}}]}`}, "tofu", showCall...))
-	res := runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
-		Env: planSettings(), Files: map[string]string{"tofu/1-resman/plan.tfplan": "saved"}}})
-	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 1-resman would adopt google_folder.units (not in its state yet)") {
+	res := runStage(t, f, options{Args: []string{"plan", "2-project-factory"}, Invocation: inproc.Invocation{
+		Env: planSettings(), Files: map[string]string{"tofu/2-project-factory/plan.tfplan": "saved"}}})
+	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 2-project-factory would adopt google_folder.units (not in its state yet)") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	if res.Exists("tofu/1-resman/plan.tfplan") {
+	if res.Exists("tofu/2-project-factory/plan.tfplan") {
 		t.Error("the saved plan is kept")
 	}
 }
@@ -101,9 +101,9 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 	f := applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.z", "google_folder.b")}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: importingPlan("google_folder.b", "google_folder.c")}, "tofu", showFreshCall...))
-	res := applyResman(t, f)
-	want := "::error::nothing was applied to stage 1-resman: the plan would adopt google_folder.b, google_folder.c, google_folder.z " +
-		"(not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/1-resman/imports/ " +
+	res := applyFactory(t, f)
+	want := "::error::nothing was applied to stage 2-project-factory: the plan would adopt google_folder.b, google_folder.c, google_folder.z " +
+		"(not sealed with the plan you approved); Apply imports only sealed objects: an import needs a description in tofu/2-project-factory/imports/ " +
 		"beside its import block, and a new Setup · Plan\n"
 	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
 		t.Fatalf("exit %d: %q", res.Code, res.Stderr)

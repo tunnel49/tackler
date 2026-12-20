@@ -6,13 +6,13 @@ Plan one stage: show what a stage's code would change compared with that stage's
 applied, with only the stage's read-only access, reading nothing but that state (and, for stage
 1, the value stage 0 hands on) and creating nothing.
 
-Conventions used in the scenarios below. "A valid run" is `stage plan 1-resman`, started in a
-directory that holds `tofu/1-resman/`, with the settings `SEED_PROJECT=example-seed`,
+Conventions used in the scenarios below. "A valid run" is `stage plan 2-project-factory`, started in a
+directory that holds `tofu/2-project-factory/`, with the settings `SEED_PROJECT=example-seed`,
 `STATE_BUCKET=example-state`,
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
-access (that of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
-state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `<n>-<name>`'s key is `…/keyRings/example-ring/cryptoKeys/key-<n>`), and `tofu` succeeds. How the access is obtained
+access (that of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
+state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`), and `tofu` succeeds. How the access is obtained
 is in the design (by impersonation, after the job's single sign-in). In a valid run
 `config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
 `planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
@@ -36,12 +36,12 @@ SHALL take exactly the two arguments `plan` and a stage, and no flags.
 #### Scenario: A stage with changes is planned
 - **WHEN** a valid run is made and `tofu plan` exits 2 (changes)
 - **THEN** the command exits 0
-- **AND** `tofu/1-resman/plan.tfplan` exists afterwards
+- **AND** `tofu/2-project-factory/plan.tfplan` exists afterwards
 
 #### Scenario: A stage without changes is planned
 - **WHEN** a valid run is made and `tofu plan` exits 0 (no changes), having written `plan.tfplan`
 - **THEN** the command exits 0
-- **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards
+- **AND** `tofu/2-project-factory/plan.tfplan` does not exist afterwards
 
 #### Scenario: Wrong arguments
 - **WHEN** the command is run with no arguments, with only `plan`, with a first argument other than `plan`, `plan-run` and `apply`, with `plan` and more than one further argument, or with any argument starting with `-`
@@ -106,7 +106,7 @@ ring for the stage, with `enforced = true` for both, and no unencrypted method o
 
 #### Scenario: Encryption uses the stage's key and is enforced
 - **WHEN** a valid run is made
-- **THEN** every `tofu` call's `TF_ENCRYPTION` is exactly the configuration given in design.md (Decision "Encryption"), with `kms_encryption_key = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-1"`
+- **THEN** every `tofu` call's `TF_ENCRYPTION` is exactly the configuration given in design.md (Decision "Encryption"), with `kms_encryption_key = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-pf"`
 - **AND** it holds a `state` and a `plan` block, each with `enforced = true`, and no `unencrypted` method and no `fallback`
 
 #### Scenario: A caller's encryption configuration is replaced
@@ -114,7 +114,7 @@ ring for the stage, with `enforced = true` for both, and no unencrypted method o
 - **THEN** every `tofu` call sees the command's own `TF_ENCRYPTION`, not the caller's
 
 #### Scenario: No key, no run
-- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-1-resman`
+- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-2-project-factory`
 - **THEN** it stops (as in "The stage's key is missing or doubled") before OpenTofu is run, so no plan and no state is written
 
 ### Requirement: A stage with no state is not planned
@@ -122,8 +122,8 @@ When the stage's state object does not exist, the command SHALL stop and say tha
 needs an approved run that reads the live objects, and SHALL NOT call `tofu`.
 
 #### Scenario: The stage has no state yet
-- **WHEN** a valid run is made but stage `1-resman`'s state object `gs://example-state/1-resman/default.tfstate` does not exist
-- **THEN** it stops with a message that contains `stage 1-resman has no state yet` and `needs an approved run that reads the live objects`
+- **WHEN** a valid run is made but stage `2-project-factory`'s state object `gs://example-state/2-project-factory/default.tfstate` does not exist
+- **THEN** it stops with a message that contains `stage 2-project-factory has no state yet` and `needs an approved run that reads the live objects`
 - **AND** it calls no `tofu`
 
 ### Requirement: The result is reported for the workflow and the person
@@ -144,12 +144,12 @@ append the plan's text under the stage's name to `GITHUB_STEP_SUMMARY`.
 
 #### Scenario: The plan's text is shown under the stage's name
 - **WHEN** a run as in "Outputs of a plan with changes" is made and `tofu plan` prints `Plan: 1 to add, 0 to change, 0 to destroy.` on stdout
-- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 1-resman`, holds the lines `Changes: yes (modules: labels, repos)` and `State generation: 1700000000000001`, and holds `tofu plan`'s stdout verbatim inside a fenced block opened with ```` ````text ````
+- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with the line `## Stage 2-project-factory`, holds the lines `Changes: yes (modules: labels, repos)` and `State generation: 1700000000000001`, and holds `tofu plan`'s stdout verbatim inside a fenced block opened with ```` ````text ````
 - **AND** `tofu plan`'s stdout and stderr are also passed through to the command's stdout and stderr
 
 #### Scenario: The summary of a plan without changes
 - **WHEN** a valid run is made and `tofu plan` exits 0
-- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with `## Stage 1-resman` and holds the line `Changes: none`
+- **THEN** `GITHUB_STEP_SUMMARY` gains a section that starts with `## Stage 2-project-factory` and holds the line `Changes: none`
 
 #### Scenario: The summary of changes outside any module
 - **WHEN** a run as in "Changes outside any module" is made
@@ -164,28 +164,28 @@ When the state can't be read or OpenTofu fails, the command SHALL stop with a me
 the cause, and SHALL leave no saved plan and write no result.
 
 #### Scenario: The state can't be read
-- **WHEN** a valid run is made but stage `1-resman`'s state can't be read (for example access is denied), or its generation is not a whole number
-- **THEN** it stops with a message that contains `can't read the state of stage 1-resman`
+- **WHEN** a valid run is made but stage `2-project-factory`'s state can't be read (for example access is denied), or its generation is not a whole number
+- **THEN** it stops with a message that contains `can't read the state of stage 2-project-factory`
 - **AND** it calls no `tofu`
 
 #### Scenario: OpenTofu init fails
 - **WHEN** a valid run is made but `tofu init` exits 1
-- **THEN** it stops with a message that contains `tofu init failed for stage 1-resman`
+- **THEN** it stops with a message that contains `tofu init failed for stage 2-project-factory`
 - **AND** `tofu plan` is not called
 
 #### Scenario: OpenTofu plan fails
 - **WHEN** a valid run is made but `tofu plan` exits 1, or any code other than 0 and 2, having written `plan.tfplan`
-- **THEN** it stops with a message that contains `tofu plan failed for stage 1-resman`
-- **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards
+- **THEN** it stops with a message that contains `tofu plan failed for stage 2-project-factory`
+- **AND** `tofu/2-project-factory/plan.tfplan` does not exist afterwards
 
 #### Scenario: Reading the saved plan fails
 - **WHEN** a valid run is made, `tofu plan` exits 2, and `tofu show -json` exits 1 or prints output that is not JSON
-- **THEN** it stops with a message that contains `can't read the plan of stage 1-resman`
-- **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards
+- **THEN** it stops with a message that contains `can't read the plan of stage 2-project-factory`
+- **AND** `tofu/2-project-factory/plan.tfplan` does not exist afterwards
 
 #### Scenario: A saved plan from an earlier run is not left behind
-- **WHEN** `tofu/1-resman/plan.tfplan` exists before a run of `stage plan 1-resman` that stops for any cause other than wrong arguments
-- **THEN** `tofu/1-resman/plan.tfplan` does not exist afterwards
+- **WHEN** `tofu/2-project-factory/plan.tfplan` exists before a run of `stage plan 2-project-factory` that stops for any cause other than wrong arguments
+- **THEN** `tofu/2-project-factory/plan.tfplan` does not exist afterwards
 
 ### Requirement: People read "stage", never "root"
 Text the command writes itself (usage, messages, outputs, summary) SHALL NOT contain the word
@@ -204,14 +204,14 @@ the ring, no bucket setting, no other state.
 
 #### Scenario: Only the stage's own state is read
 - **WHEN** a valid run is made and `tofu plan` exits 2
-- **THEN** the only state read is `gs://example-state/1-resman/default.tfstate`, and OpenTofu is run only in `tofu/1-resman/`, with its backend in bucket `example-state` under prefix `1-resman`
+- **THEN** the only state read is `gs://example-state/2-project-factory/default.tfstate`, and OpenTofu is run only in `tofu/2-project-factory/`, with its backend in bucket `example-state` under prefix `2-project-factory`
 - **AND** the only other object of the bucket read is `gs://example-state/outputs/0-bootstrap.json`
 - **AND** the only Cloud KMS read is one listing of the keys of `projects/example-seed/locations/europe-north1/keyRings/example-ring`, and nothing that is run reads a key's versions, the bucket's settings or another stage's state
 
 #### Scenario: Another stage's state is not read
 - **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` exists
 - **THEN** the only state read is `gs://example-state/2-project-factory/default.tfstate`, and no state or prefix of stage `1-resman` is read (`gs://example-state/1-resman/…`)
-- **AND** the only other object of the bucket read is `gs://example-state/outputs/0-bootstrap.json`, so `gs://example-state/outputs/1-resman.json` is not read
+- **AND** the only other object of the bucket read is `gs://example-state/outputs/0-bootstrap.json`, so `gs://example-state/outputs/2-project-factory.json` is not read
 
 #### Scenario: Stage 2 reads only the App keys' versions
 - **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
@@ -239,19 +239,19 @@ that access can't be obtained, the command SHALL stop, naming the account, and m
 
 #### Scenario: A stage is planned with its read-only access
 - **WHEN** a valid run is made
-- **THEN** the state of stage `1-resman` is read and its plan is made with only the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **THEN** the state of stage `2-project-factory` is read and its plan is made with only the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`
 
 #### Scenario: The read-only access follows the stage
 - **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
 - **THEN** its state is read and its plan is made with only the read-only access of `tackler-workloads-ro@example-seed.iam.gserviceaccount.com`, and no other stage's access is obtained
 
 #### Scenario: The job need not be signed in as the read-only account
-- **WHEN** a valid run is made in a job signed in as an identity that may act as `tackler-resman-ro@example-seed.iam.gserviceaccount.com` but is not that account, such as the `plan` environment's
+- **WHEN** a valid run is made in a job signed in as an identity that may act as `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` but is not that account, such as the `plan` environment's
 - **THEN** the stage is planned and the command exits 0
 
 #### Scenario: The read-only access can't be obtained
-- **WHEN** a valid run is made but the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
-- **THEN** it stops with a message that contains `can't act as tackler-resman-ro@example-seed.iam.gserviceaccount.com`
+- **WHEN** a valid run is made but the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
+- **THEN** it stops with a message that contains `can't act as tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`
 - **AND** the stage's state is not read and it calls no `tofu`
 
 ### Requirement: A stage that would adopt an undescribed object is not planned
@@ -262,30 +262,30 @@ is needed. It SHALL tell this from the stage's code and state alone, reading no 
 `import` block for an object already in the state SHALL NOT stop it.
 
 #### Scenario: The code adopts an object not yet in the state
-- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block with `to = google_folder.units` and `id = "folders/123"`, `tofu/1-resman/` holds no description, and the stage's state, as OpenTofu shows it, holds no resource at `google_folder.units`
-- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units`, `no description` and `tofu/1-resman/imports/`
+- **WHEN** a valid run is made, `tofu/2-project-factory/adopt.tf` holds an `import` block with `to = google_folder.units` and `id = "folders/123"`, `tofu/2-project-factory/` holds no description, and the stage's state, as OpenTofu shows it, holds no resource at `google_folder.units`
+- **THEN** it stops with a message that contains `stage 2-project-factory would adopt google_folder.units`, `no description` and `tofu/2-project-factory/imports/`
 - **AND** OpenTofu does not plan the stage (no `tofu plan` call), nothing is read in Google Cloud but the stage's own state, and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` are unchanged
 
 #### Scenario: Every object to adopt is named
-- **WHEN** a valid run is made, `tofu/1-resman/` holds `import` blocks for `google_folder.units`, `google_folder.audit` and `module.repos.github_repository.repo["loom"]`, in two files, and no description, and the stage's state holds only `google_folder.audit`
-- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units, module.repos.github_repository.repo["loom"]` (sorted, the object already in the state left out)
+- **WHEN** a valid run is made, `tofu/2-project-factory/` holds `import` blocks for `google_folder.units`, `google_folder.audit` and `module.repos.github_repository.repo["loom"]`, in two files, and no description, and the stage's state holds only `google_folder.audit`
+- **THEN** it stops with a message that contains `stage 2-project-factory would adopt google_folder.units, module.repos.github_repository.repo["loom"]` (sorted, the object already in the state left out)
 - **AND** OpenTofu does not plan the stage
 
 #### Scenario: An object already in the state is not adopted again
-- **WHEN** a valid run is made, `tofu/1-resman/` holds `import` blocks for `google_folder.units` and `module.repos.github_repository.repo["loom"]`, the stage's state holds both, and `tofu plan` exits 2
-- **THEN** the command exits 0 and `tofu/1-resman/plan.tfplan` exists afterwards, as for any plan with changes
+- **WHEN** a valid run is made, `tofu/2-project-factory/` holds `import` blocks for `google_folder.units` and `module.repos.github_repository.repo["loom"]`, the stage's state holds both, and `tofu plan` exits 2
+- **THEN** the command exits 0 and `tofu/2-project-factory/plan.tfplan` exists afterwards, as for any plan with changes
 
 #### Scenario: Import blocks in every kind of code file count
-- **WHEN** a valid run is made with the stage's state holding no `google_folder.units` and no description, and `tofu/1-resman/` holds an `import` block for `google_folder.units` only in `adopt.tf.json`, and again only in `adopt.tofu`, and again only in `adopt.tofu.json`
-- **THEN** each time it stops with a message that contains `stage 1-resman would adopt google_folder.units`
+- **WHEN** a valid run is made with the stage's state holding no `google_folder.units` and no description, and `tofu/2-project-factory/` holds an `import` block for `google_folder.units` only in `adopt.tf.json`, and again only in `adopt.tofu`, and again only in `adopt.tofu.json`
+- **THEN** each time it stops with a message that contains `stage 2-project-factory would adopt google_folder.units`
 
 #### Scenario: A commented-out import block does not count
-- **WHEN** a valid run is made, `tofu/1-resman/main.tf` holds an `import` block for `google_folder.units` only inside comments (`#`, `//` and `/* … */`) and a string that contains `import {`, and `tofu plan` exits 2
+- **WHEN** a valid run is made, `tofu/2-project-factory/main.tf` holds an `import` block for `google_folder.units` only inside comments (`#`, `//` and `/* … */`) and a string that contains `import {`, and `tofu plan` exits 2
 - **THEN** the command exits 0 and the stage is planned
 
 #### Scenario: The state can't be read for the check
-- **WHEN** a valid run is made, `tofu/1-resman/adopt.tf` holds an `import` block for `google_folder.units`, and OpenTofu fails to show the stage's state or shows something that is not JSON
-- **THEN** it stops with a message that contains `can't read the state of stage 1-resman`
+- **WHEN** a valid run is made, `tofu/2-project-factory/adopt.tf` holds an `import` block for `google_folder.units`, and OpenTofu fails to show the stage's state or shows something that is not JSON
+- **THEN** it stops with a message that contains `can't read the state of stage 2-project-factory`
 - **AND** OpenTofu does not plan the stage
 
 ### Requirement: An adoption Plan can't check is refused
@@ -295,18 +295,18 @@ as an adoption would, before OpenTofu plans the stage, saying that each object t
 its own `import` block. A code file it can't read SHALL stop it too, naming the file.
 
 #### Scenario: An import block with for_each or a computed address
-- **WHEN** a valid run is made and `tofu/1-resman/adopt.tf` holds an `import` block with `for_each = var.folders` and `to = google_folder.f[each.key]`, and again one with `to = google_folder.f[local.name]` and no `for_each`, whatever the stage's state holds
-- **THEN** each time it stops with a message that contains `stage 1-resman has an import block Plan can't check` and `its own import block`
+- **WHEN** a valid run is made and `tofu/2-project-factory/adopt.tf` holds an `import` block with `for_each = var.folders` and `to = google_folder.f[each.key]`, and again one with `to = google_folder.f[local.name]` and no `for_each`, whatever the stage's state holds
+- **THEN** each time it stops with a message that contains `stage 2-project-factory has an import block Plan can't check` and `its own import block`
 - **AND** OpenTofu does not plan the stage
 
 #### Scenario: An import block with a computed ID
-- **WHEN** a valid run is made and `tofu/1-resman/maintenance.tf` holds a dated `import` block with `to = google_folder.units` and `id = "folders/${var.units_id}"`, and again `id = local.units_id`, whatever the stage's state holds
-- **THEN** each time it stops with a message that contains `stage 1-resman has an import block Plan can't check`
+- **WHEN** a valid run is made and `tofu/2-project-factory/maintenance.tf` holds a dated `import` block with `to = google_folder.units` and `id = "folders/${var.units_id}"`, and again `id = local.units_id`, whatever the stage's state holds
+- **THEN** each time it stops with a message that contains `stage 2-project-factory has an import block Plan can't check`
 - **AND** OpenTofu does not plan the stage
 
 #### Scenario: A code file Plan can't read
-- **WHEN** a valid run is made and `tofu/1-resman/adopt.tf` ends inside an unterminated `/*` comment, and again `tofu/1-resman/adopt.tf.json` holds something that is not JSON
-- **THEN** each time it stops with a message that contains `can't read the code of stage 1-resman` and names the file
+- **WHEN** a valid run is made and `tofu/2-project-factory/adopt.tf` ends inside an unterminated `/*` comment, and again `tofu/2-project-factory/adopt.tf.json` holds something that is not JSON
+- **THEN** each time it stops with a message that contains `can't read the code of stage 2-project-factory` and names the file
 - **AND** it calls neither `gcloud` nor `tofu`
 
 ### Requirement: A saved plan that adopts is never kept
@@ -314,9 +314,9 @@ When OpenTofu's saved plan imports any object, the command SHALL stop, naming th
 objects as for an adoption in the code, and SHALL keep no saved plan and report nothing.
 
 #### Scenario: A saved plan that adopts is not kept
-- **WHEN** a valid run is made with no `import` block in `tofu/1-resman/`, `tofu plan` exits 2, and `tofu show -json` of the saved plan lists a change at `google_folder.units` that imports it (`importing` with id `folders/123`)
-- **THEN** it stops with a message that contains `stage 1-resman would adopt google_folder.units` and `needs an approved run that reads the live objects`
-- **AND** `tofu/1-resman/plan.tfplan` does not exist afterwards and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` are unchanged
+- **WHEN** a valid run is made with no `import` block in `tofu/2-project-factory/`, `tofu plan` exits 2, and `tofu show -json` of the saved plan lists a change at `google_folder.units` that imports it (`importing` with id `folders/123`)
+- **THEN** it stops with a message that contains `stage 2-project-factory would adopt google_folder.units` and `needs an approved run that reads the live objects`
+- **AND** `tofu/2-project-factory/plan.tfplan` does not exist afterwards and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` are unchanged
 
 ### Requirement: The settings, the key ring among them, and the stage are checked before anything is called
 Before calling any external command the command SHALL check its settings and the stage, and
@@ -354,16 +354,16 @@ obtains the stage's read-only access, and SHALL use as the stage's state key the
 labelled `tackler-role=state-<stage>`. It SHALL read no state key setting.
 
 #### Scenario: The key is found by its label, not its name
-- **WHEN** a valid run is made in which the key labelled `tackler-role=state-1-resman` is named `t49-k3y1rs` and a key named `key-1` carries another label
+- **WHEN** a valid run is made in which the key labelled `tackler-role=state-2-project-factory` is named `t49-k3y1rs` and a key named `key-pf` carries another label
 - **THEN** every `tofu` call's encryption uses `projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/t49-k3y1rs`
 
 #### Scenario: The keys are listed with the job's own sign-in, before the read-only access
 - **WHEN** a valid run is made
-- **THEN** the key ring is listed once, without acting as any other account, and before the read-only access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com` is obtained
+- **THEN** the key ring is listed once, without acting as any other account, and before the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` is obtained
 
 #### Scenario: The stage's key is missing or doubled
-- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-1-resman`, and again but it holds two, `key-1` and `key-1b`
-- **THEN** it stops with a message that contains `tackler-role=state-1-resman` and `example-ring` (the first time) or `2 keys labelled tackler-role=state-1-resman`, `key-1` and `key-1b` (the second)
+- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-2-project-factory`, and again but it holds two, `key-pf` and `key-pfb`
+- **THEN** it stops with a message that contains `tackler-role=state-2-project-factory` and `example-ring` (the first time) or `2 keys labelled tackler-role=state-2-project-factory`, `key-pf` and `key-pfb` (the second)
 - **AND** the read-only access is not obtained, the state is not read, and it calls no `tofu`
 
 #### Scenario: The key ring can't be listed
@@ -384,7 +384,7 @@ command. Other stages SHALL get neither input.
 
 #### Scenario: Stage 0 gets its key names from the ring
 - **WHEN** `stage plan 0-bootstrap` is run with valid settings and `tofu/0-bootstrap/` exists
-- **THEN** OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
+- **THEN** OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
 
 #### Scenario: A key stage 0 names is missing
 - **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds no key labelled `tackler-role=app-planning`, and again none labelled `tackler-role=state-0-bootstrap`
@@ -393,7 +393,7 @@ command. Other stages SHALL get neither input.
 
 #### Scenario: A later stage's missing key is left out
 - **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds no key labelled `tackler-role=state-2-workloads`
-- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1"}` and the four App keys
+- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf"}` and the four App keys
 
 #### Scenario: A doubled key stops it
 - **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds two keys labelled `tackler-role=state-2-workloads`, `key-2` and `key-2b`
@@ -404,7 +404,7 @@ command. Other stages SHALL get neither input.
 - **THEN** OpenTofu gets the inputs found on the ring, not the caller's
 
 #### Scenario: Other stages need and get no other key
-- **WHEN** a valid run is made in which the key ring holds only `key-1`, labelled `tackler-role=state-1-resman`, and `TF_VAR_state_keys` and `TF_VAR_app_keys` are set in its environment
+- **WHEN** a valid run is made in which the key ring holds only `key-pf`, labelled `tackler-role=state-2-project-factory`, and `TF_VAR_state_keys` and `TF_VAR_app_keys` are set in its environment
 - **THEN** the command exits 0, and OpenTofu gets neither input
 
 ### Requirement: A stage gets the settings it declares
@@ -441,7 +441,7 @@ OpenTofu SHALL get no input of the table in "A stage gets the settings it declar
 stage's code doesn't declare. The command SHALL tell what the stage declares from its code alone.
 
 #### Scenario: A stage gets only the settings it declares
-- **WHEN** a valid run is made with the stage 0 settings and `tofu/1-resman/` declares only `billing_account` and `state_bucket`, and again with `tofu/1-resman/` declaring none of the table's inputs
+- **WHEN** a valid run is made with the stage 0 settings and `tofu/2-project-factory/` declares only `billing_account` and `state_bucket`, and again with `tofu/2-project-factory/` declaring none of the table's inputs
 - **THEN** OpenTofu gets `billing_account` = `0A0A0A-1B1B1B-2C2C2C` and `state_bucket` = `example-state` and no other input of the table (the first time), and no input of the table (the second)
 
 ### Requirement: A missing setting the stage declares stops the plan
@@ -455,7 +455,7 @@ not needed.
 - **AND** it calls neither `gcloud` nor `tofu`
 
 #### Scenario: A setting the stage doesn't declare may be missing
-- **WHEN** a valid run is made in which `tofu/1-resman/` declares only `billing_account`, with `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` and none of `SEED_PROJECT_NUMBER`, `ORG_ID`, `GITHUB_REPOSITORY_ID` and `GITHUB_REPOSITORY_OWNER_ID` set
+- **WHEN** a valid run is made in which `tofu/2-project-factory/` declares only `billing_account`, with `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` and none of `SEED_PROJECT_NUMBER`, `ORG_ID`, `GITHUB_REPOSITORY_ID` and `GITHUB_REPOSITORY_OWNER_ID` set
 - **THEN** the command exits 0 and the stage is planned
 
 ### Requirement: A caller can't set the settings' inputs
@@ -463,29 +463,8 @@ A caller's own value for any input of the table in "A stage gets the settings it
 NOT reach OpenTofu, whether or not the stage declares that input.
 
 #### Scenario: A caller's values for the inputs are replaced
-- **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings and `TF_VAR_seed_project=other-seed`, `TF_VAR_org_id=999` and `TF_VAR_billing_account=FFFFFF-FFFFFF-FFFFFF` in its environment, and again a valid run is made with the same three in its environment and `tofu/1-resman/` declaring none of the table's inputs
+- **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings and `TF_VAR_seed_project=other-seed`, `TF_VAR_org_id=999` and `TF_VAR_billing_account=FFFFFF-FFFFFF-FFFFFF` in its environment, and again a valid run is made with the same three in its environment and `tofu/2-project-factory/` declaring none of the table's inputs
 - **THEN** OpenTofu gets `seed_project` = `example-seed`, `org_id` = `111122223333` and `billing_account` = `0A0A0A-1B1B1B-2C2C2C` (the first time), and none of `other-seed`, `999` and `FFFFFF-FFFFFF-FFFFFF` reaches OpenTofu either time
-
-### Requirement: Stage 1 is not planned before stage 0 has handed on
-When stage 0's handed-on object `outputs/0-bootstrap.json` does not exist in the state bucket,
-`stage plan 1-resman` SHALL stop, saying that stage 0 has handed nothing on yet and must be
-applied first, and SHALL NOT run `tofu plan`. When the object can't be read for any other
-reason, it SHALL stop, naming the object and the error, and SHALL NOT run `tofu plan`. It SHALL
-read the object with the stage's read-only access.
-
-#### Scenario: Stage 0 has handed nothing on yet
-- **WHEN** a valid run is made but `gs://example-state/outputs/0-bootstrap.json` does not exist
-- **THEN** it stops with a message that contains `stage 0 has handed nothing on yet` and `apply stage 0 first`
-- **AND** it runs no `tofu plan`
-
-#### Scenario: The handed-on object is read with the read-only access
-- **WHEN** a valid run is made and `tofu plan` exits 2
-- **THEN** `gs://example-state/outputs/0-bootstrap.json` is read with the access of `tackler-resman-ro@example-seed.iam.gserviceaccount.com`, not the job's own sign-in
-
-#### Scenario: The handed-on object can't be read
-- **WHEN** a valid run is made but reading `gs://example-state/outputs/0-bootstrap.json` fails for a reason other than it being missing (for example access is denied)
-- **THEN** it stops with a message that contains `gs://example-state/outputs/0-bootstrap.json` and the error
-- **AND** it runs no `tofu plan`
 
 ### Requirement: Stage 2 leaves out a module whose App isn't ready
 When planning `2-workloads`, the command SHALL leave out of the plan each module with a GitHub
@@ -566,7 +545,7 @@ OpenTofu.
 - **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
 
 #### Scenario: Only a stage that declares it gets the digest
-- **WHEN** a valid run is made with `SIGNIN_IMAGE` unset and `TF_VAR_signin_image=sha256:` followed by 64 `b` in its environment, `tofu/1-resman/` not declaring `signin_image`
+- **WHEN** a valid run is made with `SIGNIN_IMAGE` unset and `TF_VAR_signin_image=sha256:` followed by 64 `b` in its environment, `tofu/2-project-factory/` not declaring `signin_image`
 - **THEN** the command exits 0, and OpenTofu gets no `signin_image`
 - **AND** the caller's value reaches no `tofu` call
 

@@ -265,22 +265,22 @@ func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
 // Scenario: Each stage gets its own settings
 func TestEachStageGetsItsOwnSettings(t *testing.T) {
 	res := startRun(t, planRun{
-		changes: resman.name,
+		changes: factory.name,
 		env:     map[string]string{"ORG_ID": "111122223333", "BILLING_ACCOUNT": "0A0A0A-1B1B1B-2C2C2C"},
 		files: map[string]string{
 			bootstrap.dir() + "/variables.tf": declaring("org_id"),
-			resman.dir() + "/variables.tf":    declaring("billing_account"),
+			factory.dir() + "/variables.tf":   declaring("billing_account"),
 		},
 	})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name)
+	wantPlanned(t, res, bootstrap.name, factory.name)
 	for _, c := range []struct {
 		s           roStage
 		input, want string
 		not         string
 	}{
 		{bootstrap, "org_id", "111122223333", "billing_account"},
-		{resman, "billing_account", "0A0A0A-1B1B1B-2C2C2C", "org_id"},
+		{factory, "billing_account", "0A0A0A-1B1B1B-2C2C2C", "org_id"},
 	} {
 		tofus := tofuIn(res, c.s)
 		if len(tofus) == 0 {
@@ -313,16 +313,16 @@ func TestALaterStagesMissingSettingStopsTheRunOnlyWhenItIsReached(t *testing.T) 
 	t.Run("stops when reached", func(t *testing.T) {
 		res := run(t, "")
 		mentions(t, runStopped(t, res), "ORG_ID")
-		wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+		wantPlanned(t, res, bootstrap.name, factory.name)
 		if res.Exists(sealed) {
 			t.Errorf("%s/ exists after the stop", sealed)
 		}
 	})
 	t.Run("not reached", func(t *testing.T) {
-		res := run(t, resman.name)
+		res := run(t, factory.name)
 		succeeded(t, res)
-		if !hasLine(res.Output, "stage="+resman.name) {
-			t.Errorf("GITHUB_OUTPUT has no line stage=%s:\n%s", resman.name, res.Output)
+		if !hasLine(res.Output, "stage="+factory.name) {
+			t.Errorf("GITHUB_OUTPUT has no line stage=%s:\n%s", factory.name, res.Output)
 		}
 	})
 }

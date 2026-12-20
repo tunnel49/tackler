@@ -110,7 +110,7 @@ func applyWorkloads(t *testing.T, f *fakecli.Fake, api *githubapi.Server, opts .
 		o.Env["PLANNED_GENERATION"] = wlGen
 		o.Env["GITHUB_API_URL"] = api.URL()
 	}}, opts...)
-	return applyResman(t, f, opts...)
+	return applyFactory(t, f, opts...)
 }
 
 // shortCalls are the calls as lines, without the signing call's temporary files.
