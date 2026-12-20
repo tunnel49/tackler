@@ -5,13 +5,13 @@ A Plan run that starts after an Apply has started is lost (tackler#228). Apply's
 ## What Changes
 
 - Apply's first job still cancels every Plan run that hasn't finished (unchanged).
-- A new command `requeue-plans` re-runs, with their commit and inputs, the Plan runs that were cancelled and created after the Apply run started. Apply's job `apply` runs it once it holds `tackler-state` and has checked the operator, so they wait behind the Apply and run after it, whether it succeeds or fails.
+- A new command `requeue-plans` re-runs, with their commit and inputs, the Plan runs created after the Apply run started that have finished by the time the Apply holds the group (cancelled by it, or run just before it took the group). Apply's job `apply` runs it once it holds `tackler-state` and has checked the operator, so they wait behind the Apply and run after it, whether it succeeds or fails.
 - Plan's and Apply's concurrency on `tackler-state` sets `queue: max`, so a run waiting for the group is never replaced by a later one: a Plan arriving while an Apply waits no longer cancels it, and Plans arriving while an Apply runs all wait.
 
 ## Capabilities
 
 ### New Capabilities
-- `requeue-plans`: re-runs the Plan runs cancelled since the Apply started, through GitHub's API, with its settings check and GitHub's own errors.
+- `requeue-plans`: re-runs the Plan runs that arrived after the Apply started and have finished, through GitHub's API, with its settings check and GitHub's own errors.
 
 ### Modified Capabilities
 - `stage-apply`: adds "Apply re-runs the Plans that arrived after it started"; "The Apply workflow only runs the commands" gets the step `requeue-plans`, `actions: write` on the job `apply` and `queue: max` on both workflows' `tackler-state` group.

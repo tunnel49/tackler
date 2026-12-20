@@ -12,8 +12,8 @@ import (
 
 // For Scenario "The Plan runs that arrived after the Apply started are re-run" (spec
 // requeue-plans), Decision 2 of design.md (change rerun-late-plans): the Apply run is read once,
-// the cancelled Plan runs listed once, 100 a page, then each late one re-run.
-func TestReadsTheApplyRunThenListsTheCancelledPlanRuns(t *testing.T) {
+// the finished Plan runs listed once, 100 a page, then each late one re-run.
+func TestReadsTheApplyRunThenListsTheFinishedPlanRuns(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRun("tunnel49/tackler", githubapi.Run{ID: 17, Path: ".github/workflows/apply.yaml", Status: "in_progress", StartedAt: "2026-12-20T10:00:00Z"})
 	api.SetRun("tunnel49/tackler", githubapi.Run{ID: 14, Path: ".github/workflows/plan.yaml", Status: "completed", Conclusion: "cancelled", CreatedAt: "2026-12-20T10:00:40Z"})
@@ -27,7 +27,7 @@ func TestReadsTheApplyRunThenListsTheCancelledPlanRuns(t *testing.T) {
 	}
 	want := []string{
 		http.MethodGet + " /repos/tunnel49/tackler/actions/runs/17?",
-		http.MethodGet + " /repos/tunnel49/tackler/actions/workflows/plan.yaml/runs?status=cancelled&per_page=100",
+		http.MethodGet + " /repos/tunnel49/tackler/actions/workflows/plan.yaml/runs?status=completed&per_page=100",
 		http.MethodPost + " /repos/tunnel49/tackler/actions/runs/14/rerun?",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

@@ -59,10 +59,10 @@ func (c client) started(id string) (time.Time, error) {
 	return r.StartedAt, nil
 }
 
-// cancelledPlans lists the Plan runs whose conclusion is cancelled.
-func (c client) cancelledPlans() ([]run, error) {
-	what := "can't list the cancelled Setup · Plan runs"
-	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?status=cancelled&per_page=100")
+// finishedPlans lists the Plan runs that have finished, whatever their conclusion.
+func (c client) finishedPlans() ([]run, error) {
+	what := "can't list the finished Setup · Plan runs"
+	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?status=completed&per_page=100")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

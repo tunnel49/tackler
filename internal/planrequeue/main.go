@@ -1,6 +1,6 @@
 // Package planrequeue is the logic of the requeue-plans command (openspec/specs/requeue-plans):
-// it re-runs the Setup · Plan runs cancelled since the Apply run started, so that they run after
-// the Apply.
+// it re-runs the Setup · Plan runs that arrived after the Apply run started and have finished
+// (cancelled by the Apply, or run before it took the group), so that they run after the Apply.
 package planrequeue
 
 import (
@@ -37,7 +37,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	runs, err := c.cancelledPlans()
+	runs, err := c.finishedPlans()
 	if err != nil {
 		return stop(stderr, err.Error())
 	}

@@ -1,24 +1,26 @@
 ## Purpose
 
-Run again the Setup · Plan runs that were cancelled although they arrived after the Apply started, so that they run after the Apply instead of being lost.
+Run again the Setup · Plan runs that arrived after the Apply started and were cancelled or ran before it, so that they run after the Apply instead of being lost or left out of date.
 
 In these scenarios "a valid run" is `requeue-plans`, run as Apply run 17, which started at `2026-12-20T10:00:00Z`, with `GITHUB_REPOSITORY=tunnel49/tackler`, the fake GitHub API's address as `GITHUB_API_URL`, `GITHUB_TOKEN=ghs_example` and `GITHUB_RUN_ID=17`; a Plan run is a run of `.github/workflows/plan.yaml`. "Stopped" means exit code 1 and one line on stderr that starts with `::error::` and names the cause. The command runs no program, and the token never appears on stdout or stderr.
 
 ## ADDED Requirements
 
-### Requirement: Re-run the Plan runs cancelled since the Apply started with `requeue-plans`
+### Requirement: Re-run the Plan runs that arrived after the Apply started with `requeue-plans`
 The command `requeue-plans` SHALL take no argument and no flag, and SHALL ask GitHub once to
-re-run, with the commit and inputs it had, each Plan run that was cancelled and was created at or
-after the start of its own run (`GITHUB_RUN_ID`, the Apply run), and no other run. It SHALL name
+re-run, with the commit and inputs it had, each Plan run that has finished, whatever its
+conclusion, and was created at or after the start of its own run (`GITHUB_RUN_ID`, the Apply
+run), and no other run. Run while the Apply holds the group, such a run was cancelled by the
+Apply or ran before it. It SHALL name
 on stdout each run it re-ran, or say that there was no Plan run to re-run.
 
 #### Scenario: The Plan runs that arrived after the Apply started are re-run
-- **WHEN** a valid run is made and the repository has cancelled Plan runs 12 (created `2026-12-20T09:58:00Z`), 14 (created `2026-12-20T10:00:40Z`) and 15 (created `2026-12-20T10:00:00Z`), Plan run 16 (`completed`, `success`, created `2026-12-20T10:01:00Z`) and Plan run 18 (`pending`, created `2026-12-20T10:02:00Z`)
-- **THEN** the command exits 0 and has asked GitHub to re-run runs 14 and 15, each exactly once, and no other run
-- **AND** stdout names runs 14 and 15
+- **WHEN** a valid run is made and the repository has cancelled Plan runs 12 (created `2026-12-20T09:58:00Z`), 14 (created `2026-12-20T10:00:40Z`) and 15 (created `2026-12-20T10:00:00Z`), Plan run 13 (`completed`, `success`, created `2026-12-20T09:59:00Z`), Plan run 16 (`completed`, `success`, created `2026-12-20T10:01:00Z`) and Plan run 18 (`pending`, created `2026-12-20T10:02:00Z`)
+- **THEN** the command exits 0 and has asked GitHub to re-run runs 14, 15 and 16, each exactly once, and no other run
+- **AND** stdout names runs 14, 15 and 16
 
 #### Scenario: No Plan run to re-run
-- **WHEN** a valid run is made and the repository's only cancelled Plan run is 12 (created `2026-12-20T09:58:00Z`)
+- **WHEN** a valid run is made and the repository's only finished Plan run is 12 (cancelled, created `2026-12-20T09:58:00Z`)
 - **THEN** the command exits 0, asks GitHub to re-run no run, and stdout says that there was no Plan run to re-run
 
 #### Scenario: Wrong arguments to requeue-plans

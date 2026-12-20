@@ -45,8 +45,8 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 
 ### Requirement: Apply re-runs the Plans that arrived after it started
 Once its job `apply` holds the group `tackler-state` and has checked the operator, Apply SHALL
-re-run, before any other check, the Plan runs cancelled since the Apply started (spec
-`requeue-plans`), so they run after the Apply whether it succeeds or fails. Plan runs
+re-run, before any other check, the Plan runs that arrived after the Apply started and have
+finished (spec `requeue-plans`), so they run after the Apply whether it succeeds or fails. Plan runs
 created before the Apply started SHALL NOT run again. A run waiting for the group SHALL never be
 replaced by a later one.
 

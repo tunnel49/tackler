@@ -1,5 +1,5 @@
-// requeue-plans re-runs the Setup · Plan runs cancelled since the Apply run started, so that they
-// run after the Apply (openspec/specs/requeue-plans, logic in internal/planrequeue).
+// requeue-plans re-runs the Setup · Plan runs that arrived after the Apply run started and have
+// finished, so that they run after the Apply (openspec/specs/requeue-plans, logic in internal/planrequeue).
 //
 //	requeue-plans   (settings from the environment)
 package main

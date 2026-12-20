@@ -623,13 +623,13 @@ shell line, no step that gets an App or DNS token, no secret; only `stage apply`
 credentials); it runs the commands in this order, and a step that fails stops the run.
 
 Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google sign-in, no
-concurrency group; the job token with `contents: read` and `actions: write`, the only job that may
-write Actions), runs `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
+concurrency group; the job token with `contents: read` and `actions: write`), runs
+`require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
 logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
 checked first; no argument): it lists the Plan runs
 (`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
 `requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
-time; the group lets at most one Plan run and one wait, so the first page holds them all) and
+time; the group lets one Plan run and at most 100 wait, so the first page holds them all) and
 cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
 meantime) is said and passed over; any other answer, or GitHub out of reach, stops it with
 GitHub's message (`ghanswer`) or the transport's reason, and the job `apply` doesn't start. An
@@ -640,18 +640,31 @@ group and must never cancel an Apply mid-way.
 The job `apply` `needs: cancel-plans` and then runs:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
-   the toolchain, the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu
-   init` fails) and the sign-in image build (as Plan's, see "Sign-in service"): settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
+   the toolchain: settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
    re-run checks the re-runner), `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN` (the
    job's). A name that is not a GitHub login (a bot's) is role `none` without a request;
    otherwise one request, `GET /repos/<repo>/collaborators/<login>/permission`, read as
    `role_name` (`permission` maps maintain to write), 404 as `none`, no redirect followed,
    30-second timeout. Only `admin` and `maintain` go on; anything unreadable stops ("can't read
    the role of …"). The token is never shown.
-2. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
+2. **`requeue-plans`** (`cmd/requeue-plans`, logic in `internal/planrequeue`, spec
+   `requeue-plans`; tackler#228): settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`,
+   `GITHUB_TOKEN` (the job's, which may write Actions for this) and the runner's
+   `GITHUB_RUN_ID`, checked first; no argument. It reads this Apply run
+   (`GET /repos/<repo>/actions/runs/<id>`, `run_started_at`, this attempt's start), lists the
+   finished Plan runs (`GET …/workflows/plan.yaml/runs?status=completed&per_page=100`) and
+   re-runs each created at or after that start (`POST /repos/<repo>/actions/runs/<id>/rerun`,
+   201: same commit, event and inputs). Those are the Plans that arrived after the Apply started:
+   cancelled by the job `cancel-plans`, or run before this job took the group (seal out of date
+   once the Apply ends). This job holds the group, so their re-runs wait
+   behind it and run after the Apply, whether it succeeds or fails. Plans from before the Apply
+   started don't run again. A refusal, or GitHub out of reach, stops it with GitHub's message.
+   Then the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu init` fails) and
+   the sign-in image build (as Plan's, see "Sign-in service").
+3. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
    **`plan-id open`** on it (see "Seal and plan ID").
-3. **The Google sign-in**, once, with the workload identity provider only.
-4. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
+4. **The Google sign-in**, once, with the workload identity provider only.
+5. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
    `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
    Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
@@ -659,10 +672,14 @@ The job `apply` `needs: cancel-plans` and then runs:
 
 `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
 job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
-(no cancelling), so a Plan and an Apply never run at once: an Apply waits for another Apply, and
-a Plan started while an Apply runs waits for it, so it reads the state as the Apply left it. A
-Plan started between the cancel and the job `apply` taking the group is still waited for; that
-window is short.
+(no cancelling, `queue: max`), so a Plan and an Apply never run at once: an Apply waits for
+another Apply, and a Plan started while an Apply runs waits for it, so it reads the state as the
+Apply left it. `queue: max` keeps every waiting run in the order it started waiting (up to 100),
+so a Plan arriving while an Apply waits no longer replaces, and so cancels, that Apply
+(actionlint 1.7.12 doesn't know the key yet: `.github/actionlint.yaml` ignores that one message).
+A Plan started between the Apply's start and the job `apply` taking the group is cancelled, or,
+if it slipped past the cancel, still waited for; either way `requeue-plans` runs it again after
+the Apply.
 
 `stage apply <stage>` (`internal/stage`):
 
