@@ -1,0 +1,7 @@
+# actionlint 1.7.12 (ci.yaml) predates the concurrency key `queue` that GitHub added in 2026
+# (https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency); Plan's and
+# Apply's group `tackler-state` use `queue: max`. Drop this once actionlint knows the key.
+paths:
+  .github/workflows/*.yaml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

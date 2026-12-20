@@ -3,7 +3,8 @@
 # approval. Every decision is in a command. The job cancel-plans runs require-operator (who
 # started the run) and cancel-plans (the Plan runs that haven't finished, which this Apply would
 # leave out of date: it doesn't wait for them). The job apply, in the group tackler-state, runs
-# require-operator, plan-id check-run and plan-id open (the plan ID and the files it names), then
+# require-operator, requeue-plans (the Plans cancelled that arrived after this Apply started run
+# again, behind it), plan-id check-run and plan-id open (the plan ID and the files it names), then
 # stage apply (the stage's
 # key, found on the key ring KEYRING by label, its read-write access, the state version, the new
 # plan and the comparison, and for stage 2 each module's credential; the objects to untaint, if
@@ -68,10 +69,12 @@ jobs:
     environment: apply
     # Shared with Plan's workflow: a Plan and an Apply never run at the same time, an Apply waits
     # for another Apply, and a Plan started while this job runs waits for it. Job level, so that
-    # the job cancel-plans isn't held back by the Plans it cancels.
+    # the job cancel-plans isn't held back by the Plans it cancels. queue: max: every waiting run
+    # keeps its place, none is replaced by a later one.
     concurrency:
       group: tackler-state
       cancel-in-progress: false
+      queue: max
     env:
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
@@ -79,7 +82,7 @@ jobs:
       GIT_CONFIG_VALUE_0: main
     permissions:
       contents: read
-      actions: read # the Plan run and its artifact
+      actions: write # the Plan run and its artifact; re-runs the Plans that arrived late
       id-token: write # OIDC token for Google Cloud (environment apply)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,6 +91,21 @@ jobs:
 
       - name: Install Go and OpenTofu (pinned versions, hashes checked)
         uses: ./.github/actions/install-toolchain
+
+      # The person who started this attempt (a re-run checks the re-runner), before anything
+      # else reads a plan or takes a credential.
+      - name: Require an operator (Admin or Maintain)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/require-operator
+
+      # The job cancel-plans cancelled every unfinished Plan. Those created after this Apply
+      # started run again now, with their commit and inputs: this job holds tackler-state, so they
+      # wait behind it, whether this Apply then succeeds or fails.
+      - name: Run again the Plans that arrived after this Apply started
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/requeue-plans
 
       # As Plan does, from the checked-out code, before the sign-in: hands the later steps
       # TF_CLI_CONFIG_FILE, which installs Tackler's provider from this build only.
@@ -98,13 +116,6 @@ jobs:
       # SIGNIN_IMAGE (the digest its new plan uses) and SIGNIN_IMAGE_LAYOUT (what it pushes).
       - name: Build the sign-in image
         run: go run ./cmd/build-signin-image
-
-      # The person who started this attempt (a re-run checks the re-runner), before anything
-      # else reads a plan or takes a credential.
-      - name: Require an operator (Admin or Maintain)
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./cmd/require-operator
 
       - name: Check the plan run
         id: run

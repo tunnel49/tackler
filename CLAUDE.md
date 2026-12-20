@@ -226,7 +226,11 @@ differences and the plan: tackler#153.
   left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
   `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
-  passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/gcp-bootstrap` (the one-time bootstrap
+  passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/requeue-plans`
+  (run by Apply's job `apply` right after `require-operator`, once it holds `tackler-state`,
+  which Plan and Apply share with `queue: max`: re-runs the Plan runs created since this Apply
+  (`GITHUB_RUN_ID`) started that have finished, so they run after it; spec `requeue-plans`),
+  logic in `internal/planrequeue`; `cmd/gcp-bootstrap` (the one-time bootstrap
   program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
@@ -276,7 +280,8 @@ differences and the plan: tackler#153.
   signature; `Answer.ReadArgFiles` keeps what such a file held in `Call.ArgFileContents`; `Rule.Ending`
   matches a call's last argument; `Rule.Only(n)` answers only its first n matching calls; `Call.Stdin` holds what it got on standard input; `TofuArchive` packs the fake `tofu` as a stand-in OpenTofu release `.tar.gz`, with
   its SHA-256, whose extracted `tofu` the Runner answers by its base name), `internal/testsupport/githubapi` (fake GitHub API: serves workflow runs (`SetRun`; listed by
-  workflow file and status, cancelled: 202, or 409 for a completed run) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
+  workflow file and status or conclusion, with `created_at` and `run_started_at`; cancelled: 202, or 409 for a completed run;
+  re-run: 201, or 403 for a run not completed) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
   `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,

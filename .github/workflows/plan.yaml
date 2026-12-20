@@ -34,9 +34,12 @@ permissions:
   id-token: write # OIDC token for Google Cloud (environment plan)
   issues: write # the steps issue (manual-issue), with the job's own token
 
+# Shared with Apply's job apply. queue: max keeps every run that waits for the group, in the order
+# they started waiting, so a Plan arriving while an Apply waits doesn't cancel that Apply.
 concurrency:
   group: tackler-state
   cancel-in-progress: false
+  queue: max
 
 jobs:
   plan:
