@@ -8,13 +8,16 @@ import (
 	"strings"
 )
 
-// The workflow run paths: a workflow's runs listed by status, as GitHub lists
-// GET /repos/{owner}/{repo}/actions/workflows/{file}/runs?status=…, and a run's cancel,
+// The workflow run paths: a workflow's runs listed by status or conclusion, as GitHub lists
+// GET /repos/{owner}/{repo}/actions/workflows/{file}/runs?status=…; a run's cancel,
 // POST /repos/{owner}/{repo}/actions/runs/{id}/cancel, answered 202 and the run completed and
-// cancelled, or 409 for a run that has already completed.
+// cancelled, or 409 for a run that has already completed; and a run's re-run,
+// POST /repos/{owner}/{repo}/actions/runs/{id}/rerun, answered 201 and the run queued again, or
+// 403 for a run that hasn't completed.
 var (
 	workflowRunsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/workflows/([^/]+)/runs$`)
 	cancelPath       = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/runs/([0-9]+)/cancel$`)
+	rerunPath        = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/runs/([0-9]+)/rerun$`)
 )
 
 // serveWorkflowRuns answers the workflow run paths, and reports whether r was one.
@@ -37,6 +40,15 @@ func (s *Server) serveWorkflowRuns(w http.ResponseWriter, r *http.Request) bool 
 		s.cancelRun(w, m[1]+"/"+m[2])
 		return true
 	}
+	if m := rerunPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return true
+		}
+		s.rerunRun(w, m[1]+"/"+m[2])
+		return true
+	}
 	return false
 }
 
@@ -45,7 +57,7 @@ func (s *Server) listWorkflowRuns(w http.ResponseWriter, repo, path, status stri
 	var runs []Run
 	for key, run := range s.runs {
 		if strings.HasPrefix(key, repo+"/") && !strings.Contains(strings.TrimPrefix(key, repo+"/"), "/") &&
-			run.Path == path && (status == "" || run.Status == status) {
+			run.Path == path && (status == "" || run.Status == status || run.Conclusion == status) {
 			runs = append(runs, run)
 		}
 	}
@@ -81,6 +93,28 @@ func (s *Server) cancelRun(w http.ResponseWriter, key string) {
 		_, _ = w.Write([]byte(`{"message":"Cannot cancel a workflow run that is completed.","documentation_url":"https://docs.github.com/rest/actions/workflow-runs#cancel-a-workflow-run","status":"409"}`))
 	default:
 		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte("{}"))
+	}
+}
+
+func (s *Server) rerunRun(w http.ResponseWriter, key string) {
+	s.mu.Lock()
+	run, ok := s.runs[key]
+	finished := run.Status == "completed"
+	if ok && finished {
+		run.Status, run.Conclusion = "queued", ""
+		s.runs[key] = run
+	}
+	s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	switch {
+	case !ok:
+		notFound(w)
+	case !finished:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"This workflow is already running","documentation_url":"https://docs.github.com/rest/actions/workflow-runs#re-run-a-workflow","status":"403"}`))
+	default:
+		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte("{}"))
 	}
 }

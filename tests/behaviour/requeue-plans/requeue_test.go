@@ -256,3 +256,19 @@ func TestNoPlanRunToRerun(t *testing.T) {
 	sameRuns(t, rerun(t, api))
 	mentions(t, res.Stdout, "No Setup · Plan run to re-run")
 }
+
+// Scenario: The Plan runs that arrived after the Apply started are re-run
+func TestPlanRunsThatArrivedAfterTheApplyStartedAreRerun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 12, "2026-12-20T09:58:00Z")
+	cancelledPlan(api, 14, "2026-12-20T10:00:40Z")
+	cancelledPlan(api, 15, applyStart)
+	api.SetRun(repo, githubapi.Run{ID: 16, Path: planPath, Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T10:01:00Z"})
+	api.SetRun(repo, githubapi.Run{ID: 18, Path: planPath, Status: "pending", CreatedAt: "2026-12-20T10:02:00Z"})
+	res := runRequeue(t, api, requeue{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, rerun(t, api), "14", "15")
+	mentions(t, res.Stdout, "14", "15")
+}

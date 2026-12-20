@@ -32,7 +32,29 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if problems := settings(repo, api, token, runID); len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
 	}
-	fmt.Fprintln(stdout, "No Setup · Plan run to re-run")
+	c := newClient(api, repo, token)
+	start, err := c.started(runID)
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	runs, err := c.cancelledPlans()
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	found := false
+	for _, r := range runs {
+		if r.CreatedAt.Before(start) {
+			continue
+		}
+		found = true
+		if err := c.rerun(r.ID); err != nil {
+			return stop(stderr, err.Error())
+		}
+		fmt.Fprintf(stdout, "Re-ran Setup · Plan run %d, which arrived after this Apply started; it runs after this Apply\n", r.ID)
+	}
+	if !found {
+		fmt.Fprintln(stdout, "No Setup · Plan run to re-run")
+	}
 	return 0
 }
 
