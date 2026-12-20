@@ -80,8 +80,6 @@ func runRules(r planRun) []fakecli.Rule {
 	}
 	// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
 	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", handedOn))
-	// Stage 1 has handed on: the object exists (change stage-2-unit-projects).
-	rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", resmanHandedOn))
 	return append(rules, accessRules()...)
 }
 

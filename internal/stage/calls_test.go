@@ -267,8 +267,6 @@ func runRules(changed string) []fakecli.Rule {
 				"--format=value(generation)", "--impersonate-service-account="+ro),
 			fakecli.Exact(fakecli.Answer{Stdout: "8\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
 				"--format=value(generation)", "--impersonate-service-account="+ro),
-			fakecli.Exact(fakecli.Answer{Stdout: "9\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/outputs/1-resman.json",
-				"--format=value(generation)", "--impersonate-service-account="+ro),
 			fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Exit: exit, Files: map[string]string{"plan.tfplan": "plan of " + stage}}, "tofu", "plan").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Stdout: `{"resource_changes":[]}`}, "tofu", "show").In("tofu/"+stage),
@@ -299,10 +297,8 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 			}
 		}
 		text := strings.Join(append(append([]string{c.Dir}, c.Args...), env...), " ")
-		// Stage 1 reads the object stage 0 hands on, which is named after stage 0; stage 2 the
-		// one stage 1 hands on.
+		// Stages 1 and 2 read the object stage 0 hands on, which is named after stage 0.
 		text = strings.ReplaceAll(text, "outputs/0-bootstrap.json", "")
-		text = strings.ReplaceAll(text, "outputs/1-resman.json", "")
 		owner := -1
 		for i, m := range marks {
 			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {

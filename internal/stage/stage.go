@@ -53,8 +53,9 @@ func noObject(stderr string) bool {
 }
 
 // handedOn names, for each stage that needs one, the stage whose handed-on object
-// (outputs/<stage>.json in the state bucket) it reads before planning.
-var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-project-factory": "1-resman"}
+// (outputs/<stage>.json in the state bucket) it reads before planning: stage 0's, which holds
+// the units folder and the unit folders (tackler#230).
+var handedOn = map[string]string{"1-resman": "0-bootstrap", "2-project-factory": "0-bootstrap"}
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
