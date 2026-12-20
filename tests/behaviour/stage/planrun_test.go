@@ -235,16 +235,15 @@ func hasLineStarting(text, prefix string) bool {
 
 var (
 	bootstrap = roStages[0]
-	resman    = roStages[1]
-	factory   = roStages[2]
-	workloads = roStages[3]
+	factory   = roStages[1]
+	workloads = roStages[2]
 )
 
 // --- Requirement: Run the Plan with `stage plan-run` ---
 
 // Scenario: A run that finds changes succeeds
 func TestARunThatFindsChangesSucceeds(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 }
 
@@ -257,7 +256,7 @@ func TestARunThatFindsNoChangesSucceeds(t *testing.T) {
 // Scenario: Wrong arguments to plan-run
 func TestWrongArgumentsToPlanRun(t *testing.T) {
 	for _, args := range [][]string{
-		{"plan-run", "1-resman"},
+		{"plan-run", "2-project-factory"},
 		{"plan-run", "--all"},
 		{"plan-run", "-refresh=true"},
 	} {
@@ -315,11 +314,10 @@ func TestTheKeyRingIsMissing(t *testing.T) {
 
 // Scenario: Planning stops at the first stage with changes
 func TestPlanningStopsAtTheFirstStageWithChanges(t *testing.T) {
-	r := planRun{changes: resman.name}
+	r := planRun{changes: factory.name}
 	res := startRun(t, r)
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name)
-	notUsed(t, res, factory, keyOf(r, factory))
+	wantPlanned(t, res, bootstrap.name, factory.name)
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
@@ -327,7 +325,7 @@ func TestPlanningStopsAtTheFirstStageWithChanges(t *testing.T) {
 func TestAllStagesArePlannedWhenNoneHasChanges(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 }
 
 // Scenario: Each stage is planned with its own key
@@ -370,12 +368,12 @@ func TestEachStageIsPlannedWithItsOwnKey(t *testing.T) {
 // Scenario: The stopping stage keeps its saved plan and no other does
 func TestTheStoppingStageKeepsItsSavedPlanAndNoOtherDoes(t *testing.T) {
 	res := startRun(t, planRun{
-		changes: resman.name,
+		changes: factory.name,
 		files:   map[string]string{bootstrap.plan(): "earlier", workloads.plan(): "earlier"},
 	})
 	succeeded(t, res)
-	if !res.Exists(resman.plan()) {
-		t.Errorf("%s does not exist afterwards", resman.plan())
+	if !res.Exists(factory.plan()) {
+		t.Errorf("%s does not exist afterwards", factory.plan())
 	}
 	for _, p := range []string{bootstrap.plan(), workloads.plan()} {
 		if res.Exists(p) {
@@ -392,7 +390,7 @@ func TestStage2IsPlannedFromItsStateAlone(t *testing.T) {
 	}
 	res := startRun(t, planRun{changes: workloads.name, env: secrets})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	tofus := tofuIn(res, workloads)
 	if len(tofus) == 0 {
 		t.Fatalf("no tofu call in %s; calls:\n%s", workloads.dir(), callList(res))
@@ -413,15 +411,15 @@ func TestStage2IsPlannedFromItsStateAlone(t *testing.T) {
 
 // Scenario: Each stage is planned with only that stage's read-only access
 func TestEachStageIsPlannedWithOnlyThatStagesReadOnlyAccess(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	plannedWithOnly(t, res, bootstrap)
-	plannedWithOnly(t, res, resman)
+	plannedWithOnly(t, res, factory)
 }
 
 // Scenario: A later stage's access is not used before that stage is reached
 func TestALaterStagesAccessIsNotUsedBeforeThatStageIsReached(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
 	lastPlan0 := -1
 	for i, c := range res.Calls {
@@ -432,10 +430,10 @@ func TestALaterStagesAccessIsNotUsedBeforeThatStageIsReached(t *testing.T) {
 	if lastPlan0 < 0 {
 		t.Fatalf("stage %s was not planned; calls:\n%s", bootstrap.name, callList(res))
 	}
-	if i := obtainedAt(res, resman); i < 0 {
-		t.Errorf("stage %s's access was never obtained; calls:\n%s", resman.name, callList(res))
+	if i := obtainedAt(res, factory); i < 0 {
+		t.Errorf("stage %s's access was never obtained; calls:\n%s", factory.name, callList(res))
 	} else if i < lastPlan0 {
-		t.Errorf("stage %s's access was obtained (%s) before stage %s was planned; calls:\n%s", resman.name, res.Calls[i].Line(), bootstrap.name, callList(res))
+		t.Errorf("stage %s's access was obtained (%s) before stage %s was planned; calls:\n%s", factory.name, res.Calls[i].Line(), bootstrap.name, callList(res))
 	}
 	if i := obtainedAt(res, workloads); i >= 0 {
 		t.Errorf("stage %s's access was obtained: %s", workloads.name, res.Calls[i].Line())
@@ -448,13 +446,13 @@ func TestTheJobsSignInIsLeftAsItWas(t *testing.T) {
 		r     planRun
 		valid bool
 	}{
-		"valid, changes at 1-resman": {planRun{changes: resman.name}, true},
-		"valid, no changes":          {planRun{}, true},
-		"stopped: missing setting":   {planRun{unset: []string{"SEED_PROJECT"}}, false},
-		"stopped: access refused":    {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, false},
-		"stopped: key missing":       {planRun{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}}, false},
-		"stopped: plan fails":        {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, false},
-		"stopped: missing directory": {planRun{missing: []string{workloads.dir()}}, false},
+		"valid, changes at 2-project-factory": {planRun{changes: factory.name}, true},
+		"valid, no changes":                   {planRun{}, true},
+		"stopped: missing setting":            {planRun{unset: []string{"SEED_PROJECT"}}, false},
+		"stopped: access refused":             {planRun{answers: []fakecli.Rule{refuse(factory.account, false)}}, false},
+		"stopped: key missing":                {planRun{answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}}, false},
+		"stopped: plan fails":                 {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(factory.dir())}}, false},
+		"stopped: missing directory":          {planRun{missing: []string{workloads.dir()}}, false},
 	}
 	for name, c := range runs {
 		t.Run(name, func(t *testing.T) {
@@ -485,7 +483,7 @@ func TestTheJobsOwnCredentialsDontReachOpenTofu(t *testing.T) {
 	}
 	res := startRun(t, planRun{env: signIn})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	for _, c := range calls(res, "tofu") {
 		for _, secret := range []string{"job-creds.json", "token.example", "example-request-token"} {
 			if where := reachesTofu(c, secret); where != "" {
@@ -499,16 +497,16 @@ func TestTheJobsOwnCredentialsDontReachOpenTofu(t *testing.T) {
 func TestAStagesReadOnlyAccessCantBeObtained(t *testing.T) {
 	for name, empty := range map[string]bool{"refused": false, "no credential": true} {
 		t.Run(name, func(t *testing.T) {
-			r := planRun{answers: []fakecli.Rule{refuse(resman.account, empty)}}
+			r := planRun{answers: []fakecli.Rule{refuse(factory.account, empty)}}
 			res := startRun(t, r)
 			msg := runStopped(t, res)
-			mentions(t, msg, "can't act as "+resman.account)
+			mentions(t, msg, "can't act as "+factory.account)
 			wantPlanned(t, res, bootstrap.name)
-			if reads := stateReads(res, resman); len(reads) != 0 {
-				t.Errorf("stage %s's state is read: %s", resman.name, reads[0].Line())
+			if reads := stateReads(res, factory); len(reads) != 0 {
+				t.Errorf("stage %s's state is read: %s", factory.name, reads[0].Line())
 			}
-			if tofus := tofuIn(res, resman); len(tofus) != 0 {
-				t.Errorf("OpenTofu is run in %s: %s", resman.dir(), tofus[0].Line())
+			if tofus := tofuIn(res, factory); len(tofus) != 0 {
+				t.Errorf("OpenTofu is run in %s: %s", factory.dir(), tofus[0].Line())
 			}
 			notUsed(t, res, workloads, keyOf(r, workloads))
 		})
@@ -547,13 +545,13 @@ func notReached(t *testing.T, res inproc.Result, s roStage) {
 func TestBootstrappingStage0HasChangesAndTheLaterStagesDontExistYet(t *testing.T) {
 	res := startRun(t, planRun{
 		changes: bootstrap.name,
-		missing: []string{resman.dir(), workloads.dir()},
+		missing: []string{factory.dir(), workloads.dir()},
 	})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	wantPlanned(t, res, bootstrap.name)
-	notReached(t, res, resman)
+	notReached(t, res, factory)
 	notReached(t, res, workloads)
 }
 
@@ -567,7 +565,7 @@ func TestAKeyIsMissingFromTheRing(t *testing.T) {
 	if i := obtainedAt(res, bootstrap); i >= 0 {
 		t.Errorf("stage %s's read-only access is obtained: %s", bootstrap.name, res.Calls[i].Line())
 	}
-	notUsed(t, res, resman, keyOf(r, resman))
+	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
@@ -579,7 +577,7 @@ func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
 		res := startRun(t, planRun{answers: ring})
 		msg := runStopped(t, res)
 		mentions(t, msg, "tackler-role=state-2-workloads")
-		wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+		wantPlanned(t, res, bootstrap.name, factory.name)
 		if i := obtainedAt(res, workloads); i >= 0 {
 			t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
 		}
@@ -594,19 +592,19 @@ func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
 			t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 		}
 		wantPlanned(t, res, bootstrap.name)
-		notUsed(t, res, resman, keyOf(r, resman))
+		notUsed(t, res, factory, keyOf(r, factory))
 		notReached(t, res, workloads)
 	})
 }
 
 // Scenario: A key is doubled on the ring
 func TestAKeyIsDoubledOnTheRing(t *testing.T) {
-	r := planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-1-resman"}))}}
+	r := planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-2-project-factory"}))}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "2 keys labelled tackler-role=state-1-resman")
+	mentions(t, msg, "2 keys labelled tackler-role=state-2-project-factory")
 	wantPlanned(t, res)
-	notUsed(t, res, resman, keyOf(r, resman))
+	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
@@ -616,7 +614,7 @@ func TestAReachedStagesDirectoryIsMissing(t *testing.T) {
 	res := startRun(t, r)
 	msg := runStopped(t, res)
 	mentions(t, msg, "unknown stage 2-workloads")
-	wantPlanned(t, res, bootstrap.name, resman.name, factory.name)
+	wantPlanned(t, res, bootstrap.name, factory.name)
 	if i := obtainedAt(res, workloads); i >= 0 {
 		t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
 	}
@@ -631,26 +629,26 @@ func TestAReachedStagesDirectoryIsMissing(t *testing.T) {
 // Scenario: A stage's plan fails
 func TestAStagesPlanFails(t *testing.T) {
 	r := planRun{answers: []fakecli.Rule{
-		fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan").In(resman.dir()),
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan").In(factory.dir()),
 	}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "tofu plan failed for stage 1-resman")
+	mentions(t, msg, "tofu plan failed for stage 2-project-factory")
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
 // Scenario: A reached stage has no state
 func TestAReachedStageHasNoState(t *testing.T) {
-	missing := "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + resman.object() + "\n"
+	missing := "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + factory.object() + "\n"
 	r := planRun{answers: []fakecli.Rule{
-		fakecli.Prefix(fakecli.Answer{Stderr: missing, Exit: 1}, "gcloud", "storage", "objects", "describe", resman.object()),
+		fakecli.Prefix(fakecli.Answer{Stderr: missing, Exit: 1}, "gcloud", "storage", "objects", "describe", factory.object()),
 	}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "stage 1-resman has no state yet")
+	mentions(t, msg, "stage 2-project-factory has no state yet")
 	wantPlanned(t, res, bootstrap.name)
-	if tofus := tofuIn(res, resman); len(tofus) != 0 {
-		t.Errorf("OpenTofu is run in %s: %s", resman.dir(), tofus[0].Line())
+	if tofus := tofuIn(res, factory); len(tofus) != 0 {
+		t.Errorf("OpenTofu is run in %s: %s", factory.dir(), tofus[0].Line())
 	}
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
@@ -663,7 +661,7 @@ func TestTheFirstStageCantBePlanned(t *testing.T) {
 	res := startRun(t, r)
 	msg := runStopped(t, res)
 	mentions(t, msg, "tofu init failed for stage 0-bootstrap")
-	notUsed(t, res, resman, keyOf(r, resman))
+	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
 
@@ -671,9 +669,9 @@ func TestTheFirstStageCantBePlanned(t *testing.T) {
 
 // Scenario: Outputs of a run that stops at a stage
 func TestOutputsOfARunThatStopsAtAStage(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=1-resman", "changes=true", "modules=labels,repos", "state-generation=1700000000000002")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-project-factory", "changes=true", "modules=labels,repos", "state-generation=1700000000000009")
 }
 
 // Scenario: Outputs of a run with nothing to apply
@@ -687,11 +685,11 @@ func TestOutputsOfARunWithNothingToApply(t *testing.T) {
 func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 	earlierOutput := "earlier=kept\n"
 	earlierSummary := "## Earlier step\n\nkept\n"
-	res := startRun(t, planRun{changes: resman.name, output: earlierOutput, summary: earlierSummary})
+	res := startRun(t, planRun{changes: factory.name, output: earlierOutput, summary: earlierSummary})
 	succeeded(t, res)
 	if !strings.HasPrefix(res.Output, earlierOutput) {
 		t.Errorf("GITHUB_OUTPUT lost its earlier text:\n%s", res.Output)
-	} else if rest := strings.TrimPrefix(res.Output, earlierOutput); !hasLine(rest, "stage=1-resman") {
+	} else if rest := strings.TrimPrefix(res.Output, earlierOutput); !hasLine(rest, "stage=2-project-factory") {
 		t.Errorf("the run's outputs do not follow the earlier text:\n%s", res.Output)
 	}
 	if !strings.HasPrefix(res.Summary, earlierSummary) {
@@ -705,11 +703,11 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 
 // Scenario: The run page of a run that stops at stage 1
 func TestTheRunPageOfARunThatStopsAtStage1(t *testing.T) {
-	res := startRun(t, planRun{changes: resman.name})
+	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 1-resman", "## Stage to apply: 1-resman")
-	apply := sectionFrom(res.Summary, "## Stage to apply: 1-resman")
-	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 1-resman is applied."
+	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
+	apply := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
+	line := "Not planned: 2-workloads. The next Plan run plans them, after 2-project-factory is applied."
 	if !hasLine(apply, line) {
 		t.Errorf("the section on the stage to apply has no line %q:\n%s", line, apply)
 	}
@@ -729,7 +727,7 @@ func TestTheRunPageOfARunThatStopsAtStage0(t *testing.T) {
 	if !strings.HasPrefix(last, "## Stage to apply: 0-bootstrap\n") && last != "## Stage to apply: 0-bootstrap" {
 		t.Errorf("the last section does not start with `## Stage to apply: 0-bootstrap`:\n%s", res.Summary)
 	}
-	line := "Not planned: 1-resman, 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
+	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
 	if !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}
@@ -773,7 +771,7 @@ func TestTheRunPageWhenStage2IsToApplyWithChangesOutsideAnyModule(t *testing.T) 
 func TestTheRunPageWhenNothingChanged(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 1-resman", "## Stage 2-workloads", "## Nothing to apply")
+	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage 2-workloads", "## Nothing to apply")
 	if sec := sectionFrom(res.Summary, "## Nothing to apply"); !hasLine(sec, "No stage has changes.") {
 		t.Errorf("the section `## Nothing to apply` has no line `No stage has changes.`:\n%s", res.Summary)
 	}
@@ -790,26 +788,26 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		code int
 	}
 	runs := map[string]tc{
-		"changes at 0-bootstrap":      {planRun{changes: bootstrap.name}, 0},
-		"changes at 1-resman":         {planRun{changes: resman.name}, 0},
-		"changes at 2-workloads":      {planRun{changes: workloads.name}, 0},
-		"changes outside any module":  {planRun{changes: workloads.name, show: showJSON([]change{{"", []string{"update"}}}, false)}, 0},
-		"no changes":                  {planRun{}, 0},
-		"wrong arguments":             {planRun{args: []string{"plan-run", "--all"}}, 2},
-		"run settings missing":        {planRun{unset: []string{"SEED_PROJECT", "STATE_BUCKET", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}}, 1},
-		"run setting malformed":       {planRun{env: map[string]string{"STATE_BUCKET": "gs://example-state"}}, 1},
-		"access refused":              {planRun{answers: []fakecli.Rule{refuse(resman.account, false)}}, 1},
-		"key ring malformed":          {planRun{env: map[string]string{"KEYRING": "example-ring"}}, 1},
-		"key missing":                 {planRun{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}}, 1},
-		"key doubled":                 {planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-1-resman"}))}}, 1},
-		"ring can't be listed":        {planRun{answers: []fakecli.Rule{listRefused}}, 1},
-		"directory missing":           {planRun{missing: []string{workloads.dir()}}, 1},
-		"bootstrapping":               {planRun{changes: bootstrap.name, missing: []string{resman.dir(), workloads.dir()}}, 0},
-		"plan fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(resman.dir())}}, 1},
-		"init fails":                  {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init").In(bootstrap.dir())}}, 1},
-		"no state":                    {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", resman.object())}}, 1},
-		"main's selection settings":   {planRun{changes: resman.name, env: map[string]string{"ROOTS": "2-workloads", "STAGES": "2-workloads"}}, 0},
-		"state of 1-resman not a gen": {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "x\n"}, "gcloud", "storage", "objects", "describe", resman.object())}}, 1},
+		"changes at 0-bootstrap":               {planRun{changes: bootstrap.name}, 0},
+		"changes at 2-project-factory":         {planRun{changes: factory.name}, 0},
+		"changes at 2-workloads":               {planRun{changes: workloads.name}, 0},
+		"changes outside any module":           {planRun{changes: workloads.name, show: showJSON([]change{{"", []string{"update"}}}, false)}, 0},
+		"no changes":                           {planRun{}, 0},
+		"wrong arguments":                      {planRun{args: []string{"plan-run", "--all"}}, 2},
+		"run settings missing":                 {planRun{unset: []string{"SEED_PROJECT", "STATE_BUCKET", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}}, 1},
+		"run setting malformed":                {planRun{env: map[string]string{"STATE_BUCKET": "gs://example-state"}}, 1},
+		"access refused":                       {planRun{answers: []fakecli.Rule{refuse(factory.account, false)}}, 1},
+		"key ring malformed":                   {planRun{env: map[string]string{"KEYRING": "example-ring"}}, 1},
+		"key missing":                          {planRun{answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}}, 1},
+		"key doubled":                          {planRun{answers: []fakecli.Rule{listing(append(validRing(), ringKey{"key-1b", "state-2-project-factory"}))}}, 1},
+		"ring can't be listed":                 {planRun{answers: []fakecli.Rule{listRefused}}, 1},
+		"directory missing":                    {planRun{missing: []string{workloads.dir()}}, 1},
+		"bootstrapping":                        {planRun{changes: bootstrap.name, missing: []string{factory.dir(), workloads.dir()}}, 0},
+		"plan fails":                           {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(factory.dir())}}, 1},
+		"init fails":                           {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init").In(bootstrap.dir())}}, 1},
+		"no state":                             {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", factory.object())}}, 1},
+		"main's selection settings":            {planRun{changes: factory.name, env: map[string]string{"ROOTS": "2-workloads", "STAGES": "2-workloads"}}, 0},
+		"state of 2-project-factory not a gen": {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "x\n"}, "gcloud", "storage", "objects", "describe", factory.object())}}, 1},
 	}
 	for name, c := range runs {
 		t.Run(name, func(t *testing.T) {
@@ -872,11 +870,11 @@ func outcome(res inproc.Result) string {
 
 // Scenario: Main's selection and refresh settings have no effect
 func TestMainsSelectionAndRefreshSettingsHaveNoEffect(t *testing.T) {
-	without := startRun(t, planRun{changes: resman.name})
+	without := startRun(t, planRun{changes: factory.name})
 	// The run without them must be a valid run, or comparing proves nothing.
 	succeeded(t, without)
-	wantPlanned(t, without, bootstrap.name, resman.name)
-	with := startRun(t, planRun{changes: resman.name, env: map[string]string{
+	wantPlanned(t, without, bootstrap.name, factory.name)
+	with := startRun(t, planRun{changes: factory.name, env: map[string]string{
 		"ROOTS":     "2-workloads",
 		"STAGES":    "2-workloads",
 		"REFRESH":   "full",

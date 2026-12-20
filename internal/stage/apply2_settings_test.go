@@ -77,7 +77,7 @@ func TestStage2sSettingsAreCheckedWithTheOthers(t *testing.T) {
 			want: "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *options) {
+			res := applyFactory(t, applyFake(t), workloads, stage2Config(t), func(o *options) {
 				for k, v := range tc.env {
 					o.Env[k] = v
 				}
@@ -111,7 +111,7 @@ func TestTheAppsConfigIsChecked(t *testing.T) {
 			want: "config/github/apps/repos.client-id does not hold a client ID; config/github/apps/planning.client-id does not hold a client ID"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := applyResman(t, applyFake(t), workloads, stage2Config(t), func(o *options) {
+			res := applyFactory(t, applyFake(t), workloads, stage2Config(t), func(o *options) {
 				for k, v := range tc.files {
 					o.Files[k] = v
 				}
@@ -127,7 +127,7 @@ func TestTheAppsConfigIsChecked(t *testing.T) {
 
 // KEYRING is every stage's setting (plan-finds-keys-by-label), not stage 2's.
 func TestOtherStagesNeedNoneOfStage2sSettings(t *testing.T) {
-	res := applyResman(t, applyFake(t), func(o *options) {
+	res := applyFactory(t, applyFake(t), func(o *options) {
 		o.Env["GITHUB_API_URL"] = "not a URL"
 		o.Files["config/github/apps/readonly.json"] = "not a manifest"
 	})

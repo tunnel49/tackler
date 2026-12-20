@@ -12,7 +12,7 @@
 // and refuses any other account; "the approved plan" and "the new plan" are tofuplan documents
 // that answer `tofu show -json plan.tfplan` and `tofu show -json fresh.tfplan`, the two plans
 // the design names. The stage was applied when OpenTofu was asked to apply a saved plan in
-// tofu/1-resman/.
+// tofu/2-project-factory/.
 package behaviour_test
 
 import (
@@ -28,21 +28,21 @@ import (
 
 // "A valid apply", as the stage-apply spec's conventions define it.
 const (
-	freshPlan    = "tofu/1-resman/fresh.tfplan"
-	rwAccount    = "tackler-resman-rw@example-seed.iam.gserviceaccount.com"
+	freshPlan    = "tofu/2-project-factory/fresh.tfplan"
+	rwAccount    = "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"
 	rwToken      = "ya29.token-rw"
 	plannedGen   = "1700000000000002"
-	stateObject  = "gs://example-state/1-resman/default.tfstate"
+	stateObject  = "gs://example-state/2-project-factory/default.tfstate"
 	applyStdout  = "Apply complete! Resources: 0 added, 1 changed, 0 destroyed.\n"
 	newPlanText  = "OpenTofu will perform the following actions:\n  # google_folder.units will be updated in-place\nPlan: 0 to add, 1 to change, 0 to destroy.\n"
 	newPlanNone  = "No changes. Your infrastructure matches the configuration.\n"
 	stateChanged = "1700000000000009"
-	stateGone    = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/1-resman/default.tfstate\n"
-	stateDenied  = "ERROR: (gcloud.storage.objects.describe) HTTPError 403: tackler-resman-rw@example-seed.iam.gserviceaccount.com does not have storage.objects.get access\n"
+	stateGone    = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/2-project-factory/default.tfstate\n"
+	stateDenied  = "ERROR: (gcloud.storage.objects.describe) HTTPError 403: tackler-project-factory-rw@example-seed.iam.gserviceaccount.com does not have storage.objects.get access\n"
 	applyMainTF  = "resource \"google_folder\" \"units\" {\n  display_name = \"Business units\"\n  parent       = \"folders/1\"\n}\n"
 )
 
-// The other stages' read-write accounts, which Apply of 1-resman must never act as.
+// The other stages' read-write accounts, which Apply of 2-project-factory must never act as.
 var otherRWAccounts = []string{
 	"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
 	"tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
@@ -91,12 +91,12 @@ func validPlan() tofuplan.Plan {
 	return tofuplan.Plan{Changes: []tofuplan.Change{unitsUpdate("Business units")}}
 }
 
-// apply describes one run: a valid apply of `stage apply 1-resman` unless changed.
+// apply describes one run: a valid apply of `stage apply 2-project-factory` unless changed.
 type apply struct {
-	args    []string          // default: apply 1-resman
+	args    []string          // default: apply 2-project-factory
 	env     map[string]string // added to (or replacing) the valid settings
 	unset   []string
-	files   map[string]string // added to (or replacing) sealedFiles("1-resman")
+	files   map[string]string // added to (or replacing) sealedFiles("2-project-factory")
 	remove  []string          // files of the valid apply left out
 	summary string
 	// approved and fresh are the approved plan and the new plan; nil is validPlan().
@@ -135,7 +135,7 @@ func applyRules(a apply) []fakecli.Rule {
 		fakecli.Prefix(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stageDir),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stageDir),
-		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
 		listing(validRing()),
 	}
@@ -249,7 +249,7 @@ func applyStopped(t *testing.T, res inproc.Result) string {
 	return msg
 }
 
-const notApplied = "## Stage 1-resman: not applied"
+const notApplied = "## Stage 2-project-factory: not applied"
 
 // refusedForDifference checks "Refused for a difference" as the spec defines it and returns
 // the ::error:: line.
@@ -272,7 +272,7 @@ func refusedForDifference(t *testing.T, res inproc.Result) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	mentions(t, lines[0], "nothing was applied to stage 1-resman")
+	mentions(t, lines[0], "nothing was applied to stage 2-project-factory")
 	return lines[0]
 }
 
@@ -310,7 +310,7 @@ func TestWrongArgumentsToApply(t *testing.T) {
 		"no stage":        {"apply"},
 		"two stages":      {"apply", stage, "2-workloads"},
 		"a flag":          {"apply", "-auto-approve"},
-		"a flag as stage": {"apply", "--stage=1-resman"},
+		"a flag as stage": {"apply", "--stage=2-project-factory"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := startApply(t, apply{args: args})
@@ -397,7 +397,7 @@ func TestMainsStateKeySettingsHaveNoEffectOnApply(t *testing.T) {
 
 // Scenario: Unknown stage to apply
 func TestUnknownStageToApply(t *testing.T) {
-	for _, name := range []string{"3-nothing", "resman"} {
+	for _, name := range []string{"3-nothing", "factory"} {
 		t.Run(name, func(t *testing.T) {
 			res := startApply(t, apply{args: []string{"apply", name}})
 			msg := applyStopped(t, res)
@@ -411,7 +411,7 @@ func TestUnknownStageToApply(t *testing.T) {
 func TestNoApprovedPlanInTheStage(t *testing.T) {
 	res := startApply(t, apply{remove: []string{savedPlan}})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "no approved plan for stage 1-resman", "plan-id open")
+	mentions(t, msg, "no approved plan for stage 2-project-factory", "plan-id open")
 	noExternalCalls(t, res)
 }
 
@@ -424,7 +424,7 @@ func TestTheStageIsAppliedWithItsReadWriteAccess(t *testing.T) {
 
 	reads := calls(res, "gcloud", "storage")
 	if len(reads) == 0 {
-		t.Errorf("the state of stage 1-resman was not read; calls:\n%s", callList(res))
+		t.Errorf("the state of stage 2-project-factory was not read; calls:\n%s", callList(res))
 	}
 	for _, c := range reads {
 		if !names(c, stateObject) {
@@ -534,7 +534,7 @@ func TestTheStateHasChangedSinceThePlan(t *testing.T) {
 		fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
 	}})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "the state of stage 1-resman has changed since it was planned", "run Setup · Plan again")
+	mentions(t, msg, "the state of stage 2-project-factory has changed since it was planned", "run Setup · Plan again")
 	noTofu(t, res)
 }
 
@@ -544,7 +544,7 @@ func TestTheStateIsGone(t *testing.T) {
 		fakecli.Prefix(fakecli.Answer{Stderr: stateGone, Exit: 1}, "gcloud", "storage", "objects", "describe"),
 	}})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "stage 1-resman has no state")
+	mentions(t, msg, "stage 2-project-factory has no state")
 	noTofu(t, res)
 }
 
@@ -561,7 +561,7 @@ func TestTheStatesVersionCantBeRead(t *testing.T) {
 				fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe"),
 			}})
 			msg := applyStopped(t, res)
-			mentions(t, msg, "can't read the state of stage 1-resman")
+			mentions(t, msg, "can't read the state of stage 2-project-factory")
 			noTofu(t, res)
 		})
 	}
@@ -610,7 +610,7 @@ func TestTheSealedProvidersAreUsed(t *testing.T) {
 	if got, want := readFiles(t, res.Path(stageDir+"/.terraform")), map[string]string{
 		strings.TrimPrefix(provider, ".terraform/"): sealed[stageDir+"/"+provider],
 	}; !sameMap(got, want) {
-		t.Errorf("tofu/1-resman/.terraform/ holds %q afterwards, want it unchanged (%q)", got, want)
+		t.Errorf("tofu/2-project-factory/.terraform/ holds %q afterwards, want it unchanged (%q)", got, want)
 	}
 	got := readFiles(t, res.Path(stageDir))[lockFile]
 	if got != sealed[stageDir+"/"+lockFile] {
@@ -636,7 +636,7 @@ func TestTheNewPlanFails(t *testing.T) {
 		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example plan failure\n", Exit: 1}, "tofu", "plan"),
 	}})
 	msg := applyStopped(t, res)
-	mentions(t, msg, "tofu plan failed for stage 1-resman")
+	mentions(t, msg, "tofu plan failed for stage 2-project-factory")
 }
 
 // Scenario: A plan can't be read
@@ -651,7 +651,7 @@ func TestAPlanCantBeRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			res := startApply(t, apply{answers: []fakecli.Rule{rule}})
 			msg := applyStopped(t, res)
-			mentions(t, msg, "can't read the plan of stage 1-resman")
+			mentions(t, msg, "can't read the plan of stage 2-project-factory")
 		})
 	}
 }
@@ -746,7 +746,7 @@ func TestValuesKnownOnlyAfterApplyAgree(t *testing.T) {
 
 // noNewChanges answers the new plan with no change at all, as OpenTofu does after reading the
 // live objects.
-var noNewChanges = fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan")
+var noNewChanges = fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan")
 
 // Scenario: An update that only fills in values known after apply agrees with no change
 //
@@ -816,7 +816,7 @@ func TestTheLiveObjectsNoLongerNeedAChangeTheApproverSaw(t *testing.T) {
 		After:  folder("Business units"),
 	}}}
 	res := startApply(t, apply{fresh: &fresh, answers: []fakecli.Rule{
-		fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan"),
+		fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan"),
 	}})
 	refusedForDifference(t, res)
 }
@@ -937,7 +937,7 @@ func TestRecordingTheLiveObjectsFails(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
-	mentions(t, lines[0], "nothing was applied to stage 1-resman", "the state may not have been updated", "Error: example failure")
+	mentions(t, lines[0], "nothing was applied to stage 2-project-factory", "the state may not have been updated", "Error: example failure")
 	nothingApplied(t, res)
 }
 
@@ -1130,8 +1130,8 @@ func TestTheRunPageSaysTheStageWasApplied(t *testing.T) {
 		t.Fatalf("the earlier text is not kept at the start of GITHUB_STEP_SUMMARY:\n%s", res.Summary)
 	}
 	rest := strings.TrimLeft(strings.TrimPrefix(res.Summary, earlier), "\n")
-	if !strings.HasPrefix(rest, "## Stage 1-resman: applied\n") && rest != "## Stage 1-resman: applied" {
-		t.Errorf("the earlier text is not followed by a section that starts with the line `## Stage 1-resman: applied`:\n%s", res.Summary)
+	if !strings.HasPrefix(rest, "## Stage 2-project-factory: applied\n") && rest != "## Stage 2-project-factory: applied" {
+		t.Errorf("the earlier text is not followed by a section that starts with the line `## Stage 2-project-factory: applied`:\n%s", res.Summary)
 	}
 }
 
@@ -1147,10 +1147,10 @@ func TestTheApplyFails(t *testing.T) {
 	}
 	found := false
 	for _, l := range errorLines(res.Stderr) {
-		found = found || strings.Contains(l, "tofu apply failed for stage 1-resman") && strings.Contains(l, "the state records what was done")
+		found = found || strings.Contains(l, "tofu apply failed for stage 2-project-factory") && strings.Contains(l, "the state records what was done")
 	}
 	if !found {
-		t.Errorf("stderr has no ::error:: line that says `tofu apply failed for stage 1-resman` and `the state records what was done`:\n%s", res.Stderr)
+		t.Errorf("stderr has no ::error:: line that says `tofu apply failed for stage 2-project-factory` and `the state records what was done`:\n%s", res.Stderr)
 	}
 	if !strings.Contains(res.Stderr, "Error: example failure") {
 		t.Errorf("OpenTofu's own output is not passed through:\n%s", res.Stderr)
@@ -1166,7 +1166,7 @@ func TestApplysEncryptionUsesTheStagesKey(t *testing.T) {
 state {
   method = method.unencrypted.plain
 }`
-	want := strings.ReplaceAll(encryption, stateKey, resman.key)
+	want := strings.ReplaceAll(encryption, stateKey, factory.key)
 	res := startApply(t, apply{env: map[string]string{"TF_ENCRYPTION": callers}})
 	for _, c := range tofuCalls(t, res) {
 		values := c.Lookup("TF_ENCRYPTION")
@@ -1195,7 +1195,7 @@ func TestNoRootInApplysText(t *testing.T) {
 		"applied":          {},
 		"wrong arguments":  {args: []string{"apply"}},
 		"missing settings": {unset: []string{"KEYRING", "PLANNED_GENERATION"}},
-		"key missing":      {answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}},
+		"key missing":      {answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}},
 		"ring unlistable":  {answers: []fakecli.Rule{listRefused}},
 		"malformed":        {env: map[string]string{"PLANNED_GENERATION": "latest"}},
 		"unknown stage":    {args: []string{"apply", "3-nothing"}},
@@ -1255,7 +1255,7 @@ func rwObtainedAt(res inproc.Result, account string) int {
 
 // Scenario: Apply finds the key by its label
 func TestApplyFindsTheKeyByItsLabel(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"t49-k3y1rs", "state-1-resman"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
 	res := startApply(t, apply{answers: []fakecli.Rule{listing(ring)}})
 	wantApplied(t, res)
 	want := encryptionWith("t49-k3y1rs")
@@ -1281,7 +1281,7 @@ func TestApplysKeyIsMissingOrTheRingCantBeListed(t *testing.T) {
 		rule fakecli.Rule
 		want string
 	}{
-		"key missing":    {listing(ringWithout("state-1-resman")), "tackler-role=state-1-resman"},
+		"key missing":    {listing(ringWithout("state-2-project-factory")), "tackler-role=state-2-project-factory"},
 		"listing fails":  {listRefused, cantList},
 		"listing is odd": {listNotJSON, cantList},
 	} {
@@ -1398,7 +1398,7 @@ const (
 )
 
 // laterStages are the later stages' directories, beside stage 0's.
-var laterStages = map[string]string{"tofu/1-resman/main.tf": applyMainTF, "tofu/2-workloads/main.tf": applyMainTF}
+var laterStages = map[string]string{"tofu/2-project-factory/main.tf": applyMainTF, "tofu/2-workloads/main.tf": applyMainTF}
 
 // noWorkloadsState answers that stage 2-workloads has no state, and gives its read-write
 // account's token.
@@ -1513,8 +1513,8 @@ func TestAnExistingStateIsLeftAlone(t *testing.T) {
 			}
 		}
 	}
-	if acts := actsAs(res, "tackler-resman-rw@example-seed.iam.gserviceaccount.com"); acts {
-		t.Errorf("tackler-resman-rw's access is obtained")
+	if acts := actsAs(res, "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"); acts {
+		t.Errorf("tackler-project-factory-rw's access is obtained")
 	}
 	for _, c := range calls(res, "tofu") {
 		if res.Rel(c.Dir) != stage0Dir {

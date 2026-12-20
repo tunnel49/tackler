@@ -10,7 +10,7 @@ import (
 )
 
 func TestWrongArgumentsPrintUsageAndExit2(t *testing.T) {
-	for _, args := range [][]string{nil, {"plan"}, {"applies", "1-resman"}, {"plan", "1-resman", "x"}, {"plan", "-refresh=true"}, {"-h", "plan"}} {
+	for _, args := range [][]string{nil, {"plan"}, {"applies", "2-project-factory"}, {"plan", "2-project-factory", "x"}, {"plan", "-refresh=true"}, {"-h", "plan"}} {
 		var out, errb bytes.Buffer
 		if code := stage.Main(run.Exec{}, "", "", args, nil, &out, &errb); code != 2 || strings.TrimSpace(errb.String()) != "usage: stage plan <stage>" {
 			t.Errorf("%q: %d %q", args, code, errb.String())
@@ -37,7 +37,7 @@ func without(env []string, name string) []string {
 func TestMissingSettingsAreNamedTogether(t *testing.T) {
 	var out, errb bytes.Buffer
 	env := without(without(valid(), "STATE_BUCKET"), "KEYRING")
-	code := stage.Main(run.Exec{}, "", "", []string{"plan", "1-resman"}, env, &out, &errb)
+	code := stage.Main(run.Exec{}, "", "", []string{"plan", "2-project-factory"}, env, &out, &errb)
 	if code != 1 || strings.TrimSpace(errb.String()) != "::error::missing settings: STATE_BUCKET, KEYRING" {
 		t.Fatalf("%d %q", code, errb.String())
 	}
@@ -47,7 +47,7 @@ func TestMissingSettingsAreNamedTogether(t *testing.T) {
 func TestAMalformedKeyRingIsNamedWithItsForm(t *testing.T) {
 	for _, ring := range []string{"example-ring", "projects/p/locations/l/keyRings/r/cryptoKeys/k", "projects//locations/l/keyRings/r"} {
 		var out, errb bytes.Buffer
-		code := stage.Main(run.Exec{}, "", "", []string{"plan", "1-resman"}, append(valid(), "KEYRING="+ring), &out, &errb)
+		code := stage.Main(run.Exec{}, "", "", []string{"plan", "2-project-factory"}, append(valid(), "KEYRING="+ring), &out, &errb)
 		if want := "::error::KEYRING must be projects/<project>/locations/<location>/keyRings/<ring>"; code != 1 || strings.TrimSpace(errb.String()) != want {
 			t.Errorf("%s: %d %q", ring, code, errb.String())
 		}

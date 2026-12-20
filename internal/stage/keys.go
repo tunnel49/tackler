@@ -68,7 +68,7 @@ func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 		return k, nil
 	}
 	stateKeys, appKeys := map[string]string{bootstrap: own}, map[string]string{}
-	for _, s := range stages[1:] {
+	for _, s := range keyStages[1:] {
 		// A later stage's key that isn't on the ring yet is left out: stage 0 names it.
 		if len(byRole["state-"+s]) == 0 {
 			continue

@@ -109,7 +109,7 @@ func TestAMalformedPlaceStopsThePlanBeforeAnyCall(t *testing.T) {
 
 // Scenario: A malformed place stops the plan before any call (the same stop in Apply)
 func TestAMalformedPlaceStopsApplyBeforeAnyCall(t *testing.T) {
-	res := startApply(t, apply{files: map[string]string{stageDir + "/state-place.json": `{"bucket": "iac-org-state", "prefix": "1-resman", "accounts": "iac-org", "extra": 1}`}})
+	res := startApply(t, apply{files: map[string]string{stageDir + "/state-place.json": `{"bucket": "iac-org-state", "prefix": "2-project-factory", "accounts": "iac-org", "extra": 1}`}})
 	msg := applyStopped(t, res)
 	mentions(t, msg, stageDir+"/state-place.json")
 	if len(res.Calls) != 0 {

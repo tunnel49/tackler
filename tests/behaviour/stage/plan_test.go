@@ -30,20 +30,20 @@ import (
 // KEYRING replaces STATE_KEY and the stage's key is key-1, found on the ring by its label
 // (keyring_test.go).
 const (
-	stage      = "1-resman"
-	stageDir   = "tofu/1-resman"
-	savedPlan  = "tofu/1-resman/plan.tfplan"
+	stage      = "2-project-factory"
+	stageDir   = "tofu/2-project-factory"
+	savedPlan  = "tofu/2-project-factory/plan.tfplan"
 	seed       = "example-seed"
 	bucket     = "example-state"
-	stateKey   = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-1"
-	account    = "tackler-resman-ro@example-seed.iam.gserviceaccount.com"
+	stateKey   = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/key-pf"
+	account    = "tackler-project-factory-ro@example-seed.iam.gserviceaccount.com"
 	generation = "1700000000000001"
 	token      = "ya29.example-token"
 
 	initStdout   = "OpenTofu has been successfully initialized!\n"
 	planStdout   = "Plan: 1 to add, 0 to change, 0 to destroy.\n"
 	noChangesOut = "No changes. Your infrastructure matches the configuration.\n"
-	stateMissing = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/1-resman/default.tfstate\n"
+	stateMissing = "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-gs://example-state/2-project-factory/default.tfstate\n"
 )
 
 // encryption is TF_ENCRYPTION exactly as design.md (Decision "Encryption") gives it.
@@ -159,11 +159,11 @@ func validEnv() map[string]string {
 	}
 }
 
-// run describes one run: a valid run of `stage plan 1-resman` unless changed.
+// run describes one run: a valid run of `stage plan 2-project-factory` unless changed.
 type run struct {
-	args    []string          // default: plan 1-resman
-	dirs    []string          // default: tofu/1-resman
-	account string            // default: the -ro account of 1-resman
+	args    []string          // default: plan 2-project-factory
+	dirs    []string          // default: tofu/2-project-factory
+	account string            // default: the -ro account of 2-project-factory
 	env     map[string]string // added to (or replacing) the valid settings
 	unset   []string
 	files   map[string]string // added to (or replacing) the valid files (appFiles)
@@ -507,7 +507,7 @@ func TestTheSeedProjectOrBucketIsMalformed(t *testing.T) {
 
 // Scenario: Unknown stage
 func TestUnknownStage(t *testing.T) {
-	for _, name := range []string{"3-nothing", "resman"} {
+	for _, name := range []string{"3-nothing", "factory"} {
 		t.Run(name, func(t *testing.T) {
 			res := start(t, run{args: []string{"plan", name}})
 			msg := stopped(t, res, "")
@@ -583,9 +583,9 @@ func TestTheReadOnlyAccessCantBeObtained(t *testing.T) {
 // keyOrBucketReads are words that name a key ring, a key or the bucket's settings in a call.
 var keyOrBucketReads = []string{"kms", "keyRings", "keyrings", "cryptoKeys", "buckets"}
 
-// handedTo is the object each stage reads from an earlier stage: stage 0's for 1-resman
-// (change stage-0-hands-on-units) and for 2-project-factory (change project-factory-reads-stage-0).
-var handedTo = map[string]string{"1-resman": handedOn, "2-project-factory": handedOn}
+// handedTo is the object each stage reads from an earlier stage: stage 0's for 2-project-factory
+// (change project-factory-reads-stage-0).
+var handedTo = map[string]string{"2-project-factory": handedOn}
 
 // onlyStateRead checks that every object a gcloud call names is s's state object (or the object
 // handed on to s), and that at least one call read it.
@@ -660,7 +660,7 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 
 // Scenario: Another stage's state is not read
 // (modified by change project-factory-reads-stage-0: stage 2 reads the object stage 0 hands on,
-// not stage 1's.)
+// not stage 1's; stage 1 is gone since change remove-stage-1.)
 func TestAnotherStagesStateIsNotRead(t *testing.T) {
 	res := startRO(t, run{args: []string{"plan", "2-project-factory"}, dirs: []string{"tofu/2-project-factory"}})
 	if res.Code != 0 {
@@ -748,7 +748,7 @@ func TestAmbientCredentialsAreNotPassedOn(t *testing.T) {
 	ambient := map[string]string{
 		"GOOGLE_APPLICATION_CREDENTIALS":         "/tmp/example-credentials.json",
 		"GOOGLE_CREDENTIALS":                     "{}",
-		"GOOGLE_IMPERSONATE_SERVICE_ACCOUNT":     "tackler-resman-rw@example-seed.iam.gserviceaccount.com",
+		"GOOGLE_IMPERSONATE_SERVICE_ACCOUNT":     "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com",
 		"GOOGLE_OAUTH_ACCESS_TOKEN":              "other",
 		"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE": "/tmp/example-override.json",
 		"ACTIONS_ID_TOKEN_REQUEST_URL":           "https://example.invalid/token",
@@ -887,7 +887,7 @@ func TestNoLockIsTaken(t *testing.T) {
 // about "any run" in "People read "stage", never "root"".
 var stopCauses = map[string]run{
 	"missing setting":   {unset: []string{"KEYRING"}},
-	"another identity":  {account: "tackler-resman-rw@example-seed.iam.gserviceaccount.com"},
+	"another identity":  {account: "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"},
 	"identity unusable": {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Exit: 1}, "gcloud", "auth", "print-access-token")}},
 	"no state":          {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}},
 	"state unreadable":  {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}},
@@ -907,12 +907,12 @@ var readOnlyStops = map[string]stop{
 	"missing setting":             {run{unset: []string{"KEYRING"}}, "KEYRING"},
 	"access refused":              {run{answers: []fakecli.Rule{refuse(account, false)}}, "can't act as " + account},
 	"no credential":               {run{answers: []fakecli.Rule{refuse(account, true)}}, "can't act as " + account},
-	"no state":                    {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
-	"no state, as gcloud says it": {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: gcloudNotFound("gs://example-state/1-resman/default.tfstate"), Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 1-resman has no state yet"},
-	"state unreadable":            {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "can't read the state of stage 1-resman"},
-	"init fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}}, "tofu init failed for stage 1-resman"},
-	"plan fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan")}}, "tofu plan failed for stage 1-resman"},
-	"show fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}}, "can't read the plan of stage 1-resman"},
+	"no state":                    {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 2-project-factory has no state yet"},
+	"no state, as gcloud says it": {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: gcloudNotFound("gs://example-state/2-project-factory/default.tfstate"), Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "stage 2-project-factory has no state yet"},
+	"state unreadable":            {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: HTTPError 403: forbidden\n", Exit: 1}, "gcloud", "storage", "objects", "describe")}}, "can't read the state of stage 2-project-factory"},
+	"init fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}}, "tofu init failed for stage 2-project-factory"},
+	"plan fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan")}}, "tofu plan failed for stage 2-project-factory"},
+	"show fails":                  {run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: show\n", Exit: 1}, "tofu", "show")}}, "can't read the plan of stage 2-project-factory"},
 }
 
 // Scenario: No writing command is called
@@ -1010,9 +1010,9 @@ state {
 
 // Scenario: No key, no run
 func TestNoKeyNoRun(t *testing.T) {
-	res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}})
+	res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "tackler-role=state-1-resman")
+	mentions(t, msg, "tackler-role=state-2-project-factory")
 	noTofu(t, res)
 	if reads := stateReads(res, stageNamed(stage)); len(reads) != 0 {
 		t.Errorf("the stage's state is read: %s", reads[0].Line())
@@ -1024,58 +1024,21 @@ func TestNoKeyNoRun(t *testing.T) {
 // Scenario: The stage has no state yet
 func TestTheStageHasNoStateYet(t *testing.T) {
 	res := startRO(t, run{answers: []fakecli.Rule{
-		fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate"),
+		fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", "gs://example-state/2-project-factory/default.tfstate"),
 	}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "stage 1-resman has no state yet", "needs an approved run that reads the live objects")
+	mentions(t, msg, "stage 2-project-factory has no state yet", "needs an approved run that reads the live objects")
 	noTofu(t, res)
 }
 
-// --- Requirement: Stage 1 is not planned before stage 0 has handed on (change stage-0-hands-on-units) ---
-
-// handedOn is the object stage 0 hands on, which stage 1's plan reads first.
+// handedOn is the object stage 0 hands on, which 2-project-factory's plan reads first (its own
+// scenarios are under "Stage 2 is not planned before stage 0 has handed on", below).
 const handedOn = "gs://example-state/outputs/0-bootstrap.json"
 
 // handedOnMissing answers a read of the handed-on object as gcloud does when it doesn't exist.
 var handedOnMissing = fakecli.Answer{
 	Stderr: "ERROR: (gcloud.storage.objects.describe) The following URLs matched no objects or files:\n-" + handedOn + "\n",
 	Exit:   1,
-}
-
-// Scenario: Stage 0 has handed nothing on yet
-func TestStage0HasHandedNothingOnYet(t *testing.T) {
-	res := startRO(t, run{answers: []fakecli.Rule{
-		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "objects", "describe", handedOn),
-		fakecli.Prefix(handedOnMissing, "gcloud", "storage", "cat", handedOn),
-	}})
-	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "stage 0 has handed nothing on yet", "apply stage 0 first")
-	for _, c := range calls(res, "tofu", "plan") {
-		t.Errorf("tofu plan run: %s", c.Line())
-	}
-}
-
-// Scenario: The handed-on object can't be read
-func TestTheHandedOnObjectCantBeRead(t *testing.T) {
-	denied := "ERROR: (gcloud.storage.objects.describe) [tackler-resman-ro@example-seed.iam.gserviceaccount.com] does not have permission to access b instance [example-state] (or it may not exist): storage.objects.get denied"
-	answer := fakecli.Answer{Stderr: denied + "\n", Exit: 1}
-	res := startRO(t, run{answers: []fakecli.Rule{
-		fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe", handedOn),
-		fakecli.Prefix(answer, "gcloud", "storage", "cat", handedOn),
-	}})
-	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, handedOn, "storage.objects.get denied")
-	noPlanCall(t, res)
-}
-
-// Scenario: The handed-on object is read with the read-only access
-func TestTheHandedOnObjectIsReadWithTheReadOnlyAccess(t *testing.T) {
-	res := startRO(t, run{})
-	if res.Code != 0 {
-		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
-	}
-	readAs(t, res, handedOn, stageNamed(stage))
-	wantPlanned(t, res, stage)
 }
 
 // readAs checks that object was read, and only with s's read-only access.
@@ -1195,7 +1158,7 @@ func TestThePlansTextIsShownUnderTheStagesName(t *testing.T) {
 	}})
 	sec := section(res.Summary, stage)
 	if sec == "" {
-		t.Fatalf("GITHUB_STEP_SUMMARY has no line `## Stage 1-resman`:\n%s", res.Summary)
+		t.Fatalf("GITHUB_STEP_SUMMARY has no line `## Stage 2-project-factory`:\n%s", res.Summary)
 	}
 	for _, line := range []string{"Changes: yes (modules: labels, repos)", "State generation: " + generation} {
 		if !hasLine(sec, line) {
@@ -1226,7 +1189,7 @@ func TestTheSummaryOfAPlanWithoutChanges(t *testing.T) {
 	res := start(t, run{answers: []fakecli.Rule{planNoChanges}})
 	sec := section(res.Summary, stage)
 	if sec == "" {
-		t.Fatalf("GITHUB_STEP_SUMMARY has no line `## Stage 1-resman`:\n%s", res.Summary)
+		t.Fatalf("GITHUB_STEP_SUMMARY has no line `## Stage 2-project-factory`:\n%s", res.Summary)
 	}
 	if !hasLine(sec, "Changes: none") {
 		t.Errorf("the stage's section has no line `Changes: none`:\n%s", sec)
@@ -1257,7 +1220,7 @@ func TestResultsAreAppendedNotOverwritten(t *testing.T) {
 	}
 	if !strings.HasPrefix(res.Summary, earlierSummary) {
 		t.Errorf("GITHUB_STEP_SUMMARY lost its earlier text:\n%s", res.Summary)
-	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 1-resman") {
+	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 2-project-factory") {
 		t.Errorf("the run's summary does not follow the earlier text:\n%s", res.Summary)
 	}
 }
@@ -1274,7 +1237,7 @@ func TestTheStateCantBeRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "gcloud", "storage", "objects", "describe")}})
 			msg := stopped(t, res, savedPlan)
-			mentions(t, msg, "can't read the state of stage 1-resman")
+			mentions(t, msg, "can't read the state of stage 2-project-factory")
 			noTofu(t, res)
 		})
 	}
@@ -1284,7 +1247,7 @@ func TestTheStateCantBeRead(t *testing.T) {
 func TestOpenTofuInitFails(t *testing.T) {
 	res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init")}})
 	msg := stopped(t, res, savedPlan)
-	mentions(t, msg, "tofu init failed for stage 1-resman")
+	mentions(t, msg, "tofu init failed for stage 2-project-factory")
 	if n := len(calls(res, "tofu", "plan")); n != 0 {
 		t.Errorf("tofu plan called %d times", n)
 	}
@@ -1298,7 +1261,7 @@ func TestOpenTofuPlanFails(t *testing.T) {
 				fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: code, Files: map[string]string{"plan.tfplan": "saved"}}, "tofu", "plan"),
 			}})
 			msg := stopped(t, res, savedPlan)
-			mentions(t, msg, "tofu plan failed for stage 1-resman")
+			mentions(t, msg, "tofu plan failed for stage 2-project-factory")
 			if res.Exists(savedPlan) {
 				t.Errorf("%s exists afterwards", savedPlan)
 			}
@@ -1315,7 +1278,7 @@ func TestReadingTheSavedPlanFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			res := startRO(t, run{answers: []fakecli.Rule{fakecli.Prefix(answer, "tofu", "show")}})
 			msg := stopped(t, res, savedPlan)
-			mentions(t, msg, "can't read the plan of stage 1-resman")
+			mentions(t, msg, "can't read the plan of stage 2-project-factory")
 			if res.Exists(savedPlan) {
 				t.Errorf("%s exists afterwards", savedPlan)
 			}
@@ -1363,7 +1326,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 		"all settings missing":   {unset: []string{"SEED_PROJECT", "STATE_BUCKET", "KEYRING", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}},
 		"malformed settings":     {env: map[string]string{"SEED_PROJECT": "Example Seed", "STATE_BUCKET": "gs://example-state", "KEYRING": "example-ring"}},
 		"unknown stage":          {args: []string{"plan", "3-nothing"}},
-		"malformed stage":        {args: []string{"plan", "resman"}},
+		"malformed stage":        {args: []string{"plan", "factory"}},
 		"no active account":      {account: "\n"},
 		"state not a number":     {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "x\n"}, "gcloud", "storage", "objects", "describe")}},
 		"plan not JSON":          {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "x\n"}, "tofu", "show")}},
@@ -1394,7 +1357,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-1", "retired"}, {"t49-k3y1rs", "state-1-resman"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-1", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
 	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1442,15 +1405,15 @@ func keyStopped(t *testing.T, res inproc.Result, s roStage) string {
 // Scenario: The stage's key is missing or doubled
 func TestTheStagesKeyIsMissingOrDoubled(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
-		res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-1-resman"))}})
+		res := startRO(t, run{answers: []fakecli.Rule{listing(ringWithout("state-2-project-factory"))}})
 		msg := keyStopped(t, res, stageNamed(stage))
-		mentions(t, msg, "tackler-role=state-1-resman", "example-ring")
+		mentions(t, msg, "tackler-role=state-2-project-factory", "example-ring")
 	})
 	t.Run("doubled", func(t *testing.T) {
-		ring := append(validRing(), ringKey{"key-1b", "state-1-resman"})
+		ring := append(validRing(), ringKey{"key-1b", "state-2-project-factory"})
 		res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 		msg := keyStopped(t, res, stageNamed(stage))
-		mentions(t, msg, "2 keys labelled tackler-role=state-1-resman", "key-1", "key-1b")
+		mentions(t, msg, "2 keys labelled tackler-role=state-2-project-factory", "key-1", "key-1b")
 	})
 }
 
@@ -1565,7 +1528,7 @@ func TestADoubledKeyStopsIt(t *testing.T) {
 func TestACallersKeyInputsAreReplaced(t *testing.T) {
 	r := bootstrapRun
 	r.env = map[string]string{
-		"TF_VAR_state_keys": `{"0-bootstrap" = "t49-other0", "1-resman" = "t49-other1", "2-workloads" = "t49-other2"}`,
+		"TF_VAR_state_keys": `{"0-bootstrap" = "t49-other0", "2-project-factory" = "t49-other1", "2-workloads" = "t49-other2"}`,
 		"TF_VAR_app_keys":   `{"readonly" = "t49-otherr", "repos" = "t49-otherp", "labels" = "t49-otherl", "planning" = "t49-othern"}`,
 	}
 	res := startRO(t, r)
@@ -1584,9 +1547,9 @@ func TestACallersKeyInputsAreReplaced(t *testing.T) {
 // Scenario: Other stages need and get no other key
 func TestOtherStagesNeedAndGetNoOtherKey(t *testing.T) {
 	res := startRO(t, run{
-		answers: []fakecli.Rule{listing([]ringKey{{"key-1", "state-1-resman"}})},
+		answers: []fakecli.Rule{listing([]ringKey{{"key-pf", "state-2-project-factory"}})},
 		env: map[string]string{
-			"TF_VAR_state_keys": `{"1-resman" = "t49-other1"}`,
+			"TF_VAR_state_keys": `{"2-project-factory" = "t49-other1"}`,
 			"TF_VAR_app_keys":   `{"readonly" = "t49-otherr"}`,
 		},
 	})

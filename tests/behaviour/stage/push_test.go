@@ -90,7 +90,7 @@ func TestAPlanThatDeploysNoImagePushesNothing(t *testing.T) {
 		wantStage2Applied(t, res)
 		noRegistryRequests(t, res.reg)
 	})
-	t.Run("stage 1", func(t *testing.T) {
+	t.Run("2-project-factory", func(t *testing.T) {
 		reg := registry.New(t)
 		res := startApply(t, apply{registry: reg.URL()})
 		wantApplied(t, res)

@@ -246,7 +246,7 @@ func TestUntaintInAStageWithoutModuleCredentials(t *testing.T) {
 		answers: []fakecli.Rule{
 			fakecli.Prefix(fakecli.Answer{Stdout: pulledState([]stateEntry{{typ: "google_folder", name: "units", tainted: true}})}, "tofu", "state", "pull").In(stageDir),
 			fakecli.Prefix(fakecli.Answer{Stdout: "Resource instance google_folder.units has been successfully untainted.\n"}, "tofu", "untaint").In(stageDir),
-			fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 1-resman"}}, "tofu", "plan").In(stageDir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanNone, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan").In(stageDir),
 		},
 	})
 	wantApplied(t, res)

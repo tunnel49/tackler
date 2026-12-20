@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	seed      = "example-seed"
-	bucket    = "example-state"
-	resmanRO  = "tackler-resman-ro@example-seed.iam.gserviceaccount.com"
-	resmanTok = "ya29.resman"
-	stateKey  = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/example-key"
+	seed       = "example-seed"
+	bucket     = "example-state"
+	factoryRO  = "tackler-project-factory-ro@example-seed.iam.gserviceaccount.com"
+	factoryTok = "ya29.factory"
+	stateKey   = "projects/example-seed/locations/europe-north1/keyRings/example-ring/cryptoKeys/example-key"
 )
 
 func planSettings() map[string]string {
@@ -28,33 +28,33 @@ func planSettings() map[string]string {
 var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--location=europe-north1", "--project=example-seed",
 	"--format=json(name,labels)"}
 
-// ringListing is the key ring's listing: stateKey is labelled the state key of 1-resman.
-const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-1-resman"}},
+// ringListing is the key ring's listing: stateKey is labelled the state key of 2-project-factory.
+const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
   {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
-  {"name": "` + ring + `/cryptoKeys/key-pf", "labels": {"tackler-role": "state-2-project-factory"}},
+  {"name": "` + ring + `/cryptoKeys/key-1", "labels": {"tackler-role": "state-1-resman"}},
   {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
 
 var (
-	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + resmanRO}
-	describeCall = []string{"storage", "objects", "describe", "gs://example-state/1-resman/default.tfstate",
-		"--format=value(generation)", "--impersonate-service-account=" + resmanRO}
-	// handedOnCall reads the object stage 0 hands on (change stage-0-hands-on-units): stage 1 only.
+	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRO}
+	describeCall = []string{"storage", "objects", "describe", "gs://example-state/2-project-factory/default.tfstate",
+		"--format=value(generation)", "--impersonate-service-account=" + factoryRO}
+	// handedOnCall reads the object stage 0 hands on (change project-factory-reads-stage-0): 2-project-factory only.
 	handedOnCall = []string{"storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
-		"--format=value(generation)", "--impersonate-service-account=" + resmanRO}
+		"--format=value(generation)", "--impersonate-service-account=" + factoryRO}
 	initCall = []string{"init", "-input=false", "-no-color", "-lock=false",
-		"-backend-config=bucket=example-state", "-backend-config=prefix=1-resman"}
+		"-backend-config=bucket=example-state", "-backend-config=prefix=2-project-factory"}
 	planCall = []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false",
 		"-detailed-exitcode", "-out=plan.tfplan"}
 	showCall = []string{"show", "-json", "plan.tfplan"}
 )
 
-// resmanFake answers the calls of stage 1-resman; planExit is tofu plan's exit code.
-func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake {
+// factoryFake answers the calls of stage 2-project-factory; planExit is tofu plan's exit code.
+func factoryFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake {
 	f := fakecli.InProcess(t)
 	f.Answer(t, extra...)
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
-		fakecli.Exact(fakecli.Answer{Stdout: resmanTok + "\n"}, "gcloud", tokenCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: factoryTok + "\n"}, "gcloud", tokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "42\n"}, "gcloud", describeCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "43\n"}, "gcloud", handedOnCall...),
 		fakecli.Exact(fakecli.Answer{}, "tofu", initCall...),
@@ -64,9 +64,9 @@ func resmanFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fake
 	return f
 }
 
-func planResman(t *testing.T, f *fakecli.Fake) inproc.Result {
-	return runStage(t, f, options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
-		Env: planSettings(), Dirs: []string{"tofu/1-resman"}}})
+func planFactory(t *testing.T, f *fakecli.Fake) inproc.Result {
+	return runStage(t, f, options{Args: []string{"plan", "2-project-factory"}, Invocation: inproc.Invocation{
+		Env: planSettings(), Dirs: []string{"tofu/2-project-factory"}}})
 }
 
 func callLines(res inproc.Result) []string {
@@ -94,7 +94,7 @@ func wantCalls(t *testing.T, res inproc.Result, want ...[]string) {
 }
 
 func TestCallsOfAStageWithChanges(t *testing.T) {
-	res := planResman(t, resmanFake(t, 2))
+	res := planFactory(t, factoryFake(t, 2))
 	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall, showCall)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
@@ -102,13 +102,13 @@ func TestCallsOfAStageWithChanges(t *testing.T) {
 }
 
 func TestCallsOfAStageWithoutChanges(t *testing.T) {
-	res := planResman(t, resmanFake(t, 0))
+	res := planFactory(t, factoryFake(t, 0))
 	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall)
 }
 
 func TestNoStateStopsAfterTheStateRead(t *testing.T) {
-	f := resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", describeCall...))
-	res := planResman(t, f)
+	f := factoryFake(t, 2, fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", describeCall...))
+	res := planFactory(t, f)
 	wantCalls(t, res, listCall, tokenCall, describeCall)
 	if res.Code != 1 {
 		t.Fatalf("exit %d", res.Code)
@@ -116,7 +116,7 @@ func TestNoStateStopsAfterTheStateRead(t *testing.T) {
 }
 
 func TestEveryGcloudCallButTheListingImpersonatesOnce(t *testing.T) {
-	res := planResman(t, resmanFake(t, 2))
+	res := planFactory(t, factoryFake(t, 2))
 	for _, c := range res.Calls {
 		if c.Program != "gcloud" {
 			continue
@@ -131,7 +131,7 @@ func TestEveryGcloudCallButTheListingImpersonatesOnce(t *testing.T) {
 		for _, a := range c.Args {
 			if strings.HasPrefix(a, "--impersonate-service-account=") {
 				n++
-				if a != "--impersonate-service-account="+resmanRO {
+				if a != "--impersonate-service-account="+factoryRO {
 					t.Errorf("%s impersonates another account", c.Line())
 				}
 			}
@@ -154,7 +154,7 @@ func TestAListingThatFailsStopsWithItsCause(t *testing.T) {
 		"not JSON": {fakecli.Answer{Stdout: "key-1\n"}, "the listing is not a JSON list of the ring's keys"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res := planResman(t, resmanFake(t, 2, fakecli.Exact(c.answer, "gcloud", listCall...)))
+			res := planFactory(t, factoryFake(t, 2, fakecli.Exact(c.answer, "gcloud", listCall...)))
 			wantCalls(t, res, listCall)
 			if res.Code != 1 || strings.TrimSpace(res.Stderr) != prefix+c.want {
 				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
@@ -166,15 +166,15 @@ func TestAListingThatFailsStopsWithItsCause(t *testing.T) {
 // Scenario "The stage's key is missing or doubled" (stage-plan): found by its label, or stopped
 // before the read-only access.
 func TestAMissingKeyStopsAfterTheListing(t *testing.T) {
-	res := planResman(t, resmanFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)))
+	res := planFactory(t, factoryFake(t, 2, fakecli.Exact(fakecli.Answer{Stdout: "[]"}, "gcloud", listCall...)))
 	wantCalls(t, res, listCall)
-	if want := "::error::no key labelled tackler-role=state-1-resman on key ring " + ring; res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
+	if want := "::error::no key labelled tackler-role=state-2-project-factory on key ring " + ring; res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
 		t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
 	}
 }
 
 func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
-	prefix := "::error::can't act as " + resmanRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + resmanRO + ": "
+	prefix := "::error::can't act as " + factoryRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + factoryRO + ": "
 	for name, tc := range map[string]struct {
 		answer fakecli.Answer
 		why    string
@@ -184,7 +184,7 @@ func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 	} {
 		answer, want := tc.answer, prefix+tc.why
 		t.Run(name, func(t *testing.T) {
-			res := planResman(t, resmanFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
+			res := planFactory(t, factoryFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
 			wantCalls(t, res, listCall, tokenCall)
 			if res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
 				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
@@ -194,17 +194,17 @@ func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 }
 
 func TestTokenIsMaskedFirstAndShownNowhere(t *testing.T) {
-	res := planResman(t, resmanFake(t, 2))
+	res := planFactory(t, factoryFake(t, 2))
 	first, _, _ := strings.Cut(res.Stdout, "\n")
-	if first != "::add-mask::"+resmanTok {
+	if first != "::add-mask::"+factoryTok {
 		t.Fatalf("first stdout line %q", first)
 	}
-	if strings.Count(res.Stdout, resmanTok) != 1 || strings.Contains(res.Stderr, resmanTok) ||
-		strings.Contains(res.Output, resmanTok) || strings.Contains(res.Summary, resmanTok) {
+	if strings.Count(res.Stdout, factoryTok) != 1 || strings.Contains(res.Stderr, factoryTok) ||
+		strings.Contains(res.Output, factoryTok) || strings.Contains(res.Summary, factoryTok) {
 		t.Errorf("token shown: stdout %q stderr %q", res.Stdout, res.Stderr)
 	}
 	for _, c := range res.Calls {
-		if strings.Contains(strings.Join(c.Args, " "), resmanTok) {
+		if strings.Contains(strings.Join(c.Args, " "), factoryTok) {
 			t.Errorf("token in arguments: %s", c.Line())
 		}
 	}
@@ -215,8 +215,8 @@ func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 	env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = "/creds.json"
 	env["STATE_KEY_2_WORKLOADS"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
 	env["STATE_KEY"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
-	res := runStage(t, resmanFake(t, 2), options{Args: []string{"plan", "1-resman"}, Invocation: inproc.Invocation{
-		Env: env, Dirs: []string{"tofu/1-resman"}}})
+	res := runStage(t, factoryFake(t, 2), options{Args: []string{"plan", "2-project-factory"}, Invocation: inproc.Invocation{
+		Env: env, Dirs: []string{"tofu/2-project-factory"}}})
 	for _, c := range res.Calls {
 		if c.Program != "gcloud" {
 			continue
@@ -254,7 +254,7 @@ func fullListing() string {
 func runRules(changed string) []fakecli.Rule {
 	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
-	for _, stage := range []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"} {
+	for _, stage := range []string{"0-bootstrap", "2-project-factory", "2-project-factory", "2-workloads"} {
 		_, name, _ := strings.Cut(stage, "-")
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
 		exit := 0
@@ -276,15 +276,15 @@ func runRules(changed string) []fakecli.Rule {
 }
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
-	res := runStage(t, runFake(t, "1-resman"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/1-resman", "tofu/2-workloads"}, Files: appFiles(t)}})
+	res := runStage(t, runFake(t, "2-project-factory"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
+		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/2-project-factory", "tofu/2-workloads"}, Files: appFiles(t)}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	// Each call belongs to one stage; the stages' calls come in order, none of stage 2.
 	marks := []struct{ stage, account, key string }{
 		{"0-bootstrap", "tackler-bootstrap-ro", "key-0"},
-		{"1-resman", "tackler-resman-ro", "key-1"},
+		{"2-project-factory", "tackler-project-factory-ro", "key-1"},
 		{"2-workloads", "tackler-workloads-ro", "key-2"},
 	}
 	seen := -1
@@ -319,7 +319,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 12 { // a listing and 4 calls for stage 0, a listing and 6 for stage 1
+	if len(res.Calls) != 12 { // a listing and 4 calls for stage 0, a listing and 6 for 2-project-factory
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }
