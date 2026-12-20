@@ -1,0 +1,10 @@
+{
+  "bucket": "iac-stage-state",
+  "prefix": "2-project-factory",
+  "accounts": "iac-pf",
+  "from": {
+    "bucket": "state",
+    "prefix": "2-project-factory",
+    "accounts": "tackler-project-factory"
+  }
+}
