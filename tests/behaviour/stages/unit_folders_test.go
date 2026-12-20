@@ -1,7 +1,7 @@
-// Behaviour tests for stage 1, one per scenario of the unit-folders spec
-// (openspec/specs/unit-folders/spec.md). Each runs the scenario's
-// .tftest.hcl in tests/behaviour/stages/1-resman/ with stand-in providers, as stages_test.go
-// describes.
+// Behaviour tests for the unit folders, one per scenario of the unit-folders spec
+// (openspec/specs/unit-folders/spec.md). Each runs the scenario's .tftest.hcl in
+// tests/behaviour/stages/<stage>/ with stand-in providers, as stages_test.go describes, or reads
+// the stage's code.
 package stages_test
 
 import (
@@ -9,14 +9,14 @@ import (
 	"testing"
 )
 
-// Requirement: Stage 1 makes a folder for each unit
+// Requirement: Stage 0 makes a folder for each unit
 
 // Scenario: Each unit gets a folder inside units
 func TestEachUnitGetsAFolderInsideUnits(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Each unit gets a folder inside units",
-		stage: "1-resman",
+		stage: "0-bootstrap",
 		file:  "unit-folders.tftest.hcl",
 		units: "weave-and-lab.project-factory",
 	})
@@ -27,7 +27,7 @@ func TestMainsUnitStays(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Main's unit stays",
-		stage: "1-resman",
+		stage: "0-bootstrap",
 		file:  "main-unit-stays.tftest.hcl",
 	})
 }
