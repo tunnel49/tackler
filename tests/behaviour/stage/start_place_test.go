@@ -59,3 +59,60 @@ func TestALaterStagesMissingStateIsStartedAtItsOwnPlace(t *testing.T) {
 		t.Errorf("the state of %s was started with %d inits and %d applies, want one each; calls:\n%s", pfStage, inits, applied, callList(res))
 	}
 }
+
+// Scenario: A state still at the place it moves from is left alone
+func TestAStateStillAtThePlaceItMovesFromIsLeftAlone(t *testing.T) {
+	files := map[string]string{"tofu/2-project-factory/main.tf": applyMainTF, placeFile: movePlace}
+	res := startStage0ApplyWith(t, nil, files, []fakecli.Rule{
+		bucketListing,
+		fakecli.Prefix(fakecli.Answer{Stdout: pfNewRWTok + "\n"}, "gcloud", impersonate(pfNewRW)...),
+		fakecli.Prefix(fakecli.Answer{Stdout: pfOldRWTok + "\n"}, "gcloud", impersonate(pfOldRW)...),
+		fakecli.Prefix(fakecli.Answer{Stderr: newMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", newObject),
+		fakecli.Prefix(fakecli.Answer{Stdout: oldGen + "\n"}, "gcloud", "storage", "objects", "describe", oldObject),
+	})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	if started := startCalls(res, pfStage); len(started) > 0 {
+		t.Errorf("a state is started: %s", started[0].Line())
+	}
+	read := false
+	for _, c := range res.Calls {
+		if c.Is("gcloud", "storage", "objects", "describe", oldObject) {
+			read = true
+		}
+	}
+	if !read {
+		t.Errorf("the state at the place it moves from, %s, was not looked for; calls:\n%s", oldObject, callList(res))
+	}
+}
+
+// Scenario: Stage 0 at its own place finds the later stages' states
+func TestStage0AtItsOwnPlaceFindsTheLaterStagesStates(t *testing.T) {
+	const orgRW = "iac-org-rw@example-seed.iam.gserviceaccount.com"
+	files := map[string]string{
+		"tofu/0-bootstrap/state-place.json": `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}` + "\n",
+		"tofu/2-project-factory/main.tf":    applyMainTF,
+		placeFile:                           pfOnlyPlace,
+		"tofu/2-workloads/main.tf":          applyMainTF,
+	}
+	res := startStage0ApplyWith(t, nil, files, append([]fakecli.Rule{
+		bucketListing,
+		fakecli.Prefix(fakecli.Answer{Stdout: "ya29.token-iac-org-rw\n"}, "gcloud", impersonate(orgRW)...),
+		fakecli.Prefix(fakecli.Answer{Stdout: pfNewRWTok + "\n"}, "gcloud", impersonate(pfNewRW)...),
+	}, laterRWTokens()...))
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	for _, c := range res.Calls {
+		if c.Is("gcloud", "storage", "objects", "describe") && slices.Contains(c.Args, "--impersonate-service-account="+orgRW) &&
+			!slices.Contains(c.Args, "gs://t49-orgxyz/0-org-setup/default.tfstate") {
+			t.Errorf("a later stage's state is read as %s: %s", orgRW, c.Line())
+		}
+	}
+	for _, prefix := range []string{pfStage, "2-workloads"} {
+		if started := startCalls(res, prefix); len(started) > 0 {
+			t.Errorf("a state is started: %s", started[0].Line())
+		}
+	}
+}
