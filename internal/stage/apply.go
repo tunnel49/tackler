@@ -284,7 +284,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, "stage "+stage+" was applied, but the run page can't be written: "+oneLine(err))
 	}
 	if stage == bootstrap {
-		if msg := j.startStates(cfg, env, as, gcloud, stderr); msg != "" {
+		if msg := j.startStates(cfg, env, gcloud, stderr); msg != "" {
 			return stop(stderr, "stage "+stage+" was applied, but "+msg)
 		}
 	}
@@ -301,31 +301,47 @@ var (
 
 // startStates starts the empty state of each later stage that has none, after stage 0 is
 // applied (openspec/specs/stage-apply, "Stage 0's Apply starts a later stage's missing state").
-// Whether a state exists is read with stage 0's access (as0); a missing one is started as the
-// later stage's own read-write account, with its own key.
-func (j job) startStates(cfg applyConfig, env []string, as0 string, gcloud func(...string) (run.Result, error), stderr io.Writer) string {
+// Each later stage's state is looked for, and a missing one started, at the place the stage
+// names, as its own read-write account, with its own key; a state still at the place the stage
+// moves from counts as its state ("A later stage's state is looked for and started at its own
+// place"). An attempt that fails, looking or starting, is tried again after StartWait.
+func (j job) startStates(cfg applyConfig, env []string, gcloud func(...string) (run.Result, error), stderr io.Writer) string {
 	for _, later := range stages[1:] {
 		if !j.known(later) {
 			continue
 		}
-		state, err := gcloud("storage", "objects", "describe", "gs://"+cfg.bucket+"/"+later+"/default.tfstate", "--format=value(generation)", as0)
-		if err == nil && state.Code == 0 {
-			continue
+		place, err := ReadPlace(j.path(filepath.Join("tofu", later)), later)
+		if err != nil {
+			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}
-		if err != nil || !noObject(state.Stderr) {
-			return "the state of stage " + later + " can't be read: " + state.Failed(err).Error()
+		at, from, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+		if err != nil {
+			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}
 		var last error
+		started := false
 		for try := 0; try < startTries; try++ {
 			if try > 0 {
 				time.Sleep(StartWait)
 			}
-			if last = j.startState(later, cfg, env, gcloud); last == nil {
+			var token string
+			var has bool
+			if token, has, last = hasState(at, from, cfg.seed, gcloud); last != nil || has {
+				if last == nil {
+					break
+				}
+				continue
+			}
+			if last = j.startState(later, at, token, cfg, env, gcloud); last == nil {
+				started = true
 				break
 			}
 		}
 		if last != nil {
 			return fmt.Sprintf("the empty state of stage %s could not be started (%d attempts): %v", later, startTries, last)
+		}
+		if !started {
+			continue
 		}
 		if err := runpage.Append(j.path(cfg.summary), stderr, "## Stage "+later+": state started\n\nStage 0's Apply started the empty state of stage "+later+".\n"); err != nil {
 			return "the empty state of stage " + later + " was started, but the run page can't be written: " + oneLine(err)
@@ -334,19 +350,55 @@ func (j job) startStates(cfg applyConfig, env []string, as0 string, gcloud func(
 	return ""
 }
 
+// hasState tells whether a stage has a state at its place at, or at the place from it moves
+// from (nil if none), each read as that place's read-write account; it gives the token of at's.
+func hasState(at where, from *where, seed string, gcloud func(...string) (run.Result, error)) (string, bool, error) {
+	token, as, err := mint(at.account("rw", seed), gcloud)
+	if err != nil {
+		return "", false, err
+	}
+	found, err := exists(at.object(), as, gcloud)
+	if err != nil || found || from == nil {
+		return token, found, err
+	}
+	_, fromAs, err := mint(from.account("rw", seed), gcloud)
+	if err != nil {
+		return "", false, err
+	}
+	found, err = exists(from.object(), fromAs, gcloud)
+	return token, found, err
+}
+
+// mint gets a token acting as account, and the argument that makes gcloud act as it.
+func mint(account string, gcloud func(...string) (run.Result, error)) (string, string, error) {
+	as := "--impersonate-service-account=" + account
+	tok, err := gcloud("auth", "print-access-token", as)
+	token := strings.TrimSpace(tok.Stdout)
+	if f := tok.Failed(err); f != nil || token == "" {
+		return "", "", fmt.Errorf("can't act as %s: %w", account, orEmpty(f, "gcloud printed no token"))
+	}
+	return token, as, nil
+}
+
+// exists tells whether object exists, read with gcloud acting as as.
+func exists(object, as string, gcloud func(...string) (run.Result, error)) (bool, error) {
+	state, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
+	if err == nil && state.Code == 0 {
+		return true, nil
+	}
+	if err == nil && noObject(state.Stderr) {
+		return false, nil
+	}
+	return false, fmt.Errorf("the state %s can't be read: %w", object, state.Failed(err))
+}
+
 // startState makes one attempt to start stage's empty state: a configuration with no resource,
-// applied with the gcs backend at the stage's prefix, as its read-write account, with its key.
-func (j job) startState(stage string, cfg applyConfig, env []string, gcloud func(...string) (run.Result, error)) error {
+// applied with the gcs backend at its place at, with token (its read-write account's) and its
+// key.
+func (j job) startState(stage string, at where, token string, cfg applyConfig, env []string, gcloud func(...string) (run.Result, error)) error {
 	keys, _, err := listKeys(cfg.keyring, stage, gcloud)
 	if err != nil {
 		return err
-	}
-	_, name, _ := strings.Cut(stage, "-")
-	account := "tackler-" + name + "-rw@" + cfg.seed + ".iam.gserviceaccount.com"
-	tok, err := gcloud("auth", "print-access-token", "--impersonate-service-account="+account)
-	token := strings.TrimSpace(tok.Stdout)
-	if f := tok.Failed(err); f != nil || token == "" {
-		return fmt.Errorf("can't act as %s: %w", account, orEmpty(f, "gcloud printed no token"))
 	}
 	dir, err := os.MkdirTemp("", "tackler-start-")
 	if err != nil {
@@ -358,7 +410,7 @@ func (j job) startState(stage string, cfg applyConfig, env []string, gcloud func
 	}
 	tofuEnv := TofuEnvironment(env, token, Keys{State: keys.State}, nil)
 	for _, args := range [][]string{
-		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + cfg.bucket, "-backend-config=prefix=" + stage},
+		{"init", "-input=false", "-no-color", "-backend-config=bucket=" + at.bucket, "-backend-config=prefix=" + at.prefix},
 		{"apply", "-input=false", "-no-color", "-auto-approve"},
 	} {
 		res, err := j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv})

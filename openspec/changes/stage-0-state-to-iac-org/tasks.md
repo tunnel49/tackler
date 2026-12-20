@@ -1,9 +1,9 @@
 ## 1. Stage 0's Apply finds and starts later states at their own places
 
-- [ ] 1.1 Scenario "A later stage's missing state is started at its own place"
+- [x] 1.1 Scenario "A later stage's missing state is started at its own place"
 - [ ] 1.2 Scenario "A state still at the place it moves from is left alone"
 - [ ] 1.3 Scenario "Stage 0 at its own place finds the later stages' states"
-- [ ] 1.4 Scenario "An existing state is left alone" (no longer forbids obtaining a later stage's read-write access)
+- [x] 1.4 Scenario "An existing state is left alone" (no longer forbids obtaining a later stage's read-write access)
 
 ## 2. Stage 0 moves
 

@@ -1504,22 +1504,30 @@ func TestALaterStagesStateGcloudSaysIsNotFoundIsStarted(t *testing.T) {
 }
 
 // Scenario: An existing state is left alone
+// (Each later stage's state is looked for as its own read-write account, at its own place:
+// "A later stage's state is looked for and started at its own place".)
 func TestAnExistingStateIsLeftAlone(t *testing.T) {
-	res := startStage0ApplyWith(t, nil, laterStages, nil)
-	for _, account := range otherRWAccounts[1:] {
-		for _, c := range res.Calls {
-			if c.Is("gcloud", impersonate(account)...) {
-				t.Errorf("%s's access is obtained: %s", account, c.Line())
-			}
-		}
+	res := startStage0ApplyWith(t, nil, laterStages, laterRWTokens())
+	if res.Code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	if acts := actsAs(res, "tackler-project-factory-rw@example-seed.iam.gserviceaccount.com"); acts {
-		t.Errorf("tackler-project-factory-rw's access is obtained")
+	for _, prefix := range []string{"2-project-factory", "2-workloads"} {
+		if started := startCalls(res, prefix); len(started) > 0 {
+			t.Errorf("a state is started: %s", started[0].Line())
+		}
 	}
 	for _, c := range calls(res, "tofu") {
 		if res.Rel(c.Dir) != stage0Dir {
 			t.Errorf("%s runs in %s, want only %s", c.Line(), res.Rel(c.Dir), stage0Dir)
 		}
+	}
+}
+
+// laterRWTokens give the later stages' read-write accounts their tokens.
+func laterRWTokens() []fakecli.Rule {
+	return []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stdout: "ya29.token-pf-rw\n"}, "gcloud", impersonate("tackler-project-factory-rw@example-seed.iam.gserviceaccount.com")...),
+		fakecli.Prefix(fakecli.Answer{Stdout: workloadsRWToken + "\n"}, "gcloud", impersonate(workloadsRW)...),
 	}
 }
 
