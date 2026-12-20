@@ -199,7 +199,7 @@ func TestApplysWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 	// The permissions: blocks, by where they are: the workflow's, or a job's direct key.
 	want := map[string]string{
 		"":             "contents: read",
-		"apply":        "actions: read; contents: read; id-token: write",
+		"apply":        "actions: write; contents: read; id-token: write",
 		"cancel-plans": "actions: write; contents: read",
 	}
 	jobs := map[int]string{} // line number of a job's direct key -> the job
@@ -290,15 +290,16 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 	}
 
 	operator := stepRunning(t, ss, "require-operator")
+	requeue := stepRunning(t, ss, "requeue-plans")
 	check := stepRunning(t, ss, "plan-id check-run")
 	download := stepUsing(t, ss, "actions/download-artifact")
 	open := stepRunning(t, ss, "plan-id open")
 	auth := stepUsing(t, ss, "google-github-actions/auth")
 	apply := stepRunning(t, ss, "stage apply")
-	order := []int{0, 1, operator, check, download, open, auth, apply}
+	order := []int{0, 1, operator, requeue, check, download, open, auth, apply}
 	for i := 1; i < len(order); i++ {
 		if order[i] >= 0 && order[i-1] >= 0 && order[i] <= order[i-1] {
-			t.Errorf("the steps are not in order: checkout, toolchain, require-operator, plan-id check-run, download-artifact, plan-id open, auth, stage apply (step indexes %v)", order)
+			t.Errorf("the steps are not in order: checkout, toolchain, require-operator, requeue-plans, plan-id check-run, download-artifact, plan-id open, auth, stage apply (step indexes %v)", order)
 			break
 		}
 	}
@@ -615,5 +616,29 @@ func TestApplysFirstJobCancelsThePlanRuns(t *testing.T) {
 	}
 	if v, ok := ss[3].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
 		t.Errorf("line %d: the step that runs cancel-plans gets GITHUB_TOKEN %q (set %v), want ${{ github.token }} through env:", ss[3].start, v, ok)
+	}
+}
+
+// --- Requirement: Apply re-runs the Plans that arrived after it started
+
+// Scenario: Apply re-runs the late Plans behind itself
+func TestApplyRerunsTheLatePlansBehindItself(t *testing.T) {
+	_, lines := read(t, applyWorkflow)
+	ss := steps(job(t, lines, "apply"))
+	operator := stepRunning(t, ss, "require-operator")
+	requeue := stepRunning(t, ss, "requeue-plans")
+	if operator < 0 || requeue < 0 {
+		t.FailNow()
+	}
+	if operator != 2 || requeue != 3 {
+		t.Errorf("the job apply runs require-operator as step %d and requeue-plans as step %d, want them right after the checkout and the toolchain (2 and 3)", operator, requeue)
+	}
+	if v, ok := ss[requeue].block("env", "GITHUB_TOKEN"); !ok || expr(v) != "${{ github.token }}" {
+		t.Errorf("line %d: the step that runs requeue-plans gets GITHUB_TOKEN %q (set %v), want ${{ github.token }} through env:", ss[requeue].start, v, ok)
+	}
+	for _, s := range steps(job(t, lines, "cancel-plans")) {
+		if run, _ := s.field("run"); strings.Contains(run, "requeue-plans") {
+			t.Errorf("line %d: the job cancel-plans runs requeue-plans", s.start)
+		}
 	}
 }
