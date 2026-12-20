@@ -65,7 +65,7 @@ tests, with no Google, GitHub or Gandi credential and no call to them.
 
 #### Scenario: The stage tests run without credentials
 - **WHEN** the behaviour tests run with no Google credential in the environment
-- **THEN** the tests of stage 0's and stage 1's planned access run and pass
+- **THEN** the tests of stage 0's planned access run and pass
 
 ### Requirement: Stage code grants access one member at a time
 Every stage's code SHALL grant access only with resources that add one member to one role on
@@ -236,18 +236,14 @@ gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler
 - **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels
 - **THEN** the plan updates the seed project in place, changing only its display name, and destroys nothing
 
-### Requirement: A stage reads only its inputs and what an earlier stage hands on while it is planned
+### Requirement: A stage reads only its inputs and what stage 0 hands on while it is planned
 No stage's code SHALL read Google Cloud, GitHub or Gandi while it is planned. What a stage needs
-to know about existing objects SHALL come from its inputs or from values an earlier stage hands
-on in the state bucket.
+to know about existing objects SHALL come from its inputs or from values stage 0 hands on in
+the state bucket.
 
 #### Scenario: Stage 0 has no data source
 - **WHEN** the code under `tofu/0-bootstrap/` is read
 - **THEN** it declares no data source of the Google, GitHub or Gandi providers
-
-#### Scenario: Stage 1 reads only what stage 0 handed on
-- **WHEN** the code under `tofu/1-resman/` is read
-- **THEN** its only data source of the Google, GitHub or Gandi providers reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
 
 #### Scenario: Stage 2 reads only what stage 0 hands on
 - **WHEN** the code under `tofu/2-project-factory/` is read, its modules included

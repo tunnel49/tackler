@@ -466,27 +466,6 @@ NOT reach OpenTofu, whether or not the stage declares that input.
 - **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings and `TF_VAR_seed_project=other-seed`, `TF_VAR_org_id=999` and `TF_VAR_billing_account=FFFFFF-FFFFFF-FFFFFF` in its environment, and again a valid run is made with the same three in its environment and `tofu/2-project-factory/` declaring none of the table's inputs
 - **THEN** OpenTofu gets `seed_project` = `example-seed`, `org_id` = `111122223333` and `billing_account` = `0A0A0A-1B1B1B-2C2C2C` (the first time), and none of `other-seed`, `999` and `FFFFFF-FFFFFF-FFFFFF` reaches OpenTofu either time
 
-### Requirement: Stage 1 is not planned before stage 0 has handed on
-When stage 0's handed-on object `outputs/0-bootstrap.json` does not exist in the state bucket,
-`stage plan 2-project-factory` SHALL stop, saying that stage 0 has handed nothing on yet and must be
-applied first, and SHALL NOT run `tofu plan`. When the object can't be read for any other
-reason, it SHALL stop, naming the object and the error, and SHALL NOT run `tofu plan`. It SHALL
-read the object with the stage's read-only access.
-
-#### Scenario: Stage 0 has handed nothing on yet
-- **WHEN** a valid run is made but `gs://example-state/outputs/0-bootstrap.json` does not exist
-- **THEN** it stops with a message that contains `stage 0 has handed nothing on yet` and `apply stage 0 first`
-- **AND** it runs no `tofu plan`
-
-#### Scenario: The handed-on object is read with the read-only access
-- **WHEN** a valid run is made and `tofu plan` exits 2
-- **THEN** `gs://example-state/outputs/0-bootstrap.json` is read with the access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`, not the job's own sign-in
-
-#### Scenario: The handed-on object can't be read
-- **WHEN** a valid run is made but reading `gs://example-state/outputs/0-bootstrap.json` fails for a reason other than it being missing (for example access is denied)
-- **THEN** it stops with a message that contains `gs://example-state/outputs/0-bootstrap.json` and the error
-- **AND** it runs no `tofu plan`
-
 ### Requirement: Stage 2 leaves out a module whose App isn't ready
 When planning `2-workloads`, the command SHALL leave out of the plan each module with a GitHub
 credential (`repos`, `labels`, `planning`) whose App, or the read-only App, isn't ready, and plan

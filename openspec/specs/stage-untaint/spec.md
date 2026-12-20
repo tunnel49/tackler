@@ -50,7 +50,7 @@ stop when the stage is not a known stage, an address is not one literal resource
 given twice, or addresses are given without a stage or a stage without addresses.
 
 #### Scenario: Unknown stage to untaint in
-- **WHEN** an untaint run is made with the stage `3-nothing`, and again with `resman`
+- **WHEN** an untaint run is made with the stage `3-nothing`, again with `resman`, and again with `1-resman` (folded into stage 0)
 - **THEN** it stops with a message that contains `unknown stage` and the stage given
 - **AND** it uses no stage and leaves no `sealed-plan/`, even when `sealed-plan/plan-meta.json` existed before the run
 
