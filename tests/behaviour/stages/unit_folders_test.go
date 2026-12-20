@@ -106,13 +106,13 @@ func TestStage1HandsOnNothingElse(t *testing.T) {
 // Requirement: A plan never deletes a unit folder
 
 // Scenario: A unit taken out of the configuration
-// (Stage 1 reads its units with file(), so the scenario file's helper module take-lab-out/ writes
+// (Stage 0 reads its units with fileset(), so the scenario file's helper module take-lab-out/ writes
 // the stage copy's config/gcp/project-factory/ between the apply and the plan; see unit-taken-out.tftest.hcl.)
 func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A unit taken out of the configuration",
-		stage:      "1-resman",
+		stage:      "0-bootstrap",
 		file:       "unit-taken-out.tftest.hcl",
 		units:      "weave-and-lab.project-factory",
 		failingRun: "plan_with_weave_only",
