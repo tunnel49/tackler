@@ -11,7 +11,7 @@ import (
 )
 
 // For Scenario "The Plan runs that arrived after the Apply started are re-run" (spec
-// requeue-plans), Decision 2 of design.md (change rerun-late-plans): the Apply run is read once,
+// requeue-plans), Decision 2 of openspec/changes/archive/2026-12-20-rerun-late-plans/design.md: the Apply run is read once,
 // the finished Plan runs listed once, 100 a page, then each late one re-run.
 func TestReadsTheApplyRunThenListsTheFinishedPlanRuns(t *testing.T) {
 	api := githubapi.New(t)
