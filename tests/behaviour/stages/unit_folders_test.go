@@ -6,6 +6,7 @@ package stages_test
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,32 @@ func TestMainsUnitStays(t *testing.T) {
 		stage: "0-bootstrap",
 		file:  "main-unit-stays.tftest.hcl",
 	})
+}
+
+// Requirement: Stage 1 makes no folder and lets its folders go
+
+// Scenario: Stage 1 makes no folder
+func TestStage1MakesNoFolder(t *testing.T) {
+	t.Parallel()
+	for _, b := range blocks(readStage(t, "1-resman")) {
+		if b.kind == "resource" && b.typ == "google_folder" {
+			t.Errorf("%s:%d: stage 1 declares the folder resource %s.%s, want none", b.file, b.line, b.typ, b.name)
+		}
+	}
+}
+
+// Scenario: Stage 1 forgets its folders without deleting them
+// (read from the code: a removed block from google_folder.unit whose lifecycle has
+// destroy = false.)
+func TestStage1ForgetsItsFoldersWithoutDeletingThem(t *testing.T) {
+	t.Parallel()
+	removed := regexp.MustCompile(`(?s)removed\s*\{\s*from\s*=\s*google_folder\.unit\s+lifecycle\s*\{\s*destroy\s*=\s*false\s*\}\s*\}`)
+	for _, f := range readStage(t, "1-resman") {
+		if removed.MatchString(strings.Join(f.lines, "\n")) {
+			return
+		}
+	}
+	t.Errorf("tofu/1-resman/ has no removed block from google_folder.unit with lifecycle { destroy = false }")
 }
 
 // Requirement: Stage 1 grants nothing
@@ -64,7 +91,6 @@ func TestTheUnitFoldersIDsAreHandedOn(t *testing.T) {
 		name:  "The unit folders' IDs are handed on",
 		stage: "1-resman",
 		file:  "unit-folders-handed-on.tftest.hcl",
-		units: "weave-and-lab.project-factory",
 	})
 }
 
