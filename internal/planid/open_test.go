@@ -31,10 +31,10 @@ const providerBin = "2-project-factory/.terraform/providers/registry.opentofu.or
 // fetched are the files of a good sealed plan of stage 2-project-factory.
 func fetched() map[string]string {
 	return map[string]string{
-		"plan-meta.json":                        goodRecord,
+		"plan-meta.json":                                 goodRecord,
 		"2-project-factory/plan.tfplan":                  "plan",
 		"2-project-factory/.terraform.lock.hcl":          "lock",
-		providerBin:                             "binary",
+		providerBin:                                      "binary",
 		"2-project-factory/.terraform/terraform.tfstate": "backend",
 	}
 }
@@ -132,7 +132,7 @@ func TestOpenLaysTheFilesOverTheCheckout(t *testing.T) {
 		"2-project-factory/plan.tfplan":                  0o644,
 		"2-project-factory/.terraform.lock.hcl":          0o644,
 		"2-project-factory/.terraform/terraform.tfstate": 0o644,
-		providerBin:                             0o755,
+		providerBin: 0o755,
 	} {
 		st, err := os.Stat(filepath.Join("tofu", name))
 		if err != nil || st.Mode().Perm() != mode {

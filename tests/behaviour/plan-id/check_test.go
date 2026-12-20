@@ -34,7 +34,7 @@ func TestAnAcceptableRunIsAccepted(t *testing.T) {
 func TestWrongArgumentsToPlanID(t *testing.T) {
 	checkout := map[string]string{
 		"tofu/2-project-factory/main.tf":        mainTF,
-		"fetched/plan-meta.json":       "{}\n",
+		"fetched/plan-meta.json":                "{}\n",
 		"fetched/2-project-factory/plan.tfplan": "saved plan of 2-project-factory",
 		"fetched/2-project-factory/" + lockFile: "lock of 2-project-factory",
 		"fetched/2-project-factory/" + provider: "provider binary of 2-project-factory",

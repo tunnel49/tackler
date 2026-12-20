@@ -17,7 +17,7 @@ const commit = "aaaabbbbccccddddeeeeffff0000111122223333"
 // Scenario: The stage to apply is sealed
 func TestSealedPaths(t *testing.T) {
 	for path, want := range map[string]bool{
-		"plan-meta.json":                        true,
+		"plan-meta.json":                                 true,
 		"2-project-factory/plan.tfplan":                  true,
 		"2-project-factory/.terraform.lock.hcl":          true,
 		"2-project-factory/.terraform/providers/a/b":     true,
@@ -26,8 +26,8 @@ func TestSealedPaths(t *testing.T) {
 		"2-project-factory/left-out.json":                false,
 		"2-project-factory/.terraform":                   false,
 		"2-project-factory/.terraform/":                  false,
-		"0-bootstrap/plan.tfplan":               false,
-		"README.md":                             false,
+		"0-bootstrap/plan.tfplan":                        false,
+		"README.md":                                      false,
 		"2-project-factory/sub/plan.tfplan":              false,
 		"2-project-factory/.terraform.lock.hcl/x":        false,
 		"2-project-factory/.terraform/../main.tf":        false,
@@ -124,14 +124,14 @@ func record() planid.Record {
 func TestSealCopiesOnlyTheStagesSealedFiles(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{
-		"tofu/2-project-factory/plan.tfplan":                    "plan",
-		"tofu/2-project-factory/.terraform.lock.hcl":            "lock",
-		"tofu/2-project-factory/.terraform/providers/p/binary":  "binary",
-		"tofu/2-project-factory/.terraform/terraform.tfstate":   "backend",
-		"tofu/2-project-factory/main.tf":                        "config",
-		"tofu/2-project-factory/sub/plan.tfplan":                "other",
-		"tofu/0-bootstrap/plan.tfplan":                 "plan 0",
-		"tofu/0-bootstrap/.terraform/providers/p/bin0": "binary 0",
+		"tofu/2-project-factory/plan.tfplan":                   "plan",
+		"tofu/2-project-factory/.terraform.lock.hcl":           "lock",
+		"tofu/2-project-factory/.terraform/providers/p/binary": "binary",
+		"tofu/2-project-factory/.terraform/terraform.tfstate":  "backend",
+		"tofu/2-project-factory/main.tf":                       "config",
+		"tofu/2-project-factory/sub/plan.tfplan":               "other",
+		"tofu/0-bootstrap/plan.tfplan":                         "plan 0",
+		"tofu/0-bootstrap/.terraform/providers/p/bin0":         "binary 0",
 	})
 	dst := filepath.Join(root, "sealed-plan")
 	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), record()); err != nil {
@@ -179,8 +179,8 @@ func TestSealFollowsLinks(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{
 		"tofu/2-project-factory/plan.tfplan":   "plan",
-		"cache/registry/p/binary":     "cached binary",
-		"cache/lock":                  "cached lock",
+		"cache/registry/p/binary":              "cached binary",
+		"cache/lock":                           "cached lock",
 		"tofu/2-project-factory/.terraform/xx": "x",
 	})
 	stage := filepath.Join(root, "tofu/2-project-factory")
@@ -286,8 +286,8 @@ func TestSealGivesTheRunAndTheHashOfWhatItWrote(t *testing.T) {
 	write(t, root, map[string]string{
 		"tofu/2-project-factory/plan.tfplan":            "plan",
 		"tofu/2-project-factory/.terraform/providers/x": "bin",
-		"sealed-plan/stale.txt":                "stale",
-		"sealed-plan/0-bootstrap/plan.tfplan":  "stale",
+		"sealed-plan/stale.txt":                         "stale",
+		"sealed-plan/0-bootstrap/plan.tfplan":           "stale",
 	})
 	dst := filepath.Join(root, "sealed-plan")
 	id, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), record())
