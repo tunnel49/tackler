@@ -1,6 +1,6 @@
-# Scenario: No warning when every unit is handed on
+# Scenario: No warning when stage 0 has handed on every unit
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.project-factory/) and a stand-in outputs/1-resman.json that
+# Runs with the test projects (test-projects.project-factory/) and a stand-in outputs/0-bootstrap.json that
 # hands on both units. In a plan a failed check block is a warning, but tofu test fails the run
 # with it: the run expects no failure, so it passes only if the check that names a unit not yet
 # handed on (check.units_handed_on) holds.
@@ -13,7 +13,7 @@ variables {
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
 }
 
-# The stand-in outputs/1-resman.json, handing on the unit folders 222222222222 (weave) and
+# The stand-in outputs/0-bootstrap.json, handing on the unit folders 222222222222 (weave) and
 # 333333333333 (lab).
 override_data {
   target = data.google_storage_bucket_object_content.handed_on

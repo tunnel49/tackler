@@ -1,5 +1,5 @@
 # Stage 2, project-factory: the units' projects, FAST's stage 2-project-factory (FAST v61.0.0;
-# tackler#171): each unit's projects, in the unit folders stage 1 hands on.
+# tackler#171): each unit's projects, in the unit folders stage 0 hands on.
 terraform {
   required_version = "~> 1.13"
 

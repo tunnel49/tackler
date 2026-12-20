@@ -2,7 +2,7 @@
 # the bootstrap program prints).
 
 variable "state_bucket" {
-  description = "The state bucket's name, where stage 1 hands its values on."
+  description = "The state bucket's name, where stage 0 hands its values on."
   type        = string
 }
 

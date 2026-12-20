@@ -856,7 +856,7 @@ const backendOverride = `terraform {
 // newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
 // with the fake GitHub API (none when api is nil) and, for a stage that configures no Google
 // provider itself (all but 0-bootstrap), a stand-in Google whose state bucket serves handedOn as
-// every object (2-project-factory reads outputs/1-resman.json; "" for a stage that reads none).
+// every object (2-project-factory reads outputs/0-bootstrap.json; "" for a stage that reads none).
 func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
 	initialized := initStage(t, stage) // fills the plugin cache once, so this init only reads it

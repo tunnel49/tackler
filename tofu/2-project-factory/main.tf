@@ -12,20 +12,21 @@ locals {
     }
   }
 
-  # The unit folders' IDs, as stage 1 hands them on.
+  # The unit folders' IDs, as stage 0 hands them on.
   unit_folders = jsondecode(data.google_storage_bucket_object_content.handed_on.content).units
 
-  # The units the configuration lists that stage 1 has not handed on yet: no projects for them.
+  # The units the configuration lists that stage 0 has not handed on yet: no projects for them.
   not_handed_on = sort(setsubtract(keys(local.units), keys(local.unit_folders)))
 }
 
-# What stage 1 hands on (tofu/1-resman/units.tf: the unit folders' IDs), read from the state bucket.
+# What stage 0 hands on (tofu/0-bootstrap/organization.tf: the unit folders' IDs under units),
+# read from the state bucket.
 data "google_storage_bucket_object_content" "handed_on" {
   bucket = var.state_bucket
-  name   = "outputs/1-resman.json"
+  name   = "outputs/0-bootstrap.json"
 }
 
-# Each unit's projects, in its folder: only the units stage 1 has handed on.
+# Each unit's projects, in its folder: only the units stage 0 has handed on.
 module "unit" {
   source   = "./modules/unit"
   for_each = { for unit, u in local.units : unit => u if !contains(local.not_handed_on, unit) }
@@ -36,10 +37,10 @@ module "unit" {
   projects        = lookup(each.value, "projects", {})
 }
 
-# A unit the configuration lists that stage 1 has not handed on gets no projects; the plan says so.
+# A unit the configuration lists that stage 0 has not handed on gets no projects; the plan says so.
 check "units_handed_on" {
   assert {
     condition     = length(local.not_handed_on) == 0
-    error_message = "stage 1 has not handed on yet: ${join(", ", local.not_handed_on)}. These units get no projects until stage 1 is applied."
+    error_message = "stage 0 has not handed on yet: ${join(", ", local.not_handed_on)}. These units get no projects until stage 0 is applied."
   }
 }

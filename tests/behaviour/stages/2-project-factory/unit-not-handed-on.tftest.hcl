@@ -1,10 +1,10 @@
-# Scenario: A unit not yet handed on is named
+# Scenario: A unit stage 0 has not handed on is named
 # (openspec/specs/unit-projects/spec.md.)
-# Runs with the test projects (test-projects.project-factory/) but a stand-in outputs/1-resman.json that
+# Runs with the test projects (test-projects.project-factory/) but a stand-in outputs/0-bootstrap.json that
 # hands on weave only. In a plan a failed check block is a warning, but tofu test fails the run
 # with it: the first run expects it (check.units_handed_on) and checks that the plan otherwise
 # succeeds with t49-weave-example only; the second doesn't expect it, and the Go test reads its
-# message, which names lab and says that stage 1 has not handed it on yet. (A failed run skips
+# message, which names lab and says that stage 0 has not handed it on yet. (A failed run skips
 # the runs after it, so the failing one comes last.)
 
 mock_provider "google" {}
@@ -15,7 +15,7 @@ variables {
   billing_account     = "0A0A0A-1B1B1B-2C2C2C"
 }
 
-# The stand-in outputs/1-resman.json, handing on the unit folder 222222222222 (weave) only.
+# The stand-in outputs/0-bootstrap.json, handing on the unit folder 222222222222 (weave) only.
 override_data {
   target = data.google_storage_bucket_object_content.handed_on
   values = { content = "{\"units\":{\"weave\":\"222222222222\"}}" }
