@@ -116,6 +116,10 @@ committed beside the stage's code, `tofu/<stage>/state-place.json` (the bucket b
 and Plan seals (spec `state-move`). Plan and Apply find the bucket by listing the seed project's
 buckets (`tacklerBucketLister`, which FAST's CI doesn't need).
 
+Every state place has a prefix. FAST keeps `0-org-setup`'s state at the root of `iac-org-state`,
+with no prefix; Tackler's is under the prefix `0-org-setup` there (tackler#236), so a place is
+always a bucket and a prefix, and the object's name says which stage it is.
+
 ### Labels, not tags
 
 Classification uses labels (`managed-by`, `tackler-*`). FAST's resource-manager tags come in
@@ -144,4 +148,4 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, with their stage's key, state places and, for `-rw`, the configured roles of the `tackler-*-rw` they stand for, kept under the `tackler-*` keys in `config/gcp/org-setup/`, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
-| State | one bucket, a prefix per stage (FAST's three buckets exist beside it, unused; `iac-org-*` and `iac-pf-*` reach their state objects there, the GitHub stage's place comes when it moves) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
+| State | stage 0 in `iac-org-state` and the project factory in its managed folder of `iac-stage-state`, as FAST; stage 2 still in the old state bucket under its prefix (its place comes when it moves, tackler#174) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |

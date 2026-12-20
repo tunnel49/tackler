@@ -7,5 +7,5 @@
 
 ## 2. Stage 0 moves
 
-- [ ] 2.1 `tofu/0-bootstrap/state-place.json` (iac-org-state, prefix 0-org-setup, accounts iac-org, from the state bucket's 0-bootstrap)
-- [ ] 2.2 `docs/design.md`, `docs/fast.md` (prefix kept in iac-org-state)
+- [x] 2.1 `tofu/0-bootstrap/state-place.json` (iac-org-state, prefix 0-org-setup, accounts iac-org, from the state bucket's 0-bootstrap)
+- [x] 2.2 `docs/design.md`, `docs/fast.md` (prefix kept in iac-org-state)

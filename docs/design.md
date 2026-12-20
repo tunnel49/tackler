@@ -17,7 +17,8 @@ before the stage's directory exists; a stage added later gets its key's name fro
 
 A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
 change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
-`2-project-factory/` in `iac-stage-state`, tackler#222): a bucket of the seed project by its `tackler-role` label (`state` is
+`2-project-factory/` in `iac-stage-state`, tackler#222; `0-bootstrap` the bucket `iac-org-state`
+under the prefix `0-org-setup`, accounts `iac-org`, tackler#236): a bucket of the seed project by its `tackler-role` label (`state` is
 `STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
@@ -694,11 +695,15 @@ the Apply.
   Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
 - **Starting a later stage's state (after stage 0 only):** once stage 0 is applied, each later
-  stage with a directory whose state object is missing (read with stage 0's read-write access)
-  gets its empty state, as the bootstrap run starts one: in a temporary directory a `main.tf` of
-  only `backend "gcs" {}`, `tofu init -backend-config=bucket=<bucket>
-  -backend-config=prefix=<stage>` and `tofu apply -auto-approve`, as `tackler-<name>-rw` with
-  that stage's key (found by label, listed again: the key may be new). A failed attempt is tried
+  stage with a directory is looked for at its own place (its `state-place.json`, or the state
+  bucket under its name), as its own read-write account, and, when that holds no state, at the
+  place it moves `from`, as that place's read-write account (change `stage-0-state-to-iac-org`:
+  stage 0's own account, `iac-org-rw` once it moves, reads no other stage's state). A stage
+  with no state at either gets its empty state, as the bootstrap run starts one: in a temporary
+  directory a `main.tf` of only `backend "gcs" {}`, `tofu init -backend-config=bucket=<bucket>
+  -backend-config=prefix=<prefix>` of its place and `tofu apply -auto-approve`, as the place's
+  `-rw` with that stage's key (found by label, listed again: the key may be new). A failed
+  attempt, looking or starting, is tried
   again after `StartWait` (20 seconds), nine attempts in all (a new account or grant takes a
   while to reach every Google service); then Apply stops with the last upstream message, saying
   stage 0 was applied. The run page gets "Stage <stage>: state started". Plan is unchanged: it
