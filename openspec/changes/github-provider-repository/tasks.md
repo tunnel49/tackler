@@ -10,8 +10,8 @@
 - [x] 1.8 Scenario: A new template writes nothing
 - [x] 1.9 Scenario: A new name renames the repository in place
 - [x] 1.10 Scenario: A repository that can't be seen fails the read
-- [ ] 1.11 Scenario: Planning a repository from the state alone makes no request
-- [ ] 1.12 Scenario: A repository taken out is only forgotten
+- [x] 1.11 Scenario: Planning a repository from the state alone makes no request
+- [x] 1.12 Scenario: A repository taken out is only forgotten
 - [ ] 1.13 Scenario: A repository is imported with no change
 - [ ] 1.14 Scenario: An import of a repository that can't be seen fails
 - [ ] 1.15 Scenario: A refused token for a repository
