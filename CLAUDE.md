@@ -233,7 +233,7 @@ differences and the plan: tackler#153.
   (`GITHUB_RUN_ID`) started that have finished, so they run after it; spec `requeue-plans`),
   logic in `internal/planrequeue`; `cmd/sweep-branches` (run by
   `.github/workflows/sweep-branches.yaml` after every push to `main`, daily and by hand, with
-  the job's own token, `contents: write`: deletes each merged pull request's head branch that
+  the job's own token, `contents: write` and `pull-requests: read`: deletes each merged pull request's head branch that
   hasn't changed since the merge, unless protected, `main` or in an open pull request, and lists
   every other branch with why it was kept; a refused delete doesn't stop the others; spec
   `branch-sweep`), logic in `internal/branchsweep`; `cmd/gcp-bootstrap` (the one-time bootstrap
