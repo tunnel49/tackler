@@ -155,11 +155,11 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 
 // stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var stages = []string{"0-bootstrap", "2-project-factory", "2-workloads"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-workloads"}
 
 // keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
 // stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
-var keyStages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
+var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-workloads"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"

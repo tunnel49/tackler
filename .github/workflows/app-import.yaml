@@ -4,7 +4,7 @@
 # of config/github/apps/<role>.json; the page then shows one string to copy, <App name>:<code>,
 # holding GitHub's one-time code. Start this workflow with that string within the hour. Starting it is the approval: Google lets environment
 # app-import import keys and add secret versions only for the approver's own first attempt of a
-# manual run of this workflow on main (attribute.approved, tofu/0-bootstrap/locals.tf). Every
+# manual run of this workflow on main (attribute.approved, tofu/0-org-setup/locals.tf). Every
 # decision is in a command: require-operator, then app-import (the code, the App's checks, the
 # key or secret version and the report). The key and the client secret exist only inside the
 # job and in Cloud KMS or Secret Manager; the sign-in App's key is dropped unused. Nothing is

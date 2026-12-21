@@ -233,8 +233,8 @@ func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
 
 func TestDirRuleStillMatchesOnProgramAndArgv(t *testing.T) {
 	f := fakecli.InProcess(t)
-	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-bootstrap"))
-	dir := filepath.Join(t.TempDir(), "tofu", "0-bootstrap")
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-org-setup"))
+	dir := filepath.Join(t.TempDir(), "tofu", "0-org-setup")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

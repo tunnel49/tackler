@@ -107,7 +107,7 @@ func TestA64DigitCommitIsACommit(t *testing.T) {
 	env := append(runEnv(), "GITHUB_SHA="+strings.Repeat("ab", 32))
 	// With every setting good, the run goes on to the first stage, whose directory is missing here.
 	stage.Main(run.Exec{}, "", "", []string{"plan-run"}, env, &out, &errb)
-	if strings.Contains(errb.String(), "GITHUB_SHA") || !strings.Contains(errb.String(), "unknown stage 0-bootstrap") {
+	if strings.Contains(errb.String(), "GITHUB_SHA") || !strings.Contains(errb.String(), "unknown stage 0-org-setup") {
 		t.Errorf("%q", errb.String())
 	}
 }

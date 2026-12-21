@@ -18,7 +18,7 @@ lock `.terraform.lock.hcl` and a provider binary under `.terraform/providers/`; 
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
 valid apply the stage's read-write access (that of
 `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`) can be obtained and gives the token
-`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`), OpenTofu succeeds, "the
+`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`), OpenTofu succeeds, "the
 approved plan" (the saved plan `plan.tfplan`, as OpenTofu shows it) updates `google_folder.units`
 by changing its `display_name`, and "the new plan" (the plan Apply makes itself) proposes exactly
 the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/2-project-factory/`.
@@ -555,7 +555,7 @@ A valid apply has `KEYRING` and no `STATE_KEY_<N>_<NAME>` (design.md of `missing
 ### Requirement: Apply finds the stage's key on the key ring by its label
 The command SHALL list the keys of `KEYRING` with the job's own sign-in, before it obtains the
 stage's read-write access, and use the one key labelled `tackler-role=state-<stage>`; for stage
-`0-bootstrap` OpenTofu SHALL get `state_keys` and `app_keys` as `stage-plan` gives them. A
+`0-org-setup` OpenTofu SHALL get `state_keys` and `app_keys` as `stage-plan` gives them. A
 missing or doubled key, or a listing that fails, SHALL stop it before the read-write access.
 
 #### Scenario: Apply finds the key by its label
@@ -569,8 +569,8 @@ missing or doubled key, or a listing that fails, SHALL stop it before the read-w
 - **AND** the read-write access is not obtained, the state is not read, nothing is applied and `GITHUB_STEP_SUMMARY` is unchanged
 
 #### Scenario: Stage 0's Apply gets the names of its keys
-- **WHEN** `stage apply 0-bootstrap` is made as a valid apply but for stage `0-bootstrap`, with `PLANNED_GENERATION=1700000000000001` and that state generation
-- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
+- **WHEN** `stage apply 0-org-setup` is made as a valid apply but for stage `0-org-setup`, with `PLANNED_GENERATION=1700000000000001` and that state generation
+- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
 
 ### Requirement: The Apply workflow names the key ring, not the keys
 `.github/workflows/apply.yaml` SHALL give `stage apply` the key ring from repository variable
@@ -589,7 +589,7 @@ anything, naming every such setting. A caller's own value for any of these input
 OpenTofu.
 
 #### Scenario: Stage 0's Apply gets its settings
-- **WHEN** `stage apply 0-bootstrap` is made as a valid apply but for stage `0-bootstrap`, with `PLANNED_GENERATION=1700000000000001` and that state generation, `tofu/0-bootstrap/` declaring the nine inputs of `stage-plan`'s table other than `owner`, and the settings `SEED_PROJECT_NUMBER=123456789012`, `ORG_ID=111122223333`, `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`, `ALERT_EMAIL=alerts@example.com`, `GITHUB_REPOSITORY_ID=987654321`, `GITHUB_REPOSITORY_OWNER_ID=12345678` and `TF_VAR_org_id=999`
+- **WHEN** `stage apply 0-org-setup` is made as a valid apply but for stage `0-org-setup`, with `PLANNED_GENERATION=1700000000000001` and that state generation, `tofu/0-org-setup/` declaring the nine inputs of `stage-plan`'s table other than `owner`, and the settings `SEED_PROJECT_NUMBER=123456789012`, `ORG_ID=111122223333`, `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`, `ALERT_EMAIL=alerts@example.com`, `GITHUB_REPOSITORY_ID=987654321`, `GITHUB_REPOSITORY_OWNER_ID=12345678` and `TF_VAR_org_id=999`
 - **THEN** the stage is applied, and every `tofu` call that plans gets `seed_project` = `example-seed`, `seed_project_number` = `123456789012`, `state_bucket` = `example-state`, `kms_key_ring` = `projects/example-seed/locations/europe-north1/keyRings/example-ring`, `org_id` = `111122223333`, `billing_account` = `0A0A0A-1B1B1B-2C2C2C`, `alert_email` = `alerts@example.com`, `repo_id` = `987654321` and `owner_id` = `12345678`
 - **AND** `999` reaches no `tofu` call
 
@@ -742,20 +742,20 @@ which it would leave out of date anyway, and doesn't apply when the Plans couldn
 - **AND** the job `cancel-plans` has no `environment:` and no `concurrency:`, and its steps are, in this order and each exactly once: one that uses `actions/checkout`, pinned by commit hash; one that uses `./.github/actions/install-toolchain`; one whose `run:` contains `require-operator`; and one whose `run:` contains `cancel-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`
 
 ### Requirement: Stage 0's Apply starts a later stage's missing state
-After stage `0-bootstrap` is applied, Apply SHALL start the empty state of each later stage
+After stage `0-org-setup` is applied, Apply SHALL start the empty state of each later stage
 whose directory exists and that has no state: as that stage's read-write account, encrypted
 with that stage's key (found on the key ring by its label), holding no resource. A state that
 exists SHALL be left alone. The run page SHALL name each state started. Apply of any other stage SHALL start no
 state.
 
 #### Scenario: A later stage's missing state is started
-- **WHEN** `stage apply 0-bootstrap` applies stage 0 and stage `2-workloads` has no state
+- **WHEN** `stage apply 0-org-setup` applies stage 0 and stage `2-workloads` has no state
 - **THEN** the command exits 0, and OpenTofu, as `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` with `key-2`, starts a state at the prefix `2-workloads` of `example-state` from a configuration with no resource
 - **AND** the run page says the empty state of stage `2-workloads` was started
 
 #### Scenario: An existing state is left alone
-- **WHEN** `stage apply 0-bootstrap` applies stage 0 and every later stage has its state
-- **THEN** the command exits 0, no state is started, and OpenTofu runs nowhere but in `tofu/0-bootstrap/`
+- **WHEN** `stage apply 0-org-setup` applies stage 0 and every later stage has its state
+- **THEN** the command exits 0, no state is started, and OpenTofu runs nowhere but in `tofu/0-org-setup/`
 
 #### Scenario: Only stage 0's Apply starts a state
 - **WHEN** a valid apply is made and stage `2-workloads` has no state
@@ -766,11 +766,11 @@ An attempt to start a state that fails SHALL be tried again after a wait, a few 
 that still fails SHALL stop the run with the upstream message, saying that stage 0 was applied.
 
 #### Scenario: A failed start is tried again
-- **WHEN** `stage apply 0-bootstrap` applies stage 0, stage `2-workloads` has no state, and its first attempt fails because `tackler-workloads-rw` can't be acted as yet
+- **WHEN** `stage apply 0-org-setup` applies stage 0, stage `2-workloads` has no state, and its first attempt fails because `tackler-workloads-rw` can't be acted as yet
 - **THEN** the command exits 0 and the state of `2-workloads` is started by a later attempt
 
 #### Scenario: A start that keeps failing stops the run
-- **WHEN** `stage apply 0-bootstrap` applies stage 0, stage `2-workloads` has no state, and every attempt to start it fails with `Error: Failed to get existing workspaces: googleapi: Error 403: denied`
+- **WHEN** `stage apply 0-org-setup` applies stage 0, stage `2-workloads` has no state, and every attempt to start it fails with `Error: Failed to get existing workspaces: googleapi: Error 403: denied`
 - **THEN** the command exits 1, with a message that says stage 0 was applied, names stage `2-workloads` and contains `Error 403: denied`
 
 ### Requirement: Apply re-runs the Plans that arrived after it started
@@ -791,15 +791,15 @@ stage names (spec `state-move`), as that stage's read-write account, not with st
 A state still at the place the stage moves from SHALL count as its state.
 
 #### Scenario: A later stage's missing state is started at its own place
-- **WHEN** `stage apply 0-bootstrap` applies stage 0, stage `2-project-factory`'s `state-place.json` names the bucket labelled `iac-stage-state`, prefix `2-project-factory` and accounts `iac-pf`, with no `from`, and it has no state there
+- **WHEN** `stage apply 0-org-setup` applies stage 0, stage `2-project-factory`'s `state-place.json` names the bucket labelled `iac-stage-state`, prefix `2-project-factory` and accounts `iac-pf`, with no `from`, and it has no state there
 - **THEN** the command exits 0, whether the state exists is read as `iac-pf-rw@example-seed.iam.gserviceaccount.com`, and OpenTofu, as that account, starts a state at the prefix `2-project-factory` of that bucket
 
 #### Scenario: A state still at the place it moves from is left alone
-- **WHEN** `stage apply 0-bootstrap` applies stage 0, and stage `2-project-factory` has no state at the place its `state-place.json` names but has one at its `from` place
+- **WHEN** `stage apply 0-org-setup` applies stage 0, and stage `2-project-factory` has no state at the place its `state-place.json` names but has one at its `from` place
 - **THEN** the command exits 0 and no state is started
 
 #### Scenario: Stage 0 at its own place finds the later stages' states
-- **WHEN** `stage apply 0-bootstrap` applies stage 0 whose `state-place.json` names the bucket labelled `iac-org-state` and accounts `iac-org`, and every later stage has its state
+- **WHEN** `stage apply 0-org-setup` applies stage 0 whose `state-place.json` names the bucket labelled `iac-org-state` and accounts `iac-org`, and every later stage has its state
 - **THEN** the command exits 0, no later stage's state is read as `iac-org-rw`, and no state is started
 
 ### Requirement: Apply gives outputs_bucket as Plan does
@@ -811,3 +811,11 @@ iac-outputs' name"). A caller's own value SHALL NOT reach OpenTofu.
 - **WHEN** a valid apply is made in which `tofu/2-project-factory/` declares `outputs_bucket`, the seed project's bucket labelled `tackler-role=iac-outputs` is `t49-outabc`, and `TF_VAR_outputs_bucket=other` is in its environment
 - **THEN** the stage is applied, every `tofu` call that plans gets `outputs_bucket` = `t49-outabc`
 - **AND** `other` reaches no `tofu` call
+
+### Requirement: Apply finds stage 0's key under its former label until it is relabelled
+For stage `0-org-setup`, Apply SHALL find the state key as `stage-plan` does, under its former
+label `tackler-role=state-0-bootstrap` when no key carries `tackler-role=state-0-org-setup`.
+
+#### Scenario: Apply finds stage 0's key under its former label
+- **WHEN** `stage apply 0-org-setup` is made as a valid apply for stage `0-org-setup` and the key ring holds `key-0` labelled `tackler-role=state-0-bootstrap` and no key labelled `tackler-role=state-0-org-setup`
+- **THEN** the stage is applied and every `tofu` call that plans uses `key-0` for its encryption

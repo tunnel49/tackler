@@ -6,7 +6,7 @@ change.
 
 ## Stages
 
-The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`,
+The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
 key in Cloud KMS, and its own read-only and read-write service accounts,
@@ -17,7 +17,7 @@ before the stage's directory exists; a stage added later gets its key's name fro
 
 A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
 change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
-`2-project-factory/` in `iac-stage-state`, tackler#222; `0-bootstrap` the bucket `iac-org-state`
+`2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
 under the prefix `0-org-setup`, accounts `iac-org`, tackler#236): a bucket of the seed project by its `tackler-role` label (`state` is
 `STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
@@ -31,7 +31,7 @@ state (the contract step, tackler#176).
 
 ## Access (spec: `stage-access`)
 
-Who may do what in Google Cloud is stage 0's code (`tofu/0-bootstrap/access.tf`), and every
+Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`), and every
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
@@ -125,7 +125,7 @@ identities and of the `plan` environment by the bootstrap program's access sweep
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-bootstrap/` holds only what says who may do what: the eight `tackler-*` service accounts and FAST's six
+`tofu/0-org-setup/` holds only what says who may do what: the eight `tackler-*` service accounts and FAST's six
 `iac-*` ones, the
 identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
@@ -149,7 +149,7 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
   `disable_dependent_services` false: no plan turns an API off. Every resource in the seed
   project has `depends_on` on them, so a run on a new seed project turns them on first
-  (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
+  (checked by `tofu/0-org-setup/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
   (turning an API on creates nothing).
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
@@ -238,10 +238,10 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   project's random ID (above). Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
   destroy or replace one fails.
 - **Marked as stage 0's:** the provider's `default_labels` are `managed-by=tackler`,
-  `tackler-stage=0-bootstrap`; keys and the bucket also carry `tackler-role`.
+  `tackler-stage=0-org-setup`; keys and the bucket also carry `tackler-role`.
 - **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` (8.12.0) and `hashicorp/random` (3.9.1)
   pinned exactly, with the lock
-  file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
+  file committed; `backend "gcs"` with prefix `0-org-setup`; enforced encryption of state and
   plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
 - **Built and tested only:** nothing is imported. Every input but `repo` and `location` (which
   keep their defaults) reaches OpenTofu through the stage command at Plan and Apply: `state_keys`
@@ -265,7 +265,7 @@ and stage 0's grants around them.
 `tofu/2-project-factory/`, FAST's stage for projects (tackler#171), makes each unit's Google
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
 here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
-after `0-bootstrap` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
+after `0-org-setup` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
 read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
 `iam.workloadIdentityPoolAdmin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
@@ -380,7 +380,7 @@ impersonation; the job's sign-in itself is left as it is.
   checked before anything is called, and every problem is reported in one message. `STATE_KEY`
   and `STATE_KEY_<N>_<NAME>` (main's state key settings) are not read and have no effect.
 - **The stage's key, by label:** the stage's state key is the one key on `KEYRING` labelled
-  `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-bootstrap`, OpenTofu also gets
+  `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-org-setup`, OpenTofu also gets
   its inputs `state_keys` and `app_keys` (`TF_VAR_state_keys`, `TF_VAR_app_keys`: HCL object
   literals of the short key names, found by `tackler-role=state-<stage>` and
   `tackler-role=app-<role>`), replacing a caller's; other stages get neither. A later stage's
@@ -500,7 +500,7 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
-`stage plan-run` is the whole Plan run: it plans `0-bootstrap`, `2-project-factory`, `2-workloads`
+`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-workloads`
 in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
@@ -853,7 +853,7 @@ carried out by Apply only in the approver's own run, from the plan ID. No unseal
 no access change.
 
 - **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
-  `untaint-stage` (a choice of `none`, `0-bootstrap`, `2-project-factory`, `2-workloads`, default `none`)
+  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-workloads`, default `none`)
   and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
   as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
   addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
@@ -1021,7 +1021,7 @@ read.
   `$HOME`): `names.json`, `passphrase` (`0600`, 32 random bytes in hex, made before the first
   apply; a preview uses a throwaway one and writes no state), `terraform.tfstate`,
   `bootstrap.tfplan`, the release, `code/` (a fresh copy on every run of the clone's
-  `tofu/0-bootstrap/` without `.terraform/`, and `config/`, plus `bootstrap_override.tf` with a
+  `tofu/0-org-setup/` without `.terraform/`, and `config/`, plus `bootstrap_override.tf` with a
   `local` backend at `<work>/terraform.tfstate` replacing the `gcs` one), and `done`.
 - **Encryption (`TF_ENCRYPTION`):** stage 0 enforces encryption and OpenTofu refuses the
   `unencrypted` method even as a fallback, so the local phase (init, plan, apply) uses a
@@ -1031,7 +1031,7 @@ read.
   `cmd/stage`'s) plus the `bootstrap` provider and method as the state's `fallback`; the
   read-back uses `cmd/stage`'s alone (`stage.Encryption`). The passphrase reaches tofu only
   through its environment.
-- **Tofu calls**, in `code/tofu/0-bootstrap/`, environment cleaned as `cmd/stage` cleans it, plus
+- **Tofu calls**, in `code/tofu/0-org-setup/`, environment cleaned as `cmd/stage` cleans it, plus
   the operator's `GOOGLE_OAUTH_ACCESS_TOKEN` (`gcloud auth print-access-token`),
   `GOOGLE_BILLING_PROJECT=<seed>`, `USER_PROJECT_OVERRIDE=true` and stage 0's inputs as
   `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
@@ -1058,7 +1058,7 @@ read.
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
 - **Output:** names, tofu's own output, the destination (bucket prefix and key labelled
-  `tackler-role=state-0-bootstrap`), then the repository variables one per line, `  <NAME>
+  `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
   <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
   No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
@@ -1167,7 +1167,7 @@ Four checks hold the rule:
   from rotting into reading nothing.
 - **Text check of the stages** (`tests/behaviour/stages/code_test.go`): every block of every
   `tofu/<n>-<name>/`, modules included, against the refused types of "Stage 0" (`google` and
-  `google-beta` prefixes); it also requires an `_iam_member` in `0-bootstrap`. A text check sees
+  `google-beta` prefixes); it also requires an `_iam_member` in `0-org-setup`. A text check sees
   blocks a `count = 0` hides, which a plan wouldn't.
 - **Text check of Gandi writes** (`tests/behaviour/object-writes/`): no Gandi resource in
   `tofu/**/*.tf` (stage 2's DNS module is dropped; DNS comes back in Cloud DNS, tackler#101).

@@ -232,7 +232,7 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 	if hasArg(plan, "-target") || hasArg(plan, "-target-file") {
 		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
-	mentions(t, res.Result, planMarker, "gs://"+n.bucket+"/0-bootstrap/", "tackler-role=state-0-bootstrap")
+	mentions(t, res.Result, planMarker, "gs://"+n.bucket+"/0-bootstrap/", "tackler-role=state-0-org-setup")
 	wantVariables(t, res.Result, newSeed, n)
 	noApplyNoMove(t, res)
 	changesNothing(t, res.Result)
@@ -291,7 +291,7 @@ func TestStage0IsAppliedWhole(t *testing.T) {
 	if want := "projects/" + newSeed + "/locations/" + location + "/keyRings/" + n.ring; n.ringPath != want || !opaqueName.MatchString(n.ring) {
 		t.Errorf("TF_VAR_kms_key_ring = %q, want %s with an opaque ring", n.ringPath, want)
 	}
-	for _, s := range []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"} {
+	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-workloads"} {
 		if !opaqueName.MatchString(n.state[s]) {
 			t.Errorf("state key of %s = %q, want an opaque name", s, n.state[s])
 		}
@@ -330,8 +330,8 @@ func TestTheSeedProjectIsTakenIntoStage0(t *testing.T) {
 	// The move fails, so the copy of the code the run planned is still there to read. The clone's
 	// state maintenance imports another organization's seed project.
 	res := runNew(t, newOrg{fail: stopMove, plant: map[string]string{
-		"tofu/0-bootstrap/maintenance.tf":                       "# 2026-12-18: the live organization's seed project\nimport {\n  to = google_project.seed\n  id = \"t49-live00\"\n}\n",
-		"tofu/0-bootstrap/imports/2026-12-18-seed-project.json": `{"to":"google_project.seed","id":"t49-live00","provider":"provider[\\"registry.opentofu.org/hashicorp/google\\"]","schema_version":1,"attributes":{}}`,
+		"tofu/0-org-setup/maintenance.tf":                       "# 2026-12-18: the live organization's seed project\nimport {\n  to = google_project.seed\n  id = \"t49-live00\"\n}\n",
+		"tofu/0-org-setup/imports/2026-12-18-seed-project.json": `{"to":"google_project.seed","id":"t49-live00","provider":"provider[\\"registry.opentofu.org/hashicorp/google\\"]","schema_version":1,"attributes":{}}`,
 	}})
 	plan, i := firstCall(res, isPlan)
 	if i < 0 {

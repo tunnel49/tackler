@@ -46,9 +46,9 @@ func newUnitRun(t *testing.T) *unitRun {
 	clone := t.TempDir()
 	files := map[string]string{
 		bootstrap.PinFile:                         "TOFU_VERSION: \"9.9.9\"\nTOFU_SHA256: " + sum + "\n",
-		"tofu/0-bootstrap/versions.tf":            "terraform {}\n",
-		"tofu/0-bootstrap/.terraform/providers/x": "cached\n",
-		"tofu/0-bootstrap/.terraform.lock.hcl":    "lock\n",
+		"tofu/0-org-setup/versions.tf":            "terraform {}\n",
+		"tofu/0-org-setup/.terraform/providers/x": "cached\n",
+		"tofu/0-org-setup/.terraform.lock.hcl":    "lock\n",
 		"config/gcp/org-setup/cicd.yaml":          "approver_github_id: 1\n",
 	}
 	for name, content := range files {
@@ -149,7 +149,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	u.stagesMissing(t, bucket)
 	u.reads(t, true)
 	u.fake.Answer(t,
-		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply").In("code/tofu/0-bootstrap"),
+		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply").In("code/tofu/0-org-setup"),
 		fakecli.Prefix(fakecli.Answer{}, "tofu"))
 	code, out, errb := u.run(t, false)
 	if code != 0 {
@@ -170,7 +170,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	}
 	stateDir := "" // the directory of the state the last tofu init started
 	for _, c := range u.fake.Calls(t) {
-		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-bootstrap")
+		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-org-setup")
 		for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
 			if strings.Contains(c.Line(), "prefix="+s) {
 				stateDir = filepath.Join(u.work(), "code", "states", s)
@@ -231,7 +231,7 @@ func TestNewOrgStoppedApplyKeepsWorkDirectory(t *testing.T) {
 	if code != 1 || !strings.Contains(errb, "apply") {
 		t.Fatalf("code %d, stderr %s", code, errb)
 	}
-	code0 := filepath.Join(u.work(), "code", "tofu", "0-bootstrap")
+	code0 := filepath.Join(u.work(), "code", "tofu", "0-org-setup")
 	override, err := os.ReadFile(filepath.Join(code0, "bootstrap_override.tf"))
 	want := "terraform {\n  backend \"local\" {\n    path = \"" + filepath.Join(u.work(), "terraform.tfstate") + "\"\n  }\n}\n"
 	if err != nil || string(override) != want {

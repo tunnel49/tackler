@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Who may do what in Google Cloud, as stage `0-bootstrap` grants it: each stage's read-only and
+Who may do what in Google Cloud, as stage `0-org-setup` grants it: each stage's read-only and
 read-write identity, runs in the `plan` environment, approved runs, and the configuration that
 must not widen a read-only identity.
 
@@ -17,7 +17,7 @@ account, no bucket settings, no other stage's state or key, and no create, repla
 
 #### Scenario: A read-only identity reads its own state with its own key
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** for each stage `0-bootstrap`, `1-resman`, `2-project-factory` and `2-workloads`, its read-only identity may read the objects under the stage's own prefix in the state bucket and may encrypt and decrypt with that stage's state key
+- **THEN** for each stage `0-org-setup` (its identities' prefix still its former name `0-bootstrap/`, until tackler#176), `1-resman`, `2-project-factory` and `2-workloads`, its read-only identity may read the objects under the stage's own prefix in the state bucket and may encrypt and decrypt with that stage's state key
 - **AND** with no other state key
 
 #### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
@@ -238,13 +238,13 @@ identity.
 
 ### Requirement: FAST's IaC accounts hold only their key, state places and stages' roles
 Each of FAST's IaC accounts SHALL encrypt and decrypt with its stage's state key only
-(`iac-org-*` stage `0-bootstrap`'s, `iac-pf-*` `2-project-factory`'s, `iac-github-*`
+(`iac-org-*` stage `0-org-setup`'s, `iac-pf-*` `2-project-factory`'s, `iac-github-*`
 `2-workloads`'s). Beyond its state places, a read-only IaC account SHALL hold no grant, and a
 read-write one only its stages' configured roles and the grants named in the scenarios below.
 
 #### Scenario: A FAST account uses its stage's key and no other
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-bootstrap`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
+- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-org-setup`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
 - **AND** no planned grant names any of them on another key
 
 #### Scenario: A FAST account holds nothing else

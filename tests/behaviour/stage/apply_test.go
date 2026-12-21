@@ -44,7 +44,7 @@ const (
 
 // The other stages' read-write accounts, which Apply of 2-project-factory must never act as.
 var otherRWAccounts = []string{
-	"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
+	"tackler-org-setup-rw@example-seed.iam.gserviceaccount.com",
 	"tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
 }
 
@@ -1255,7 +1255,7 @@ func rwObtainedAt(res inproc.Result, account string) int {
 
 // Scenario: Apply finds the key by its label
 func TestApplyFindsTheKeyByItsLabel(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
 	res := startApply(t, apply{answers: []fakecli.Rule{listing(ring)}})
 	wantApplied(t, res)
 	want := encryptionWith("t49-k3y1rs")
@@ -1317,7 +1317,7 @@ func TestStage0sApplyGetsTheNamesOfItsKeys(t *testing.T) {
 
 // stage0Dir and stage0Gen are the directory and state generation of startStage0Apply.
 const (
-	stage0Dir = "tofu/0-bootstrap"
+	stage0Dir = "tofu/0-org-setup"
 	stage0Gen = "1700000000000001"
 )
 
@@ -1349,18 +1349,18 @@ func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result 
 // the outcome.
 func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fakecli.Rule) inproc.Result {
 	t.Helper()
-	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	const account = "tackler-org-setup-rw@example-seed.iam.gserviceaccount.com"
 	if env == nil {
 		env = map[string]string{}
 	}
 	env["PLANNED_GENERATION"] = stage0Gen
-	all := sealedFiles("0-bootstrap")
+	all := sealedFiles("0-org-setup")
 	for name, content := range files {
 		all[name] = content
 	}
 	plan := validPlan()
 	res := startApply(t, apply{
-		args:  []string{"apply", "0-bootstrap"},
+		args:  []string{"apply", "0-org-setup"},
 		env:   env,
 		files: all,
 		answers: append(rules,
@@ -1368,7 +1368,7 @@ func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fa
 			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stage0Dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-org-setup"}}, "tofu", "plan").In(stage0Dir),
 			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stage0Dir),
 		),
 	})
@@ -1414,7 +1414,7 @@ func noWorkloadsState() []fakecli.Rule {
 // 50035017280 got it for 2-project-factory's state (the object name URL-encoded).
 func gcloudNotFound(object string) string {
 	bucket, name, _ := strings.Cut(strings.TrimPrefix(object, "gs://"), "/")
-	return "WARNING: This command is using service account impersonation. All API calls will be executed as [tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com].\n" +
+	return "WARNING: This command is using service account impersonation. All API calls will be executed as [tackler-org-setup-rw@example-seed.iam.gserviceaccount.com].\n" +
 		"ERROR: (gcloud.storage.objects.describe) gs://" + bucket + "/" + strings.ReplaceAll(name, "/", "%2F") + " not found: 404.\n"
 }
 
@@ -1566,7 +1566,7 @@ func TestAStartThatKeepsFailingStopsTheRun(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("want one ::error:: line, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
-	mentions(t, lines[0], "stage 0-bootstrap was applied", "2-workloads", "Error 403: denied")
+	mentions(t, lines[0], "stage 0-org-setup was applied", "2-workloads", "Error 403: denied")
 	var inits int
 	for _, c := range startCalls(res, "2-workloads") {
 		if c.Args[0] == "init" {

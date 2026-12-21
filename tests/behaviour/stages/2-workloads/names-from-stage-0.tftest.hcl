@@ -1,6 +1,6 @@
 # Scenario: Stage 2 names what stage 0 makes
 # (openspec/changes/signin-deploy/specs/signin-service/spec.md. Planned with the stage 2 test
-# inputs; the Go test compares the plan with stage 0's, 0-bootstrap/names-for-stage-2.tftest.hcl.)
+# inputs; the Go test compares the plan with stage 0's, 0-org-setup/names-for-stage-2.tftest.hcl.)
 
 mock_provider "github" {
   alias = "labels"

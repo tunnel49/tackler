@@ -97,15 +97,15 @@ func workloads(o *options) {
 // Stage 0's Apply gets its key inputs in every tofu call (design.md of plan-finds-keys-by-label,
 // Decision 5); only the plan reads them.
 func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
-	rw := "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	rw := "tackler-org-setup-rw@example-seed.iam.gserviceaccount.com"
 	f := applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
-			"gs://example-state/0-bootstrap/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
+			"gs://example-state/0-org-setup/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
 	res := applyFactory(t, f, func(o *options) {
-		o.Args = []string{"apply", "0-bootstrap"}
-		o.Files = map[string]string{"tofu/0-bootstrap/main.tf": "", "tofu/0-bootstrap/plan.tfplan": "approved plan"}
+		o.Args = []string{"apply", "0-org-setup"}
+		o.Files = map[string]string{"tofu/0-org-setup/main.tf": "", "tofu/0-org-setup/plan.tfplan": "approved plan"}
 	})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
@@ -114,7 +114,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		if c.Program != "tofu" {
 			continue
 		}
-		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-bootstrap"="key-0","1-resman"="key-1","2-project-factory"="key-pf","2-workloads"="key-2"}` {
+		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-org-setup"="key-0","1-resman"="key-1","2-project-factory"="key-pf","2-workloads"="key-2"}` {
 			t.Errorf("%s gets state_keys %q", c.Line(), v)
 		}
 		if v := c.Lookup("TF_VAR_app_keys"); len(v) != 1 || v[0] != `{"labels"="app-labels","planning"="app-planning","readonly"="app-readonly","repos"="app-repos"}` {

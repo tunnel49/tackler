@@ -1,4 +1,4 @@
-# The logs project (tofu/0-bootstrap/organization.tf), in folder foundation: the organization's
+# The logs project (tofu/0-org-setup/organization.tf), in folder foundation: the organization's
 # audit logs and the billing export.
 
 # Display name (can change). The ID is opaque: t49-<random>, made once and kept.

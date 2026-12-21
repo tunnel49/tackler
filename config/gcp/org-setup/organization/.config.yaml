@@ -1,10 +1,10 @@
-# The Google Cloud organization tunnel49.net, as stage 0 (tofu/0-bootstrap) grants access to it.
+# The Google Cloud organization tunnel49.net, as stage 0 (tofu/0-org-setup) grants access to it.
 # Edit here, not in the .tf files. docs/design.md, Access. Grants are added members, never a
 # whole policy (spec object-writes), so the keys are Tackler's own, not FAST's authoritative
 # iam_by_principals (docs/fast.md).
 
 # Essential contacts: who gets Google's security, billing and outage mail
-# (tofu/0-bootstrap/organization.tf). `alerts`, the only key allowed, stands for the address in
+# (tofu/0-org-setup/organization.tf). `alerts`, the only key allowed, stands for the address in
 # the repository variable GCP_ALERT_EMAIL (setting ALERT_EMAIL), which keeps a personal address
 # out of the repository. An outside address, not a group: Cloud Identity Free has no mailboxes,
 # and a group member would get the group's roles.
@@ -26,10 +26,10 @@ groups:
     - roles/billing.viewer
 
 # What each stage's read-write service account may do on the organization, beyond its state
-# (tofu/0-bootstrap/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
+# (tofu/0-org-setup/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
 # workloads-rw) may be named under stages:, here and in the other files: a read-only identity
 # holds nothing beyond its own state, and stage 0 refuses an entry for one
-# (tofu/0-bootstrap/checks.tf). Stage 0 is the only one with organization-wide power. Each
+# (tofu/0-org-setup/checks.tf). Stage 0 is the only one with organization-wide power. Each
 # role here and in the other files also goes to FAST's read-write IaC account for the stage
 # (iac-org-rw for bootstrap-rw and resman-rw, iac-pf-rw, iac-github-rw; tackler#172) until
 # the keys take FAST's names (tackler#176).

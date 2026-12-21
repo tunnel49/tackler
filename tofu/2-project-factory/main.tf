@@ -19,7 +19,7 @@ locals {
   not_handed_on = sort(setsubtract(keys(local.units), keys(local.unit_folders)))
 }
 
-# What stage 0 hands on (tofu/0-bootstrap/organization.tf: the unit folders' IDs under units),
+# What stage 0 hands on (tofu/0-org-setup/organization.tf: the unit folders' IDs under units),
 # read from FAST's iac-outputs.
 data "google_storage_bucket_object_content" "handed_on" {
   bucket = var.outputs_bucket
