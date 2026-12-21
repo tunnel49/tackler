@@ -337,7 +337,7 @@ func TestServesAndEditsARepositorysSettings(t *testing.T) {
 	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/missing", "t", `{"delete_branch_on_merge":true}`); code != http.StatusNotFound {
 		t.Errorf("a missing repository: status %d, want 404", code)
 	}
-	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "t", `{"name":"other"}`); code != http.StatusUnprocessableEntity {
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "t", `{"description":"other"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("a field the fake doesn't keep: status %d, want 422", code)
 	}
 	if code, _ := do(t, http.MethodPut, api.URL()+"/repos/tunnel49/tackler", "t", `{}`); code != http.StatusMethodNotAllowed {

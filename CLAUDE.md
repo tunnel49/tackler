@@ -259,7 +259,9 @@ differences and the plan: tackler#153.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resources `github_label`, `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name) and `github_repository_settings` (an existing repository's
+  installed from a filesystem mirror; resources `github_label`, `github_repository` (created with a README or from
+  a `template` of the owner, used only at creation; visibility set back, a new name renames in place; destroy only forgets
+  and a 404 fails the read, so it never deletes or re-creates a repository; import by name), `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name) and `github_repository_settings` (an existing repository's
   `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
   setting GitHub leaves out of its answer keeps the state's value; an import that can't see it fails), import by `<repository>/<name>` and `<repository>`, writing nothing; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
@@ -293,7 +295,8 @@ differences and the plan: tackler#153.
   workflow file and status or conclusion, with `created_at` and `run_started_at`; cancelled: 202, or 409 for a completed run;
   re-run: 201, or 403 for a run not completed) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
-  repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
+  repositories, their settings, labels and issues (`SetRepo`, `SetRepository` and `Repository` (visibility, template,
+  README; created by `POST /orgs/…/repos` or generated from a template, renamed by `PATCH`), `SetRepoSettings`, `RepoSettings`,
   `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),

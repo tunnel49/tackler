@@ -2,6 +2,7 @@ package githubapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"sort"
@@ -27,6 +28,7 @@ type repository struct {
 	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
 	// a token without the contents permissions.
 	mergeHidden bool
+	repository  Repository // repositories.go
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull
@@ -263,24 +265,25 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	s.mu.Lock()
 	repo, ok := s.visibleLocked(owner + "/" + name)
-	var settings RepoSettings
-	var hidden bool
+	var answer map[string]any
 	if ok {
-		settings, hidden = repo.settings, repo.mergeHidden
+		answer = repoJSON(owner, name, repo)
 	}
 	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return
 	}
-	answer := repoJSON(owner, name, settings)
-	if hidden {
+	if repo.mergeHidden {
 		delete(answer, "delete_branch_on_merge")
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// editRepo changes the settings a PATCH names; it refuses any field the fake doesn't keep, so
+// errUnknownField is a field of a PATCH the fake doesn't keep.
+var errUnknownField = errors.New("unknown field")
+
+// editRepo changes the settings, visibility and name (a rename) a PATCH names; it refuses any field the fake doesn't keep, so
 // a request that would change more than asked shows up.
 func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte) {
 	var fields map[string]json.RawMessage
@@ -295,23 +298,49 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 		notFound(w)
 		return
 	}
-	edited := repo.settings
+	edited, made, newName := repo.settings, repo.repository, name
 	for field, raw := range fields {
-		if field != "delete_branch_on_merge" || json.Unmarshal(raw, &edited.DeleteBranchOnMerge) != nil {
+		var err error
+		switch field {
+		case "delete_branch_on_merge":
+			err = json.Unmarshal(raw, &edited.DeleteBranchOnMerge)
+		case "visibility":
+			err = json.Unmarshal(raw, &made.Visibility)
+		case "name":
+			err = json.Unmarshal(raw, &newName)
+		default:
+			err = errUnknownField
+		}
+		if err != nil {
 			validationFailed(w, "invalid", field)
 			return
 		}
 	}
-	repo.settings = edited
-	writeJSON(w, http.StatusOK, repoJSON(owner, name, edited))
+	if !strings.EqualFold(newName, name) {
+		if _, taken := s.repos[strings.ToLower(owner+"/"+newName)]; taken {
+			validationFailed(w, "already_exists", "name")
+			return
+		}
+		delete(s.repos, strings.ToLower(owner+"/"+name))
+		s.repos[strings.ToLower(owner+"/"+newName)] = repo
+	}
+	repo.settings, repo.repository = edited, made
+	writeJSON(w, http.StatusOK, repoJSON(owner, newName, repo))
 }
 
-func repoJSON(owner, name string, settings RepoSettings) map[string]any {
+func repoJSON(owner, name string, r *repository) map[string]any {
+	vis := r.repository.Visibility
+	if vis == "" {
+		vis = "public"
+	}
 	return map[string]any{
 		"name":                   name,
 		"full_name":              owner + "/" + name,
 		"owner":                  map[string]any{"login": owner},
-		"delete_branch_on_merge": settings.DeleteBranchOnMerge,
+		"visibility":             vis,
+		"private":                vis == "private",
+		"is_template":            r.repository.IsTemplate,
+		"delete_branch_on_merge": r.settings.DeleteBranchOnMerge,
 	}
 }
 
