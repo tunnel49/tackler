@@ -124,6 +124,7 @@ func defaults(acct string) []fakecli.Rule {
 	return []fakecli.Rule{
 		listing(validRing()),
 		versionsEnabled,
+		bucketListing,
 		fakecli.Prefix(fakecli.Answer{Stdout: acct + "\n"}, "gcloud", "auth", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Prefix(fakecli.Answer{Stdout: token + "\n"}, "gcloud", "auth", "print-access-token"),
@@ -137,7 +138,7 @@ func defaults(acct string) []fakecli.Rule {
 // generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
 // access only when the command acts as it (access_test.go).
 func readOnlyDefaults() []fakecli.Rule {
-	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing}
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
@@ -645,7 +646,7 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 	onlyListedAsJob(t, res)
 	for _, c := range res.Calls {
 		for _, w := range keyOrBucketReads {
-			if !isRingListing(c) && names(c, w) {
+			if !isRingListing(c) && !isBucketListing(c) && names(c, w) {
 				t.Errorf("%s names a key ring, key or the bucket's settings (%s)", c.Line(), w)
 			}
 		}
@@ -1032,8 +1033,9 @@ func TestTheStageHasNoStateYet(t *testing.T) {
 }
 
 // handedOn is the object stage 0 hands on, which 2-project-factory's plan reads first (its own
-// scenarios are under "Stage 2 is not planned before stage 0 has handed on", below).
-const handedOn = "gs://example-state/outputs/0-bootstrap.json"
+// scenarios are under "Stage 2 is not planned before stage 0 has handed on", below): in the
+// bucket labelled tackler-role=iac-outputs, t49-outabc in bucketListing.
+const handedOn = "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json"
 
 // handedOnMissing answers a read of the handed-on object as gcloud does when it doesn't exist.
 var handedOnMissing = fakecli.Answer{

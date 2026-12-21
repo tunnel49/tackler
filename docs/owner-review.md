@@ -439,6 +439,16 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   need to be, since the resource never creates anything. Alternative: import the setting as
   null and let Apply's check against the description stop on it.
 
+## Change github-issue-types
+
+- **Taking an issue type out of the configuration deletes nothing** (design.md, Decision 2):
+  deleting a type takes it off every issue that has it, so destroy only forgets it, as loom's
+  `planning` never deletes one; `enabled = false` turns it off. Alternative: delete it, as
+  `github_label` does.
+- **An update goes through GraphQL `updateIssueType`** (Decision 1): GitHub's REST API updates a
+  type only with a `PUT` of the whole type, which spec `object-writes` forbids. Alternative:
+  amend `object-writes` for this one `PUT`.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -535,3 +545,15 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   Google's can't be without credentials): a virtual field set on import, or provider data kept
   in `private`, would make Apply refuse for a difference, which is safe. If it does, a
   description must hold those fields as the provider writes them on import.
+- From change `github-issue-types`: that an installation token with the organization's "Issue
+  types: write" permission may run GraphQL `updateIssueType`, and that GitHub's REST answer
+  for an issue type holds `color` and `is_enabled` (its documentation's example leaves them
+  out).
+
+## Change allow-ruleset-put
+
+- **A ruleset is updated with `PUT`, by its ID** (amends `object-writes`, tackler#246): GitHub's
+  only call that changes a repository ruleset sends it whole. The alternative, deleting and
+  creating it again, leaves the branch unprotected between the two calls and changes its ID.
+  Every other `PUT` to the GitHub API stays forbidden; an organization ruleset's update is not
+  allowed yet.

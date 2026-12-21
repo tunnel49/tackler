@@ -90,46 +90,49 @@ func (w where) account(mode, seed string) string {
 
 // resolvePlaces finds the buckets of p and of the place it moves from (nil if none), by their
 // tackler-role labels in the seed project, listed once with the job's own sign-in, and only
-// when a place names a labelled bucket (design.md Decision 2 of stage-state-move).
-func resolvePlaces(p Place, seed, stateBucket string, gcloud func(...string) (run.Result, error)) (where, *where, error) {
-	places := []Place{p}
+// when a place names a labelled bucket (design.md Decision 2 of stage-state-move); with labels,
+// it also finds the bucket each of them names, in the same listing, and returns every name by
+// its label.
+func resolvePlaces(p Place, seed, stateBucket string, gcloud func(...string) (run.Result, error), labels ...string) (where, *where, map[string]string, error) {
+	wanted := []string{p.Bucket}
 	if p.From != nil {
-		places = append(places, *p.From)
+		wanted = append(wanted, p.From.Bucket)
 	}
+	wanted = append(wanted, labels...)
 	names := map[string]string{StateLabel: stateBucket}
-	if slices.ContainsFunc(places, func(q Place) bool { return q.Bucket != StateLabel }) {
+	if slices.ContainsFunc(wanted, func(l string) bool { return l != StateLabel }) {
 		res, err := gcloud("storage", "buckets", "list", "--project="+seed, "--format=json(name,labels)")
 		if f := res.Failed(err); f != nil {
-			return where{}, nil, fmt.Errorf("can't list the buckets of %s to find the state place: %w", seed, f)
+			return where{}, nil, nil, fmt.Errorf("can't list the buckets of %s to find the state place: %w", seed, f)
 		}
 		var listed []struct {
 			Name   string            `json:"name"`
 			Labels map[string]string `json:"labels"`
 		}
 		if err := json.Unmarshal([]byte(res.Stdout), &listed); err != nil {
-			return where{}, nil, fmt.Errorf("can't read the buckets of %s: %w", seed, err)
+			return where{}, nil, nil, fmt.Errorf("can't read the buckets of %s: %w", seed, err)
 		}
-		for _, q := range places {
-			if q.Bucket == StateLabel {
+		for _, l := range wanted {
+			if _, done := names[l]; done {
 				continue
 			}
 			var found []string
 			for _, b := range listed {
-				if b.Labels["tackler-role"] == q.Bucket {
+				if b.Labels["tackler-role"] == l {
 					found = append(found, b.Name)
 				}
 			}
 			if len(found) != 1 {
-				return where{}, nil, fmt.Errorf("the seed project %s has %d buckets labelled tackler-role=%s, want exactly one", seed, len(found), q.Bucket)
+				return where{}, nil, nil, fmt.Errorf("the seed project %s has %d buckets labelled tackler-role=%s, want exactly one", seed, len(found), l)
 			}
-			names[q.Bucket] = found[0]
+			names[l] = found[0]
 		}
 	}
 	at := where{names[p.Bucket], p.Prefix, p.Accounts}
 	if p.From == nil {
-		return at, nil, nil
+		return at, nil, names, nil
 	}
-	return at, &where{names[p.From.Bucket], p.From.Prefix, p.From.Accounts}, nil
+	return at, &where{names[p.From.Bucket], p.From.Prefix, p.From.Accounts}, names, nil
 }
 
 // actAsReader mints a token acting as account, masked in the log, and returns it with the

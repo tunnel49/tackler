@@ -34,7 +34,7 @@ func TestImportBlocksAddOnePullOfTheStateAfterInit(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall, planCall, showCall)
+	wantCalls(t, res, listCall, bucketsCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall, planCall, showCall)
 }
 
 // Scenario: Every object to adopt is named
@@ -46,7 +46,7 @@ func TestAdoptedAddressesAreSorted(t *testing.T) {
 	if res.Code != 1 || !strings.Contains(res.Stderr, "stage 2-project-factory would adopt google_folder.b, google_folder.m, google_folder.z (") {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall)
+	wantCalls(t, res, listCall, bucketsCall, tokenCall, describeCall, handedOnCall, initCall, statePullCall)
 }
 
 // Scenario: An import block with for_each or a computed address

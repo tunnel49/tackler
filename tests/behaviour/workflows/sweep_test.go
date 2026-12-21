@@ -67,7 +67,8 @@ func TestTheSweepRunsAfterAMergeDailyAndByHand(t *testing.T) {
 	}
 }
 
-// Scenario: The sweep job holds only what it needs
+// Scenario: The sweep job holds only what it needs (pull-requests: read: the first live sweep,
+// run 50792707073, got 403 listing the pull requests without it)
 func TestTheSweepJobHoldsOnlyWhatItNeeds(t *testing.T) {
 	_, lines := read(t, sweepWorkflow)
 	perms := topLevel(lines, "permissions")
@@ -97,8 +98,8 @@ func TestTheSweepJobHoldsOnlyWhatItNeeds(t *testing.T) {
 			}
 		}
 	}
-	if perm != "contents: write" {
-		t.Errorf("the job's permissions are %q, want contents: write alone", perm)
+	if perm != "contents: write,pull-requests: read" {
+		t.Errorf("the job's permissions are %q, want contents: write and pull-requests: read alone", perm)
 	}
 	if group == "" || (cancel != "" && cancel != "false") {
 		t.Errorf("concurrency group %q, cancel-in-progress %q: want a group that doesn't cancel", group, cancel)

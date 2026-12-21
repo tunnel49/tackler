@@ -12,9 +12,11 @@
 // repositories given to SetRepo, SetRepository and SetLabel; repositories.go creates and
 // generates repositories; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
-// sign-in given to SetSignIn; the web flow on its own address, WebURL), and the branch and pull
-// request paths of branches.go (lists a page at a time and a branch's delete, for the branches
-// and pull requests given to SetBranch and SetPull). It answers 404 for an unknown run, login, repository or
+// sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
+// issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
+// updateIssueType only), and the branch and pull request paths of branches.go (lists a page at a
+// time and a branch's delete, for the branches and pull requests given to SetBranch and
+// SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
 // with one status and body, and FailWrites every request but a GET.
@@ -108,6 +110,13 @@ type Server struct {
 	installationsNext map[string]string
 	// Apps GitHub knows by slug, lower-cased (SetKnownApps).
 	knownApps map[string]bool
+
+	// Organizations' issue types (issuetypes.go): lower-cased org -> its types, in the order
+	// they were made; typesMade counts the types made, for their IDs; issueTypeOf is the node
+	// ID of the type each issue has, by lower-cased "<owner>/<repo>#<number>".
+	issueTypes  map[string]*[]*issueType
+	typesMade   int
+	issueTypeOf map[string]string
 }
 
 var (
@@ -328,6 +337,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {
+		return
+	}
+	if s.serveIssueTypes(w, r, sent) {
+		return
+	}
+	if s.serveGraphQL(w, r, sent) {
 		return
 	}
 	if s.serveBranches(w, r) {
