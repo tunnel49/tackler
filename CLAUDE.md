@@ -373,8 +373,8 @@ differences and the plan: tackler#153.
 - Specs and behaviour tests state outcomes; mechanics (exact calls, flags, environments) go in
   the change's design.md and get unit tests next to the code.
 - No whole-object overwrites (spec `object-writes`): no `set-iam-policy`/`setIamPolicy`, no
-  `PUT` but the sign-in image push's two (a blob and a manifest by digest, to a registry),
-  stage code grants only with `google_*_iam_member`; no Gandi resource in stage
+  `PUT` but the sign-in image push's two (a blob and a manifest by digest, to a registry) and
+  the GitHub provider's update of one ruleset by its ID (GitHub's only call for it), stage code grants only with `google_*_iam_member`; no Gandi resource in stage
   code. Checked by
   `tests/behaviour/object-writes/`, the stage text check and the stand-in `gcloud`.
 - State maintenance (spec `state-maintenance`): `import`, `moved` and `removed` blocks only in
