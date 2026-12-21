@@ -143,3 +143,19 @@ func TestARulesetImportIDOfTheWrongFormFails(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An import of a ruleset with a rule Tackler doesn't manage fails
+func TestAnImportOfARulesetWithARuleTacklerDoesNotManageFails(t *testing.T) {
+	api := newAPI(t)
+	unmanaged := mainRuleset
+	unmanaged.Rules = append(slices.Clone(mainRuleset.Rules), "required_status_checks")
+	api.SetRuleset("tunnel49/tackler", unmanaged)
+	w := newWorkDir(t, rulesetImport("tackler/42")).at(api)
+	w.must("init", "-input=false")
+	out := strings.Join(strings.Fields(failedPlan(t, w, api)), " ")
+	for _, s := range []string{"required_status_checks", "ruleset main"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the plan's message doesn't hold %q:\n%s", s, out)
+		}
+	}
+}

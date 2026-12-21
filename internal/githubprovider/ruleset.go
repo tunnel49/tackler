@@ -64,6 +64,9 @@ func (*rulesetResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
+// managedRules are the rule types the resource holds, each as an on/off attribute.
+var managedRules = map[string]bool{"deletion": true, "non_fast_forward": true, "required_linear_history": true, "update": true}
+
 // offByDefault is an on/off rule, off unless configured.
 func offByDefault() schema.BoolAttribute {
 	return schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false)}
@@ -126,8 +129,18 @@ func (r *rulesetResource) Read(ctx context.Context, req resource.ReadRequest, re
 	m.Include = stringList(got.Conditions.RefName.Include)
 	m.Exclude = stringList(got.Conditions.RefName.Exclude)
 	on := map[string]bool{}
+	var unmanaged []string
 	for _, rule := range got.Rules {
+		if !managedRules[rule.Type] {
+			unmanaged = append(unmanaged, rule.Type)
+		}
 		on[rule.Type] = true
+	}
+	if len(unmanaged) > 0 {
+		// GitHub's update replaces a ruleset's whole list of rules: managing this ruleset
+		// would drop the rules the resource can't hold (design.md, Decision 2).
+		resp.Diagnostics.AddError("Reading ruleset", "The ruleset "+got.Name+" ("+number+") of "+r.c.owner+"/"+repo+" holds rules Tackler doesn't manage: "+strings.Join(unmanaged, ", ")+". It manages only deletion, non_fast_forward, required_linear_history and update, so it leaves this ruleset as it is.")
+		return
 	}
 	m.Deletion = types.BoolValue(on["deletion"])
 	m.NonFastForward = types.BoolValue(on["non_fast_forward"])
