@@ -241,3 +241,48 @@ func TestMergedPullRequestsBranchesAreDeleted(t *testing.T) {
 	}
 	sameBranches(t, deleted(t, api), "done-a", "done-b")
 }
+
+// --- Requirement: The run page lists what was deleted and what was kept, and why ---
+
+// Scenario: The run page names every branch
+func TestTheRunPageNamesEveryBranch(t *testing.T) {
+	api := withEveryCase(t)
+	res := runSweep(t, api, sweep{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	// One table row per branch on the run page, one line per row in the log (spec run-log).
+	want := map[string][]string{
+		"done-a":   {"deleted", "#1"},
+		"done-b":   {"deleted", "#2"},
+		"kept-h":   {"protected"},
+		"open-f":   {"open pull request"},
+		"base-g":   {"open pull request"},
+		"closed-c": {"closed without merging"},
+		"pushed-e": {"changed since the merge"},
+		"loose-d":  {"no pull request"},
+	}
+	for where, text := range map[string]string{"run page": res.RunPage, "log": res.Stdout} {
+		for name, parts := range want {
+			line := lineWith(text, "`"+name+"`")
+			if where == "log" {
+				line = lineWith(text, "Branch: "+name)
+			}
+			if line == "" {
+				t.Errorf("the %s has no line for %s:\n%s", where, name, text)
+				continue
+			}
+			mentions(t, line, parts...)
+		}
+	}
+}
+
+// lineWith is the first line of text that holds part, or "".
+func lineWith(text, part string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if strings.Contains(l, part) {
+			return l
+		}
+	}
+	return ""
+}

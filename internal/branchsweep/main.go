@@ -39,16 +39,42 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	remove, _ := decide(repo, branches, pulls)
+	remove, keep := decide(repo, branches, pulls)
 	for _, v := range remove {
 		if err := c.remove(v.branch); err != nil {
 			return stop(stderr, err.Error())
 		}
 	}
-	if err := runpage.Append(summary, stdout, "## Merged branches swept\n\nNo branch was deleted.\n"); err != nil {
+	if err := runpage.Append(summary, stdout, page(remove, keep)); err != nil {
 		return stop(stderr, "can't write the run page: "+err.Error())
 	}
 	return 0
+}
+
+// page is the run page's section: each branch deleted, with its pull request, and each kept,
+// with why.
+func page(removed, kept []verdict) string {
+	var b strings.Builder
+	b.WriteString("## Branches swept\n\n")
+	if len(removed) == 0 {
+		b.WriteString("No branch was deleted.\n\n")
+	}
+	if len(removed)+len(kept) == 0 {
+		return b.String()
+	}
+	b.WriteString("| Branch | Result |\n|---|---|\n")
+	for _, v := range removed {
+		fmt.Fprintf(&b, "| %s | deleted (merged in #%d) |\n", cell(v.branch), v.pull)
+	}
+	for _, v := range kept {
+		fmt.Fprintf(&b, "| %s | kept: %s |\n", cell(v.branch), v.why)
+	}
+	return b.String() + "\n"
+}
+
+// cell is a branch name as a table cell: a code span, its pipes escaped for the table.
+func cell(name string) string {
+	return strings.ReplaceAll(annotate.Span(name), "|", `\|`)
 }
 
 // settings lists every setting that is missing or malformed.
