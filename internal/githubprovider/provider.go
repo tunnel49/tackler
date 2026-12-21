@@ -78,7 +78,7 @@ func (p githubProvider) Configure(ctx context.Context, req provider.ConfigureReq
 }
 
 func (githubProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{newLabelResource, newSettingsResource}
+	return []func() resource.Resource{newLabelResource, newSettingsResource, newRepositoryResource}
 }
 
 func (githubProvider) DataSources(context.Context) []func() datasource.DataSource { return nil }

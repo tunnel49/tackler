@@ -1,6 +1,6 @@
 ## 1. Repository resource
 
-- [ ] 1.1 Scenario: The provider offers labels and repository settings only (now three resource types)
+- [x] 1.1 Scenario: The provider offers labels and repository settings only (now three resource types)
 - [ ] 1.2 Scenario: A missing repository is created with a README
 - [ ] 1.3 Scenario: A repository is generated from its template
 - [ ] 1.4 Scenario: A template that can't be used fails the apply
