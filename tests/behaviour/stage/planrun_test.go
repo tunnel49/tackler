@@ -61,7 +61,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string

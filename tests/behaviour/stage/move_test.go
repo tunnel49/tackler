@@ -37,7 +37,7 @@ const (
 )
 
 // bucketListing answers the listing of the seed project's buckets with their labels.
-var bucketListing = fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-orgxyz", "labels": {"tackler-role": "iac-org-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+var bucketListing = fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-orgxyz", "labels": {"tackler-role": "iac-org-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"},
 	"gcloud", "storage", "buckets", "list")
 
 // moveRules answer as in the example: the new place's read-only account has a token; the new
