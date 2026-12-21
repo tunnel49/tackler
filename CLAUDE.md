@@ -249,7 +249,7 @@ differences and the plan: tackler#153.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resources `github_label` and `github_repository_settings` (an existing repository's
+  installed from a filesystem mirror; resources `github_label`, `github_repository_ruleset` (import by `<repository>/<ruleset ID>` and read only so far, four on/off rules; another rule refuses it; a planned change fails) and `github_repository_settings` (an existing repository's
   `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
   setting GitHub leaves out of its answer keeps the state's value; an import that can't see it fails), import by `<repository>/<name>` and `<repository>`, writing nothing; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
@@ -284,7 +284,7 @@ differences and the plan: tackler#153.
   re-run: 201, or 403 for a run not completed) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
   repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
-  `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
+  `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`, `SetRuleset`, `Ruleset` (a ruleset by ID, rules by type),
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),
   `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every

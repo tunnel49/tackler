@@ -1127,9 +1127,19 @@ Apply is in "Stage 2".
   fails as hidden, never as gone). An import of settings GitHub doesn't show to the token fails
   naming the setting rather than record a value nobody read; settings need no import to be
   adopted, since the resource creates nothing. Stages adopt objects through `stage-import`.
+- **`github_repository_ruleset`** (change `github-provider-ruleset`): `repository`, `name`,
+  `target`, `enforcement`, `include`, `exclude` (empty by default) and the on/off rules
+  `deletion`, `non_fast_forward`, `required_linear_history` and `update` (off by default); `id`
+  `<repository>/<ruleset ID>`, GitHub's number, which never changes (Decision 1). Read `GET`s the
+  ruleset by its ID and keeps its rules by type; a rule of any other type fails the read and the
+  import, naming it, since GitHub's update replaces the whole rules list (Decision 2). Imported by
+  that id (a malformed one fails before any request; a missing ruleset fails naming its ID and
+  repository; a hidden repository fails as hidden, as for labels). So far the resource only
+  imports and reads: any planned create, update or delete fails at plan (Decision 3), until
+  tackler#254 (update) and tackler#255 (create, delete) lift it.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
-  proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,
+  proxies and no credential, against the fake GitHub API's labels, issues, repository settings and rulesets. After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)

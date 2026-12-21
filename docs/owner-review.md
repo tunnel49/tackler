@@ -535,3 +535,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   Google's can't be without credentials): a virtual field set on import, or provider data kept
   in `private`, would make Apply refuse for a difference, which is safe. If it does, a
   description must hold those fields as the provider writes them on import.
+
+## Change github-provider-ruleset
+
+- **A ruleset's id is `<repository>/<ruleset ID>`**, GitHub's number, not its name (a name can
+  change, and two rulesets can share one when their targets differ).
+- **A ruleset with a rule Tackler doesn't manage is refused**, naming the rule: GitHub's update
+  replaces the whole rules list, so managing it would drop that rule. loom's `loom-main` holds
+  `pull_request` and `required_status_checks`, so it can be imported only after tackler#256.
+- **First step only imports and reads**: any planned create, update or delete of a ruleset fails
+  at plan until tackler#254 and tackler#255. The change was cut small on purpose.
