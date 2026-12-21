@@ -1,0 +1,47 @@
+# Sweep merged branches: deletes the head branch of every merged pull request whose branch
+# hasn't changed since the merge, unless it is protected, is main, or belongs to an open pull
+# request (openspec/specs/branch-sweep). Each such branch can be brought back with "Restore
+# branch" on its pull request's page. Every other branch is kept and listed on the run page with
+# the reason. It runs after every push to main (each merge: scheduled runs fire only now and
+# then), once a day, and by hand. No operator check: it deletes only what can be restored, and
+# whoever can start it can already delete branches (design.md of sweep-merged-branches). Every
+# decision is in the command; the job's own token is its only credential.
+name: "Setup · Sweep merged branches"
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One sweep at a time; a second one waits rather than cancelling the first.
+    concurrency:
+      group: branch-sweep
+      cancel-in-progress: false
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+    permissions:
+      contents: write # deletes branches
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Delete the branches of merged pull requests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/sweep-branches
