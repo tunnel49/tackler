@@ -135,8 +135,8 @@ func (r *repositoryResource) Read(ctx context.Context, req resource.ReadRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Update writes the planned visibility when it differs from the recorded one, in one PATCH
-// holding only it; a change of template alone writes nothing.
+// Update writes the planned name (a rename in place) and visibility that differ from the
+// recorded ones, in one PATCH holding only them; a change of template alone writes nothing.
 func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state repositoryModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -148,6 +148,9 @@ func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequ
 	edit, changed := &github.Repository{}, false
 	if !plan.Visibility.Equal(state.Visibility) {
 		edit.Visibility, changed = github.Ptr(plan.Visibility.ValueString()), true
+	}
+	if !plan.Name.Equal(state.Name) {
+		edit.Name, changed = github.Ptr(plan.Name.ValueString()), true
 	}
 	if changed {
 		if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, state.ID.ValueString(), edit); err != nil {
