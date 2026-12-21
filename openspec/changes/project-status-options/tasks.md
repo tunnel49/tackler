@@ -1,12 +1,12 @@
 ## 1. Status options
 
 - [x] 1.1 Scenario: Options are set on the existing Status field
-- [ ] 1.2 Scenario: A missing project's options are not set
-- [ ] 1.3 Scenario: A project without a Status field fails the apply
-- [ ] 1.4 Scenario: An option the plan didn't show is not removed (not imported; added since the plan)
-- [ ] 1.5 Scenario: A renamed option keeps its items
-- [ ] 1.5b Scenario: The options that stay are named by their IDs (object-writes)
-- [ ] 1.6 Scenario: An option taken out is removed as planned
+- [x] 1.2 Scenario: A missing project's options are not set
+- [x] 1.3 Scenario: A project without a Status field fails the apply
+- [x] 1.4 Scenario: An option the plan didn't show is not removed (not imported; added since the plan)
+- [x] 1.5 Scenario: A renamed option keeps its items
+- [x] 1.5b Scenario: The options that stay are named by their IDs (object-writes)
+- [x] 1.6 Scenario: An option taken out is removed as planned
 - [ ] 1.7 Scenario: Matching Status options are left as they are
 - [ ] 1.8 Scenario: An option changed outside Tackler is set back
 - [ ] 1.9 Scenario: Planning Status options from the state alone makes no request
