@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/runpage"
 )
 
 const usage = "usage: sweep-branches"
@@ -28,6 +29,20 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	repo, api, token, summary := get("GITHUB_REPOSITORY"), get("GITHUB_API_URL"), get("GITHUB_TOKEN"), get("GITHUB_STEP_SUMMARY")
 	if problems := settings(repo, api, token, summary); len(problems) > 0 {
 		return stop(stderr, strings.Join(problems, "; "))
+	}
+	c := newClient(api, repo, token)
+	branches, err := c.branches()
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	pulls, err := c.pulls()
+	if err != nil {
+		return stop(stderr, err.Error())
+	}
+	_ = branches
+	_ = pulls
+	if err := runpage.Append(summary, stdout, "## Merged branches swept\n\nNo branch was deleted.\n"); err != nil {
+		return stop(stderr, "can't write the run page: "+err.Error())
 	}
 	return 0
 }

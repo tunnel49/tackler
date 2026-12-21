@@ -6,8 +6,10 @@ package sweepbranches_test
 
 import (
 	"bytes"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,4 +152,56 @@ func TestSweepBranchesAPIAddressIsMalformed(t *testing.T) {
 	res := runSweep(t, api, sweep{env: map[string]string{"GITHUB_API_URL": "example-api"}})
 	mentions(t, stopped(t, res), "GITHUB_API_URL")
 	noRequest(t, api)
+}
+
+// deleted are the branches GitHub was asked to delete, in order, each as often as it was asked,
+// checking that every request carries the job's token.
+func deleted(t *testing.T, api *githubapi.Server) []string {
+	t.Helper()
+	var out []string
+	for _, r := range api.Requests() {
+		if r.Token != ghToken {
+			t.Errorf("%s %s is sent with token %q, want the job's", r.Method, r.Path, r.Token)
+		}
+		if r.Method == http.MethodDelete {
+			name, ok := strings.CutPrefix(r.Path, "/repos/"+repo+"/git/refs/heads/")
+			if !ok {
+				t.Errorf("unexpected delete %s", r.Path)
+				continue
+			}
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// sameBranches checks that got holds exactly want, each once, in any order.
+func sameBranches(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	g, w := slices.Clone(got), slices.Clone(want)
+	slices.Sort(g)
+	slices.Sort(w)
+	if !slices.Equal(g, w) {
+		t.Errorf("branches deleted = %v, want %v, each once", got, want)
+	}
+}
+
+// withMain is a fake GitHub API whose repository has its protected default branch, main.
+func withMain(t *testing.T) *githubapi.Server {
+	t.Helper()
+	api := githubapi.New(t)
+	api.SetBranch(repo, githubapi.Branch{Name: "main", SHA: "m1", Protected: true})
+	return api
+}
+
+// Scenario: Nothing to delete
+func TestNothingToDelete(t *testing.T) {
+	api := withMain(t)
+	api.SetBranch(repo, githubapi.Branch{Name: "loose-d", SHA: "d1"})
+	res := runSweep(t, api, sweep{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameBranches(t, deleted(t, api))
+	mentions(t, res.RunPage, "No branch was deleted")
 }
