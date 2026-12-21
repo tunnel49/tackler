@@ -2,7 +2,7 @@
 # Scenario: The GitHub stage's accounts reach their managed folder's objects
 # Scenario: Stage 0's accounts reach iac-org-state's objects
 # Scenario: The project factory's accounts reach their managed folder's objects
-# Scenario: Only the project factory reads iac-outputs
+# Scenario: Stage 0 writes iac-outputs and the project factory reads it
 # Scenario: No IaC account manages a state place
 # (openspec/specs/stage-code/spec.md and stage-access/spec.md, change iac-state-object-roles.)
 # Every bucket and managed folder grant of stage 0 is read (design.md Decision 6's addresses).
@@ -261,15 +261,17 @@ run "the_github_stages_accounts_reach_their_managed_folders_objects" {
   }
 }
 
-run "only_the_project_factory_reads_iac_outputs" {
+run "stage_0_writes_iac_outputs_and_the_project_factory_reads_it" {
   command = plan
 
   assert {
     condition = toset([for g in google_storage_bucket_iam_member.iac : "${g.member} ${g.role}" if g.bucket == "t49-outpts"]) == toset([
+      "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
       "serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
       "serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
-    error_message = "the grants on iac-outputs are not exactly objectViewer for iac-pf-ro and iac-pf-rw"
+    error_message = "the grants on iac-outputs are not exactly iac-org-rw's objectUser and objectViewer for iac-org-ro, iac-pf-ro and iac-pf-rw"
   }
   assert {
     condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-outpts"])

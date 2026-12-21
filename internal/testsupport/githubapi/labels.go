@@ -29,6 +29,9 @@ type repository struct {
 	// a token without the contents permissions.
 	mergeHidden bool
 	repository  Repository // repositories.go
+	// Branches and pull requests (branches.go).
+	branches []Branch
+	pulls    []Pull
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its

@@ -12,7 +12,9 @@
 // repositories given to SetRepo, SetRepository and SetLabel; repositories.go creates and
 // generates repositories; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
-// sign-in given to SetSignIn; the web flow on its own address, WebURL). It answers 404 for an unknown run, login, repository or
+// sign-in given to SetSignIn; the web flow on its own address, WebURL), and the branch and pull
+// request paths of branches.go (lists a page at a time and a branch's delete, for the branches
+// and pull requests given to SetBranch and SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
 // with one status and body, and FailWrites every request but a GET.
@@ -326,6 +328,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {
+		return
+	}
+	if s.serveBranches(w, r) {
 		return
 	}
 	if s.serveWorkflowRuns(w, r) {

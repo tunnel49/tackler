@@ -29,7 +29,8 @@ old implementation, which still owns the live state until the cut-over.
 ## Layout (kept from main; created as changes need it)
 
 ```
-.github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml
+.github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml,
+                     sweep-branches.yaml
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
@@ -230,7 +231,12 @@ differences and the plan: tackler#153.
   (run by Apply's job `apply` right after `require-operator`, once it holds `tackler-state`,
   which Plan and Apply share with `queue: max`: re-runs the Plan runs created since this Apply
   (`GITHUB_RUN_ID`) started that have finished, so they run after it; spec `requeue-plans`),
-  logic in `internal/planrequeue`; `cmd/gcp-bootstrap` (the one-time bootstrap
+  logic in `internal/planrequeue`; `cmd/sweep-branches` (run by
+  `.github/workflows/sweep-branches.yaml` after every push to `main`, daily and by hand, with
+  the job's own token, `contents: write`: deletes each merged pull request's head branch that
+  hasn't changed since the merge, unless protected, `main` or in an open pull request, and lists
+  every other branch with why it was kept; a refused delete doesn't stop the others; spec
+  `branch-sweep`), logic in `internal/branchsweep`; `cmd/gcp-bootstrap` (the one-time bootstrap
   program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
@@ -290,7 +296,8 @@ differences and the plan: tackler#153.
   `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),
-  `DeleteLabel`, `Labels`; `HideRepo` answers 404 for a repository, `FailWrites` fails every
+  `DeleteLabel`, `Labels`; branches and pull requests (`SetBranch`, `SetPull`, `Branches`; listed a
+  page at a time, a branch deleted); `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
   `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath` (`StopFailingPath`),
