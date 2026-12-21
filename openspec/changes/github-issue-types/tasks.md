@@ -4,7 +4,7 @@
 - [x] 1.2 Scenario: A matching issue type is left as it is
 - [x] 1.3 Scenario: An issue type changed outside Tackler is set back
 - [x] 1.4 Scenario: A new name renames the issue type in place
-- [ ] 1.5 Scenario: An issue type deleted outside Tackler is created again
+- [x] 1.5 Scenario: An issue type deleted outside Tackler is created again
 - [ ] 1.6 Scenario: Other issue types are left alone
 - [ ] 1.7 Scenario: An issue type taken out is only forgotten
 - [ ] 1.8 Scenario: An issue type is imported with no change
