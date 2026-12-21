@@ -123,3 +123,23 @@ func TestAnImportOfAMissingRulesetFails(t *testing.T) {
 		t.Errorf("the plan's message doesn't say the ruleset doesn't exist:\n%s", out)
 	}
 }
+
+// Scenario: A ruleset import id of the wrong form fails
+func TestARulesetImportIDOfTheWrongFormFails(t *testing.T) {
+	for _, id := range []string{"42", "tackler/main"} {
+		t.Run(id, func(t *testing.T) {
+			api := newAPI(t)
+			api.SetRuleset("tunnel49/tackler", mainRuleset)
+			w := newWorkDir(t, rulesetImport(id)).at(api)
+			w.must("init", "-input=false")
+			// OpenTofu wraps long messages, so the form may be split across lines.
+			out := strings.Join(strings.Fields(failedPlan(t, w, api)), " ")
+			if !strings.Contains(out, "<repository>/<ruleset ID>") {
+				t.Errorf("the plan's message doesn't give the form <repository>/<ruleset ID>:\n%s", out)
+			}
+			if got := api.Requests(); len(got) != 0 {
+				t.Errorf("the fake GitHub API got the requests %+v, want none", got)
+			}
+		})
+	}
+}

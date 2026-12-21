@@ -74,8 +74,12 @@ var _ resource.ResourceWithImportState = (*rulesetResource)(nil)
 // ImportState takes a ruleset by its id, <repository>/<ruleset ID>; Read then fills it in as
 // GitHub has it.
 func (r *rulesetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	repository, number, _ := strings.Cut(req.ID, "/")
-	id, _ := strconv.ParseInt(number, 10, 64)
+	repository, number, ok := strings.Cut(req.ID, "/")
+	id, err := strconv.ParseInt(number, 10, 64)
+	if !ok || repository == "" || err != nil || id <= 0 {
+		resp.Diagnostics.AddError("Importing ruleset", "The id "+strconv.Quote(req.ID)+" is not a ruleset's: give it as <repository>/<ruleset ID>, GitHub's number for the ruleset, for example tackler/42.")
+		return
+	}
 	got, problem := r.lookup(ctx, repository, id)
 	if problem != "" {
 		resp.Diagnostics.AddError("Importing ruleset", problem)
