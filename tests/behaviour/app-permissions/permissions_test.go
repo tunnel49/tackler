@@ -97,3 +97,10 @@ func missingFromReadonly(t *testing.T, dir string) []string {
 	}
 	return problems
 }
+
+// Scenario: Every module permission is on the readonly App
+func TestEveryModulePermissionIsOnTheReadonlyApp(t *testing.T) {
+	for _, problem := range missingFromReadonly(t, root) {
+		t.Error(problem)
+	}
+}

@@ -7,7 +7,7 @@
 ## 2. The readonly App reads all that a module App can
 
 - [x] 2.1 Scenario "A module permission missing from the readonly App is named"
-- [ ] 2.2 Scenario "Every module permission is on the readonly App"
+- [x] 2.2 Scenario "Every module permission is on the readonly App"
 - [ ] 2.3 Scenario "The readonly App holds nothing else"
 
 ## 3. Documentation
