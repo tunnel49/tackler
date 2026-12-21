@@ -96,3 +96,58 @@ func TestWrongArgumentsToSweepBranches(t *testing.T) {
 		})
 	}
 }
+
+func errorLines(stderr string) []string {
+	var out []string
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.HasPrefix(l, "::error::") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// stopped checks "Stopped" as the spec defines it and returns the ::error:: lines, joined.
+func stopped(t *testing.T, res result) string {
+	t.Helper()
+	if res.Code != 1 {
+		t.Errorf("exit code = %d, want 1 (stopped)\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
+	}
+	lines := errorLines(res.Stderr)
+	if len(lines) == 0 {
+		t.Errorf("no ::error:: line on stderr:\n%s", res.Stderr)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func mentions(t *testing.T, msg string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(msg, p) {
+			t.Errorf("%q does not contain %q", msg, p)
+		}
+	}
+}
+
+// --- Requirement: The settings are checked before any call ---
+
+// Scenario: sweep-branches's settings are missing or malformed (no GITHUB_TOKEN,
+// GITHUB_REPOSITORY=tackler)
+func TestSweepBranchesSettingsAreMissingOrMalformed(t *testing.T) {
+	api := githubapi.New(t)
+	res := runSweep(t, api, sweep{unset: []string{"GITHUB_TOKEN"}, env: map[string]string{"GITHUB_REPOSITORY": "tackler"}})
+	msg := stopped(t, res)
+	if n := len(errorLines(res.Stderr)); n != 1 {
+		t.Errorf("want one message, got %d", n)
+	}
+	mentions(t, msg, "GITHUB_TOKEN", "GITHUB_REPOSITORY")
+	noRequest(t, api)
+}
+
+// Scenario: sweep-branches's settings are missing or malformed (GITHUB_API_URL=example-api)
+func TestSweepBranchesAPIAddressIsMalformed(t *testing.T) {
+	api := githubapi.New(t)
+	res := runSweep(t, api, sweep{env: map[string]string{"GITHUB_API_URL": "example-api"}})
+	mentions(t, stopped(t, res), "GITHUB_API_URL")
+	noRequest(t, api)
+}
