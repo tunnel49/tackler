@@ -1,6 +1,6 @@
 ## 1. Each App holds exactly what its module needs
 
-- [ ] 1.1 Scenario "The repos App can create a repository from a template"
+- [x] 1.1 Scenario "The repos App can create a repository from a template"
 - [ ] 1.2 Scenario "The planning App can manage the org's issue fields"
 - [ ] 1.3 Scenario "The labels App is unchanged"
 
