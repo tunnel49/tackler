@@ -559,3 +559,11 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   types: write" permission may run GraphQL `updateIssueType`, and that GitHub's REST answer
   for an issue type holds `color` and `is_enabled` (its documentation's example leaves them
   out).
+
+## Change allow-ruleset-put
+
+- **A ruleset is updated with `PUT`, by its ID** (amends `object-writes`, tackler#246): GitHub's
+  only call that changes a repository ruleset sends it whole. The alternative, deleting and
+  creating it again, leaves the branch unprotected between the two calls and changes its ID.
+  Every other `PUT` to the GitHub API stays forbidden; an organization ruleset's update is not
+  allowed yet.

@@ -27,6 +27,9 @@ type repository struct {
 	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
 	// a token without the contents permissions.
 	mergeHidden bool
+	// Branches and pull requests (branches.go).
+	branches []Branch
+	pulls    []Pull
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its

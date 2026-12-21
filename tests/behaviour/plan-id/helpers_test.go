@@ -233,8 +233,10 @@ func planRunRules(s seal) []fakecli.Rule {
 		)
 	}
 	return append(rules,
-		// Stage 0 has handed on: the object exists (change stage-0-hands-on-units).
-		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", "gs://"+bucket+"/outputs/0-bootstrap.json"),
+		// Stage 0 has handed on: the object exists in iac-outputs, t49-outabc (changes
+		// stage-0-hands-on-units, project-factory-reads-iac-outputs).
+		fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"}, "gcloud", "storage", "buckets", "list"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json"),
 		fakecli.Prefix(fakecli.Answer{Stdout: ringListing()}, "gcloud", "kms", "keys", "list"),
 		fakecli.Exact(fakecli.Answer{Stdout: "ya29.job-token\n"}, "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: PERMISSION_DENIED\n", Exit: 1}, "gcloud", "auth", "print-access-token"),

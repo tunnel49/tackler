@@ -1,8 +1,11 @@
 package githubprovider_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // Scenario: No write replaces a whole object
@@ -33,5 +36,38 @@ func TestNoWriteReplacesAWholeObject(t *testing.T) {
 	}
 	if got := wholeObjectWrites(api.Requests()); len(got) != 0 {
 		t.Errorf("the fake GitHub API got %+v, want no PUT and no write naming more than one label", got)
+	}
+}
+
+// Scenario: Only one ruleset's update is a PUT to the GitHub API (object-writes)
+//
+// GitHub's one call that changes a ruleset sends it whole, rules list included; the check
+// accepts that update of one ruleset by its ID.
+func TestOnlyOneRulesetsUpdateIsAPutAcceptsTheUpdate(t *testing.T) {
+	update := githubapi.Request{
+		Method: http.MethodPut,
+		Path:   "/repos/tunnel49/tackler/rulesets/42",
+		Body:   `{"name":"main","enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}`,
+	}
+	if got := wholeObjectWrites([]githubapi.Request{update}); len(got) != 0 {
+		t.Errorf("the check reports %+v, want the update of one ruleset by its ID accepted", got)
+	}
+}
+
+// Scenario: Only one ruleset's update is a PUT to the GitHub API (object-writes)
+//
+// Every other PUT is still a write that replaces a whole object.
+func TestOnlyOneRulesetsUpdateIsAPutReportsAnyOther(t *testing.T) {
+	for _, path := range []string{
+		"/repos/tunnel49/tackler/rulesets",
+		"/repos/tunnel49/tackler/rulesets/42/history",
+		"/repos/tunnel49/tackler/topics",
+		"/repos/tunnel49/tackler/branches/main/protection",
+		"/orgs/tunnel49/rulesets/42",
+	} {
+		put := githubapi.Request{Method: http.MethodPut, Path: path, Body: `{}`}
+		if got := wholeObjectWrites([]githubapi.Request{put}); len(got) != 1 {
+			t.Errorf("the check reports %+v for PUT %s, want it reported as a write that replaces a whole object", got, path)
+		}
 	}
 }

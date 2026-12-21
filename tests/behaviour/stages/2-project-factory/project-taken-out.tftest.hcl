@@ -6,14 +6,14 @@
 # fail. The Go test reads its message, which must name trial.
 
 # Tackler's provider, stood in for, under the local name the stage gives the labels module.
-# The test inputs: state bucket example-state, billing account 0A0A0A-1B1B1B-2C2C2C.
+# The test inputs: outputs bucket example-outputs, billing account 0A0A0A-1B1B1B-2C2C2C.
 variables {
-  state_bucket        = "example-state"
-  billing_account     = "0A0A0A-1B1B1B-2C2C2C"
+  outputs_bucket  = "example-outputs"
+  billing_account = "0A0A0A-1B1B1B-2C2C2C"
 }
 
 # Google, stood in for: in each run of the stage (not the helper module's, which reads nothing),
-# the stand-in outputs/0-bootstrap.json hands on the unit folders 222222222222 (weave) and
+# the stand-in tfvars/0-org-setup.auto.tfvars.json hands on the unit folders 222222222222 (weave) and
 # 333333333333 (lab).
 mock_provider "google" {}
 

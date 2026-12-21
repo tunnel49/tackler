@@ -52,10 +52,51 @@ func noObject(stderr string) bool {
 	return strings.Contains(stderr, " not found: 404") || strings.Contains(stderr, "matched no objects")
 }
 
-// handedOn names, for each stage that needs one, the stage whose handed-on object
-// (outputs/<stage>.json in the state bucket) it reads before planning: stage 0's, which holds
-// the units folder and the unit folders (tackler#230).
-var handedOn = map[string]string{"2-project-factory": "0-bootstrap"}
+// handed is an object an earlier stage hands on: the stage's number, and the object's bucket,
+// by its tackler-role label, and name.
+type handed struct{ stage, bucket, name string }
+
+func (h handed) object(names map[string]string) string {
+	return "gs://" + names[h.bucket] + "/" + h.name
+}
+
+// handedOn names, for each stage that needs one, the object an earlier stage hands on that it
+// reads before planning: stage 0's, which holds the units folder and the unit folders
+// (tackler#230), in FAST's iac-outputs (tackler#262).
+var handedOn = map[string]handed{"2-project-factory": {"0", outputsLabel, "tfvars/0-org-setup.auto.tfvars.json"}}
+
+// outputsLabel is the tackler-role label of FAST's bucket for handed-on files, iac-outputs.
+const outputsLabel = "iac-outputs"
+
+// foundInputs are the inputs a stage gets from the buckets found by label, not from a setting:
+// outputs_bucket, iac-outputs' name.
+var foundInputs = []struct{ input, label string }{{"outputs_bucket", outputsLabel}}
+
+// found is the labels of the buckets whose names the stage's declared inputs need.
+func found(declared map[string]bool) []string {
+	var labels []string
+	for _, f := range foundInputs {
+		if declared[f.input] {
+			labels = append(labels, f.label)
+		}
+	}
+	return labels
+}
+
+// withFound is tofuEnv with the found inputs the stage declares set to their buckets' names, and
+// a caller's own value for any of them removed.
+func withFound(tofuEnv []string, declared map[string]bool, names map[string]string) []string {
+	out := slices.DeleteFunc(tofuEnv, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(foundInputs, func(f struct{ input, label string }) bool { return name == "TF_VAR_"+f.input })
+	})
+	for _, f := range foundInputs {
+		if declared[f.input] {
+			out = append(out, "TF_VAR_"+f.input+"="+names[f.label])
+		}
+	}
+	return out
+}
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
@@ -359,7 +400,11 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 		}
 		left = leftOut(why)
 	}
-	at, from, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+	labels := found(declared)
+	if h, ok := handedOn[stage]; ok {
+		labels = append(labels, h.bucket)
+	}
+	at, from, names, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud, labels...)
 	if err != nil {
 		return planned{}, err.Error()
 	}
@@ -388,18 +433,17 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	// A stage needs what the stage before it hands on; it is read with the stage's read-only
 	// access.
-	if from, ok := handedOn[stage]; ok {
-		object := "gs://" + cfg.bucket + "/outputs/" + from + ".json"
+	if h, ok := handedOn[stage]; ok {
+		object := h.object(names)
 		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
 		if err == nil && res.Code != 0 && noObject(res.Stderr) {
-			n, _, _ := strings.Cut(from, "-")
-			return planned{}, "stage " + n + " has handed nothing on yet (" + object + "); apply stage " + n + " first"
+			return planned{}, "stage " + h.stage + " has handed nothing on yet (" + object + "); apply stage " + h.stage + " first"
 		}
 		if err != nil || res.Code != 0 {
 			return planned{}, "can't read " + object + ": " + res.Failed(err).Error()
 		}
 	}
-	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
+	tofuEnv := withFound(withSettings(TofuEnvironment(env, token, keys, nil), declared, get), declared, names)
 	tofu := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}

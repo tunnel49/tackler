@@ -249,8 +249,8 @@ resource "google_storage_bucket_iam_member" "handed_on" {
 # the project factory's and the GitHub stage's a managed folder each in iac-stage-state. Each
 # stage's read-write IaC account holds objectUser on its place, its read-only one objectViewer: a state needs objects
 # only, so not FAST's storage.admin, which would also manage the place's settings and access
-# (docs/fast.md). iac-outputs is read by the project factory, the stage that reads a handed-on
-# value; who writes which file there comes when the handed-on files move (tackler#173).
+# (docs/fast.md). On iac-outputs stage 0's accounts have the same (iac-org-rw writes what stage 0
+# hands on, organization.tf), and the project factory, the stage that reads it, reads it.
 locals {
   iac_role = {
     rw = "roles/storage.objectUser"
@@ -258,7 +258,7 @@ locals {
   }
   iac_places = {
     "iac-org-state" = { "iac-org-ro" = "ro", "iac-org-rw" = "rw" }
-    "iac-outputs"   = { "iac-pf-ro" = "ro", "iac-pf-rw" = "ro" }
+    "iac-outputs"   = { "iac-org-ro" = "ro", "iac-org-rw" = "rw", "iac-pf-ro" = "ro", "iac-pf-rw" = "ro" }
   }
 }
 

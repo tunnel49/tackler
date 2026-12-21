@@ -93,8 +93,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
   managed folder `2-project-factory/` and to `iac-github-rw` on `2-github/`, both in
   `iac-stage-state`, `roles/storage.objectViewer` to `iac-org-ro`, `iac-pf-ro` and
-  `iac-github-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
-  `iac-pf-rw` only (writers come with tackler#173)
+  `iac-github-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
+  hands on) and `objectViewer` to `iac-org-ro`, `iac-pf-ro` and `iac-pf-rw`, no one else
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
   Each `-rw` also holds, on the same object, every role `config/gcp/org-setup/` gives under
   `stages:` to the `tackler-*-rw` it stands for (`iac-org-rw` for `bootstrap-rw` and
@@ -160,7 +160,10 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   inside `units`, the unit's name as display name, `prevent_destroy`: a unit taken out of the
   configuration fails the plan, naming it; removing one is by hand. The live `weave` was
   imported (`maintenance.tf`, `imports/`) and forgotten by stage 1.
-- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
+- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`, and
+  the same content as `google_storage_bucket_object.tfvars`, FAST's
+  `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs`, the only object there, which the
+  project factory reads (tackler#262); the old object goes in tackler#176): the
   JSON object `outputs/0-bootstrap.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…},"units_folder":"<id>"}`, the unit folders' and the
   `units` folder's numeric IDs, and nothing else (nothing secret). Stage 1 needs the ID, which
@@ -306,16 +309,17 @@ identities hold none of this any more, nor the read of `outputs/` (change
   direct workload identity federation, no service account in between. The read-write identity
   makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
   project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
-- **The hand-on:** the unit folders' IDs come only from `outputs/0-bootstrap.json` (`units`),
-  read by a data source (`google_storage_bucket_object_content`, the stage's only one), as stage
-  1 reads it (change `project-factory-reads-stage-0`). A unit not handed on yet gets no projects,
+- **The hand-on:** the unit folders' IDs come only from `tfvars/0-org-setup.auto.tfvars.json`
+  in `iac-outputs` (`units`), read by a data source (`google_storage_bucket_object_content`, the
+  stage's only one; changes `project-factory-reads-stage-0`, `project-factory-reads-iac-outputs`). A unit not handed on yet gets no projects,
   and a `check` names it in the plan's output ("stage 0 has not handed on yet: <units>"), a
   warning, not a failure: the rest of the stage still plans and applies, and the unit's
   projects come in the run after stage 0's Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
 - **Access:** `tackler-project-factory-ro` and `-rw` read `outputs/`, and `-rw` has its roles
   on the folder `units` (inherited by each unit folder) and the billing account, as
   configuration. The stage has no GitHub provider, so no GitHub credential.
-- **Inputs:** `state_bucket` and `billing_account`.
+- **Inputs:** `outputs_bucket` (iac-outputs' name, found by its label, below) and
+  `billing_account`.
 - **Versions and state:** OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 and `hashicorp/random`
   3.9.1 with the OpenTofu registry's hashes in the committed lock, `backend "gcs"` with prefix
   `2-project-factory`, enforced encryption as the other stages.
@@ -392,6 +396,10 @@ impersonation; the job's sign-in itself is left as it is.
   override; `owner` is stage 2's, the owner Apply makes App tokens on), `signin_image` ←
   `SIGNIN_IMAGE` (stage 2's, which the image build hands on; see "Sign-in service"). An input the stage doesn't declare gets
   nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
+  One input is found, not set: `outputs_bucket` gets the name of the seed project's one bucket
+  labelled `tackler-role=iac-outputs`, from the same listing that finds a state place's bucket
+  (`foundInputs`, `withFound`; not exactly one such bucket stops before `tofu`); a caller's own
+  value never reaches OpenTofu.
   A declared setting that is missing or empty stops before any call, every such setting named in
   one message; one the stage doesn't declare may be missing. The values' form is checked by the
   stage's own input validations (a malformed one fails `tofu plan`). Apply does the same.
@@ -405,11 +413,14 @@ impersonation; the job's sign-in itself is left as it is.
   the code of stage <stage>: <file>"), both before any `gcloud` or `tofu` call.
 - **External calls, in order:** `gcloud kms keys list --keyring=<r> --location=<l>
   --project=<p> --format=json(name,labels)` with the job's own sign-in (no impersonation), after
-  the `import`-block check, then `gcloud auth print-access-token
+  the `import`-block check, then, when a place, the handed-on object or a found input names a
+  labelled bucket, one `gcloud storage buckets list --project=<seed> --format=json(name,labels)`
+  with the job's own sign-in, then `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
-  stage `2-project-factory` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
-  (what stage 0 hands on), for `2-project-factory` of the same object (it holds the unit folders), impersonating the same account, then
+  stage `2-project-factory` one `gcloud storage objects describe` of
+  `gs://<iac-outputs>/tfvars/0-org-setup.auto.tfvars.json` (what stage 0 hands on: the unit
+  folders; `handedOn`), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
   the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
   description of an object not in the state), then either `tofu plan -refresh=false
@@ -1410,7 +1421,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
   (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
   status and cancelled (202, then completed and cancelled; 409 for a completed run), with
-  `FailPath` for GitHub's refusals. Stage 2's use its
+  `FailPath` for GitHub's refusals; `sweep-branches`' (`tests/behaviour/sweep-branches/`) its
+  branches and pull requests (`SetBranch`, `SetPull`; listed a page at a time, a branch deleted
+  with 204, or 422 for one it doesn't have). Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
@@ -1480,3 +1493,21 @@ the repository already has that label: stage 2's `labels` module creates it, and
 very Apps the issue may report missing, while an issue naming a missing label would make GitHub
 create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
 
+
+## Branch sweep (`sweep-branches`)
+
+Spec `branch-sweep`, change `sweep-merged-branches`. The workflow Setup · Sweep merged branches
+(`.github/workflows/sweep-branches.yaml`) runs `sweep-branches` (logic in
+`internal/branchsweep`) after every push to `main`, once a day and by hand, with the job's own
+`GITHUB_TOKEN` (`contents: write` and `pull-requests: read`, its one job only; no operator check, no other credential).
+It lists every branch and every pull request (100 a page, every page), then deletes, with
+`DELETE /repos/{repo}/git/refs/heads/{branch}`, each branch that a merged pull request from this
+repository has as head and that still points at that pull request's head commit, unless the
+branch is protected, is `main`, or is the head or base of an open pull request. GitHub keeps the
+commit under the pull request, whose page offers "Restore branch". Every other branch is kept:
+the run page (and its log copy, on standard output) has a row per branch, deleted (with its pull
+request) or kept with the reason (protected, open pull request, closed without merging, changed
+since the merge, no pull request). A refusal to list stops it before any delete; a refused
+delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
+Branches of pull requests closed without merging, and branches with no pull request, are only
+listed (tackler#124).
