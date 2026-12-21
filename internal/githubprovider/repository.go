@@ -2,6 +2,9 @@ package githubprovider
 
 import (
 	"context"
+	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -53,29 +56,49 @@ func (r *repositoryResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 	name, vis := m.Name.ValueString(), m.Visibility.ValueString()
-	var err error
+	full := r.c.owner + "/" + name
 	if template := m.Template.ValueString(); template != "" {
-		_, _, err = r.c.gh.Repositories.CreateFromTemplate(ctx, r.c.owner, template, github.TemplateRepoRequest{
+		_, res, err := r.c.gh.Repositories.CreateFromTemplate(ctx, r.c.owner, template, github.TemplateRepoRequest{
 			Name:    name,
 			Owner:   github.Ptr(r.c.owner),
 			Private: github.Ptr(vis == "private"),
 		})
+		if res != nil && res.StatusCode == http.StatusNotFound {
+			resp.Diagnostics.AddError("Creating repository",
+				"The template "+r.c.owner+"/"+template+" doesn't exist, can't be seen, or isn't a template repository, so "+full+" can't be generated from it. "+err.Error())
+			return
+		}
+		if err != nil {
+			resp.Diagnostics.AddError("Creating repository", created(full, err))
+			return
+		}
 	} else {
-		_, _, err = r.c.gh.Repositories.Create(ctx, r.c.owner, github.CreateRepositoryRequest{
+		_, _, err := r.c.gh.Repositories.Create(ctx, r.c.owner, github.CreateRepositoryRequest{
 			Name:       name,
 			Visibility: github.Ptr(vis),
 			AutoInit:   github.Ptr(true),
 		})
-	}
-	if err != nil {
-		resp.Diagnostics.AddError("Creating repository", describe("create the repository "+r.c.owner+"/"+name, err))
-		return
+		if err != nil {
+			resp.Diagnostics.AddError("Creating repository", created(full, err))
+			return
+		}
 	}
 	m.ID = m.Name
 	if m.Template.IsUnknown() {
 		m.Template = types.StringNull()
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// created is the message for a failed creation of full: a name already taken says to import
+// the repository instead, since Tackler never takes over a repository it didn't create or import.
+func created(full string, err error) string {
+	msg := describe("create the repository "+full, err)
+	if strings.Contains(err.Error(), "already exists") {
+		_, name, _ := strings.Cut(full, "/")
+		msg = full + " already exists: import it instead (an import block with the id " + strconv.Quote(name) + "). " + msg
+	}
+	return msg
 }
 
 func (*repositoryResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
