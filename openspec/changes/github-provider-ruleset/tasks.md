@@ -1,6 +1,6 @@
 ## 1. Schema
 
-- [ ] 1.1 Scenario: The provider offers labels, repository settings and rulesets only
+- [x] 1.1 Scenario: The provider offers labels, repository settings and rulesets only
 - [ ] 1.2 Scenario: OpenTofu installs the provider from a local directory (unchanged; still passes)
 
 ## 2. Import and read

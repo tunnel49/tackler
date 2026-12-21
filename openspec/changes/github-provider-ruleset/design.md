@@ -1,7 +1,7 @@
 ## Context
 
-GitHub's only call that changes a repository ruleset sends it whole (allowed since change
-`allow-ruleset-put`). A ruleset holds rules of many types and a bypass list. This change
+GitHub's only call that changes a repository ruleset sends it whole (tackler#246 allows it for
+the update, a later change). A ruleset holds rules of many types and a bypass list. This change
 imports and reads a ruleset with four on/off rules; changing it, the other rules and the bypass
 list come in later changes (tackler#118).
 
