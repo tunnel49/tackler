@@ -107,8 +107,9 @@ func TestAMissingInputStopsThePlan(t *testing.T) {
 // inLogsProject are the objects of stage 0 outside the baseline that are in the logs project:
 // iac-org-rw's update of it (spec stage-access).
 var inLogsProject = map[string]bool{
-	"google_project_iam_custom_role.logs_updater":    true,
-	"google_project_iam_member.iac_org_logs_updater": true,
+	"google_project_iam_custom_role.logs_updater":        true,
+	"google_project_iam_member.iac_org_logs_updater":     true,
+	"google_project_iam_member.iac_org_logs_role_viewer": true,
 }
 
 // Scenario: Keys, ring, bucket and project come from the inputs
@@ -499,6 +500,7 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.project_updater":           "stage-access",
 	"google_project_iam_member.iac_org_seed_updater":      "stage-access",
 	"google_project_iam_member.iac_org_logs_updater":      "stage-access",
+	"google_project_iam_member.iac_org_logs_role_viewer":  "stage-access",
 	"google_project_iam_member.bucket_lister":             "stage-access",
 	"google_organization_iam_member.stage":                "stage-access",
 	"google_folder_iam_member.stage":                      "stage-access",

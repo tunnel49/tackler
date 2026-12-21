@@ -104,7 +104,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   (tackler#201). Before stage 0 runs as `iac-org-rw` (tackler#175), it also gets what
   `bootstrap-rw` holds outside the configuration: the seed project's `tacklerProjectUpdater`, the
   logs project's own `tacklerProjectUpdater` on the logs project (`bootstrap-rw` owns that one as
-  its creator), and the write of `outputs/0-bootstrap.json` (tackler#234). Grants that go to both
+  its creator) with `roles/iam.roleViewer` there to read that role (Apply 50689285079 got 403
+  without it, tackler#238), and the write of `outputs/0-bootstrap.json` (tackler#234). Grants that go to both
   kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
   by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
