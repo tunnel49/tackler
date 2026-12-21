@@ -9,5 +9,5 @@
 
 ## 2. The stage reads it
 
-- [ ] 2.1 Scenario "Stage 2 reads only what stage 0 hands on" (outputs_bucket, the new name); stage tests' inputs
-- [ ] 2.2 unit-projects' Purpose, `docs/design.md`, `CLAUDE.md`
+- [x] 2.1 Scenario "Stage 2 reads only what stage 0 hands on" (outputs_bucket, the new name); stage tests' inputs
+- [x] 2.2 unit-projects' Purpose, `docs/design.md`, `CLAUDE.md`
