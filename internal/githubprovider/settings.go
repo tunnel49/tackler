@@ -108,9 +108,15 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	// GitHub shows merge settings only to a token with the contents permissions, which
-	// Tackler's Apps don't hold: a setting left out keeps the value the state records.
-	if got.DeleteBranchOnMerge != nil {
+	// Tackler's Apps don't hold: a setting left out keeps the value the state records. Only an
+	// import records none, and it fails rather than keep a value nobody read.
+	switch {
+	case got.DeleteBranchOnMerge != nil:
 		m.DeleteBranchOnMerge = types.BoolValue(*got.DeleteBranchOnMerge)
+	case m.DeleteBranchOnMerge.IsNull():
+		resp.Diagnostics.AddError("Importing repository settings",
+			"GitHub doesn't show delete_branch_on_merge of "+r.c.owner+"/"+repo+" to this token (it shows merge settings only to a token with the contents permissions), so it can't be imported. The resource creates nothing: declare it without an import and Apply sets it.")
+		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
