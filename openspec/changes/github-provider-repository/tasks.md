@@ -9,7 +9,7 @@
 - [x] 1.7 Scenario: A visibility changed outside Tackler is set back
 - [x] 1.8 Scenario: A new template writes nothing
 - [x] 1.9 Scenario: A new name renames the repository in place
-- [ ] 1.10 Scenario: A repository that can't be seen fails the read
+- [x] 1.10 Scenario: A repository that can't be seen fails the read
 - [ ] 1.11 Scenario: Planning a repository from the state alone makes no request
 - [ ] 1.12 Scenario: A repository taken out is only forgotten
 - [ ] 1.13 Scenario: A repository is imported with no change

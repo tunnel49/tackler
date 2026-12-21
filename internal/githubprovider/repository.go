@@ -125,7 +125,14 @@ func (r *repositoryResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	full := r.c.owner + "/" + m.ID.ValueString()
-	got, _, err := r.c.gh.Repositories.Get(ctx, r.c.owner, m.ID.ValueString())
+	got, res, err := r.c.gh.Repositories.Get(ctx, r.c.owner, m.ID.ValueString())
+	if res != nil && res.StatusCode == http.StatusNotFound {
+		// Never taken as gone: a hidden or renamed repository answers the same, and Tackler never
+		// re-creates a repository (design.md of github-provider-repository, Decision 1).
+		resp.Diagnostics.AddError("Reading repository",
+			"The repository "+full+" can't be seen: it was deleted, renamed outside Tackler, or the token can't reach it. "+err.Error())
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Reading repository", describe("read the repository "+full, err))
 		return
