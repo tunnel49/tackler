@@ -41,7 +41,6 @@ func TestRepositorySettingsAreImportedWithNoChange(t *testing.T) {
 	}
 }
 
-
 // Scenario: A setting GitHub doesn't show fails the import
 func TestASettingGitHubDoesNotShowFailsTheImport(t *testing.T) {
 	api := settingsAPI(t)
