@@ -1400,7 +1400,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
   (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
   status and cancelled (202, then completed and cancelled; 409 for a completed run), with
-  `FailPath` for GitHub's refusals. Stage 2's use its
+  `FailPath` for GitHub's refusals; `sweep-branches`' (`tests/behaviour/sweep-branches/`) its
+  branches and pull requests (`SetBranch`, `SetPull`; listed a page at a time, a branch deleted
+  with 204, or 422 for one it doesn't have). Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
@@ -1470,3 +1472,21 @@ the repository already has that label: stage 2's `labels` module creates it, and
 very Apps the issue may report missing, while an issue naming a missing label would make GitHub
 create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
 
+
+## Branch sweep (`sweep-branches`)
+
+Spec `branch-sweep`, change `sweep-merged-branches`. The workflow Setup · Sweep merged branches
+(`.github/workflows/sweep-branches.yaml`) runs `sweep-branches` (logic in
+`internal/branchsweep`) after every push to `main`, once a day and by hand, with the job's own
+`GITHUB_TOKEN` (`contents: write`, its one job only; no operator check, no other credential).
+It lists every branch and every pull request (100 a page, every page), then deletes, with
+`DELETE /repos/{repo}/git/refs/heads/{branch}`, each branch that a merged pull request from this
+repository has as head and that still points at that pull request's head commit, unless the
+branch is protected, is `main`, or is the head or base of an open pull request. GitHub keeps the
+commit under the pull request, whose page offers "Restore branch". Every other branch is kept:
+the run page (and its log copy, on standard output) has a row per branch, deleted (with its pull
+request) or kept with the reason (protected, open pull request, closed without merging, changed
+since the merge, no pull request). A refusal to list stops it before any delete; a refused
+delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
+Branches of pull requests closed without merging, and branches with no pull request, are only
+listed (tackler#124).
