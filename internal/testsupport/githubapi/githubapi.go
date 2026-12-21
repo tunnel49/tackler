@@ -104,6 +104,13 @@ type Server struct {
 	installationsNext map[string]string
 	// Apps GitHub knows by slug, lower-cased (SetKnownApps).
 	knownApps map[string]bool
+
+	// Organizations' issue types (issuetypes.go): lower-cased org -> its types, in the order
+	// they were made; typesMade counts the types made, for their IDs; issueTypeOf is the node
+	// ID of the type each issue has, by lower-cased "<owner>/<repo>#<number>".
+	issueTypes  map[string]*[]*issueType
+	typesMade   int
+	issueTypeOf map[string]string
 }
 
 var (
@@ -321,6 +328,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {
+		return
+	}
+	if s.serveIssueTypes(w, r, sent) {
 		return
 	}
 	if s.serveWorkflowRuns(w, r) {

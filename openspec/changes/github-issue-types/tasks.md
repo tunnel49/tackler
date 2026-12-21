@@ -1,6 +1,6 @@
 ## 1. Issue types
 
-- [ ] 1.1 Scenario: A missing issue type is created
+- [x] 1.1 Scenario: A missing issue type is created
 - [ ] 1.2 Scenario: A matching issue type is left as it is
 - [ ] 1.3 Scenario: An issue type changed outside Tackler is set back
 - [ ] 1.4 Scenario: A new name renames the issue type in place
@@ -11,7 +11,7 @@
 - [ ] 1.9 Scenario: An import of a missing issue type fails
 - [ ] 1.10 Scenario: A refused token for issue types
 - [ ] 1.11 Scenario: A missing permission for issue types
-- [ ] 1.12 Scenario: The provider offers labels, repository settings and issue types only
+- [x] 1.12 Scenario: The provider offers labels, repository settings and issue types only
 
 ## 2. Documentation
 
