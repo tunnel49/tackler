@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -285,4 +286,21 @@ func lineWith(text, part string) string {
 		}
 	}
 	return ""
+}
+
+// Scenario: More than a hundred branches and pull requests
+func TestMoreThanAHundredBranchesAndPullRequests(t *testing.T) {
+	api := withMain(t)
+	var want []string
+	for i := 1; i <= 150; i++ {
+		name := "done-" + strconv.Itoa(i)
+		api.SetBranch(repo, githubapi.Branch{Name: name, SHA: "s" + strconv.Itoa(i)})
+		api.SetPull(repo, githubapi.Pull{Number: i, State: "closed", Merged: true, Head: name, HeadSHA: "s" + strconv.Itoa(i)})
+		want = append(want, name)
+	}
+	res := runSweep(t, api, sweep{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameBranches(t, deleted(t, api), want...)
 }
