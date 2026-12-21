@@ -678,3 +678,15 @@ func TestIacOrgRwMayUpdateTheSeedAndLogsProjects(t *testing.T) {
 		file:  "iac-org-rw-updates-projects.tftest.hcl",
 	})
 }
+
+// Scenario: iac-org-rw reads the logs project's roles
+// (Regression of the stage 0 Apply 50689285079: Google refused iac-org-rw's read of the logs
+// project's custom role, 403.)
+func TestIacOrgRwReadsTheLogsProjectsRoles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "iac-org-rw reads the logs project's roles",
+		stage: "0-bootstrap",
+		file:  "iac-org-rw-reads-logs-roles.tftest.hcl",
+	})
+}

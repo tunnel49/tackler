@@ -138,6 +138,15 @@ resource "google_project_iam_member" "iac_org_logs_updater" {
   member  = "serviceAccount:${google_service_account.iac["iac-org-rw"].email}"
 }
 
+# iac-org-rw reads the logs project's roles: refreshing logs_updater needs iam.roles.get there,
+# which tackler-bootstrap-rw has as the project's owner and iac-org-rw's organization roles don't
+# hold (Apply 50689285079 got 403; tackler#238).
+resource "google_project_iam_member" "iac_org_logs_role_viewer" {
+  project = google_project.logs.project_id
+  role    = "roles/iam.roleViewer"
+  member  = "serviceAccount:${google_service_account.iac["iac-org-rw"].email}"
+}
+
 resource "google_project_iam_member" "run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name
