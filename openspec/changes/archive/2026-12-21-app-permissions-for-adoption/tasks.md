@@ -12,4 +12,4 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 `docs/design.md` (the Apps' permissions) and CLAUDE.md where it lists the Apps
+- [x] 3.1 `docs/design.md` (the Apps' permissions) and CLAUDE.md where it lists the Apps

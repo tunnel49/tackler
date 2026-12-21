@@ -43,4 +43,5 @@ None.
 
 - `config/github/apps/{repos,planning,readonly}.json`, a new behaviour test, `docs/design.md`.
 - Live: three Apps gain permissions (GitHub's App settings, then the org installation accepts the
-  update). No Plan change.
+  update). After merge, stage 2 redeploys the sign-in service with the new manifests (its
+  `APP_MANIFESTS`), so its status page checks the Apps against them.
