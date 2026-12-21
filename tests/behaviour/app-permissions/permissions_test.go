@@ -104,3 +104,21 @@ func TestEveryModulePermissionIsOnTheReadonlyApp(t *testing.T) {
 		t.Error(problem)
 	}
 }
+
+// Scenario: The readonly App holds nothing else
+func TestTheReadonlyAppHoldsNothingElse(t *testing.T) {
+	held := map[string]bool{}
+	for _, module := range modules {
+		for name := range permissions(t, root, module) {
+			held[name] = true
+		}
+	}
+	for name, level := range permissions(t, root, "readonly.json") {
+		if !held[name] {
+			t.Errorf("readonly.json holds %s, which no module App holds", name)
+		}
+		if level != "read" {
+			t.Errorf("readonly.json holds %s at %s, not read", name, level)
+		}
+	}
+}
