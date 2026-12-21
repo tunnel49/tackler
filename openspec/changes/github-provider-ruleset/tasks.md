@@ -13,7 +13,7 @@
 
 ## 3. No change yet
 
-- [ ] 3.1 Scenario: A planned change to a ruleset is refused
+- [x] 3.1 Scenario: A planned change to a ruleset is refused
 
 ## 4. Documentation
 

@@ -102,6 +102,21 @@ func (r *rulesetResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 }
 
+var _ resource.ResourceWithModifyPlan = (*rulesetResource)(nil)
+
+// ModifyPlan refuses any planned create, update or delete: the resource only imports and reads
+// rulesets so far (design.md, Decision 3). An import that matches, and no change, pass.
+func (*rulesetResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if !req.State.Raw.IsNull() && !req.Plan.Raw.IsNull() && req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+	if req.State.Raw.IsNull() && req.Plan.Raw.IsNull() {
+		return
+	}
+	resp.Diagnostics.AddError("Changing ruleset",
+		"The plan would create, change or delete this ruleset, but rulesets aren't changed yet. Tackler's GitHub provider only imports and reads them so far; make the configuration match the ruleset as GitHub has it.")
+}
+
 func (*rulesetResource) Create(context.Context, resource.CreateRequest, *resource.CreateResponse) {}
 
 // Read takes the ruleset from GitHub, by the ID its id names.
