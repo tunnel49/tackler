@@ -27,6 +27,7 @@ type repository struct {
 	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
 	// a token without the contents permissions.
 	mergeHidden bool
+	repository  Repository // repositories.go
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its
@@ -260,18 +261,16 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	s.mu.Lock()
 	repo, ok := s.visibleLocked(owner + "/" + name)
-	var settings RepoSettings
-	var hidden bool
+	var answer map[string]any
 	if ok {
-		settings, hidden = repo.settings, repo.mergeHidden
+		answer = repoJSON(owner, name, repo)
 	}
 	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return
 	}
-	answer := repoJSON(owner, name, settings)
-	if hidden {
+	if repo.mergeHidden {
 		delete(answer, "delete_branch_on_merge")
 	}
 	writeJSON(w, http.StatusOK, answer)
@@ -300,15 +299,22 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 		}
 	}
 	repo.settings = edited
-	writeJSON(w, http.StatusOK, repoJSON(owner, name, edited))
+	writeJSON(w, http.StatusOK, repoJSON(owner, name, repo))
 }
 
-func repoJSON(owner, name string, settings RepoSettings) map[string]any {
+func repoJSON(owner, name string, r *repository) map[string]any {
+	vis := r.repository.Visibility
+	if vis == "" {
+		vis = "public"
+	}
 	return map[string]any{
 		"name":                   name,
 		"full_name":              owner + "/" + name,
 		"owner":                  map[string]any{"login": owner},
-		"delete_branch_on_merge": settings.DeleteBranchOnMerge,
+		"visibility":             vis,
+		"private":                vis == "private",
+		"is_template":            r.repository.IsTemplate,
+		"delete_branch_on_merge": r.settings.DeleteBranchOnMerge,
 	}
 }
 

@@ -3,6 +3,7 @@ package githubprovider
 import (
 	"context"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -43,10 +44,34 @@ func (r *repositoryResource) Configure(_ context.Context, req resource.Configure
 	}
 }
 
-func (*repositoryResource) Create(context.Context, resource.CreateRequest, *resource.CreateResponse) {}
+// Create makes the repository in the owner, with a README so it has a default branch.
+func (r *repositoryResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m repositoryModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	name := m.Name.ValueString()
+	_, _, err := r.c.gh.Repositories.Create(ctx, r.c.owner, github.CreateRepositoryRequest{
+		Name:       name,
+		Visibility: github.Ptr(m.Visibility.ValueString()),
+		AutoInit:   github.Ptr(true),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Creating repository", describe("create the repository "+r.c.owner+"/"+name, err))
+		return
+	}
+	m.ID = m.Name
+	if m.Template.IsUnknown() {
+		m.Template = types.StringNull()
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 
 func (*repositoryResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
 
-func (*repositoryResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {}
+func (*repositoryResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {
+}
 
-func (*repositoryResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
+func (*repositoryResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {
+}

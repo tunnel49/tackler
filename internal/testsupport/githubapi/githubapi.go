@@ -320,6 +320,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveIssues(w, r, sent) {
 		return
 	}
+	if s.serveRepositories(w, r, sent) {
+		return
+	}
 	if s.serveLabels(w, r, sent) {
 		return
 	}
