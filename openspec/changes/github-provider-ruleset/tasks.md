@@ -9,7 +9,7 @@
 - [x] 2.2 Scenario: An import of a missing ruleset fails
 - [x] 2.3 Scenario: A ruleset import id of the wrong form fails
 - [x] 2.4 Scenario: An import of a ruleset with a rule Tackler doesn't manage fails
-- [ ] 2.5 Scenario: A hidden repository fails the ruleset's read
+- [x] 2.5 Scenario: A hidden repository fails the ruleset's read
 
 ## 3. No change yet
 
