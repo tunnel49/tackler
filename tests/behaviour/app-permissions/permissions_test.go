@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -51,4 +52,48 @@ func TestThePlanningAppCanManageTheOrgsIssueFields(t *testing.T) {
 // Scenario: The labels App is unchanged
 func TestTheLabelsAppIsUnchanged(t *testing.T) {
 	exactly(t, "labels.json", map[string]string{"issues": "write", "metadata": "read"})
+}
+
+// Requirement: The readonly App reads all that a module App can
+
+// modules are the module Apps' manifests.
+var modules = []string{"repos.json", "labels.json", "planning.json"}
+
+// Scenario: A module permission missing from the readonly App is named
+func TestAModulePermissionMissingFromTheReadonlyAppIsNamed(t *testing.T) {
+	dir := t.TempDir()
+	apps := filepath.Join(dir, "config", "github", "apps")
+	if err := os.MkdirAll(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, perms := range map[string]string{
+		"repos.json":    `{"administration": "write", "contents": "read", "metadata": "read"}`,
+		"labels.json":   `{"issues": "write", "metadata": "read"}`,
+		"planning.json": `{"issue_types": "write", "metadata": "read"}`,
+		"readonly.json": `{"administration": "read", "issues": "read", "issue_types": "read", "metadata": "read"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(apps, name), []byte(`{"default_permissions": `+perms+`}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := missingFromReadonly(t, dir)
+	want := []string{"readonly.json lacks contents, which repos.json holds"}
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
+	}
+}
+
+// missingFromReadonly names each module App permission that the readonly App under dir lacks.
+func missingFromReadonly(t *testing.T, dir string) []string {
+	t.Helper()
+	readonly := permissions(t, dir, "readonly.json")
+	var problems []string
+	for _, module := range modules {
+		for _, name := range slices.Sorted(maps.Keys(permissions(t, dir, module))) {
+			if _, ok := readonly[name]; !ok {
+				problems = append(problems, "readonly.json lacks "+name+", which "+module+" holds")
+			}
+		}
+	}
+	return problems
 }
