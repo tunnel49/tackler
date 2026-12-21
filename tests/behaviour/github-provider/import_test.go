@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
 // importConfiguration is the label configuration with github_label.smoke made the label name
@@ -89,4 +91,39 @@ func TestAnImportedLabelThatDiffersIsUpdatedInPlace(t *testing.T) {
 	if written[0].Method != http.MethodPatch || written[0].Path != "/repos/tunnel49/tackler/labels/bug" || !reflect.DeepEqual(fields, map[string]any{"color": "0e8a16"}) {
 		t.Errorf("the write was %s %s %s, want a PATCH of bug holding the colour 0e8a16 and no other attribute", written[0].Method, written[0].Path, written[0].Body)
 	}
+}
+
+// failedImport plans configuration, which imports into github_label.smoke, against api and
+// checks that the plan fails with a message holding each of want, the state holds no
+// github_label, and no write was made.
+func failedImport(t *testing.T, api *githubapi.Server, configuration string, want ...string) {
+	t.Helper()
+	w := newWorkDir(t, configuration).at(api)
+	w.must("init", "-input=false")
+	out, code := w.tofu("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+	if code == 0 {
+		t.Fatalf("the plan with an import block exited 0, want a failure:\n%s", out)
+	}
+	for _, s := range want {
+		if !strings.Contains(out, s) {
+			t.Errorf("the plan's message doesn't hold %q:\n%s", s, out)
+		}
+	}
+	// A failed first plan may leave no state file at all, which holds no github_label either.
+	state, code := w.tofu("state", "list")
+	if code != 0 && !strings.Contains(state, "No state file was found") {
+		t.Fatalf("tofu state list exited %d:\n%s", code, state)
+	}
+	if code == 0 && strings.Contains(state, "github_label") {
+		t.Errorf("the state lists %q, want no github_label", state)
+	}
+	if got := writes(api.Requests()); len(got) != 0 {
+		t.Errorf("the fake GitHub API got the writes %+v, want none", got)
+	}
+}
+
+// Scenario: An import of a missing label fails
+func TestAnImportOfAMissingLabelFails(t *testing.T) {
+	failedImport(t, newAPI(t), importConfiguration(t, "tackler/nothing", "nothing", "d73a4a"),
+		"nothing", "tunnel49/tackler")
 }

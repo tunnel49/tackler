@@ -53,8 +53,17 @@ var _ resource.ResourceWithImportState = (*labelResource)(nil)
 
 // ImportState takes a label by its id, <repository>/<name>, split at the first "/" since a
 // repository's name holds none; Read then fills in the label as GitHub has it.
-func (*labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+func (r *labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	repository, name, _ := strings.Cut(req.ID, "/")
+	l, problem := r.lookup(ctx, repository, name)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing label", problem)
+		return
+	}
+	if l == nil {
+		resp.Diagnostics.AddError("Importing label", "The label "+name+" doesn't exist in "+r.c.owner+"/"+repository+": there is nothing to import.")
+		return
+	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), repository)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)
@@ -113,29 +122,40 @@ func (r *labelResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	l, res, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, m.Repository.ValueString(), m.Name.ValueString())
-	if res != nil && res.StatusCode == http.StatusNotFound {
-		_, repoRes, repoErr := r.c.gh.Repositories.Get(ctx, r.c.owner, m.Repository.ValueString())
-		if repoRes != nil && repoRes.StatusCode == http.StatusNotFound {
-			resp.Diagnostics.AddError("Reading label",
-				"The repository "+r.c.owner+"/"+m.Repository.ValueString()+" can't be seen: it doesn't exist, was renamed, or the token can't reach it.")
-			return
-		}
-		if repoErr != nil {
-			resp.Diagnostics.AddError("Reading label", describe("read the repository "+r.c.owner+"/"+m.Repository.ValueString(), repoErr))
-			return
-		}
-		resp.State.RemoveResource(ctx)
+	l, problem := r.lookup(ctx, m.Repository.ValueString(), m.Name.ValueString())
+	if problem != "" {
+		resp.Diagnostics.AddError("Reading label", problem)
 		return
 	}
-	if err != nil {
-		resp.Diagnostics.AddError("Reading label", describe("read the label "+m.Name.ValueString()+" in "+r.c.owner+"/"+m.Repository.ValueString(), err))
+	if l == nil {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 	m.Name = types.StringValue(l.GetName())
 	m.Color = types.StringValue(l.GetColor())
 	m.Description = types.StringValue(l.GetDescription())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
+
+// lookup gets the label name in repository: nil when it doesn't exist, and a problem when
+// GitHub can't say. A label not found counts as gone only if its repository answers, so a
+// repository the token can't see never empties the state.
+func (r *labelResource) lookup(ctx context.Context, repository, name string) (*github.Label, string) {
+	l, res, err := r.c.gh.Issues.GetLabel(ctx, r.c.owner, repository, name)
+	if res != nil && res.StatusCode == http.StatusNotFound {
+		_, repoRes, repoErr := r.c.gh.Repositories.Get(ctx, r.c.owner, repository)
+		if repoRes != nil && repoRes.StatusCode == http.StatusNotFound {
+			return nil, "The repository " + r.c.owner + "/" + repository + " can't be seen: it doesn't exist, was renamed, or the token can't reach it."
+		}
+		if repoErr != nil {
+			return nil, describe("read the repository "+r.c.owner+"/"+repository, repoErr)
+		}
+		return nil, ""
+	}
+	if err != nil {
+		return nil, describe("read the label "+name+" in "+r.c.owner+"/"+repository, err)
+	}
+	return l, ""
 }
 
 // ModifyPlan makes a planned rename change the id with the name, since the id names the label.
