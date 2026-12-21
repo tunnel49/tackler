@@ -2,9 +2,11 @@ package githubprovider
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -26,6 +28,35 @@ type issueTypeModel struct {
 }
 
 func newIssueTypeResource() resource.Resource { return &issueTypeResource{} }
+
+var _ resource.ResourceWithImportState = (*issueTypeResource)(nil)
+
+// ImportState takes a type by its name, compared without case as GitHub's names are; the
+// state's id becomes its node ID, and Read then fills it in as GitHub has it (design.md of
+// github-issue-types, Decision 3).
+func (r *issueTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	list, problem := r.list(ctx)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing issue type", problem)
+		return
+	}
+	for _, t := range list {
+		if strings.EqualFold(t.GetName(), req.ID) {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), t.GetNodeID())...)
+			return
+		}
+	}
+	resp.Diagnostics.AddError("Importing issue type", "The organization "+r.c.owner+" has no issue type "+strconv.Quote(req.ID)+": there is nothing to import.")
+}
+
+// list is the owner organization's issue types, or a problem when GitHub can't give them.
+func (r *issueTypeResource) list(ctx context.Context) ([]*github.IssueType, string) {
+	list, _, err := r.c.gh.Organizations.ListIssueTypes(ctx, r.c.owner)
+	if err != nil {
+		return nil, describe("read the issue types of "+r.c.owner, err)
+	}
+	return list, ""
+}
 
 func (*issueTypeResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_issue_type"
@@ -81,9 +112,9 @@ func (r *issueTypeResource) Read(ctx context.Context, req resource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	list, _, err := r.c.gh.Organizations.ListIssueTypes(ctx, r.c.owner)
-	if err != nil {
-		resp.Diagnostics.AddError("Reading issue type", describe("read the issue types of "+r.c.owner, err))
+	list, problem := r.list(ctx)
+	if problem != "" {
+		resp.Diagnostics.AddError("Reading issue type", problem)
 		return
 	}
 	for _, t := range list {

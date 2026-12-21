@@ -7,8 +7,8 @@
 - [x] 1.5 Scenario: An issue type deleted outside Tackler is created again
 - [x] 1.6 Scenario: Other issue types are left alone
 - [x] 1.7 Scenario: An issue type taken out is only forgotten
-- [ ] 1.8 Scenario: An issue type is imported with no change
-- [ ] 1.9 Scenario: An import of a missing issue type fails
+- [x] 1.8 Scenario: An issue type is imported with no change
+- [x] 1.9 Scenario: An import of a missing issue type fails
 - [ ] 1.10 Scenario: A refused token for issue types
 - [ ] 1.11 Scenario: A missing permission for issue types
 - [x] 1.12 Scenario: The provider offers labels, repository settings and issue types only
