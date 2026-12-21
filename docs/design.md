@@ -1470,7 +1470,7 @@ create it and stage 2's create then fail. A GitHub refusal stops the step with G
 Spec `branch-sweep`, change `sweep-merged-branches`. The workflow Setup · Sweep merged branches
 (`.github/workflows/sweep-branches.yaml`) runs `sweep-branches` (logic in
 `internal/branchsweep`) after every push to `main`, once a day and by hand, with the job's own
-`GITHUB_TOKEN` (`contents: write`, its one job only; no operator check, no other credential).
+`GITHUB_TOKEN` (`contents: write` and `pull-requests: read`, its one job only; no operator check, no other credential).
 It lists every branch and every pull request (100 a page, every page), then deletes, with
 `DELETE /repos/{repo}/git/refs/heads/{branch}`, each branch that a merged pull request from this
 repository has as head and that still points at that pull request's head commit, unless the
