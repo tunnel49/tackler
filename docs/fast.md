@@ -148,6 +148,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 
 | Thing | Tackler today | FAST |
 |---|---|---|
-| Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
+| Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its state, key and accounts, and the `0-bootstrap/` prefix of the old state bucket, stay until tackler#176) | one stage, `0-org-setup` |
 | IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, with their stage's key, state places and, for `-rw`, the configured roles of the `tackler-*-rw` they stand for, kept under the `tackler-*` keys in `config/gcp/org-setup/`, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | stage 0 in `iac-org-state` and the project factory in its managed folder of `iac-stage-state`, as FAST; stage 2 still in the old state bucket under its prefix (its place comes when it moves, tackler#174) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |

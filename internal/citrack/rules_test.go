@@ -257,7 +257,7 @@ moved {
 
 // Scenario: A maintenance.tf outside a stage's code is refused
 func TestAMaintenanceTfOutsideAStagesCodeIsRefused(t *testing.T) {
-	for _, file := range []string{"tofu/maintenance.tf", "tofu/0-bootstrap/tests/maintenance.tf"} {
+	for _, file := range []string{"tofu/maintenance.tf", "tofu/0-org-setup/tests/maintenance.tf"} {
 		t.Run(file, func(t *testing.T) {
 			fails(t, "A maintenance.tf outside a stage's code is refused", map[string]string{
 				file: datedMoved,

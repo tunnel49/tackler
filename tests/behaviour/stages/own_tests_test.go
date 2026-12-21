@@ -13,7 +13,7 @@ import (
 
 func TestStagesOwnTests(t *testing.T) {
 	t.Parallel()
-	for _, stage := range []string{"0-bootstrap"} {
+	for _, stage := range []string{"0-org-setup"} {
 		files, _ := filepath.Glob(filepath.Join(stageDir(t, stage), "tests", "*.tftest.hcl"))
 		if len(files) == 0 {
 			t.Fatalf("tofu/%s/tests/ has no .tftest.hcl: the stage's inputs are untested", stage)

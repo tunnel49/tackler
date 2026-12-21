@@ -39,7 +39,7 @@ named by file and line.
 - **THEN** the check passes
 
 #### Scenario: A maintenance.tf outside a stage's code is refused
-- **WHEN** `tofu/` is checked with a dated `moved` block in `tofu/maintenance.tf`, and again in `tofu/0-bootstrap/tests/maintenance.tf`
+- **WHEN** `tofu/` is checked with a dated `moved` block in `tofu/maintenance.tf`, and again in `tofu/0-org-setup/tests/maintenance.tf`
 - **THEN** each check fails with a message that names the file and says a `maintenance.tf` belongs in a stage or module directory
 
 ### Requirement: A maintenance.tf holds only maintenance blocks

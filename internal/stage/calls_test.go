@@ -33,7 +33,7 @@ const bucketsListing = `[{"name": "example-state"}, {"name": "t49-outabc", "labe
 
 // ringListing is the key ring's listing: stateKey is labelled the state key of 2-project-factory.
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
-  {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
+  {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-org-setup"}},
   {"name": "` + ring + `/cryptoKeys/key-1", "labels": {"tackler-role": "state-1-resman"}},
   {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
 
@@ -183,7 +183,7 @@ func TestAMissingKeyStopsAfterTheListing(t *testing.T) {
 }
 
 func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
-	prefix := "::error::can't act as " + factoryRO + "; check that the job is signed in and that stage 0-bootstrap lets it impersonate " + factoryRO + ": "
+	prefix := "::error::can't act as " + factoryRO + "; check that the job is signed in and that stage 0-org-setup lets it impersonate " + factoryRO + ": "
 	for name, tc := range map[string]struct {
 		answer fakecli.Answer
 		why    string
@@ -252,7 +252,7 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 // plan-finds-keys-by-label, Decision 1).
 func fullListing() string {
 	var entries []string
-	for name, role := range map[string]string{"key-0": "state-0-bootstrap", "key-1": "state-1-resman", "key-2": "state-2-workloads", "key-pf": "state-2-project-factory",
+	for name, role := range map[string]string{"key-0": "state-0-org-setup", "key-1": "state-1-resman", "key-2": "state-2-workloads", "key-pf": "state-2-project-factory",
 		"app-readonly": "app-readonly", "app-repos": "app-repos", "app-labels": "app-labels", "app-planning": "app-planning"} {
 		entries = append(entries, `{"name": "`+ring+`/cryptoKeys/`+name+`", "labels": {"tackler-role": "`+role+`"}}`)
 	}
@@ -264,7 +264,7 @@ func runRules(changed string) []fakecli.Rule {
 	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
-	for _, stage := range []string{"0-bootstrap", "2-project-factory", "2-project-factory", "2-workloads"} {
+	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-workloads"} {
 		_, name, _ := strings.Cut(stage, "-")
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
 		exit := 0
@@ -287,13 +287,13 @@ func runRules(changed string) []fakecli.Rule {
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	res := runStage(t, runFake(t, "2-project-factory"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: runSettings(), Dirs: []string{"tofu/0-bootstrap", "tofu/2-project-factory", "tofu/2-workloads"}, Files: appFiles(t)}})
+		Env: runSettings(), Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-workloads"}, Files: appFiles(t)}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	// Each call belongs to one stage; the stages' calls come in order, none of stage 2.
 	marks := []struct{ stage, account, key string }{
-		{"0-bootstrap", "tackler-bootstrap-ro", "key-0"},
+		{"0-org-setup", "tackler-org-setup-ro", "key-0"},
 		{"2-project-factory", "tackler-project-factory-ro", "key-1"},
 		{"2-workloads", "tackler-workloads-ro", "key-2"},
 	}
@@ -307,6 +307,8 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 			}
 		}
 		text := strings.Join(append(append([]string{c.Dir}, c.Args...), env...), " ")
+		// The project factory reads the object stage 0 hands on, which is named after stage 0.
+		text = strings.ReplaceAll(text, "tfvars/0-org-setup.auto.tfvars.json", "")
 		owner := -1
 		for i, m := range marks {
 			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {

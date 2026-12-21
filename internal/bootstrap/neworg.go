@@ -132,7 +132,7 @@ type newRun struct {
 
 func (r *newRun) path(name string) string { return filepath.Join(r.work, name) }
 
-func (r *newRun) code() string { return filepath.Join(r.work, "code", "tofu", "0-bootstrap") }
+func (r *newRun) code() string { return filepath.Join(r.work, "code", "tofu", "0-org-setup") }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)
@@ -241,8 +241,10 @@ func (r *newRun) run() error {
 	return nil
 }
 
-func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, "0-bootstrap") }
+func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, "0-org-setup") }
 
+// destination is where the run puts stage 0's state: the state bucket's 0-bootstrap/, the place
+// tofu/0-org-setup/state-place.json names as the one its state moves from.
 func (r *newRun) destination() string { return "gs://" + r.names.Bucket + "/0-bootstrap/" }
 
 func (r *newRun) keptNames() (Names, error) {
@@ -378,7 +380,7 @@ func (r *newRun) copyCode(local bool) error {
 	if err := os.RemoveAll(code); err != nil {
 		return err
 	}
-	for _, rel := range []string{"tofu/0-bootstrap", "config"} {
+	for _, rel := range []string{"tofu/0-org-setup", "config"} {
 		if err := copyDir(filepath.Join(r.clone, filepath.FromSlash(rel)), filepath.Join(code, filepath.FromSlash(rel))); err != nil {
 			return fmt.Errorf("copying %s: %v", rel, err)
 		}
@@ -484,7 +486,7 @@ func (r *newRun) preview(local, inBucket bool) error {
 	default:
 		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.destination()+": only the read-back and the clean-up are left. The state is read there")
 	}
-	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
+	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-org-setup).")
 	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
 	for _, stage := range startedStages {
 		if inBucket {

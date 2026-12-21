@@ -142,7 +142,7 @@ func actAsReader(account string, gcloud func(...string) (run.Result, error), std
 	tok, err := gcloud("auth", "print-access-token", as)
 	token := strings.TrimSpace(tok.Stdout)
 	if f := tok.Failed(err); f != nil || token == "" {
-		return "", "", fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-bootstrap lets it impersonate %s: %v", account, account, orEmpty(f, "gcloud printed no token"))
+		return "", "", fmt.Sprintf("can't act as %s; check that the job is signed in and that stage 0-org-setup lets it impersonate %s: %v", account, account, orEmpty(f, "gcloud printed no token"))
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+token)
 	return token, as, ""

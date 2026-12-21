@@ -3,7 +3,7 @@ package gcpbootstrap_test
 // The fixture of the new-organization run (`gcp-bootstrap` with no argument; change
 // bootstrap-runs-stage-0, design.md Decisions 2 to 11). Each run gets:
 //
-//   - a fixture clone as its working directory: the repository's own tofu/0-bootstrap/ and
+//   - a fixture clone as its working directory: the repository's own tofu/0-org-setup/ and
 //     config/, and .github/actions/install-toolchain/action.yaml with
 //     TOFU_SHA256 replaced by the SHA-256 of the stand-in release (Decision 3, 11);
 //   - HOME, a temporary directory that a test may share between runs (a stopped run picked up
@@ -16,7 +16,7 @@ package gcpbootstrap_test
 //
 // gcloud answers are what `--format=value(...)` prints (one name per line, nothing when there
 // is none), except the pool, which is JSON; tofu answers write the local state on apply where
-// Decision 6 puts it (the work directory, three levels above code/tofu/0-bootstrap/).
+// Decision 6 puts it (the work directory, three levels above code/tofu/0-org-setup/).
 
 import (
 	"crypto/sha256"
@@ -132,7 +132,7 @@ func copyTree(t testing.TB, root, rel, dst string) {
 func prepareClone(root, sum string) func(t testing.TB, dir string) {
 	return func(t testing.TB, dir string) {
 		t.Helper()
-		copyTree(t, root, "tofu/0-bootstrap", dir)
+		copyTree(t, root, "tofu/0-org-setup", dir)
 		copyTree(t, root, "config", dir)
 		action := ".github/actions/install-toolchain/action.yaml"
 		data, err := os.ReadFile(filepath.Join(root, action))
@@ -291,12 +291,12 @@ const planText = "OpenTofu will perform the following actions:\n\n" +
 
 // stage0Dir is where the run's copy of stage 0's code ends: only an apply there writes the
 // local state.
-const stage0Dir = "code/tofu/0-bootstrap"
+const stage0Dir = "code/tofu/0-org-setup"
 
 // tofuRules are the fake tofu's answers: r's failure, then success for every step.
 func tofuRules(r newOrg) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
-	// The local state, where Decision 6 puts it, relative to code/tofu/0-bootstrap/.
+	// The local state, where Decision 6 puts it, relative to code/tofu/0-org-setup/.
 	state := map[string]string{"../../../terraform.tfstate": encryptedState}
 	var rules []fakecli.Rule
 	switch r.fail {
@@ -700,7 +700,7 @@ func (n names) all() []string {
 
 // stateKey is the full name of stage 0's state key.
 func (n names) stateKey(project string) string {
-	return "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "/cryptoKeys/" + n.state["0-bootstrap"]
+	return "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "/cryptoKeys/" + n.state["0-org-setup"]
 }
 
 // planNames are the names given to the first plan of res.

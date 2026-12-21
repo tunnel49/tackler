@@ -79,7 +79,7 @@ plan {
 type scenario struct {
 	// name is the spec scenario; the .tftest.hcl file names it on a `# Scenario:` line.
 	name string
-	// stage is the stage directory under tofu/, such as "0-bootstrap".
+	// stage is the stage directory under tofu/, such as "0-org-setup".
 	stage string
 	// file is the .tftest.hcl under tests/behaviour/stages/<stage>/.
 	file string
@@ -855,7 +855,7 @@ const backendOverride = `terraform {
 
 // newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
 // with the fake GitHub API (none when api is nil) and, for a stage that configures no Google
-// provider itself (all but 0-bootstrap), a stand-in Google whose state bucket serves handedOn as
+// provider itself (all but 0-org-setup), a stand-in Google whose state bucket serves handedOn as
 // every object (2-project-factory reads outputs/0-bootstrap.json; "" for a stage that reads none).
 func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
@@ -873,7 +873,7 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn st
 	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if stage != "0-bootstrap" {
+	if stage != "0-org-setup" {
 		gcs := standInStorage(t, handedOn)
 		if err := os.WriteFile(filepath.Join(s.dir, "stand_in_google.tf"), []byte(fmt.Sprintf(standInGoogle, gcs)), 0o644); err != nil {
 			t.Fatal(err)

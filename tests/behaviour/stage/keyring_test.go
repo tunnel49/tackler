@@ -28,7 +28,7 @@ type ringKey struct{ name, role string }
 // validRing is the key ring of a valid run (design.md, Decision 1).
 func validRing() []ringKey {
 	return []ringKey{
-		{"key-0", "state-0-bootstrap"},
+		{"key-0", "state-0-org-setup"},
 		{"key-1", "state-1-resman"},
 		{"key-2", "state-2-workloads"},
 		{"key-pf", "state-2-project-factory"},
@@ -193,7 +193,7 @@ func hclMap(v string) (map[string]string, bool) {
 // Stage 0's key inputs as found on the valid ring (stage-plan, "Stage 0 is given the names of
 // its keys").
 var (
-	wantStateKeys = map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-workloads": "key-2"}
+	wantStateKeys = map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-workloads": "key-2"}
 	wantAppKeys   = map[string]string{"readonly": "app-readonly", "repos": "app-repos", "labels": "app-labels", "planning": "app-planning"}
 )
 

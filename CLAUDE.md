@@ -45,11 +45,11 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      project-factory dataset, folders/<unit>/.config.yaml a unit (its folder,
                      made by stage 0), folders/<unit>/<name>.yaml one of its projects with its keys and GitHub
                      identities (stage 2-project-factory; weave/loom.yaml: Loom's sandbox key))
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 2-project-factory (the
+tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (the
                      unit projects), 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
-                     tofu/0-bootstrap/ exists (versions, variables, locals, seed
+                     tofu/0-org-setup/ exists (versions, variables, locals, seed
                      (with the seed project's APIs, the sign-in service's image repository
                      and account), organization (folder units, a folder per
                      unit inside it, and their IDs handed on to 2-project-factory as
@@ -324,7 +324,7 @@ differences and the plan: tackler#153.
   by its text, values in backticks as `{}`; change it in loom first; so far it runs
   `require-operator`'s spec, `tests/behaviour/require-operator/steps_test.go`). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
-- Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
+- Stage code: `tofu/0-org-setup/` (who may do what in Google Cloud, and the organization
   baseline; no data source, every name from an input or main's fixed name but the logs
   project's `random_string.logs` and a state key the inputs don't name (`random_string.state_key`), `alert_email` sensitive with a null default (the contact
   refuses a plan without it), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and

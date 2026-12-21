@@ -661,7 +661,7 @@ func TestTheFirstStageCantBePlanned(t *testing.T) {
 	}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "tofu init failed for stage 0-bootstrap")
+	mentions(t, msg, "tofu init failed for stage 0-org-setup")
 	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
@@ -695,7 +695,7 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 	}
 	if !strings.HasPrefix(res.Summary, earlierSummary) {
 		t.Errorf("GITHUB_STEP_SUMMARY lost its earlier text:\n%s", res.Summary)
-	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 0-bootstrap") {
+	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 0-org-setup") {
 		t.Errorf("the run's summary does not follow the earlier text:\n%s", res.Summary)
 	}
 }
@@ -706,7 +706,7 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 func TestTheRunPageOfARunThatStopsAtTheProjectFactoryStage(t *testing.T) {
 	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
+	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
 	apply := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
 	line := "Not planned: 2-workloads. The next Plan run plans them, after 2-project-factory is applied."
 	if !hasLine(apply, line) {
@@ -725,10 +725,10 @@ func TestTheRunPageOfARunThatStopsAtStage0(t *testing.T) {
 	res := startRun(t, planRun{changes: bootstrap.name})
 	succeeded(t, res)
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 0-bootstrap\n") && last != "## Stage to apply: 0-bootstrap" {
-		t.Errorf("the last section does not start with `## Stage to apply: 0-bootstrap`:\n%s", res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 0-org-setup\n") && last != "## Stage to apply: 0-org-setup" {
+		t.Errorf("the last section does not start with `## Stage to apply: 0-org-setup`:\n%s", res.Summary)
 	}
-	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
+	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 0-org-setup is applied."
 	if !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}
@@ -772,7 +772,7 @@ func TestTheRunPageWhenStage2IsToApplyWithChangesOutsideAnyModule(t *testing.T) 
 func TestTheRunPageWhenNothingChanged(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage 2-workloads", "## Nothing to apply")
+	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage 2-workloads", "## Nothing to apply")
 	if sec := sectionFrom(res.Summary, "## Nothing to apply"); !hasLine(sec, "No stage has changes.") {
 		t.Errorf("the section `## Nothing to apply` has no line `No stage has changes.`:\n%s", res.Summary)
 	}
@@ -789,7 +789,7 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		code int
 	}
 	runs := map[string]tc{
-		"changes at 0-bootstrap":               {planRun{changes: bootstrap.name}, 0},
+		"changes at 0-org-setup":               {planRun{changes: bootstrap.name}, 0},
 		"changes at 2-project-factory":         {planRun{changes: factory.name}, 0},
 		"changes at 2-workloads":               {planRun{changes: workloads.name}, 0},
 		"changes outside any module":           {planRun{changes: workloads.name, show: showJSON([]change{{"", []string{"update"}}}, false)}, 0},

@@ -37,7 +37,7 @@ and kept in its state.
 
 #### Scenario: Objects are marked as stage 0's
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned object that takes labels carries `managed-by=tackler` and `tackler-stage=0-bootstrap`, and none carries `tackler-root`
+- **THEN** every planned object that takes labels carries `managed-by=tackler` and `tackler-stage=0-org-setup`, and none carries `tackler-root`
 
 ### Requirement: Permanent objects can't be destroyed by a plan
 A plan of stage 0 that would destroy or replace a KMS key, the state bucket, one of FAST's three
@@ -183,7 +183,7 @@ keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage t
 - **AND** a second plan keeps that name
 
 #### Scenario: Stage 0's own key must be named
-- **WHEN** stage 0 is planned with the test inputs but no state key name for `0-bootstrap`, and again with a name for a stage `3-nothing` that doesn't exist
+- **WHEN** stage 0 is planned with the test inputs but no state key name for `0-org-setup`, and again with a name for a stage `3-nothing` that doesn't exist
 - **THEN** the plan fails naming `state_keys`, and nothing is planned
 
 ### Requirement: Stage 0 makes FAST's three state buckets
@@ -224,13 +224,13 @@ no custom storage role.
 ### Requirement: Stage 0 holds the seed project and gives it FAST's display name
 Stage 0 SHALL hold the seed project the inputs name, with the display name the configuration
 gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler`,
-`tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and
+`tackler-stage=0-org-setup`, `tackler-role=seed`, `integrity-tier=control` and
 `data-class=internal`. A plan SHALL never move the seed project or change its billing.
 
 #### Scenario: The seed project is planned with FAST's display name
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
 - **THEN** one project with ID `t49-seedaa` and display name `t49-prod-iac-core-0` is planned
-- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and `data-class=internal`
+- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-org-setup`, `tackler-role=seed`, `integrity-tier=control` and `data-class=internal`
 
 #### Scenario: The seed project stays where it is
 - **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels
@@ -242,7 +242,7 @@ to know about existing objects SHALL come from its inputs or from values stage 0
 `iac-outputs`.
 
 #### Scenario: Stage 0 has no data source
-- **WHEN** the code under `tofu/0-bootstrap/` is read
+- **WHEN** the code under `tofu/0-org-setup/` is read
 - **THEN** it declares no data source of the Google, GitHub or Gandi providers
 
 #### Scenario: Stage 2 reads only what stage 0 hands on

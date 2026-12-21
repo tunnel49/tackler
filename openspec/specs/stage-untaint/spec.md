@@ -81,11 +81,11 @@ in place of the untaint.
 #### Scenario: An earlier stage has changes
 - **WHEN** an untaint run is made and stage `2-project-factory` has changes, and `sealed-plan/plan-meta.json` exists before the run
 - **THEN** it stops with a message that contains `can't untaint in stage 2-workloads before stage 2-project-factory is applied` and `Setup · Plan`
-- **AND** stages `0-bootstrap` and `2-project-factory` were planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
+- **AND** stages `0-org-setup` and `2-project-factory` were planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
 
 #### Scenario: Untaint in the first stage
-- **WHEN** a valid run is made with the untaint inputs `0-bootstrap` and `google_folder.units`, stage `0-bootstrap`'s state holds `google_folder.units` tainted, and stage `2-project-factory` would have changes
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-bootstrap`, and stage `0-bootstrap` is sealed
+- **WHEN** a valid run is made with the untaint inputs `0-org-setup` and `google_folder.units`, stage `0-org-setup`'s state holds `google_folder.units` tainted, and stage `2-project-factory` would have changes
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-org-setup`, and stage `0-org-setup` is sealed
 - **AND** stages `2-project-factory` and `2-workloads` are not used
 
 #### Scenario: The run stops at the named stage
@@ -294,7 +294,7 @@ through `env:`, never in a shell line.
 
 #### Scenario: Plan's untaint inputs
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-bootstrap`, `2-project-factory` and `2-workloads` with default `none`, and the addresses, a `string` with an empty default
+- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory` and `2-workloads` with default `none`, and the addresses, a `string` with an empty default
 
 #### Scenario: The untaint inputs never reach a shell line
 - **WHEN** `.github/workflows/plan.yaml` is read as text

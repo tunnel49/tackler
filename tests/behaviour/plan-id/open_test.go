@@ -183,7 +183,7 @@ func TestAnEmptyOrMissingDirectoryIsRefused(t *testing.T) {
 
 // Scenario: A file outside the seal is refused
 func TestAFileOutsideTheSealIsRefused(t *testing.T) {
-	for _, rel := range []string{"2-project-factory/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
+	for _, rel := range []string{"2-project-factory/main.tf", "0-org-setup/plan.tfplan", "README.md"} {
 		t.Run(rel, func(t *testing.T) {
 			o := runOpen(t, open{change: add(rel)})
 			msg := refused(t, o.Result, "", o.before)

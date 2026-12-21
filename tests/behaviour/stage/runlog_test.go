@@ -47,7 +47,7 @@ func TestThePlanRunsPageIsInTheLog(t *testing.T) {
 	succeeded(t, res)
 	id := planIDOf(t, res)
 	logHolds(t, res.Stderr,
-		"Stage 0-bootstrap", "Changes: none", "State generation: "+runGeneration(bootstrap),
+		"Stage 0-org-setup", "Changes: none", "State generation: "+runGeneration(bootstrap),
 		strings.TrimSpace(noChangesOut),
 		"Stage 2-project-factory", "Changes: yes (modules: labels, repos)", "State generation: "+runGeneration(factory),
 		strings.TrimSpace(planStdout),

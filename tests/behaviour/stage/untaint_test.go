@@ -707,11 +707,11 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 		fallback: copyRules(planRun{}),
 	})
 	succeeded(t, res)
-	if !hasLine(res.Output, "stage=0-bootstrap") {
-		t.Errorf("GITHUB_OUTPUT has no line stage=0-bootstrap:\n%s", res.Output)
+	if !hasLine(res.Output, "stage=0-org-setup") {
+		t.Errorf("GITHUB_OUTPUT has no line stage=0-org-setup:\n%s", res.Output)
 	}
 	if !res.Exists(sealed + "/" + bootstrap.name + "/plan.tfplan") {
-		t.Errorf("stage 0-bootstrap is not sealed")
+		t.Errorf("stage 0-org-setup is not sealed")
 	}
 	notUsed(t, res, factory, factory.key)
 	notUsed(t, res, workloads, workloads.key)

@@ -1213,7 +1213,7 @@ func TestTheSummaryOfChangesOutsideAnyModule(t *testing.T) {
 // Scenario: Results are appended, not overwritten
 func TestResultsAreAppendedNotOverwritten(t *testing.T) {
 	earlierOutput := "earlier=kept\n"
-	earlierSummary := "## Stage 0-bootstrap\n\nChanges: none\n"
+	earlierSummary := "## Stage 0-org-setup\n\nChanges: none\n"
 	res := start(t, run{output: earlierOutput, summary: earlierSummary})
 	if !strings.HasPrefix(res.Output, earlierOutput) {
 		t.Errorf("GITHUB_OUTPUT lost its earlier text:\n%s", res.Output)
@@ -1359,7 +1359,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
 	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1465,7 +1465,7 @@ func TestMainsStateKeySettingsHaveNoEffect(t *testing.T) {
 // --- Requirement: Stage 0 is given the names of its keys
 // (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
-var bootstrapRun = run{args: []string{"plan", "0-bootstrap"}, dirs: []string{"tofu/0-bootstrap"}}
+var bootstrapRun = run{args: []string{"plan", "0-org-setup"}, dirs: []string{"tofu/0-org-setup"}}
 
 // Scenario: Stage 0 gets its key names from the ring
 func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
@@ -1485,15 +1485,15 @@ func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
 
 // Scenario: A key stage 0 names is missing
 func TestAKeyStage0NamesIsMissing(t *testing.T) {
-	for _, role := range []string{"app-planning", "state-0-bootstrap"} {
+	for _, role := range []string{"app-planning", "state-0-org-setup"} {
 		t.Run(role, func(t *testing.T) {
 			r := bootstrapRun
 			r.answers = []fakecli.Rule{listing(ringWithout(role))}
 			res := startRO(t, r)
-			msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+			msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 			mentions(t, msg, "tackler-role="+role)
-			if i := obtainedAt(res, stageNamed("0-bootstrap")); i >= 0 {
-				t.Errorf("the read-only access of %s is obtained: %s", stageNamed("0-bootstrap").account, res.Calls[i].Line())
+			if i := obtainedAt(res, stageNamed("0-org-setup")); i >= 0 {
+				t.Errorf("the read-only access of %s is obtained: %s", stageNamed("0-org-setup").account, res.Calls[i].Line())
 			}
 			noTofu(t, res)
 		})
@@ -1510,7 +1510,7 @@ func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	for _, c := range tofuCalls(t, res) {
-		keyInput(t, c, "state_keys", map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
+		keyInput(t, c, "state_keys", map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
 		keyInput(t, c, "app_keys", wantAppKeys)
 	}
 }
@@ -1521,7 +1521,7 @@ func TestADoubledKeyStopsIt(t *testing.T) {
 	r := bootstrapRun
 	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-workloads"}))}
 	res := startRO(t, r)
-	msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+	msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 	mentions(t, msg, "2 keys labelled tackler-role=state-2-workloads", "key-2", "key-2b")
 	noTofu(t, res)
 }
@@ -1530,7 +1530,7 @@ func TestADoubledKeyStopsIt(t *testing.T) {
 func TestACallersKeyInputsAreReplaced(t *testing.T) {
 	r := bootstrapRun
 	r.env = map[string]string{
-		"TF_VAR_state_keys": `{"0-bootstrap" = "t49-other0", "2-project-factory" = "t49-other1", "2-workloads" = "t49-other2"}`,
+		"TF_VAR_state_keys": `{"0-org-setup" = "t49-other0", "2-project-factory" = "t49-other1", "2-workloads" = "t49-other2"}`,
 		"TF_VAR_app_keys":   `{"readonly" = "t49-otherr", "repos" = "t49-otherp", "labels" = "t49-otherl", "planning" = "t49-othern"}`,
 	}
 	res := startRO(t, r)
