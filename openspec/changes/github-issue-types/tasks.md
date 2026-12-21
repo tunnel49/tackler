@@ -15,4 +15,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update docs/design.md's provider section, CLAUDE.md's provider line (its resources) and docs/owner-review.md with an entry for Decision 2 (destroy writes nothing)
+- [x] 2.1 Update docs/design.md's provider section, CLAUDE.md's provider line (its resources) and docs/owner-review.md with an entry for Decision 2 (destroy writes nothing)

@@ -1127,9 +1127,20 @@ Apply is in "Stage 2".
   fails as hidden, never as gone). An import of settings GitHub doesn't show to the token fails
   naming the setting rather than record a value nobody read; settings need no import to be
   adopted, since the resource creates nothing. Stages adopt objects through `stage-import`.
+- **`github_issue_type`** (change `github-issue-types`): an issue type of the `owner`
+  organization: `name`, `color` (GitHub's colours, lower case), `description` (empty by
+  default), `enabled` (on by default), `id` the type's node ID, so a rename outside Tackler is
+  still the same type. Read lists `GET /orgs/{owner}/issue-types` and finds the type by node ID
+  (gone from the list: gone); Create `POST`s it with exactly the configured fields. GitHub's
+  REST update is a `PUT` of the whole type, which `object-writes` forbids, so Update sends one
+  GraphQL `updateIssueType` (`POST /graphql` under `GITHUB_API_URL`) holding only the changed
+  fields (colours in capitals, GraphQL's `IssueTypeColor`); GraphQL's errors in a 200 answer
+  fail it with GitHub's message, a `FORBIDDEN` one said to be a refused permission. Delete
+  writes nothing: issues may have the type. Import by the type's name (compared without case).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
-  proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,
+  proxies and no credential, against the fake GitHub API's labels, issues, repository settings
+  and issue types (with a GraphQL endpoint for `updateIssueType` only). After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)
