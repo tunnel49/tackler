@@ -14,8 +14,8 @@
 - [x] 1.12 Scenario: A repository taken out is only forgotten
 - [x] 1.13 Scenario: A repository is imported with no change
 - [x] 1.14 Scenario: An import of a repository that can't be seen fails
-- [ ] 1.15 Scenario: A refused token for a repository
-- [ ] 1.16 Scenario: A missing permission for a repository
+- [x] 1.15 Scenario: A refused token for a repository
+- [x] 1.16 Scenario: A missing permission for a repository
 
 ## 2. Documentation
 
