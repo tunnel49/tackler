@@ -1,6 +1,6 @@
 ## 1. sweep-branches
 
-- [ ] 1.1 Scenario "Wrong arguments to sweep-branches": behaviour test passes
+- [x] 1.1 Scenario "Wrong arguments to sweep-branches": behaviour test passes
 - [ ] 1.2 Scenario "sweep-branches's settings are missing or malformed": behaviour test passes
 - [ ] 1.3 Scenario "Nothing to delete": the fake GitHub API serves branches and pull requests; test passes
 - [ ] 1.4 Scenario "Merged pull requests' branches are deleted": the fake GitHub API deletes branches; test passes
