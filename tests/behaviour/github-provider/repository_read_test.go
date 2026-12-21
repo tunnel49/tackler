@@ -71,3 +71,22 @@ func TestAVisibilityChangedOutsideTacklerIsSetBack(t *testing.T) {
 		t.Errorf("tunnel49/weft is %+v, want it public again", got)
 	}
 }
+
+// Scenario: A new template writes nothing
+func TestANewTemplateWritesNothing(t *testing.T) {
+	api, w := appliedRepository(t, repositoryConfiguration)
+	w.write(repositoryFor("weft", "public", "loom-template"))
+	before := len(api.Requests())
+	w.must("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+	changes := w.proposed("tfplan")
+	if len(changes) != 1 || !slices.Equal(changes[0].Change.Actions, []string{"update"}) || !slices.Equal(changes[0].changed(), []string{"template"}) {
+		t.Fatalf("the plan proposes %+v, want an update in place of github_repository.weft changing template only", changes)
+	}
+	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
+	if got := writes(api.Requests()[before:]); len(got) != 0 {
+		t.Errorf("the fake GitHub API got the writes %+v, want none", got)
+	}
+	if got := w.stateValues("github_repository.weft")["template"]; got != "loom-template" {
+		t.Errorf("the state records template as %v, want loom-template", got)
+	}
+}

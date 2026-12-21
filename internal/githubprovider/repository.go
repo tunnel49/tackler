@@ -38,10 +38,8 @@ func (*repositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"id":         schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{idIsName{}}},
 			"name":       schema.StringAttribute{Required: true},
 			"visibility": schema.StringAttribute{Required: true},
-			"template": schema.StringAttribute{
-				Optional: true, Computed: true,
-				PlanModifiers: []planmodifier.String{onlyAtCreation{}},
-			},
+			// template is used only at creation; a change of it later writes nothing.
+			"template": schema.StringAttribute{Optional: true},
 		},
 	}
 }
@@ -58,25 +56,6 @@ func (idIsName) PlanModifyString(ctx context.Context, req planmodifier.StringReq
 	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("name"), &name)...)
 	if !name.IsUnknown() {
 		resp.PlanValue = name
-	}
-}
-
-// onlyAtCreation plans template as recorded once the repository exists, so changing it (or
-// setting it on an imported repository) proposes no change; at creation it is as configured,
-// or null.
-type onlyAtCreation struct{}
-
-func (onlyAtCreation) Description(context.Context) string {
-	return "The template matters only when the repository is created."
-}
-func (m onlyAtCreation) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
-
-func (onlyAtCreation) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	switch {
-	case !req.State.Raw.IsNull():
-		resp.PlanValue = req.StateValue
-	case req.ConfigValue.IsNull():
-		resp.PlanValue = types.StringNull()
 	}
 }
 
@@ -123,9 +102,6 @@ func (r *repositoryResource) Create(ctx context.Context, req resource.CreateRequ
 		}
 	}
 	m.ID = m.Name
-	if m.Template.IsUnknown() {
-		m.Template = types.StringNull()
-	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -160,7 +136,7 @@ func (r *repositoryResource) Read(ctx context.Context, req resource.ReadRequest,
 }
 
 // Update writes the planned visibility when it differs from the recorded one, in one PATCH
-// holding only it.
+// holding only it; a change of template alone writes nothing.
 func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state repositoryModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -169,13 +145,15 @@ func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 	full := r.c.owner + "/" + state.ID.ValueString()
-	edit := &github.Repository{}
+	edit, changed := &github.Repository{}, false
 	if !plan.Visibility.Equal(state.Visibility) {
-		edit.Visibility = github.Ptr(plan.Visibility.ValueString())
+		edit.Visibility, changed = github.Ptr(plan.Visibility.ValueString()), true
 	}
-	if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, state.ID.ValueString(), edit); err != nil {
-		resp.Diagnostics.AddError("Changing repository", describe("change the repository "+full, err))
-		return
+	if changed {
+		if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, state.ID.ValueString(), edit); err != nil {
+			resp.Diagnostics.AddError("Changing repository", describe("change the repository "+full, err))
+			return
+		}
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

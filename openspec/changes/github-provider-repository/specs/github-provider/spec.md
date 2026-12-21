@@ -37,7 +37,9 @@ A plan that reads the live objects SHALL compare each managed repository's name 
 with GitHub. Nothing SHALL be written when they match; a visibility changed outside Tackler
 SHALL be planned as an update in place and set back with one write holding only the
 visibility. `template` SHALL matter only at creation: changing it later, or setting it on an
-imported repository, SHALL propose no change.
+imported repository, SHALL be planned as an update in place of `template` alone, and applying
+it SHALL write nothing to GitHub (OpenTofu plans every configured value it doesn't ignore, so
+the state records the template the configuration names).
 
 #### Scenario: A matching repository is left as it is
 - **WHEN** a repository configuration is applied, then planned again reading the live objects
@@ -48,9 +50,10 @@ imported repository, SHALL propose no change.
 - **THEN** the plan proposes to update `github_repository.weft` in place, changing `visibility` only
 - **AND** exactly one write was made, to `tunnel49/weft`, holding the visibility `public` and no other field, and the repository is public again
 
-#### Scenario: A new template proposes no change
-- **WHEN** a repository configuration is applied, `template = "loom-template"` is then added to it, and it is planned reading the live objects
-- **THEN** the plan proposes no change and no write is made
+#### Scenario: A new template writes nothing
+- **WHEN** a repository configuration is applied, `template = "loom-template"` is then added to it, and it is planned reading the live objects and applied
+- **THEN** the plan proposes to update `github_repository.weft` in place, changing `template` only
+- **AND** no write is made, and the state records `template` as `loom-template`
 
 ### Requirement: A repository is renamed in place
 A new `name` for a managed repository SHALL rename it in place with one write holding only the
@@ -85,14 +88,15 @@ request.
 
 ### Requirement: A repository is imported as GitHub has it
 An import of a `github_repository` by the id `<name>` SHALL take the repository's name and
-visibility into the state as GitHub has them, with `template` null, and SHALL write nothing. A
+visibility into the state as GitHub has them, and SHALL write nothing; a configured `template`
+is then planned as a change of it. A
 repository that can't be seen SHALL fail the import, naming it, with nothing written and no
 `github_repository` in the state.
 
 #### Scenario: A repository is imported with no change
 - **WHEN** the fake GitHub API holds `tunnel49/weft` as a public repository, and a repository configuration with `template = "loom-template"` and an `import` block taking `weft` into `github_repository.weft` is planned and the plan applied
-- **THEN** the plan proposes to import `github_repository.weft` and no other change
-- **AND** the state holds `github_repository.weft` with the `id` `weft`, visibility `public` and `template` null, and no write was made
+- **THEN** the plan proposes to import `github_repository.weft` and to update `template` alone
+- **AND** the state holds `github_repository.weft` with the `id` `weft`, visibility `public` and `template` `loom-template`, and no write was made
 
 #### Scenario: An import of a repository that can't be seen fails
 - **WHEN** a repository configuration with an `import` block taking `weft`, which the fake GitHub API doesn't hold, into `github_repository.weft` is planned
