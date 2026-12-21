@@ -206,9 +206,9 @@ func unprocessable(w http.ResponseWriter, message string) {
 	writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": message, "status": "422"})
 }
 
-// serveGraphQL serves POST /graphql for the one operation the fake knows, the mutation
-// updateIssueType (matched in the query's text, not parsed as GraphQL): it changes only the
-// fields its input holds. Any other query, and an ID that names no type, is answered as GitHub
+// serveGraphQL serves POST /graphql for the mutations the fake knows, updateIssueType and
+// updateProjectV2 (matched in the query's text, not parsed as GraphQL): each changes only the
+// fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
 // answers one it can't take: 200 with errors. It reports whether the path was /graphql.
 func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byte) bool {
 	if r.URL.Path != "/graphql" {
@@ -222,51 +222,58 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	var body struct {
 		Query     string `json:"query"`
 		Variables struct {
-			Input struct {
-				IssueTypeID string  `json:"issueTypeId"`
-				Name        *string `json:"name"`
-				Description *string `json:"description"`
-				Color       *string `json:"color"`
-				IsEnabled   *bool   `json:"isEnabled"`
-			} `json:"input"`
+			Input map[string]any `json:"input"`
 		} `json:"variables"`
 	}
-	if json.Unmarshal(sent, &body) != nil || !strings.Contains(body.Query, "updateIssueType") {
-		graphQLError(w, "", "the fake GitHub API answers only the mutation updateIssueType")
+	if json.Unmarshal(sent, &body) != nil {
+		graphQLError(w, "", "the body is not JSON")
 		return true
 	}
-	in := body.Variables.Input
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	switch {
+	case strings.Contains(body.Query, "updateIssueType"):
+		s.updateIssueTypeLocked(w, body.Variables.Input)
+	case strings.Contains(body.Query, "updateProjectV2"):
+		s.updateProjectLocked(w, body.Variables.Input)
+	default:
+		graphQLError(w, "", "the fake GitHub API answers only the mutations updateIssueType and updateProjectV2")
+	}
+	return true
+}
+
+// updateIssueTypeLocked carries out updateIssueType with input, changing only the fields it
+// holds; s.mu must be held.
+func (s *Server) updateIssueTypeLocked(w http.ResponseWriter, input map[string]any) {
+	id, _ := input["issueTypeId"].(string)
 	for _, types := range s.issueTypes {
 		for _, t := range *types {
-			if t.NodeID != in.IssueTypeID {
+			if t.NodeID != id {
 				continue
 			}
-			if in.Name != nil {
-				if other := findType(*types, *in.Name); other != nil && other != t {
+			if name, ok := input["name"].(string); ok {
+				if other := findType(*types, name); other != nil && other != t {
 					graphQLError(w, "UNPROCESSABLE", "Name has already been taken")
-					return true
+					return
 				}
-				t.Name = *in.Name
+				t.Name = name
 			}
-			if in.Description != nil {
-				t.Description = *in.Description
+			if v, ok := input["description"].(string); ok {
+				t.Description = v
 			}
-			if in.Color != nil {
-				t.Color = strings.ToLower(*in.Color)
+			if v, ok := input["color"].(string); ok {
+				t.Color = strings.ToLower(v)
 			}
-			if in.IsEnabled != nil {
-				t.Enabled = *in.IsEnabled
+			if v, ok := input["isEnabled"].(bool); ok {
+				t.Enabled = v
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"updateIssueType": map[string]any{
 				"issueType": map[string]any{"id": t.NodeID, "name": t.Name},
 			}}})
-			return true
+			return
 		}
 	}
-	graphQLError(w, "NOT_FOUND", "Could not resolve to a node with the global id of '"+in.IssueTypeID+"'")
-	return true
+	graphQLError(w, "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'")
 }
 
 // graphQLError answers 200 with one GraphQL error of kind (left out when empty) and message.

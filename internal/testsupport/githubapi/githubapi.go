@@ -12,7 +12,8 @@
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
 // sign-in given to SetSignIn; the web flow on its own address, WebURL), and the issue types of
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
-// updateIssueType only). It answers 404 for an unknown run, login, repository or
+// updateIssueType only), and the projects of projects.go (GET
+// /orgs/{org}/projectsV2/{number}, and updateProjectV2 on /graphql). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
 // with one status and body, and FailWrites every request but a GET.
@@ -113,6 +114,11 @@ type Server struct {
 	issueTypes  map[string]*[]*issueType
 	typesMade   int
 	issueTypeOf map[string]string
+
+	// Organizations' projects (projects.go): lower-cased org -> number -> project;
+	// projectsMade counts the projects given, for their node IDs.
+	projects     map[string]map[int]*Project
+	projectsMade int
 }
 
 var (
@@ -333,6 +339,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveIssueTypes(w, r, sent) {
+		return
+	}
+	if s.serveProjects(w, r) {
 		return
 	}
 	if s.serveGraphQL(w, r, sent) {

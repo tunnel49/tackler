@@ -1,6 +1,6 @@
 ## 1. Project
 
-- [ ] 1.1 Scenario: The title and description are set on the existing project
+- [x] 1.1 Scenario: The title and description are set on the existing project
 - [ ] 1.2 Scenario: A missing project is not created
 - [ ] 1.3 Scenario: A matching project is left as it is
 - [ ] 1.4 Scenario: A project title changed outside Tackler is set back
@@ -12,7 +12,7 @@
 - [ ] 1.10 Scenario: An import id that isn't a number fails
 - [ ] 1.11 Scenario: A refused token for projects
 - [ ] 1.12 Scenario: A missing permission for projects
-- [ ] 1.13 Scenario: The provider offers labels, repository settings, issue types and projects only
+- [x] 1.13 Scenario: The provider offers labels, repository settings, issue types and projects only
 
 ## 2. Documentation
 
