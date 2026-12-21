@@ -635,11 +635,11 @@ func TestTheGitHubStagesAccountsReachTheirManagedFoldersObjects(t *testing.T) {
 	})
 }
 
-// Scenario: Only the project factory reads iac-outputs
-func TestOnlyTheProjectFactoryReadsIacOutputs(t *testing.T) {
+// Scenario: Stage 0 writes iac-outputs and the project factory reads it
+func TestStage0WritesIacOutputsAndTheProjectFactoryReadsIt(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Only the project factory reads iac-outputs",
+		name:  "Stage 0 writes iac-outputs and the project factory reads it",
 		stage: "0-bootstrap",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})

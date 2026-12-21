@@ -293,6 +293,10 @@ type planChange struct {
 		AfterUnknown map[string]any `json:"after_unknown"`
 		// ReplacePaths are the attributes that force a replacement, each as a path.
 		ReplacePaths [][]any `json:"replace_paths"`
+		// Importing is set when the change imports the object, with the import's id.
+		Importing *struct {
+			ID string `json:"id"`
+		} `json:"importing"`
 	} `json:"change"`
 }
 
@@ -319,4 +323,30 @@ func (w *workDir) proposed(plan string) []planChange {
 		}
 	}
 	return proposed
+}
+
+// stateValues are the attribute values the state records for address, from `tofu show
+// -json`; nil when the state doesn't hold it.
+func (w *workDir) stateValues(address string) map[string]any {
+	w.t.Helper()
+	out := w.must("show", "-json")
+	var doc struct {
+		Values struct {
+			RootModule struct {
+				Resources []struct {
+					Address string         `json:"address"`
+					Values  map[string]any `json:"values"`
+				} `json:"resources"`
+			} `json:"root_module"`
+		} `json:"values"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		w.t.Fatalf("tofu show -json is not a state document: %v\n%s", err, out)
+	}
+	for _, r := range doc.Values.RootModule.Resources {
+		if r.Address == address {
+			return r.Values
+		}
+	}
+	return nil
 }

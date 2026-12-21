@@ -724,6 +724,16 @@ func TestTheUnitFoldersIDsAreHandedOnWithIt(t *testing.T) {
 	})
 }
 
+// Scenario: The handed-on values are written to iac-outputs
+func TestTheHandedOnValuesAreWrittenToIacOutputs(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The handed-on values are written to iac-outputs",
+		stage: "0-bootstrap",
+		file:  "iac-outputs-handed-on.tftest.hcl",
+	})
+}
+
 // Scenario: Stage 0 hands on nothing else
 // (read from the code, since `tofu test` can't list every planned object: each
 // google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the
@@ -756,6 +766,42 @@ func TestStage0HandsOnNothingElse(t *testing.T) {
 	}
 	if handedOn != 1 {
 		t.Errorf("stage 0 plans %d objects outputs/0-bootstrap.json, want exactly 1", handedOn)
+	}
+}
+
+// Scenario: Stage 0 writes nothing else to iac-outputs
+// (read from the code, as above: each google_storage_bucket_object in the bucket iac-outputs is
+// one planned object, named by its `name`, and it must be tfvars/0-org-setup.auto.tfvars.json;
+// a check that finds none fails.)
+func TestStage0WritesNothingElseToIacOutputs(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "0-bootstrap")
+	inOutputs := regexp.MustCompile(`(?m)^\s*bucket\s*=\s*google_storage_bucket\.fast\["iac-outputs"\]\.name\s*$`)
+	found := 0
+	for _, b := range blocks(files) {
+		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
+			continue
+		}
+		body := blockBody(files, b)
+		if !inOutputs.MatchString(body) {
+			if strings.Contains(body, `"iac-outputs"`) {
+				t.Errorf("%s:%d: resource %q %q names iac-outputs other than as its bucket google_storage_bucket.fast[\"iac-outputs\"].name: can't tell what it writes there", b.file, b.line, b.typ, b.name)
+			}
+			continue
+		}
+		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
+			t.Errorf("%s:%d: resource %q %q plans more than one object in iac-outputs (count or for_each)", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
+		if m == nil || m[1] != "tfvars/0-org-setup.auto.tfvars.json" {
+			t.Errorf("%s:%d: resource %q %q plans an object in iac-outputs other than tfvars/0-org-setup.auto.tfvars.json", b.file, b.line, b.typ, b.name)
+			continue
+		}
+		found++
+	}
+	if found != 1 {
+		t.Errorf("stage 0 plans %d objects tfvars/0-org-setup.auto.tfvars.json in iac-outputs, want exactly 1", found)
 	}
 }
 

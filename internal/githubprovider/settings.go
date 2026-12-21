@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -26,6 +27,15 @@ type settingsModel struct {
 }
 
 func newSettingsResource() resource.Resource { return &settingsResource{} }
+
+var _ resource.ResourceWithImportState = (*settingsResource)(nil)
+
+// ImportState takes a repository's settings by its name, the resource's id; Read then fills
+// them in as GitHub has them.
+func (*settingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), req.ID)...)
+}
 
 func (*settingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_repository_settings"
@@ -98,9 +108,15 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	// GitHub shows merge settings only to a token with the contents permissions, which
-	// Tackler's Apps don't hold: a setting left out keeps the value the state records.
-	if got.DeleteBranchOnMerge != nil {
+	// Tackler's Apps don't hold: a setting left out keeps the value the state records. Only an
+	// import records none, and it fails rather than keep a value nobody read.
+	switch {
+	case got.DeleteBranchOnMerge != nil:
 		m.DeleteBranchOnMerge = types.BoolValue(*got.DeleteBranchOnMerge)
+	case m.DeleteBranchOnMerge.IsNull():
+		resp.Diagnostics.AddError("Importing repository settings",
+			"GitHub doesn't show delete_branch_on_merge of "+r.c.owner+"/"+repo+" to this token (it shows merge settings only to a token with the contents permissions), so it can't be imported. The resource creates nothing: declare it without an import and Apply sets it.")
+		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
