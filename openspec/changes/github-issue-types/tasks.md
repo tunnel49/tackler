@@ -6,7 +6,7 @@
 - [x] 1.4 Scenario: A new name renames the issue type in place
 - [x] 1.5 Scenario: An issue type deleted outside Tackler is created again
 - [x] 1.6 Scenario: Other issue types are left alone
-- [ ] 1.7 Scenario: An issue type taken out is only forgotten
+- [x] 1.7 Scenario: An issue type taken out is only forgotten
 - [ ] 1.8 Scenario: An issue type is imported with no change
 - [ ] 1.9 Scenario: An import of a missing issue type fails
 - [ ] 1.10 Scenario: A refused token for issue types
