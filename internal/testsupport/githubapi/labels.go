@@ -29,6 +29,9 @@ type repository struct {
 	mergeHidden bool
 	// rulesets by ID (rulesets.go).
 	rulesets map[int64]Ruleset
+	// Branches and pull requests (branches.go).
+	branches []Branch
+	pulls    []Pull
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its

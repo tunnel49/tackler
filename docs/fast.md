@@ -107,8 +107,10 @@ no counterpart.
 ### Handed-on files as JSON
 
 What a stage hands on is a JSON file read by Tackler's own commands. FAST writes
-`<stage>.auto.tfvars` and `<stage>-providers.tf` for people to copy. Only the files' place
-follows FAST: the bucket for handed-on files.
+`<stage>.auto.tfvars` and `<stage>-providers.tf` for people to copy. The files' place and
+name follow FAST: stage 0's is `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs`
+(tackler#241). Its content keeps Tackler's keys, only what a later stage reads (`units_folder`,
+`units`), not FAST's `folder_ids` and the rest of its `org-setup` outputs.
 
 A stage's state place is likewise not a generated `<stage>-providers.tf` in `iac-outputs`: it is
 committed beside the stage's code, `tofu/<stage>/state-place.json` (the bucket by its
