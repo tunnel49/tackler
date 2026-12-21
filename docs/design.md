@@ -93,8 +93,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
   managed folder `2-project-factory/` and to `iac-github-rw` on `2-github/`, both in
   `iac-stage-state`, `roles/storage.objectViewer` to `iac-org-ro`, `iac-pf-ro` and
-  `iac-github-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
-  `iac-pf-rw` only (writers come with tackler#173)
+  `iac-github-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
+  hands on) and `objectViewer` to `iac-org-ro`, `iac-pf-ro` and `iac-pf-rw`, no one else
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
   Each `-rw` also holds, on the same object, every role `config/gcp/org-setup/` gives under
   `stages:` to the `tackler-*-rw` it stands for (`iac-org-rw` for `bootstrap-rw` and
@@ -160,7 +160,10 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   inside `units`, the unit's name as display name, `prevent_destroy`: a unit taken out of the
   configuration fails the plan, naming it; removing one is by hand. The live `weave` was
   imported (`maintenance.tf`, `imports/`) and forgotten by stage 1.
-- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
+- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`, and
+  the same content as `google_storage_bucket_object.tfvars`, FAST's
+  `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs`, the only object there; the project
+  factory moves to it, and the old object goes in tackler#176): the
   JSON object `outputs/0-bootstrap.json` in the state bucket,
   `{"units":{"<unit>":"<folder id>",…},"units_folder":"<id>"}`, the unit folders' and the
   `units` folder's numeric IDs, and nothing else (nothing secret). Stage 1 needs the ID, which
