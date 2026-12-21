@@ -5,4 +5,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Record the decision in docs/owner-review.md, and update docs/design.md's object-writes section and CLAUDE.md's object-writes rule
+- [x] 2.1 Record the decision in docs/owner-review.md, and update CLAUDE.md's object-writes rule

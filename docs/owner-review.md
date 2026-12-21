@@ -527,3 +527,11 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   Google's can't be without credentials): a virtual field set on import, or provider data kept
   in `private`, would make Apply refuse for a difference, which is safe. If it does, a
   description must hold those fields as the provider writes them on import.
+
+## Change allow-ruleset-put
+
+- **A ruleset is updated with `PUT`, by its ID** (amends `object-writes`, tackler#246): GitHub's
+  only call that changes a repository ruleset sends it whole. The alternative, deleting and
+  creating it again, leaves the branch unprotected between the two calls and changes its ID.
+  Every other `PUT` to the GitHub API stays forbidden; an organization ruleset's update is not
+  allowed yet.
