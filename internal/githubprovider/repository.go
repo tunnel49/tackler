@@ -101,7 +101,24 @@ func created(full string, err error) string {
 	return msg
 }
 
-func (*repositoryResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
+// Read takes the repository's name and visibility as GitHub has them; template stays as
+// recorded, since it matters only at creation.
+func (r *repositoryResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m repositoryModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	full := r.c.owner + "/" + m.ID.ValueString()
+	got, _, err := r.c.gh.Repositories.Get(ctx, r.c.owner, m.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Reading repository", describe("read the repository "+full, err))
+		return
+	}
+	m.Name = types.StringValue(got.GetName())
+	m.Visibility = types.StringValue(got.GetVisibility())
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+}
 
 func (*repositoryResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {
 }
