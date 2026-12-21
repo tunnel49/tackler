@@ -36,10 +36,7 @@ apply with GitHub's own message and say to import the repository instead, leavin
 A plan that reads the live objects SHALL compare each managed repository's name and visibility
 with GitHub. Nothing SHALL be written when they match; a visibility changed outside Tackler
 SHALL be planned as an update in place and set back with one write holding only the
-visibility. `template` SHALL matter only at creation: changing it later, or setting it on an
-imported repository, SHALL be planned as an update in place of `template` alone, and applying
-it SHALL write nothing to GitHub (OpenTofu plans every configured value it doesn't ignore, so
-the state records the template the configuration names).
+visibility.
 
 #### Scenario: A matching repository is left as it is
 - **WHEN** a repository configuration is applied, then planned again reading the live objects
@@ -49,6 +46,11 @@ the state records the template the configuration names).
 - **WHEN** a repository configuration is applied, `tunnel49/weft` is made private in the fake GitHub API, and the configuration is planned reading the live objects and applied
 - **THEN** the plan proposes to update `github_repository.weft` in place, changing `visibility` only
 - **AND** exactly one write was made, to `tunnel49/weft`, holding the visibility `public` and no other field, and the repository is public again
+
+### Requirement: A template matters only at creation
+Changing `template` after creation, or setting it on an imported repository, SHALL be planned
+as an update in place of `template` alone, and applying it SHALL write nothing to GitHub: the
+state records the template the configuration names.
 
 #### Scenario: A new template writes nothing
 - **WHEN** a repository configuration is applied, `template = "loom-template"` is then added to it, and it is planned reading the live objects and applied
