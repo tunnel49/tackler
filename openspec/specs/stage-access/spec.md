@@ -277,7 +277,7 @@ read-write one only its stages' configured roles and the grants named in the sce
 
 #### Scenario: A FAST account holds nothing else
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw` the grants of their stages' configured roles, for `iac-pf-ro` and `iac-pf-rw` their read of `outputs/` in the state bucket, and for `iac-org-rw` its update of the seed and logs projects and its write of `outputs/0-bootstrap.json`
+- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw` the grants of their stages' configured roles, for `iac-pf-ro` and `iac-pf-rw` their read of `outputs/` in the state bucket, and for `iac-org-rw` its update of the seed and logs projects, its read of the logs project's roles and its write of `outputs/0-bootstrap.json`
 - **AND** no other grant on the state bucket names any of them
 
 ### Requirement: FAST's read-write IaC accounts hold their stages' configured roles
@@ -303,8 +303,9 @@ and `resman-rw`, `iac-pf-rw` for `project-factory-rw`,
 Stage 0 SHALL grant `tackler-bootstrap-rw` and `iac-org-rw`, on the seed project, a custom role
 of the seed project holding only `resourcemanager.projects.update`, so they can change the seed
 project's display name and labels. Stage 0 SHALL grant `iac-org-rw`, on the logs project, a
-custom role of the logs project holding only `resourcemanager.projects.update`
-(`tackler-bootstrap-rw` owns the logs project as its creator).
+custom role of the logs project holding only `resourcemanager.projects.update`, and
+`roles/iam.roleViewer`, so it can read that role (`tackler-bootstrap-rw` owns the logs project
+as its creator).
 
 #### Scenario: The bootstrap read-write identity may update the seed project
 - **WHEN** stage 0 is planned with the test inputs
@@ -315,6 +316,10 @@ custom role of the logs project holding only `resourcemanager.projects.update`
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** `iac-org-rw` holds `projects/t49-seedaa/roles/tacklerProjectUpdater` on the seed project `t49-seedaa`
 - **AND** `iac-org-rw` holds the logs project's custom role `tacklerProjectUpdater` on the logs project, and that role holds exactly `resourcemanager.projects.update`
+
+#### Scenario: iac-org-rw reads the logs project's roles
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `iac-org-rw` holds `roles/iam.roleViewer` on the logs project, without a condition
 
 ### Requirement: Plan and Apply runs list the seed project's buckets
 The `plan` environment and approved runs of the `apply` environment SHALL be able to list the
