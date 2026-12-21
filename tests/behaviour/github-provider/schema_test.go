@@ -17,8 +17,8 @@ type providerSchema struct {
 	DataSourceSchemas map[string]json.RawMessage `json:"data_source_schemas"`
 }
 
-// Scenario: The provider offers labels, repository settings, issue types and repositories only
-func TestTheProviderOffersLabelsRepositorySettingsIssueTypesAndRepositoriesOnly(t *testing.T) {
+// Scenario: The provider offers labels, repository settings, issue types, repositories and projects only
+func TestTheProviderOffersLabelsRepositorySettingsIssueTypesRepositoriesAndProjectsOnly(t *testing.T) {
 	w := newWorkDir(t, labelConfiguration)
 	if out, code := w.tofu("init", "-input=false"); code != 0 {
 		t.Fatalf("tofu init exited %d, want 0:\n%s", code, out)
@@ -39,7 +39,7 @@ func TestTheProviderOffersLabelsRepositorySettingsIssueTypesAndRepositoriesOnly(
 		t.Fatalf("the schema holds no provider %s, only %v", source, slices.Sorted(maps.Keys(doc.ProviderSchemas)))
 	}
 
-	if got, want := slices.Sorted(maps.Keys(schema.ResourceSchemas)), []string{"github_issue_type", "github_label", "github_repository", "github_repository_settings"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(schema.ResourceSchemas)), []string{"github_issue_type", "github_label", "github_project", "github_repository", "github_repository_settings"}; !slices.Equal(got, want) {
 		t.Errorf("resource types %v, want exactly %v", got, want)
 	}
 	for resource, want := range map[string][]string{
@@ -47,6 +47,7 @@ func TestTheProviderOffersLabelsRepositorySettingsIssueTypesAndRepositoriesOnly(
 		"github_repository_settings": {"delete_branch_on_merge", "id", "repository"},
 		"github_repository":          {"id", "name", "template", "visibility"},
 		"github_issue_type":          {"color", "description", "enabled", "id", "name"},
+		"github_project":             {"id", "number", "short_description", "title"},
 	} {
 		if r, ok := schema.ResourceSchemas[resource]; ok {
 			if got := slices.Sorted(maps.Keys(r.Block.Attributes)); !slices.Equal(got, want) {

@@ -449,6 +449,16 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   type only with a `PUT` of the whole type, which spec `object-writes` forbids. Alternative:
   amend `object-writes` for this one `PUT`.
 
+## Change github-project
+
+- **The project resource never creates or deletes a project** (design.md, Decision 2): it sets
+  the title and short description of an existing project named by its number, and taking it
+  out of the configuration only forgets it, since the number binds loom's intake and the
+  project holds its items, views and history. Alternative: let Tackler create the project.
+- **Only title and short description for now**: the Status field's options, views, the
+  built-in workflows, which repositories' issues are on the project, `readme`, `public` and
+  `closed` are later Tasks under tackler#168.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
