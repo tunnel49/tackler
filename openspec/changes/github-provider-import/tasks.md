@@ -13,4 +13,4 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 Update docs/design.md's provider section, CLAUDE.md's provider line and docs/owner-review.md's "No import" entry
+- [x] 3.1 Update docs/design.md's provider section, CLAUDE.md's provider line and docs/owner-review.md's "No import" entry
