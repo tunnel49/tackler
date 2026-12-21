@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -56,5 +57,26 @@ func TestAnIssueTypeChangedOutsideTacklerIsSetBack(t *testing.T) {
 	onlyIssueTypeFields(t, writes(api.Requests()[before:]), task.NodeID, map[string]any{"color": "GRAY"})
 	if got, _ := api.IssueTypeNamed("tunnel49", "Task"); got.Color != "gray" {
 		t.Errorf("Task's colour is %q, want gray again", got.Color)
+	}
+}
+
+// Scenario: An issue type changed outside Tackler is set back (case: GitHub can't carry out
+// the update, and the apply fails with GitHub's own message)
+func TestAnIssueTypeUpdateGitHubCantCarryOutFailsWithItsMessage(t *testing.T) {
+	api := issueTypeAPI(t)
+	w := applied(newWorkDir(t, issueTypeConfiguration).at(api))
+	w.write(issueTypeFor("Task", "green"))
+	w.must("plan", "-input=false", "-out=green", "-var=token=read-token")
+	api.DeleteIssueType("tunnel49", "Task")
+
+	out, code := w.tofu("apply", "-input=false", "-var=token=write-token", "green")
+	if code == 0 {
+		t.Fatalf("the apply exited 0, want a failure:\n%s", out)
+	}
+	said := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{"Task", "tunnel49", "Could not resolve to a node"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the apply's output doesn't hold %q:\n%s", want, out)
+		}
 	}
 }
