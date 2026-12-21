@@ -1,6 +1,6 @@
 ## 1. Label import
 
-- [ ] 1.1 Scenario: A label is imported with no change
+- [x] 1.1 Scenario: A label is imported with no change
 - [ ] 1.2 Scenario: An imported label that differs is updated in place
 - [ ] 1.3 Scenario: An import of a missing label fails
 - [ ] 1.4 Scenario: An import from a hidden repository fails

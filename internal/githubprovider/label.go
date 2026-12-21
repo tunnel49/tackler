@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -47,6 +48,17 @@ func describe(what string, err error) string {
 }
 
 func newLabelResource() resource.Resource { return &labelResource{} }
+
+var _ resource.ResourceWithImportState = (*labelResource)(nil)
+
+// ImportState takes a label by its id, <repository>/<name>, split at the first "/" since a
+// repository's name holds none; Read then fills in the label as GitHub has it.
+func (*labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	repository, name, _ := strings.Cut(req.ID, "/")
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), repository)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)
+}
 
 func (*labelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_label"
