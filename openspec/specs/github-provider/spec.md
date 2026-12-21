@@ -39,7 +39,8 @@ of Tackler: the state is the record of what Tackler manages.
 A plan that reads the live objects SHALL compare each managed label with GitHub, and applying it
 SHALL write only the attributes that differ, one label per request. Nothing SHALL be written
 when the label already matches. No request SHALL use `PUT` or address a repository's whole set
-of labels other than to create one label.
+of labels other than to create one label, except that a repository ruleset is updated with
+`PUT` naming that one ruleset by its ID, GitHub's only call to change a ruleset.
 
 #### Scenario: A matching label is left as it is
 - **WHEN** a label configuration is applied, then planned again reading the live objects
@@ -56,7 +57,7 @@ of labels other than to create one label.
 
 #### Scenario: No write replaces a whole object
 - **WHEN** any scenario of this spec runs
-- **THEN** the fake GitHub API receives no `PUT` request during it, and no write that names more than one label
+- **THEN** the fake GitHub API receives no `PUT` request during it but to one ruleset by its ID, and no write that names more than one label
 
 ### Requirement: A plan from the state alone calls GitHub not at all
 A plan made without reading the live objects SHALL send no request to GitHub, whatever token the

@@ -28,6 +28,9 @@ func planSettings() map[string]string {
 var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--location=europe-north1", "--project=example-seed",
 	"--format=json(name,labels)"}
 
+// bucketsListing is the seed project's buckets: t49-outabc is iac-outputs.
+const bucketsListing = `[{"name": "example-state"}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]`
+
 // ringListing is the key ring's listing: stateKey is labelled the state key of 2-project-factory.
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
   {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}},
@@ -38,8 +41,12 @@ var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRO}
 	describeCall = []string{"storage", "objects", "describe", "gs://example-state/2-project-factory/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + factoryRO}
-	// handedOnCall reads the object stage 0 hands on (change project-factory-reads-stage-0): 2-project-factory only.
-	handedOnCall = []string{"storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
+	// bucketsCall lists the seed project's buckets with the job's own sign-in, to find iac-outputs
+	// (change project-factory-reads-iac-outputs).
+	bucketsCall = []string{"storage", "buckets", "list", "--project=example-seed", "--format=json(name,labels)"}
+	// handedOnCall reads the object stage 0 hands on (change project-factory-reads-stage-0, in
+	// iac-outputs since project-factory-reads-iac-outputs): 2-project-factory only.
+	handedOnCall = []string{"storage", "objects", "describe", "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json",
 		"--format=value(generation)", "--impersonate-service-account=" + factoryRO}
 	initCall = []string{"init", "-input=false", "-no-color", "-lock=false",
 		"-backend-config=bucket=example-state", "-backend-config=prefix=2-project-factory"}
@@ -54,6 +61,7 @@ func factoryFake(t *testing.T, planExit int, extra ...fakecli.Rule) *fakecli.Fak
 	f.Answer(t, extra...)
 	f.Answer(t,
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: factoryTok + "\n"}, "gcloud", tokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "42\n"}, "gcloud", describeCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "43\n"}, "gcloud", handedOnCall...),
@@ -95,7 +103,7 @@ func wantCalls(t *testing.T, res inproc.Result, want ...[]string) {
 
 func TestCallsOfAStageWithChanges(t *testing.T) {
 	res := planFactory(t, factoryFake(t, 2))
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall, showCall)
+	wantCalls(t, res, listCall, bucketsCall, tokenCall, describeCall, handedOnCall, initCall, planCall, showCall)
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -103,25 +111,26 @@ func TestCallsOfAStageWithChanges(t *testing.T) {
 
 func TestCallsOfAStageWithoutChanges(t *testing.T) {
 	res := planFactory(t, factoryFake(t, 0))
-	wantCalls(t, res, listCall, tokenCall, describeCall, handedOnCall, initCall, planCall)
+	wantCalls(t, res, listCall, bucketsCall, tokenCall, describeCall, handedOnCall, initCall, planCall)
 }
 
 func TestNoStateStopsAfterTheStateRead(t *testing.T) {
 	f := factoryFake(t, 2, fakecli.Exact(fakecli.Answer{Stderr: "ERROR: One or more URLs matched no objects.\n", Exit: 1}, "gcloud", describeCall...))
 	res := planFactory(t, f)
-	wantCalls(t, res, listCall, tokenCall, describeCall)
+	wantCalls(t, res, listCall, bucketsCall, tokenCall, describeCall)
 	if res.Code != 1 {
 		t.Fatalf("exit %d", res.Code)
 	}
 }
 
-func TestEveryGcloudCallButTheListingImpersonatesOnce(t *testing.T) {
+func TestEveryGcloudCallButTheListingsImpersonatesOnce(t *testing.T) {
 	res := planFactory(t, factoryFake(t, 2))
 	for _, c := range res.Calls {
 		if c.Program != "gcloud" {
 			continue
 		}
-		if c.Is("gcloud", "kms") {
+		// The key ring's listing and the buckets' listing are made with the job's own sign-in.
+		if c.Is("gcloud", "kms") || c.Is("gcloud", "storage", "buckets", "list") {
 			if strings.Contains(strings.Join(c.Args, " "), "impersonate") {
 				t.Errorf("%s acts as another account", c.Line())
 			}
@@ -185,7 +194,7 @@ func TestImpersonationFailureStopsWithItsCause(t *testing.T) {
 		answer, want := tc.answer, prefix+tc.why
 		t.Run(name, func(t *testing.T) {
 			res := planFactory(t, factoryFake(t, 2, fakecli.Exact(answer, "gcloud", tokenCall...)))
-			wantCalls(t, res, listCall, tokenCall)
+			wantCalls(t, res, listCall, bucketsCall, tokenCall)
 			if res.Code != 1 || strings.TrimSpace(res.Stderr) != want {
 				t.Fatalf("exit %d, stderr %q", res.Code, res.Stderr)
 			}
@@ -253,6 +262,7 @@ func fullListing() string {
 // runRules are runFake's answers.
 func runRules(changed string) []fakecli.Rule {
 	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
+		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
 	for _, stage := range []string{"0-bootstrap", "2-project-factory", "2-project-factory", "2-workloads"} {
 		_, name, _ := strings.Cut(stage, "-")
@@ -265,7 +275,7 @@ func runRules(changed string) []fakecli.Rule {
 			fakecli.Exact(fakecli.Answer{Stdout: "ya29." + name + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+ro),
 			fakecli.Exact(fakecli.Answer{Stdout: "7\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/"+stage+"/default.tfstate",
 				"--format=value(generation)", "--impersonate-service-account="+ro),
-			fakecli.Exact(fakecli.Answer{Stdout: "8\n"}, "gcloud", "storage", "objects", "describe", "gs://example-state/outputs/0-bootstrap.json",
+			fakecli.Exact(fakecli.Answer{Stdout: "8\n"}, "gcloud", "storage", "objects", "describe", "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json",
 				"--format=value(generation)", "--impersonate-service-account="+ro),
 			fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/"+stage),
 			fakecli.Prefix(fakecli.Answer{Exit: exit, Files: map[string]string{"plan.tfplan": "plan of " + stage}}, "tofu", "plan").In("tofu/"+stage),
@@ -297,8 +307,6 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 			}
 		}
 		text := strings.Join(append(append([]string{c.Dir}, c.Args...), env...), " ")
-		// Stages 1 and 2 read the object stage 0 hands on, which is named after stage 0.
-		text = strings.ReplaceAll(text, "outputs/0-bootstrap.json", "")
 		owner := -1
 		for i, m := range marks {
 			if strings.Contains(text, m.stage) || strings.Contains(text, m.account) || strings.Contains(text, m.key) {
@@ -308,8 +316,8 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 				owner = i
 			}
 		}
-		if owner == -1 && c.Is("gcloud", "kms", "keys", "list") {
-			continue // the listing that starts each stage names no stage
+		if owner == -1 && (c.Is("gcloud", "kms", "keys", "list") || c.Is("gcloud", "storage", "buckets", "list")) {
+			continue // the listings that start each stage name no stage
 		}
 		if owner < seen {
 			t.Errorf("%s goes back to stage %d after stage %d", c.Line(), owner, seen)
@@ -319,7 +327,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 12 { // a listing and 4 calls for stage 0, a listing and 6 for 2-project-factory
+	if len(res.Calls) != 13 { // a listing and 4 calls for stage 0, two listings and 6 for 2-project-factory
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }

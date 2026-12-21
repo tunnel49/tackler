@@ -801,3 +801,13 @@ A state still at the place the stage moves from SHALL count as its state.
 #### Scenario: Stage 0 at its own place finds the later stages' states
 - **WHEN** `stage apply 0-bootstrap` applies stage 0 whose `state-place.json` names the bucket labelled `iac-org-state` and accounts `iac-org`, and every later stage has its state
 - **THEN** the command exits 0, no later stage's state is read as `iac-org-rw`, and no state is started
+
+### Requirement: Apply gives outputs_bucket as Plan does
+Every `tofu` call of `stage apply` that plans SHALL get the input `outputs_bucket`, when the
+stage declares it, as `stage-plan` gives it ("A stage that declares outputs_bucket gets
+iac-outputs' name"). A caller's own value SHALL NOT reach OpenTofu.
+
+#### Scenario: The project factory's Apply gets iac-outputs' name
+- **WHEN** a valid apply is made in which `tofu/2-project-factory/` declares `outputs_bucket`, the seed project's bucket labelled `tackler-role=iac-outputs` is `t49-outabc`, and `TF_VAR_outputs_bucket=other` is in its environment
+- **THEN** the stage is applied, every `tofu` call that plans gets `outputs_bucket` = `t49-outabc`
+- **AND** `other` reaches no `tofu` call

@@ -201,12 +201,20 @@ func writes(requests []githubapi.Request) []githubapi.Request {
 // issueLabelsPath is an issue's whole set of labels, which a write names all at once.
 var issueLabelsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/[0-9]+/labels/?$`)
 
+// rulesetPath is one repository ruleset, by its ID: GitHub's one call that changes a ruleset is
+// a PUT here, holding the ruleset whole (spec object-writes).
+var rulesetPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets/[0-9]+$`)
+
 // wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
 // that names more than one label, as one to an issue's whole set of labels or one whose JSON
-// body holds a list.
+// body holds a list. A PUT of one ruleset by its ID is GitHub's only update of a ruleset, and
+// isn't one.
 func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range writes(requests) {
+		if r.Method == http.MethodPut && rulesetPath.MatchString(r.Path) {
+			continue
+		}
 		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
 			out = append(out, r)
 		}

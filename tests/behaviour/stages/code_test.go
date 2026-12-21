@@ -40,17 +40,17 @@ func noLiveDataSource(t *testing.T, stage string) {
 
 // Scenario: Stage 2 reads only what stage 0 hands on
 // (read from the code: the one live data source reads the object's content, named by a fixed
-// `name`, from the bucket the stage's input state_bucket names, once: no count or for_each; its
+// `name`, from the bucket the stage's input outputs_bucket names (iac-outputs), once: no count or for_each; its
 // modules included, since readStage reads modules/ too; Tackler's own provider's data sources
 // are github_*, its local name in stage 2, which liveData matches.)
 func TestStage2ReadsOnlyWhatStage0HandsOn(t *testing.T) {
 	t.Parallel()
-	readsOnlyHandedOn(t, "2-project-factory", "outputs/0-bootstrap.json")
+	readsOnlyHandedOn(t, "2-project-factory", "tfvars/0-org-setup.auto.tfvars.json")
 }
 
 // readsOnlyHandedOn fails the test unless tofu/<stage>/'s one live data source is a
 // google_storage_bucket_object_content reading object, by its fixed name, once, from the bucket
-// the stage's input state_bucket names.
+// the stage's input outputs_bucket names.
 func readsOnlyHandedOn(t *testing.T, stage, object string) {
 	t.Helper()
 	files := readStage(t, stage)
@@ -71,8 +71,8 @@ func readsOnlyHandedOn(t *testing.T, stage, object string) {
 		if !regexp.MustCompile(`(?m)^\s*name\s*=\s*"` + regexp.QuoteMeta(object) + `"\s*$`).MatchString(body) {
 			t.Errorf("%s:%d: data %q %q reads an object other than %s", b.file, b.line, b.typ, b.name, object)
 		}
-		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.state_bucket\s*$`).MatchString(body) {
-			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.state_bucket names", b.file, b.line, b.typ, b.name)
+		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.outputs_bucket\s*$`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.outputs_bucket names", b.file, b.line, b.typ, b.name)
 		}
 	}
 	if reads != 1 {
