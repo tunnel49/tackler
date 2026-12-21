@@ -205,3 +205,39 @@ func TestNothingToDelete(t *testing.T) {
 	sameBranches(t, deleted(t, api))
 	mentions(t, res.RunPage, "No branch was deleted")
 }
+
+// withEveryCase is the repository of Scenario "Merged pull requests' branches are deleted".
+func withEveryCase(t *testing.T) *githubapi.Server {
+	t.Helper()
+	api := withMain(t)
+	for _, b := range []githubapi.Branch{
+		{Name: "done-a", SHA: "a1"}, {Name: "done-b", SHA: "b1"}, {Name: "closed-c", SHA: "c1"},
+		{Name: "loose-d", SHA: "d1"}, {Name: "pushed-e", SHA: "e2"}, {Name: "open-f", SHA: "f1"},
+		{Name: "base-g", SHA: "g1"}, {Name: "kept-h", SHA: "h1", Protected: true},
+	} {
+		api.SetBranch(repo, b)
+	}
+	for _, p := range []githubapi.Pull{
+		{Number: 1, State: "closed", Merged: true, Head: "done-a", HeadSHA: "a1"},
+		{Number: 2, State: "closed", Merged: true, Head: "done-b", HeadSHA: "b1"},
+		{Number: 3, State: "closed", Head: "closed-c", HeadSHA: "c1"},
+		{Number: 4, State: "closed", Merged: true, Head: "pushed-e", HeadSHA: "e1"},
+		{Number: 5, State: "open", Head: "open-f", HeadSHA: "f1"},
+		{Number: 6, State: "closed", Merged: true, Head: "base-g", HeadSHA: "g1"},
+		{Number: 7, State: "open", Head: "open-f", HeadSHA: "f1", Base: "base-g"},
+		{Number: 8, State: "closed", Merged: true, Head: "kept-h", HeadSHA: "h1"},
+	} {
+		api.SetPull(repo, p)
+	}
+	return api
+}
+
+// Scenario: Merged pull requests' branches are deleted
+func TestMergedPullRequestsBranchesAreDeleted(t *testing.T) {
+	api := withEveryCase(t)
+	res := runSweep(t, api, sweep{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameBranches(t, deleted(t, api), "done-a", "done-b")
+}

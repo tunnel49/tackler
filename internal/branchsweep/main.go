@@ -39,8 +39,12 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	_ = branches
-	_ = pulls
+	remove, _ := decide(repo, branches, pulls)
+	for _, v := range remove {
+		if err := c.remove(v.branch); err != nil {
+			return stop(stderr, err.Error())
+		}
+	}
 	if err := runpage.Append(summary, stdout, "## Merged branches swept\n\nNo branch was deleted.\n"); err != nil {
 		return stop(stderr, "can't write the run page: "+err.Error())
 	}
