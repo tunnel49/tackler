@@ -333,6 +333,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveIssueTypes(w, r, sent) {
 		return
 	}
+	if s.serveGraphQL(w, r, sent) {
+		return
+	}
 	if s.serveWorkflowRuns(w, r) {
 		return
 	}

@@ -1,8 +1,8 @@
 ## 1. Issue types
 
 - [x] 1.1 Scenario: A missing issue type is created
-- [ ] 1.2 Scenario: A matching issue type is left as it is
-- [ ] 1.3 Scenario: An issue type changed outside Tackler is set back
+- [x] 1.2 Scenario: A matching issue type is left as it is
+- [x] 1.3 Scenario: An issue type changed outside Tackler is set back
 - [ ] 1.4 Scenario: A new name renames the issue type in place
 - [ ] 1.5 Scenario: An issue type deleted outside Tackler is created again
 - [ ] 1.6 Scenario: Other issue types are left alone

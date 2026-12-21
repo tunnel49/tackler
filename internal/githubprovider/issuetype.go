@@ -2,6 +2,7 @@ package githubprovider
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -98,9 +99,42 @@ func (r *issueTypeResource) Read(ctx context.Context, req resource.ReadRequest, 
 	resp.State.RemoveResource(ctx)
 }
 
+// Update writes only the attributes that differ, in one GraphQL updateIssueType: GitHub's REST
+// API updates a type only with a PUT of the whole type, which spec object-writes forbids
+// (design.md of github-issue-types, Decision 1).
 func (r *issueTypeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("Updating issue type", "not yet")
+	var plan, state issueTypeModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	input := map[string]any{"issueTypeId": state.ID.ValueString()}
+	if !plan.Name.Equal(state.Name) {
+		input["name"] = plan.Name.ValueString()
+	}
+	if !plan.Description.Equal(state.Description) {
+		input["description"] = plan.Description.ValueString()
+	}
+	if !plan.Color.Equal(state.Color) {
+		// GitHub's GraphQL colours are its REST colours in capitals (IssueTypeColor).
+		input["color"] = strings.ToUpper(plan.Color.ValueString())
+	}
+	if !plan.Enabled.Equal(state.Enabled) {
+		input["isEnabled"] = plan.Enabled.ValueBool()
+	}
+	if problem := r.c.graphQL(ctx, "update the issue type "+state.Name.ValueString()+" in "+r.c.owner, updateIssueType, map[string]any{"input": input}); problem != "" {
+		resp.Diagnostics.AddError("Updating issue type", problem)
+		return
+	}
+	plan.ID = state.ID
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
+
+// updateIssueType is the GraphQL mutation that changes the fields its input holds.
+const updateIssueType = `mutation UpdateIssueType($input: UpdateIssueTypeInput!) {
+  updateIssueType(input: $input) { issueType { id } }
+}`
 
 // Delete writes nothing: the type stays, since issues may have it, and only the state forgets
 // it (design.md of github-issue-types, Decision 2).
