@@ -56,3 +56,21 @@ func TestAMissingRepositoryIsCreatedWithAReadme(t *testing.T) {
 		t.Errorf("the fake GitHub API got the writes %+v, want exactly one, creating tunnel49/weft", written)
 	}
 }
+
+// Scenario: A repository is generated from its template
+func TestARepositoryIsGeneratedFromItsTemplate(t *testing.T) {
+	api := repositoryAPI(t)
+	w := newWorkDir(t, repositoryFor("weft", "public", "loom-template")).at(api)
+	w.must("init", "-input=false")
+	w.must("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
+
+	got, ok := api.Repository("tunnel49/weft")
+	if !ok || got.Visibility != "public" || got.GeneratedFrom != "tunnel49/loom-template" {
+		t.Errorf("tunnel49/weft is %+v (exists: %v), want a public repository generated from tunnel49/loom-template", got, ok)
+	}
+	written := writes(api.Requests())
+	if len(written) != 1 || written[0].Method != http.MethodPost || written[0].Path != "/repos/tunnel49/loom-template/generate" {
+		t.Errorf("the fake GitHub API got the writes %+v, want exactly one, generating tunnel49/weft", written)
+	}
+}

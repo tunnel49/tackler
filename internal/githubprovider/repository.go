@@ -44,19 +44,29 @@ func (r *repositoryResource) Configure(_ context.Context, req resource.Configure
 	}
 }
 
-// Create makes the repository in the owner, with a README so it has a default branch.
+// Create makes the repository in the owner: generated from its template, or else with a README
+// so it has a default branch.
 func (r *repositoryResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var m repositoryModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	name := m.Name.ValueString()
-	_, _, err := r.c.gh.Repositories.Create(ctx, r.c.owner, github.CreateRepositoryRequest{
-		Name:       name,
-		Visibility: github.Ptr(m.Visibility.ValueString()),
-		AutoInit:   github.Ptr(true),
-	})
+	name, vis := m.Name.ValueString(), m.Visibility.ValueString()
+	var err error
+	if template := m.Template.ValueString(); template != "" {
+		_, _, err = r.c.gh.Repositories.CreateFromTemplate(ctx, r.c.owner, template, github.TemplateRepoRequest{
+			Name:    name,
+			Owner:   github.Ptr(r.c.owner),
+			Private: github.Ptr(vis == "private"),
+		})
+	} else {
+		_, _, err = r.c.gh.Repositories.Create(ctx, r.c.owner, github.CreateRepositoryRequest{
+			Name:       name,
+			Visibility: github.Ptr(vis),
+			AutoInit:   github.Ptr(true),
+		})
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Creating repository", describe("create the repository "+r.c.owner+"/"+name, err))
 		return
