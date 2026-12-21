@@ -73,8 +73,18 @@ var _ resource.ResourceWithImportState = (*rulesetResource)(nil)
 
 // ImportState takes a ruleset by its id, <repository>/<ruleset ID>; Read then fills it in as
 // GitHub has it.
-func (*rulesetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	repository, _, _ := strings.Cut(req.ID, "/")
+func (r *rulesetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	repository, number, _ := strings.Cut(req.ID, "/")
+	id, _ := strconv.ParseInt(number, 10, 64)
+	got, problem := r.lookup(ctx, repository, id)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing ruleset", problem)
+		return
+	}
+	if got == nil {
+		resp.Diagnostics.AddError("Importing ruleset", "The ruleset "+number+" doesn't exist in "+r.c.owner+"/"+repository+": there is nothing to import.")
+		return
+	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), repository)...)
 }
@@ -97,9 +107,13 @@ func (r *rulesetResource) Read(ctx context.Context, req resource.ReadRequest, re
 	repo := m.Repository.ValueString()
 	_, number, _ := strings.Cut(m.ID.ValueString(), "/")
 	id, _ := strconv.ParseInt(number, 10, 64)
-	got, _, err := r.get(ctx, repo, id)
-	if err != nil {
-		resp.Diagnostics.AddError("Reading ruleset", describe("read the ruleset "+number+" of "+r.c.owner+"/"+repo, err))
+	got, problem := r.lookup(ctx, repo, id)
+	if problem != "" {
+		resp.Diagnostics.AddError("Reading ruleset", problem)
+		return
+	}
+	if got == nil {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 	m.Name = types.StringValue(got.Name)
@@ -142,6 +156,27 @@ type liveRuleset struct {
 	Rules []struct {
 		Type string `json:"type"`
 	} `json:"rules"`
+}
+
+// lookup gets repo's ruleset id: nil when it doesn't exist, and a problem when GitHub can't
+// say. A ruleset not found counts as gone only if its repository answers, so a repository the
+// token can't see never empties the state.
+func (r *rulesetResource) lookup(ctx context.Context, repo string, id int64) (*liveRuleset, string) {
+	got, res, err := r.get(ctx, repo, id)
+	if res != nil && res.StatusCode == http.StatusNotFound {
+		_, repoRes, repoErr := r.c.gh.Repositories.Get(ctx, r.c.owner, repo)
+		if repoRes != nil && repoRes.StatusCode == http.StatusNotFound {
+			return nil, "The repository " + r.c.owner + "/" + repo + " can't be seen: it doesn't exist, was renamed, or the token can't reach it."
+		}
+		if repoErr != nil {
+			return nil, describe("read the repository "+r.c.owner+"/"+repo, repoErr)
+		}
+		return nil, ""
+	}
+	if err != nil {
+		return nil, describe("read the ruleset "+strconv.FormatInt(id, 10)+" of "+r.c.owner+"/"+repo, err)
+	}
+	return got, ""
 }
 
 // get reads repo's ruleset id from GitHub.

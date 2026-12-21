@@ -3,6 +3,7 @@ package githubprovider_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -86,5 +87,39 @@ func TestARulesetIsImportedWithNoChange(t *testing.T) {
 	}
 	if got := writes(api.Requests()); len(got) != 0 {
 		t.Errorf("the fake GitHub API got the writes %+v, want none", got)
+	}
+}
+
+// failedPlan plans w, which must fail, and returns its output after checking that no write
+// was made and the state holds no ruleset.
+func failedPlan(t *testing.T, w *workDir, api *githubapi.Server) string {
+	t.Helper()
+	out, code := w.tofu("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+	if code == 0 {
+		t.Fatalf("the plan exited 0, want a failure:\n%s", out)
+	}
+	// A failed first plan may leave no state file at all, which holds no ruleset either.
+	if state, code := w.tofu("state", "list"); code == 0 && strings.Contains(state, "github_repository_ruleset") {
+		t.Errorf("the state lists %q, want no github_repository_ruleset", state)
+	}
+	if got := writes(api.Requests()); len(got) != 0 {
+		t.Errorf("the fake GitHub API got the writes %+v, want none", got)
+	}
+	return out
+}
+
+// Scenario: An import of a missing ruleset fails
+func TestAnImportOfAMissingRulesetFails(t *testing.T) {
+	api := newAPI(t)
+	w := newWorkDir(t, rulesetImport("tackler/7")).at(api)
+	w.must("init", "-input=false")
+	out := failedPlan(t, w, api)
+	for _, s := range []string{"7", "tunnel49/tackler"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the plan's message doesn't hold %q:\n%s", s, out)
+		}
+	}
+	if !strings.Contains(out, "doesn't exist") {
+		t.Errorf("the plan's message doesn't say the ruleset doesn't exist:\n%s", out)
 	}
 }

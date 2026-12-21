@@ -6,7 +6,7 @@
 ## 2. Import and read
 
 - [x] 2.1 Scenario: A ruleset is imported with no change
-- [ ] 2.2 Scenario: An import of a missing ruleset fails
+- [x] 2.2 Scenario: An import of a missing ruleset fails
 - [ ] 2.3 Scenario: A ruleset import id of the wrong form fails
 - [ ] 2.4 Scenario: An import of a ruleset with a rule Tackler doesn't manage fails
 - [ ] 2.5 Scenario: A hidden repository fails the ruleset's read
