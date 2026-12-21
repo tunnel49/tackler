@@ -7,17 +7,17 @@
 - [x] 1.5 Scenario: A renamed option keeps its items
 - [x] 1.5b Scenario: The options that stay are named by their IDs (object-writes)
 - [x] 1.6 Scenario: An option taken out is removed as planned
-- [ ] 1.7 Scenario: Matching Status options are left as they are
-- [ ] 1.8 Scenario: An option changed outside Tackler is set back
-- [ ] 1.9 Scenario: Planning Status options from the state alone makes no request
-- [ ] 1.10 Scenario: Status options taken out are only forgotten
-- [ ] 1.11 Scenario: Status options are imported with no change
-- [ ] 1.12 Scenario: An import of a missing project's options fails
-- [ ] 1.13 Scenario: A Status options import id that isn't a number fails
-- [ ] 1.14 Scenario: A refused token for Status options
-- [ ] 1.15 Scenario: A missing permission for Status options
-- [ ] 1.16 Scenario: The provider offers its six resources only
+- [x] 1.7 Scenario: Matching Status options are left as they are
+- [x] 1.8 Scenario: An option changed outside Tackler is set back
+- [x] 1.9 Scenario: Planning Status options from the state alone makes no request
+- [x] 1.10 Scenario: Status options taken out are only forgotten
+- [x] 1.11 Scenario: Status options are imported with no change
+- [x] 1.12 Scenario: An import of a missing project's options fails
+- [x] 1.13 Scenario: A Status options import id that isn't a number fails
+- [x] 1.14 Scenario: A refused token for Status options
+- [x] 1.15 Scenario: A missing permission for Status options
+- [x] 1.16 Scenario: The provider offers its six resources only
 
 ## 2. Documentation
 
-- [ ] 2.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider line
+- [x] 2.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider line

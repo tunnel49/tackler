@@ -1168,19 +1168,32 @@ Apply is in "Stage 2".
   write); Create first reads the project, so a missing one fails naming it. Delete writes
   nothing: the project keeps its items, views and history. Import by number; an id that isn't
   one fails before any request.
+- **`github_project_status_options`** (change `project-status-options`): the `options` (in order,
+  each a `name`, a `color` in lower case and a `description`, empty by default) of the Status
+  field of the `owner`'s existing project `project` (its number; a new one replaces the
+  resource), `id` the field's node ID. Read lists `GET /orgs/{owner}/projectsV2/{number}/fields`
+  and takes the single-select field `Status`; a project or field that isn't there fails. GitHub
+  has no call for one option: Create and Update read the field and send one GraphQL
+  `updateProjectV2Field` with the whole list, each option that stays with the ID GitHub has for it
+  (matched by name without case, or by its place in the list when the plan renames it), since an
+  option sent without its ID is a new one and the items that had it lose their Status. A live
+  option in neither the configuration nor the state fails the apply before the write. Delete
+  writes nothing. Import by the project's number.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
-  issue types and projects (with a GraphQL endpoint for `updateIssueType` and
-  `updateProjectV2` only). After every test,
+  issue types and projects (with a GraphQL endpoint for `updateIssueType`,
+  `updateProjectV2` and `updateProjectV2Field` only). After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
 policy or a whole object, since that drops whatever someone or something else added since it
-was read. A real need for a whole-object write is a change of its own that amends the spec. One is
-allowed: an organization policy, one rule per object, which has no call for a part of it.
+was read. A real need for a whole-object write is a change of its own that amends the spec. Allowed
+are an organization policy, one rule per object, which has no call for a part of it, and the
+options of a GitHub Project's Status field, which have no call for one option (each that stays is
+named by its ID).
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under

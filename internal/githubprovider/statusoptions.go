@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -35,6 +36,8 @@ type statusOptionModel struct {
 }
 
 func newStatusOptionsResource() resource.Resource { return &statusOptionsResource{} }
+
+var _ resource.ResourceWithImportState = (*statusOptionsResource)(nil)
 
 func (*statusOptionsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_project_status_options"
@@ -221,4 +224,15 @@ func (r *statusOptionsResource) Update(ctx context.Context, req resource.UpdateR
 
 // Delete writes nothing: the field keeps its options, and only the state forgets them.
 func (*statusOptionsResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {
+}
+
+// ImportState takes the options by the project's number; Read then fills them in as GitHub has
+// them.
+func (*statusOptionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	number, problem := importedProject(req.ID)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing Status options", problem)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project"), number)...)
 }
