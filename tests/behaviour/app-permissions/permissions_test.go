@@ -42,3 +42,8 @@ func exactly(t *testing.T, name string, want map[string]string) {
 func TestTheReposAppCanCreateARepositoryFromATemplate(t *testing.T) {
 	exactly(t, "repos.json", map[string]string{"administration": "write", "contents": "read", "metadata": "read"})
 }
+
+// Scenario: The planning App can manage the org's issue fields
+func TestThePlanningAppCanManageTheOrgsIssueFields(t *testing.T) {
+	exactly(t, "planning.json", map[string]string{"issue_types": "write", "issue_fields": "write", "organization_projects": "write", "metadata": "read"})
+}
