@@ -18,8 +18,8 @@ as loom's planning does). A configured option with no live match takes the ID of
 state holds at the same place in the list, when that one's name is gone from the configuration: the
 plan shows that as a changed `name`, so it is a rename.
 
-Alternative: leave the options to be set by hand and only report differences. Rejected as the
-default because loom's planning already writes them this way; the owner decides (tackler#270).
+Alternative: leave the options to be set by hand and only report differences. The owner chose the
+list write (2026-12-21); loom's planning already writes the options this way.
 
 ### Decision 2: Never remove an option the plan didn't show
 

@@ -1,6 +1,6 @@
 ## 1. Status options
 
-- [ ] 1.1 Scenario: Options are set on the existing Status field
+- [x] 1.1 Scenario: Options are set on the existing Status field
 - [ ] 1.2 Scenario: A missing project's options are not set
 - [ ] 1.3 Scenario: A project without a Status field fails the apply
 - [ ] 1.4 Scenario: An option the plan didn't show is not removed (not imported; added since the plan)

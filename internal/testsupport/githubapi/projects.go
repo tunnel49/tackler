@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,7 +20,198 @@ type Project struct {
 	ShortDescription string
 }
 
-var projectPath = regexp.MustCompile(`^/orgs/([^/]+)/projectsV2/([0-9]+)$`)
+// ProjectField is one single-select field of a project, reduced to what Tackler reads.
+type ProjectField struct {
+	// NodeID is GitHub's global ID of the field, given by the fake; a value given to
+	// SetProjectField is ignored.
+	NodeID  string
+	Name    string
+	Options []ProjectOption
+}
+
+// ProjectOption is one option of a single-select field.
+type ProjectOption struct {
+	// ID is GitHub's ID of the option, given by the fake; a value given to SetProjectField is
+	// ignored.
+	ID          string
+	Name        string
+	Color       string // as GitHub writes it, in capitals
+	Description string
+}
+
+// projectData is what a project holds besides its own settings.
+type projectData struct {
+	fields []*ProjectField
+	// items are the items' values: item number -> field node ID -> option ID.
+	items map[int]map[string]string
+}
+
+var projectPath = regexp.MustCompile(`^/orgs/([^/]+)/projectsV2/([0-9]+)(/fields)?$`)
+
+// projectDataLocked is what the project with node ID id holds, made when missing; s.mu must be
+// held.
+func (s *Server) projectDataLocked(id string) *projectData {
+	if s.projectData == nil {
+		s.projectData = map[string]*projectData{}
+	}
+	if s.projectData[id] == nil {
+		s.projectData[id] = &projectData{items: map[int]map[string]string{}}
+	}
+	return s.projectData[id]
+}
+
+// SetProjectField puts f in org's project number (given to SetProject), replacing the field of
+// the same name but keeping its node ID and the IDs of the options whose names stay, as a change
+// made outside Tackler: no request is recorded.
+func (s *Server) SetProjectField(org string, number int, f ProjectField) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := s.projectDataLocked(s.projects[strings.ToLower(org)][number].NodeID)
+	var old *ProjectField
+	for _, have := range data.fields {
+		if have.Name == f.Name {
+			old = have
+		}
+	}
+	if old == nil {
+		s.projectIDs++
+		old = &ProjectField{NodeID: fmt.Sprintf("PVTSSF_fake%04d", s.projectIDs), Name: f.Name}
+		data.fields = append(data.fields, old)
+	}
+	options := slices.Clone(f.Options)
+	for i := range options {
+		options[i].ID = ""
+		for _, o := range old.Options {
+			if o.Name == options[i].Name {
+				options[i].ID = o.ID
+			}
+		}
+	}
+	s.setOptionsLocked(data, old, options)
+}
+
+// setOptionsLocked makes options the field's whole list, as GitHub does: an option without an ID
+// is a new one, and an item whose option is gone loses its value; s.mu must be held.
+func (s *Server) setOptionsLocked(data *projectData, f *ProjectField, options []ProjectOption) {
+	kept := map[string]bool{}
+	for i := range options {
+		if options[i].ID == "" {
+			s.projectIDs++
+			options[i].ID = fmt.Sprintf("%08x", s.projectIDs)
+		}
+		kept[options[i].ID] = true
+	}
+	f.Options = options
+	for _, values := range data.items {
+		if !kept[values[f.NodeID]] {
+			delete(values, f.NodeID)
+		}
+	}
+}
+
+// ProjectFieldNamed is the field name of org's project number now, and whether it exists.
+func (s *Server) ProjectFieldNamed(org string, number int, name string) (ProjectField, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.projectDataLocked(s.projects[strings.ToLower(org)][number].NodeID).fields {
+		if f.Name == name {
+			got := *f
+			got.Options = slices.Clone(f.Options)
+			return got, true
+		}
+	}
+	return ProjectField{}, false
+}
+
+// SetProjectItem gives item of org's project number the option named option in field.
+func (s *Server) SetProjectItem(org string, number, item int, field, option string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := s.projectDataLocked(s.projects[strings.ToLower(org)][number].NodeID)
+	for _, f := range data.fields {
+		for _, o := range f.Options {
+			if f.Name == field && o.Name == option {
+				if data.items[item] == nil {
+					data.items[item] = map[string]string{}
+				}
+				data.items[item][f.NodeID] = o.ID
+			}
+		}
+	}
+}
+
+// ProjectItem is the name of the option item of org's project number has in field now, "" when
+// it has none.
+func (s *Server) ProjectItem(org string, number, item int, field string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := s.projectDataLocked(s.projects[strings.ToLower(org)][number].NodeID)
+	for _, f := range data.fields {
+		for _, o := range f.Options {
+			if f.Name == field && o.ID == data.items[item][f.NodeID] {
+				return o.Name
+			}
+		}
+	}
+	return ""
+}
+
+// projectFieldsLocked is GitHub's REST answer for the project's fields: its title, which every
+// project has, and its single-select fields; s.mu must be held.
+func (s *Server) projectFieldsLocked(id string) []map[string]any {
+	text := func(v string) map[string]any { return map[string]any{"raw": v, "html": v} }
+	answer := []map[string]any{{"id": 7000, "node_id": "PVTF_faketitle", "name": "Title", "data_type": "title"}}
+	for i, f := range s.projectDataLocked(id).fields {
+		options := []map[string]any{}
+		for _, o := range f.Options {
+			options = append(options, map[string]any{"id": o.ID, "name": text(o.Name), "color": o.Color, "description": text(o.Description)})
+		}
+		answer = append(answer, map[string]any{"id": 7001 + i, "node_id": f.NodeID, "name": f.Name, "data_type": "single_select", "options": options})
+	}
+	return answer
+}
+
+// updateProjectFieldLocked carries out updateProjectV2Field with input's singleSelectOptions,
+// which replace the field's whole list; an ID the field doesn't have is refused; s.mu must be
+// held.
+func (s *Server) updateProjectFieldLocked(w http.ResponseWriter, input map[string]any) {
+	id, _ := input["fieldId"].(string)
+	for _, data := range s.projectData {
+		for _, f := range data.fields {
+			if f.NodeID != id {
+				continue
+			}
+			sent, _ := input["singleSelectOptions"].([]any)
+			var options []ProjectOption
+			for _, v := range sent {
+				m, _ := v.(map[string]any)
+				var o ProjectOption
+				var named, colored, described bool
+				o.Name, named = m["name"].(string)
+				o.Color, colored = m["color"].(string)
+				o.Description, described = m["description"].(string)
+				if !named || !colored || !described || o.Color != strings.ToUpper(o.Color) {
+					graphQLError(w, "", "Variable $input of type UpdateProjectV2FieldInput! was provided invalid value for singleSelectOptions")
+					return
+				}
+				o.ID, _ = m["id"].(string)
+				if o.ID != "" && !slices.ContainsFunc(f.Options, func(have ProjectOption) bool { return have.ID == o.ID }) {
+					graphQLError(w, "UNPROCESSABLE", "The single select option Id does not belong to the field")
+					return
+				}
+				options = append(options, o)
+			}
+			if len(options) > 0 { // GitHub ignores an empty input
+				s.setOptionsLocked(data, f, options)
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"updateProjectV2Field": map[string]any{
+				"projectV2Field": map[string]any{"id": f.NodeID},
+			}}})
+			return
+		}
+	}
+	graphQLError(w, "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'")
+}
 
 // SetProject puts p in org, replacing the project of the same number but keeping its node ID,
 // as a change made outside Tackler: no request is recorded.
@@ -52,7 +244,7 @@ func (s *Server) ProjectNumbered(org string, number int) (Project, bool) {
 	return Project{}, false
 }
 
-// serveProjects serves GET /orgs/{org}/projectsV2/{number} for a project given to SetProject,
+// serveProjects serves GET /orgs/{org}/projectsV2/{number} and its /fields for a project given to SetProject,
 // and reports whether the path was one.
 func (s *Server) serveProjects(w http.ResponseWriter, r *http.Request) bool {
 	m := projectPath.FindStringSubmatch(r.URL.Path)
@@ -67,8 +259,11 @@ func (s *Server) serveProjects(w http.ResponseWriter, r *http.Request) bool {
 	number, _ := strconv.Atoi(m[2])
 	s.mu.Lock()
 	p, ok := s.projects[strings.ToLower(m[1])][number]
-	var answer map[string]any
-	if ok {
+	var answer any
+	switch {
+	case ok && m[3] != "":
+		answer = s.projectFieldsLocked(p.NodeID)
+	case ok:
 		answer = map[string]any{
 			"id": 5000 + number, "node_id": p.NodeID, "number": p.Number, "title": p.Title,
 			"short_description": p.ShortDescription, "public": false, "closed_at": nil,

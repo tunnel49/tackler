@@ -206,8 +206,8 @@ func unprocessable(w http.ResponseWriter, message string) {
 	writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": message, "status": "422"})
 }
 
-// serveGraphQL serves POST /graphql for the mutations the fake knows, updateIssueType and
-// updateProjectV2 (matched in the query's text, not parsed as GraphQL): each changes only the
+// serveGraphQL serves POST /graphql for the mutations the fake knows, updateIssueType,
+// updateProjectV2 and updateProjectV2Field (matched in the query's text, not parsed as GraphQL): each changes only the
 // fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
 // answers one it can't take: 200 with errors. It reports whether the path was /graphql.
 func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byte) bool {
@@ -234,10 +234,12 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	switch {
 	case strings.Contains(body.Query, "updateIssueType"):
 		s.updateIssueTypeLocked(w, body.Variables.Input)
+	case strings.Contains(body.Query, "updateProjectV2Field"):
+		s.updateProjectFieldLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateProjectV2"):
 		s.updateProjectLocked(w, body.Variables.Input)
 	default:
-		graphQLError(w, "", "the fake GitHub API answers only the mutations updateIssueType and updateProjectV2")
+		graphQLError(w, "", "the fake GitHub API answers only the mutations updateIssueType, updateProjectV2 and updateProjectV2Field")
 	}
 	return true
 }
