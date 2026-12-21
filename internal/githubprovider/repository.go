@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -33,11 +35,48 @@ func (*repositoryResource) Metadata(_ context.Context, req resource.MetadataRequ
 func (*repositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
-			"id":         schema.StringAttribute{Computed: true},
+			"id":         schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{idIsName{}}},
 			"name":       schema.StringAttribute{Required: true},
 			"visibility": schema.StringAttribute{Required: true},
-			"template":   schema.StringAttribute{Optional: true, Computed: true},
+			"template": schema.StringAttribute{
+				Optional: true, Computed: true,
+				PlanModifiers: []planmodifier.String{onlyAtCreation{}},
+			},
 		},
+	}
+}
+
+// idIsName plans the id as the configured name: a repository's id is its name, also after a
+// rename.
+type idIsName struct{}
+
+func (idIsName) Description(context.Context) string               { return "The id is the repository's name." }
+func (m idIsName) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (idIsName) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	var name types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("name"), &name)...)
+	if !name.IsUnknown() {
+		resp.PlanValue = name
+	}
+}
+
+// onlyAtCreation plans template as recorded once the repository exists, so changing it (or
+// setting it on an imported repository) proposes no change; at creation it is as configured,
+// or null.
+type onlyAtCreation struct{}
+
+func (onlyAtCreation) Description(context.Context) string {
+	return "The template matters only when the repository is created."
+}
+func (m onlyAtCreation) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (onlyAtCreation) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	switch {
+	case !req.State.Raw.IsNull():
+		resp.PlanValue = req.StateValue
+	case req.ConfigValue.IsNull():
+		resp.PlanValue = types.StringNull()
 	}
 }
 
@@ -120,7 +159,25 @@ func (r *repositoryResource) Read(ctx context.Context, req resource.ReadRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-func (*repositoryResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {
+// Update writes the planned visibility when it differs from the recorded one, in one PATCH
+// holding only it.
+func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state repositoryModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	full := r.c.owner + "/" + state.ID.ValueString()
+	edit := &github.Repository{}
+	if !plan.Visibility.Equal(state.Visibility) {
+		edit.Visibility = github.Ptr(plan.Visibility.ValueString())
+	}
+	if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, state.ID.ValueString(), edit); err != nil {
+		resp.Diagnostics.AddError("Changing repository", describe("change the repository "+full, err))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (*repositoryResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {

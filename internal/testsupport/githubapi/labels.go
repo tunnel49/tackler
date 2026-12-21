@@ -2,6 +2,7 @@ package githubapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"sort"
@@ -276,7 +277,10 @@ func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// editRepo changes the settings a PATCH names; it refuses any field the fake doesn't keep, so
+// errUnknownField is a field of a PATCH the fake doesn't keep.
+var errUnknownField = errors.New("unknown field")
+
+// editRepo changes the settings, visibility and name (a rename) a PATCH names; it refuses any field the fake doesn't keep, so
 // a request that would change more than asked shows up.
 func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte) {
 	var fields map[string]json.RawMessage
@@ -291,15 +295,34 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 		notFound(w)
 		return
 	}
-	edited := repo.settings
+	edited, made, newName := repo.settings, repo.repository, name
 	for field, raw := range fields {
-		if field != "delete_branch_on_merge" || json.Unmarshal(raw, &edited.DeleteBranchOnMerge) != nil {
+		var err error
+		switch field {
+		case "delete_branch_on_merge":
+			err = json.Unmarshal(raw, &edited.DeleteBranchOnMerge)
+		case "visibility":
+			err = json.Unmarshal(raw, &made.Visibility)
+		case "name":
+			err = json.Unmarshal(raw, &newName)
+		default:
+			err = errUnknownField
+		}
+		if err != nil {
 			validationFailed(w, "invalid", field)
 			return
 		}
 	}
-	repo.settings = edited
-	writeJSON(w, http.StatusOK, repoJSON(owner, name, repo))
+	if !strings.EqualFold(newName, name) {
+		if _, taken := s.repos[strings.ToLower(owner+"/"+newName)]; taken {
+			validationFailed(w, "already_exists", "name")
+			return
+		}
+		delete(s.repos, strings.ToLower(owner+"/"+name))
+		s.repos[strings.ToLower(owner+"/"+newName)] = repo
+	}
+	repo.settings, repo.repository = edited, made
+	writeJSON(w, http.StatusOK, repoJSON(owner, newName, repo))
 }
 
 func repoJSON(owner, name string, r *repository) map[string]any {
