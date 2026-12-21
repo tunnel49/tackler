@@ -251,7 +251,7 @@ differences and the plan: tackler#153.
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
   installed from a filesystem mirror; resources `github_label` and `github_repository_settings` (an existing repository's
   `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
-  setting GitHub leaves out of its answer keeps the state's value), no import; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
+  setting GitHub leaves out of its answer keeps the state's value; an import that can't see it fails), import by `<repository>/<name>` and `<repository>`, writing nothing; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in

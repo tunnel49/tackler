@@ -1120,8 +1120,13 @@ Apply is in "Stage 2".
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
   state's value: Plan can't see a change made by hand, and every apply that creates or updates
   still writes it. A repository that answers 404 fails the read. A new `repository` replaces it.
-- **No import:** neither resource has an import, so OpenTofu refuses one before any call. Main's
-  could be imported; adopting waits for the adopt mode (tackler#48).
+- **Import** (change `github-provider-import`): `github_label` by `<repository>/<name>` (split at
+  the first `/`; a malformed id fails before any request), `github_repository_settings` by
+  `<repository>`. An import reads the object as Read does and writes nothing; a label that
+  doesn't exist fails naming it and its repository (the lookup Read uses, so a hidden repository
+  fails as hidden, never as gone). An import of settings GitHub doesn't show to the token fails
+  naming the setting rather than record a value nobody read; settings need no import to be
+  adopted, since the resource creates nothing. Stages adopt objects through `stage-import`.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,

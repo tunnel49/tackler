@@ -118,7 +118,8 @@ Settled in the review, as stories under tunnel49/loom#146 (Infrastructure as cod
   is deleted and created again, which strips it from every issue; only a comment guards that.
   Alternative: build it, in 9b or a change of its own.
 - **No import** (design.md, Decision 4): an `import` of a label fails. Departs from main, whose
-  label resource could be imported; adopting waits for the adopt mode (tackler#48).
+  label resource could be imported. Superseded by change `github-provider-import` (tackler#240),
+  which adds import for both resources.
 - **`GITHUB_API_URL` instead of `TACKLER_API_URL`** (Decision 3): the address Actions sets and
   `stage apply` already makes App tokens at, so tokens are made and used at one address.
   Main read a test-only `TACKLER_API_URL`.
@@ -430,6 +431,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **Apply's differences are listed twice in the log when the plans disagree**: the run page's
   table rows, then `apply-records-live-state`'s list just above the stop. Kept, as that list
   has its own scenario.
+
+## Change github-provider-import
+
+- **An import of repository settings GitHub doesn't show fails** (design.md, Decision 1):
+  with today's Apps (no contents permissions) settings can't be imported, which they don't
+  need to be, since the resource never creates anything. Alternative: import the setting as
+  null and let Apply's check against the description stop on it.
 
 ## To check on the first real run
 
