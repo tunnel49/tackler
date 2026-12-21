@@ -40,13 +40,25 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop(stderr, err.Error())
 	}
 	remove, keep := decide(repo, branches, pulls)
+	// A delete GitHub refuses doesn't stop the others (design.md Decision 4).
+	var removed, failed []verdict
+	var refusals []error
 	for _, v := range remove {
 		if err := c.remove(v.branch); err != nil {
-			return stop(stderr, err.Error())
+			v.why = "GitHub refused to delete it"
+			failed, refusals = append(failed, v), append(refusals, err)
+			continue
 		}
+		removed = append(removed, v)
 	}
-	if err := runpage.Append(summary, stdout, page(remove, keep)); err != nil {
+	for _, err := range refusals {
+		annotate.Error(stderr, err.Error())
+	}
+	if err := runpage.Append(summary, stdout, page(removed, append(failed, keep...))); err != nil {
 		return stop(stderr, "can't write the run page: "+err.Error())
+	}
+	if len(refusals) > 0 {
+		return 1
 	}
 	return 0
 }
@@ -67,6 +79,10 @@ func page(removed, kept []verdict) string {
 		fmt.Fprintf(&b, "| %s | deleted (merged in #%d) |\n", cell(v.branch), v.pull)
 	}
 	for _, v := range kept {
+		if v.pull != 0 {
+			fmt.Fprintf(&b, "| %s | not deleted (merged in #%d): %s |\n", cell(v.branch), v.pull, v.why)
+			continue
+		}
 		fmt.Fprintf(&b, "| %s | kept: %s |\n", cell(v.branch), v.why)
 	}
 	return b.String() + "\n"

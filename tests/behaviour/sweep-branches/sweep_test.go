@@ -6,6 +6,7 @@ package sweepbranches_test
 
 import (
 	"bytes"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -303,4 +304,53 @@ func TestMoreThanAHundredBranchesAndPullRequests(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	sameBranches(t, deleted(t, api), want...)
+}
+
+// --- Requirement: GitHub's refusal is shown with GitHub's own message ---
+
+const refusal = `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}`
+
+// withMerged is a fake GitHub API with the branches of merged pull requests 1 (done-a) and
+// 2 (done-b).
+func withMerged(t *testing.T) *githubapi.Server {
+	t.Helper()
+	api := withMain(t)
+	for n, name := range map[int]string{1: "done-a", 2: "done-b"} {
+		api.SetBranch(repo, githubapi.Branch{Name: name, SHA: name + "1"})
+		api.SetPull(repo, githubapi.Pull{Number: n, State: "closed", Merged: true, Head: name, HeadSHA: name + "1"})
+	}
+	return api
+}
+
+// Scenario: GitHub refuses to list the pull requests
+func TestGitHubRefusesToListThePullRequests(t *testing.T) {
+	api := withMerged(t)
+	api.FailPath(http.MethodGet, "/repos/tunnel49/tackler/pulls", http.StatusForbidden, refusal)
+	res := runSweep(t, api, sweep{})
+	mentions(t, stopped(t, res), "Resource not accessible by integration")
+	sameBranches(t, deleted(t, api))
+}
+
+// Scenario: GitHub refuses to delete a branch
+func TestGitHubRefusesToDeleteABranch(t *testing.T) {
+	api := withMerged(t)
+	api.FailPath(http.MethodDelete, "/repos/tunnel49/tackler/git/refs/heads/done-a", http.StatusUnprocessableEntity,
+		`{"message":"Cannot delete this branch","status":"422"}`)
+	res := runSweep(t, api, sweep{})
+	mentions(t, stopped(t, res), "done-a", "Cannot delete this branch")
+	sameBranches(t, deleted(t, api), "done-a", "done-b")
+	mentions(t, lineWith(res.RunPage, "`done-b`"), "deleted")
+}
+
+// Scenario: GitHub can't be reached by sweep-branches
+func TestGitHubCantBeReachedBySweepBranches(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String()
+	l.Close()
+	api := githubapi.New(t)
+	res := runSweep(t, api, sweep{env: map[string]string{"GITHUB_API_URL": closed}})
+	mentions(t, stopped(t, res), "can't list the branches", "connection refused")
 }
