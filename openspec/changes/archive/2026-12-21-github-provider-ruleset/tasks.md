@@ -1,7 +1,7 @@
 ## 1. Schema
 
 - [x] 1.1 Scenario: The provider offers labels, repository settings and rulesets only
-- [ ] 1.2 Scenario: OpenTofu installs the provider from a local directory (unchanged; still passes)
+- [x] 1.2 Scenario: OpenTofu installs the provider from a local directory (unchanged; still passes)
 
 ## 2. Import and read
 
@@ -17,4 +17,4 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Update docs/design.md's provider section, CLAUDE.md's provider line and add a docs/owner-review.md entry (id by ruleset ID, unmanaged rules refused, no change yet)
+- [x] 4.1 Update docs/design.md's provider section, CLAUDE.md's provider line and add a docs/owner-review.md entry (id by ruleset ID, unmanaged rules refused, no change yet)
