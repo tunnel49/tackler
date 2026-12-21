@@ -17,4 +17,4 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 `docs/design.md` and `CLAUDE.md` (commands, workflows, fake GitHub API) describe the change; `openspec validate --all --strict` passes
+- [x] 3.1 `docs/design.md` and `CLAUDE.md` (commands, workflows, fake GitHub API) describe the change; `openspec validate --all --strict` passes
