@@ -724,6 +724,16 @@ func TestTheUnitFoldersIDsAreHandedOnWithIt(t *testing.T) {
 	})
 }
 
+// Scenario: The handed-on values are written to iac-outputs
+func TestTheHandedOnValuesAreWrittenToIacOutputs(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The handed-on values are written to iac-outputs",
+		stage: "0-bootstrap",
+		file:  "iac-outputs-handed-on.tftest.hcl",
+	})
+}
+
 // Scenario: Stage 0 hands on nothing else
 // (read from the code, since `tofu test` can't list every planned object: each
 // google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the
