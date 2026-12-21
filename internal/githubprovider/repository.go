@@ -28,6 +28,14 @@ type repositoryModel struct {
 
 func newRepositoryResource() resource.Resource { return &repositoryResource{} }
 
+var _ resource.ResourceWithImportState = (*repositoryResource)(nil)
+
+// ImportState takes a repository by its name, the resource's id; Read then fills in its name
+// and visibility as GitHub has them, and fails for a repository that can't be seen.
+func (*repositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+}
+
 func (*repositoryResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_repository"
 }

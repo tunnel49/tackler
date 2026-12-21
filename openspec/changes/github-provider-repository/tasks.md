@@ -12,8 +12,8 @@
 - [x] 1.10 Scenario: A repository that can't be seen fails the read
 - [x] 1.11 Scenario: Planning a repository from the state alone makes no request
 - [x] 1.12 Scenario: A repository taken out is only forgotten
-- [ ] 1.13 Scenario: A repository is imported with no change
-- [ ] 1.14 Scenario: An import of a repository that can't be seen fails
+- [x] 1.13 Scenario: A repository is imported with no change
+- [x] 1.14 Scenario: An import of a repository that can't be seen fails
 - [ ] 1.15 Scenario: A refused token for a repository
 - [ ] 1.16 Scenario: A missing permission for a repository
 
