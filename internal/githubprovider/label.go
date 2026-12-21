@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -54,7 +55,11 @@ var _ resource.ResourceWithImportState = (*labelResource)(nil)
 // ImportState takes a label by its id, <repository>/<name>, split at the first "/" since a
 // repository's name holds none; Read then fills in the label as GitHub has it.
 func (r *labelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	repository, name, _ := strings.Cut(req.ID, "/")
+	repository, name, ok := strings.Cut(req.ID, "/")
+	if !ok || repository == "" || name == "" {
+		resp.Diagnostics.AddError("Importing label", "The id "+strconv.Quote(req.ID)+" is not a label's: give it as <repository>/<name>, for example tackler/bug.")
+		return
+	}
 	l, problem := r.lookup(ctx, repository, name)
 	if problem != "" {
 		resp.Diagnostics.AddError("Importing label", problem)

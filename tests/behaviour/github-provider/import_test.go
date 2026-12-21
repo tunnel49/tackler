@@ -135,3 +135,12 @@ func TestAnImportFromAHiddenRepositoryFails(t *testing.T) {
 	failedImport(t, api, importConfiguration(t, "tackler/bug", "bug", "d73a4a"),
 		"tunnel49/tackler", "can't be seen")
 }
+
+// Scenario: An import id without a repository fails
+func TestAnImportIDWithoutARepositoryFails(t *testing.T) {
+	api := newAPI(t)
+	failedImport(t, api, importConfiguration(t, "bug", "bug", "d73a4a"), "<repository>/<name>")
+	if got := api.Requests(); len(got) != 0 {
+		t.Errorf("the fake GitHub API got the requests %+v, want none", got)
+	}
+}
