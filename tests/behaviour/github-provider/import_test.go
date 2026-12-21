@@ -127,3 +127,11 @@ func TestAnImportOfAMissingLabelFails(t *testing.T) {
 	failedImport(t, newAPI(t), importConfiguration(t, "tackler/nothing", "nothing", "d73a4a"),
 		"nothing", "tunnel49/tackler")
 }
+
+// Scenario: An import from a hidden repository fails
+func TestAnImportFromAHiddenRepositoryFails(t *testing.T) {
+	api := newAPI(t)
+	api.HideRepo("tunnel49/tackler")
+	failedImport(t, api, importConfiguration(t, "tackler/bug", "bug", "d73a4a"),
+		"tunnel49/tackler", "can't be seen")
+}
