@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -26,6 +27,15 @@ type settingsModel struct {
 }
 
 func newSettingsResource() resource.Resource { return &settingsResource{} }
+
+var _ resource.ResourceWithImportState = (*settingsResource)(nil)
+
+// ImportState takes a repository's settings by its name, the resource's id; Read then fills
+// them in as GitHub has them.
+func (*settingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), req.ID)...)
+}
 
 func (*settingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_repository_settings"

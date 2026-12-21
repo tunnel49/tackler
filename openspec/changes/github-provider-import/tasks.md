@@ -8,7 +8,7 @@
 
 ## 2. Repository settings import
 
-- [ ] 2.1 Scenario: Repository settings are imported with no change
+- [x] 2.1 Scenario: Repository settings are imported with no change
 - [ ] 2.2 Scenario: A setting GitHub doesn't show fails the import
 
 ## 3. Documentation
