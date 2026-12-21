@@ -7,8 +7,10 @@
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
-// repository, GET one label or the list, POST a new one, PATCH or DELETE one, for the
-// repositories given to SetRepo and SetLabel; the labels issues carry, given by LabelIssue,
+// repository, PATCH its settings, visibility or name, GET one label or the list, POST a new one,
+// PATCH or DELETE one, for the
+// repositories given to SetRepo, SetRepository and SetLabel; repositories.go creates and
+// generates repositories; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
 // sign-in given to SetSignIn; the web flow on its own address, WebURL). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),

@@ -19,4 +19,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update docs/design.md's provider section and CLAUDE.md's provider line with `github_repository`
+- [x] 2.1 Update docs/design.md's provider section and CLAUDE.md's provider line with `github_repository`

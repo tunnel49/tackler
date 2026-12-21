@@ -1120,6 +1120,17 @@ Apply is in "Stage 2".
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
   state's value: Plan can't see a change made by hand, and every apply that creates or updates
   still writes it. A repository that answers 404 fails the read. A new `repository` replaces it.
+- **`github_repository`** (change `github-provider-repository`): `name`, `visibility`
+  (`public` or `private`), `template` (optional), `id` the name. Create `POST`s
+  `/orgs/<owner>/repos` with `auto_init` (a README, so a default branch), or with `template`
+  `POST`s `/repos/<owner>/<template>/generate`; a 404 there names the template (GitHub answers
+  404 for one that isn't a template too), and a name already taken says to import it. Read `GET`s
+  the repository by its id; Update sends one `PATCH` holding only the changed `name` (a rename in
+  place, so the id follows) and `visibility`, and none when only `template` changed (it matters
+  only at creation; OpenTofu plans every configured value, so the change is recorded, not
+  written). Delete writes nothing, and a 404 fails the read and keeps the state: a repository is
+  never deleted or re-created (design.md of the change, Decision 1). Import by `<name>`. Topics
+  are left out: GitHub sets them only with a `PUT` of the whole list (spec `object-writes`).
 - **Import** (change `github-provider-import`): `github_label` by `<repository>/<name>` (split at
   the first `/`; a malformed id fails before any request), `github_repository_settings` by
   `<repository>`. An import reads the object as Read does and writes nothing; a label that
@@ -1129,7 +1140,7 @@ Apply is in "Stage 2".
   adopted, since the resource creates nothing. Stages adopt objects through `stage-import`.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
-  proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,
+  proxies and no credential, against the fake GitHub API's labels, issues, repositories and their settings. After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)
