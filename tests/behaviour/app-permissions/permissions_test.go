@@ -47,3 +47,8 @@ func TestTheReposAppCanCreateARepositoryFromATemplate(t *testing.T) {
 func TestThePlanningAppCanManageTheOrgsIssueFields(t *testing.T) {
 	exactly(t, "planning.json", map[string]string{"issue_types": "write", "issue_fields": "write", "organization_projects": "write", "metadata": "read"})
 }
+
+// Scenario: The labels App is unchanged
+func TestTheLabelsAppIsUnchanged(t *testing.T) {
+	exactly(t, "labels.json", map[string]string{"issues": "write", "metadata": "read"})
+}

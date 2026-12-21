@@ -2,7 +2,7 @@
 
 - [x] 1.1 Scenario "The repos App can create a repository from a template"
 - [x] 1.2 Scenario "The planning App can manage the org's issue fields"
-- [ ] 1.3 Scenario "The labels App is unchanged"
+- [x] 1.3 Scenario "The labels App is unchanged"
 
 ## 2. The readonly App reads all that a module App can
 
