@@ -36,7 +36,7 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
    saved plan, with a local state encrypted with a one-time random
    passphrase.
 6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
-   key labelled `tackler-role=state-0-bootstrap`), reads it back with that key alone, and only
+   key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
 7. Starts the states of `1-resman` (still, until tackler#176 takes away what stage 0 makes for
    the old stage 1) and `2-workloads`: for each one not yet in the bucket, writes
@@ -167,7 +167,7 @@ across sessions):
   only between the apply and the read-back (the passphrase is never printed or passed as an
   argument);
 - `tofu-<version>.tar.gz` and `bin/tofu`: the checked release;
-- `code/`: a fresh copy of your clone's `tofu/0-bootstrap/` and `config/` on every run, so a fix
+- `code/`: a fresh copy of your clone's `tofu/0-org-setup/` and `config/` on every run, so a fix
   pulled into the clone between runs is used;
 - `done`, once the run finished.
 

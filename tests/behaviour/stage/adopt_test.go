@@ -364,8 +364,8 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	}
 	res := sealRun(t, r)
 	succeeded(t, res)
-	if !hasLine(res.Output, "stage=0-bootstrap") {
-		t.Errorf("GITHUB_OUTPUT has no line stage=0-bootstrap:\n%s", res.Output)
+	if !hasLine(res.Output, "stage=0-org-setup") {
+		t.Errorf("GITHUB_OUTPUT has no line stage=0-org-setup:\n%s", res.Output)
 	}
 	if !res.Exists(sealed + "/" + record) {
 		t.Errorf("%s/%s does not exist after the run", sealed, record)

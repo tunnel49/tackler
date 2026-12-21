@@ -45,11 +45,11 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      project-factory dataset, folders/<unit>/.config.yaml a unit (its folder,
                      made by stage 0), folders/<unit>/<name>.yaml one of its projects with its keys and GitHub
                      identities (stage 2-project-factory; weave/loom.yaml: Loom's sandbox key))
-tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 2-project-factory (the
+tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (the
                      unit projects), 2-workloads (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
-                     tofu/0-bootstrap/ exists (versions, variables, locals, seed
+                     tofu/0-org-setup/ exists (versions, variables, locals, seed
                      (with the seed project's APIs, the sign-in service's image repository
                      and account), organization (folder units, a folder per
                      unit inside it, and their IDs handed on to 2-project-factory as
@@ -259,7 +259,9 @@ differences and the plan: tackler#153.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resources `github_label`, `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name), `github_project` (an existing org Project by `number`: `title` and `short_description` through GraphQL `updateProjectV2`, changed fields only; never creates or deletes one; import by number) and `github_repository_settings` (an existing repository's
+  installed from a filesystem mirror; resources `github_label`, `github_repository` (created with a README or from
+  a `template` of the owner, used only at creation; visibility set back, a new name renames in place; destroy only forgets
+  and a 404 fails the read, so it never deletes or re-creates a repository; import by name), `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name), `github_project` (an existing org Project by `number`: `title` and `short_description` through GraphQL `updateProjectV2`, changed fields only; never creates or deletes one; import by number) and `github_repository_settings` (an existing repository's
   `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
   setting GitHub leaves out of its answer keeps the state's value; an import that can't see it fails), import by `<repository>/<name>` and `<repository>`, writing nothing; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
@@ -293,7 +295,8 @@ differences and the plan: tackler#153.
   workflow file and status or conclusion, with `created_at` and `run_started_at`; cancelled: 202, or 409 for a completed run;
   re-run: 201, or 403 for a run not completed) and roles (`SetRole`), GitHub Apps (`SetApp`: installations, installation tokens checked against the
   App's permissions and key signature, revocation; `RefuseToken`, `FailRevoke`, `Tokens()`),
-  repositories, their settings, labels and issues (`SetRepo`, `SetRepoSettings`, `RepoSettings`,
+  repositories, their settings, labels and issues (`SetRepo`, `SetRepository` and `Repository` (visibility, template,
+  README; created by `POST /orgs/…/repos` or generated from a template, renamed by `PATCH`), `SetRepoSettings`, `RepoSettings`,
   `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),
@@ -324,7 +327,7 @@ differences and the plan: tackler#153.
   by its text, values in backticks as `{}`; change it in loom first; so far it runs
   `require-operator`'s spec, `tests/behaviour/require-operator/steps_test.go`). Workflow tests read `.github/workflows/` as text in
   `tests/behaviour/workflows/`.
-- Stage code: `tofu/0-bootstrap/` (who may do what in Google Cloud, and the organization
+- Stage code: `tofu/0-org-setup/` (who may do what in Google Cloud, and the organization
   baseline; no data source, every name from an input or main's fixed name but the logs
   project's `random_string.logs` and a state key the inputs don't name (`random_string.state_key`), `alert_email` sensitive with a null default (the contact
   refuses a plan without it), grants refer to stage 0's resources (`.email`, `.id`, `.name`), built and

@@ -24,7 +24,7 @@ func TestTheImageRepositoryIsPlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The image repository is planned",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "signin-repository.tftest.hcl",
 	})
 }
@@ -37,7 +37,7 @@ func TestTheImageRepositoryIsPlanned(t *testing.T) {
 func TestTheRepositoryWaitsForStage0sOwnArtifactRegistryRole(t *testing.T) {
 	t.Parallel()
 	const grant = "google_project_iam_member.stage"
-	edges := graphEdges(newLiveStage(t, "0-bootstrap", nil, "").must("graph"))
+	edges := graphEdges(newLiveStage(t, "0-org-setup", nil, "").must("graph"))
 	waiting := []string{"google_artifact_registry_repository.tackler"}
 	for from := range edges {
 		if strings.HasPrefix(from, "google_artifact_registry_repository_iam_") {
@@ -93,7 +93,7 @@ func TestTheServicesAccountIsPlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service's account is planned",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "signin-account.tftest.hcl",
 	})
 }
@@ -207,7 +207,7 @@ func TestNoPublicGrant(t *testing.T) {
 func TestNoPublicGrantRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, file, code, want string }{
-		{"an allUsers member", "0-bootstrap/planted.tf",
+		{"an allUsers member", "0-org-setup/planted.tf",
 			`resource "google_project_iam_member" "planted" {
   project = "p"
   role    = "roles/viewer"
@@ -388,7 +388,7 @@ func TestStage2NamesWhatStage0Makes(t *testing.T) {
 		}
 		return out
 	}
-	stage0 := planned(t, "0-bootstrap", "names-for-stage-2.tftest.hcl", "stage_0_makes_the_services_objects",
+	stage0 := planned(t, "0-org-setup", "names-for-stage-2.tftest.hcl", "stage_0_makes_the_services_objects",
 		"google_artifact_registry_repository.tackler", "google_service_account.web")
 	repo, account := stage0[0], stage0[1]
 	service := planned(t, "2-workloads", "names-from-stage-0.tftest.hcl", "stage_2_names_stage_0s_objects", signinService)[0]
@@ -442,7 +442,7 @@ func TestStageCodeDeclaresNoOtherCloudRunResourceRefusesAPlantedOne(t *testing.T
 	for _, c := range []struct{ typ, file string }{
 		{"google_cloud_run_service", "2-workloads/planted.tf"},
 		{"google_cloud_run_v2_job", "2-workloads/modules/planted/main.tf"},
-		{"google_cloud_run_v2_worker_pool", "0-bootstrap/planted.tf"},
+		{"google_cloud_run_v2_worker_pool", "0-org-setup/planted.tf"},
 		{"google_cloud_run_domain_mapping", "2-project-factory/planted.tf"},
 		{"google-beta_cloud_run_v2_job", "2-workloads/planted.tf"},
 	} {

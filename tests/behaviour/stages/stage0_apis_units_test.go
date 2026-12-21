@@ -12,7 +12,7 @@ func TestTheAPIsStage0UsesAreTurnedOnInTheSeedProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The APIs stage 0 uses are turned on in the seed project",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "apis-turned-on.tftest.hcl",
 	})
 }
@@ -22,7 +22,7 @@ func TestAnAPIStage0StopsManagingStaysOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "An API stage 0 stops managing stays on",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "apis-stay-on.tftest.hcl",
 	})
 }
@@ -34,7 +34,7 @@ func TestTheUnitsFolderIsMadeUnderTheOrganization(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The units folder is made under the organization",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "units-folder-made.tftest.hcl",
 	})
 }
@@ -44,7 +44,7 @@ func TestStage0NeedsNoUnitsFolderInput(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Stage 0 needs no units folder input",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "no-units-folder-input.tftest.hcl",
 	})
 }

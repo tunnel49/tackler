@@ -91,7 +91,7 @@ func TestAStateStillAtThePlaceItMovesFromIsLeftAlone(t *testing.T) {
 func TestStage0AtItsOwnPlaceFindsTheLaterStagesStates(t *testing.T) {
 	const orgRW = "iac-org-rw@example-seed.iam.gserviceaccount.com"
 	files := map[string]string{
-		"tofu/0-bootstrap/state-place.json": `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}` + "\n",
+		"tofu/0-org-setup/state-place.json": `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}` + "\n",
 		"tofu/2-project-factory/main.tf":    applyMainTF,
 		placeFile:                           pfOnlyPlace,
 		"tofu/2-workloads/main.tf":          applyMainTF,

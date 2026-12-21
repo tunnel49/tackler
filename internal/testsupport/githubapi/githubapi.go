@@ -7,8 +7,10 @@
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
-// repository, GET one label or the list, POST a new one, PATCH or DELETE one, for the
-// repositories given to SetRepo and SetLabel; the labels issues carry, given by LabelIssue,
+// repository, PATCH its settings, visibility or name, GET one label or the list, POST a new one,
+// PATCH or DELETE one, for the
+// repositories given to SetRepo, SetRepository and SetLabel; repositories.go creates and
+// generates repositories; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
 // sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
@@ -335,6 +337,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveIssues(w, r, sent) {
+		return
+	}
+	if s.serveRepositories(w, r, sent) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {

@@ -1069,7 +1069,7 @@ func TestStage2IsAppliedWithItsReadWriteAccess(t *testing.T) {
 		}
 	}
 	others := []string{
-		"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
+		"tackler-org-setup-rw@example-seed.iam.gserviceaccount.com",
 		"tackler-project-factory-rw@example-seed.iam.gserviceaccount.com",
 	}
 	for _, s := range roStages {

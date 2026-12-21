@@ -22,14 +22,14 @@ import (
 // request can leave.)
 func TestTheSeedProjectStaysWhereItIs(t *testing.T) {
 	t.Parallel()
-	s := newLiveStage(t, "0-bootstrap", nil, "")
+	s := newLiveStage(t, "0-org-setup", nil, "")
 	s.env = append(s.env, "GOOGLE_OAUTH_ACCESS_TOKEN=not-a-token")
 	if err := os.WriteFile(filepath.Join(s.dir, "inputs.tfvars"), []byte(importInputs), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	labels := map[string]string{
-		"managed-by": "tackler", "tackler-stage": "0-bootstrap",
+		"managed-by": "tackler", "tackler-stage": "0-org-setup",
 		"tackler-role": "seed", "integrity-tier": "control", "data-class": "internal",
 	}
 	attrs := map[string]any{

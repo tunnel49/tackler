@@ -179,12 +179,12 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			want:  "2-project-factory/main.tf is not part of the sealed plan",
 		},
 		"3: a file of another stage": {
-			files: with(fetched(), "0-bootstrap/plan.tfplan", "x"),
-			want:  "0-bootstrap/plan.tfplan is not part of the sealed plan",
+			files: with(fetched(), "0-org-setup/plan.tfplan", "x"),
+			want:  "0-org-setup/plan.tfplan is not part of the sealed plan",
 		},
 		"3: an empty directory outside the stage": {
-			change: func(dir string) { os.MkdirAll(filepath.Join(dir, "fetched/0-bootstrap/x"), 0o755) },
-			want:   "0-bootstrap/x is not part of the sealed plan",
+			change: func(dir string) { os.MkdirAll(filepath.Join(dir, "fetched/0-org-setup/x"), 0o755) },
+			want:   "0-org-setup/x is not part of the sealed plan",
 		},
 		"3: a file at the top": {
 			files: with(fetched(), "README.md", "x"),

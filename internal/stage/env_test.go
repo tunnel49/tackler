@@ -155,8 +155,8 @@ func TestTofuEnvironmentTakesNoCredentialForAnotherInput(t *testing.T) {
 // Scenarios "A caller's key inputs are replaced" and "Other stages need and get no other key"
 // (stage-plan): stage 0's key inputs come from the keys found, never from the caller.
 func TestTofuEnvironmentGivesTheFoundKeyInputsOnly(t *testing.T) {
-	caller := []string{"TF_VAR_state_keys={\"0-bootstrap\"=\"other\"}", "TF_VAR_app_keys={}", "TF_VAR_state_keys_x=y", "HOME=/h"}
-	found := []string{`TF_VAR_state_keys={"0-bootstrap"="key-0"}`, `TF_VAR_app_keys={"repos"="app-repos"}`}
+	caller := []string{"TF_VAR_state_keys={\"0-org-setup\"=\"other\"}", "TF_VAR_app_keys={}", "TF_VAR_state_keys_x=y", "HOME=/h"}
+	found := []string{`TF_VAR_state_keys={"0-org-setup"="key-0"}`, `TF_VAR_app_keys={"repos"="app-repos"}`}
 	got := stage.TofuEnvironment(caller, "tok", stage.Keys{State: "k", Inputs: found}, nil)
 	var inputs []string
 	for _, kv := range got {

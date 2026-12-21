@@ -247,7 +247,7 @@ state, make no changing `gcloud` call and leave no local state.
 
 #### Scenario: The preview shows the plan and applies nothing
 - **WHEN** the new-organization run starts with `PLAN=1` against a new organization
-- **THEN** it prints the plan of the whole of stage 0, limited to no address, the bucket `gs://<bucket>/0-bootstrap/` and the key labelled `tackler-role=state-0-bootstrap` the state will move to, and the repository variables
+- **THEN** it prints the plan of the whole of stage 0, limited to no address, the bucket `gs://<bucket>/0-bootstrap/` and the key labelled `tackler-role=state-0-org-setup` the state will move to, and the repository variables
 - **AND** it exits 0, runs no `tofu apply` and no state migration, makes no `gcloud` call that changes anything, and leaves no local state
 
 #### Scenario: The preview names the states a run would start
@@ -271,7 +271,7 @@ read. The passphrase SHALL never be printed or passed as an argument.
 
 ### Requirement: The state moves into the bucket under stage 0's key
 After the apply, the new-organization run SHALL move stage 0's state to `0-bootstrap/` in the
-new bucket, encrypted with the key labelled `tackler-role=state-0-bootstrap`, read it back with
+new bucket, encrypted with the key labelled `tackler-role=state-0-org-setup`, read it back with
 that key alone, and only then remove the local state and passphrase. A failed step SHALL keep both.
 
 #### Scenario: The state ends in the bucket, readable with the stage's key alone
@@ -337,7 +337,7 @@ Plan reads it. It SHALL create a missing one as an empty state, without that sta
 
 #### Scenario: Each state uses its own stage's key only
 - **WHEN** the new-organization run starts the states of `1-resman`, `2-project-factory` and `2-workloads`
-- **THEN** no OpenTofu call that writes or reads one of them is given the key of stage `0-bootstrap` or of another stage, or the local state's passphrase
+- **THEN** no OpenTofu call that writes or reads one of them is given the key of stage `0-org-setup` or of another stage, or the local state's passphrase
 
 ### Requirement: A stage's state is never touched once it exists
 The new-organization run SHALL create a stage's state only when its object is missing from the
@@ -372,7 +372,7 @@ Without `PLAN=1`, the new-organization run SHALL plan the whole of stage 0's cod
 it runs in, limited to no address, with its settings (the alert address among them), the seed
 project's number and its names as stage 0's inputs, print that plan and apply exactly it. The
 plan SHALL take the seed project it runs in into stage 0's state, and SHALL import nothing the
-clone's state maintenance names (`tofu/0-bootstrap/maintenance.tf` and `imports/`).
+clone's state maintenance names (`tofu/0-org-setup/maintenance.tf` and `imports/`).
 
 #### Scenario: Stage 0 is applied whole
 - **WHEN** the new-organization run runs without `PLAN=1` against a new organization
@@ -380,7 +380,7 @@ clone's state maintenance names (`tofu/0-bootstrap/maintenance.tf` and `imports/
 - **AND** it prints that plan and applies that saved plan, not a new one
 
 #### Scenario: The seed project is taken into stage 0
-- **WHEN** the new-organization run plans stage 0 for the seed project `t49-abc123` from a clone whose `tofu/0-bootstrap/maintenance.tf` imports another project and whose `imports/` describes it
+- **WHEN** the new-organization run plans stage 0 for the seed project `t49-abc123` from a clone whose `tofu/0-org-setup/maintenance.tf` imports another project and whose `imports/` describes it
 - **THEN** the code it plans imports `google_project.seed` with the ID `t49-abc123` and nothing else
 
 #### Scenario: A failed apply stops it before the state moves
