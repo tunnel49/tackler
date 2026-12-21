@@ -53,3 +53,21 @@ func TestOnlyOneRulesetsUpdateIsAPutAcceptsTheUpdate(t *testing.T) {
 		t.Errorf("the check reports %+v, want the update of one ruleset by its ID accepted", got)
 	}
 }
+
+// Scenario: Only one ruleset's update is a PUT to the GitHub API (object-writes)
+//
+// Every other PUT is still a write that replaces a whole object.
+func TestOnlyOneRulesetsUpdateIsAPutReportsAnyOther(t *testing.T) {
+	for _, path := range []string{
+		"/repos/tunnel49/tackler/rulesets",
+		"/repos/tunnel49/tackler/rulesets/42/history",
+		"/repos/tunnel49/tackler/topics",
+		"/repos/tunnel49/tackler/branches/main/protection",
+		"/orgs/tunnel49/rulesets/42",
+	} {
+		put := githubapi.Request{Method: http.MethodPut, Path: path, Body: `{}`}
+		if got := wholeObjectWrites([]githubapi.Request{put}); len(got) != 1 {
+			t.Errorf("the check reports %+v for PUT %s, want it reported as a write that replaces a whole object", got, path)
+		}
+	}
+}
