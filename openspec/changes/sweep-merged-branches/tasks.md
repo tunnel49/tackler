@@ -12,8 +12,8 @@
 
 ## 2. The workflow
 
-- [ ] 2.1 Scenario "The sweep runs after a merge, daily and by hand": workflow test passes
-- [ ] 2.2 Scenario "The sweep job holds only what it needs": workflow test passes
+- [x] 2.1 Scenario "The sweep runs after a merge, daily and by hand": workflow test passes
+- [x] 2.2 Scenario "The sweep job holds only what it needs": workflow test passes
 
 ## 3. Documentation
 
