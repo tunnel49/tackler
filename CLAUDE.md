@@ -249,7 +249,7 @@ differences and the plan: tackler#153.
   repository's owner, with exactly its permissions, and, where GitHub's answer holds them, not
   public, no webhook URL, its manifest's callback and redirect URLs), logic in
   `internal/appimport`; `cmd/terraform-provider-github` (Tackler's OpenTofu provider, `tunnel49.local/tackler/github`,
-  installed from a filesystem mirror; resources `github_label`, `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name) and `github_repository_settings` (an existing repository's
+  installed from a filesystem mirror; resources `github_label`, `github_issue_type` (an organization's issue type, `id` its node ID; updated through GraphQL `updateIssueType` with the changed fields only, since REST's update is a `PUT`; destroy writes nothing; import by name), `github_project` (an existing org Project by `number`: `title` and `short_description` through GraphQL `updateProjectV2`, changed fields only; never creates or deletes one; import by number) and `github_repository_settings` (an existing repository's
   `delete_branch_on_merge`; never creates or deletes a repository, destroy writes nothing, a
   setting GitHub leaves out of its answer keeps the state's value; an import that can't see it fails), import by `<repository>/<name>` and `<repository>`, writing nothing; requests to `GITHUB_API_URL`; `PATCH` of changed fields only), logic in
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
@@ -287,7 +287,7 @@ differences and the plan: tackler#153.
   `HideMergeSettings`, `SetLabel`, `LabelIssue`, `IssueLabels`,
   `SetIssue`, `Issues` (issues listed by state and creator, opened as `github-actions[bot]`,
   edited; a label an issue names that the repository lacks is created, as GitHub does),
-  `DeleteLabel`, `Labels`; organizations' issue types (`SetIssueType`, `DeleteIssueType`, `IssueTypeNamed`, `TypeIssue`, `IssueTypeOf`; REST list and create, and `POST /graphql` for `updateIssueType` only); `HideRepo` answers 404 for a repository, `FailWrites` fails every
+  `DeleteLabel`, `Labels`; organizations' issue types (`SetIssueType`, `DeleteIssueType`, `IssueTypeNamed`, `TypeIssue`, `IssueTypeOf`; REST list and create, and `POST /graphql` for `updateIssueType` only); organizations' projects (`SetProject`, `ProjectNumbered`; REST `GET /orgs/{org}/projectsV2/{number}`, and `updateProjectV2` on `/graphql`); `HideRepo` answers 404 for a repository, `FailWrites` fails every
   non-GET), manifest codes (`SetConversion`, answered once), the web flow (`SetSignIn`: the code's
   exchange, `GET /user`, user-token revocation, on its own address `WebURL()` (the API's
   `URL()` doesn't serve `/login/oauth/…`); `SetInstallations`, `FailPath` (`StopFailingPath`),

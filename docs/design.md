@@ -1137,10 +1137,20 @@ Apply is in "Stage 2".
   fields (colours in capitals, GraphQL's `IssueTypeColor`); GraphQL's errors in a 200 answer
   fail it with GitHub's message, a `FORBIDDEN` one said to be a refused permission. Delete
   writes nothing: issues may have the type. Import by the type's name (compared without case).
+- **`github_project`** (change `github-project`): the `title` and `short_description` (empty
+  by default) of an existing GitHub Project of the `owner` organization, named by `number` (a
+  new number replaces the resource), `id` its node ID. Read `GET`s
+  `/orgs/{owner}/projectsV2/{number}`; a project that answers 404 fails the read, since the
+  resource never creates one. GitHub's REST API has no call that changes a project, so Create
+  and Update send one GraphQL `updateProjectV2` holding only the fields that differ (none: no
+  write); Create first reads the project, so a missing one fails naming it. Delete writes
+  nothing: the project keeps its items, views and history. Import by number; an id that isn't
+  one fails before any request.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repository settings
-  and issue types (with a GraphQL endpoint for `updateIssueType` only). After every test,
+  issue types and projects (with a GraphQL endpoint for `updateIssueType` and
+  `updateProjectV2` only). After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)
