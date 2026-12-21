@@ -262,6 +262,7 @@ var readOnlyGcloud = [][]string{
 	{"kms", "keys", "versions", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
+	{"storage", "buckets", "list"}, // the seed project's buckets by label (spec stage-plan)
 	{"storage", "ls"},
 	{"storage", "cat"},
 	{"config", "list"},

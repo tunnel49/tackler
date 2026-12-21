@@ -12,6 +12,7 @@ package behaviour_test
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -113,6 +114,12 @@ func isRingListing(c fakecli.Call) bool {
 		}
 	}
 	return true
+}
+
+// isBucketListing reports whether c lists the seed project's buckets with their labels, which
+// finds a bucket by its tackler-role label (a state place's, iac-outputs').
+func isBucketListing(c fakecli.Call) bool {
+	return c.Is("gcloud", "storage", "buckets", "list") && slices.Contains(c.Args, "--format=json(name,labels)")
 }
 
 // listedAsJob checks that c lists the keys of the valid run's key ring with the job's own

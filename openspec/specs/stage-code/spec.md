@@ -239,7 +239,7 @@ gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler
 ### Requirement: A stage reads only its inputs and what stage 0 hands on while it is planned
 No stage's code SHALL read Google Cloud, GitHub or Gandi while it is planned. What a stage needs
 to know about existing objects SHALL come from its inputs or from values stage 0 hands on in
-the state bucket.
+`iac-outputs`.
 
 #### Scenario: Stage 0 has no data source
 - **WHEN** the code under `tofu/0-bootstrap/` is read
@@ -247,7 +247,7 @@ the state bucket.
 
 #### Scenario: Stage 2 reads only what stage 0 hands on
 - **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
-- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
+- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `tfvars/0-org-setup.auto.tfvars.json` of the bucket its input `outputs_bucket` names
 
 #### Scenario: The seed project's number comes from an input
 - **WHEN** stage 0 is planned with the test inputs, whose seed project number is `123456789012`

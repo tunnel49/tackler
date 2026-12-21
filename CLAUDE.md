@@ -52,8 +52,9 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 2-project-factory (th
                      tofu/0-bootstrap/ exists (versions, variables, locals, seed
                      (with the seed project's APIs, the sign-in service's image repository
                      and account), organization (folder units, a folder per
-                     unit inside it, and outputs/0-bootstrap.json, their IDs handed on to
-                     2-project-factory; the organization
+                     unit inside it, and their IDs handed on to 2-project-factory as
+                     tfvars/0-org-setup.auto.tfvars.json in iac-outputs (and
+                     outputs/0-bootstrap.json until tackler#176); the organization
                      baseline: folder foundation, the groups' roles, org policies, the logs
                      project with random kept ID, audit bucket and sink, billing_export
                      dataset, essential contacts), access,
@@ -61,7 +62,8 @@ tofu/<n>-<name>/     one directory per stage: 0-bootstrap, 2-project-factory (th
                      mechanics; lock file committed); stage 1, 1-resman, folded into
                      stage 0 (tackler#175: its state, key and accounts stay until
                      tackler#176); tofu/2-project-factory/
-                     exists (versions, variables, main (reads outputs/0-bootstrap.json),
+                     exists (versions, variables, main (reads tfvars/0-org-setup.auto.tfvars.json
+                     in iac-outputs),
                      maintenance .tf; modules/unit, modules/project; lock file committed);
                      tofu/2-workloads/ exists (versions, variables, providers (github one per
                      module, no default), main, maintenance, signin (the Cloud Run service)
@@ -138,8 +140,9 @@ differences and the plan: tackler#153.
   so the sealed plan holds no import; the imports alone make it a stage to apply (`Changes:
   import only`, or `untaint and import only`) and its run page section lists `Objects Apply will
   import:` (address and ID) above the plan,
-  stops `2-project-factory` before OpenTofu when what stage 0 hands on (`outputs/0-bootstrap.json`,
-  the unit folders' IDs, read with the stage's read-only access) is missing or can't be read
+  stops `2-project-factory` before OpenTofu when what stage 0 hands on
+  (`tfvars/0-org-setup.auto.tfvars.json` in the bucket labelled `tackler-role=iac-outputs`, the
+  unit folders' IDs, read with the stage's read-only access) is missing or can't be read
   (`handedOn` map), and finds the stage's key on the key ring `KEYRING` by its label `tackler-role=state-<stage>`
   (stage 0 also gets its `state_keys` and `app_keys` from that listing, stage 1's key among them
   while stage 0 makes it (`keyStages`); a later stage's state key
@@ -152,7 +155,8 @@ differences and the plan: tackler#153.
   `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL`, the runner's `GITHUB_REPOSITORY_ID`,
   `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER` (`owner`, stage 2), `SIGNIN_IMAGE`
   (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
-  caller's `TF_VAR_` for them never reaches OpenTofu; and
+  caller's `TF_VAR_` for them never reaches OpenTofu; a stage that declares `outputs_bucket`
+  gets iac-outputs' name, found by its label (`foundInputs`); and
   `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which reads every
   stage's descriptions as text before its first call, seals the stage to apply (the record's
   `imports`: address, ID, description path and its SHA-256, sorted by address) and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
@@ -347,8 +351,8 @@ differences and the plan: tackler#153.
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; no data
   source); `tofu/2-project-factory/` (unit projects from `config/gcp/project-factory/`,
   `modules/unit` → `modules/project` (random kept ID, `prevent_destroy`, APIs never turned
-  off); its one data source reads `outputs/0-bootstrap.json`, a unit not handed on is a named
-  warning). For stage 2-workloads the
+  off); its one data source reads `tfvars/0-org-setup.auto.tfvars.json` from the bucket its
+  input `outputs_bucket` names, a unit not handed on is a named warning). For stage 2-workloads the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
   with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
   local `TF_CLI_CONFIG_FILE` names), for `mock_provider "github"`; `liveStage` runs plain

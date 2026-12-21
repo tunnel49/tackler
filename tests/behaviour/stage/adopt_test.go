@@ -139,8 +139,9 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 	onlyStateRead(t, res, stageNamed(stage))
 	onlyReads(t, res)
 	for _, c := range calls(res, "gcloud") {
-		// From change plan-finds-keys-by-label on, the key ring's listing is allowed too.
-		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") && !isRingListing(c) {
+		// From change plan-finds-keys-by-label on, the key ring's listing is allowed too, and from
+		// project-factory-reads-iac-outputs on the buckets' listing.
+		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") && !isRingListing(c) && !isBucketListing(c) {
 			t.Errorf("Google Cloud is asked for more than the stage's state: %s", c.Line())
 		}
 	}

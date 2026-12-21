@@ -1,8 +1,8 @@
 # Inputs, set by the stage command at Plan and Apply from its settings (the repository variables
-# the bootstrap program prints).
+# the bootstrap program prints), outputs_bucket from the bucket it finds by its label.
 
-variable "state_bucket" {
-  description = "The state bucket's name, where stage 0 hands its values on."
+variable "outputs_bucket" {
+  description = "FAST's iac-outputs' name, where stage 0 hands its values on (found by its tackler-role label)."
   type        = string
 }
 

@@ -65,7 +65,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	at, from, err := resolvePlaces(place, seed, bucket, gcloud)
+	at, from, names, err := resolvePlaces(place, seed, bucket, gcloud, found(declared)...)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
@@ -101,7 +101,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// tofuWith runs tofu with creds as the module credentials; tofu gets none for every module.
 	tofuWith := func(creds map[string]string, out, errw io.Writer, args ...string) (run.Result, error) {
-		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: withSettings(TofuEnvironment(env, token, keys, creds), declared, get), Stdout: out, Stderr: errw})
+		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: withFound(withSettings(TofuEnvironment(env, token, keys, creds), declared, get), declared, names), Stdout: out, Stderr: errw})
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
@@ -314,7 +314,7 @@ func (j job) startStates(cfg applyConfig, env []string, gcloud func(...string) (
 		if err != nil {
 			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}
-		at, from, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+		at, from, _, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
 		if err != nil {
 			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}
