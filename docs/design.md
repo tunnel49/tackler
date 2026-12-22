@@ -313,7 +313,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki, every merge method allowed and no auto-merge (tackler#301; the organization's ruleset
-  decides what the default branch takes). A
+  decides what the default branch takes), and issues from
+  collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
@@ -1078,7 +1079,9 @@ Apply is in "Stage 2".
   off), `id` the repository's name. Settings of an existing repository, never the repository itself: Create and
   Update send one `PATCH` of the repository holding only the settings that change (GitHub
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
-  repository; Delete writes nothing. GitHub shows merge settings only to a token with the
+  repository; Delete writes nothing. `issue_creation_policy` (optional, `all` or
+  `collaborators_only`) is only in GraphQL: where it is managed, Read asks for it with a query of
+  its own, and a change is one `updateRepository` after the `PATCH`. GitHub shows merge settings only to a token with the
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
   state's value: Plan can't see a change made by hand. An optional setting the state doesn't record
   isn't read: either none is configured, and the repository keeps its own, or Apply is about to set

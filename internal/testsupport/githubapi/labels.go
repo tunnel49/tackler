@@ -31,7 +31,9 @@ type repository struct {
 	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
 	// a token without the contents permissions.
 	mergeHidden bool
-	repository  Repository // repositories.go
+	// issuePolicyHidden leaves out who may open issues (issuepolicy.go).
+	issuePolicyHidden bool
+	repository        Repository // repositories.go
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull
@@ -58,6 +60,9 @@ type RepoSettings struct {
 	// What a new repository has on, turned off, and auto-merge, which it has off.
 	NoWiki, NoSquashMerge, NoMergeCommit, NoRebaseMerge bool
 	AutoMerge                                           bool
+	// IssueCreationPolicy says who may open issues, as PullRequestCreationPolicy does; only
+	// GraphQL shows and changes it (issuepolicy.go).
+	IssueCreationPolicy string
 }
 
 // SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a

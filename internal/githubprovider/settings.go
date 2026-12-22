@@ -35,6 +35,7 @@ type settingsModel struct {
 	AllowMergeCommit          types.Bool   `tfsdk:"allow_merge_commit"`
 	AllowRebaseMerge          types.Bool   `tfsdk:"allow_rebase_merge"`
 	AllowAutoMerge            types.Bool   `tfsdk:"allow_auto_merge"`
+	IssueCreationPolicy       types.String `tfsdk:"issue_creation_policy"`
 }
 
 // optionalSetting is a setting the configuration may leave out: its value in the model, and how
@@ -129,6 +130,8 @@ func (*settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"allow_merge_commit": schema.BoolAttribute{Optional: true},
 			"allow_rebase_merge": schema.BoolAttribute{Optional: true},
 			"allow_auto_merge":   schema.BoolAttribute{Optional: true},
+			// Who may open issues: all or collaborators_only. Not set: left as it is.
+			"issue_creation_policy": schema.StringAttribute{Optional: true},
 		},
 	}
 }
@@ -146,7 +149,8 @@ func (r *settingsResource) Create(ctx context.Context, req resource.CreateReques
 
 // set writes the planned settings that differ from those recorded to the repository and records
 // them in state: one PATCH holding only them, which GitHub answers 404 for a repository that
-// doesn't exist, so no repository is ever made.
+// doesn't exist, so no repository is ever made; and who may open issues, which only GraphQL
+// takes, in a write of its own.
 func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan tfsdk.Plan, state *tfsdk.State) diag.Diagnostics {
 	var m settingsModel
 	diags := plan.Get(ctx, &m)
@@ -178,6 +182,12 @@ func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan
 		repo := m.Repository.ValueString()
 		if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &changed); err != nil {
 			diags.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
+			return diags
+		}
+	}
+	if policy := m.IssueCreationPolicy; !policy.IsNull() && !policy.Equal(recorded.IssueCreationPolicy) {
+		if problem := r.c.setIssuePolicy(ctx, m.Repository.ValueString(), policy.ValueString()); problem != "" {
+			diags.AddError("Setting repository settings", problem)
 			return diags
 		}
 	}
@@ -219,6 +229,16 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 	for _, s := range m.optional(got) {
 		if !s.value.IsNull() {
 			s.read()
+		}
+	}
+	if !m.IssueCreationPolicy.IsNull() {
+		_, policy, problem := r.c.issuePolicy(ctx, repo)
+		if problem != "" {
+			resp.Diagnostics.AddError("Reading repository settings", problem)
+			return
+		}
+		if policy != "" {
+			m.IssueCreationPolicy = types.StringValue(policy)
 		}
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
