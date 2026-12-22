@@ -9,8 +9,8 @@ change.
 The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
-service accounts in the seed project: FAST's `iac-org-*` and `iac-pf-*`, and main's
-`tackler-workloads-*` for `2-workloads` until tackler#174. Without a state place of its own (next)
+service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-workloads`,
+`iac-github-*` (main's `tackler-workloads-*` until its state has moved, tackler#293). Without a state place of its own (next)
 a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
 `tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
@@ -19,7 +19,8 @@ before the stage's directory exists; a stage added later gets its key's name fro
 A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
 change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
 `2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
-under the prefix `0-org-setup`, accounts `iac-org`, tackler#236): a bucket of the seed project by its `tackler-role` label (`state` is
+under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-workloads` the managed folder
+`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label (`state` is
 `STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
@@ -36,8 +37,8 @@ Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`)
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
-- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-workloads`'s,
-  until tackler#174), hold their own state: `-ro` reads the objects under `2-workloads/` in the
+- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-workloads`'s
+  until its state moved, tackler#293; they go with tackler#176), hold its old state: `-ro` reads the objects under `2-workloads/` in the
   old state bucket (`roles/storage.objectViewer`) and `-rw` reads, writes and deletes them
   (`roles/storage.objectUser`, lock included), each with a condition on
   `projects/_/buckets/<bucket>/objects/2-workloads/` only and a clause that lets it list the
@@ -71,7 +72,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   secret or an identity.
 - **FAST's IaC accounts** (`iac-org-ro`/`-rw` for stage 0, `iac-pf-ro`/`-rw` for
   `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage; FAST v61.0.0's
-  display names; the GitHub stage still runs as `tackler-workloads-*`, tackler#174): the `plan` environment may act as each `-ro` and approved Apply runs as each
+  display names): the `plan` environment may act as each `-ro` and approved Apply runs as each
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
   Their state places' objects (object roles, not FAST's `storage.admin`; `docs/fast.md`):
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
@@ -120,8 +121,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
 - **FAST's state buckets:** beside the state bucket, `google_storage_bucket.fast` makes FAST's
   `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
   settings and `prevent_destroy`, each named `t49-` and six random characters
-  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Stages 0 and
-  2-project-factory keep their state there; `2-workloads` moves later (tackler#174). In
+  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Every
+  stage names its state place there (`state-place.json`; `2-workloads`' state moves with tackler#293). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
   stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
   stage's name in FAST's pattern, docs/fast.md).
@@ -1321,7 +1322,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
   versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw`, and FAST's
-  `iac-github-rw` that stage 2 will run as (tackler#174), each write to the repository
+  `iac-github-rw` that stage 2 runs as once its state has moved (tackler#293), each write to the repository
   (`artifactregistry.writer`), act as `tackler-web` and hold stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
