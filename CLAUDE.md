@@ -245,8 +245,8 @@ differences and the plan: tackler#153.
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
   `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
-  state into the bucket under stage 0's key, starts the empty states of `1-resman` and
-  `2-workloads` (only if missing, never touched afterwards, each with its own stage's key),
+  state to stage 0's place (`state-place.json`; its bucket found by label) under stage 0's key,
+  starts the empty states of `2-project-factory` and `2-workloads` at theirs (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
   picked up by running it again); with `access` the cut-over's access sweep of the three
   read-only identities and the `plan` environment), logic in `internal/bootstrap`;

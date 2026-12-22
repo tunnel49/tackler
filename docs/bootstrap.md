@@ -35,12 +35,13 @@ that already has Tackler's objects, and the sweep stops on the missing key ring.
 5. Plans the whole of stage 0's code from your clone, prints the plan and applies exactly that
    saved plan, with a local state encrypted with a one-time random
    passphrase.
-6. Moves the state into `gs://<bucket>/0-bootstrap/`, encrypted with stage 0's state key (the
+6. Moves the state to the place stage 0 names (`tofu/0-org-setup/state-place.json`):
+   `0-org-setup/` in the bucket stage 0 labels `tackler-role=iac-org-state`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `1-resman` (still, until tackler#176 takes away what stage 0 makes for
-   the old stage 1) and `2-workloads`: for each one not yet in the bucket, writes
-   an empty state at `gs://<bucket>/<stage>/` with OpenTofu, encrypted with that stage's own
+7. Starts the states of `2-project-factory` and `2-workloads`: for each one that isn't there yet,
+   writes an empty state at the place the stage names (its `state-place.json`; without one,
+   `gs://<state bucket>/<stage>/`) with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
    alone; it must hold no resource. A state already there is left as it is, and the program
    never runs OpenTofu against it. From then on Plan and Apply manage each state.
@@ -93,7 +94,8 @@ program passes it to stage 0 in OpenTofu's environment and never prints it) are 
 naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 
 `PLAN=1` previews: it prints the names, the plan of the whole of stage 0, where the
-state will go (bucket and key), the stages' states it would start (only the missing ones) and the
+state will go (place and key; stage 0 picks FAST's buckets' names, so a new organization's
+preview names them by label), the stages' states it would start (only the missing ones) and the
 repository variables, and changes nothing in Google
 Cloud (it does write its work directory, below: the names, the downloaded release, a copy of the
 code). Read the plan. Then run it:
@@ -102,7 +104,7 @@ code). Read the plan. Then run it:
 go run ./cmd/gcp-bootstrap
 ```
 
-It prints the same, OpenTofu's apply output, `State moved into gs://<bucket>/0-bootstrap/.` and
+It prints the same, OpenTofu's apply output, `State moved into gs://<bucket>/0-org-setup/.` and
 the variables.
 
 ### Setting the printed variables

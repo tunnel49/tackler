@@ -232,7 +232,7 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 	if hasArg(plan, "-target") || hasArg(plan, "-target-file") {
 		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
-	mentions(t, res.Result, planMarker, "gs://"+n.bucket+"/0-bootstrap/", "tackler-role=state-0-org-setup")
+	mentions(t, res.Result, planMarker, "0-org-setup/", "tackler-role=iac-org-state", "tackler-role=state-0-org-setup")
 	wantVariables(t, res.Result, newSeed, n)
 	noApplyNoMove(t, res)
 	changesNothing(t, res.Result)
@@ -469,12 +469,8 @@ func TestStateEndsInBucketReadableWithStageKey(t *testing.T) {
 	if mi < 0 {
 		t.Fatalf("the state was not moved\nstdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	}
-	inBucket := false
-	for _, a := range move.Args {
-		inBucket = inBucket || strings.Contains(a, n.bucket)
-	}
-	if !inBucket {
-		t.Errorf("the move doesn't name the bucket %s: %s", n.bucket, move.Line())
+	if b := backendConfig(move); b["bucket"] != orgState || b["prefix"] != "0-org-setup" {
+		t.Errorf("the state is not moved to gs://%s/0-org-setup/: %s", orgState, move.Line())
 	}
 	e := encryptionOf(t, move)
 	if e.providerOf(e.statePrimary) != "gcp_kms" {
@@ -504,8 +500,28 @@ func TestStateEndsInBucketReadableWithStageKey(t *testing.T) {
 	if !readBack {
 		t.Errorf("the moved state was not read with the state key alone")
 	}
-	mentions(t, res.Result, "gs://"+n.bucket+"/0-bootstrap/")
+	mentions(t, res.Result, "gs://"+orgState+"/0-org-setup/")
 	goneLocal(t, res.home)
+}
+
+// Scenario: The state's bucket can't be found
+func TestStateBucketNotFoundKeepsLocalState(t *testing.T) {
+	for name, listed := range map[string]string{"0 buckets": "", "2 buckets": orgState + "\nt49-other1\n"} {
+		t.Run(name, func(t *testing.T) {
+			res := runNew(t, newOrg{first: []fakecli.Rule{
+				fakecli.Prefix(fakecli.Answer{Stdout: listed}, "gcloud", "storage", "buckets", "list", "--project="+newSeed, "--filter=labels.tackler-role=iac-org-state"),
+			}})
+			exitNonZero(t, res.Result)
+			mentions(t, res.Result, name+" labelled tackler-role=iac-org-state")
+			if _, ai := firstCall(res, isApply); ai < 0 {
+				t.Errorf("stage 0 was not applied")
+			}
+			if move, mi := firstCall(res, isMove); mi >= 0 {
+				t.Errorf("the state was moved: %s", move.Line())
+			}
+			keptLocal(t, res.home)
+		})
+	}
 }
 
 // Scenario: A failed move keeps the local state
@@ -570,7 +586,6 @@ func TestPreviewOfStoppedRunShowsWhatIsLeft(t *testing.T) {
 	stopped := runNew(t, newOrg{fail: stopMove})
 	exitNonZero(t, stopped.Result)
 	keptLocal(t, stopped.home)
-	n := planNames(t, stopped)
 	statePath, passPath := localState(t, stopped.home)[0], passphrases(t, stopped.home)[0]
 	state, pass := readFile(t, statePath), readFile(t, passPath)
 
@@ -586,7 +601,7 @@ func TestPreviewOfStoppedRunShowsWhatIsLeft(t *testing.T) {
 	if encryptionOf(t, plan).passphrase() != strings.TrimSpace(pass) {
 		t.Errorf("the plan doesn't read the kept local state with its passphrase")
 	}
-	mentions(t, res.Result, planMarker, "gs://"+n.bucket+"/0-bootstrap/")
+	mentions(t, res.Result, planMarker, "gs://"+orgState+"/0-org-setup/")
 	mentionsFold(t, res.Result, "move")
 	noApplyNoMove(t, res)
 	changesNothing(t, res.Result)
@@ -606,6 +621,14 @@ func TestStateInBucketIsNeverOverwritten(t *testing.T) {
 	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket})
 	exitZero(t, res.Result)
 	noUnscriptedGcloud(t, res)
+	read := false
+	for _, c := range callsOf(res, "tofu") {
+		b := backendConfig(c)
+		read = read || c.Is("tofu", "init") && b["bucket"] == orgState && b["prefix"] == "0-org-setup"
+	}
+	if !read {
+		t.Errorf("the state was not read at gs://%s/0-org-setup/", orgState)
+	}
 	// Stage 0's state alone: the missing stages' states are started (A failed creation is
 	// picked up).
 	noApplyNoMoveIn(t, res, stage0Dir)

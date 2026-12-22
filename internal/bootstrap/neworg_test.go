@@ -22,6 +22,9 @@ import (
 const (
 	uProject = "t49-abc123"
 	uNumber  = "123456789012"
+	// The buckets stage 0 labels iac-org-state and iac-stage-state.
+	uOrgState   = "t49-orgsta"
+	uStageState = "t49-stgsta"
 )
 
 type unitRun struct {
@@ -49,6 +52,8 @@ func newUnitRun(t *testing.T) *unitRun {
 		"tofu/0-org-setup/versions.tf":            "terraform {}\n",
 		"tofu/0-org-setup/.terraform/providers/x": "cached\n",
 		"tofu/0-org-setup/.terraform.lock.hcl":    "lock\n",
+		"tofu/0-org-setup/state-place.json":       `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}`,
+		"tofu/2-project-factory/state-place.json": `{"bucket": "iac-stage-state", "prefix": "2-project-factory", "accounts": "iac-pf"}`,
 		"config/gcp/org-setup/cicd.yaml":          "approver_github_id: 1\n",
 	}
 	for name, content := range files {
@@ -68,9 +73,11 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 	ok := func(s string) fakecli.Answer { return fakecli.Answer{Stdout: s} }
 	object := ok("{}\n")
 	if !inBucket {
-		object = fakecli.Answer{Stderr: "ERROR: gs://b/0-bootstrap/default.tfstate not found: 404.\n", Exit: 1}
+		object = fakecli.Answer{Stderr: "ERROR: gs://b/0-org-setup/default.tfstate not found: 404.\n", Exit: 1}
 	}
 	u.fake.Answer(t,
+		fakecli.Prefix(ok(uOrgState+"\n"), "gcloud", "storage", "buckets", "list", "--project="+uProject, "--filter=labels.tackler-role=iac-org-state"),
+		fakecli.Prefix(ok(uStageState+"\n"), "gcloud", "storage", "buckets", "list", "--project="+uProject, "--filter=labels.tackler-role=iac-stage-state"),
 		fakecli.Prefix(ok(""), "gcloud", "storage", "buckets", "list"),
 		fakecli.Prefix(fakecli.Answer{Stderr: "NOT_FOUND: Requested entity was not found.\n", Exit: 1}, "gcloud", "iam", "workload-identity-pools", "describe"),
 		fakecli.Prefix(ok(""), "gcloud", "iam", "service-accounts", "list"),
@@ -83,20 +90,27 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 // stagesMissing answers that the states of the later stages are not in bucket; added
 // before reads, it wins over their answer for stage 0's object.
 func (u *unitRun) stagesMissing(t *testing.T, bucket string) {
-	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
-		object := "gs://" + bucket + "/" + s + "/default.tfstate"
+	for _, object := range []string{"gs://" + uStageState + "/2-project-factory/default.tfstate", "gs://" + bucket + "/2-workloads/default.tfstate"} {
 		u.fake.Answer(t, fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: " + object + " not found: 404.\n", Exit: 1},
 			"gcloud", "storage", "objects", "describe", object))
 	}
 }
 
+// listed is the call that finds the bucket labelled tackler-role=label.
+func listed(label string) string {
+	return "gcloud storage buckets list --project=" + uProject + " --filter=labels.tackler-role=" + label + " --format=value(name)"
+}
+
 // startCalls are the calls that look up and start the later stages' states.
 func startCalls(bucket string) []string {
 	var out []string
-	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
+	for _, p := range [][2]string{{uStageState, "2-project-factory"}, {bucket, "2-workloads"}} {
+		if p[0] == uStageState {
+			out = append(out, listed("iac-stage-state"))
+		}
 		out = append(out,
-			"gcloud storage objects describe gs://"+bucket+"/"+s+"/default.tfstate --format=json",
-			"tofu init -input=false -no-color -backend-config=bucket="+bucket+" -backend-config=prefix="+s,
+			"gcloud storage objects describe gs://"+p[0]+"/"+p[1]+"/default.tfstate --format=json",
+			"tofu init -input=false -no-color -backend-config=bucket="+p[0]+" -backend-config=prefix="+p[1],
 			"tofu apply -input=false -no-color -auto-approve",
 			"tofu state list")
 	}
@@ -159,11 +173,12 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"tofu init -input=false -no-color",
 		"tofu plan -input=false -no-color -out=<work>/bootstrap.tfplan",
 		"tofu apply -input=false -no-color <work>/bootstrap.tfplan",
-		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+bucket,
+		listed("iac-org-state"),
+		"tofu init -input=false -no-color -migrate-state -force-copy -backend-config=bucket="+uOrgState+" -backend-config=prefix=0-org-setup",
 		"tofu state list",
-		"gcloud storage objects describe gs://"+bucket+"/0-bootstrap/default.tfstate --format=json",
+		"gcloud storage objects describe gs://"+uOrgState+"/0-org-setup/default.tfstate --format=json",
 	)
-	// The states of 1-resman and 2-workloads (change bootstrap-starts-stage-states).
+	// The states of 2-project-factory and 2-workloads (change bootstrap-starts-stage-states).
 	want = append(want, startCalls(bucket)...)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -171,7 +186,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	stateDir := "" // the directory of the state the last tofu init started
 	for _, c := range u.fake.Calls(t) {
 		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-org-setup")
-		for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
+		for _, s := range []string{"2-project-factory", "2-workloads"} {
 			if strings.Contains(c.Line(), "prefix="+s) {
 				stateDir = filepath.Join(u.work(), "code", "states", s)
 			}
@@ -285,10 +300,10 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d\n%s\n%s", code, out, errb)
 	}
-	object := "gcloud storage objects describe gs://" + bucket + "/0-bootstrap/default.tfstate --format=json"
-	want := append([]string{object}, tokenReads...)
+	object := "gcloud storage objects describe gs://" + uOrgState + "/0-org-setup/default.tfstate --format=json"
+	want := append([]string{listed("iac-org-state"), object}, tokenReads...)
 	want = append(want,
-		"tofu init -input=false -no-color -reconfigure -backend-config=bucket="+bucket,
+		"tofu init -input=false -no-color -reconfigure -backend-config=bucket="+uOrgState+" -backend-config=prefix=0-org-setup",
 		"tofu state list",
 		object,
 	)
@@ -316,12 +331,12 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code %d\n%s\n%s", code, out, errb)
 	}
-	object := "gcloud storage objects describe gs://" + n.Bucket + "/0-bootstrap/default.tfstate --format=json"
-	want := append([]string{object}, tokenReads...)
+	object := "gcloud storage objects describe gs://" + uOrgState + "/0-org-setup/default.tfstate --format=json"
+	want := append([]string{listed("iac-org-state"), object}, tokenReads...)
 	// It looks up the other stages' states, to name only the missing ones.
-	for _, s := range []string{"1-resman", "2-project-factory", "2-workloads"} {
-		want = append(want, "gcloud storage objects describe gs://"+n.Bucket+"/"+s+"/default.tfstate --format=json")
-	}
+	want = append(want, listed("iac-stage-state"),
+		"gcloud storage objects describe gs://"+uStageState+"/2-project-factory/default.tfstate --format=json",
+		"gcloud storage objects describe gs://"+n.Bucket+"/2-workloads/default.tfstate --format=json")
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
