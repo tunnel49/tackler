@@ -33,7 +33,7 @@ type repository struct {
 	mergeHidden bool
 	// issuePolicyHidden leaves out who may open issues (issuepolicy.go).
 	issuePolicyHidden bool
-	repository  Repository // repositories.go
+	repository        Repository // repositories.go
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull
