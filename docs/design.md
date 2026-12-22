@@ -1138,12 +1138,21 @@ Apply is in "Stage 2".
   nowhere, so a view grouped by it shows no grouping: when GitHub shows none and GraphQL doesn't
   name the recorded field among the project's either, the recorded one stays. Import by
   `<project number>/<view number>`; a view grouped by `Type` is replaced once after it.
+- **`github_project_repository`** (change `project-repositories`): one of the `owner`'s
+  repositories, `repository`, linked to its existing project `project`, so the project shows in
+  the repository's Projects tab; it puts no issue on the project. `id` is the repository's node
+  ID, by which the link is found. Read is a GraphQL query of the project's linked repositories,
+  100 at a time; a link not there is gone only if `GET /repos/{owner}/{repo}` finds the
+  repository, and otherwise the read fails. Create sends `linkProjectV2ToRepository`, or nothing
+  when the link exists; delete sends `unlinkProjectV2FromRepository`, or nothing when it is gone;
+  any change replaces the link. Import by `<project number>/<repository>`.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
-  issue types and projects (with a GraphQL endpoint for the query of a project's views and the
-  mutations `updateIssueType`, `updateProjectV2`, `updateProjectV2Field`, `updateProjectV2View`
-  and `deleteProjectV2View` only). After every test,
+  issue types and projects (with a GraphQL endpoint for the queries of a project's views and
+  linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
+  `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
+  `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only). After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)
