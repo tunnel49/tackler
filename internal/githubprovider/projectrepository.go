@@ -152,12 +152,57 @@ func (r *projectRepositoryResource) Create(ctx context.Context, req resource.Cre
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Read keeps the state as it is until the next cycle.
-func (*projectRepositoryResource) Read(context.Context, resource.ReadRequest, *resource.ReadResponse) {}
+// recorded is linked for the link m in the state. GitHub leaves a repository the token can't see
+// out of a project's list, so a link counts as gone only if its repository can be seen
+// (design.md of project-repositories, Decision 4).
+func (r *projectRepositoryResource) recorded(ctx context.Context, m projectRepositoryModel) (string, bool, string) {
+	project, linked, problem := r.linked(ctx, m.Project.ValueInt64(), m.ID.ValueString())
+	if problem == "" && !linked {
+		_, problem = r.repositoryID(ctx, m.Repository.ValueString())
+	}
+	return project, linked, problem
+}
+
+// Read keeps the link while GitHub shows it.
+func (r *projectRepositoryResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m projectRepositoryModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	_, linked, problem := r.recorded(ctx, m)
+	if problem != "" {
+		resp.Diagnostics.AddError("Reading repository linked to project", problem)
+		return
+	}
+	if !linked {
+		resp.State.RemoveResource(ctx)
+	}
+}
 
 // Update is never called: any change replaces the link.
 func (*projectRepositoryResource) Update(context.Context, resource.UpdateRequest, *resource.UpdateResponse) {
 }
 
-func (*projectRepositoryResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {
+// unlinkProjectV2FromRepository is the GraphQL mutation that unlinks one repository from a
+// project.
+const unlinkProjectV2FromRepository = `mutation UnlinkProjectV2FromRepository($input: UnlinkProjectV2FromRepositoryInput!) {
+  unlinkProjectV2FromRepository(input: $input) { repository { id } }
+}`
+
+// Delete unlinks the repository, unless it already is: the project keeps its items.
+func (r *projectRepositoryResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m projectRepositoryModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	project, linked, problem := r.recorded(ctx, m)
+	if linked {
+		what := "unlink the repository " + r.c.owner + "/" + m.Repository.ValueString() + " from the " + r.c.project(m.Project.ValueInt64())
+		problem = r.c.graphQL(ctx, what, unlinkProjectV2FromRepository, map[string]any{"input": map[string]any{"projectId": project, "repositoryId": m.ID.ValueString()}}, nil)
+	}
+	if problem != "" {
+		resp.Diagnostics.AddError("Unlinking repository from project", problem)
+	}
 }
