@@ -3,6 +3,8 @@ package githubprovider
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -24,6 +26,8 @@ type projectRepositoryModel struct {
 }
 
 func newProjectRepositoryResource() resource.Resource { return &projectRepositoryResource{} }
+
+var _ resource.ResourceWithImportState = (*projectRepositoryResource)(nil)
 
 func (*projectRepositoryResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_project_repository"
@@ -205,4 +209,29 @@ func (r *projectRepositoryResource) Delete(ctx context.Context, req resource.Del
 	if problem != "" {
 		resp.Diagnostics.AddError("Unlinking repository from project", problem)
 	}
+}
+
+// ImportState takes a link by <project number>/<repository>.
+func (r *projectRepositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, name, _ := strings.Cut(req.ID, "/")
+	number, noProject := importedProject(projectID)
+	if noProject != "" || name == "" || strings.Contains(name, "/") {
+		resp.Diagnostics.AddError("Importing repository linked to project", "The import id "+strconv.Quote(req.ID)+" is not a link's: give the project's number and the repository's name, for example 2/tackler.")
+		return
+	}
+	linked := false
+	id, problem := r.repositoryID(ctx, name)
+	if problem == "" {
+		_, linked, problem = r.linked(ctx, number, id)
+	}
+	if problem == "" && !linked {
+		problem = "The repository " + r.c.owner + "/" + name + " is not linked to the " + r.c.project(number) + ": there is nothing to import."
+	}
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing repository linked to project", problem)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &projectRepositoryModel{
+		ID: types.StringValue(id), Project: types.Int64Value(number), Repository: types.StringValue(name),
+	})...)
 }
