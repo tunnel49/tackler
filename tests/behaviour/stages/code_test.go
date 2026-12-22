@@ -564,7 +564,7 @@ func TestNoStageUsesAnAuthoritativeIAMOrACLResourceRefusesAPlantedOne(t *testing
 			`resource "google_storage_default_object_acl" "planted" {}`, "google_storage_default_object_acl"},
 		{"in a module", "0-org-setup/modules/planted/main.tf",
 			`resource "google_kms_key_ring_iam_binding" "planted" {}`, "google_kms_key_ring_iam_binding"},
-		{"in another stage", "2-workloads/modules/planted/main.tf",
+		{"in another stage", "2-github/modules/planted/main.tf",
 			`resource "google_secret_manager_secret_iam_policy" "planted" {}`, "google_secret_manager_secret_iam_policy"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -822,8 +822,8 @@ func TestThePlanningModuleHoldsOnlyThePlanningCredential(t *testing.T) {
 // var.owner, and that the module's source declares no provider configuration of its own.
 func holdsOnlyItsCredential(t *testing.T, module string) {
 	t.Helper()
-	files := readStage(t, "2-workloads")
-	own, inModules := stageOwnFiles(files, "2-workloads")
+	files := readStage(t, "2-github")
+	own, inModules := stageOwnFiles(files, "2-github")
 	alias := "github." + module
 	var called *hclBlock
 	for _, m := range hclBlocks(own, "module") {
@@ -840,7 +840,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 		}
 	}
 	if called == nil {
-		t.Fatalf("tofu/2-workloads/ calls no module %q", module)
+		t.Fatalf("tofu/2-github/ calls no module %q", module)
 	}
 	var config *hclBlock
 	for _, p := range hclBlocks(own, "provider") {
@@ -849,7 +849,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 		}
 	}
 	if config == nil {
-		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias %q`, module)
+		t.Fatalf(`tofu/2-github/ has no provider "github" configuration with alias %q`, module)
 	}
 	if got := attr(config.body, "token"); got != "var.token_"+module {
 		t.Errorf("%s:%d: %s's token is %q, want var.token_%s", config.file, config.line, alias, got, module)
@@ -861,7 +861,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 	if !strings.HasPrefix(source, "./modules/") {
 		t.Fatalf("%s:%d: module %q has source %q, want a directory under ./modules/", called.file, called.line, module, source)
 	}
-	dir := path.Join("tofu/2-workloads", source) + "/"
+	dir := path.Join("tofu/2-github", source) + "/"
 	read := 0
 	for _, f := range inModules {
 		if !strings.HasPrefix(f.path, dir) {
@@ -927,12 +927,12 @@ func attr(body, name string) string {
 }
 
 // Scenario: Stage 2 has no default GitHub provider configuration
-// (every provider "github" block under tofu/2-workloads/, modules included, has an alias, and
+// (every provider "github" block under tofu/2-github/, modules included, has an alias, and
 // the module of that name is given github.<alias>.)
 func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
 	t.Parallel()
-	files := readStage(t, "2-workloads")
-	own, _ := stageOwnFiles(files, "2-workloads")
+	files := readStage(t, "2-github")
+	own, _ := stageOwnFiles(files, "2-github")
 	given := map[string][]string{}
 	for _, m := range hclBlocks(own, "module") {
 		given[m.name] = githubConfigs(m.body)
@@ -953,13 +953,13 @@ func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
 		}
 	}
 	if configs == 0 {
-		t.Errorf("tofu/2-workloads/ has no provider \"github\" configuration: the check read none")
+		t.Errorf("tofu/2-github/ has no provider \"github\" configuration: the check read none")
 	}
 }
 
 // Scenario: Code that would borrow a credential fails the check
 // (as the authoritative-IAM check: one case per planted violation, each on a copy of
-// tofu/2-workloads/, and the unchanged copy passes, so the check can't rot into reading
+// tofu/2-github/, and the unchanged copy passes, so the check can't rot into reading
 // nothing or refusing everything.)
 func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 	t.Parallel()
@@ -968,7 +968,7 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 		copied := t.TempDir()
 		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
 		if problems := borrowedCredentials(copied); len(problems) != 0 {
-			t.Errorf("the check found %q in tofu/2-workloads/ as it is, want nothing", problems)
+			t.Errorf("the check found %q in tofu/2-github/ as it is, want nothing", problems)
 		}
 	})
 	for _, c := range []struct {
@@ -994,7 +994,7 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 			t.Parallel()
 			copied := t.TempDir()
 			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
+			c.edit(t, filepath.Join(copied, "tofu", "2-github"))
 			problems := borrowedCredentials(copied)
 			if !mentions(problems, c.want) {
 				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
@@ -1018,13 +1018,13 @@ func replaceIn(t *testing.T, path, old, new string) {
 	}
 }
 
-// borrowedCredentials reads tofu/2-workloads/ under repo as text and returns a problem for each
+// borrowedCredentials reads tofu/2-github/ under repo as text and returns a problem for each
 // piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
 // stage's own code, a module holding GitHub resources that is not given exactly its own
 // configuration github.<module>, and a GitHub provider configuration without an alias or whose
 // token is not its module's input token_<alias>.
 func borrowedCredentials(repo string) []string {
-	const stage = "2-workloads"
+	const stage = "2-github"
 	files, err := readStageAt(repo, stage)
 	if err != nil {
 		return []string{fmt.Sprintf("read tofu/%s/: %v", stage, err)}
@@ -1145,12 +1145,12 @@ func providersGiven(body, name string) []string {
 // Requirement: Module tokens are ephemeral inputs
 
 // Scenario: The labels token is ephemeral
-// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels among
+// (every variable "token_*" under tofu/2-github/, modules included, and token_labels among
 // them.)
 func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 	t.Parallel()
 	missing := map[string]bool{"token_labels": true}
-	for _, v := range hclBlocks(readStage(t, "2-workloads"), "variable") {
+	for _, v := range hclBlocks(readStage(t, "2-github"), "variable") {
 		if !strings.HasPrefix(v.name, "token_") {
 			continue
 		}
@@ -1162,7 +1162,7 @@ func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 		}
 	}
 	for name := range missing {
-		t.Errorf("tofu/2-workloads/ declares no variable %q", name)
+		t.Errorf("tofu/2-github/ declares no variable %q", name)
 	}
 }
 

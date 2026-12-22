@@ -7,10 +7,10 @@ change.
 ## Stages
 
 The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
-`2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
+`2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
-service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-workloads`,
-`iac-github-*` (main's `tackler-workloads-*` until its state has moved, tackler#293). Without a state place of its own (next)
+service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
+`iac-github-*` (main's `tackler-workloads-*` before its state moved, tackler#293). Without a state place of its own (next)
 a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
 `tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
@@ -19,7 +19,7 @@ before the stage's directory exists; a stage added later gets its key's name fro
 A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
 change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
 `2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
-under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-workloads` the managed folder
+under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-github` the managed folder
 `2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label (`state` is
 `STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
@@ -37,8 +37,8 @@ Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`)
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
-- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-workloads`'s
-  until its state moved, tackler#293; they go with tackler#176), hold its old state: `-ro` reads the objects under `2-workloads/` in the
+- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-github`'s
+  before its state moved, tackler#293; they go with tackler#176), hold its old state: `-ro` reads the objects under `2-workloads/`, the stage's former name, in the
   old state bucket (`roles/storage.objectViewer`) and `-rw` reads, writes and deletes them
   (`roles/storage.objectUser`, lock included), each with a condition on
   `projects/_/buckets/<bucket>/objects/2-workloads/` only and a clause that lets it list the
@@ -122,7 +122,7 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
   settings and `prevent_destroy`, each named `t49-` and six random characters
   (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Every
-  stage names its state place there (`state-place.json`; `2-workloads`' state moves with tackler#293). In
+  stage names its state place there (`state-place.json`). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
   stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
   stage's name in FAST's pattern, docs/fast.md).
@@ -241,12 +241,12 @@ account of Tackler's reads.
 
 `tofu/2-project-factory/`, FAST's stage for projects (tackler#171), makes each unit's Google
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
-here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
-after `0-org-setup` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
+here from stage `2-github` (change `unit-projects-own-stage`) before any existed. Plan plans it
+after `0-org-setup` and before `2-github`; its state was started by stage 0's Apply (Apply). Its
 read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
 `iam.workloadIdentityPoolAdmin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
-`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-workloads`'
+`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-github`'s
 identities hold none of this any more, nor the read of `outputs/` (change
 `workloads-drops-project-roles`).
 
@@ -303,7 +303,7 @@ identities hold none of this any more, nor the read of `outputs/` (change
 
 ## Stage 2 (specs: `github-labels`, `github-repo-settings`, `github-projects`, `stage-code`)
 
-`tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
+`tofu/2-github/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
 module per kind of object (so far `modules/labels`, `modules/repos` and `modules/planning`), and the sign-in service
 in Google (see "Sign-in service"); it reads no handed-on value. DNS at Gandi was
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
@@ -313,7 +313,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
   only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
   Taking a label out deletes it; a rename needs a `moved` block in the same change
-  (`tofu/2-workloads/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
+  (`tofu/2-github/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
@@ -339,7 +339,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
   (`token_labels`, `token_repos`, `token_planning`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-workloads`,
+  `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-github`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
   with no hashes (a hash is of one build, and `tofu init` records the build at hand's, which the
   sealed plan carries), and google with the OpenTofu registry's hashes (from its
@@ -431,7 +431,7 @@ impersonation; the job's sign-in itself is left as it is.
   last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
   `TF_VAR_token_labels` and `TF_VAR_token_planning` are set to `none`.
-- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-workloads`, after
+- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-github`, after
   the ring's listing and before the `-ro` access, the command checks each App (`readonly`,
   `repos`, `labels`, `planning`) as far as it can without signing: its manifest and client ID in
   `config/github/apps/`, exactly one key labelled `tackler-role=app-<role>` in the listing, and
@@ -444,7 +444,7 @@ impersonation; the job's sign-in itself is left as it is.
   Plan can't see whether an App is installed: Apply still finds that.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page, and for
-  stage 2, when it left modules out, a section "## Stage 2-workloads: modules left out" with a
+  stage 2, when it left modules out, a section "## Stage 2-github: modules left out" with a
   line per module: the App, what is missing and what to do (the sign-in page's
   `/setup?app=<App>`, `/setup` when the manifest can't be read, for a manifest or client ID;
   `Setup · Import an App key` with the string that page shows for a key). The sign-in page's
@@ -486,7 +486,7 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
-`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-workloads`
+`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-github`
 in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
@@ -516,7 +516,7 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
 - **Results:** `stage`, `changes`, `modules`, `state-generation` in `GITHUB_OUTPUT`, for the stage
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
-  `2-workloads`, the modules that need write access at Apply, then the plan ID with how to
+  `2-github`, the modules that need write access at Apply, then the plan ID with how to
   apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
   shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
   `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
@@ -548,9 +548,9 @@ binaries that made it, the commit and the state generation.
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
   `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
-  `2-workloads`, when it left modules out, `left-out.json` (each module left out with the reason
+  `2-github`, when it left modules out, `left-out.json` (each module left out with the reason
   its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
-  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-workloads/`. Nothing
+  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-github/`. Nothing
   of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
@@ -762,7 +762,7 @@ the Apply.
   `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
   updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
   by the digest `SIGNIN_IMAGE` gives, or Apply stops before any write ("nothing was applied to
-  stage 2-workloads: the plan deploys the image …"). Then the built image is pushed from
+  stage 2-github: the plan deploys the image …"). Then the built image is pushed from
   `SIGNIN_IMAGE_LAYOUT` (`signinimage.Push`) with the read-write token as the password of
   `oauth2accesstoken`: each blob the repository doesn't hold (`HEAD` 404) is uploaded (`POST`,
   then `PUT` with `?digest=` to the address given, which must be on the same host), then the
@@ -812,14 +812,14 @@ the Apply.
   the hour).
 - **Stops naming the module:** "can't get read access for module <m>: <cause>" before the new
   plan, "can't get write access for module <m>: <cause>; nothing was applied to stage
-  2-workloads" after the comparison, with a cause from a fixed list (no key labelled …, <n> keys
+  2-github" after the comparison, with a cause from a fixed list (no key labelled …, <n> keys
   labelled …, no enabled version …, Cloud KMS did not sign for …, GitHub answered <status> for
   the installation of / a token of …, GitHub can't be reached for …, GitHub gave other
   permissions than asked, the secret <name> can't be read); never a credential, a response body
   or gcloud's words. A readonly login that fails names the first module, `labels`.
 - **The run page** gets, once the write credentials are got and before `tofu apply`, the
-  sealed plan's "## Stage 2-workloads: modules left out" section (when it left any out, with the
-  reasons the Plan run's page gave), then "## Stage 2-workloads: write access" with "Write
+  sealed plan's "## Stage 2-github: modules left out" section (when it left any out, with the
+  reasons the Plan run's page gave), then "## Stage 2-github: write access" with "Write
   access: …" and "Read access only: …" (sorted, `none` when empty, a module left out in neither); it stays when the apply fails. A run page that can't be written then stops
   before anything is applied.
 
@@ -839,7 +839,7 @@ carried out by Apply only in the approver's own run, from the plan ID. No unseal
 no access change.
 
 - **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
-  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-workloads`, default `none`)
+  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-github`, default `none`)
   and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
   as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
   addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
@@ -1031,7 +1031,7 @@ read.
   gs://<bucket>/<prefix>/default.tfstate` at that same place; (6) the passphrase, local state, plan and `code/`
   deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
 - **Stages' states** (change `bootstrap-starts-stage-states`), after (5) and before (6): for
-  `2-project-factory` and `2-workloads`, `gcloud storage objects describe` of the state at the
+  `2-project-factory` and `2-github`, `gcloud storage objects describe` of the state at the
   stage's own place, found as stage 0's;
   only "not found" goes on (found: left as it is, no tofu call against it; any other answer
   stops). Then, in `code/states/<stage>/` (a `main.tf` with only an empty `gcs` backend), with
@@ -1322,7 +1322,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
   versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw`, and FAST's
-  `iac-github-rw` that stage 2 runs as once its state has moved (tackler#293), each write to the repository
+  `iac-github-rw` that stage 2 runs as, each write to the repository
   (`artifactregistry.writer`), act as `tackler-web` and hold stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
@@ -1332,7 +1332,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
   before the stage that deploys is applied, and stage 0 is always applied first.
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
-  (`tofu/2-workloads/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
+  (`tofu/2-github/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
   as `tackler-web`, at most one instance (the service's and the template's limit), with
   `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
   grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`

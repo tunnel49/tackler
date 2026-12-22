@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stage `2-workloads`' GitHub Projects: `config/github/projects.yaml` lists existing projects of the
+Stage `2-github`'s GitHub Projects: `config/github/projects.yaml` lists existing projects of the
 organization with their title and short description, and stage 2 keeps them so through Tackler's
 own provider, never creating or deleting a project and planning without calling GitHub.
 

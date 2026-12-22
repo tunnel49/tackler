@@ -15,7 +15,7 @@ variables {
   state_keys = {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
-    "2-workloads" = "t49-st2aaa"
+    "2-github"    = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -122,8 +122,8 @@ run "no_name_for_stage_0s_own_key" {
 
   variables {
     state_keys = {
-      "1-resman"    = "t49-st1aaa"
-      "2-workloads" = "t49-st2aaa"
+      "1-resman" = "t49-st1aaa"
+      "2-github" = "t49-st2aaa"
     }
   }
 
@@ -137,7 +137,7 @@ run "a_name_for_a_stage_that_doesnt_exist" {
     state_keys = {
       "0-org-setup" = "t49-st0aaa"
       "1-resman"    = "t49-st1aaa"
-      "2-workloads" = "t49-st2aaa"
+      "2-github"    = "t49-st2aaa"
       "3-nothing"   = "t49-st3aaa"
     }
   }

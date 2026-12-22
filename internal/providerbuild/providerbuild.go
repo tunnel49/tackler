@@ -25,7 +25,7 @@ const Source = "tunnel49.local/tackler/github"
 // both relative to the repository.
 const (
 	mainDir      = "cmd/terraform-provider-github"
-	versionsFile = "tofu/2-workloads/versions.tf"
+	versionsFile = "tofu/2-github/versions.tf"
 )
 
 // requirement is the provider's entry in versionsFile's required_providers: its source, then

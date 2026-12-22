@@ -41,26 +41,27 @@ locals {
   allowed_policies  = { for c, p in local.policies : c => p.rules[0].allow.values if can(p.rules[0].allow.values) }
 
   # The stages, in apply order, each with its own state key. Stage 1, 1-resman, folded into stage 0
-  # (tackler#175); its key stays (tackler#176).
+  # (tackler#175); its key stays (tackler#176). Each key here is part of the state key's address
+  # (google_kms_crypto_key.state), so stage 2-github keeps its former one, workloads.
   stages = {
     bootstrap         = "0-org-setup"
     resman            = "1-resman"
     "project-factory" = "2-project-factory"
-    workloads         = "2-workloads"
+    workloads         = "2-github"
   }
-  # Main's accounts that are left: stage 2-workloads's, until it moves to iac-github-* and its
-  # place in iac-stage-state (tackler#174).
+  # Main's accounts that are left: stage 2-github's from before its state moved to
+  # iac-stage-state, limited to its old state under the stage's former name (tackler#176 drops them).
   service_accounts = {
     for mode in ["ro", "rw"] : "workloads-${mode}" => {
       stage  = "workloads"
-      prefix = local.stages.workloads
+      prefix = "2-workloads"
       mode   = mode
     }
   }
 
   # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts): iac-<stage>-ro and -rw,
   # with FAST's display names. org is stage 0, pf the project factory, github the GitHub and
-  # sign-in stage (FAST has none; docs/fast.md), which still runs as tackler-workloads-*. Each
+  # sign-in stage (FAST has none; docs/fast.md), stage 2-github. Each
   # uses the state key of the stage it stands for.
   iac_stages = {
     org    = { stage = "bootstrap", title = "org setup" }

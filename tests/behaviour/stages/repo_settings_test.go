@@ -27,7 +27,7 @@ func TestEveryRepositoryDeletesMergedBranches(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Every repository deletes merged branches",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "every-repo-deletes-merged-branches.tftest.hcl",
 	})
 }
@@ -37,7 +37,7 @@ func TestEveryRepositoryTakesPullRequestsFromCollaboratorsOnly(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Every repository takes pull requests from collaborators only",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "every-repo-collaborators-only.tftest.hcl",
 	})
 }
@@ -47,7 +47,7 @@ func TestEachConfiguredRepositorysSettingsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Each configured repository's settings are planned",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "configured-repos.tftest.hcl",
 		repos: "tackler-and-loom.repos.yaml",
 	})
@@ -60,7 +60,7 @@ func TestEveryRepositorysMergeCommitsTakeThePullRequestsTitleAndDescription(t *t
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Every repository's merge commits take the pull request's title and description",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "every-repo-merge-commits.tftest.hcl",
 	})
 }
@@ -75,7 +75,7 @@ func TestATurnedOffSettingUpdatesInPlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "A turned-off setting updates in place",
-		stage:   "2-workloads",
+		stage:   "2-github",
 		file:    "setting-turned-off.tftest.hcl",
 		repos:   "tackler-and-loom.repos.yaml",
 		planRun: "plan_with_tackler_turned_off",
@@ -98,7 +98,7 @@ func TestARepositoryTakenOutIsDestroyedInThePlanTheOthersKept(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "A repository taken out is destroyed in the plan, the others kept",
-		stage:   "2-workloads",
+		stage:   "2-github",
 		file:    "repo-taken-out.tftest.hcl",
 		repos:   "tackler-and-loom.repos.yaml",
 		planRun: "plan_without_loom",
@@ -118,18 +118,18 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
 	api.SetRepoSettings("tunnel49/loom", githubapi.RepoSettings{DeleteBranchOnMerge: true})
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
 
 	// Applied with the test repositories.
-	s.plant("2-workloads", "tackler-and-loom.repos.yaml", "config/github/repos.yaml")
+	s.plant("2-github", "tackler-and-loom.repos.yaml", "config/github/repos.yaml")
 	s.must(append([]string{"apply"}, testInputs...)...)
 	if !api.RepoSettings("tunnel49/tackler").DeleteBranchOnMerge || api.RepoSettings("tunnel49/loom").DeleteBranchOnMerge {
 		t.Fatalf("after the first apply tackler %+v, loom %+v: want tackler on and loom off", api.RepoSettings("tunnel49/tackler"), api.RepoSettings("tunnel49/loom"))
 	}
 
 	// Applied again with loom taken out.
-	s.plant("2-workloads", "tackler-only.repos.yaml", "config/github/repos.yaml")
+	s.plant("2-github", "tackler-only.repos.yaml", "config/github/repos.yaml")
 	before := len(api.Requests())
 	s.must(append([]string{"apply"}, testInputs...)...)
 
@@ -154,7 +154,7 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	created := map[string]any{}

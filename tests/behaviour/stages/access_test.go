@@ -173,7 +173,7 @@ func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
 	})
 }
 
-// Requirement: Only stage 2-workloads's accounts are left of main's
+// Requirement: Only stage 2-github's accounts are left of main's
 
 // Scenario: tackler-workloads-rw reads and writes its own state
 func TestTacklerWorkloadsRwReadsAndWritesItsOwnState(t *testing.T) {

@@ -99,8 +99,8 @@ func TestAPlanLineThatLooksLikeAWorkflowCommandStaysText(t *testing.T) {
 func TestApplysPageIsInTheLogWhenApplied(t *testing.T) {
 	res := startStage2(t, stage2{})
 	wantStage2Applied(t, res)
-	logHolds(t, res.Stderr, "Stage 2-workloads: write access", "Write access: labels", "Read access only: planning, repos",
-		"Stage 2-workloads: applied",
+	logHolds(t, res.Stderr, "Stage 2-github: write access", "Write access: labels", "Read access only: planning, repos",
+		"Stage 2-github: applied",
 		"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.")
 	plainText(t, res.Stderr)
 }
@@ -109,7 +109,7 @@ func TestApplysPageIsInTheLogWhenApplied(t *testing.T) {
 func TestApplysUntaintedSectionIsInTheLog(t *testing.T) {
 	res := untaintApply(t, stage2{}, serviceAddr)
 	wantStage2Applied(t, res)
-	logHolds(t, res.Stderr, "Stage 2-workloads: untainted", "- "+serviceAddr)
+	logHolds(t, res.Stderr, "Stage 2-github: untainted", "- "+serviceAddr)
 	plainText(t, res.Stderr)
 }
 
@@ -122,7 +122,7 @@ func TestApplysNotAppliedSectionIsInTheLog(t *testing.T) {
 	}
 	res := startStage2(t, stage2{fresh: planOf(labelsBug(), bug)})
 	stage2Refused(t, res)
-	logHolds(t, res.Stderr, "Stage 2-workloads: not applied",
+	logHolds(t, res.Stderr, "Stage 2-github: not applied",
 		"Object: "+bugAddr+"; Approved plan: none; New plan: update; Attributes that differ: color",
 		"The state now records the live objects as Apply read them, so this plan ID can't be applied. "+
 			"Run Setup · Plan again: its plan shows the change they need, and its plan ID is the one to apply.")

@@ -47,7 +47,7 @@ config/              what to manage, as data: github/ (repos.yaml (exists), labe
                      made by stage 0), folders/<unit>/<name>.yaml one of its projects with its keys and GitHub
                      identities (stage 2-project-factory; weave/loom.yaml: Loom's sandbox key))
 tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (the
-                     unit projects), 2-workloads (modules/ inside;
+                     unit projects), 2-github (modules/ inside;
                      imports/<YYYY-MM-DD>-<name>.json: descriptions of objects to import, made
                      as a pull request needs them);
                      tofu/0-org-setup/ exists (versions, variables, locals, seed
@@ -65,7 +65,7 @@ tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (th
                      exists (versions, variables, main (reads tfvars/0-org-setup.auto.tfvars.json
                      in iac-outputs),
                      maintenance .tf; modules/unit, modules/project; lock file committed);
-                     tofu/2-workloads/ exists (versions, variables, providers (github one per
+                     tofu/2-github/ exists (versions, variables, providers (github one per
                      module, no default), main, maintenance, signin (the Cloud Run service)
                      .tf; modules/labels, modules/repos, modules/planning; lock file
                      committed: Tackler's provider version only, no hashes; google and random
@@ -161,7 +161,7 @@ differences and the plan: tackler#153.
   `imports`: address, ID, description path and its SHA-256, sorted by address) and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
   `GITHUB_REPOSITORY`) (stage 2 leaves out, with `-exclude`, each module whose App or the read-only
   App isn't ready: manifest, client ID, an enabled key version; the run page says what to do,
-  and the seal carries the modules left out in `2-workloads/left-out.json`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
+  and the seal carries the modules left out in `2-github/left-out.json`); given `UNTAINT_STAGE` and `UNTAINT` (plan.yaml's optional inputs
   `untaint-stage` and `untaint`, spec `stage-untaint`) it stops at an earlier stage with changes,
   checks each address is tainted in the named stage's state (`tofu state pull`, never shown),
   plans that stage against an untainted copy in a scratch copy of the stage (local backend,
@@ -245,7 +245,7 @@ differences and the plan: tackler#153.
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
   `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
   state to stage 0's place (`state-place.json`; its bucket found by label) under stage 0's key,
-  starts the empty states of `2-project-factory` and `2-workloads` at theirs (only if missing, never touched afterwards, each with its own stage's key),
+  starts the empty states of `2-project-factory` and `2-github` at theirs (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
   picked up by running it again), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the setup page's string
@@ -265,7 +265,7 @@ differences and the plan: tackler#153.
   `internal/githubprovider`; `cmd/build-provider` (Plan's and Apply's step before the sign-in:
   builds the provider from the checkout, `-trimpath -buildvcs=false`, into a packed mirror under
   `RUNNER_TEMP`, hands on `TF_CLI_CONFIG_FILE` through `GITHUB_ENV`), logic in
-  `internal/providerbuild` (also `Version`, read from `tofu/2-workloads/versions.tf`, the one
+  `internal/providerbuild` (also `Version`, read from `tofu/2-github/versions.tf`, the one
   source); `cmd/build-signin-image` (Plan's and Apply's step before the sign-in: builds
   `cmd/signin` reproducibly onto the base pinned in `internal/signinimage/base-image`, read
   anonymously by digest, into an OCI image layout under `RUNNER_TEMP`; hands on `SIGNIN_IMAGE`
@@ -343,7 +343,7 @@ differences and the plan: tackler#153.
   provider checks a grant member's form at plan), and `tackler-web`'s (`google_service_account.web`)
   `email` and `name` (the provider checks a service account grant's `service_account_id` form),
   and every file that plans the whole stage gives `alert_email`.
-  `tofu/2-workloads/` (the sign-in service in signin.tf: its plan fails when
+  `tofu/2-github/` (the sign-in service in signin.tf: its plan fails when
   `config/github/apps/signin.json`'s callback isn't the service's address, so the harness gives
   stage 2's copy the test inputs' callback; GitHub through Tackler's provider; labels from
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
@@ -354,7 +354,7 @@ differences and the plan: tackler#153.
   source); `tofu/2-project-factory/` (unit projects from `config/gcp/project-factory/`,
   `modules/unit` → `modules/project` (random kept ID, `prevent_destroy`, APIs never turned
   off); its one data source reads `tfvars/0-org-setup.auto.tfvars.json` from the bucket its
-  input `outputs_bucket` names, a unit not handed on is a named warning). For stage 2-workloads the
+  input `outputs_bucket` names, a unit not handed on is a named warning). For stage 2-github the
   harness serves the provider in-process (`reattach`) and gives stage 2's tofu a CLI configuration
   with an empty mirror for `tunnel49.local/*/*` (others direct, or from the filesystem mirror a
   local `TF_CLI_CONFIG_FILE` names), for `mock_provider "github"`; `liveStage` runs plain

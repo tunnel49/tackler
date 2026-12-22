@@ -13,7 +13,7 @@ variables {
     "0-org-setup"       = "t49-st0aaa"
     "1-resman"          = "t49-st1aaa"
     "2-project-factory" = "t49-stpfaa"
-    "2-workloads"       = "t49-st2aaa"
+    "2-github"          = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -119,7 +119,7 @@ run "kept_objects_are_named_from_the_inputs" {
     error_message = "the key ring is not t49-ringaa in europe-north1 of t49-seedaa (from kms_key_ring)"
   }
   assert {
-    condition     = try(tomap({ for k in google_kms_crypto_key.state : k.name => lookup(k.labels, "tackler-role", "") }) == tomap({ "t49-st0aaa" = "state-0-org-setup", "t49-st1aaa" = "state-1-resman", "t49-stpfaa" = "state-2-project-factory", "t49-st2aaa" = "state-2-workloads" }), false)
+    condition     = try(tomap({ for k in google_kms_crypto_key.state : k.name => lookup(k.labels, "tackler-role", "") }) == tomap({ "t49-st0aaa" = "state-0-org-setup", "t49-st1aaa" = "state-1-resman", "t49-stpfaa" = "state-2-project-factory", "t49-st2aaa" = "state-2-github" }), false)
     error_message = "the state keys are not t49-st0aaa, t49-st1aaa and t49-st2aaa, labelled tackler-role=state-<stage directory>"
   }
   assert {

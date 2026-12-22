@@ -53,12 +53,12 @@ func TestNoStageCodeWritesToGandi(t *testing.T) {
 func TestNoStageCodeWritesToGandiRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []planted{
-		{"a record set in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
-		{"a zone's whole record list in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource \"gandi_livedns_domain\" \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
-		{"a domain's settings in stage code", "tofu/2-workloads/planted.tf",
-			"resource   \"gandi_domain\"   \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/planted.tf"},
+		{"a record set in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
+		{"a zone's whole record list in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource \"gandi_livedns_domain\" \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
+		{"a domain's settings in stage code", "tofu/2-github/planted.tf",
+			"resource   \"gandi_domain\"   \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-github/planted.tf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -87,8 +87,8 @@ func TestOrganizationPoliciesAreWrittenOneRulePerObjectRefusesAPlantedOne(t *tes
 	for _, c := range []planted{
 		{"an organization's policy through the older API in stage code", "tofu/0-org-setup/planted.tf",
 			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-org-setup/planted.tf"},
-		{"a folder's policy through the older API in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
+		{"a folder's policy through the older API in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
 		{"a project's policy through the older API in stage code", "tofu/2-project-factory/planted.tf",
 			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-project-factory/planted.tf"},
 	} {

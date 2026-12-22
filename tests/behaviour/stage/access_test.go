@@ -41,7 +41,7 @@ var roStages = func() []roStage {
 	for _, s := range []struct {
 		n          int
 		short, tag string
-	}{{0, "org-setup", "0"}, {2, "project-factory", "pf"}, {2, "workloads", "2"}} {
+	}{{0, "org-setup", "0"}, {2, "project-factory", "pf"}, {2, "github", "2"}} {
 		out = append(out, roStage{
 			n:       s.n,
 			name:    fmt.Sprintf("%d-%s", s.n, s.short),

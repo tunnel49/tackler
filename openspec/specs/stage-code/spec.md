@@ -110,26 +110,26 @@ provider configuration SHALL be without a module's name (no default). The stage 
 fail on code that breaks this.
 
 #### Scenario: The labels module holds only the labels credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the module `labels` is given exactly one GitHub provider configuration, whose token is the input `token_labels` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
 #### Scenario: The repos module holds only the repos credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the module `repos` is given exactly one GitHub provider configuration, whose token is the input `token_repos` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
 #### Scenario: The planning module holds only the planning credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the module `planning` is given exactly one GitHub provider configuration, whose token is the input `token_planning` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
 #### Scenario: Stage 2 has no default GitHub provider configuration
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** every GitHub provider configuration has an alias, which names the module it is given to
 
 #### Scenario: Code that would borrow a credential fails the check
-- **WHEN** the stage tests check copies of `tofu/2-workloads/` with, in turn, a `github_label` resource in the stage's own code outside any module, a module with a `github_label` resource called without a provider configuration, a GitHub provider configuration without an alias, and the labels configuration's token set to the input `token_repos`
+- **WHEN** the stage tests check copies of `tofu/2-github/` with, in turn, a `github_label` resource in the stage's own code outside any module, a module with a `github_label` resource called without a provider configuration, a GitHub provider configuration without an alias, and the labels configuration's token set to the input `token_repos`
 - **THEN** each time the check fails, naming the planted resource, module or configuration
 
 #### Scenario: The projects' module holds no GitHub credential
@@ -141,7 +141,7 @@ Every token input of stage 2 SHALL be ephemeral and sensitive, so no token is ke
 plan or in the state.
 
 #### Scenario: The labels token is ephemeral
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the input `token_labels` is declared with `ephemeral = true` and `sensitive = true`, and so is every other input whose name starts with `token_`
 
 ### Requirement: Stage 0 makes the sign-in App's secret, never a version
@@ -163,8 +163,8 @@ bootstrap run, whose key isn't on the key ring yet) SHALL take that name; a key 
 keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage that doesn't exist.
 
 #### Scenario: A state key the inputs don't name is named anew
-- **WHEN** stage 0 is applied with stand-in providers and the test inputs but no state key name for `2-workloads`, then planned again the same way
-- **THEN** the state key of `2-workloads` is named `t49-` and six lowercase letters or digits, labelled `tackler-role=state-2-workloads`
+- **WHEN** stage 0 is applied with stand-in providers and the test inputs but no state key name for `2-github`, then planned again the same way
+- **THEN** the state key of `2-github` is named `t49-` and six lowercase letters or digits, labelled `tackler-role=state-2-github`
 - **AND** a second plan keeps that name
 
 #### Scenario: Stage 0's own key must be named

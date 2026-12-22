@@ -26,7 +26,7 @@ func TestEachConfiguredProjectIsPlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "Each configured project is planned",
-		stage:    "2-workloads",
+		stage:    "2-github",
 		file:     "configured-projects.tftest.hcl",
 		projects: "board-and-plain.projects.yaml",
 	})
@@ -37,7 +37,7 @@ func TestTheWeaveProjectIsConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The Weave project is configured",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "weave-project-configured.tftest.hcl",
 	})
 }
@@ -50,7 +50,7 @@ func TestANewTitleUpdatesInPlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "A new title updates in place",
-		stage:    "2-workloads",
+		stage:    "2-github",
 		file:     "new-project-title.tftest.hcl",
 		projects: "board-and-plain.projects.yaml",
 		planRun:  "plan_with_the_new_title",
@@ -75,16 +75,16 @@ func TestAProjectTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetProject("tunnel49", githubapi.Project{Number: 7, Title: "Old"})
 	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Old"})
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
 
-	s.plant("2-workloads", "board-and-plain.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-and-plain.projects.yaml", "config/github/projects.yaml")
 	s.must(apply...)
 	if p, _ := api.ProjectNumbered("tunnel49", 8); p.Title != "Plain" {
 		t.Fatalf("after the first apply project 8 is titled %q, want Plain", p.Title)
 	}
 
-	s.plant("2-workloads", "board-only.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-only.projects.yaml", "config/github/projects.yaml")
 	before := len(api.Requests())
 	s.must(apply...)
 
@@ -113,7 +113,7 @@ func noWrite(t *testing.T, requests []githubapi.Request) {
 func TestProjectsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	got := labelChange(t, s.changes("plan"), weaveProject).Change
@@ -130,7 +130,7 @@ func TestProjectsArePlannedWithNoRequestToGitHub(t *testing.T) {
 // describedWeave is the repository's description of the Weave project.
 func describedWeave(t *testing.T) importdesc.Description {
 	t.Helper()
-	descs, problems, err := importdesc.Read(root, "tofu/2-workloads")
+	descs, problems, err := importdesc.Read(root, "tofu/2-github")
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
@@ -139,7 +139,7 @@ func describedWeave(t *testing.T) importdesc.Description {
 			return d
 		}
 	}
-	t.Fatalf("tofu/2-workloads/imports/ holds no description of %s", weaveProject)
+	t.Fatalf("tofu/2-github/imports/ holds no description of %s", weaveProject)
 	return importdesc.Description{}
 }
 
@@ -148,7 +148,7 @@ func describedWeave(t *testing.T) importdesc.Description {
 func TestTheDescribedWeaveProjectPlansNoChange(t *testing.T) {
 	t.Parallel()
 	desc := describedWeave(t)
-	s := newLiveStage(t, "2-workloads", githubapi.New(t), "")
+	s := newLiveStage(t, "2-github", githubapi.New(t), "")
 	empty := `{"version":4,"terraform_version":"1.13.0","serial":1,"lineage":"weave-project-test","outputs":{},"resources":[]}`
 	seeded, err := stage.Seed([]byte(empty), []importdesc.Description{desc})
 	if err != nil {
@@ -188,8 +188,8 @@ func TestTheWeaveProjectIsImportedWithoutAWrite(t *testing.T) {
 	}
 	desc.Attributes["id"] = id
 
-	s := newLiveStage(t, "2-workloads", api, "")
-	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-workloads", "maintenance.tf"))
+	s := newLiveStage(t, "2-github", api, "")
+	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))
 	if err != nil {
 		t.Fatal(err)
 	}

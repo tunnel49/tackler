@@ -70,8 +70,8 @@ type Rule struct {
 	// Prefix makes Args match any argv that starts with Args; otherwise argv must equal Args.
 	Prefix bool `json:"prefix,omitempty"`
 	// Dir, when set, makes the rule match only calls whose working directory ends with this
-	// slash-separated path, compared by whole path elements ("tofu/2-workloads" matches
-	// /w/tofu/2-workloads, not /w/tofu/12-workloads). Empty matches any directory.
+	// slash-separated path, compared by whole path elements ("tofu/2-github" matches
+	// /w/tofu/2-github, not /w/tofu/12-github). Empty matches any directory.
 	Dir string `json:"dir,omitempty"`
 	// Last, when set, makes the rule match only calls whose last argument is Last.
 	Last string `json:"last,omitempty"`

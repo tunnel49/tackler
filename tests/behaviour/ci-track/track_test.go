@@ -95,7 +95,7 @@ func wantTrack(t *testing.T, scenario string, res inproc.Result, track string) {
 	}
 }
 
-// stage2Maintenance is tofu/2-workloads/maintenance.tf before the pull request: comments only.
+// stage2Maintenance is tofu/2-github/maintenance.tf before the pull request: comments only.
 const stage2Maintenance = `# State maintenance of stage 2.
 # Blocks are dated.
 
@@ -111,10 +111,10 @@ moved {
 
 // addsRename is git's diff of a pull request that adds renameBlock to stage 2's maintenance.tf
 // (lines 4 to 8).
-const addsRename = `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+const addsRename = `diff --git a/tofu/2-github/maintenance.tf b/tofu/2-github/maintenance.tf
 index 3b18e51..8d1f2a4 100644
---- a/tofu/2-workloads/maintenance.tf
-+++ b/tofu/2-workloads/maintenance.tf
+--- a/tofu/2-github/maintenance.tf
++++ b/tofu/2-github/maintenance.tf
 @@ -3,0 +4,5 @@
 +# 2026-12-14: rename tackler:smoke
 +moved {
@@ -126,9 +126,9 @@ index 3b18e51..8d1f2a4 100644
 // Scenario: A pull request that adds a block to a maintenance.tf
 func TestAPullRequestThatAddsABlockToAMaintenanceTf(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantTrack(t, "A pull request that adds a block to a maintenance.tf", res, "maintenance")
 }
@@ -146,9 +146,9 @@ index 5e1c2a0..7a9d3b1 100644
 // Scenario: The normal track is handed on
 func TestTheNormalTrackIsHandedOn(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf") + modified("go.mod"),
+		listing: modified("tofu/2-github/maintenance.tf") + modified("go.mod"),
 		diff:    addsRename + changesGoMod,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock, "go.mod": "module x\n\ngo 1.27.5\n"},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock, "go.mod": "module x\n\ngo 1.27.5\n"},
 	})
 	wantTrack(t, "The normal track is handed on", res, "normal")
 }
@@ -166,9 +166,9 @@ index 0c1d2e3..4f5a6b7 100644
 // Scenario: A pull request that also changes another file
 func TestAPullRequestThatAlsoChangesAnotherFile(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf") + modified("config/github/labels.yaml"),
+		listing: modified("tofu/2-github/maintenance.tf") + modified("config/github/labels.yaml"),
 		diff:    addsRename + changesLabels,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantTrack(t, "A pull request that also changes another file", res, "normal")
 }
@@ -176,12 +176,12 @@ func TestAPullRequestThatAlsoChangesAnotherFile(t *testing.T) {
 // Scenario: A maintenance.tf outside tofu/ is another file
 func TestAMaintenanceTfOutsideTofuIsAnotherFile(t *testing.T) {
 	res := decide(t, decision{
-		listing: added("tests/behaviour/stages/2-workloads/maintenance.tf"),
-		diff: `diff --git a/tests/behaviour/stages/2-workloads/maintenance.tf b/tests/behaviour/stages/2-workloads/maintenance.tf
+		listing: added("tests/behaviour/stages/2-github/maintenance.tf"),
+		diff: `diff --git a/tests/behaviour/stages/2-github/maintenance.tf b/tests/behaviour/stages/2-github/maintenance.tf
 new file mode 100644
 index 0000000..8d1f2a4
 --- /dev/null
-+++ b/tests/behaviour/stages/2-workloads/maintenance.tf
++++ b/tests/behaviour/stages/2-github/maintenance.tf
 @@ -0,0 +1,5 @@
 +# 2026-12-14: rename tackler:smoke
 +moved {
@@ -189,7 +189,7 @@ index 0000000..8d1f2a4
 +  to   = module.labels.github_label.this["tackler/tackler:proof"]
 +}
 `,
-		files: map[string]string{"tests/behaviour/stages/2-workloads/maintenance.tf": renameBlock},
+		files: map[string]string{"tests/behaviour/stages/2-github/maintenance.tf": renameBlock},
 	})
 	wantTrack(t, "A maintenance.tf outside tofu/ is another file", res, "normal")
 }
@@ -197,12 +197,12 @@ index 0000000..8d1f2a4
 // Scenario: A pull request that adds a new maintenance.tf
 func TestAPullRequestThatAddsANewMaintenanceTf(t *testing.T) {
 	res := decide(t, decision{
-		listing: added("tofu/2-workloads/modules/labels/maintenance.tf"),
-		diff: `diff --git a/tofu/2-workloads/modules/labels/maintenance.tf b/tofu/2-workloads/modules/labels/maintenance.tf
+		listing: added("tofu/2-github/modules/labels/maintenance.tf"),
+		diff: `diff --git a/tofu/2-github/modules/labels/maintenance.tf b/tofu/2-github/modules/labels/maintenance.tf
 new file mode 100644
 index 0000000..9a8b7c6
 --- /dev/null
-+++ b/tofu/2-workloads/modules/labels/maintenance.tf
++++ b/tofu/2-github/modules/labels/maintenance.tf
 @@ -0,0 +1,5 @@
 +# 2026-12-14: rename tackler:smoke
 +moved {
@@ -210,7 +210,7 @@ index 0000000..9a8b7c6
 +  to   = github_label.this["tackler/tackler:proof"]
 +}
 `,
-		files: map[string]string{"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
+		files: map[string]string{"tofu/2-github/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
 moved {
   from = github_label.this["tackler/tackler:smoke"]
   to   = github_label.this["tackler/tackler:proof"]
@@ -224,7 +224,7 @@ moved {
 func TestAPullRequestThatChangesNoFile(t *testing.T) {
 	res := decide(t, decision{
 		diff:  "",
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance},
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance},
 	})
 	wantTrack(t, "A pull request that changes no file", res, "normal")
 }
@@ -235,7 +235,7 @@ func TestAPullRequestThatChangesNoFile(t *testing.T) {
 // request left its base branch, base...head, leaves it out.)
 func TestChangesOnTheBaseBranchSinceThePullRequestLeftItDontCount(t *testing.T) {
 	both := fakecli.Answer{Stdout: addsRename + changesGoMod}
-	bothListed := fakecli.Answer{Stdout: modified("tofu/2-workloads/maintenance.tf") + modified("go.mod")}
+	bothListed := fakecli.Answer{Stdout: modified("tofu/2-github/maintenance.tf") + modified("go.mod")}
 	direct := func(rev ...string) []fakecli.Rule {
 		return []fakecli.Rule{
 			fakecli.Exact(bothListed, "git", append(append([]string{}, list[:len(list)-1]...), rev...)...),
@@ -243,9 +243,9 @@ func TestChangesOnTheBaseBranchSinceThePullRequestLeftItDontCount(t *testing.T) 
 		}
 	}
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 		rules:   append(direct(base+".."+head), direct(base, head)...),
 	})
 	wantTrack(t, "Changes on the base branch since the pull request left it don't count", res, "maintenance")
@@ -255,7 +255,7 @@ func TestChangesOnTheBaseBranchSinceThePullRequestLeftItDontCount(t *testing.T) 
 func TestGitCantReadTheBaseCommit(t *testing.T) {
 	const message = "fatal: bad object 1111111111111111111111111111111111111111"
 	res := decide(t, decision{
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance},
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance},
 		rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "standard output, never shown\n", Stderr: message + "\n", Exit: 128}, "git", "diff")},
 	})
 	if res.Code == 0 {
@@ -288,12 +288,12 @@ const stage1Maintenance = "# State maintenance of stage 1.\n"
 // Scenario: Added blocks pass
 func TestAddedBlocksPass(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed) + modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-project-factory/maintenance.tf") + added(auditDescribed) + modified("tofu/2-github/maintenance.tf"),
 		diff:    addsAuditBlock + addsFile(auditDescribed, auditDescription) + addsRename,
 		files: map[string]string{
 			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + auditBlock,
 			auditDescribed:                          auditDescription,
-			"tofu/2-workloads/maintenance.tf":       stage2Maintenance + renameBlock,
+			"tofu/2-github/maintenance.tf":          stage2Maintenance + renameBlock,
 		},
 	})
 	wantTrack(t, "Added blocks pass", res, "maintenance")
@@ -324,12 +324,12 @@ func wantRefused(t *testing.T, scenario string, res inproc.Result, want ...strin
 // Scenario: A removed line is refused
 func TestARemovedLineIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		// Before: stage2Maintenance, then "# Renames go here." and "# An old note." (line 5).
-		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+		diff: `diff --git a/tofu/2-github/maintenance.tf b/tofu/2-github/maintenance.tf
 index 3b18e51..8d1f2a4 100644
---- a/tofu/2-workloads/maintenance.tf
-+++ b/tofu/2-workloads/maintenance.tf
+--- a/tofu/2-github/maintenance.tf
++++ b/tofu/2-github/maintenance.tf
 @@ -5 +5,5 @@
 -# An old note.
 +# 2026-12-14: rename tackler:smoke
@@ -338,29 +338,29 @@ index 3b18e51..8d1f2a4 100644
 +  to   = module.labels.github_label.this["tackler/tackler:proof"]
 +}
 `,
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + "# Renames go here.\n" + renameBlock},
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + "# Renames go here.\n" + renameBlock},
 	})
-	wantRefused(t, "A removed line is refused", res, "tofu/2-workloads/maintenance.tf:5", "a maintenance pull request only adds")
+	wantRefused(t, "A removed line is refused", res, "tofu/2-github/maintenance.tf:5", "a maintenance pull request only adds")
 }
 
 // Scenario: A changed line is refused
 func TestAChangedLineIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		// Before: stage2Maintenance, "# Renames go here.", a blank line and renameBlock, whose
 		// to line is line 9.
-		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+		diff: `diff --git a/tofu/2-github/maintenance.tf b/tofu/2-github/maintenance.tf
 index 3b18e51..8d1f2a4 100644
---- a/tofu/2-workloads/maintenance.tf
-+++ b/tofu/2-workloads/maintenance.tf
+--- a/tofu/2-github/maintenance.tf
++++ b/tofu/2-github/maintenance.tf
 @@ -9 +9 @@
 -  to   = module.labels.github_label.this["tackler/tackler:proof"]
 +  to   = module.labels.github_label.this["tackler/tackler:canary"]
 `,
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + "# Renames go here.\n\n" +
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + "# Renames go here.\n\n" +
 			strings.Replace(renameBlock, "tackler:proof", "tackler:canary", 1)},
 	})
-	wantRefused(t, "A changed line is refused", res, "tofu/2-workloads/maintenance.tf:9", "a maintenance pull request only adds")
+	wantRefused(t, "A changed line is refused", res, "tofu/2-github/maintenance.tf:9", "a maintenance pull request only adds")
 }
 
 // Scenario: A deleted maintenance.tf is refused
@@ -382,27 +382,27 @@ index 6a7b8c9..0000000
 // Scenario: A renamed maintenance.tf is refused
 func TestARenamedMaintenanceTfIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: renamed("tofu/2-workloads/maintenance.tf", "tofu/2-workloads/modules/labels/maintenance.tf"),
-		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/modules/labels/maintenance.tf
+		listing: renamed("tofu/2-github/maintenance.tf", "tofu/2-github/modules/labels/maintenance.tf"),
+		diff: `diff --git a/tofu/2-github/maintenance.tf b/tofu/2-github/modules/labels/maintenance.tf
 similarity index 100%
-rename from tofu/2-workloads/maintenance.tf
-rename to tofu/2-workloads/modules/labels/maintenance.tf
+rename from tofu/2-github/maintenance.tf
+rename to tofu/2-github/modules/labels/maintenance.tf
 `,
-		files: map[string]string{"tofu/2-workloads/modules/labels/maintenance.tf": stage2Maintenance},
+		files: map[string]string{"tofu/2-github/modules/labels/maintenance.tf": stage2Maintenance},
 	})
 	wantRefused(t, "A renamed maintenance.tf is refused", res,
-		"tofu/2-workloads/maintenance.tf", "tofu/2-workloads/modules/labels/maintenance.tf", "a maintenance pull request renames no file")
+		"tofu/2-github/maintenance.tf", "tofu/2-github/modules/labels/maintenance.tf", "a maintenance pull request renames no file")
 }
 
 // Scenario: A changed file mode is refused
 func TestAChangedFileModeIsRefused(t *testing.T) {
 	res := decide(t, decision{
-		listing: ":100644 100755 3b18e51 8d1f2a4 M\x00tofu/2-workloads/maintenance.tf\x00",
+		listing: ":100644 100755 3b18e51 8d1f2a4 M\x00tofu/2-github/maintenance.tf\x00",
 		diff: strings.Replace(addsRename, "index 3b18e51..8d1f2a4 100644\n",
 			"old mode 100644\nnew mode 100755\nindex 3b18e51..8d1f2a4\n", 1),
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
-	wantRefused(t, "A changed file mode is refused", res, "tofu/2-workloads/maintenance.tf", "a maintenance pull request changes no file mode")
+	wantRefused(t, "A changed file mode is refused", res, "tofu/2-github/maintenance.tf", "a maintenance pull request changes no file mode")
 }
 
 // Scenario: A line added inside a block already there is refused
@@ -461,29 +461,29 @@ import {
 func TestAnAddedBlockThatBreaksARuleIsRefused(t *testing.T) {
 	undated := strings.SplitN(renameBlock, "\n", 2)[1]
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
-		diff: `diff --git a/tofu/2-workloads/maintenance.tf b/tofu/2-workloads/maintenance.tf
+		listing: modified("tofu/2-github/maintenance.tf"),
+		diff: `diff --git a/tofu/2-github/maintenance.tf b/tofu/2-github/maintenance.tf
 index 3b18e51..8d1f2a4 100644
---- a/tofu/2-workloads/maintenance.tf
-+++ b/tofu/2-workloads/maintenance.tf
+--- a/tofu/2-github/maintenance.tf
++++ b/tofu/2-github/maintenance.tf
 @@ -2,0 +3,4 @@
 +moved {
 +  from = module.labels.github_label.this["tackler/tackler:smoke"]
 +  to   = module.labels.github_label.this["tackler/tackler:proof"]
 +}
 `,
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": "# State maintenance of stage 2.\n\n" + undated},
+		files: map[string]string{"tofu/2-github/maintenance.tf": "# State maintenance of stage 2.\n\n" + undated},
 	})
-	wantRefused(t, "An added block that breaks a rule is refused", res, "tofu/2-workloads/maintenance.tf:3", "# YYYY-MM-DD:")
+	wantRefused(t, "An added block that breaks a rule is refused", res, "tofu/2-github/maintenance.tf:3", "# YYYY-MM-DD:")
 }
 
 // Scenario: A maintenance.tf the pull request didn't touch is checked too
 func TestAMaintenanceTfThePullRequestDidntTouchIsCheckedToo(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
 		files: map[string]string{
-			"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock,
+			"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock,
 			"tofu/2-project-factory/maintenance.tf": stage1Maintenance + `
 import {
   to = google_folder.unit["weave"]
@@ -500,16 +500,16 @@ func TestOpenTofuCantReadAMaintenanceTf(t *testing.T) {
 	const message = "Error: Unclosed configuration block"
 	unclosed := strings.TrimSuffix(renameBlock, "}\n")
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    strings.TrimSuffix(strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -3,0 +4,4 @@", 1), "+}\n"),
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + unclosed},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + unclosed},
 		rules: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{
 			Stdout: "standard output, never shown\n",
-			Stderr: "\n" + message + "\n\n  on tofu/2-workloads/maintenance.tf line 5, in moved:\n   5: moved {\n\nThere is no closing brace for this block before the end of the file.\n",
+			Stderr: "\n" + message + "\n\n  on tofu/2-github/maintenance.tf line 5, in moved:\n   5: moved {\n\nThere is no closing brace for this block before the end of the file.\n",
 			Exit:   2,
 		}, "tofu", "fmt")},
 	})
-	wantRefused(t, "OpenTofu can't read a maintenance.tf", res, message, "tofu/2-workloads/maintenance.tf")
+	wantRefused(t, "OpenTofu can't read a maintenance.tf", res, message, "tofu/2-github/maintenance.tf")
 	if strings.Contains(res.Stdout+res.Stderr, "never shown") {
 		t.Errorf("OpenTofu's standard output reached the log:\n%s%s", res.Stdout, res.Stderr)
 	}
@@ -519,17 +519,17 @@ func TestOpenTofuCantReadAMaintenanceTf(t *testing.T) {
 			read[c.Args[len(c.Args)-1]] = true
 		}
 	}
-	if !read["tofu/2-workloads/maintenance.tf"] {
-		t.Errorf("OpenTofu didn't read tofu/2-workloads/maintenance.tf; calls: %v", res.Calls)
+	if !read["tofu/2-github/maintenance.tf"] {
+		t.Errorf("OpenTofu didn't read tofu/2-github/maintenance.tf; calls: %v", res.Calls)
 	}
 }
 
 // Scenario: A valid maintenance pull request passes without the heavy steps
 func TestAValidMaintenancePullRequestPassesWithoutTheHeavySteps(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantTrack(t, "A valid maintenance pull request passes without the heavy steps", res, "maintenance")
 	for _, c := range res.Calls {
@@ -542,14 +542,14 @@ func TestAValidMaintenancePullRequestPassesWithoutTheHeavySteps(t *testing.T) {
 // Scenario: The added blocks are listed
 func TestTheAddedBlocksAreListed(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantTrack(t, "The added blocks are listed", res, "maintenance")
 	for _, want := range []string{
 		"maintenance pull request",
-		"tofu/2-workloads/maintenance.tf",
+		"tofu/2-github/maintenance.tf",
 		"moved",
 		`module.labels.github_label.this["tackler/tackler:smoke"]`,
 		`module.labels.github_label.this["tackler/tackler:proof"]`,
@@ -572,9 +572,9 @@ moved {
 `
 	// kept is lines 4 to 9 before and after; the rename is added on lines 10 to 14.
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    strings.Replace(addsRename, "@@ -3,0 +4,5 @@", "@@ -9,0 +10,5 @@", 1),
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + kept + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + kept + renameBlock},
 	})
 	wantTrack(t, "Blocks already there are not listed", res, "maintenance")
 	if !strings.Contains(res.Summary, `module.labels.github_label.this["tackler/tackler:proof"]`) {
@@ -590,7 +590,7 @@ moved {
 // Scenario: A file whose name git quotes is another file
 func TestAFileWhoseNameGitQuotesIsAnotherFile(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf") + added("cmd/é.go"),
+		listing: modified("tofu/2-github/maintenance.tf") + added("cmd/é.go"),
 		diff: addsRename + `diff --git "a/cmd/\303\251.go" "b/cmd/\303\251.go"
 new file mode 100644
 index 0000000..5e1c2a0
@@ -599,7 +599,7 @@ index 0000000..5e1c2a0
 @@ -0,0 +1 @@
 +package main
 `,
-		files: map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock, "cmd/é.go": "package main\n"},
+		files: map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock, "cmd/é.go": "package main\n"},
 	})
 	wantTrack(t, "A file whose name git quotes is another file", res, "normal")
 }
@@ -803,9 +803,9 @@ func TestTheAddedDescriptionsAreListedWithABacktick(t *testing.T) {
 // Scenario: ci's maintenance listing is in the log
 func TestCisMaintenanceListingIsInTheLog(t *testing.T) {
 	res := decide(t, decision{
-		listing: modified("tofu/2-workloads/maintenance.tf"),
+		listing: modified("tofu/2-github/maintenance.tf"),
 		diff:    addsRename,
-		files:   map[string]string{"tofu/2-workloads/maintenance.tf": stage2Maintenance + renameBlock},
+		files:   map[string]string{"tofu/2-github/maintenance.tf": stage2Maintenance + renameBlock},
 	})
 	wantTrack(t, "ci's maintenance listing is in the log", res, "maintenance")
 	var heading, skipped, block bool
@@ -813,7 +813,7 @@ func TestCisMaintenanceListingIsInTheLog(t *testing.T) {
 		l = strings.TrimSpace(l)
 		heading = heading || l == "ci: maintenance pull request"
 		skipped = skipped || l == "The build and the acceptance tests are skipped. The blocks and descriptions it adds:"
-		block = block || strings.HasPrefix(l, "- tofu/2-workloads/maintenance.tf:") && strings.Contains(l,
+		block = block || strings.HasPrefix(l, "- tofu/2-github/maintenance.tf:") && strings.Contains(l,
 			`: moved from module.labels.github_label.this["tackler/tackler:smoke"] to module.labels.github_label.this["tackler/tackler:proof"] — 2026-12-14: rename tackler:smoke`)
 		if strings.HasPrefix(l, "#") || strings.Contains(l, "`") {
 			t.Errorf("the log holds the Markdown line %q, want plain text", l)

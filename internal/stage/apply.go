@@ -121,7 +121,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	var write []string
 	var readCreds map[string]string
 	var left []LeftOut // the modules the approved plan left out, left out again
-	if stage == workloads {
+	if stage == githubStage {
 		if left, err = readLeftOut(j.path(filepath.Join(dir, planid.LeftOutName))); err != nil {
 			return stop(stderr, cantRead+": "+err.Error())
 		}
@@ -263,7 +263,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	// The image the agreed plan deploys is pushed before OpenTofu applies, with the stage's
 	// read-write access (design.md Decision 6 of signin-deploy).
-	if stage == workloads {
+	if stage == githubStage {
 		if err := pushImages(fresh, cfg.image, seed, j.registry, token); err != nil {
 			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
 		}
@@ -447,7 +447,7 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"PLANNED_GENERATION", c.generation}, {"GITHUB_STEP_SUMMARY", c.summary},
 	}
-	if stage == workloads {
+	if stage == githubStage {
 		c.api, c.owner = get("GITHUB_API_URL"), get("GITHUB_REPOSITORY_OWNER")
 		c.image.Dir, c.image.Digest = get("SIGNIN_IMAGE_LAYOUT"), get("SIGNIN_IMAGE")
 		required = append(required, []struct{ name, value string }{
@@ -481,7 +481,7 @@ func applySettings(root, stage string, get func(string) string) (applyConfig, []
 	problems = append(problems, bad...)
 	c.imports, bad = addressList(get, "IMPORTS")
 	problems = append(problems, bad...)
-	if stage == workloads {
+	if stage == githubStage {
 		problems = append(problems, c.checkStage2(root)...)
 	}
 	return c, problems

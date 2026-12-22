@@ -42,7 +42,7 @@ resource "google_cloud_run_v2_service" "tackler" {
 
   labels = {
     "managed-by"    = "tackler"
-    "tackler-stage" = "2-workloads"
+    "tackler-stage" = "2-github"
   }
 
   # Anyone on the internet may call it, with no IAM check and no grant to allUsers (the
