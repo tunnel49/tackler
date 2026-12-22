@@ -1,6 +1,7 @@
 package githubapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +38,7 @@ type repository struct {
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its
-// merge settings (delete_branch_on_merge), as GitHub does for a token without the contents
+// merge settings (delete_branch_on_merge and what merge commits take), as GitHub does for a token without the contents
 // permissions; the settings are kept, and RepoSettings still shows them.
 func (s *Server) HideMergeSettings(repo string) {
 	s.mu.Lock()
@@ -51,6 +52,9 @@ type RepoSettings struct {
 	// PullRequestCreationPolicy says who may open pull requests: all (also when empty, as a new
 	// repository has it) or collaborators_only.
 	PullRequestCreationPolicy string
+	// What squash and merge commits take; GitHub's defaults when empty.
+	SquashMergeCommitTitle, SquashMergeCommitMessage string
+	MergeCommitTitle, MergeCommitMessage             string
 }
 
 // SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a
@@ -281,13 +285,18 @@ func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 		return
 	}
 	if repo.mergeHidden {
-		delete(answer, "delete_branch_on_merge")
+		for _, setting := range []string{"delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message", "merge_commit_title", "merge_commit_message"} {
+			delete(answer, setting)
+		}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
 
 // errUnknownField is a field of a PATCH the fake doesn't keep.
 var errUnknownField = errors.New("unknown field")
+
+// errMessageAlone is a merge commit message sent without its title.
+var errMessageAlone = errors.New("a commit message without its title")
 
 // errUnknownPolicy is a pull_request_creation_policy GitHub doesn't have.
 var errUnknownPolicy = errors.New("unknown pull request creation policy")
@@ -317,6 +326,19 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 			err = json.Unmarshal(raw, &edited.PullRequestCreationPolicy)
 			if p := edited.PullRequestCreationPolicy; err == nil && p != "all" && p != "collaborators_only" {
 				err = errUnknownPolicy
+			}
+		case "squash_merge_commit_title":
+			err = json.Unmarshal(raw, &edited.SquashMergeCommitTitle)
+		case "merge_commit_title":
+			err = json.Unmarshal(raw, &edited.MergeCommitTitle)
+		case "squash_merge_commit_message", "merge_commit_message":
+			// GitHub refuses a message sent without its title.
+			if _, ok := fields[strings.TrimSuffix(field, "message")+"title"]; !ok {
+				err = errMessageAlone
+			} else if field == "merge_commit_message" {
+				err = json.Unmarshal(raw, &edited.MergeCommitMessage)
+			} else {
+				err = json.Unmarshal(raw, &edited.SquashMergeCommitMessage)
 			}
 		case "visibility":
 			err = json.Unmarshal(raw, &made.Visibility)
@@ -361,6 +383,10 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 		"is_template":                  r.repository.IsTemplate,
 		"delete_branch_on_merge":       r.settings.DeleteBranchOnMerge,
 		"pull_request_creation_policy": policy,
+		"squash_merge_commit_title":    cmp.Or(r.settings.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"),
+		"squash_merge_commit_message":  cmp.Or(r.settings.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
+		"merge_commit_title":           cmp.Or(r.settings.MergeCommitTitle, "MERGE_MESSAGE"),
+		"merge_commit_message":         cmp.Or(r.settings.MergeCommitMessage, "PR_TITLE"),
 	}
 }
 

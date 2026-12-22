@@ -634,3 +634,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   but Plan would say "1 to add" for a project that exists.
 - **loom's `planning` still sets the same title and description** until the Status options, views
   and links have moved as well. Until then a rename goes in both, or each run sets its own back.
+
+## Change merge-commit-defaults
+
+- **tackler's squash commits take the pull request's description** (tackler#289), as loom's and
+  temple's do, instead of the list of commit messages.
