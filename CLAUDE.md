@@ -34,6 +34,7 @@ old implementation, which still owns the live state until the cut-over.
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
+                     projects.yaml (exists),
                      apps/<module>.json),
                      gcp/ (org-setup/: stage 0's configuration as FAST's dataset files:
                      cicd.yaml (approver_github_id), organization/.config.yaml (contacts,
@@ -66,7 +67,7 @@ tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (th
                      maintenance .tf; modules/unit, modules/project; lock file committed);
                      tofu/2-workloads/ exists (versions, variables, providers (github one per
                      module, no default), main, maintenance, signin (the Cloud Run service)
-                     .tf; modules/labels, modules/repos; lock file
+                     .tf; modules/labels, modules/repos, modules/planning; lock file
                      committed: Tackler's provider version only, no hashes; google and random
                      with the OpenTofu registry's hashes; no DNS until tackler#101 brings it
                      back in Cloud DNS)
@@ -348,6 +349,7 @@ differences and the plan: tackler#153.
   `config/github/labels.yaml`, keyed `<repository>/<name>`, a rename needs a `moved` block in
   `maintenance.tf`;
   repository settings from `config/github/repos.yaml`, keyed by repository (`modules/repos`);
+  GitHub Projects from `config/github/projects.yaml`, keyed by Tackler's name for them (`modules/planning`);
   each GitHub module only its own `github.<module>` and ephemeral `token_<module>`; no data
   source); `tofu/2-project-factory/` (unit projects from `config/gcp/project-factory/`,
   `modules/unit` → `modules/project` (random kept ID, `prevent_destroy`, APIs never turned

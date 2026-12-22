@@ -16,3 +16,9 @@
 #   from = module.labels.github_label.this["tackler/tackler:smoke"]
 #   to   = module.labels.github_label.this["tackler/tackler:canary"]
 # }
+
+# 2026-12-22: the live Weave project, set up by loom's planning, is taken into stage 2 (tackler#287)
+import {
+  to = module.planning.github_project.this["weave"]
+  id = "2"
+}

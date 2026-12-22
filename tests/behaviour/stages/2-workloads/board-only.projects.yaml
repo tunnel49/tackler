@@ -1,0 +1,5 @@
+# The test projects with plain taken out.
+board:
+  number: 7
+  title: Board
+  short_description: What is next

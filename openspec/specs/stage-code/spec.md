@@ -119,6 +119,11 @@ fail on code that breaks this.
 - **THEN** the module `repos` is given exactly one GitHub provider configuration, whose token is the input `token_repos` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
+#### Scenario: The planning module holds only the planning credential
+- **WHEN** the code under `tofu/2-workloads/` is read
+- **THEN** the module `planning` is given exactly one GitHub provider configuration, whose token is the input `token_planning` and whose owner is the input `owner`
+- **AND** the module declares no provider configuration of its own, and no other module is given that configuration
+
 #### Scenario: Stage 2 has no default GitHub provider configuration
 - **WHEN** the code under `tofu/2-workloads/` is read
 - **THEN** every GitHub provider configuration has an alias, which names the module it is given to

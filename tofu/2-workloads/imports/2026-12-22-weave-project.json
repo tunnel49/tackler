@@ -1,0 +1,12 @@
+{
+  "to": "module.planning.github_project.this[\"weave\"]",
+  "id": "2",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "id": "PVT_kwDOAEB5AM4BvRWy",
+    "number": 2,
+    "short_description": "Planning across loom and the product repos",
+    "title": "Weave"
+  }
+}

@@ -617,3 +617,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **`iac-org-rw` doesn't own the logs project**: it may update the project and read its roles,
   and holds the organization's admin roles for logging, BigQuery and contacts. Changing the
   permissions of that project's custom role `tacklerProjectUpdater` would need another role there.
+
+## Change stage-2-weave-project
+
+- **The project's number stays in Tackler's `config/`** (tackler#287), as the approver's ID does,
+  under Tackler's own name for the project, `weave`. tackler#168 asks for the number to be handed
+  on to loom's intake as an Actions variable: a later Task.
+- **The live project is imported, not created over**: `github_project`'s create would adopt it too,
+  but Plan would say "1 to add" for a project that exists.
+- **loom's `planning` still sets the same title and description** until the Status options, views
+  and links have moved as well. Until then a rename goes in both, or each run sets its own back.
