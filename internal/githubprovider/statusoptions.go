@@ -2,9 +2,7 @@ package githubprovider
 
 import (
 	"context"
-	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -73,33 +71,19 @@ func (r *statusOptionsResource) Configure(_ context.Context, req resource.Config
 	}
 }
 
-// project names the owner's project number in a message.
-func (r *statusOptionsResource) project(number int64) string {
-	return "project " + strconv.FormatInt(number, 10) + " of " + r.c.owner
-}
-
 // field is the Status field of the owner's project number, or a problem when the project or the
 // field doesn't exist or GitHub can't give it.
 func (r *statusOptionsResource) field(ctx context.Context, number int64) (*github.ProjectV2Field, string) {
-	opts := &github.ListProjectsOptions{ListProjectsPaginationOptions: github.ListProjectsPaginationOptions{PerPage: 100}}
-	for {
-		fields, res, err := r.c.gh.Projects.ListOrganizationProjectFields(ctx, r.c.owner, int(number), opts)
-		if res != nil && res.StatusCode == http.StatusNotFound {
-			return nil, "The " + r.project(number) + " can't be seen: it doesn't exist, or the token can't reach it. " + err.Error()
-		}
-		if err != nil {
-			return nil, describe("read the fields of the "+r.project(number), err)
-		}
-		for _, f := range fields {
-			if f.GetName() == "Status" && f.GetDataType() == "single_select" {
-				return f, ""
-			}
-		}
-		if res.After == "" {
-			return nil, "The " + r.project(number) + " has no Status field to set options on."
-		}
-		opts.After = res.After
+	fields, problem := r.c.projectFields(ctx, number)
+	if problem != "" {
+		return nil, problem
 	}
+	for _, f := range fields {
+		if f.GetName() == "Status" && f.GetDataType() == "single_select" {
+			return f, ""
+		}
+	}
+	return nil, "The " + r.c.project(number) + " has no Status field to set options on."
 }
 
 // updateProjectV2Field is the GraphQL mutation that replaces a field's options, GitHub's only
@@ -136,7 +120,7 @@ func (r *statusOptionsResource) write(ctx context.Context, number int64, f *gith
 		}
 	}
 	if len(unshown) > 0 {
-		return "The Status field of the " + r.project(number) + " has options the plan didn't show: " + strings.Join(unshown, ", ") +
+		return "The Status field of the " + r.c.project(number) + " has options the plan didn't show: " + strings.Join(unshown, ", ") +
 			". Removing an option clears the Status of every item that has it, so nothing was written. Add them to the configuration, or import the options so the plan shows their removal."
 	}
 	options := make([]map[string]any, len(want))
@@ -155,7 +139,7 @@ func (r *statusOptionsResource) write(ctx context.Context, number int64, f *gith
 		}
 	}
 	input := map[string]any{"fieldId": f.GetNodeID(), "singleSelectOptions": options}
-	return r.c.graphQL(ctx, "update the Status options of the "+r.project(number), updateProjectV2Field, map[string]any{"input": input})
+	return r.c.graphQL(ctx, "update the Status options of the "+r.c.project(number), updateProjectV2Field, map[string]any{"input": input}, nil)
 }
 
 // Create sets the configured options on the project's existing Status field.

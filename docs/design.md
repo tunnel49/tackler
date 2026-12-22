@@ -1179,11 +1179,25 @@ Apply is in "Stage 2".
   option sent without its ID is a new one and the items that had it lose their Status. A live
   option in neither the configuration nor the state fails the apply before the write. Delete
   writes nothing. Import by the project's number.
+- **`github_project_view`** (change `project-views`): one view of the `owner`'s existing project
+  `project`: `name`, `layout`, `filter` (empty by default), `group_by` and `vertical_group_by` (a
+  board's columns; required for a board, refused for another layout), the last two by a field's
+  name; `id` its node ID. Create reads the project's views (one of the same name fails it, with
+  its import id), finds the fields' IDs in `GET /orgs/{owner}/projectsV2/{number}/fields` and
+  `POST`s `/orgs/{owner}/projectsV2/{number}/views`, GitHub's only call that takes a grouping.
+  Read is one GraphQL query of the project's views and fields, the view found by its node ID (not
+  there: gone; a project that can't be seen fails). Update sends `updateProjectV2View` with the
+  changed `name` or `filter` only; anything else replaces the view. Delete sends
+  `deleteProjectV2View`, or nothing when the view is gone. GraphQL names the issue `Type` field
+  nowhere, so a view grouped by it shows no grouping: when GitHub shows none and GraphQL doesn't
+  name the recorded field among the project's either, the recorded one stays. Import by
+  `<project number>/<view number>`; a view grouped by `Type` is replaced once after it.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
-  issue types and projects (with a GraphQL endpoint for `updateIssueType`,
-  `updateProjectV2` and `updateProjectV2Field` only). After every test,
+  issue types and projects (with a GraphQL endpoint for the query of a project's views and the
+  mutations `updateIssueType`, `updateProjectV2`, `updateProjectV2Field`, `updateProjectV2View`
+  and `deleteProjectV2View` only). After every test,
   the fake must have got no `PUT` and no write naming more than one label.
 
 ## Object writes (spec: `object-writes`)

@@ -20,7 +20,7 @@
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
-// with one status and body, and FailWrites every request but a GET.
+// with one status and body, and FailWrites every request but a GET or a GraphQL query.
 package githubapi
 
 import (
@@ -77,7 +77,7 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
-	// writeFailCode and writeFailBody answer every request but a GET (FailWrites).
+	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).
 	writeFailCode int
 	writeFailBody string
 	// pathFails answer one method and path: "<method> <path>" -> the answer (FailPath).
@@ -208,8 +208,8 @@ func (s *Server) Fail(status int, body string) {
 	s.failCode, s.failBody = status, body
 }
 
-// FailWrites makes every later request that isn't a GET get status and body, whatever it asks
-// for, and change nothing; GETs are answered as before, as GitHub does for a token that may
+// FailWrites makes every later request that isn't a GET or a GraphQL query get status and body, whatever it asks
+// for, and change nothing; those are answered as before, as GitHub does for a token that may
 // read but lacks the permission to write.
 func (s *Server) FailWrites(status int, body string) {
 	s.mu.Lock()
@@ -304,7 +304,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {
 		failCode, failBody, location = f.status, f.body, f.location
 	}
-	if failCode == 0 && r.Method != http.MethodGet {
+	if failCode == 0 && r.Method != http.MethodGet && !isGraphQLQuery(r.URL.Path, sent) {
 		failCode, failBody = s.writeFailCode, s.writeFailBody
 	}
 	s.mu.Unlock()
@@ -351,7 +351,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveIssueTypes(w, r, sent) {
 		return
 	}
-	if s.serveProjects(w, r) {
+	if s.serveProjects(w, r, sent) {
 		return
 	}
 	if s.serveGraphQL(w, r, sent) {

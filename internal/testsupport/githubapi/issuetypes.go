@@ -206,9 +206,24 @@ func unprocessable(w http.ResponseWriter, message string) {
 	writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": message, "status": "422"})
 }
 
-// serveGraphQL serves POST /graphql for the mutations the fake knows, updateIssueType,
-// updateProjectV2 and updateProjectV2Field (matched in the query's text, not parsed as GraphQL): each changes only the
-// fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
+// isGraphQLQuery reports whether a request to path with body sent is a GraphQL query, which
+// reads, unlike a mutation.
+func isGraphQLQuery(path string, sent []byte) bool {
+	var body struct {
+		Query string `json:"query"`
+	}
+	return path == "/graphql" && json.Unmarshal(sent, &body) == nil && strings.HasPrefix(body.Query, "query")
+}
+
+// IsRead reports whether r only reads: a GET, or a GraphQL query.
+func (r Request) IsRead() bool {
+	return r.Method == http.MethodGet || isGraphQLQuery(r.Path, []byte(r.Body))
+}
+
+// serveGraphQL serves POST /graphql for the query of a project's views and fields, and for the
+// mutations the fake knows, updateIssueType, updateProjectV2, updateProjectV2Field,
+// updateProjectV2View and deleteProjectV2View (matched in the query's text, not parsed as
+// GraphQL): each update changes only the fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
 // answers one it can't take: 200 with errors. It reports whether the path was /graphql.
 func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byte) bool {
 	if r.URL.Path != "/graphql" {
@@ -222,7 +237,9 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	var body struct {
 		Query     string `json:"query"`
 		Variables struct {
-			Input map[string]any `json:"input"`
+			Input  map[string]any `json:"input"`
+			Owner  string         `json:"owner"`
+			Number int            `json:"number"`
 		} `json:"variables"`
 	}
 	if json.Unmarshal(sent, &body) != nil {
@@ -232,6 +249,12 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
+	case isGraphQLQuery(r.URL.Path, sent) && strings.Contains(body.Query, "views("):
+		s.readProjectViewsLocked(w, body.Variables.Owner, body.Variables.Number)
+	case strings.Contains(body.Query, "updateProjectV2View"):
+		s.updateProjectViewLocked(w, body.Variables.Input)
+	case strings.Contains(body.Query, "deleteProjectV2View"):
+		s.deleteProjectViewLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateIssueType"):
 		s.updateIssueTypeLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateProjectV2Field"):
@@ -239,7 +262,7 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	case strings.Contains(body.Query, "updateProjectV2"):
 		s.updateProjectLocked(w, body.Variables.Input)
 	default:
-		graphQLError(w, "", "the fake GitHub API answers only the mutations updateIssueType, updateProjectV2 and updateProjectV2Field")
+		graphQLError(w, "", "the fake GitHub API answers only the query of a project's views and the mutations updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View and deleteProjectV2View")
 	}
 	return true
 }
