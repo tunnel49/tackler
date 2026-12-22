@@ -147,7 +147,8 @@ resource "google_kms_crypto_key" "app" {
 }
 
 # The old state bucket: every stage's state is in FAST's buckets now, and no one is granted
-# anything here. It holds the old states until tackler#176 takes them away.
+# anything here. It empties itself of the old states (tackler#311); the bucket goes later
+# (tackler#176). FAST's buckets below must never get such rules: they hold the live states.
 resource "google_storage_bucket" "state" {
   project                     = var.seed_project
   name                        = var.state_bucket
@@ -157,6 +158,26 @@ resource "google_storage_bucket" "state" {
   labels                      = { tackler-role = "state" }
   versioning {
     enabled = true
+  }
+  # A file goes 7 days after it was written and stays as an older version, the kept copy, for 30
+  # more; then it is gone for good.
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      age        = 7
+      with_state = "LIVE"
+    }
+  }
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      days_since_noncurrent_time = 30
+      with_state                 = "ARCHIVED"
+    }
   }
   depends_on = [google_project_service.seed]
   lifecycle {

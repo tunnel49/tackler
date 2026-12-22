@@ -148,7 +148,7 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 
 | Thing | Tackler today | FAST |
 |---|---|---|
-| Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its state and key, and the `0-bootstrap/` prefix of the old state bucket, stay until tackler#176) | one stage, `0-org-setup` |
-| Stage 2 | `2-github` (its old state under `2-workloads/`, its former name, stays until tackler#176) | none; the name follows FAST's pattern (above) |
+| Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its key stays until tackler#176) | one stage, `0-org-setup` |
+| Stage 2 | `2-github` | none; the name follows FAST's pattern (above) |
 | IaC service accounts | `iac-org-*`, `iac-pf-*` and `iac-github-*`, as FAST | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
-| State | stage 0 in `iac-org-state` and the later stages in a managed folder each of `iac-stage-state`, as FAST; the old state bucket keeps the states' old objects until tackler#176 | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
+| State | stage 0 in `iac-org-state` and the later stages in a managed folder each of `iac-stage-state`, as FAST; the old state bucket, whose files delete themselves (tackler#311), stays until tackler#176 | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
