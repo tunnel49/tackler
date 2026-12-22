@@ -625,6 +625,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   them goes the last access to the old state bucket's objects that names it: `iac-org-rw` still
   reaches them as the seed project's storage admin, for the last step of tackler#176.
 
+## Change old-states-expire
+
+- **The old state files are deleted by Google Cloud on a schedule, not by a run** (tackler#311): a
+  file goes 7 days after it was written, and stays restorable as an older version for 30 days
+  more. Main's own earlier states, kept as older versions since the cut-over, go the same way.
+  Taking the rules out before then stops it.
+
 ## Change pull-request-creation-policy
 
 - **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have
@@ -656,6 +663,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   leaves them on GitHub.
 - **loom's `planning` must stop managing the views next**: each of its runs makes `By type` again,
   which Tackler's next Apply would then undo.
+
+## Change let-branches-plan
+
+- **Any branch may sign in as the `plan` environment** (tackler#307), so a pull request's files can
+  be planned before the merge. Unreviewed code on a branch can then read every stage's state,
+  decrypted; only those who can push a branch to the repository can do that. Alternative: only
+  branches of a given name, which anyone who can push could name theirs.
 
 ## Change repository-topics
 

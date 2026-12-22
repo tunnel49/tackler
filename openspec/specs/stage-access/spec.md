@@ -61,7 +61,7 @@ environment.
 
 #### Scenario: Only this repository's main branch is trusted
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the identity provider accepts only tokens of the test repository with the test repository and owner IDs on `refs/heads/main`
+- **THEN** for every environment but `plan`, and for a run in none, the identity provider accepts only tokens of the test repository with the test repository and owner IDs on `refs/heads/main`
 
 ### Requirement: The configuration cannot widen a read-only identity
 An entry in `config/gcp/org-setup/` that would give a read-only identity, or an identity that is not
@@ -265,3 +265,12 @@ Stage 0 SHALL grant no one anything on the old state bucket.
 #### Scenario: No planned grant is on the old state bucket
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** no planned grant is on the state bucket the inputs name
+
+### Requirement: The plan environment signs in from any branch
+A run in this repository's `plan` environment SHALL be able to sign in to Google Cloud from any
+branch of the repository, so a pull request's files can be planned before they are merged. A run
+on anything else than a branch (a tag, a pull request's merge ref) SHALL be refused.
+
+#### Scenario: A branch's run is accepted in the plan environment only
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the identity provider accepts a token of the test repository, with the test repository and owner IDs, on another ref than `refs/heads/main` only when its environment is `plan` and its ref starts with `refs/heads/`

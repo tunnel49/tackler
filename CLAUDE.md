@@ -30,7 +30,8 @@ old implementation, which still owns the live state until the cut-over.
 
 ```
 .github/workflows/   ci.yaml, plan.yaml, apply.yaml, drift.yaml, app-import.yaml,
-                     sweep-branches.yaml
+                     sweep-branches.yaml, pr-title.yaml (loom's check of a pull request's title
+                     and description; .github/pull_request_template.md has its headings)
 .github/actions/     install-toolchain, require-operator, mint-app-token, mint-read-only-tokens,
                      fetch-gandi-token, revoke-app-tokens
 config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
@@ -207,7 +208,7 @@ differences and the plan: tackler#153.
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
-  plan ID; `open` checks each recorded description's SHA-256 in the checkout and outputs
+  plan ID: the run planned the files Apply has checked out, by the git tree GitHub names for its commit, whatever the commit; `open` checks each recorded description's SHA-256 in the checkout and outputs
   `stage`, `state-generation`, `modules`, `untaint` and `imports` (addresses separated by
   spaces)), logic in `internal/planid` (also the seal, whose record holds the `untaint` list and
   the `imports`); `cmd/ci-track` (ci's track, run by
@@ -398,5 +399,7 @@ differences and the plan: tackler#153.
   runs everything. A block tied to a code change goes in that change's (normal) pull request;
   blocks are removed in a normal pull request.
 - Tokens are ephemeral variables. No secrets in GitHub, config or state.
-- PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, What/Why/How/Testing).
+- PRs follow tunnel49/loom's docs/conventions.md (Conventional Commit titles, the headings of
+  `.github/pull_request_template.md`, a last paragraph with `Closes #N`); the check
+  `pr-title / pr-title` enforces them (spec `pull-request-description`).
 - YAML files end in `.yaml`, except the OpenSpec files it names itself.

@@ -11,7 +11,7 @@ Conventions used in the scenarios below. "The stages" are `0-org-setup`, `2-proj
 account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is
 `stage plan-run`, started in a directory that holds `tofu/0-org-setup/`, `tofu/2-project-factory/` and
 `tofu/2-github/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`,
+`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`,
 `GITHUB_SERVER_URL=https://github.com`, `GITHUB_REPOSITORY=tunnel49/tackler`, and
 `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-org-setup`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`); every stage's
 read-only access can be obtained, every stage has a state, with generation
@@ -49,33 +49,6 @@ SHALL take no further argument and no flag.
 - **WHEN** the command is run as `stage plan-run 2-project-factory`, `stage plan-run --all` or `stage plan-run -refresh=true`
 - **THEN** it exits 2 and prints a usage line `usage: stage plan-run` on stderr
 - **AND** it uses no stage and writes nothing to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`
-
-### Requirement: The run's settings are checked before anything is called
-Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`,
-`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID` and commit
-`GITHUB_SHA`, and SHALL stop naming every one that is missing or malformed. A valid run has
-`GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333` and `KEYRING`, and no
-`STATE_KEY_<N>_<NAME>` setting (design.md, Decision 1).
-
-#### Scenario: Run settings are missing
-- **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
-- **THEN** it stops with one message that names both settings
-- **AND** it uses no stage
-
-#### Scenario: A run setting is malformed
-- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`, and again with `KEYRING=example-ring`
-- **THEN** it stops with a message that names `STATE_BUCKET` (the first time) or `KEYRING` (the second)
-- **AND** it uses no stage
-
-#### Scenario: The key ring is missing
-- **WHEN** a valid run is made with `KEYRING` unset
-- **THEN** it stops with a message that names `KEYRING`
-- **AND** it uses no stage and calls neither `gcloud` nor `tofu`
-
-#### Scenario: The run's number or commit is missing or malformed
-- **WHEN** a valid run is made with `GITHUB_RUN_ID` unset and `GITHUB_SHA=main`, or with `GITHUB_RUN_ID=12a` and `GITHUB_SHA` unset
-- **THEN** it stops with one message that names both `GITHUB_RUN_ID` and `GITHUB_SHA`
-- **AND** it uses no stage, even when no stage would have changes
 
 ### Requirement: Stages are planned in order and the run stops at the first with changes
 The run SHALL plan the stages in the order `0-org-setup`, `2-project-factory`, `2-github`,
@@ -269,7 +242,7 @@ leaves a dependency lock and a provider binary whose contents name the stage.
 - **AND** nothing of stage `0-org-setup` is in `sealed-plan/`
 
 #### Scenario: The record tells Apply what was planned
-- **WHEN** a valid run is made and stage `2-github` has changes in modules `labels` and `repos`, and `plan-id open` (spec `plan-id`) is given its plan ID and a copy of its `sealed-plan/`, at commit `aaaabbbbccccddddeeeeffff0000111122223333`
+- **WHEN** a valid run is made and stage `2-github` has changes in modules `labels` and `repos`, and `plan-id open` (spec `plan-id`) is given its plan ID and a copy of its `sealed-plan/`, in a checkout with the tree `bbbbccccddddeeeeffff00001111222233334444`
 - **THEN** `plan-id open` reports `stage=2-github`, `state-generation=1700000000000003` and `modules=labels,repos`
 
 #### Scenario: A stale sealed plan is replaced
@@ -277,20 +250,20 @@ leaves a dependency lock and a provider binary whose contents name the stage.
 - **THEN** afterwards `sealed-plan/` holds only `plan-meta.json` and files under `sealed-plan/0-org-setup/`
 
 #### Scenario: The modules left out are sealed for Apply
-- **WHEN** a valid run is made in which stage `2-github` has changes in module `labels` and `config/github/apps/planning.client-id` is missing, `plan-id open` is given its plan ID and a copy of its `sealed-plan/` at commit `aaaabbbbccccddddeeeeffff0000111122223333`, and `stage apply 2-github` (spec `stage-apply`) is then made in that directory
+- **WHEN** a valid run is made in which stage `2-github` has changes in module `labels` and `config/github/apps/planning.client-id` is missing, `plan-id open` is given its plan ID and a copy of its `sealed-plan/` in a checkout with the tree `bbbbccccddddeeeeffff00001111222233334444`, and `stage apply 2-github` (spec `stage-apply`) is then made in that directory
 - **THEN** `stage apply` leaves out module `planning` and no other, and its run page gives the reason the Plan run's page gave
 
 ### Requirement: The run page shows the plan ID and how to apply it
 When the run seals a stage, its "Stage to apply" section SHALL show the plan ID, the run's number,
 a colon and 16 lower-case hexadecimal digits, alone in its own fenced code block so that it can be
 copied in one tap; right after that block it SHALL say how to apply it, with a link to Setup ·
-Apply's workflow page, and say that it holds only while main stays at the planned commit.
+Apply's workflow page, and say that it holds only while main has the planned files, whichever commit holds them.
 
 #### Scenario: The plan ID on the run page
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
 - **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the line `Plan ID:`, an empty line, then exactly three lines: ```` ``` ````, a line that matches `^555:[0-9a-f]{16}$`, and ```` ``` ````
 - **AND** after an empty line, the next line is `To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
-- **AND** it holds the line `The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.`
+- **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.`
 
 #### Scenario: The plan ID is shown once
 - **WHEN** a valid run is made and stage `2-github` has changes
@@ -317,8 +290,12 @@ show the same plan ID, and changing, adding or removing any of it gives a differ
 - **WHEN** two valid runs are made in which stage `2-project-factory` has changes, with the same answers from the fakes
 - **THEN** both run pages show the same plan ID
 
+#### Scenario: The same files at another commit give the same plan ID
+- **WHEN** two valid runs are made in which stage `2-project-factory` has changes, with the same answers from the fakes, one with `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333` and one with `GITHUB_SHA=1111222233334444555566667777888899990000`
+- **THEN** both run pages show the same plan ID
+
 #### Scenario: A different seal gives a different plan ID
-- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the commit (`1111222233334444555566667777888899990000`)
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the checkout's tree (`2222333344445555666677778888999900001111`)
 - **THEN** its run page shows a different plan ID from the first run's, and for the run's number `556` the plan ID starts with `556-`
 
 #### Scenario: Different modules left out give a different plan ID
@@ -505,3 +482,35 @@ stops, no `manual-steps.json` SHALL be left, not even an earlier run's.
 #### Scenario: A stopped run leaves no steps
 - **WHEN** a valid run is made in which an earlier run left `manual-steps.json`, and stage `2-github` can't be planned because OpenTofu fails
 - **THEN** the run stops and no `manual-steps.json` is left
+
+### Requirement: The run's settings and files are checked before any stage is used
+Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`,
+`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID`, and SHALL stop naming every one that is missing or malformed. A valid run has
+`GITHUB_RUN_ID=555` and `KEYRING`, and no `STATE_KEY_<N>_<NAME>` setting (design.md, Decision 1),
+and its checkout has the git tree `bbbbccccddddeeeeffff00001111222233334444`. The run SHALL
+read that tree before using any stage, and SHALL stop when it can't.
+
+#### Scenario: Run settings are missing
+- **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
+- **THEN** it stops with one message that names both settings
+- **AND** it uses no stage
+
+#### Scenario: A run setting is malformed
+- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`, and again with `KEYRING=example-ring`
+- **THEN** it stops with a message that names `STATE_BUCKET` (the first time) or `KEYRING` (the second)
+- **AND** it uses no stage
+
+#### Scenario: The key ring is missing
+- **WHEN** a valid run is made with `KEYRING` unset
+- **THEN** it stops with a message that names `KEYRING`
+- **AND** it uses no stage and calls neither `gcloud` nor `tofu`
+
+#### Scenario: The run's number is missing or malformed
+- **WHEN** a valid run is made with `GITHUB_RUN_ID` unset, and again with `GITHUB_RUN_ID=12a`
+- **THEN** each time it stops with a message that names `GITHUB_RUN_ID`
+- **AND** it uses no stage, even when no stage would have changes
+
+#### Scenario: The checkout's tree can't be read
+- **WHEN** a valid run is made but `git` fails with `fatal: not a git repository`
+- **THEN** it stops with a message that contains `fatal: not a git repository`
+- **AND** it uses no stage

@@ -16,11 +16,28 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-// The run's number and commit in a valid run, from change seal-the-plan on.
+// The run's number in a valid run, from change seal-the-plan on, and the git trees of a valid
+// run's checkout and of another one (change bind-plan-to-tree).
 const (
-	runID  = "555"
-	commit = "aaaabbbbccccddddeeeeffff0000111122223333"
+	runID     = "555"
+	tree      = "bbbbccccddddeeeeffff00001111222233334444"
+	otherTree = "2222333344445555666677778888999900001111"
 )
+
+// treeIs answers git's read of the checkout's tree.
+func treeIs(sha string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: sha + "\n"}, "git", "rev-parse", "--verify", "HEAD^{tree}")
+}
+
+// gitCheckout is a runner in a checkout with the git tree sha: it answers git's read of it only.
+func gitCheckout(t *testing.T, sha string) cmdrun.Runner {
+	fake := fakecli.InProcess(t)
+	fake.Answer(t, treeIs(sha))
+	return fake.Runner()
+}
+
+// noTree is git failing to read it.
+var noTree = fakecli.Prefix(fakecli.Answer{Stderr: "fatal: not a git repository\n", Exit: 128}, "git")
 
 // runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>, and
 // 1700000000000002 for 2-project-factory (stage 1's, before stage 1 folded into stage 0).
@@ -61,7 +78,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing, treeIs(tree)}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -89,7 +106,6 @@ func runEnv() map[string]string {
 		"SEED_PROJECT":  seed,
 		"STATE_BUCKET":  bucket,
 		"GITHUB_RUN_ID": runID,
-		"GITHUB_SHA":    commit,
 		"KEYRING":       keyring,
 		// The repository's address (change plan-id-copy-and-apply-link).
 		"GITHUB_SERVER_URL": "https://github.com",

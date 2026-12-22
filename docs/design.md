@@ -38,7 +38,8 @@ grant there is one of a fixed set of resource addresses that the stage tests rea
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
 - **Main's stage accounts are gone** (tackler#280, tackler#303): stage 0 makes only FAST's IaC
-  accounts and `tackler-web`, and grants no one anything on the old state bucket.
+  accounts and `tackler-web`, and grants no one anything on the old state bucket,
+  which empties itself: a file goes after 7 days and its older versions 30 days later (tackler#311).
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   read-only identities (FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
@@ -54,7 +55,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
-  The provider accepts only tokens of the repository, its ID and its owner's ID on main.
+  The provider accepts only tokens of the repository, its ID and its owner's ID, on main, or in
+  the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
+  So whoever can push a branch can run code that reads every stage's state, before any review.
   Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
@@ -223,8 +226,8 @@ makes and hands on the unit folders, and `tofu/1-resman/` is gone (change `remov
 Plan plans no stage 1, a sealed plan of it is refused, and it is no stage to untaint in. What
 stage 0 still makes for it stays until tackler#176 (contract): its
 state key (stage 0 is still given that key's name in `state_keys`, so it is not renamed; the
-command's `keyStages`), and, in the old state bucket, its state at `1-resman/` and `outputs/1-resman.json`, which no
-account of Tackler's reads.
+command's `keyStages`), and the old state bucket, whose files (its state at `1-resman/` and `outputs/1-resman.json` among
+them) delete themselves (tackler#311).
 
 ## Stage 2-project-factory
 
@@ -494,8 +497,8 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
-  `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
-  when nothing will be applied), all checked first. No state key setting. The workflow also
+  `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
+  applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
   passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
   by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
@@ -534,11 +537,11 @@ one with changes, read-only App tokens and the Gandi read token in Plan.
 
 The approval of an apply is the approver starting Apply with a plan ID, after reading the plan
 on the Plan run's page. The ID names exactly what was read: the saved plan, the provider
-binaries that made it, the commit and the state generation.
+binaries that made it, the files it was planned from (the git tree) and the state generation.
 
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
-  `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  `plan-meta.json` (the record: `run_id`, `tree_sha`, `stage`, `state_generation`, `modules`,
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
@@ -561,26 +564,33 @@ binaries that made it, the commit and the state generation.
   that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
   command).
 - **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
-  `GITHUB_REPOSITORY`, `GITHUB_SHA`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
+  `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
   own message, a run that is not found, of another repository, not of `plan.yaml`, not on
-  `main`, not started by a push or by hand, not finished, not successful, or at another commit
-  than Apply's ("main has moved … run Setup · Plan again"). Accepted: `run=<n>` in
+  `main`, not started by a push or by hand, not finished, not successful, or of other files
+  than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
+  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. Accepted: `run=<n>` in
   `GITHUB_OUTPUT`.
-- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_SHA`, `GITHUB_OUTPUT`: after the run's
+- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_OUTPUT`: after the run's
   artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
   a sealed regular file of the record's stage (a file of another stage, another file of the
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
-  malformed record; a record of another run or commit. Only then does it lay the stage's files
+  malformed record; a record of another run or git tree. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
   `modules`, `untaint` and `imports` (each the addresses separated by single spaces, empty when
   none) to `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a
   list of strings, or holds anything but distinct literal resource addresses without white
   space, and an imports list that is missing or not well formed. Each recorded description must
   be in the checkout, in the stage's `imports/`, and hash to the record (defence in depth: the
-  commit check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
+  tree check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
+- **Files, not commits** (change `bind-plan-to-tree`, tackler#206): both sides read
+  `git rev-parse --verify HEAD^{tree}` in their checkout (`planid.Tree`). Equal trees are
+  identical files, so the same build and plan, whichever commit holds them; a squash merge makes a
+  new commit with the branch's tree. `check-run` relies on GitHub's word for the run's tree, since
+  the record is written by the run itself. It is the whole repository's tree: the plan also depends
+  on the Go code and the workflows.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
 - **How Apply wires them:** see "Apply": checkout at main; `plan-id check-run` with `PLAN_ID`
@@ -1545,3 +1555,15 @@ since the merge, no pull request). A refusal to list stops it before any delete;
 delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
 Branches of pull requests closed without merging, and branches with no pull request, are only
 listed (tackler#124).
+
+## Pull request titles and descriptions (`pr-title`)
+
+Spec `pull-request-description`, change `check-pr-descriptions`. `.github/workflows/pr-title.yaml`
+calls loom's reusable workflow of the same name at `main`, so the conventions have one source
+([loom's docs/conventions.md](https://github.com/tunnel49/loom/blob/main/docs/conventions.md))
+and a change there applies here at once. It isn't pinned by commit like the actions that run
+beside a credential: loom is the same owner's, and the job's token only reads pull requests and
+issues. The check is `pr-title / pr-title`, as in every repository that calls it.
+`.github/pull_request_template.md` is a copy of loom's, with a full link to the conventions; if the
+check's headings change, change it too. The check isn't required for merging
+([#261](https://github.com/tunnel49/tackler/issues/261)).

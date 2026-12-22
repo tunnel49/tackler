@@ -1,0 +1,19 @@
+# pr-title — checks that a pull request's title, description headings and linked issue follow
+# https://github.com/tunnel49/loom/blob/main/docs/conventions.md, because the squash commit on
+# main is made from them (openspec/specs/pull-request-description). The check is loom's own,
+# called from its main branch so that a change to the conventions reaches this repository too.
+# `edited`: a corrected title or description is checked again without a push. Linking an issue
+# under Development fires no event: re-run the check after doing that.
+name: "Check · PR title"
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+  issues: read
+
+jobs:
+  pr-title:
+    uses: tunnel49/loom/.github/workflows/pr-title.yaml@main

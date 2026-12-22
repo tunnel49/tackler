@@ -2,53 +2,60 @@ package planid
 
 import (
 	"fmt"
-	"github.com/tunnel49/tackler/internal/annotate"
 	"io"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/tunnel49/tackler/internal/annotate"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 const usage = "usage: plan-id check-run | plan-id open <dir>"
 
 var repoForm = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// Main runs the command plan-id in the working directory dir ("" is the current directory)
-// with its arguments and environment and returns the exit code.
+// Main runs the command plan-id in the working directory dir ("" is the current directory),
+// Apply's checkout, with its arguments and environment and returns the exit code. It runs git
+// through r, to read the checkout's tree.
 // Settings come from the environment, so a value the approver typed never reaches a command
 // line.
-func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
+func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer) int {
 	open := len(args) == 2 && args[0] == "open" && !strings.HasPrefix(args[1], "-")
 	if !open && (len(args) != 1 || args[0] != "check-run") {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	get := lookup(env)
-	names := []string{"PLAN_ID", "GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_OUTPUT"}
+	names := []string{"PLAN_ID", "GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_OUTPUT"}
 	if open {
-		names = []string{"PLAN_ID", "GITHUB_SHA", "GITHUB_OUTPUT"}
+		names = []string{"PLAN_ID", "GITHUB_OUTPUT"}
 	}
 	if problems := settings(get, names); len(problems) > 0 {
 		return refuse(stderr, strings.Join(problems, "; "))
 	}
 	id, _ := ParseID(get("PLAN_ID"))
-	sha, output := get("GITHUB_SHA"), In(dir, get("GITHUB_OUTPUT"))
+	output := In(dir, get("GITHUB_OUTPUT"))
+	tree, err := Tree(r, dir, env)
+	if err != nil {
+		return refuse(stderr, err.Error())
+	}
 	if open {
-		r, err := Open(dir, args[1], get("PLAN_ID"), sha)
+		rec, err := Open(dir, args[1], get("PLAN_ID"), tree)
 		if err != nil {
 			return refuse(stderr, err.Error())
 		}
-		imports := make([]string, len(r.Imports))
-		for i, im := range r.Imports {
+		imports := make([]string, len(rec.Imports))
+		for i, im := range rec.Imports {
 			imports[i] = im.To
 		}
 		if err := appendTo(output, fmt.Sprintf("stage=%s\nstate-generation=%s\nmodules=%s\nuntaint=%s\nimports=%s\n",
-			r.Stage, r.StateGeneration, strings.Join(r.Modules, ","), strings.Join(r.Untaint, " "), strings.Join(imports, " "))); err != nil {
+			rec.Stage, rec.StateGeneration, strings.Join(rec.Modules, ","), strings.Join(rec.Untaint, " "), strings.Join(imports, " "))); err != nil {
 			return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
 		}
-		if r.Move != nil {
-			if err := appendTo(output, "move-from="+r.Move.From+"\nmove-to="+r.Move.To+"\n"); err != nil {
+		if rec.Move != nil {
+			if err := appendTo(output, "move-from="+rec.Move.From+"\nmove-to="+rec.Move.To+"\n"); err != nil {
 				return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
 			}
 		}
@@ -56,9 +63,9 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	repo := get("GITHUB_REPOSITORY")
-	run, err := Client{APIURL: get("GITHUB_API_URL"), Token: get("GITHUB_TOKEN")}.Run(repo, id.Run)
+	got, err := Client{APIURL: get("GITHUB_API_URL"), Token: get("GITHUB_TOKEN")}.Run(repo, id.Run)
 	if err == nil {
-		err = CheckRun(run, id.Run, repo, sha)
+		err = CheckRun(got, id.Run, repo, tree)
 	}
 	if err != nil {
 		return refuse(stderr, err.Error())
@@ -66,7 +73,7 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	if err := appendTo(output, "run="+id.Run+"\n"); err != nil {
 		return refuse(stderr, "can't write GITHUB_OUTPUT: "+oneLine(err))
 	}
-	fmt.Fprintf(stdout, "Plan run %s is a finished plan of main at %s.\n", id.Run, short(sha))
+	fmt.Fprintf(stdout, "Plan run %s is a finished plan of the files main has now (git tree %s).\n", id.Run, Short(tree))
 	return 0
 }
 
@@ -87,10 +94,6 @@ func settings(get func(string) string, names []string) []string {
 		case "GITHUB_REPOSITORY":
 			if !repoForm.MatchString(v) {
 				problems = append(problems, fmt.Sprintf("GITHUB_REPOSITORY is not <owner>/<name>: %s", quote(v)))
-			}
-		case "GITHUB_SHA":
-			if !commitForm.MatchString(v) {
-				problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %s", quote(v)))
 			}
 		case "GITHUB_API_URL":
 			if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

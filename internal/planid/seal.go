@@ -19,13 +19,13 @@ const LeftOutName = "left-out.json"
 // leftOutStage is the only stage whose seal may hold LeftOutName.
 const leftOutStage = "2-github"
 
-// Record is what the run sealed: its number and commit, the stage, its state generation, the
+// Record is what the run sealed: its number, its checkout's git tree, the stage, its state generation, the
 // modules its plan changes and the objects Apply untaints before its new plan (change
 // sealed-untaint), in the order given, and the objects Apply imports (change
 // import-declared-state), sorted by address.
 type Record struct {
 	RunID           string   `json:"run_id"`
-	HeadSHA         string   `json:"head_sha"`
+	TreeSHA         string   `json:"tree_sha"`
 	Stage           string   `json:"stage"`
 	StateGeneration string   `json:"state_generation"`
 	Modules         []string `json:"modules"`

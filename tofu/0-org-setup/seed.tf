@@ -81,9 +81,11 @@ resource "google_iam_workload_identity_pool_provider" "tackler" {
     # The approval (locals.tf, approved_mapping).
     "attribute.approved" = local.approved_mapping
   }
-  # This repository's main branch only, pinned by ID too, so a repository made later under the
-  # same name, or the repository moved to another owner, is not trusted.
-  attribute_condition = "assertion.repository == '${var.repo}' && assertion.repository_id == '${var.repo_id}' && assertion.repository_owner_id == '${var.owner_id}' && assertion.ref == 'refs/heads/main'"
+  # This repository only, pinned by ID too, so a repository made later under the same name, or the
+  # repository moved to another owner, is not trusted. On main only, but for environment plan,
+  # which any branch may use, so a pull request's files can be planned before the merge
+  # (tackler#205). A tag or a pull request's merge ref (refs/pull/<n>/merge) is not a branch.
+  attribute_condition = "assertion.repository == '${var.repo}' && assertion.repository_id == '${var.repo_id}' && assertion.repository_owner_id == '${var.owner_id}' && (assertion.ref == 'refs/heads/main' || (assertion.environment == 'plan' && assertion.ref.startsWith('refs/heads/')))"
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -147,7 +149,8 @@ resource "google_kms_crypto_key" "app" {
 }
 
 # The old state bucket: every stage's state is in FAST's buckets now, and no one is granted
-# anything here. It holds the old states until tackler#176 takes them away.
+# anything here. It empties itself of the old states (tackler#311); the bucket goes later
+# (tackler#176). FAST's buckets below must never get such rules: they hold the live states.
 resource "google_storage_bucket" "state" {
   project                     = var.seed_project
   name                        = var.state_bucket
@@ -157,6 +160,26 @@ resource "google_storage_bucket" "state" {
   labels                      = { tackler-role = "state" }
   versioning {
     enabled = true
+  }
+  # A file goes 7 days after it was written and stays as an older version, the kept copy, for 30
+  # more; then it is gone for good.
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      age        = 7
+      with_state = "LIVE"
+    }
+  }
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      days_since_noncurrent_time = 30
+      with_state                 = "ARCHIVED"
+    }
   }
   depends_on = [google_project_service.seed]
   lifecycle {

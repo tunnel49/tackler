@@ -73,7 +73,7 @@ locals {
   # read from google_iam_workload_identity_pool.github.
   pool = "projects/${var.seed_project_number}/locations/global/workloadIdentityPools/github"
   # Who Google lets act for each of this repository's GitHub environments. plan: any run of it
-  # on main (attribute.repo_env). apply and app-import: only the approver's own manual run of
+  # on a branch (attribute.repo_env). apply and app-import: only the approver's own manual run of
   # the workflow of that name (attribute.approved, seed.tf).
   environment = {
     plan         = "principalSet://iam.googleapis.com/${local.pool}/attribute.repo_env/${var.repo}:plan"
