@@ -4,7 +4,7 @@ package gcpbootstrap_test
 // bootstrap-runs-stage-0, design.md Decisions 2 to 11). Each run gets:
 //
 //   - a fixture clone as its working directory: the repository's own tofu/0-org-setup/ and
-//     config/, and .github/actions/install-toolchain/action.yaml with
+//     config/, tofu/2-project-factory/ with its state place only, and .github/actions/install-toolchain/action.yaml with
 //     TOFU_SHA256 replaced by the SHA-256 of the stand-in release (Decision 3, 11);
 //   - HOME, a temporary directory that a test may share between runs (a stopped run picked up
 //     by running it again);
@@ -45,8 +45,12 @@ const (
 	newSeed   = "t49-abc123"
 	newNumber = "123456789012"
 	otherSeed = "t49-def456"
-	repoID    = "900000000001"
-	ownerID   = "900000000002"
+	// orgState and stageState are the buckets stage 0 labels tackler-role=iac-org-state and
+	// iac-stage-state, whose names it picks.
+	orgState   = "t49-orgsta"
+	stageState = "t49-stgsta"
+	repoID     = "900000000001"
+	ownerID    = "900000000002"
 	// alertEmail is ALERT_EMAIL, the essential contacts' address.
 	alertEmail  = "alerts@example.com"
 	newRepo     = "example/tackler"
@@ -98,7 +102,7 @@ func readRepo(t *testing.T, rel string) string {
 	return string(data)
 }
 
-// copyTree copies the repository's directory rel into dst/rel, without .terraform/.
+// copyTree copies the repository's directory or file rel into dst/rel, without .terraform/.
 func copyTree(t testing.TB, root, rel, dst string) {
 	t.Helper()
 	src := filepath.Join(root, filepath.FromSlash(rel))
@@ -117,6 +121,9 @@ func copyTree(t testing.TB, root, rel, dst string) {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -134,6 +141,7 @@ func prepareClone(root, sum string) func(t testing.TB, dir string) {
 		t.Helper()
 		copyTree(t, root, "tofu/0-org-setup", dir)
 		copyTree(t, root, "config", dir)
+		copyTree(t, root, "tofu/2-project-factory/state-place.json", dir)
 		action := ".github/actions/install-toolchain/action.yaml"
 		data, err := os.ReadFile(filepath.Join(root, action))
 		if err != nil {
@@ -197,7 +205,7 @@ type newOrg struct {
 	env     map[string]string
 	unset   []string
 	found   found
-	// bucket is what gs://<bucket>/0-bootstrap/default.tfstate is.
+	// bucket is what gs://<orgState>/0-org-setup/default.tfstate is.
 	bucket inBucket
 	fail   stopAt
 	// first are rules tried before the fixture's.
@@ -227,6 +235,13 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 		fakecli.Prefix(ok(accessToken+"\n"), "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(ok(newNumber+"\n"), "gcloud", "projects", "describe"),
 	)
+	// Stage 0 makes the labelled buckets, so a preview of a new organization finds none.
+	for label, name := range map[string]string{"iac-org-state": orgState, "iac-stage-state": stageState} {
+		if r.preview && !r.found.bucket {
+			name = ""
+		}
+		rules = append(rules, fakecli.Prefix(ok(name+"\n"), "gcloud", "storage", "buckets", "list", "--project="+project, "--filter=labels.tackler-role="+label))
+	}
 	if r.found.bucket {
 		rules = append(rules, fakecli.Prefix(ok(bucket+"\n"), "gcloud", "storage", "buckets", "list"))
 	} else {
@@ -257,9 +272,9 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 	} else {
 		rules = append(rules, fakecli.Prefix(ok(""), "gcloud", "iam", "service-accounts", "list"))
 	}
-	stateFound := ok(`{"name": "0-bootstrap/default.tfstate", "size": 4096}` + "\n")
+	stateFound := ok(`{"name": "0-org-setup/default.tfstate", "size": 4096}` + "\n")
 	notFound := fakecli.Answer{
-		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-bootstrap/default.tfstate not found: 404.\n",
+		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-org-setup/default.tfstate not found: 404.\n",
 		Exit:   1,
 	}
 	// The other stages' states are not in the bucket unless a test's first rules say so (the
@@ -323,7 +338,6 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		fakecli.Prefix(ok(planText), "tofu", "show"),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply").In(stage0Dir),
 		// A started state of another stage holds no resource; stage 0's state holds its own.
-		fakecli.Prefix(ok(""), "tofu", "state", "list").In("1-resman"),
 		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-project-factory"),
 		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-workloads"),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
@@ -339,7 +353,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 const afterMoveDir = "after-move"
 
 // stageObjectsDir is the working directory in which the fixture's runner runs the fake gcloud to
-// look up the state of a stage other than 0-bootstrap, so that a rule .In(stageObjectsDir)
+// look up any state but stage 0's at its place, so that a rule .In(stageObjectsDir)
 // answers for the objects of a bucket whose name the run draws.
 const stageObjectsDir = "stage-objects"
 
@@ -383,7 +397,7 @@ func (f *fixtureRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		}
 	}
 	if f.objectDirs && c.Name == "gcloud" && len(c.Args) > 3 && c.Args[0] == "storage" && c.Args[1] == "objects" && c.Args[2] == "describe" {
-		if strings.HasSuffix(c.Args[3], "/0-bootstrap/default.tfstate") {
+		if c.Args[3] == stageObject(orgState, "0-org-setup") {
 			if f.migrated() {
 				c.Dir = f.moved
 			}

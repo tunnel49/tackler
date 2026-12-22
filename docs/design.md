@@ -1037,16 +1037,20 @@ read.
   `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
   projects describe`): (1) `init`; (2) `plan -out=<work>/bootstrap.tfplan`, the whole stage,
   `alert_email` from `ALERT_EMAIL` as `TF_VAR_alert_email` (never an argument, never printed) (a preview: without `-out`); (3) `apply` of that saved plan;
-  (4) the override deleted, `init -migrate-state -force-copy -backend-config=bucket=<bucket>`;
+  (4) the override deleted, then `init -migrate-state -force-copy` with `-backend-config` naming the
+  bucket and prefix of stage 0's place (`stage.ReadPlace` of the clone's `state-place.json`; the
+  bucket found by its label with `gcloud storage buckets list --filter=labels.tackler-role=<label>`,
+  exactly one, change `bootstrap-uses-fast-places`);
   (5) `state list` with the stage key alone, then `gcloud storage objects describe
-  gs://<bucket>/0-bootstrap/default.tfstate`; (6) the passphrase, local state, plan and `code/`
+  gs://<bucket>/<prefix>/default.tfstate` at that same place; (6) the passphrase, local state, plan and `code/`
   deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
 - **Stages' states** (change `bootstrap-starts-stage-states`), after (5) and before (6): for
-  `1-resman` and `2-workloads`, `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate`;
+  `2-project-factory` and `2-workloads`, `gcloud storage objects describe` of the state at the
+  stage's own place, found as stage 0's;
   only "not found" goes on (found: left as it is, no tofu call against it; any other answer
   stops). Then, in `code/states/<stage>/` (a `main.tf` with only an empty `gcs` backend), with
   that stage's own encryption (`stage.Encryption` of the key `state-<stage>`, the names Plan uses)
-  and no `TF_VAR_*`: `init -backend-config=bucket=<bucket> -backend-config=prefix=<stage>`,
+  and no `TF_VAR_*`: `init -backend-config=bucket=<bucket> -backend-config=prefix=<prefix>`,
   `apply -auto-approve` (writes an empty, encrypted state), `state list`, which must succeed and
   list nothing. Created only if missing, never touched afterwards: Plan and Apply manage it.
   `PLAN=1` names the missing ones and runs no tofu for them.
@@ -1057,7 +1061,7 @@ read.
   state alone runs (1) to (6) without the organization check; nothing runs the check, then (1) to
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
-- **Output:** names, tofu's own output, the destination (bucket prefix and key labelled
+- **Output:** names, tofu's own output, the destination (place and key labelled
   `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
   <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
