@@ -41,10 +41,11 @@ type run struct {
 	Status string `json:"status"`
 }
 
-// planRuns lists the Plan runs whose status is status.
+// planRuns lists main's Plan runs whose status is status. A run on another branch is a pull
+// request's check, which an Apply leaves alone.
 func (c client) planRuns(status string) ([]run, error) {
 	what := "can't list the Setup · Plan runs that are " + status
-	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?status="+url.QueryEscape(status)+"&per_page=100")
+	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?branch=main&status="+url.QueryEscape(status)+"&per_page=100")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

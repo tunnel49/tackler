@@ -59,10 +59,11 @@ func (c client) started(id string) (time.Time, error) {
 	return r.StartedAt, nil
 }
 
-// finishedPlans lists the Plan runs that have finished, whatever their conclusion.
+// finishedPlans lists main's Plan runs that have finished, whatever their conclusion. A run on
+// another branch is a pull request's check, which an Apply leaves alone.
 func (c client) finishedPlans() ([]run, error) {
 	what := "can't list the finished Setup · Plan runs"
-	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?status=completed&per_page=100")
+	resp, err := c.do(http.MethodGet, "/repos/"+c.repo+"/actions/workflows/plan.yaml/runs?branch=main&status=completed&per_page=100")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

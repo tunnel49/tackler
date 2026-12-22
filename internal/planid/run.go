@@ -35,23 +35,26 @@ type Run struct {
 }
 
 // CheckRun checks that run n, as GitHub returned it, is an acceptable Plan run of repo
-// that planned the files of the git tree, and refuses at the first check that fails.
+// that planned the files of the git tree, on whatever branch, and refuses at the first check that
+// fails. A pull_request run is refused: its workflow comes from a merge commit with the pull
+// request's base, which GitHub's record of the run doesn't name.
 func CheckRun(r Run, n, repo, tree string) error {
 	switch {
 	case r.Repository.FullName != repo:
 		return fmt.Errorf("run %s is of %s, not %s", n, r.Repository.FullName, repo)
 	case r.Path != planWorkflow:
 		return fmt.Errorf("run %s is not a Plan run (%s)", n, r.Path)
-	case r.HeadBranch != "main":
-		return fmt.Errorf("run %s did not plan main (branch %s)", n, r.HeadBranch)
 	case r.Event != "push" && r.Event != "workflow_dispatch":
-		return fmt.Errorf("run %s was not started by a merge to main or by hand (%s)", n, r.Event)
+		return fmt.Errorf("run %s was not started by a push or by hand (%s)", n, r.Event)
 	case r.Status != "completed":
 		return fmt.Errorf("run %s has not finished (%s)", n, r.Status)
 	case r.Conclusion != "success":
 		return fmt.Errorf("run %s did not succeed (%s)", n, r.Conclusion)
 	case r.HeadCommit.TreeID == "":
 		return fmt.Errorf("can't read plan run %s (the answer names no tree for its commit)", n)
+	case r.HeadCommit.TreeID != tree && r.HeadBranch != "main":
+		return fmt.Errorf("main has other files than plan run %s planned on branch %s (planned %s, main now has %s): merge the branch first, or apply the plan ID of main's own Setup · Plan run",
+			n, r.HeadBranch, Short(r.HeadCommit.TreeID), Short(tree))
 	case r.HeadCommit.TreeID != tree:
 		return fmt.Errorf("main has other files than plan run %s planned (planned %s, main now has %s): run Setup · Plan again and apply its new plan ID",
 			n, Short(r.HeadCommit.TreeID), Short(tree))

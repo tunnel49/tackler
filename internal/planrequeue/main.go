@@ -1,5 +1,5 @@
 // Package planrequeue is the logic of the requeue-plans command (openspec/specs/requeue-plans):
-// it re-runs the Setup · Plan runs that arrived after the Apply run started and have finished
+// it re-runs the Setup · Plan runs of main that arrived after the Apply run started and have finished
 // (cancelled by the Apply, or run before it took the group), so that they run after the Apply.
 package planrequeue
 

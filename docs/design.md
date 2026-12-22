@@ -567,10 +567,12 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
-  own message, a run that is not found, of another repository, not of `plan.yaml`, not on
-  `main`, not started by a push or by hand, not finished, not successful, or of other files
+  own message, a run that is not found, of another repository, not of `plan.yaml`,
+  not started by a push or by hand, not finished, not successful, or of other files
   than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
-  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. Accepted: `run=<n>` in
+  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in
+  the tree. A `pull_request` run is refused, since its workflow comes from a merge commit with the
+  pull request's base, which GitHub's record of the run doesn't name. Accepted: `run=<n>` in
   `GITHUB_OUTPUT`.
 - **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_OUTPUT`: after the run's
   artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
@@ -614,8 +616,9 @@ Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google si
 concurrency group; the job token with `contents: read` and `actions: write`), runs
 `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
 logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
-checked first; no argument): it lists the Plan runs
-(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
+checked first; no argument): it lists `main`'s Plan runs
+(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?branch=main&status=<s>&per_page=100`; a
+branch's Plan is a pull request's check and is left alone) once for each of
 `requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
 time; the group lets one Plan run and at most 100 wait, so the first page holds them all) and
 cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
@@ -640,7 +643,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `GITHUB_TOKEN` (the job's, which may write Actions for this) and the runner's
    `GITHUB_RUN_ID`, checked first; no argument. It reads this Apply run
    (`GET /repos/<repo>/actions/runs/<id>`, `run_started_at`, this attempt's start), lists the
-   finished Plan runs (`GET …/workflows/plan.yaml/runs?status=completed&per_page=100`) and
+   finished Plan runs of `main` (`GET …/workflows/plan.yaml/runs?branch=main&status=completed&per_page=100`) and
    re-runs each created at or after that start (`POST /repos/<repo>/actions/runs/<id>/rerun`,
    201: same commit, event and inputs). Those are the Plans that arrived after the Apply started:
    cancelled by the job `cancel-plans`, or run before this job took the group (seal out of date
