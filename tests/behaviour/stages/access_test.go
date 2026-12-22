@@ -398,7 +398,11 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 					held = append(held, g.attrs["member"]+" "+g.attrs["role"])
 				}
 			}
-			want := []string{"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser"}
+			want := []string{
+				"serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
+				"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
+			}
+			slices.Sort(held)
 			if strings.Join(held, "\n") != strings.Join(want, "\n") {
 				t.Errorf("Scenario %q: the grants planned on tackler-web are %q, want only %q", name, held, want)
 			}
@@ -434,8 +438,9 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 				t.Fatalf("Scenario %q: the plan holds no grant, so the check read nothing", name)
 			}
 			for _, g := range grants {
-				if strings.HasPrefix(g.attrs["role"], "roles/run.") && strings.Contains(g.attrs["member"], "tackler-workloads-rw@") {
-					t.Errorf("Scenario %q: %s gives tackler-workloads-rw the predefined role %s", name, g.addr, g.attrs["role"])
+				m := g.attrs["member"]
+				if strings.HasPrefix(g.attrs["role"], "roles/run.") && (strings.Contains(m, "tackler-workloads-rw@") || strings.Contains(m, "iac-github-rw@")) {
+					t.Errorf("Scenario %q: %s gives %s the predefined role %s", name, g.addr, m, g.attrs["role"])
 				}
 			}
 		},

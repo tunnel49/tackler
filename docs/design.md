@@ -87,8 +87,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   configuration `iac-org-rw`, which applies stage 0 and owns neither project, holds the seed
   project's `tacklerProjectUpdater`, and on the logs project that project's own
   `tacklerProjectUpdater` with `roles/iam.roleViewer` to read that role (Apply 50689285079 got
-  403 without it, tackler#238). Grants that go to both kinds of account take them from
-  `local.accounts` (`google_service_account.tackler` and `.iac` by key).
+  403 without it, tackler#238), and `iac-github-rw` the same four grants
+  `tackler-workloads-rw` deploys the sign-in service with (see "The sign-in service").
+  Grants that go to both kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac` by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
   read-only identity, or for any name that is not one of FAST's read-write IaC accounts, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
@@ -1311,8 +1312,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
-  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw` writes to the repository
-  (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
+  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw`, and FAST's
+  `iac-github-rw` that stage 2 will run as (tackler#174), each write to the repository
+  (`artifactregistry.writer`), act as `tackler-web` and hold stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
   setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on

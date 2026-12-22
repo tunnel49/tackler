@@ -136,4 +136,12 @@ run "the_cloud_run_roles_are_granted_without_a_condition" {
     condition     = length(google_project_iam_member.run_lister.condition) == 0
     error_message = "the grant of tacklerRunLister has a condition"
   }
+  assert {
+    condition     = length(google_project_iam_member.iac_github_run_deployer.condition) == 0
+    error_message = "iac-github-rw's grant of tacklerRunDeployer has a condition"
+  }
+  assert {
+    condition     = length(google_project_iam_member.iac_github_run_lister.condition) == 0
+    error_message = "iac-github-rw's grant of tacklerRunLister has a condition"
+  }
 }

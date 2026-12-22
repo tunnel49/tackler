@@ -105,12 +105,22 @@ resource "google_kms_key_ring_iam_member" "web_list_keys" {
 
 # Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
 # repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
+# tackler-workloads-rw does it until stage 2 runs as FAST's iac-github-rw, which holds the same
+# four grants (iac_github_*; tackler#174); the old account's go with it (tackler#176).
 resource "google_artifact_registry_repository_iam_member" "push" {
   project    = google_artifact_registry_repository.tackler.project
   location   = google_artifact_registry_repository.tackler.location
   repository = google_artifact_registry_repository.tackler.repository_id
   role       = "roles/artifactregistry.writer"
   member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "iac_github_push" {
+  project    = google_artifact_registry_repository.tackler.project
+  location   = google_artifact_registry_repository.tackler.location
+  repository = google_artifact_registry_repository.tackler.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
 }
 
 # iac-org-rw, which applies stage 0, may update the seed project and the logs project: it owns
@@ -151,10 +161,28 @@ resource "google_project_iam_member" "run_lister" {
   member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
+resource "google_project_iam_member" "iac_github_run_deployer" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_deployer.name
+  member  = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
+}
+
+resource "google_project_iam_member" "iac_github_run_lister" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_lister.name
+  member  = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
+}
+
 resource "google_service_account_iam_member" "act_as_web" {
   service_account_id = google_service_account.web.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
+}
+
+resource "google_service_account_iam_member" "iac_github_act_as_web" {
+  service_account_id = google_service_account.web.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
 }
 
 # Each stage's state key, to that stage's service accounts only, FAST's iac-* ones included:
