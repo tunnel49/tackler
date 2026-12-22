@@ -217,6 +217,9 @@ const (
 	weaveByType  = `module.planning.github_project_view.this["weave/by-type"]`
 )
 
+// listedProjects are the addresses of what the repository's config/github/projects.yaml lists.
+var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, weaveBoard: true, weaveByType: true}
+
 // describedWeave are the repository's descriptions of the Weave project's objects, by address.
 func describedWeave(t *testing.T) map[string]importdesc.Description {
 	t.Helper()
