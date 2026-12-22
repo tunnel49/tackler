@@ -38,52 +38,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -162,13 +120,13 @@ run "read_only_identities_list_the_state_bucket" {
   command = plan
 
   assert {
-    condition = alltrue([for k in ["bootstrap-ro", "resman-ro", "workloads-ro"] :
+    condition = alltrue([for k in ["workloads-ro"] :
       contains([for c in split("||", try(google_storage_bucket_iam_member.state[k].condition[0].expression, "")) : trimspace(c)], "resource.type == \"storage.googleapis.com/Bucket\"")
     ])
     error_message = "a read-only identity's read of its own stage's prefix has no clause resource.type == \"storage.googleapis.com/Bucket\", so it can't list the bucket's object names, which OpenTofu's init needs"
   }
   assert {
-    condition     = alltrue([for k in ["bootstrap-ro", "resman-ro", "workloads-ro"] : google_storage_bucket_iam_member.state[k].role == "roles/storage.objectViewer"])
+    condition     = alltrue([for k in ["workloads-ro"] : google_storage_bucket_iam_member.state[k].role == "roles/storage.objectViewer"])
     error_message = "a read-only identity's read of its own stage's prefix is not roles/storage.objectViewer"
   }
 }

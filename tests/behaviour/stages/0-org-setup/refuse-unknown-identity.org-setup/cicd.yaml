@@ -1,3 +1,3 @@
 # Test configuration for the scenario "A role for an unknown identity is refused": next to
-# valid entries, audit-rw (not one of the six identities) gets a role on the organization.
+# valid entries, audit-rw (not one of the IaC accounts) gets a role on the organization.
 approver_github_id: '424242'

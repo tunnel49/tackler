@@ -40,32 +40,28 @@ locals {
   enforced_policies = [for c, p in local.policies : c if try(p.rules[0].enforce, false) == true]
   allowed_policies  = { for c, p in local.policies : c => p.rules[0].allow.values if can(p.rules[0].allow.values) }
 
-  # The four stages, in apply order. Each has a read-only and a read-write service account in
-  # the seed project, its own state prefix and its own state key (docs/design.md, Access).
+  # The stages, in apply order, each with its own state key. Stage 1, 1-resman, folded into stage 0
+  # (tackler#175); its key stays (tackler#176).
   stages = {
     bootstrap         = "0-org-setup"
     resman            = "1-resman"
     "project-factory" = "2-project-factory"
     workloads         = "2-workloads"
   }
-  # The tackler-* accounts' prefix in the state bucket is their stage's name, but stage 0's is
-  # its former name 0-bootstrap, where its state was before it moved to iac-org-state
-  # (state-place.json's from); tackler#176 removes them.
-  service_accounts = merge([
-    for name, prefix in local.stages : {
-      for mode in ["ro", "rw"] : "${name}-${mode}" => {
-        stage  = name
-        prefix = name == "bootstrap" ? "0-bootstrap" : prefix
-        mode   = mode
-      }
+  # Main's accounts that are left: stage 2-workloads's, until it moves to iac-github-* and its
+  # place in iac-stage-state (tackler#174).
+  service_accounts = {
+    for mode in ["ro", "rw"] : "workloads-${mode}" => {
+      stage  = "workloads"
+      prefix = local.stages.workloads
+      mode   = mode
     }
-  ]...)
+  }
 
-  # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts), made beside the
-  # tackler-* ones until each stage moves to them (tackler#172): iac-<stage>-ro and -rw, with
-  # FAST's display names. org is stage 0 (which takes in stage 1 as 0-org-setup), pf the project
-  # factory, github the GitHub and sign-in stage (FAST has none; docs/fast.md). Each uses the
-  # state key of the stage it stands for.
+  # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts): iac-<stage>-ro and -rw,
+  # with FAST's display names. org is stage 0, pf the project factory, github the GitHub and
+  # sign-in stage (FAST has none; docs/fast.md), which still runs as tackler-workloads-*. Each
+  # uses the state key of the stage it stands for.
   iac_stages = {
     org    = { stage = "bootstrap", title = "org setup" }
     pf     = { stage = "project-factory", title = "project factory" }

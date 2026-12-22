@@ -1,6 +1,6 @@
-# Scenario: iac-pf-rw holds the project factory's configured roles
+# Scenario: iac-pf-rw holds its configured roles
 # (openspec/specs/stage-access/spec.md.)
-# Runs with iac-stage-roles.org-setup/: project-factory-rw one role on the units folder and one on
+# Runs with iac-stage-roles.org-setup/: iac-pf-rw one role on the units folder and one on
 # the billing account, workloads-rw one on the seed project.
 
 mock_provider "google" {}
@@ -34,52 +34,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -191,7 +149,7 @@ override_resource {
   }
 }
 
-run "iac_pf_rw_holds_the_project_factorys_configured_roles" {
+run "iac_pf_rw_holds_its_configured_roles" {
   command = plan
 
   assert {
@@ -204,6 +162,6 @@ run "iac_pf_rw_holds_the_project_factorys_configured_roles" {
       { on = "folders/300000000003", role = "roles/resourcemanager.projectCreator" },
       { on = "AAAAAA-BBBBBB-CCCCCC", role = "roles/billing.user" },
     ])
-    error_message = "iac-pf-rw does not hold exactly project-factory-rw's roles on the units folder (stand-in folders/300000000003) and the billing account"
+    error_message = "iac-pf-rw does not hold exactly its configured roles on the units folder (stand-in folders/300000000003) and the billing account"
   }
 }

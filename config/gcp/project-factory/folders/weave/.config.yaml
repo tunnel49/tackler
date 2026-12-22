@@ -1,7 +1,7 @@
 # The unit weave. Units are isolated parts of tunnel49's Google Cloud, in FAST's project-factory
 # dataset (FAST v61.0.0): a directory folders/<unit>/ with this .config.yaml is a unit, its
-# folder made inside the folder units by stage 1 (tofu/1-resman), which hands the folders' IDs on
-# to stage 2-project-factory (outputs/1-resman.json). The folder is named after the directory.
+# folder made inside the folder units by stage 0 (tofu/0-org-setup), which hands the folders'
+# IDs on to stage 2-project-factory. The folder is named after the directory.
 #
 # Each other file folders/<unit>/<name>.yaml is a project of the unit, made by stage
 # 2-project-factory in the unit's folder (docs/design.md, Stage 2-project-factory), such as

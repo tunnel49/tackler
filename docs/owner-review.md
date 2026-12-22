@@ -595,6 +595,17 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   is about to remove, and no longer found stage 0's key. What it would also have removed, main's
   extra grants to the `plan` environment, is left to tackler#94.
 
+## Change remove-old-stage-accounts
+
+- **Six of main's accounts are deleted** (tackler#280): `tackler-bootstrap-*`, `tackler-resman-*`
+  and `tackler-project-factory-*`. Google keeps a deleted service account for 30 days, in which
+  it can be restored by its numeric ID; after that it is gone. `tackler-bootstrap-rw`'s owner
+  role on the logs project, which it holds as that project's creator and no state records, stays
+  there as a deleted member that no one can use.
+- **`iac-org-rw` doesn't own the logs project**: it may update the project and read its roles,
+  and holds the organization's admin roles for logging, BigQuery and contacts. Changing the
+  permissions of that project's custom role `tacklerProjectUpdater` would need another role there.
+
 ## Change pull-request-creation-policy
 
 - **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have

@@ -36,52 +36,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -204,8 +162,6 @@ run "a_fast_account_holds_nothing_else" {
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "google_kms_crypto_key_iam_member.app_sign[${k}]", member = g.member, on = "" }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "google_kms_crypto_key_iam_member.app_import[${k}]", member = g.member, on = "" }],
       [for k, g in google_storage_bucket_iam_member.state : { address = "google_storage_bucket_iam_member.state[${k}]", member = g.member, on = "" }],
-      [for k, g in google_storage_bucket_iam_member.outputs : { address = "google_storage_bucket_iam_member.outputs[${k}]", member = g.member, on = "" }],
-      [for k, g in google_storage_bucket_iam_member.handed_on : { address = "google_storage_bucket_iam_member.handed_on[${k}]", member = g.member, on = "" }],
       [for k, g in google_storage_bucket_iam_member.iac : { address = "google_storage_bucket_iam_member.iac[${k}]", member = g.member, on = "" }],
       [for k, g in google_storage_managed_folder_iam_member.iac : { address = "google_storage_managed_folder_iam_member.iac[${k}]", member = g.member, on = "" }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "google_kms_key_ring_iam_member.find_keys[${k}]", member = g.member, on = "" }],
@@ -220,7 +176,6 @@ run "a_fast_account_holds_nothing_else" {
       [for g in [google_project_iam_member.run_deployer] : { address = "google_project_iam_member.run_deployer", member = g.member, on = "" }],
       [for g in [google_project_iam_member.run_lister] : { address = "google_project_iam_member.run_lister", member = g.member, on = "" }],
       [for g in [google_project_iam_member.audit_sink] : { address = "google_project_iam_member.audit_sink", member = g.member, on = "" }],
-      [for g in [google_project_iam_member.project_updater] : { address = "google_project_iam_member.project_updater", member = g.member, on = "" }],
       [for g in [google_project_iam_member.iac_org_seed_updater] : { address = "google_project_iam_member.iac_org_seed_updater", member = g.member, on = "" }],
       [for g in [google_project_iam_member.iac_org_logs_updater] : { address = "google_project_iam_member.iac_org_logs_updater", member = g.member, on = "" }],
       [for g in [google_project_iam_member.iac_org_logs_role_viewer] : { address = "google_project_iam_member.iac_org_logs_role_viewer", member = g.member, on = "" }],
@@ -230,11 +185,11 @@ run "a_fast_account_holds_nothing_else" {
       [for k, g in google_folder_iam_member.stage : { address = "google_folder_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.stage : { address = "google_billing_account_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.groups : { address = "google_billing_account_iam_member.groups[${k}]", member = g.member, on = "" }],
-    ) : x.address if(strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")) && !can(regex("^google_(project|organization|folder|billing_account)_iam_member\\.stage\\[iac-(org|pf|github)-rw ", x.address))]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]", "google_storage_bucket_iam_member.outputs[iac-pf-ro]", "google_storage_bucket_iam_member.outputs[iac-pf-rw]", "google_project_iam_member.iac_org_seed_updater", "google_project_iam_member.iac_org_logs_updater", "google_project_iam_member.iac_org_logs_role_viewer", "google_storage_bucket_iam_member.handed_on[iac-org-rw]"])
-    error_message = "a grant other than acting as it, its stage's state key, its state places, (for a read-write account) its stages' configured roles (for the project factory's) its read of outputs/ in the state bucket, or (for iac-org-rw) its update of the seed and logs projects, its read of the logs project's roles and its write of outputs/0-bootstrap.json names one of FAST's IaC accounts"
+    ) : x.address if(strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")) && !can(regex("^google_(project|organization|folder|billing_account)_iam_member\\.stage\\[iac-(org|pf|github)-rw ", x.address))]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]", "google_project_iam_member.iac_org_seed_updater", "google_project_iam_member.iac_org_logs_updater", "google_project_iam_member.iac_org_logs_role_viewer"])
+    error_message = "a grant other than acting as it, its stage's state key, its state places, (for a read-write account) its stages' configured roles or (for iac-org-rw) its update of the seed and logs projects and its read of the logs project's roles names one of FAST's IaC accounts"
   }
   assert {
-    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), [for k, g in google_storage_bucket_iam_member.outputs : g if !contains(["iac-pf-ro", "iac-pf-rw"], k)], [for k, g in google_storage_bucket_iam_member.handed_on : g if k != "iac-org-rw"]) : !strcontains(g.member, "serviceAccount:iac-")])
-    error_message = "a grant on the state bucket itself, other than the project factory's read of outputs/ and iac-org-rw's write of outputs/0-bootstrap.json, names one of FAST's IaC accounts"
+    condition     = alltrue([for g in google_storage_bucket_iam_member.state : !strcontains(g.member, "serviceAccount:iac-")])
+    error_message = "a grant on the state bucket names one of FAST's IaC accounts"
   }
 }

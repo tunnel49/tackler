@@ -8,10 +8,11 @@ change.
 
 The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
-stage 0). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
-key in Cloud KMS, and its own read-only and read-write service accounts,
-`tackler-<name>-ro` and `tackler-<name>-rw` in the seed project (`<name>` after the number:
-`tackler-project-factory-rw`). Stage 0 makes a stage's accounts, key and access to its own state
+stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
+service accounts in the seed project: FAST's `iac-org-*` and `iac-pf-*`, and main's
+`tackler-workloads-*` for `2-workloads` until tackler#174. Without a state place of its own (next)
+a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
+`tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
@@ -27,7 +28,7 @@ as `move-from`/`move-to`, Apply's `MOVE_FROM`/`MOVE_TO`). Apply checks the old s
 as the old `-rw`, reads that generation (`gcloud storage cat <object>#<generation>`) and writes
 the bytes, still encrypted under the same key, as the new `-rw` with `--if-generation-match=0`,
 then `tofu init -reconfigure` at the new place before its new plan. Nothing deletes the old
-state (the contract step, tackler#176).
+state (the contract step, tackler#176). A finished move's `from` is taken out.
 
 ## Access (spec: `stage-access`)
 
@@ -35,22 +36,19 @@ Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`)
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
-- **Read-only identities** (`tackler-<name>-ro`, one per stage) hold their own state only: read
-  the objects under the stage's prefix in the state bucket (`roles/storage.objectViewer`, with a
-  condition on `projects/_/buckets/<bucket>/objects/<stage>/` only), list the bucket's object
-  names (a `resource.type == "storage.googleapis.com/Bucket"` clause in the same condition, as
-  the read-write identities have: `tofu init` with the gcs backend lists them, change
-  `ro-lists-state-bucket`) and encrypt and decrypt with the stage's own state key. No role on any project, folder, the organization or the billing account; nothing on the bucket's
-  settings, another stage's state or key; no create, overwrite or delete, so no first state and
-  no lock; no other identity, key or secret.
-  Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
-  stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
-  that object's name only), and `tackler-project-factory-ro` reads `outputs/`, where stage 0 hands
-  on the unit folders. So do FAST's `iac-pf-ro` and `iac-pf-rw`, so the project factory stage still finds them once
-  its state has moved to their place (tackler#219), until the values move to `iac-outputs`
-  (tackler#175).
+- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-workloads`'s,
+  until tackler#174), hold their own state: `-ro` reads the objects under `2-workloads/` in the
+  old state bucket (`roles/storage.objectViewer`) and `-rw` reads, writes and deletes them
+  (`roles/storage.objectUser`, lock included), each with a condition on
+  `projects/_/buckets/<bucket>/objects/2-workloads/` only and a clause that lets it list the
+  bucket's object names (`resource.type == "storage.googleapis.com/Bucket"`: `tofu init` with
+  the gcs backend lists them, change `ro-lists-state-bucket`), and both encrypt and decrypt with
+  the stage's own state key. `-ro` has no role on any project, folder, the organization or the
+  billing account, nothing on the bucket's settings, another stage's state or key, and no other
+  identity, key or secret. `-rw` also deploys the sign-in service (see "The sign-in service").
+  No one else reaches that bucket's objects.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  read-only identities (`tackler-*` and FAST's `iac-*`) and list the key ring's keys with their labels and their versions'
+  read-only identities (`tackler-workloads-ro` and FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
   `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
   stage 2 whether each App key has an enabled version), and, as approved Apply runs may too, list
@@ -65,28 +63,15 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
-  Approved `apply` runs may act as the read-write identities (`tackler-*` and FAST's `iac-*`), list the key ring, sign with
+  Approved `apply` runs may act as the read-write identities (`tackler-workloads-rw` and FAST's `iac-*-rw`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
   (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
   secret or an identity.
-- **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
-  their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
-  names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
-  `bootstrap-rw` also writes `outputs/0-bootstrap.json` and nothing else under `outputs/`
-  (`roles/storage.objectUser`, with a condition on that object's name only); `resman-rw` also
-  writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
-  `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
-  (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
-  `project-factory-rw` reads `outputs/`; and the roles
-  `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
-  project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
-  `units` stage 0 makes; `billing-accounts/default.yaml`).
 - **FAST's IaC accounts** (`iac-org-ro`/`-rw` for stage 0, `iac-pf-ro`/`-rw` for
   `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage; FAST v61.0.0's
-  display names), made beside the `tackler-*` ones until each stage moves to them
-  (tackler#172): the `plan` environment may act as each `-ro` and approved Apply runs as each
+  display names; the GitHub stage still runs as `tackler-workloads-*`, tackler#174): the `plan` environment may act as each `-ro` and approved Apply runs as each
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
   Their state places' objects (object roles, not FAST's `storage.admin`; `docs/fast.md`):
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
@@ -95,20 +80,17 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `iac-github-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
   hands on) and `objectViewer` to `iac-org-ro`, `iac-pf-ro` and `iac-pf-rw`, no one else
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
-  Each `-rw` also holds, on the same object, every role `config/gcp/org-setup/` gives under
-  `stages:` to the `tackler-*-rw` it stands for (`iac-org-rw` for `bootstrap-rw` and
-  `resman-rw`, `iac-pf-rw` for `project-factory-rw`, `iac-github-rw` for `workloads-rw`): the
-  configuration keeps one list per stage, under the `tackler-*` keys, until the contract step
-  (tackler#176); `-ro` holds nothing beyond its state. Not the sign-in service's deploy grants
-  (tackler#201). Before stage 0 runs as `iac-org-rw` (tackler#175), it also gets what
-  `bootstrap-rw` holds outside the configuration: the seed project's `tacklerProjectUpdater`, the
-  logs project's own `tacklerProjectUpdater` on the logs project (`bootstrap-rw` owns that one as
-  its creator) with `roles/iam.roleViewer` there to read that role (Apply 50689285079 got 403
-  without it, tackler#238), and the write of `outputs/0-bootstrap.json` (tackler#234). Grants that go to both
-  kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
-  by key).
+  Each `-rw` also holds the roles `config/gcp/org-setup/` gives it under `stages:` (in
+  `projects/core/iac-0.yaml`, the seed project; `organization/.config.yaml`;
+  `folders/units/.config.yaml`, roles on the folder `units` stage 0 makes;
+  `billing-accounts/default.yaml`); `-ro` holds nothing beyond its state. Outside the
+  configuration `iac-org-rw`, which applies stage 0 and owns neither project, holds the seed
+  project's `tacklerProjectUpdater`, and on the logs project that project's own
+  `tacklerProjectUpdater` with `roles/iam.roleViewer` to read that role (Apply 50689285079 got
+  403 without it, tackler#238). Grants that go to both kinds of account take them from
+  `local.accounts` (`google_service_account.tackler` and `.iac` by key).
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
-  read-only identity, or for any name that is not one of the three read-write identities, fails
+  read-only identity, or for any name that is not one of FAST's read-write IaC accounts, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
   with a message naming the entry.
 
@@ -116,30 +98,29 @@ Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the s
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
 a first state and the lock, the `plan` environment's key ring viewer role (only listing the keys
 is kept, through `tacklerKeyLister`), its signer role on
-the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of all of
-`outputs/` (it reads only `outputs/0-bootstrap.json`).
-Grants main made stay in Google Cloud until removed: those of the three `-ro` identities go with
-the accounts (tackler#176), those of the `plan` environment are tackler#94's, the rest the owner's
+the read-only App's key and its `gandi-read` access.
+Grants main made stay in Google Cloud until removed: those of the `-ro` identities go with
+the accounts (tackler#280; `tackler-workloads-ro` later), those of the `plan` environment are tackler#94's, the rest the owner's
 (`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-org-setup/` holds only what says who may do what: the eight `tackler-*` service accounts and FAST's six
-`iac-*` ones, the
+`tofu/0-org-setup/` holds only what says who may do what: FAST's six `iac-*` service accounts and
+main's two `tackler-workloads-*`, the
 identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
 and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization with a folder for
-each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and the organization baseline (spec
+each unit inside it, and the object it hands on in `iac-outputs`; and the organization baseline (spec
 `organization-baseline`, below).
 
 - **FAST's state buckets:** beside the state bucket, `google_storage_bucket.fast` makes FAST's
   `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
   settings and `prevent_destroy`, each named `t49-` and six random characters
-  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. No
-  stage uses them yet; the stages move to them in later changes (tackler#173). In
+  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Stages 0 and
+  2-project-factory keep their state there; `2-workloads` moves later (tackler#174). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
   stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
   stage's name in FAST's pattern, docs/fast.md).
@@ -152,23 +133,18 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
   (turning an API on creates nothing).
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
-  `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
+  the roles configured on it are granted on it by reference. Folders take no labels.
 - **Unit folders** (`organization.tf`, spec `unit-folders`; from stage 1, change
   `unit-folders-in-stage-0`, tackler#225): one `google_folder.unit` per unit in
   `config/gcp/project-factory/` (`folders/<unit>/.config.yaml`, read with `fileset()`), directly
   inside `units`, the unit's name as display name, `prevent_destroy`: a unit taken out of the
   configuration fails the plan, naming it; removing one is by hand. The live `weave` was
   imported (`maintenance.tf`, `imports/`) and forgotten by stage 1.
-- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`, and
-  the same content as `google_storage_bucket_object.tfvars`, FAST's
-  `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs`, the only object there, which the
-  project factory reads (tackler#262); the old object goes in tackler#176): the
-  JSON object `outputs/0-bootstrap.json` in the state bucket,
+- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.tfvars`): the JSON
+  object `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs` (FAST's name and place),
   `{"units":{"<unit>":"<folder id>",…},"units_folder":"<id>"}`, the unit folders' and the
-  `units` folder's numeric IDs, and nothing else (nothing secret). Stage 1 needs the ID, which
-  exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
-  `handed_on` lets `bootstrap-rw` write it and `resman-ro` and `resman-rw` read it (`resman-rw`
-  for the new plan Apply makes).
+  `units` folder's numeric IDs, and nothing else (nothing secret). The project factory needs the
+  IDs, which exist only after stage 0's Apply and which Plan may not look up.
 - **First run:** the bootstrap program's new-organization run applies the whole of stage 0
   (below; `docs/bootstrap.md`), as Fabric FAST's first run applies `0-org-setup`; Plan and
   Apply take over from the next change (change `bootstrap-whole-stage`, tackler#155).
@@ -185,15 +161,15 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   `roles/logging.bucketWriter` on the logs project (main's grant); the dataset `billing_export`
   (EU, no access entries, so its ACL is Google's default and never written whole); and the
   essential contacts (`contacts:` takes only `alerts`, the address from the input
-  `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
+  `alert_email`). `iac-org-rw` holds every role this needs.
 - **The seed project:** made by hand before the bootstrap run and taken into stage 0's state
   (the bootstrap run imports it; the live organization's import is in `maintenance.tf` with its
   description in `imports/`). `google_project.seed` sets only its display name (`name` in
   `projects/core/iac-0.yaml`, FAST's `t49-prod-iac-core-0`) and labels (`tackler-role=seed`,
   `integrity-tier=control`, `data-class=internal`); it ignores `folder_id`, `org_id`,
   `billing_account` and `auto_create_network`, so a plan never moves it or changes its billing.
-  `prevent_destroy` and `deletion_policy = "PREVENT"`. `tackler-bootstrap-rw` didn't create it, so
-  it isn't its owner (as it is the logs project's): it holds stage 0's custom role
+  `prevent_destroy` and `deletion_policy = "PREVENT"`. `iac-org-rw` didn't create it, so
+  it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
@@ -254,10 +230,10 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
 Stage 1, `1-resman`, folded into stage 0 as in FAST's `0-org-setup` (tackler#175): stage 0
 makes and hands on the unit folders, and `tofu/1-resman/` is gone (change `remove-stage-1`).
 Plan plans no stage 1, a sealed plan of it is refused, and it is no stage to untaint in. What
-stage 0 still makes for it stays until tackler#176 (contract): `tackler-resman-ro`/`-rw`, its
+stage 0 still makes for it stays until tackler#176 (contract): its
 state key (stage 0 is still given that key's name in `state_keys`, so it is not renamed; the
-command's `keyStages`), its state at `1-resman/` and `outputs/1-resman.json`, read by nothing,
-and stage 0's grants around them.
+command's `keyStages`), and, in the old state bucket, its state at `1-resman/` and `outputs/1-resman.json`, which no
+account of Tackler's reads.
 
 ## Stage 2-project-factory
 
@@ -314,7 +290,7 @@ identities hold none of this any more, nor the read of `outputs/` (change
   and a `check` names it in the plan's output ("stage 0 has not handed on yet: <units>"), a
   warning, not a failure: the rest of the stage still plans and applies, and the unit's
   projects come in the run after stage 0's Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
-- **Access:** `tackler-project-factory-ro` and `-rw` read `outputs/`, and `-rw` has its roles
+- **Access:** `iac-pf-ro` and `iac-pf-rw` read `iac-outputs`, and `iac-pf-rw` has its roles
   on the folder `units` (inherited by each unit folder) and the billing account, as
   configuration. The stage has no GitHub provider, so no GitHub credential.
 - **Inputs:** `outputs_bucket` (iac-outputs' name, found by its label, below) and
@@ -1326,7 +1302,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
   setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on
   it without a condition (services and locations listed, operations read); no jobs, worker
-  pools or domain mappings; `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  pools or domain mappings; `iac-org-rw` has `artifactregistry.admin`. Nothing
   new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
   before the stage that deploys is applied, and stage 0 is always applied first.
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
@@ -1466,7 +1442,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
   mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 2-project-factory, no
+  the read of `tfvars/0-org-setup.auto.tfvars.json` in stage 2-project-factory, no
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may

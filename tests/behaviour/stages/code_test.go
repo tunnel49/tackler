@@ -482,8 +482,6 @@ var grantAddresses = map[string]string{
 	"google_kms_crypto_key_iam_member.app_sign":           "stage-access",
 	"google_kms_crypto_key_iam_member.app_import":         "stage-access",
 	"google_storage_bucket_iam_member.state":              "stage-access",
-	"google_storage_bucket_iam_member.outputs":            "stage-access",
-	"google_storage_bucket_iam_member.handed_on":          "stage-access",
 	"google_storage_bucket_iam_member.iac":                "stage-access",
 	"google_storage_managed_folder_iam_member.iac":        "stage-access",
 	"google_kms_key_ring_iam_member.find_keys":            "stage-access",
@@ -497,7 +495,6 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.stage":                     "stage-access",
 	"google_project_iam_member.run_deployer":              "stage-access",
 	"google_project_iam_member.run_lister":                "stage-access",
-	"google_project_iam_member.project_updater":           "stage-access",
 	"google_project_iam_member.iac_org_seed_updater":      "stage-access",
 	"google_project_iam_member.iac_org_logs_updater":      "stage-access",
 	"google_project_iam_member.iac_org_logs_role_viewer":  "stage-access",
@@ -702,27 +699,7 @@ func readStageAt(repo, stage string) ([]codeFile, error) {
 	return files, err
 }
 
-// Requirement: Stage 0 hands on the `units` folder's ID
-
-// Scenario: The units folder's ID is handed on
-func TestTheUnitsFoldersIDIsHandedOn(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "The units folder's ID is handed on",
-		stage: "0-org-setup",
-		file:  "units-folder-handed-on.tftest.hcl",
-	})
-}
-
-// Scenario: The unit folders' IDs are handed on with it
-func TestTheUnitFoldersIDsAreHandedOnWithIt(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "The unit folders' IDs are handed on with it",
-		stage: "0-org-setup",
-		file:  "unit-folders-handed-on.tftest.hcl",
-	})
-}
+// Requirement: Stage 0 hands on the folders' IDs in iac-outputs
 
 // Scenario: The handed-on values are written to iac-outputs
 func TestTheHandedOnValuesAreWrittenToIacOutputs(t *testing.T) {
@@ -736,72 +713,29 @@ func TestTheHandedOnValuesAreWrittenToIacOutputs(t *testing.T) {
 
 // Scenario: Stage 0 hands on nothing else
 // (read from the code, since `tofu test` can't list every planned object: each
-// google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the
-// one under outputs/ must be outputs/0-bootstrap.json, and a check that finds no handed-on object
-// at all fails, so it can't rot into reading nothing.)
+// google_storage_bucket_object stage 0 declares is one planned object, named by its `name`, and
+// it must be tfvars/0-org-setup.auto.tfvars.json in the bucket iac-outputs; a check that finds
+// none fails, so it can't rot into reading nothing.)
 func TestStage0HandsOnNothingElse(t *testing.T) {
 	t.Parallel()
 	files := readStage(t, "0-org-setup")
+	inOutputs := regexp.MustCompile(`(?m)^\s*bucket\s*=\s*google_storage_bucket\.fast\["iac-outputs"\]\.name\s*$`)
+	tfvars := regexp.MustCompile(`(?m)^\s*name\s*=\s*"tfvars/0-org-setup\.auto\.tfvars\.json"\s*$`)
+	many := regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`)
 	handedOn := 0
 	for _, b := range blocks(files) {
 		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
 			continue
 		}
 		body := blockBody(files, b)
-		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
-			t.Errorf("%s:%d: resource %q %q plans more than one object (count or for_each): stage 0 hands on one object", b.file, b.line, b.typ, b.name)
+		if many.MatchString(body) || !inOutputs.MatchString(body) || !tfvars.MatchString(body) {
+			t.Errorf("%s:%d: resource %q %q plans an object other than the one tfvars/0-org-setup.auto.tfvars.json in iac-outputs", b.file, b.line, b.typ, b.name)
 			continue
 		}
-		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
-		if m == nil {
-			t.Errorf("%s:%d: resource %q %q names its object with no fixed name: can't tell it isn't under outputs/", b.file, b.line, b.typ, b.name)
-			continue
-		}
-		switch {
-		case m[1] == "outputs/0-bootstrap.json":
-			handedOn++
-		case strings.HasPrefix(m[1], "outputs/"):
-			t.Errorf("%s:%d: resource %q %q plans %s: stage 0 hands on nothing but outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name, m[1])
-		}
+		handedOn++
 	}
 	if handedOn != 1 {
-		t.Errorf("stage 0 plans %d objects outputs/0-bootstrap.json, want exactly 1", handedOn)
-	}
-}
-
-// Scenario: Stage 0 writes nothing else to iac-outputs
-// (read from the code, as above: each google_storage_bucket_object in the bucket iac-outputs is
-// one planned object, named by its `name`, and it must be tfvars/0-org-setup.auto.tfvars.json;
-// a check that finds none fails.)
-func TestStage0WritesNothingElseToIacOutputs(t *testing.T) {
-	t.Parallel()
-	files := readStage(t, "0-org-setup")
-	inOutputs := regexp.MustCompile(`(?m)^\s*bucket\s*=\s*google_storage_bucket\.fast\["iac-outputs"\]\.name\s*$`)
-	found := 0
-	for _, b := range blocks(files) {
-		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
-			continue
-		}
-		body := blockBody(files, b)
-		if !inOutputs.MatchString(body) {
-			if strings.Contains(body, `"iac-outputs"`) {
-				t.Errorf("%s:%d: resource %q %q names iac-outputs other than as its bucket google_storage_bucket.fast[\"iac-outputs\"].name: can't tell what it writes there", b.file, b.line, b.typ, b.name)
-			}
-			continue
-		}
-		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
-			t.Errorf("%s:%d: resource %q %q plans more than one object in iac-outputs (count or for_each)", b.file, b.line, b.typ, b.name)
-			continue
-		}
-		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
-		if m == nil || m[1] != "tfvars/0-org-setup.auto.tfvars.json" {
-			t.Errorf("%s:%d: resource %q %q plans an object in iac-outputs other than tfvars/0-org-setup.auto.tfvars.json", b.file, b.line, b.typ, b.name)
-			continue
-		}
-		found++
-	}
-	if found != 1 {
-		t.Errorf("stage 0 plans %d objects tfvars/0-org-setup.auto.tfvars.json in iac-outputs, want exactly 1", found)
+		t.Errorf("stage 0 plans %d objects tfvars/0-org-setup.auto.tfvars.json in iac-outputs, want exactly 1", handedOn)
 	}
 }
 

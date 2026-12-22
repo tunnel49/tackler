@@ -2,5 +2,5 @@ groups:
   user:alice@example.com:
   - roles/browser
 stages:
-  bootstrap-rw:
+  iac-org-rw:
   - roles/resourcemanager.organizationAdmin
