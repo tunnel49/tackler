@@ -6,4 +6,4 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 `CLAUDE.md` and `docs/design.md` describe the check and the template; `openspec validate --all --strict` passes
+- [x] 2.1 `CLAUDE.md` and `docs/design.md` describe the check and the template; `openspec validate --all --strict` passes
