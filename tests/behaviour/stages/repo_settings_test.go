@@ -180,3 +180,13 @@ func TestEveryRepositoryHasNoWikiEveryMergeMethodAndNoAutoMerge(t *testing.T) {
 		file:  "every-repo-on-off-settings.tftest.hcl",
 	})
 }
+
+// Scenario: Every repository takes issues from collaborators only
+func TestEveryRepositoryTakesIssuesFromCollaboratorsOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Every repository takes issues from collaborators only",
+		stage: "2-github",
+		file:  "every-repo-issues-from-collaborators.tftest.hcl",
+	})
+}

@@ -4,6 +4,7 @@
 # delete_branch_on_merge: GitHub deletes a PR's head branch once the PR merges (tackler#125).
 # pull_request_creation_policy: who may open pull requests: all, or collaborators_only (people and
 # Apps with write access). Left out, the repository keeps what it has (tackler#282).
+# issue_creation_policy: who may open issues, with the same values (tackler#304).
 # squash_merge_commit_*, merge_commit_*: what a merge's commit takes; here the pull request's title
 # and description. A message needs its title. Left out, the same (tackler#289).
 # has_wiki, allow_*: the wiki, the merge methods a pull request may use (the organization's ruleset
@@ -11,6 +12,7 @@
 tackler:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
   squash_merge_commit_title: PR_TITLE
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
@@ -23,6 +25,7 @@ tackler:
 loom:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
   squash_merge_commit_title: PR_TITLE
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
@@ -35,6 +38,7 @@ loom:
 temple:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
   squash_merge_commit_title: PR_TITLE
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
