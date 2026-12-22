@@ -107,14 +107,14 @@ run "google_secret_manager_secret_gandi_waits_for_the_apis" {
   }
 }
 
-run "google_service_account_tackler_waits_for_the_apis" {
+run "google_service_account_iac_waits_for_the_apis" {
   command = plan
   plan_options {
-    target = [google_service_account.tackler]
+    target = [google_service_account.iac]
   }
   assert {
     condition     = try(length(google_project_service.seed) == 14, false)
-    error_message = "google_service_account.tackler doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
+    error_message = "google_service_account.iac doesn't depend on google_project_service.seed: a run limited to it would not turn the seed project's APIs on first"
   }
 }
 

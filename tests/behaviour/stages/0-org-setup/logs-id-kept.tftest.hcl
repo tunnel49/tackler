@@ -52,20 +52,6 @@ run "apply_with_the_test_inputs" {
   # a grant may take its member or object from are given the values the provider returns for
   # the test inputs. In this run only, not the file: the helper module's run has none of these
   # resources, and run 3's real provider plans on the state this run leaves.
-  override_resource {
-    target = google_service_account.tackler["workloads-ro"]
-    values = {
-      email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-      name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    }
-  }
-  override_resource {
-    target = google_service_account.tackler["workloads-rw"]
-    values = {
-      email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-      name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    }
-  }
   # FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
   # form; a file that checks their grants gives each its own.
   override_resource {

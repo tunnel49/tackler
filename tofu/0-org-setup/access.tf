@@ -4,18 +4,11 @@
 # (tests/references.tftest.hcl); objects outside stage 0 and the pool's principals come from
 # inputs.
 
-# Every IaC account, FAST's iac-* ones and the two tackler-workloads-* left, by key: grants that
-# go to both refer to them here.
-locals {
-  identities = merge(local.service_accounts, local.iac_accounts)
-  accounts   = merge(google_service_account.tackler, google_service_account.iac)
-}
-
 # GitHub environments → service accounts: any plan run may act as every -ro; only the
 # approver's own run of apply.yaml as every -rw.
 resource "google_service_account_iam_member" "impersonate" {
-  for_each           = local.identities
-  service_account_id = local.accounts[each.key].name
+  for_each           = local.iac_accounts
+  service_account_id = google_service_account.iac[each.key].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = each.value.mode == "ro" ? local.environment.plan : local.environment.apply
 }
@@ -103,18 +96,8 @@ resource "google_kms_key_ring_iam_member" "web_list_keys" {
   member      = "serviceAccount:${google_service_account.web.email}"
 }
 
-# Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
-# repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
-# Stage 2 does it as FAST's iac-github-rw (iac_github_*, below); main's tackler-workloads-rw, which
-# did it before, holds the same four grants until tackler#176 takes it away.
-resource "google_artifact_registry_repository_iam_member" "push" {
-  project    = google_artifact_registry_repository.tackler.project
-  location   = google_artifact_registry_repository.tackler.location
-  repository = google_artifact_registry_repository.tackler.repository_id
-  role       = "roles/artifactregistry.writer"
-  member     = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
-}
-
+# Stage 2's read-write identity, iac-github-rw, deploys the sign-in service: Apply pushes its image
+# to the repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
 resource "google_artifact_registry_repository_iam_member" "iac_github_push" {
   project    = google_artifact_registry_repository.tackler.project
   location   = google_artifact_registry_repository.tackler.location
@@ -149,18 +132,6 @@ resource "google_project_iam_member" "iac_org_logs_role_viewer" {
 # On the seed project without a condition (change cloud-run-roles-unconditioned): a condition on
 # the service's name didn't match it on the first real Apply. The seed project holds no other
 # Cloud Run object; stage code and Apply refuse any other Cloud Run type.
-resource "google_project_iam_member" "run_deployer" {
-  project = var.seed_project
-  role    = google_project_iam_custom_role.run_deployer.name
-  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
-}
-
-resource "google_project_iam_member" "run_lister" {
-  project = var.seed_project
-  role    = google_project_iam_custom_role.run_lister.name
-  member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
-}
-
 resource "google_project_iam_member" "iac_github_run_deployer" {
   project = var.seed_project
   role    = google_project_iam_custom_role.run_deployer.name
@@ -173,44 +144,19 @@ resource "google_project_iam_member" "iac_github_run_lister" {
   member  = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
 }
 
-resource "google_service_account_iam_member" "act_as_web" {
-  service_account_id = google_service_account.web.name
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
-}
-
 resource "google_service_account_iam_member" "iac_github_act_as_web" {
   service_account_id = google_service_account.web.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
 }
 
-# Each stage's state key, to that stage's service accounts only, FAST's iac-* ones included:
-# decrypt the state, encrypt the saved plan.
+# Each stage's state key, to that stage's service accounts only: decrypt the state, encrypt the
+# saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {
-  for_each      = local.identities
+  for_each      = local.iac_accounts
   crypto_key_id = google_kms_crypto_key.state[each.value.stage].id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:${local.accounts[each.key].email}"
-}
-
-# The old state bucket: the old state of stage 2-github, under the stage's former name,
-# 2-workloads (tackler#176 takes it away); -ro reads it, -rw reads, writes and deletes it (object user covers the lock
-# object). Both get the bucket-level clause, which allows listing object names: OpenTofu's gcs
-# backend lists them at init, and IAM conditions can't narrow a list by prefix. It gives no access
-# to the bucket's settings.
-resource "google_storage_bucket_iam_member" "state" {
-  for_each = local.service_accounts
-  bucket   = google_storage_bucket.state.name
-  role     = each.value.mode == "ro" ? "roles/storage.objectViewer" : "roles/storage.objectUser"
-  member   = "serviceAccount:${google_service_account.tackler[each.key].email}"
-  condition {
-    title = "${each.value.prefix} only"
-    expression = join(" || ", [
-      "resource.type == \"storage.googleapis.com/Bucket\"",
-      "resource.name.startsWith(\"projects/_/buckets/${var.state_bucket}/objects/${each.value.prefix}/\")",
-    ])
-  }
+  member        = "serviceAccount:${google_service_account.iac[each.key].email}"
 }
 
 # FAST's state places (FAST v61.0.0, iac-0's buckets): stage 0's is the bucket iac-org-state,

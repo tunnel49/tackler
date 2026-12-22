@@ -30,20 +30,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
   target = google_service_account.iac["iac-org-ro"]

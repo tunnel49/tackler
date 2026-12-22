@@ -32,20 +32,6 @@ variables {
 
 # Stand-ins no input could build.
 override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "stand-in-workloads-ro@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-ro@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "stand-in-workloads-rw@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-workloads-rw@example.invalid"
-  }
-}
-override_resource {
   target = google_service_account.iac["iac-org-ro"]
   values = {
     email = "stand-in-iac-org-ro@example.invalid"
@@ -151,8 +137,8 @@ run "service_accounts_are_impersonated_by_name" {
   command = plan
 
   assert {
-    condition     = length(google_service_account_iam_member.impersonate) == 8 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
-    error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name or google_service_account.iac[k].name"
+    condition     = length(google_service_account_iam_member.impersonate) == 6 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    error_message = "impersonate doesn't take the service account from google_service_account.iac[k].name"
   }
 }
 
@@ -160,11 +146,11 @@ run "state_keys_are_granted_by_reference" {
   command = plan
 
   assert {
-    condition = length(google_kms_crypto_key_iam_member.state) == 8 && alltrue([
+    condition = length(google_kms_crypto_key_iam_member.state) == 6 && alltrue([
       for k, g in google_kms_crypto_key_iam_member.state :
       g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${lookup({ iac-org = "bootstrap", iac-pf = "project-factory", iac-github = "workloads" }, trimsuffix(trimsuffix(k, "-ro"), "-rw"), trimsuffix(trimsuffix(k, "-ro"), "-rw"))}"
     ])
-    error_message = "a state key grant doesn't take its member from google_service_account.tackler[k].email (or .iac[k]) or its key from google_kms_crypto_key.state[<stage>].id"
+    error_message = "a state key grant doesn't take its member from google_service_account.iac[k].email or its key from google_kms_crypto_key.state[<stage>].id"
   }
 }
 
@@ -191,15 +177,6 @@ run "the_key_ring_is_granted_by_reference" {
   assert {
     condition     = google_kms_key_ring_iam_member.app_import.key_ring_id == "stand-in/keyRings/tackler" && google_kms_key_ring_iam_member.app_import.role == "stand-in/roles/import-jobs"
     error_message = "app_import (ring) doesn't take the ring from google_kms_key_ring.tackler.id or its role from google_project_iam_custom_role.import_jobs.name"
-  }
-}
-
-run "state_bucket_grants_name_the_account_by_reference" {
-  command = plan
-
-  assert {
-    condition     = length(google_storage_bucket_iam_member.state) == 2 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
-    error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
   }
 }
 

@@ -32,20 +32,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
 # form; a file that checks their grants gives each its own.
 override_resource {
@@ -135,7 +121,7 @@ run "kept_objects_are_named_from_the_inputs" {
     error_message = "the bucket is not t49-tackler-state-aaaaaa in t49-seedaa, labelled tackler-role=state"
   }
   assert {
-    condition     = try(alltrue([for p in concat([for x in google_service_account.tackler : x.project], [for x in google_secret_manager_secret.gandi : x.project], [google_iam_workload_identity_pool.github.project, google_iam_workload_identity_pool_provider.tackler.project]) : trimprefix(p, "projects/") == "t49-seedaa"]), false)
+    condition     = try(alltrue([for p in concat([for x in google_service_account.iac : x.project], [for x in google_secret_manager_secret.gandi : x.project], [google_iam_workload_identity_pool.github.project, google_iam_workload_identity_pool_provider.tackler.project]) : trimprefix(p, "projects/") == "t49-seedaa"]), false)
     error_message = "an account, secret, the identity pool or its provider is not in the seed project t49-seedaa"
   }
 }

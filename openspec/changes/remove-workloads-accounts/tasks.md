@@ -4,12 +4,12 @@
 
 ## 2. The accounts
 
-- [ ] 2.1 Scenario: Accounts, pool, provider and secrets have main's names (none of main's stage accounts)
-- [ ] 2.2 Scenario: No planned grant is on the old state bucket
-- [ ] 2.3 Scenarios: The plan environment acts as each read-only identity; holds nothing else; Approved Apply runs act as every read-write identity
-- [ ] 2.4 Scenarios: A read-only identity holds no role on a project, folder, the organization or billing; can create, replace or delete nothing (FAST's accounts)
-- [ ] 2.5 Scenarios: iac-github-rw pushes to the repository; acts as the service's account; manages Cloud Run; The Cloud Run roles are granted without a condition
+- [x] 2.1 Scenario: Accounts, pool, provider and secrets have main's names (none of main's stage accounts)
+- [x] 2.2 Scenario: No planned grant is on the old state bucket
+- [x] 2.3 Scenarios: The plan environment acts as each read-only identity; holds nothing else; Approved Apply runs act as every read-write identity
+- [x] 2.4 Scenarios: A read-only identity holds no role on a project, folder, the organization or billing; can create, replace or delete nothing (FAST's accounts)
+- [x] 2.5 Scenarios: iac-github-rw pushes to the repository; acts as the service's account; manages Cloud Run; The Cloud Run roles are granted without a condition
 
 ## 3. Documentation
 
-- [ ] 3.1 docs/design.md, docs/fast.md, docs/owner-review.md
+- [x] 3.1 docs/design.md, docs/fast.md, docs/owner-review.md

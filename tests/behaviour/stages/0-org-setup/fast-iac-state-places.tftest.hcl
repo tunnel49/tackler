@@ -36,20 +36,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
   target = google_service_account.iac["iac-org-ro"]
@@ -185,10 +171,6 @@ run "stage_0s_accounts_reach_iac_org_states_objects" {
     ])
     error_message = "the grants on iac-org-state are not exactly iac-org-rw's objectUser and iac-org-ro's objectViewer"
   }
-  assert {
-    condition     = alltrue([for g in google_storage_bucket_iam_member.state : g.bucket != "t49-orgsta"])
-    error_message = "another grant is on iac-org-state"
-  }
 }
 
 run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
@@ -202,7 +184,7 @@ run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
     error_message = "the managed folder grants are not exactly iac-pf-rw's objectUser and iac-pf-ro's objectViewer on 2-project-factory/"
   }
   assert {
-    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state)) : g.bucket != "t49-stgsta"])
+    condition     = alltrue([for g in google_storage_bucket_iam_member.iac : g.bucket != "t49-stgsta"])
     error_message = "a grant is on the bucket iac-stage-state itself"
   }
 }
@@ -230,10 +212,6 @@ run "stage_0_writes_iac_outputs_and_the_project_factory_reads_it" {
       "serviceAccount:iac-pf-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
     error_message = "the grants on iac-outputs are not exactly iac-org-rw's objectUser and objectViewer for iac-org-ro, iac-pf-ro and iac-pf-rw"
-  }
-  assert {
-    condition     = alltrue([for g in google_storage_bucket_iam_member.state : g.bucket != "t49-outpts"])
-    error_message = "another grant is on iac-outputs"
   }
 }
 

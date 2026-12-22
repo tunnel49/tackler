@@ -44,20 +44,6 @@ variables {
 # member or object from are given the values the provider returns for the test inputs. Not the
 # state keys': an overridden resource is planned without the provider, so renaming one would not
 # replace it, and this scenario is about that replacement.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
 # form; a file that checks their grants gives each its own.
 override_resource {
