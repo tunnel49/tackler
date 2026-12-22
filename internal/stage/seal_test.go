@@ -17,7 +17,7 @@ const runTree = "bbbbccccddddeeeeffff00001111222233334444" // the run's checkout
 
 func runSettings() map[string]string {
 	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555",
-		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "tunnel49/tackler"}
+		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "tunnel49/tackler", "GITHUB_REF": "refs/heads/main"}
 }
 
 // sealFake is runFake with extra answers tried first.
@@ -114,7 +114,7 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 	want := "## Stage to apply: 2-github\n\nModules that need write access at Apply: none\n\n" +
 		"Plan ID:\n\n```\n555:" + hash + "\n```\n\n" +
 		"To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n" +
-		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.\n"
+		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {
 		t.Errorf("run page:\n%s\nwant it to end with:\n%s", res.Summary, want)
 	}

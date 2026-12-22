@@ -28,7 +28,8 @@ None.
 
 ### Modified Capabilities
 - `plan-run`: "The Plan workflow only runs the command" is replaced by "The Plan workflow only runs
-  the command, on every branch"; adds "The run knows its branch"; modifies "The run page shows the
+  the command, on every branch"; adds "The run knows its branch" and
+  "A branch's run page says to merge first"; modifies "The run page shows the
   plan ID and how to apply it".
 - `stage-apply`: modifies "The Apply workflow only runs the commands" (its scenario on Plan's group).
 - `manual-steps-issue`: adds "Only main's Plan runs touch the issue"; modifies "Bad settings stop

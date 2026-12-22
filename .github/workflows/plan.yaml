@@ -1,9 +1,13 @@
 # Plan: plans the stages in order, each with only its own read-only access, and stops at the
 # first stage with changes (openspec/specs/plan-run). Every decision is in `stage plan-run`,
 # including whether to seal a stage for Apply; this file only signs in once, as environment
-# plan, runs it, and keeps what it sealed for one day. It names the key ring: the command finds
+# plan, runs it, and keeps what it sealed for seven days. It names the key ring: the command finds
 # each stage's key on it by label. No inputs but the two optional untaint inputs when started by
 # hand, no conditions, no App token, no secret; the job's own token only for the steps issue.
+# On every branch, so a pull request's plan can be applied after its merge: Apply takes it when main
+# has the same files. On push, not pull_request, whose files and workflow come from a merge commit
+# the run's record doesn't name. No cache is restored: an earlier push to the branch could have
+# filled it, and Apply runs the provider the sealed plan holds.
 name: "Setup · Plan"
 
 on:
@@ -27,7 +31,7 @@ on:
         default: ""
         required: false
   push:
-    branches: [main]
+    branches: ["**"]
 
 permissions:
   contents: read
@@ -35,9 +39,10 @@ permissions:
   issues: write # the steps issue (manual-issue), with the job's own token
 
 # Shared with Apply's job apply. queue: max keeps every run that waits for the group, in the order
-# they started waiting, so a Plan arriving while an Apply waits doesn't cancel that Apply.
+# they started waiting, so a Plan arriving while an Apply waits doesn't cancel that Apply. A run on
+# another branch has a group of its own: it only reads, so it waits for nothing and holds nothing up.
 concurrency:
-  group: tackler-state
+  group: ${{ github.ref == 'refs/heads/main' && 'tackler-state' || format('plan-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 
@@ -92,18 +97,18 @@ jobs:
 
       # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command
       # sealed nothing and this keeps nothing: no condition here.
-      - name: Keep the sealed plan for Apply (one day)
+      - name: Keep the sealed plan for Apply (seven days)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan
           path: sealed-plan/
           include-hidden-files: true # .terraform and .terraform.lock.hcl
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: ignore
 
       # Opens, updates or closes the one issue that lists the stage 2 modules left out and what to
       # do (openspec/specs/manual-steps-issue), from what stage plan-run left in
-      # manual-steps.json; leaves it alone when the run didn't plan stage 2. Only this step gets
+      # manual-steps.json; leaves it alone when the run didn't plan stage 2, or is of another branch than main. Only this step gets
       # the job's token, which may write issues of this repository only.
       - name: Keep the issue of steps to take by hand
         env:

@@ -325,7 +325,7 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 
 #### Scenario: Plan and Apply never run at the same time
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
-- **THEN** Plan's workflow has concurrency group `tackler-state` with `cancel-in-progress: false` and `queue: max`, and Apply's job `apply` has concurrency group `tackler-state` with `cancel-in-progress: false`, `queue: max` and `environment: apply`
+- **THEN** Plan's workflow has, for a run on `main`, concurrency group `tackler-state`, and for a run on another branch a group that holds the run's own number and so no other run, with `cancel-in-progress: false` and `queue: max`, and Apply's job `apply` has concurrency group `tackler-state` with `cancel-in-progress: false`, `queue: max` and `environment: apply`
 - **AND** Apply has no other concurrency group, at the workflow's level or in another job
 
 #### Scenario: Apply gets the same inputs as Plan

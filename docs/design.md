@@ -490,7 +490,8 @@ in that order, each exactly as `stage plan` does, and stops at the first stage w
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
+by hand or on a push to any branch, environment `plan`, on `main` in concurrency group
+`tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
 inputs but the two optional untaint inputs when started by hand (see "Untaint").
@@ -553,8 +554,15 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
-- **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
-  as the artifact `plan`, retention one day, in one step with no `if:` and
+- **A plan made on a branch** (tackler#205): Plan runs on every push, so a pull request shows its
+  plan beside ci, and Apply takes that plan ID once `main` has the same files. When the branch was
+  behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
+  `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
+  `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
+  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  filled it, and Apply runs the provider binaries of the seal.
+- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
+  as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
 - **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
   across a dash and redact the ID as a card number; change `plan-id-colon`), the digits being the start of a SHA-256 over
@@ -661,7 +669,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
-`plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
+On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
 job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
 (no cancelling, `queue: max`), so a Plan and an Apply never run at once: an Apply waits for
 another Apply, and a Plan started while an Apply runs waits for it, so it reads the state as the
@@ -670,7 +678,10 @@ so a Plan arriving while an Apply waits no longer replaces, and so cancels, that
 (actionlint 1.7.12 doesn't know the key yet: `.github/actionlint.yaml` ignores that one message).
 A Plan started between the Apply's start and the job `apply` taking the group is cancelled, or,
 if it slipped past the cancel, still waited for; either way `requeue-plans` runs it again after
-the Apply.
+the Apply. A Plan of another branch has a group of its own (`plan-<run>`), so it waits for nothing
+and holds nothing up; it only reads, and an Apply meanwhile makes Apply refuse its plan ID. A new
+push doesn't cancel it: GitHub refuses `queue: max` with `cancel-in-progress: true`, and `queue`
+takes no expression.
 
 `stage apply <stage>` (`internal/stage`):
 
@@ -1503,7 +1514,8 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
 `manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
 (`issues: write`, the only step that gets it; the token never reaches the step that runs
-OpenTofu). It reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
+OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone. It
+reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
 stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
 replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is
 the open one titled "Tackler: steps to take by hand" opened by `github-actions[bot]` (listed with

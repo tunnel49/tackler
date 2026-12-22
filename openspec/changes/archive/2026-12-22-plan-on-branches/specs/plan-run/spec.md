@@ -41,14 +41,22 @@ stop naming it when it is missing. A valid run has `GITHUB_REF=refs/heads/main`.
 - **THEN** it stops with a message that names `GITHUB_REF`
 - **AND** it uses no stage
 
+### Requirement: A branch's run page says to merge first
+On another branch than `main` (`GITHUB_REF`), the run page SHALL show the plan ID as on `main`, and
+SHALL say to merge the branch before starting Apply and what to do when Apply refuses the plan ID.
+
+#### Scenario: The plan ID on a branch's run page
+- **WHEN** a valid run is made with `GITHUB_REF=refs/heads/feature` and stage `2-project-factory` has changes
+- **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the plan ID as on main, and after an empty line the next line is `To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
+- **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run.`
+
 ## MODIFIED Requirements
 
 ### Requirement: The run page shows the plan ID and how to apply it
 When the run seals a stage, its "Stage to apply" section SHALL show the plan ID, the run's number,
 a colon and 16 lower-case hexadecimal digits, alone in its own fenced code block so that it can be
 copied in one tap; right after that block it SHALL say how to apply it, with a link to Setup ·
-Apply's workflow page, and say that it holds only while main has the planned files, whichever commit holds them. On another
-branch than main it SHALL say to merge the branch first, and what to do when Apply refuses the plan ID.
+Apply's workflow page, and say that it holds only while main has the planned files, whichever commit holds them.
 
 #### Scenario: The plan ID on the run page
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
@@ -59,11 +67,6 @@ branch than main it SHALL say to merge the branch first, and what to do when App
 #### Scenario: The plan ID is shown once
 - **WHEN** a valid run is made and stage `2-github` has changes
 - **THEN** exactly one line of `GITHUB_STEP_SUMMARY` starts with `Plan ID:`, in the last section, the plan ID appears exactly once in `GITHUB_STEP_SUMMARY`, and it appears nowhere in `GITHUB_OUTPUT`
-
-#### Scenario: The plan ID on a branch's run page
-- **WHEN** a valid run is made with `GITHUB_REF=refs/heads/feature` and stage `2-project-factory` has changes
-- **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the plan ID as on main, and after an empty line the next line is `To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
-- **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run.`
 
 ## REMOVED Requirements
 

@@ -286,11 +286,32 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", link, sec)
 	}
 	for _, l := range []string{
-		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.",
+		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. After that, run Setup · Plan again.",
 	} {
 		if !hasLine(sec, l) {
 			t.Errorf("the section has no line %q:\n%s", l, sec)
 		}
+	}
+}
+
+// --- Requirement: A branch's run page says to merge first ---
+
+// Scenario: The plan ID on a branch's run page
+func TestThePlanIDOnABranchsRunPage(t *testing.T) {
+	res := sealRun(t, planRun{changes: factory.name, env: map[string]string{"GITHUB_REF": "refs/heads/feature"}})
+	succeeded(t, res)
+	sec := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
+	ids := planIDs(sec)
+	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555:") {
+		t.Fatalf("the section holds plan IDs %q, want one of run 555:\n%s", ids, sec)
+	}
+	how := "To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval."
+	if !strings.Contains(sec, "\n```\n"+ids[0]+"\n```\n\n"+how+"\n") {
+		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", how, sec)
+	}
+	holds := "The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run."
+	if !hasLine(sec, holds) {
+		t.Errorf("the section has no line %q:\n%s", holds, sec)
 	}
 }
 

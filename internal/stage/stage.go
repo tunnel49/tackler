@@ -262,7 +262,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't write " + manualStepsFile + ": " + err.Error())
 		}
 	}
-	page.WriteString(toApply(apply, left, id.String(), tree, cfg.server, cfg.repository))
+	page.WriteString(toApply(apply, left, id.String(), tree, cfg))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -660,6 +660,7 @@ type config struct {
 	seed, bucket, keyring, output, summary string
 	runID                                  string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
+	ref                                    string // the Plan run's only: the ref it runs on
 	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
 	untaintStage string
 	untaint      []string // the Plan run's addresses to untaint, in the order given
@@ -672,15 +673,16 @@ func settings(env []string, single bool) (config, []string) {
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
 		runID:  get("GITHUB_RUN_ID"),
-		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY")}
+		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY"), ref: get("GITHUB_REF")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
 		{"GITHUB_RUN_ID", c.runID},
 		{"GITHUB_SERVER_URL", c.server}, {"GITHUB_REPOSITORY", c.repository},
+		{"GITHUB_REF", c.ref},
 	} {
-		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY" || s.name == "GITHUB_REF") {
 			continue
 		}
 		if s.value == "" {

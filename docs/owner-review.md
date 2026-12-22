@@ -670,3 +670,10 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   be planned before the merge. Unreviewed code on a branch can then read every stage's state,
   decrypted; only those who can push a branch to the repository can do that. Alternative: only
   branches of a given name, which anyone who can push could name theirs.
+
+## Change plan-on-branches
+
+- **A sealed plan is kept seven days** (tackler#309), to outlast a review; one day before. It is
+  encrypted with the stage's state key. Alternative: any number of days up to GitHub's limit.
+- **Plan runs on every push to every branch**, with or without a pull request. Alternative: only
+  branches with an open pull request, which a `push` run can't tell without asking GitHub first.
