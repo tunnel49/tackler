@@ -1131,7 +1131,7 @@ Apply is in "Stage 2".
 - **`github_project_status_options`** (change `project-status-options`): the `options` (in order,
   each a `name`, a `color` in lower case and a `description`, empty by default) of the Status
   field of the `owner`'s existing project `project` (its number; a new one replaces the
-  resource), `id` the field's node ID. Read lists `GET /orgs/{owner}/projectsV2/{number}/fields`
+  resource), `id` that number too. Read lists `GET /orgs/{owner}/projectsV2/{number}/fields`
   and takes the single-select field `Status`; a project or field that isn't there fails. GitHub
   has no call for one option: Create and Update read the field and send one GraphQL
   `updateProjectV2Field` with the whole list, each option that stays with the ID GitHub has for it
@@ -1142,16 +1142,18 @@ Apply is in "Stage 2".
 - **`github_project_view`** (change `project-views`): one view of the `owner`'s existing project
   `project`: `name`, `layout`, `filter` (empty by default), `group_by` and `vertical_group_by` (a
   board's columns; required for a board, refused for another layout), the last two by a field's
-  name; `id` its node ID. Create reads the project's views (one of the same name fails it, with
-  its import id), finds the fields' IDs in `GET /orgs/{owner}/projectsV2/{number}/fields` and
-  `POST`s `/orgs/{owner}/projectsV2/{number}/views`, GitHub's only call that takes a grouping.
-  Read is one GraphQL query of the project's views and fields, the view found by its node ID (not
-  there: gone; a project that can't be seen fails). Update sends `updateProjectV2View` with the
-  changed `name` or `filter` only; anything else replaces the view. Delete sends
-  `deleteProjectV2View`, or nothing when the view is gone. GraphQL names the issue `Type` field
-  nowhere, so a view grouped by it shows no grouping: when GitHub shows none and GraphQL doesn't
-  name the recorded field among the project's either, the recorded one stays. Import by
-  `<project number>/<view number>`; a view grouped by `Type` is replaced once after it.
+  name; `id` is `<project number>/<view number>`, as in its address on GitHub. Create reads the
+  project's views (one of the same name fails it, with its import id), finds the fields' IDs in
+  `GET /orgs/{owner}/projectsV2/{number}/fields` and `POST`s
+  `/orgs/{owner}/projectsV2/{number}/views`, GitHub's only call that takes a grouping. Read is
+  one GraphQL query of the project's views and fields, the view found by its number (not there:
+  gone; a project that can't be seen fails). Update reads the views for the node ID GraphQL takes
+  (a view gone since the plan fails it) and sends `updateProjectV2View` with the changed `name`
+  or `filter` only; anything else replaces the view. Delete sends `deleteProjectV2View`, or
+  nothing when the view is gone. GraphQL names the issue `Type` field nowhere, so a view grouped
+  by it shows no grouping: when GitHub shows none and GraphQL doesn't name the recorded field
+  among the project's either, the recorded one stays. Import by `<project number>/<view number>`;
+  a view grouped by `Type` is replaced once after it.
 - **`github_project_repository`** (change `project-repositories`): one of the `owner`'s
   repositories, `repository`, linked to its existing project `project`, so the project shows in
   the repository's Projects tab; it puts no issue on the project. `id` is the repository's node

@@ -103,7 +103,7 @@ func TestStatusOptionsAreImportedWithNoChange(t *testing.T) {
 	option := func(name, color, description string) any {
 		return map[string]any{"name": name, "color": color, "description": description}
 	}
-	want := map[string]any{"id": statusNow(api).NodeID, "project": float64(2), "options": []any{
+	want := map[string]any{"id": "2", "project": float64(2), "options": []any{
 		option("Backlog", "gray", "Not planned for now"), option("Todo", "blue", ""),
 		option("In progress", "yellow", ""), option("Done", "green", ""),
 	}}

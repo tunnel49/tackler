@@ -49,7 +49,8 @@ func (*projectViewResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	replaces := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
-			// id is the view's node ID, which GraphQL's mutations take.
+			// id is <project number>/<view number>, as the import id, so an import can be described
+			// without asking GitHub (design.md of project-ids-from-numbers, Decision 1).
 			"id": schema.StringAttribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -87,6 +88,10 @@ func (*projectViewResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
+// viewID is a view's identity in the state, and its import id: the project's number and the
+// view's, which stays when the view is renamed.
+func viewID(project, number int64) string { return fmt.Sprintf("%d/%d", project, number) }
+
 // projectView is one view as GraphQL answers it.
 type projectView struct {
 	ID              string     `json:"id"`
@@ -111,6 +116,16 @@ type projectViews struct {
 		Nodes []projectView `json:"nodes"`
 	} `json:"views"`
 	Fields namedNodes `json:"fields"`
+}
+
+// view is the project's view with the state's id, or false when it is gone.
+func (p projectViews) view(project int64, id types.String) (projectView, bool) {
+	for _, v := range p.Views.Nodes {
+		if viewID(project, v.Number) == id.ValueString() {
+			return v, true
+		}
+	}
+	return projectView{}, false
 }
 
 // readProjectViews asks for up to 100 views and 100 fields, GitHub's largest page.
@@ -160,7 +175,7 @@ func (r *projectViewResource) fieldIDs(fields []*github.ProjectV2Field, name typ
 	return nil, "The " + r.c.project(number) + " has no field " + name.ValueString() + " to group a view by. Its fields are: " + strings.Join(has, ", ") + "."
 }
 
-// make makes the view m and returns its node ID, unless the project already has a view of that
+// make makes the view m and returns its id, unless the project already has a view of that
 // name: GitHub may take a second one (design.md of project-views, Decision 5).
 func (r *projectViewResource) make(ctx context.Context, m projectViewModel) (string, string) {
 	number, name := m.Project.ValueInt64(), m.Name.ValueString()
@@ -170,7 +185,7 @@ func (r *projectViewResource) make(ctx context.Context, m projectViewModel) (str
 	}
 	for _, v := range have.Views.Nodes {
 		if v.Name == name {
-			return "", fmt.Sprintf("The %s already has a view %s, so none was made. Import it, by the id %d/%d, or give this one another name.", r.c.project(number), name, number, v.Number)
+			return "", fmt.Sprintf("The %s already has a view %s, so none was made. Import it, by the id %s, or give this one another name.", r.c.project(number), name, viewID(number, v.Number))
 		}
 	}
 	fields, problem := r.c.projectFields(ctx, number)
@@ -192,7 +207,7 @@ func (r *projectViewResource) make(ctx context.Context, m projectViewModel) (str
 	if _, err := r.c.gh.Do(req, &made); err != nil {
 		return "", describe("make the view "+name+" in the "+r.c.project(number), err)
 	}
-	return made.NodeID, ""
+	return viewID(number, int64(made.Number)), ""
 }
 
 // Create makes the view as configured.
@@ -237,7 +252,7 @@ func (p projectViews) grouping(shown namedNodes, recorded types.String) types.St
 	return recorded
 }
 
-// Read takes the view, found by its node ID, as GitHub shows it. A project that can't be seen
+// Read takes the view, found by its number, as GitHub shows it. A project that can't be seen
 // fails the read rather than take its views out of the state.
 func (r *projectViewResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var m projectViewModel
@@ -250,24 +265,22 @@ func (r *projectViewResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.Diagnostics.AddError("Reading project view", problem)
 		return
 	}
-	for _, v := range have.Views.Nodes {
-		if v.ID != m.ID.ValueString() {
-			continue
-		}
-		m.Name = types.StringValue(v.Name)
-		// GraphQL's layouts are REST's in capitals, as TABLE_LAYOUT.
-		m.Layout = types.StringValue(strings.ToLower(strings.TrimSuffix(v.Layout, "_LAYOUT")))
-		m.Filter = types.StringValue(v.Filter)
-		m.GroupBy = have.grouping(v.GroupBy, m.GroupBy)
-		if m.Layout.ValueString() == "board" {
-			m.VerticalGroupBy = have.grouping(v.VerticalGroupBy, m.VerticalGroupBy)
-		} else {
-			m.VerticalGroupBy = types.StringNull()
-		}
-		resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	v, ok := have.view(m.Project.ValueInt64(), m.ID)
+	if !ok {
+		resp.State.RemoveResource(ctx)
 		return
 	}
-	resp.State.RemoveResource(ctx)
+	m.Name = types.StringValue(v.Name)
+	// GraphQL's layouts are REST's in capitals, as TABLE_LAYOUT.
+	m.Layout = types.StringValue(strings.ToLower(strings.TrimSuffix(v.Layout, "_LAYOUT")))
+	m.Filter = types.StringValue(v.Filter)
+	m.GroupBy = have.grouping(v.GroupBy, m.GroupBy)
+	if m.Layout.ValueString() == "board" {
+		m.VerticalGroupBy = have.grouping(v.VerticalGroupBy, m.VerticalGroupBy)
+	} else {
+		m.VerticalGroupBy = types.StringNull()
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
 // updateProjectV2View is the GraphQL mutation that changes the settings its input holds.
@@ -288,14 +301,24 @@ func (r *projectViewResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	input := map[string]any{"viewId": state.ID.ValueString()}
+	number, name := state.Project.ValueInt64(), state.Name.ValueString()
+	have, problem := r.views(ctx, number)
+	v, ok := have.view(number, state.ID)
+	if problem == "" && !ok {
+		problem = "The view " + name + " of the " + r.c.project(number) + " is gone, so nothing was written. Plan again to make it anew."
+	}
+	if problem != "" {
+		resp.Diagnostics.AddError("Updating project view", problem)
+		return
+	}
+	input := map[string]any{"viewId": v.ID}
 	if !plan.Name.Equal(state.Name) {
 		input["name"] = plan.Name.ValueString()
 	}
 	if !plan.Filter.Equal(state.Filter) {
 		input["filter"] = plan.Filter.ValueString()
 	}
-	what := "update the view " + state.Name.ValueString() + " of the " + r.c.project(state.Project.ValueInt64())
+	what := "update the view " + name + " of the " + r.c.project(number)
 	if problem := r.c.graphQL(ctx, what, updateProjectV2View, map[string]any{"input": input}, nil); problem != "" {
 		resp.Diagnostics.AddError("Updating project view", problem)
 		return
@@ -311,12 +334,11 @@ func (r *projectViewResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	have, problem := r.views(ctx, m.Project.ValueInt64())
-	for _, v := range have.Views.Nodes {
-		if v.ID == m.ID.ValueString() {
-			what := "delete the view " + m.Name.ValueString() + " of the " + r.c.project(m.Project.ValueInt64())
-			problem = r.c.graphQL(ctx, what, deleteProjectV2View, map[string]any{"input": map[string]any{"viewId": v.ID}}, nil)
-		}
+	number := m.Project.ValueInt64()
+	have, problem := r.views(ctx, number)
+	if v, ok := have.view(number, m.ID); ok {
+		what := "delete the view " + m.Name.ValueString() + " of the " + r.c.project(number)
+		problem = r.c.graphQL(ctx, what, deleteProjectV2View, map[string]any{"input": map[string]any{"viewId": v.ID}}, nil)
 	}
 	if problem != "" {
 		resp.Diagnostics.AddError("Deleting project view", problem)
@@ -326,9 +348,9 @@ func (r *projectViewResource) Delete(ctx context.Context, req resource.DeleteReq
 // ImportState takes a view by <project number>/<view number>, as in its address on GitHub; Read
 // then fills it in as GitHub shows it.
 func (r *projectViewResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	projectID, viewID, _ := strings.Cut(req.ID, "/")
+	projectID, viewNumber, _ := strings.Cut(req.ID, "/")
 	project, noProject := importedProject(projectID)
-	number, err := strconv.ParseInt(viewID, 10, 64)
+	number, err := strconv.ParseInt(viewNumber, 10, 64)
 	if noProject != "" || err != nil {
 		resp.Diagnostics.AddError("Importing project view", "The import id "+strconv.Quote(req.ID)+" is not a view's: give the project's number and the view's number, for example 2/1.")
 		return
@@ -338,12 +360,11 @@ func (r *projectViewResource) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.AddError("Importing project view", problem)
 		return
 	}
-	for _, v := range have.Views.Nodes {
-		if v.Number == number {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), v.ID)...)
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project"), project)...)
-			return
-		}
+	id := types.StringValue(viewID(project, number))
+	if _, ok := have.view(project, id); ok {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project"), project)...)
+		return
 	}
 	resp.Diagnostics.AddError("Importing project view", fmt.Sprintf("The %s has no view %d: there is nothing to import.", r.c.project(project), number))
 }
