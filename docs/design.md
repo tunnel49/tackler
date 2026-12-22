@@ -316,9 +316,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
-  `github_repository_settings` with its `delete_branch_on_merge` (`modules/repos`, keyed by
-  repository): today tackler, loom and temple, all on, so GitHub deletes a PR's branch once it
-  merges (tackler#125). A repository taken out is only forgotten: its settings stay on GitHub.
+  `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
+  `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
+  temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
+  all `collaborators_only`, so only collaborators open pull requests (tackler#282). A repository taken out is only forgotten: its settings stay on GitHub.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. The live Weave
@@ -1070,14 +1071,18 @@ Apply is in "Stage 2".
   request. A label not found is taken as gone only if its repository answers; a 404 for the
   repository too fails the read, so a repository the token can't see never empties the state.
   Delete takes a 404 as done. 401 and 403 are explained, the 403 naming what was attempted.
-- **`github_repository_settings`:** `repository` and `delete_branch_on_merge`, `id` the
-  repository's name. Settings of an existing repository, never the repository itself: Create and
-  Update send one `PATCH` of the repository holding only `delete_branch_on_merge` (GitHub
+- **`github_repository_settings`:** `repository`, `delete_branch_on_merge` and, optional,
+  `pull_request_creation_policy` (`all` or `collaborators_only`), `id` the repository's name. Settings of an existing repository, never the repository itself: Create and
+  Update send one `PATCH` of the repository holding only the settings that change (GitHub
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
   repository; Delete writes nothing. GitHub shows merge settings only to a token with the
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
-  state's value: Plan can't see a change made by hand, and every apply that creates or updates
-  still writes it. A repository that answers 404 fails the read. A new `repository` replaces it.
+  state's value: Plan can't see a change made by hand. A policy the state doesn't record isn't
+  read: either none is configured, and the repository keeps its own, or Apply is about to set
+  one. Were it read, Apply's plan would show no change for a repository that has the value
+  already while Plan's, from the state only, shows one, and Apply would stop (change
+  `pull-request-creation-policy`, design.md). A new optional setting should do the same. A
+  repository that answers 404 fails the read. A new `repository` replaces it.
 - **`github_repository`** (change `github-provider-repository`): `name`, `visibility`
   (`public` or `private`), `template` (optional), `id` the name. Create `POST`s
   `/orgs/<owner>/repos` with `auto_init` (a README, so a default branch), or with `template`

@@ -3,7 +3,7 @@
 ## Purpose
 
 Stage `2-workloads`' repository settings: `config/github/repos.yaml` lists repositories with
-their settings (so far `delete_branch_on_merge`), and stage 2 sets them on those existing
+their settings (`delete_branch_on_merge` and `pull_request_creation_policy`), and stage 2 sets them on those existing
 repositories through Tackler's own provider, never creating a repository, leaving a repository
 taken out of the configuration as it is, and planning without calling GitHub.
 
@@ -11,19 +11,23 @@ taken out of the configuration as it is, and planning without calling GitHub.
 
 ### Requirement: Stage 2 plans the configured repository settings
 For each repository that `config/github/repos.yaml` lists, the `repos` module of stage 2 SHALL
-plan exactly one `github_repository_settings` with the listed `delete_branch_on_merge`, and no
-other. (In the scenarios, "the test inputs" are `github-labels`' with `none` as the `repos`
-token too; "the test repositories" list `tackler` with it `true` and `loom` with it `false`;
+plan exactly one `github_repository_settings` with the listed settings, and no other. (In the scenarios, "the test inputs" are `github-labels`' with
+`none` as the `repos` token too; "the test repositories" list `tackler` with
+`delete_branch_on_merge` `true` and `loom` with it `false`;
 "planned" and "applied" use a stand-in GitHub provider unless a scenario says otherwise.)
 
 #### Scenario: Each configured repository's settings are planned
 - **WHEN** stage 2 is planned with the test inputs and the test repositories
 - **THEN** exactly two repository settings are planned: for `tackler` with `delete_branch_on_merge` true, and for `loom` with `delete_branch_on_merge` false
-- **AND** each sets only its repository and `delete_branch_on_merge`
+- **AND** each sets only its repository and `delete_branch_on_merge`, and no `pull_request_creation_policy`
 
 #### Scenario: Every repository deletes merged branches
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
 - **THEN** exactly three repository settings are planned, for `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
+
+#### Scenario: Every repository takes pull requests from collaborators only
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have `pull_request_creation_policy` `collaborators_only`
 
 ### Requirement: A changed setting is corrected in place
 When a configured repository's setting changes, stage 2 SHALL plan to update that repository's

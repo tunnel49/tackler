@@ -32,6 +32,16 @@ func TestEveryRepositoryDeletesMergedBranches(t *testing.T) {
 	})
 }
 
+// Scenario: Every repository takes pull requests from collaborators only
+func TestEveryRepositoryTakesPullRequestsFromCollaboratorsOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Every repository takes pull requests from collaborators only",
+		stage: "2-workloads",
+		file:  "every-repo-collaborators-only.tftest.hcl",
+	})
+}
+
 // Scenario: Each configured repository's settings are planned
 func TestEachConfiguredRepositorysSettingsArePlanned(t *testing.T) {
 	t.Parallel()

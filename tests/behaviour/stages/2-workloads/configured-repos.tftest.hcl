@@ -45,9 +45,10 @@ run "each_configured_repositorys_settings_are_planned" {
     )
     error_message = "tackler is not planned with delete_branch_on_merge true and loom with false"
   }
-  # Each sets only its repository and delete_branch_on_merge, besides the ID the provider computes.
+  # Each sets only its repository and delete_branch_on_merge, besides the ID the provider
+  # computes: neither lists a pull_request_creation_policy.
   assert {
-    condition     = alltrue([for s in module.repos.settings : toset(keys(s)) == toset(["id", "repository", "delete_branch_on_merge"])])
+    condition     = alltrue([for s in module.repos.settings : toset([for k, v in s : k if v != null]) == toset(["id", "repository", "delete_branch_on_merge"])])
     error_message = "planned repository settings set something other than their repository and delete_branch_on_merge"
   }
 }

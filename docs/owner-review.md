@@ -618,6 +618,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   and holds the organization's admin roles for logging, BigQuery and contacts. Changing the
   permissions of that project's custom role `tacklerProjectUpdater` would need another role there.
 
+## Change pull-request-creation-policy
+
+- **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have
+  this from loom's repo-setup already; tackler, public since 2026-12-22, let anyone open one.
+- **A new setting is written once even where GitHub has that value already:** Plan reads the state
+  only, so it can't know, and Apply's plan has to agree with it.
+
 ## Change stage-2-weave-project
 
 - **The project's number stays in Tackler's `config/`** (tackler#287), as the approver's ID does,

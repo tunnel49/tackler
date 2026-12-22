@@ -32,7 +32,7 @@ func TestRepositorySettingsAreImportedWithNoChange(t *testing.T) {
 	}
 
 	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
-	want := map[string]any{"id": "tackler", "repository": "tackler", "delete_branch_on_merge": true}
+	want := map[string]any{"id": "tackler", "repository": "tackler", "delete_branch_on_merge": true, "pull_request_creation_policy": nil}
 	if got := w.stateValues("github_repository_settings.tackler"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the state records github_repository_settings.tackler as %v, want %v", got, want)
 	}
