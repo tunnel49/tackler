@@ -2,7 +2,7 @@
 # Start with one harmless label on this repo itself: it proves the whole path (tokens, plan,
 # approval, apply, state write) without touching anything loom's repo-setup manages.
 # Loom's own labels are not adopted yet: that waits for the adopt mode (tackler#48).
-# To rename a label, add a moved block in the same PR (tofu/2-workloads/maintenance.tf), or the
+# To rename a label, add a moved block in the same PR (tofu/2-github/maintenance.tf), or the
 # label is deleted and created again and comes off every issue.
 tackler:
   "tackler:smoke":

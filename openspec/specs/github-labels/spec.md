@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stage `2-workloads`' issue labels: `config/github/labels.yaml` lists each repository's labels,
+Stage `2-github`'s issue labels: `config/github/labels.yaml` lists each repository's labels,
 and stage 2 makes them match it through Tackler's own provider, deleting only a label it
 manages that left the configuration, renaming in place with a rename note, and planning without
 calling GitHub.
@@ -64,7 +64,7 @@ without one.
 
 #### Scenario: The configuration says how to rename
 - **WHEN** `config/github/labels.yaml` is read as text
-- **THEN** it says that renaming a label needs a `moved` block in `tofu/2-workloads/` in the same change, and that without one the label is deleted and created again and comes off every issue
+- **THEN** it says that renaming a label needs a `moved` block in `tofu/2-github/` in the same change, and that without one the label is deleted and created again and comes off every issue
 
 ### Requirement: Stage 2 is planned without GitHub
 Stage 2 SHALL plan its labels from the configuration and the state alone with Tackler's own

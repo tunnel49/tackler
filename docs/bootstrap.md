@@ -33,7 +33,7 @@ that already has Tackler's objects, it stops before changing anything.
    `0-org-setup/` in the bucket stage 0 labels `tackler-role=iac-org-state`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `2-project-factory` and `2-workloads`: for each one that isn't there yet,
+7. Starts the states of `2-project-factory` and `2-github`: for each one that isn't there yet,
    writes an empty state at the place the stage names (its `state-place.json`; without one,
    `gs://<state bucket>/<stage>/`) with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
@@ -219,7 +219,7 @@ step for the first that failed. For each App not created:
 An App that isn't ready yet blocks only the modules that need it. Setup · Plan, on reaching
 stage 2, leaves out of the plan each module whose App (or the read-only App, `t49-tackler-plan`,
 which every module reads through) has no manifest, no client ID, or no key with an enabled
-version, and plans the rest. Its run page has a section "Stage 2-workloads: modules left out"
+version, and plans the rest. Its run page has a section "Stage 2-github: modules left out"
 naming each module, its App, what is missing and where to fix it (the sign-in page's
 `/setup?app=<App>`, this page's steps 1 to 4), and its last section says "Left out until their
 Apps are ready: …". The same steps reach you as a GitHub issue, "Tackler: steps to take by hand"
@@ -261,7 +261,7 @@ right, clear the taint through Plan and Apply; no console, no other run.
 1. Read the failed Apply's log for the tainted objects' addresses (such as
    `google_cloud_run_v2_service.tackler`) and their stage.
 2. Start Actions → **Setup · Plan** → **Run workflow** on `main`, with **untaint-stage** the
-   stage (such as `2-workloads`) and **untaint** the addresses, separated by spaces.
+   stage (such as `2-github`) and **untaint** the addresses, separated by spaces.
 3. Read the run page. The stage's section lists "Objects Apply will untaint" above the plan,
    which is the plan as it will be once they are untainted (`Changes: untaint only` when that is
    all). If an earlier stage has changes, the run stops: apply that stage first (a Plan without

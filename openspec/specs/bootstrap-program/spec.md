@@ -97,12 +97,12 @@ state, make no changing `gcloud` call and leave no local state.
 
 #### Scenario: The preview names the states a run would start
 - **WHEN** the new-organization run starts with `PLAN=1` against a new organization
-- **THEN** it prints that a run would start the states `2-project-factory/` in the bucket labelled `tackler-role=iac-stage-state` and `gs://<bucket>/2-workloads/`, each with the key labelled `tackler-role=state-<stage>` of its stage
-- **AND** it makes no OpenTofu call with the backend of `2-project-factory` or `2-workloads`, and names no state of `1-resman`
+- **THEN** it prints that a run would start the states `2-project-factory/` in the bucket labelled `tackler-role=iac-stage-state` and `gs://<bucket>/2-github/`, each with the key labelled `tackler-role=state-<stage>` of its stage
+- **AND** it makes no OpenTofu call with the backend of `2-project-factory` or `2-github`, and names no state of `1-resman`
 
 #### Scenario: The preview of a picked-up run names only the missing states
-- **WHEN** the new-organization run starts with `PLAN=1` where stage 0's state is in the bucket, `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `gs://<bucket>/2-workloads/default.tfstate` does not
-- **THEN** it prints that a run would start the state of `2-workloads` only, and starts none
+- **WHEN** the new-organization run starts with `PLAN=1` where stage 0's state is in the bucket, `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `gs://<bucket>/2-github/default.tfstate` does not
+- **THEN** it prints that a run would start the state of `2-github` only, and starts none
 
 ### Requirement: The local state is encrypted and kept private
 Until it is in the bucket, stage 0's state SHALL be kept encrypted with a one-time random
@@ -175,19 +175,19 @@ repository variable to set, with its value: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJEC
 
 ### Requirement: The new-organization run starts the other stages' states
 Before it says the organization is set up, the new-organization run SHALL make sure stages
-`2-project-factory` and `2-workloads` each have a state at the place the stage names
+`2-project-factory` and `2-github` each have a state at the place the stage names
 (`tofu/<stage>/state-place.json`; without one, `<stage>/` in the state bucket), encrypted with the key labelled `tackler-role=state-<stage>` and readable with that key alone, as
 Plan reads it. It SHALL create a missing one as an empty state, without that stage's code.
 
 #### Scenario: A new organization's run starts both states
-- **WHEN** the new-organization run runs without `PLAN=1` against a new organization, from a clone whose `tofu/2-project-factory/` holds only its state place and with no `tofu/2-workloads/`
-- **THEN** afterwards `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` and `gs://<bucket>/2-workloads/default.tfstate` exist and hold no resource
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization, from a clone whose `tofu/2-project-factory/` holds only its state place and with no `tofu/2-github/`
+- **THEN** afterwards `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` and `gs://<bucket>/2-github/default.tfstate` exist and hold no resource
 - **AND** it starts no state of `1-resman`, which folded into stage 0
 - **AND** each was written by OpenTofu with the encryption Plan gives that stage: the key labelled `tackler-role=state-<stage>` of its own stage, enforced, with no other method and no fallback
 - **AND** each was then read back with that encryption alone, before the run said the organization is set up
 
 #### Scenario: Each state uses its own stage's key only
-- **WHEN** the new-organization run starts the states of `2-project-factory` and `2-workloads`
+- **WHEN** the new-organization run starts the states of `2-project-factory` and `2-github`
 - **THEN** no OpenTofu call that writes or reads one of them is given the key of stage `0-org-setup` or of another stage, or the local state's passphrase
 
 ### Requirement: A stage's state is never touched once it exists
@@ -196,8 +196,8 @@ place. It SHALL neither write, replace nor delete a state that exists, on a firs
 picked-up run or a run after it finished.
 
 #### Scenario: A state already there is left as it is
-- **WHEN** the new-organization run is picked up where `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `gs://<bucket>/2-workloads/default.tfstate` does not
-- **THEN** it starts the state of `2-workloads` only
+- **WHEN** the new-organization run is picked up where `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `gs://<bucket>/2-github/default.tfstate` does not
+- **THEN** it starts the state of `2-github` only
 - **AND** it makes no OpenTofu call with the backend of `2-project-factory` and no call that writes, replaces or deletes that object
 
 #### Scenario: A finished run starts no state
@@ -210,9 +210,9 @@ fails, the new-organization run SHALL exit non-zero naming the stage and the ste
 the organization is set up, and a later run SHALL pick up from there.
 
 #### Scenario: A failed creation is picked up
-- **WHEN** creating the state of `2-workloads` fails during the new-organization run, and the run is then made again
-- **THEN** the first run exits non-zero naming `2-workloads` and does not say the organization is set up
-- **AND** the second run starts the state of `2-workloads`, leaves the state of `2-project-factory` as it is and says the organization is set up
+- **WHEN** creating the state of `2-github` fails during the new-organization run, and the run is then made again
+- **THEN** the first run exits non-zero naming `2-github` and does not say the organization is set up
+- **AND** the second run starts the state of `2-github`, leaves the state of `2-project-factory` as it is and says the organization is set up
 
 #### Scenario: A state that can't be looked up is not created
 - **WHEN** looking up `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` fails with an error other than "not found" during the new-organization run

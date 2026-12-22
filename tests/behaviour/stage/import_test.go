@@ -1,6 +1,6 @@
 // Behaviour tests for the Plan side of change import-declared-state
 // (openspec/specs/stage-import/spec.md): an import run plans the
-// repository's own tofu/2-workloads/ with an import block in its maintenance.tf and the
+// repository's own tofu/2-github/ with an import block in its maintenance.tf and the
 // description in its imports/ directory, as the spec's conventions name them. They call
 // stage.Main in-process with the in-process fakes, as untaint_test.go does.
 package behaviour_test
@@ -22,7 +22,7 @@ import (
 // The import run's block and description (the spec's conventions).
 const (
 	serviceID      = "projects/example-seed/locations/europe-north1/services/tackler"
-	descPath       = "tofu/2-workloads/imports/2026-12-14-signin-service.json"
+	descPath       = "tofu/2-github/imports/2026-12-14-signin-service.json"
 	describedValue = "described-value-x"
 	googleProvider = `provider["registry.opentofu.org/hashicorp/google"]`
 	googleSource   = "registry.opentofu.org/hashicorp/google"
@@ -62,7 +62,7 @@ func asJSON(v any) string {
 	return string(data) + "\n"
 }
 
-// importFiles are an import run's files: the repository's own tofu/2-workloads/ with the
+// importFiles are an import run's files: the repository's own tofu/2-github/ with the
 // import block added to its maintenance.tf, and the description.
 func importFiles(t *testing.T) map[string]string {
 	t.Helper()
@@ -166,8 +166,8 @@ func TestADescriptionNotInTheForm(t *testing.T) {
 		"an extra key":       {descPath, asJSON(extra)},
 		"a data source":      {descPath, asJSON(descriptionOf("data.google_folder.units", serviceID, serviceAttributes()))},
 		"white space in to":  {descPath, asJSON(descriptionOf(`module.labels.github_label.this["tackler/good first issue"]`, serviceID, serviceAttributes()))},
-		"no date":            {"tofu/2-workloads/imports/signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
-		"an impossible date": {"tofu/2-workloads/imports/2026-02-30-signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
+		"no date":            {"tofu/2-github/imports/signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
+		"an impossible date": {"tofu/2-github/imports/2026-02-30-signin-service.json", asJSON(descriptionOf(serviceAddr, serviceID, serviceAttributes()))},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -195,7 +195,7 @@ func notPlanned(t *testing.T, res inproc.Result, s roStage) {
 
 // Scenario: A description without an import block
 func TestADescriptionWithoutAnImportBlock(t *testing.T) {
-	other := "tofu/2-workloads/imports/2026-12-14-other.json"
+	other := "tofu/2-github/imports/2026-12-14-other.json"
 	noBlock := importFiles(t)
 	noBlock[workloads.dir()+"/maintenance.tf"] = realStage(t, workloads.name)[workloads.dir()+"/maintenance.tf"]
 	second := importFiles(t)
@@ -235,7 +235,7 @@ func TestADescriptionThatDoesntMatchItsBlock(t *testing.T) {
 
 // Scenario: Two descriptions of one object
 func TestTwoDescriptionsOfOneObject(t *testing.T) {
-	second := "tofu/2-workloads/imports/2026-12-15-signin-service.json"
+	second := "tofu/2-github/imports/2026-12-15-signin-service.json"
 	files := importFiles(t)
 	files[second] = files[descPath]
 	res := importRun(t, planRun{files: files})
@@ -251,7 +251,7 @@ func TestAnImportWithoutADescription(t *testing.T) {
 	files[sealed+"/"+record] = "{}\n"
 	res := importRun(t, planRun{files: files})
 	msg := runStopped(t, res)
-	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr, noDescription, "tofu/2-workloads/imports/")
+	mentions(t, msg, "stage 2-github would adopt "+serviceAddr, noDescription, "tofu/2-github/imports/")
 	notPlanned(t, res, workloads)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
@@ -288,7 +288,7 @@ func TestThePlanIsMadeAgainstTheSeededCopy(t *testing.T) {
 	res := importRun(t, planRun{})
 	succeeded(t, res)
 	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
-		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
+		t.Errorf("stage 2-github is planned with refresh on: %s", plan.Line())
 	}
 	sameState(t, plannedAgainst(t, res), withSeeded(t, importState,
 		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
@@ -379,7 +379,7 @@ func TestASavedPlanMadeAgainstTheCopyThatStillImportsIsNotKept(t *testing.T) {
 	}}}
 	res := importRun(t, planRun{show: importing.JSON()})
 	msg := runStopped(t, res)
-	mentions(t, msg, "stage 2-workloads would adopt "+serviceAddr)
+	mentions(t, msg, "stage 2-github would adopt "+serviceAddr)
 	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	if res.Exists(sealed) {
 		t.Errorf("%s/ exists after the run", sealed)
@@ -399,11 +399,11 @@ var serviceLabelsUpdate = tofuplan.Plan{Changes: []tofuplan.Change{{
 func TestTheCodesChangeToAnImportedObjectIsPlannedAndSealed(t *testing.T) {
 	res := importRun(t, planRun{changes: workloads.name, show: serviceLabelsUpdate})
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-github", "changes=true", "modules=", "state-generation=1700000000000003")
 	if !res.Exists(sealed + "/" + workloads.name + "/plan.tfplan") {
-		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+		t.Errorf("stage 2-github is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
 	}
-	if sec := sectionFrom(res.Summary, "## Stage 2-workloads"); !strings.Contains(sec, planStdout) {
+	if sec := sectionFrom(res.Summary, "## Stage 2-github"); !strings.Contains(sec, planStdout) {
 		t.Errorf("the section does not show the plan's text:\n%s", sec)
 	}
 }
@@ -423,7 +423,7 @@ func TestUntaintAndImportInOneStage(t *testing.T) {
 		}
 	}
 	if stage2Plans != 1 {
-		t.Errorf("stage 2-workloads was planned %d times, want once; calls:\n%s", stage2Plans, callList(res))
+		t.Errorf("stage 2-github was planned %d times, want once; calls:\n%s", stage2Plans, callList(res))
 	}
 	sameState(t, plannedAgainst(t, res), withSeeded(t, importState,
 		seededResource("google_cloud_run_v2_service", "tackler", serviceAttributes())))
@@ -458,7 +458,7 @@ func TestNoCopyOfTheStageIsLeftByAnImport(t *testing.T) {
 func TestTheCopyIsRemovedWhenAnImportRunStops(t *testing.T) {
 	res := importRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", "plan")}})
 	msg := runStopped(t, res)
-	mentions(t, msg, "tofu plan failed for stage 2-workloads")
+	mentions(t, msg, "tofu plan failed for stage 2-github")
 	noCopyLeft(t, res)
 }
 
@@ -476,7 +476,7 @@ func TestADescriptionOfAnObjectAlreadyInTheStateIsLeftAlone(t *testing.T) {
 	res := importRun(t, planRun{answers: []fakecli.Rule{pull(inState)}})
 	succeeded(t, res)
 	if plan := stagePlan(t, res); res.Rel(plan.Dir) != workloads.dir() {
-		t.Errorf("stage 2-workloads was planned in %s, not against its own state", res.Rel(plan.Dir))
+		t.Errorf("stage 2-github was planned in %s, not against its own state", res.Rel(plan.Dir))
 	}
 	if pushed := calls(res, "tofu", "state", "push"); len(pushed) > 0 {
 		t.Errorf("a state was given to OpenTofu: %s", pushed[0].Line())
@@ -493,9 +493,9 @@ func TestADescriptionOfAnObjectAlreadyInTheStateIsLeftAlone(t *testing.T) {
 func TestAnImportWithNoOtherChangeIsSealed(t *testing.T) {
 	res := importRun(t, planRun{})
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-github", "changes=true", "modules=", "state-generation=1700000000000003")
 	if !res.Exists(sealed+"/"+workloads.name+"/plan.tfplan") || !res.Exists(sealed+"/"+record) {
-		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+		t.Errorf("stage 2-github is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
 	}
 	planIDOf(t, res)
 }
@@ -564,14 +564,14 @@ func listsImport(t *testing.T, sec string, want ...string) {
 func TestTheObjectsToImportAboveThePlan(t *testing.T) {
 	res := importRun(t, planRun{})
 	succeeded(t, res)
-	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	sec := sectionFrom(res.Summary, "## Stage 2-github")
 	if !hasLine(sec, "Changes: import only") {
 		t.Errorf("the section has no line `Changes: import only`:\n%s", sec)
 	}
 	listsImport(t, sec, serviceImportLine)
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") || !hasLine(last, "Modules that need write access at Apply: none") {
-		t.Errorf("the last section is not stage 2-workloads's to apply, with no module:\n%s", last)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-github\n") || !hasLine(last, "Modules that need write access at Apply: none") {
+		t.Errorf("the last section is not stage 2-github's to apply, with no module:\n%s", last)
 	}
 }
 
@@ -579,7 +579,7 @@ func TestTheObjectsToImportAboveThePlan(t *testing.T) {
 func TestTheImportBesideOtherChanges(t *testing.T) {
 	res := importRun(t, planRun{changes: workloads.name, show: labelsUpdate})
 	succeeded(t, res)
-	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	sec := sectionFrom(res.Summary, "## Stage 2-github")
 	if !hasLine(sec, "Changes: yes (modules: labels)") {
 		t.Errorf("the section has no line `Changes: yes (modules: labels)`:\n%s", sec)
 	}
@@ -725,7 +725,7 @@ func TestOpenTofusErrorReachesPlansLogDuringAnImport(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			res := importRun(t, r)
 			msg := runStopped(t, res)
-			mentions(t, msg, "stage 2-workloads", "Error: example failure")
+			mentions(t, msg, "stage 2-github", "Error: example failure")
 			noCopyLeft(t, res)
 		})
 	}
@@ -741,7 +741,7 @@ func TestTheRecordListsTheImports(t *testing.T) {
 	if opened.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)
 	}
-	sameLines(t, "plan-id open's GITHUB_OUTPUT", opened.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
+	sameLines(t, "plan-id open's GITHUB_OUTPUT", opened.Output, "stage=2-github", "state-generation=1700000000000003", "modules=",
 		"untaint=", "imports="+serviceAddr)
 }
 
@@ -763,7 +763,7 @@ func TestThePlanIDCoversTheDescriptions(t *testing.T) {
 	spaced := importFiles(t)
 	spaced[descPath] += " "
 	renamed := importFiles(t)
-	renamed["tofu/2-workloads/imports/2026-12-15-signin-service.json"] = renamed[descPath]
+	renamed["tofu/2-github/imports/2026-12-15-signin-service.json"] = renamed[descPath]
 	delete(renamed, descPath)
 	ids := map[string]string{}
 	for name, files := range map[string]map[string]string{"as written": importFiles(t), "a space added": spaced, "renamed": renamed} {

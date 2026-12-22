@@ -109,7 +109,7 @@ func newOrgMain(runner run.Runner, dir string, environ []string, stdout, stderr 
 // Stage 1, 1-resman, folded into stage 0: only its key is still made (StateKeyStages).
 const stage0 = "0-org-setup"
 
-var startedStages = []string{"2-project-factory", "2-workloads"}
+var startedStages = []string{"2-project-factory", "2-github"}
 
 // WorkDir is the run's work directory for a seed project under home (design.md Decision 6).
 func WorkDir(home, project string) string {

@@ -79,11 +79,11 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 	workloads := func(t *testing.T, env map[string]string, unset []string) inproc.Result {
 		t.Helper()
 		return startRO(t, run{
-			args:  []string{"plan", "2-workloads"},
-			dirs:  []string{"tofu/2-workloads"},
+			args:  []string{"plan", "2-github"},
+			dirs:  []string{"tofu/2-github"},
 			env:   env,
 			unset: unset,
-			files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner")},
+			files: map[string]string{"tofu/2-github/variables.tf": declaring("owner")},
 		})
 	}
 	t.Run("set", func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 	})
 	t.Run("unset", func(t *testing.T) {
 		res := workloads(t, nil, []string{"GITHUB_REPOSITORY_OWNER"})
-		msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+		msg := stopped(t, res, "tofu/2-github/plan.tfplan")
 		mentions(t, msg, "GITHUB_REPOSITORY_OWNER")
 		noExternalCalls(t, res)
 	})
@@ -387,7 +387,7 @@ var (
 	digestB = "sha256:" + strings.Repeat("b", 64)
 )
 
-// planSignin plans stage 2-workloads declaring signin_image (and owner) with env.
+// planSignin plans stage 2-github declaring signin_image (and owner) with env.
 func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Result {
 	t.Helper()
 	all := map[string]string{"GITHUB_REPOSITORY_OWNER": "tunnel49"}
@@ -395,11 +395,11 @@ func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Resu
 		all[k] = v
 	}
 	return startRO(t, run{
-		args:  []string{"plan", "2-workloads"},
-		dirs:  []string{"tofu/2-workloads"},
+		args:  []string{"plan", "2-github"},
+		dirs:  []string{"tofu/2-github"},
 		env:   all,
 		unset: unset,
-		files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner", "signin_image")},
+		files: map[string]string{"tofu/2-github/variables.tf": declaring("owner", "signin_image")},
 	})
 }
 
@@ -427,7 +427,7 @@ func TestStage2StopsWithoutTheImagesDigest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := planSignin(t, tc.env, tc.unset)
-			msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+			msg := stopped(t, res, "tofu/2-github/plan.tfplan")
 			mentions(t, msg, "SIGNIN_IMAGE")
 			noExternalCalls(t, res)
 		})

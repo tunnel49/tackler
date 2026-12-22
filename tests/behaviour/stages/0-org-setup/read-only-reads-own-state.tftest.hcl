@@ -12,7 +12,7 @@ variables {
   state_keys = {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
-    "2-workloads" = "t49-st2aaa"
+    "2-github"    = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -119,7 +119,7 @@ run "read_only_identities_read_their_own_state" {
 
   assert {
     condition     = try(google_kms_crypto_key_iam_member.state["workloads-ro"].member == "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com" && google_kms_crypto_key_iam_member.state["workloads-ro"].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" && google_kms_crypto_key_iam_member.state["workloads-ro"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa", false)
-    error_message = "tackler-workloads-ro may not encrypt and decrypt with 2-workloads's state key t49-st2aaa (google_kms_crypto_key_iam_member.state[\"workloads-ro\"])"
+    error_message = "tackler-workloads-ro may not encrypt and decrypt with 2-github's state key t49-st2aaa (google_kms_crypto_key_iam_member.state[\"workloads-ro\"])"
   }
   assert {
     condition     = try(google_storage_bucket_iam_member.state["workloads-ro"].member == "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com" && trimprefix(google_storage_bucket_iam_member.state["workloads-ro"].bucket, "b/") == "t49-tackler-state-aaaaaa" && google_storage_bucket_iam_member.state["workloads-ro"].role == "roles/storage.objectViewer" && strcontains(google_storage_bucket_iam_member.state["workloads-ro"].condition[0].expression, "projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/"), false)
@@ -141,6 +141,6 @@ run "read_only_identities_read_their_own_state" {
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
     ) : x.on if x.member == "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com" && strcontains(x.on, "/cryptoKeys/")]) == toset(["projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa"])
-    error_message = "tackler-workloads-ro has a grant on a key other than 2-workloads's state key t49-st2aaa"
+    error_message = "tackler-workloads-ro has a grant on a key other than 2-github's state key t49-st2aaa"
   }
 }

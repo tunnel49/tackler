@@ -29,10 +29,10 @@ var labelsOnly = showJSON([]change{{"module.labels", []string{"update"}}}, false
 func TestModulesLeftOutWhenStage2IsToApply(t *testing.T) {
 	res := startRun(t, planRun{changes: workloads.name, show: labelsOnly, remove: []string{noPlanningClientID}})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 2-workloads", leftOutSection, "## Stage to apply: 2-workloads")
+	inOrder(t, res.Summary, "## Stage 2-github", leftOutSection, "## Stage to apply: 2-github")
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") {
-		t.Errorf("the last section does not start with `## Stage to apply: 2-workloads`:\n%s", res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-github\n") {
+		t.Errorf("the last section does not start with `## Stage to apply: 2-github`:\n%s", res.Summary)
 	}
 	for _, line := range []string{"Modules that need write access at Apply: labels", "Left out until their Apps are ready: planning"} {
 		if !hasLine(last, line) {
@@ -91,13 +91,13 @@ func TestEveryModuleLeftOutAndAProjectChanges(t *testing.T) {
 	show := showJSON([]change{{`module.unit["weave"].module.project["example"]`, []string{"create"}}}, false)
 	res := startRun(t, planRun{answers: readOnlyNotReady, changes: workloads.name, show: show})
 	succeeded(t, res)
-	for _, line := range []string{"stage=2-workloads", "changes=true", "modules=unit"} {
+	for _, line := range []string{"stage=2-github", "changes=true", "modules=unit"} {
 		if !hasLine(res.Output, line) {
 			t.Errorf("GITHUB_OUTPUT has no line %q:\n%s", line, res.Output)
 		}
 	}
-	if !res.Exists("sealed-plan/2-workloads/plan.tfplan") {
-		t.Error("stage 2-workloads is not sealed")
+	if !res.Exists("sealed-plan/2-github/plan.tfplan") {
+		t.Error("stage 2-github is not sealed")
 	}
 	last := lastSection(res.Summary)
 	for _, line := range []string{"Modules that need write access at Apply: unit", "Left out until their Apps are ready: labels, planning, repos"} {

@@ -128,12 +128,12 @@ const (
 	mainTF   = "# the stage's configuration, as checked out\n"
 )
 
-var stages = []string{"0-org-setup", "2-project-factory", "2-workloads"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-github"}
 
 // generation is each stage's state generation: 170000000000000<n+1> for stage n, 1700000000000002
 // for 2-project-factory (stage 1's, before stage 1 folded into stage 0).
 var generation = map[string]string{"0-org-setup": "1700000000000001", "2-project-factory": "1700000000000002",
-	"2-workloads": "1700000000000003"}
+	"2-github": "1700000000000003"}
 
 // moduleChange is a resource change in a module; module "" is outside any module.
 type moduleChange struct {
@@ -297,7 +297,7 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
 	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
 	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files, Fake: fake},
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-github"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)
 		})

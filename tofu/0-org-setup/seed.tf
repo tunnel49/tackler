@@ -196,7 +196,7 @@ resource "google_storage_bucket" "fast" {
 
 # Later stages' state places in iac-stage-state: a managed folder per stage (FAST v61.0.0,
 # iac-0's managed_folders), keyed by stage directory. 2-github is the GitHub and sign-in stage's
-# name in FAST's pattern; its directory is renamed when it moves (tackler#174).
+# name in FAST's pattern.
 resource "google_storage_managed_folder" "stage" {
   for_each = toset(["2-project-factory", "2-github"])
   bucket   = google_storage_bucket.fast["iac-stage-state"].name

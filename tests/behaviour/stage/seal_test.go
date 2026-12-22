@@ -218,7 +218,7 @@ func TestTheRecordTellsApplyWhatWasPlanned(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	for _, l := range []string{"stage=2-workloads", "state-generation=1700000000000003", "modules=labels,repos"} {
+	for _, l := range []string{"stage=2-github", "state-generation=1700000000000003", "modules=labels,repos"} {
 		if !hasLine(res.Output, l) {
 			t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
 		}

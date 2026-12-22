@@ -10,7 +10,7 @@ must not widen a read-only identity.
 
 ### Requirement: A read-only identity reaches only its own stage's state and lists the bucket
 Main's read-only identity that is left, `tackler-workloads-ro`, SHALL be able to read its own
-stage's state object, list the old state bucket's object names (OpenTofu's init lists them) and
+stage's old state object (under `2-workloads/`, stage `2-github`'s former name), list the old state bucket's object names (OpenTofu's init lists them) and
 use its own stage's state key (decrypt the state, encrypt the saved plan), and nothing else: no
 role on any project, folder, the organization or the billing account, no bucket settings, no
 other stage's state or key, and no create, replace or delete.
@@ -162,12 +162,12 @@ identity.
 ### Requirement: FAST's IaC accounts hold only their key, state places and stages' roles
 Each of FAST's IaC accounts SHALL encrypt and decrypt with its stage's state key only
 (`iac-org-*` stage `0-org-setup`'s, `iac-pf-*` `2-project-factory`'s, `iac-github-*`
-`2-workloads`'s). Beyond its state places, a read-only IaC account SHALL hold no grant, and a
+`2-github`'s). Beyond its state places, a read-only IaC account SHALL hold no grant, and a
 read-write one only its stages' configured roles and the grants named in the scenarios below.
 
 #### Scenario: A FAST account uses its stage's key and no other
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-org-setup`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-workloads`'s
+- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-org-setup`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-github`'s
 - **AND** no planned grant names any of them on another key
 
 #### Scenario: A FAST account holds nothing else
@@ -224,10 +224,11 @@ SHALL read. No other identity SHALL hold a grant there.
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folders, and no planned grant has a condition there
 
-### Requirement: Only stage 2-workloads's accounts are left of main's
+### Requirement: Only stage 2-github's accounts are left of main's
 Of main's stage accounts, stage 0 SHALL make only `tackler-workloads-ro` and
-`tackler-workloads-rw`, which stage `2-workloads` runs as. `tackler-workloads-rw` SHALL be able
-to read and write that stage's state (lock included) with that stage's state key. No other
+`tackler-workloads-rw`, which stage `2-github` ran as under its former name, `2-workloads`.
+`tackler-workloads-rw` SHALL be able to read and write that stage's old state (lock included)
+with that stage's state key. No other
 account SHALL reach the old state bucket.
 
 #### Scenario: tackler-workloads-rw reads and writes its own state

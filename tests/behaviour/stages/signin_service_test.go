@@ -105,7 +105,7 @@ func TestTheServiceIsPlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service is planned",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-planned.tftest.hcl",
 	})
 }
@@ -119,7 +119,7 @@ func TestAnImageNotNamedByDigestIsRefused(t *testing.T) {
 			t.Parallel()
 			runScenario(t, scenario{
 				name:       "An image not named by digest is refused",
-				stage:      "2-workloads",
+				stage:      "2-github",
 				file:       file,
 				failingRun: "an_image_not_named_by_digest_is_refused",
 				want:       []string{"signin_image"},
@@ -135,7 +135,7 @@ func TestOneInstanceAtMost(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "One instance at most",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "one-instance.tftest.hcl",
 	})
 }
@@ -147,7 +147,7 @@ func TestCPUIsKeptBetweenRequests(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "CPU is kept between requests",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "cpu-kept.tftest.hcl",
 	})
 }
@@ -159,7 +159,7 @@ func TestAManifestWhoseCallbackIsTheServicesAddress(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "A manifest whose callback is the service's address",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "callback-matches.tftest.hcl",
 	})
 }
@@ -169,7 +169,7 @@ func TestAManifestWhoseCallbackIsAnotherAddress(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A manifest whose callback is another address",
-		stage:      "2-workloads",
+		stage:      "2-github",
 		file:       "callback-drift-refused.tftest.hcl",
 		failingRun: "a_manifest_whose_callback_is_another_address",
 		want: []string{
@@ -187,7 +187,7 @@ func TestTheInvokerCheckIsOffAndIngressIsOpen(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The invoker check is off and ingress is open",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "invoker-check-off.tftest.hcl",
 	})
 }
@@ -213,13 +213,13 @@ func TestNoPublicGrantRefusesAPlantedOne(t *testing.T) {
   role    = "roles/viewer"
   member  = "allUsers"
 }`, "allUsers"},
-		{"an allAuthenticatedUsers member in a module", "2-workloads/modules/planted/main.tf",
+		{"an allAuthenticatedUsers member in a module", "2-github/modules/planted/main.tf",
 			`resource "google_storage_bucket_iam_member" "planted" {
   bucket = "b"
   role   = "roles/storage.objectViewer"
   member = "allAuthenticatedUsers"
 }`, "allAuthenticatedUsers"},
-		{"a Cloud Run IAM resource", "2-workloads/planted.tf",
+		{"a Cloud Run IAM resource", "2-github/planted.tf",
 			`resource "google_cloud_run_v2_service_iam_member" "planted" {}`, "google_cloud_run_v2_service_iam_member"},
 		{"a Cloud Run IAM resource, google-beta", "2-project-factory/planted.tf",
 			`resource "google-beta_cloud_run_service_iam_binding" "planted" {}`, "google-beta_cloud_run_service_iam_binding"},
@@ -238,7 +238,7 @@ func TestNoPublicGrantRefusesAPlantedOne(t *testing.T) {
 		t.Parallel()
 		copied := t.TempDir()
 		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-		plant(t, filepath.Join(copied, "tofu", "2-workloads", "planted.tf"), "# member = \"allUsers\"\n")
+		plant(t, filepath.Join(copied, "tofu", "2-github", "planted.tf"), "# member = \"allUsers\"\n")
 		if problems := publicAccess(copied); len(problems) != 0 {
 			t.Errorf("the check found %q in a comment, want nothing", problems)
 		}
@@ -299,7 +299,7 @@ func TestTheServicesSettings(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service's settings",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-settings.tftest.hcl",
 	})
 }
@@ -309,7 +309,7 @@ func TestTheServiceIsGivenTheOtherAppsManifests(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service is given the other Apps' manifests",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-app-manifests.tftest.hcl",
 	})
 }
@@ -320,7 +320,7 @@ func TestTheServiceIsGivenTheKeyRingTheAppKeysLabelsAndTheImportPage(t *testing.
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service is given the key ring, the App keys' labels and the import page",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-key-readiness.tftest.hcl",
 	})
 }
@@ -330,7 +330,7 @@ func TestTheServiceIsGivenTheAppsManifest(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service is given the App's manifest",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-manifest.tftest.hcl",
 	})
 }
@@ -340,7 +340,7 @@ func TestNoSecretReachesTheServicesConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "No secret reaches the service's configuration",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "no-secret-in-service.tftest.hcl",
 	})
 }
@@ -352,7 +352,7 @@ func TestTheServicesLabels(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The service's labels",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "service-labels.tftest.hcl",
 	})
 }
@@ -391,7 +391,7 @@ func TestStage2NamesWhatStage0Makes(t *testing.T) {
 	stage0 := planned(t, "0-org-setup", "names-for-stage-2.tftest.hcl", "stage_0_makes_the_services_objects",
 		"google_artifact_registry_repository.tackler", "google_service_account.web")
 	repo, account := stage0[0], stage0[1]
-	service := planned(t, "2-workloads", "names-from-stage-0.tftest.hcl", "stage_2_names_stage_0s_objects", signinService)[0]
+	service := planned(t, "2-github", "names-from-stage-0.tftest.hcl", "stage_2_names_stage_0s_objects", signinService)[0]
 
 	wantRepo := repo["location"] + "-docker.pkg.dev/" + repo["project"] + "/" + repo["repository_id"] + "/"
 	if image := service["image"]; !strings.HasPrefix(image, wantRepo) {
@@ -440,11 +440,11 @@ func TestStageCodeDeclaresNoOtherCloudRunResource(t *testing.T) {
 func TestStageCodeDeclaresNoOtherCloudRunResourceRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ typ, file string }{
-		{"google_cloud_run_service", "2-workloads/planted.tf"},
-		{"google_cloud_run_v2_job", "2-workloads/modules/planted/main.tf"},
+		{"google_cloud_run_service", "2-github/planted.tf"},
+		{"google_cloud_run_v2_job", "2-github/modules/planted/main.tf"},
 		{"google_cloud_run_v2_worker_pool", "0-org-setup/planted.tf"},
 		{"google_cloud_run_domain_mapping", "2-project-factory/planted.tf"},
-		{"google-beta_cloud_run_v2_job", "2-workloads/planted.tf"},
+		{"google-beta_cloud_run_v2_job", "2-github/planted.tf"},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			t.Parallel()

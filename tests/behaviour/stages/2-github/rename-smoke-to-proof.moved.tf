@@ -1,7 +1,7 @@
 # The rename note of the scenario "A rename with its note renames in place"
 # (openspec/specs/github-labels/spec.md), not stage code: the harness
 # plants it in the stage copy as maintenance.tf, with tackler-proof-and-loom.labels.yaml, after the
-# first apply. It maps the old entry to the new one, as tofu/2-workloads/maintenance.tf shows.
+# first apply. It maps the old entry to the new one, as tofu/2-github/maintenance.tf shows.
 
 # 2026-12-14: label tackler:smoke renamed to tackler:proof
 moved {

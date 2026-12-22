@@ -33,7 +33,7 @@ run "the_services_labels" {
   command = plan
 
   assert {
-    condition     = try(google_cloud_run_v2_service.tackler.labels["managed-by"] == "tackler" && google_cloud_run_v2_service.tackler.labels["tackler-stage"] == "2-workloads", false)
-    error_message = "the service does not carry managed-by=tackler and tackler-stage=2-workloads"
+    condition     = try(google_cloud_run_v2_service.tackler.labels["managed-by"] == "tackler" && google_cloud_run_v2_service.tackler.labels["tackler-stage"] == "2-github", false)
+    error_message = "the service does not carry managed-by=tackler and tackler-stage=2-github"
   }
 }

@@ -79,7 +79,7 @@ func TestTofuEnvironmentSetsTokenPlaceholdersOverAnyInherited(t *testing.T) {
 	got := stage.TofuEnvironment([]string{
 		"TF_VAR_token_repos=real", "TF_VAR_token_org=real", "GANDI_PERSONAL_ACCESS_TOKEN=real",
 		"GITHUB_TOKEN=real", "GH_TOKEN=real", "TF_VAR_token_repos=dup",
-		"STATE_KEY=k", "STATE_KEY_2_WORKLOADS=k2", "HOME=/h",
+		"STATE_KEY=k", "STATE_KEY_2_GITHUB=k2", "HOME=/h",
 	}, "tok", stage.Keys{State: "key"}, nil)
 	for _, kv := range got {
 		if strings.Contains(kv, "real") || strings.Contains(kv, "dup") || strings.HasPrefix(kv, "STATE_KEY") {
@@ -109,7 +109,7 @@ func TestTofuEnvironmentGivesEachCredentialToItsOwnInputOnly(t *testing.T) {
 	creds := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_repos": "ghs_repos_w"}
 	got := stage.TofuEnvironment([]string{
 		"TF_VAR_token_labels=ambient", "TF_VAR_token_org=ghs_org", "GITHUB_TOKEN=ghs_ambient", "GH_TOKEN=gho", "GANDI_PERSONAL_ACCESS_TOKEN=pat",
-		"GOOGLE_OAUTH_ACCESS_TOKEN=ya29.other", "CLOUDSDK_CONFIG=/c", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=r", "TF_CLI_ARGS=-x", "STATE_KEY_2_WORKLOADS=k",
+		"GOOGLE_OAUTH_ACCESS_TOKEN=ya29.other", "CLOUDSDK_CONFIG=/c", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=r", "TF_CLI_ARGS=-x", "STATE_KEY_2_GITHUB=k",
 	}, "tok", stage.Keys{State: "key"}, creds)
 	want := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_repos": "ghs_repos_w",
 		"TF_VAR_token_planning": "none"}

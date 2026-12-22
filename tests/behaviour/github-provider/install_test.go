@@ -22,7 +22,7 @@ func TestOpenTofuInstallsTheProviderFromALocalDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The build's inputs, read here so they are part of Go's test cache key.
-	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"), filepath.Join(root, "cmd"), filepath.Join(root, "internal"), filepath.Join(root, "tofu", "2-workloads", "versions.tf"))
+	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"), filepath.Join(root, "cmd"), filepath.Join(root, "internal"), filepath.Join(root, "tofu", "2-github", "versions.tf"))
 	rc, err := providerbuild.Build(run.Exec{}, root, filepath.Join(t.TempDir(), "provider"), cachekey.Environ())
 	if err != nil {
 		t.Fatalf("building the provider into a local directory: %v", err)

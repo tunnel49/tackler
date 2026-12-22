@@ -170,7 +170,7 @@ that says the files don't match the plan ID.
 ### Requirement: Nothing outside the seal is accepted
 `plan-id open <dir>` SHALL refuse the files when `<dir>` holds anything that is not part of the
 seal, such as a file of another stage, a file of the stage other than its saved plan, dependency
-lock and provider directory (and for stage `2-workloads` its record of the modules left out, spec
+lock and provider directory (and for stage `2-github` its record of the modules left out, spec
 `plan-run`), or a symbolic link, naming what is outside it.
 
 #### Scenario: A file outside the seal is refused
@@ -210,16 +210,16 @@ in `tofu/<stage>/` of the current directory, with the provider binaries executab
 - **AND** every provider binary under `tofu/2-project-factory/.terraform/providers/` is executable, and nothing else is created under `tofu/`
 
 #### Scenario: A stage 2 plan's modules
-- **WHEN** a valid open is made of a sealed plan whose stage was `2-workloads`, with changes only outside any module, and `tofu/2-workloads/` exists
-- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-workloads`, `state-generation=1700000000000003`, `modules=`, `untaint=` and `imports=`
+- **WHEN** a valid open is made of a sealed plan whose stage was `2-github`, with changes only outside any module, and `tofu/2-github/` exists
+- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-github`, `state-generation=1700000000000003`, `modules=`, `untaint=` and `imports=`
 
 #### Scenario: An opened plan's objects to untaint
-- **WHEN** a valid open is made of a sealed plan whose stage was `2-workloads`, with no change but the objects to untaint `google_cloud_run_v2_service.tackler` and `module.labels.github_label.this["tackler/bug"]`, and `tofu/2-workloads/` exists
-- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-workloads`, `state-generation=1700000000000003`, `modules=`, `untaint=google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]` and `imports=`
+- **WHEN** a valid open is made of a sealed plan whose stage was `2-github`, with no change but the objects to untaint `google_cloud_run_v2_service.tackler` and `module.labels.github_label.this["tackler/bug"]`, and `tofu/2-github/` exists
+- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-github`, `state-generation=1700000000000003`, `modules=`, `untaint=google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]` and `imports=`
 
 #### Scenario: An opened plan's objects to import
-- **WHEN** a valid open is made of a sealed plan whose stage was `2-workloads`, with no change but the objects to import `google_cloud_run_v2_service.tackler` and `module.unit["weave"].module.project["example"].google_project.this`, in a checkout whose `tofu/2-workloads/imports/` holds their descriptions as sealed
-- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-workloads`, `state-generation=1700000000000003`, `modules=`, `untaint=` and `imports=google_cloud_run_v2_service.tackler module.unit["weave"].module.project["example"].google_project.this`
+- **WHEN** a valid open is made of a sealed plan whose stage was `2-github`, with no change but the objects to import `google_cloud_run_v2_service.tackler` and `module.unit["weave"].module.project["example"].google_project.this`, in a checkout whose `tofu/2-github/imports/` holds their descriptions as sealed
+- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-github`, `state-generation=1700000000000003`, `modules=`, `untaint=` and `imports=google_cloud_run_v2_service.tackler module.unit["weave"].module.project["example"].google_project.this`
 
 ### Requirement: A refused plan tells Apply nothing
 When `plan-id` refuses, it SHALL write nothing to `GITHUB_OUTPUT`, place no file under `tofu/`,
@@ -236,7 +236,7 @@ and its message SHALL NOT contain the stage, state generation or modules of the 
 
 ### Requirement: A sealed plan is of one of the stages
 `plan-id open` SHALL refuse a sealed plan whose record names a stage other than `0-org-setup`,
-`2-project-factory` and `2-workloads`, as a malformed record, and SHALL tell Apply nothing.
+`2-project-factory` and `2-github`, as a malformed record, and SHALL tell Apply nothing.
 
 #### Scenario: A sealed plan of stage 1 is refused
 - **WHEN** a valid open is made of a sealed plan whose record names the stage `1-resman`, and again `3-nothing`

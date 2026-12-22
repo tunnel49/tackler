@@ -30,7 +30,7 @@ func TestEachConfiguredProjectIsPlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "Each configured project is planned",
-		stage:    "2-workloads",
+		stage:    "2-github",
 		file:     "configured-projects.tftest.hcl",
 		projects: "board-and-plain.projects.yaml",
 	})
@@ -41,7 +41,7 @@ func TestTheWeaveProjectIsConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The Weave project is configured",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "weave-project-configured.tftest.hcl",
 	})
 }
@@ -53,7 +53,7 @@ func TestListedStatusOptionsAndViewsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "Listed Status options and views are planned",
-		stage:    "2-workloads",
+		stage:    "2-github",
 		file:     "listed-views.tftest.hcl",
 		projects: "board-with-views.projects.yaml",
 	})
@@ -64,7 +64,7 @@ func TestTheWeaveProjectsStatusOptionsAndViewsAreConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The Weave project's Status options and views are configured",
-		stage: "2-workloads",
+		stage: "2-github",
 		file:  "weave-views-configured.tftest.hcl",
 	})
 }
@@ -77,7 +77,7 @@ func TestANewTitleUpdatesInPlace(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "A new title updates in place",
-		stage:    "2-workloads",
+		stage:    "2-github",
 		file:     "new-project-title.tftest.hcl",
 		projects: "board-and-plain.projects.yaml",
 		planRun:  "plan_with_the_new_title",
@@ -102,16 +102,16 @@ func TestAProjectTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetProject("tunnel49", githubapi.Project{Number: 7, Title: "Old"})
 	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Old"})
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
 
-	s.plant("2-workloads", "board-and-plain.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-and-plain.projects.yaml", "config/github/projects.yaml")
 	s.must(apply...)
 	if p, _ := api.ProjectNumbered("tunnel49", 8); p.Title != "Plain" {
 		t.Fatalf("after the first apply project 8 is titled %q, want Plain", p.Title)
 	}
 
-	s.plant("2-workloads", "board-only.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-only.projects.yaml", "config/github/projects.yaml")
 	before := len(api.Requests())
 	s.must(apply...)
 
@@ -134,17 +134,17 @@ func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Plain"})
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Status"})
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
 
-	s.plant("2-workloads", "board-with-views.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-with-views.projects.yaml", "config/github/projects.yaml")
 	s.must(apply...)
 	options, _ := api.ProjectFieldNamed("tunnel49", 7, "Status")
 	if got := viewNames(api, 7); !slices.Equal(got, []string{"Lanes", "Open"}) || len(options.Options) != 2 {
 		t.Fatalf("after the first apply project 7 has the views %v and the options %+v, want Lanes, Open and two options", got, options.Options)
 	}
 
-	s.plant("2-workloads", "board-with-one-view.projects.yaml", "config/github/projects.yaml")
+	s.plant("2-github", "board-with-one-view.projects.yaml", "config/github/projects.yaml")
 	before := len(api.Requests())
 	s.must(apply...)
 
@@ -196,7 +196,7 @@ func noWrite(t *testing.T, requests []githubapi.Request) {
 func TestProjectsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
 	got := labelChange(t, s.changes("plan"), weaveProject).Change
@@ -223,7 +223,7 @@ var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, wea
 // describedWeave are the repository's descriptions of the Weave project's objects, by address.
 func describedWeave(t *testing.T) map[string]importdesc.Description {
 	t.Helper()
-	descs, problems, err := importdesc.Read(root, "tofu/2-workloads")
+	descs, problems, err := importdesc.Read(root, "tofu/2-github")
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
@@ -235,7 +235,7 @@ func describedWeave(t *testing.T) map[string]importdesc.Description {
 	}
 	for _, address := range []string{weaveProject, weaveOptions, weaveBoard, weaveByType} {
 		if _, ok := weave[address]; !ok {
-			t.Fatalf("tofu/2-workloads/imports/ holds no description of %s", address)
+			t.Fatalf("tofu/2-github/imports/ holds no description of %s", address)
 		}
 	}
 	return weave
@@ -257,7 +257,7 @@ func attributes(t *testing.T, d importdesc.Description, v any) {
 // descs, seeded as Plan seeds it (stage.Seed), and its changes by address.
 func seededPlan(t *testing.T, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
 	t.Helper()
-	s := newLiveStage(t, "2-workloads", githubapi.New(t), "")
+	s := newLiveStage(t, "2-github", githubapi.New(t), "")
 	empty := `{"version":4,"terraform_version":"1.13.0","serial":1,"lineage":"weave-project-test","outputs":{},"resources":[]}`
 	seeded, err := stage.Seed([]byte(empty), slices.Collect(maps.Values(descs)))
 	if err != nil {
@@ -375,8 +375,8 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	descs[weaveProject].Attributes["id"] = id
 	sealed, _ := seededPlan(t, descs)
 
-	s := newLiveStage(t, "2-workloads", api, "")
-	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-workloads", "maintenance.tf"))
+	s := newLiveStage(t, "2-github", api, "")
+	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))
 	if err != nil {
 		t.Fatal(err)
 	}

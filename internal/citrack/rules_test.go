@@ -43,7 +43,7 @@ func passes(t *testing.T, scenario string, files map[string]string) {
 // Scenario: Maintenance blocks, comments and blank lines are accepted
 func TestMaintenanceBlocksCommentsAndBlankLinesAreAccepted(t *testing.T) {
 	passes(t, "Maintenance blocks, comments and blank lines are accepted", map[string]string{
-		"tofu/2-workloads/maintenance.tf": `# Renames of labels and projects.
+		"tofu/2-github/maintenance.tf": `# Renames of labels and projects.
 // Another comment style.
 
 /* A block comment
@@ -116,7 +116,7 @@ func TestALineOutsideAnyBlockInAMaintenanceTfIsRefused(t *testing.T) {
 // Scenario: A dated block is accepted
 func TestADatedBlockIsAccepted(t *testing.T) {
 	passes(t, "A dated block is accepted", map[string]string{
-		"tofu/2-workloads/maintenance.tf": `# 2026-12-14: label tackler:smoke renamed to tackler:proof
+		"tofu/2-github/maintenance.tf": `# 2026-12-14: label tackler:smoke renamed to tackler:proof
 moved {
   from = module.labels.github_label.this["tackler/tackler:smoke"]
   to   = module.labels.github_label.this["tackler/tackler:proof"]
@@ -134,21 +134,21 @@ func TestABlockWithoutACommentIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fails(t, "A block without a comment is refused", map[string]string{
-				"tofu/2-workloads/maintenance.tf": content,
-			}, "tofu/2-workloads/maintenance.tf:7", "# YYYY-MM-DD:")
+				"tofu/2-github/maintenance.tf": content,
+			}, "tofu/2-github/maintenance.tf:7", "# YYYY-MM-DD:")
 		})
 	}
 	t.Run("block on the first line", func(t *testing.T) {
 		fails(t, "A block without a comment is refused", map[string]string{
-			"tofu/2-workloads/maintenance.tf": moved,
-		}, "tofu/2-workloads/maintenance.tf:1", "# YYYY-MM-DD:")
+			"tofu/2-github/maintenance.tf": moved,
+		}, "tofu/2-github/maintenance.tf:1", "# YYYY-MM-DD:")
 	})
 }
 
 // Scenario: A comment without a date is refused
 func TestACommentWithoutADateIsRefused(t *testing.T) {
 	fails(t, "A comment without a date is refused", map[string]string{
-		"tofu/2-workloads/maintenance.tf": `# Renames.
+		"tofu/2-github/maintenance.tf": `# Renames.
 
 # rename tackler:smoke to tackler:proof
 moved {
@@ -156,7 +156,7 @@ moved {
   to   = module.labels.github_label.this["tackler/tackler:proof"]
 }
 `,
-	}, "tofu/2-workloads/maintenance.tf:4", "# YYYY-MM-DD:")
+	}, "tofu/2-github/maintenance.tf:4", "# YYYY-MM-DD:")
 }
 
 // Scenario: An impossible date is refused
@@ -164,13 +164,13 @@ func TestAnImpossibleDateIsRefused(t *testing.T) {
 	for _, date := range []string{"2026-02-30", "2026-13-01"} {
 		t.Run(date, func(t *testing.T) {
 			fails(t, "An impossible date is refused", map[string]string{
-				"tofu/2-workloads/maintenance.tf": "# " + date + `: rename
+				"tofu/2-github/maintenance.tf": "# " + date + `: rename
 moved {
   from = module.labels.github_label.this["tackler/tackler:smoke"]
   to   = module.labels.github_label.this["tackler/tackler:proof"]
 }
 `,
-			}, "tofu/2-workloads/maintenance.tf:2", date)
+			}, "tofu/2-github/maintenance.tf:2", date)
 		})
 	}
 }
@@ -178,19 +178,19 @@ moved {
 // Scenario: A date without a reason is refused
 func TestADateWithoutAReasonIsRefused(t *testing.T) {
 	fails(t, "A date without a reason is refused", map[string]string{
-		"tofu/2-workloads/maintenance.tf": `# 2026-12-14:
+		"tofu/2-github/maintenance.tf": `# 2026-12-14:
 moved {
   from = module.labels.github_label.this["tackler/tackler:smoke"]
   to   = module.labels.github_label.this["tackler/tackler:proof"]
 }
 `,
-	}, "tofu/2-workloads/maintenance.tf:2", "reason is missing")
+	}, "tofu/2-github/maintenance.tf:2", "reason is missing")
 }
 
 // Scenario: More comment lines after the dated line are accepted
 func TestMoreCommentLinesAfterTheDatedLineAreAccepted(t *testing.T) {
 	passes(t, "More comment lines after the dated line are accepted", map[string]string{
-		"tofu/2-workloads/maintenance.tf": `# Renames.
+		"tofu/2-github/maintenance.tf": `# Renames.
 
 # 2026-12-14: rename
 # tackler:smoke is now tackler:proof, as the label of a proof run;
@@ -211,13 +211,13 @@ func lines(n int) string {
 // Scenario: A moved block in another file is refused
 func TestAMovedBlockInAnotherFileIsRefused(t *testing.T) {
 	fails(t, "A moved block in another file is refused", map[string]string{
-		"tofu/2-workloads/main.tf": lines(10) + `# 2026-12-14: rename
+		"tofu/2-github/main.tf": lines(10) + `# 2026-12-14: rename
 moved {
   from = module.labels.github_label.this["tackler/tackler:smoke"]
   to   = module.labels.github_label.this["tackler/tackler:proof"]
 }
 `,
-	}, "tofu/2-workloads/main.tf:12", "maintenance.tf")
+	}, "tofu/2-github/main.tf:12", "maintenance.tf")
 }
 
 // Scenario: An import or removed block in another file is refused
@@ -237,7 +237,7 @@ func TestAnImportOrRemovedBlockInAnotherFileIsRefused(t *testing.T) {
 // Scenario: A commented-out block is not a block
 func TestACommentedOutBlockIsNotABlock(t *testing.T) {
 	passes(t, "A commented-out block is not a block", map[string]string{
-		"tofu/2-workloads/main.tf": `locals {}
+		"tofu/2-github/main.tf": `locals {}
 
 # moved {
 #   from = module.labels.github_label.this["tackler/tackler:smoke"]
@@ -309,19 +309,19 @@ func TestADescriptionInItsPlaceIsAccepted(t *testing.T) {
 // Scenario: An import in a module's maintenance.tf is refused
 func TestAnImportInAModulesMaintenanceTfIsRefused(t *testing.T) {
 	fails(t, "An import in a module's maintenance.tf is refused", map[string]string{
-		"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: adopt a label made by hand
+		"tofu/2-github/modules/labels/maintenance.tf": `# 2026-12-14: adopt a label made by hand
 import {
   to = github_label.this["tackler/tackler:proof"]
   id = "tackler:tackler:proof"
 }
 `,
-	}, "tofu/2-workloads/modules/labels/maintenance.tf:2", "import blocks belong in the stage's own directory")
+	}, "tofu/2-github/modules/labels/maintenance.tf:2", "import blocks belong in the stage's own directory")
 }
 
 // Scenario: A moved block in a module's maintenance.tf is accepted
 func TestAMovedBlockInAModulesMaintenanceTfIsAccepted(t *testing.T) {
 	passes(t, "A moved block in a module's maintenance.tf is accepted", map[string]string{
-		"tofu/2-workloads/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
+		"tofu/2-github/modules/labels/maintenance.tf": `# 2026-12-14: rename tackler:smoke
 moved {
   from = github_label.this["tackler/tackler:smoke"]
   to   = github_label.this["tackler/tackler:proof"]
@@ -361,7 +361,7 @@ func TestARemovedBlockThatDestroysIsRefused(t *testing.T) {
 // Scenario: A description in the wrong place or with the wrong name is refused
 func TestADescriptionInTheWrongPlaceOrWithTheWrongNameIsRefused(t *testing.T) {
 	for _, file := range []string{
-		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
+		"tofu/2-github/modules/labels/imports/2026-12-14-audit-folder.json",
 		"tofu/2-project-factory/imports/audit-folder.json",
 		"tofu/2-project-factory/imports/2026-02-30-audit-folder.json",
 		"tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml",
@@ -410,8 +410,8 @@ func TestADescriptionWithoutAnImportBlock(t *testing.T) {
 			auditDescribed:                          auditDescription,
 		},
 		"the block in another stage": {
-			"tofu/2-workloads/maintenance.tf": auditImport,
-			auditDescribed:                    auditDescription,
+			"tofu/2-github/maintenance.tf": auditImport,
+			auditDescribed:                 auditDescription,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

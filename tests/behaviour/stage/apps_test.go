@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	leftOutSection = "## Stage 2-workloads: modules left out"
+	leftOutSection = "## Stage 2-github: modules left out"
 	// signinPage is the sign-in page's address: the callback of main's sign-in App manifest
 	// without its path; planningSetup its page that creates planning's App.
 	signinPage    = "https://tackler-737222645890.europe-north1.run.app"
@@ -51,7 +51,7 @@ func versionsOf(role string, states ...string) fakecli.Rule {
 	return fakecli.Prefix(fakecli.Answer{Stdout: out}, "gcloud", "kms", "keys", "versions", "list", "--key=app-"+role)
 }
 
-// startWorkloads starts a valid run of `stage plan 2-workloads`, changed by r.
+// startWorkloads starts a valid run of `stage plan 2-github`, changed by r.
 func startWorkloads(t *testing.T, r run) inproc.Result {
 	t.Helper()
 	r.args = []string{"plan", wlStage}
@@ -229,7 +229,7 @@ func leftOutLines(t *testing.T, summary string) ([]string, bool) {
 	if at < 0 {
 		return nil, false
 	}
-	stageAt := strings.Index(summary, "## Stage 2-workloads\n")
+	stageAt := strings.Index(summary, "## Stage 2-github\n")
 	after := stageAt >= 0 && stageAt < at && !strings.Contains(summary[stageAt+1:at], "\n## ")
 	rest := summary[at+len(leftOutSection)+1:]
 	if end := strings.Index(rest, "\n## "); end >= 0 {
@@ -256,7 +256,7 @@ func TestAModuleLeftOutForItsClientID(t *testing.T) {
 	wantLeftOut(t, res, "planning")
 	lines, after := leftOutLines(t, res.Summary)
 	if !after {
-		t.Fatalf("no section %q right after ## Stage 2-workloads:\n%s", leftOutSection, res.Summary)
+		t.Fatalf("no section %q right after ## Stage 2-github:\n%s", leftOutSection, res.Summary)
 	}
 	line := moduleLine(lines, "planning")
 	mentions(t, line, "t49-tackler-tracking", "config/github/apps/planning.client-id", planningSetup)

@@ -13,7 +13,7 @@ variables {
   state_keys = {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
-    "2-workloads" = "t49-st2aaa"
+    "2-github"    = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -166,7 +166,7 @@ run "key_ring_name_not_opaque" {
 run "state_keys_missing_stage_0" {
   command = plan
   variables {
-    state_keys = { "1-resman" = "t49-st1aaa", "2-workloads" = "t49-st2aaa" }
+    state_keys = { "1-resman" = "t49-st1aaa", "2-github" = "t49-st2aaa" }
   }
   expect_failures = [var.state_keys]
 }
@@ -174,7 +174,7 @@ run "state_keys_missing_stage_0" {
 run "state_keys_unknown_stage" {
   command = plan
   variables {
-    state_keys = { "0-org-setup" = "t49-st0aaa", "1-resman" = "t49-st1aaa", "2-workloads" = "t49-st2aaa", "3-extra" = "t49-st3aaa" }
+    state_keys = { "0-org-setup" = "t49-st0aaa", "1-resman" = "t49-st1aaa", "2-github" = "t49-st2aaa", "3-extra" = "t49-st3aaa" }
   }
   expect_failures = [var.state_keys]
 }

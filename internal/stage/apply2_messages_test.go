@@ -12,7 +12,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-const notApplied2 = "; nothing was applied to stage 2-workloads"
+const notApplied2 = "; nothing was applied to stage 2-github"
 
 func errorsOf(res inproc.Result) []string {
 	var out []string
@@ -132,8 +132,8 @@ func TestTheWriteAccessSection(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := applyWorkloads(t, stage2Fake(t, tc.rules...), githubFake(t), withEarlierSummary)
-			want := earlier + "## Stage 2-workloads: write access\n\n" + tc.want + "\n" +
-				"## Stage 2-workloads: applied\n\n" +
+			want := earlier + "## Stage 2-github: write access\n\n" + tc.want + "\n" +
+				"## Stage 2-github: applied\n\n" +
 				"Apply's own plan of the live objects proposed the same changes as the approved plan, and was applied.\n\n"
 			if res.Code != 0 || res.Summary != want {
 				t.Errorf("exit %d, run page:\n%s\nwant:\n%s\nstderr %s", res.Code, res.Summary, want, res.Stderr)
@@ -158,7 +158,7 @@ func TestAWriteAccessSectionThatCantBeWrittenStopsBeforeApplying(t *testing.T) {
 	api := githubFake(t)
 	res := applyWorkloads(t, stage2Fake(t), api, func(o *options) { o.Env["GITHUB_STEP_SUMMARY"] = "/nonexistent/summary" })
 	errs := errorsOf(res)
-	if res.Code != 1 || len(errs) != 1 || !strings.HasPrefix(errs[0], "::error::nothing was applied to stage 2-workloads: the run page can't be written: ") {
+	if res.Code != 1 || len(errs) != 1 || !strings.HasPrefix(errs[0], "::error::nothing was applied to stage 2-github: the run page can't be written: ") {
 		t.Errorf("exit %d, errors %q", res.Code, errs)
 	}
 	for _, c := range res.Calls {

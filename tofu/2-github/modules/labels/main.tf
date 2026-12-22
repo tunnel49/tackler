@@ -1,5 +1,5 @@
 # labels: each repository's issue labels, with the labels module's own credential.
-# Keyed by "<repository>/<name>", so a rename needs a moved block in tofu/2-workloads/.
+# Keyed by "<repository>/<name>", so a rename needs a moved block in tofu/2-github/.
 
 terraform {
   required_providers {

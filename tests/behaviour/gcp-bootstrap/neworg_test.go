@@ -272,7 +272,7 @@ func TestStage0IsAppliedWhole(t *testing.T) {
 	if want := "projects/" + newSeed + "/locations/" + location + "/keyRings/" + n.ring; n.ringPath != want || !opaqueName.MatchString(n.ring) {
 		t.Errorf("TF_VAR_kms_key_ring = %q, want %s with an opaque ring", n.ringPath, want)
 	}
-	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-workloads"} {
+	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"} {
 		if !opaqueName.MatchString(n.state[s]) {
 			t.Errorf("state key of %s = %q, want an opaque name", s, n.state[s])
 		}

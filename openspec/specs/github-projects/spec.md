@@ -2,9 +2,10 @@
 
 ## Purpose
 
-Stage `2-workloads`' GitHub Projects: `config/github/projects.yaml` lists existing projects of the
+Stage `2-github`'s GitHub Projects: `config/github/projects.yaml` lists existing projects of the
 organization with their title and short description and, where listed, their Status options and
-views, and stage 2 keeps them so through Tackler's own provider, never creating or deleting a project and planning without calling GitHub.
+views, and stage 2 keeps them so through Tackler's own provider, never creating or deleting a
+project and planning without calling GitHub.
 
 In the scenarios, "the test inputs" are `github-repo-settings`' with `none` as the `planning` token
 too; "the test projects" list `board` as number 7, titled `Board`, with the short description

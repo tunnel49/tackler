@@ -5,7 +5,7 @@
 // in-process with the in-process fakes, as untaint_apply_test.go does.
 //
 // "An import apply" is a valid stage 2 apply (credentials_test.go) given
-// google_cloud_run_v2_service.tackler, in a checkout whose tofu/2-workloads/ holds the import
+// google_cloud_run_v2_service.tackler, in a checkout whose tofu/2-github/ holds the import
 // block and the description (import_test.go); the approved plan proposes the valid stage 2
 // change and no change to the service, and the new plan the same and imports the service with
 // the block's ID, reading exactly the description's attributes.
@@ -230,7 +230,7 @@ func questionImported() tofuplan.Change {
 func importRefused(t *testing.T, res s2result) string {
 	t.Helper()
 	msg := importStopped(t, res)
-	mentions(t, msg, "nothing was applied to stage 2-workloads")
+	mentions(t, msg, "nothing was applied to stage 2-github")
 	return msg
 }
 
@@ -459,7 +459,7 @@ func TestTheObjectToImportDoesntExist(t *testing.T) {
 		fakecli.Prefix(fakecli.Answer{Stderr: missing + "\n", Exit: 1}, "tofu", "plan").In(wlDir),
 	}})
 	msg := importStopped(t, res)
-	mentions(t, msg, "tofu plan failed for stage 2-workloads", "Cannot import non-existent remote object")
+	mentions(t, msg, "tofu plan failed for stage 2-github", "Cannot import non-existent remote object")
 }
 
 // Scenario: The apply that imports fails
@@ -474,7 +474,7 @@ func TestTheApplyThatImportsFails(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
-	mentions(t, lines[0], "tofu apply failed for stage 2-workloads", "the state records what was done", "Error: example failure")
+	mentions(t, lines[0], "tofu apply failed for stage 2-github", "the state records what was done", "Error: example failure")
 	allRevoked(t, res)
 }
 

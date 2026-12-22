@@ -18,13 +18,13 @@ import (
 )
 
 const (
-	workloadsRW = "tackler-workloads-rw@example-seed.iam.gserviceaccount.com"
+	workloadsRW = "tackler-github-rw@example-seed.iam.gserviceaccount.com"
 	wlGen       = "1700000000000003"
 )
 
 var (
 	wlTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + workloadsRW}
-	wlDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-workloads/default.tfstate",
+	wlDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-github/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + workloadsRW}
 )
 

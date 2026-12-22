@@ -1,6 +1,6 @@
 # Scenario: A state key the inputs don't name is named anew
 # (openspec/specs/stage-code/spec.md.)
-# Applied with the stand-in google provider and no state key name for 2-workloads (a stage whose
+# Applied with the stand-in google provider and no state key name for 2-github (a stage whose
 # key isn't on the ring yet); hashicorp/random runs for real (it calls nothing). Its key takes
 # stage 0's kept random name, and a second plan keeps it.
 
@@ -122,15 +122,15 @@ run "apply_without_the_workloads_key_name" {
 
   assert {
     condition     = can(regex("^t49-[a-z0-9]{6}$", google_kms_crypto_key.state["workloads"].name))
-    error_message = "the state key of 2-workloads is not t49- and six lowercase letters or digits"
+    error_message = "the state key of 2-github is not t49- and six lowercase letters or digits"
   }
   assert {
     condition     = google_kms_crypto_key.state["workloads"].name == "t49-${random_string.state_key["workloads"].result}"
-    error_message = "the state key of 2-workloads doesn't take stage 0's kept random name"
+    error_message = "the state key of 2-github doesn't take stage 0's kept random name"
   }
   assert {
-    condition     = google_kms_crypto_key.state["workloads"].labels["tackler-role"] == "state-2-workloads"
-    error_message = "the state key of 2-workloads is not labelled tackler-role=state-2-workloads"
+    condition     = google_kms_crypto_key.state["workloads"].labels["tackler-role"] == "state-2-github"
+    error_message = "the state key of 2-github is not labelled tackler-role=state-2-github"
   }
   assert {
     condition     = google_kms_crypto_key.state["bootstrap"].name == "t49-st0aaa" && google_kms_crypto_key.state["resman"].name == "t49-st1aaa"
@@ -143,6 +143,6 @@ run "plan_again_keeps_the_name" {
 
   assert {
     condition     = google_kms_crypto_key.state["workloads"].name == "t49-${random_string.state_key["workloads"].result}"
-    error_message = "a second plan renames the state key of 2-workloads"
+    error_message = "a second plan renames the state key of 2-github"
   }
 }

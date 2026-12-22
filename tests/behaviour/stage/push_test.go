@@ -317,7 +317,7 @@ func TestThePlanDeploysAnotherImage(t *testing.T) {
 		"a path with an empty segment":          signinRegistry + "/example-seed/tackler//signin@" + img.digest,
 	} {
 		t.Run(name, func(t *testing.T) {
-			want := []string{"nothing was applied to stage 2-workloads", image}
+			want := []string{"nothing was applied to stage 2-github", image}
 			if name == "another digest" {
 				want = append(want, img.digest)
 			}
@@ -353,7 +353,7 @@ func TestThePlanMakesAnotherCloudRunResource(t *testing.T) {
 			res := startStage2(t, s)
 			msg := stopped(t, res.Result, "")
 			nothingApplied(t, res.Result)
-			mentions(t, msg, "nothing was applied to stage 2-workloads", c.Address)
+			mentions(t, msg, "nothing was applied to stage 2-github", c.Address)
 			if w := writes(res.reg); len(w) > 0 {
 				t.Errorf("the registry got %d writes, want none: %v", len(w), w)
 			}
@@ -382,7 +382,7 @@ func TestThePlansImageIsKnownOnlyAfterApply(t *testing.T) {
 	res := startStage2(t, s)
 	msg := stopped(t, res.Result, "")
 	nothingApplied(t, res.Result)
-	mentions(t, msg, "nothing was applied to stage 2-workloads", "google_cloud_run_v2_service.tackler", "not known")
+	mentions(t, msg, "nothing was applied to stage 2-github", "google_cloud_run_v2_service.tackler", "not known")
 	if w := writes(res.reg); len(w) > 0 {
 		t.Errorf("the registry got %d writes, want none: %v", len(w), w)
 	}
@@ -401,7 +401,7 @@ func TestThePushFails(t *testing.T) {
 	res := startStage2(t, s)
 	msg := stopped(t, res.Result, "")
 	nothingApplied(t, res.Result)
-	mentions(t, msg, "nothing was applied to stage 2-workloads", "Permission 'artifactregistry.repositories.uploadArtifacts' denied")
+	mentions(t, msg, "nothing was applied to stage 2-github", "Permission 'artifactregistry.repositories.uploadArtifacts' denied")
 	notShown(t, res, []string{rwToken})
 }
 
@@ -420,6 +420,6 @@ func TestAnUploadAddressOnAnotherHostIsRefused(t *testing.T) {
 	res := startStage2(t, s)
 	msg := stopped(t, res.Result, "")
 	nothingApplied(t, res.Result)
-	mentions(t, msg, "nothing was applied to stage 2-workloads", strings.TrimPrefix(elsewhere.URL(), "http://"))
+	mentions(t, msg, "nothing was applied to stage 2-github", strings.TrimPrefix(elsewhere.URL(), "http://"))
 	noRegistryRequests(t, elsewhere)
 }

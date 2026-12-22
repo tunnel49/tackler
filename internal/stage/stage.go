@@ -155,11 +155,11 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 
 // stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var stages = []string{"0-org-setup", "2-project-factory", "2-workloads"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-github"}
 
 // keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
 // stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
-var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-workloads"}
+var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"
@@ -198,7 +198,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	}
 	var apply planned  // the stage with changes, if any
 	var left []LeftOut // the modules stage 2 left out
-	workloadsPlanned := false
+	githubPlanned := false
 	var page strings.Builder
 	for _, stage := range stages {
 		if !j.known(stage) {
@@ -210,7 +210,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		page.WriteString(p.section())
 		left = p.left
-		workloadsPlanned = workloadsPlanned || stage == workloads
+		githubPlanned = githubPlanned || stage == githubStage
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
@@ -249,7 +249,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if workloadsPlanned {
+	if githubPlanned {
 		// The steps issue's input (spec manual-steps-issue).
 		steps, err := json.Marshal(append([]LeftOut{}, left...))
 		if err == nil {
@@ -393,7 +393,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	// Stage 2's Apps are checked with the job's own sign-in too, before the read-only access
 	// (design.md of missing-app-blocks-only-its-modules, Decision 2).
 	var left []LeftOut
-	if stage == workloads {
+	if stage == githubStage {
 		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
 		if err != nil {
 			return planned{}, err.Error()

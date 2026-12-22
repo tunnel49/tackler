@@ -1,4 +1,4 @@
-# Stage 2, workloads: GitHub through Tackler's own provider, and the sign-in service in Google
+# Stage 2, 2-github: GitHub through Tackler's own provider, and the sign-in service in Google
 # (docs/design.md, Stage 2).
 terraform {
   required_version = "~> 1.13"
@@ -19,7 +19,7 @@ terraform {
   # Bucket from `stage` (-backend-config). Credentials: the stage's access token in
   # GOOGLE_OAUTH_ACCESS_TOKEN, set by `stage`.
   backend "gcs" {
-    prefix = "2-workloads"
+    prefix = "2-github"
   }
 
   # The key and method come from TF_ENCRYPTION, which `stage` sets (key provider and method
