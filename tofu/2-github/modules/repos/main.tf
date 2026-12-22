@@ -18,6 +18,11 @@ variable "repos" {
     squash_merge_commit_message  = optional(string)
     merge_commit_title           = optional(string)
     merge_commit_message         = optional(string)
+    has_wiki                     = optional(bool)
+    allow_squash_merge           = optional(bool)
+    allow_merge_commit           = optional(bool)
+    allow_rebase_merge           = optional(bool)
+    allow_auto_merge             = optional(bool)
   }))
 }
 
@@ -31,6 +36,11 @@ resource "github_repository_settings" "this" {
   squash_merge_commit_message  = each.value.squash_merge_commit_message
   merge_commit_title           = each.value.merge_commit_title
   merge_commit_message         = each.value.merge_commit_message
+  has_wiki                     = each.value.has_wiki
+  allow_squash_merge           = each.value.allow_squash_merge
+  allow_merge_commit           = each.value.allow_merge_commit
+  allow_rebase_merge           = each.value.allow_rebase_merge
+  allow_auto_merge             = each.value.allow_auto_merge
 }
 
 output "settings" {

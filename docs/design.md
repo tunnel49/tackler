@@ -322,7 +322,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
   temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
-  squash and merge commits that take the pull request's title and description (tackler#289). A
+  squash and merge commits that take the pull request's title and description (tackler#289), no
+  wiki, every merge method allowed and no auto-merge (tackler#301; the organization's ruleset
+  decides what the default branch takes). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
@@ -1078,8 +1080,9 @@ Apply is in "Stage 2".
 - **`github_repository_settings`:** `repository`, `delete_branch_on_merge` and, optional,
   `pull_request_creation_policy` (`all` or `collaborators_only`), `squash_merge_commit_title`,
   `squash_merge_commit_message`, `merge_commit_title` and `merge_commit_message` (GitHub's values;
-  a message is always sent with its title, since GitHub refuses it alone), `id` the repository's
-  name. Settings of an existing repository, never the repository itself: Create and
+  a message is always sent with its title, since GitHub refuses it alone), `has_wiki`,
+  `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge` and `allow_auto_merge` (on or
+  off), `id` the repository's name. Settings of an existing repository, never the repository itself: Create and
   Update send one `PATCH` of the repository holding only the settings that change (GitHub
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
   repository; Delete writes nothing. GitHub shows merge settings only to a token with the
