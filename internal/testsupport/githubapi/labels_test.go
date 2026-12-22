@@ -365,6 +365,28 @@ func TestServesAndEditsWhoMayOpenPullRequests(t *testing.T) {
 	}
 }
 
+func TestServesAndEditsWhatMergeCommitsTake(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	if _, body := get(t, repo, "t"); !strings.Contains(body, `"squash_merge_commit_message":"COMMIT_MESSAGES"`) || !strings.Contains(body, `"merge_commit_title":"MERGE_MESSAGE"`) {
+		t.Errorf("body %s, want GitHub's defaults", body)
+	}
+	for _, kind := range []string{"squash_merge", "merge"} {
+		if code, _ := do(t, http.MethodPatch, repo, "t", `{"`+kind+`_commit_message":"PR_BODY"}`); code != http.StatusUnprocessableEntity {
+			t.Errorf("a %s commit message without its title: status %d, want 422", kind, code)
+		}
+		if code, body := do(t, http.MethodPatch, repo, "t", `{"`+kind+`_commit_title":"PR_TITLE","`+kind+`_commit_message":"PR_BODY"}`); code != http.StatusOK {
+			t.Errorf("a %s commit title and message: status %d, body %s, want 200", kind, code, body)
+		}
+	}
+	want := githubapi.RepoSettings{SquashMergeCommitTitle: "PR_TITLE", SquashMergeCommitMessage: "PR_BODY", MergeCommitTitle: "PR_TITLE", MergeCommitMessage: "PR_BODY"}
+	if got := api.RepoSettings("tunnel49/tackler"); got != want {
+		t.Errorf("settings %+v, want %+v", got, want)
+	}
+}
+
 func TestHideMergeSettingsLeavesThemOutOfTheRepository(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{DeleteBranchOnMerge: true})

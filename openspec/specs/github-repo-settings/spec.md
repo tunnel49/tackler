@@ -3,7 +3,8 @@
 ## Purpose
 
 Stage `2-workloads`' repository settings: `config/github/repos.yaml` lists repositories with
-their settings (`delete_branch_on_merge` and `pull_request_creation_policy`), and stage 2 sets them on those existing
+their settings (deleting merged branches, who may open pull requests, what merge commits take), and
+stage 2 sets them on those existing
 repositories through Tackler's own provider, never creating a repository, leaving a repository
 taken out of the configuration as it is, and planning without calling GitHub.
 
@@ -58,3 +59,11 @@ Tackler's own provider, with the placeholder token `none`, sending no request to
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/repos.yaml`, `config/github/labels.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
 - **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
 - **AND** the fake GitHub API received no request
+
+### Requirement: Merge commits take the pull request's title and description
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan squash and merge
+commits that take the pull request's title and description.
+
+#### Scenario: Every repository's merge commits take the pull request's title and description
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have both titles `PR_TITLE` and both messages `PR_BODY`

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -68,14 +67,8 @@ func TestAPolicyChangedOutsideTacklerIsSetBack(t *testing.T) {
 // github_repository_settings.tackler in place, setting only its policy, to collaborators_only.
 func (w *workDir) updatesThePolicyOnly(plan string) {
 	w.t.Helper()
-	proposed := w.proposed(plan)
-	if len(proposed) != 1 || proposed[0].Address != "github_repository_settings.tackler" || !slices.Equal(proposed[0].Change.Actions, []string{"update"}) {
-		w.t.Fatalf("the plan %s proposes %+v, want one in-place update of github_repository_settings.tackler", plan, proposed)
-	}
-	if got := proposed[0].changed(); !slices.Equal(got, []string{"pull_request_creation_policy"}) {
-		w.t.Errorf("the plan %s changes %v, want pull_request_creation_policy only", plan, got)
-	}
-	if got := proposed[0].Change.After["pull_request_creation_policy"]; got != "collaborators_only" {
+	w.updatesOnly(plan, "pull_request_creation_policy")
+	if got := w.proposed(plan)[0].Change.After["pull_request_creation_policy"]; got != "collaborators_only" {
 		w.t.Errorf("the plan %s sets the policy to %v, want collaborators_only", plan, got)
 	}
 }
