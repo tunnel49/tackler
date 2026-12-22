@@ -4,6 +4,9 @@
 package workflows_test
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -59,5 +62,30 @@ func TestTheCheckCanOnlyRead(t *testing.T) {
 		if l.key == "secrets" || strings.Contains(l.text, "secrets.") {
 			t.Errorf("line %d passes a secret: %s", l.n, l.text)
 		}
+	}
+}
+
+// Scenario: The template has the check's headings
+func TestTheTemplateHasTheChecksHeadings(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "pull_request_template.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Comments aren't shown in the description.
+	text := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(string(raw), "")
+	var headings []string
+	for _, l := range strings.Split(text, "\n") {
+		if strings.HasPrefix(l, "#") {
+			headings = append(headings, l)
+		}
+	}
+	if got, want := strings.Join(headings, ","), "## What,## Why,## How,## Testing,## Risks / follow-ups"; got != want {
+		t.Errorf("headings %s, want %s", got, want)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(text), "## What\n") {
+		t.Error("something is shown before ## What")
+	}
+	if !strings.HasSuffix(strings.TrimRight(text, "\n"), "\n\nCloses #") {
+		t.Error("the last paragraph isn't `Closes #`")
 	}
 }

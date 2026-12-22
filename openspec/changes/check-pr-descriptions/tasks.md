@@ -2,7 +2,7 @@
 
 - [x] 1.1 Scenario "The check follows the title and description": workflow test passes
 - [x] 1.2 Scenario "The check can only read": workflow test passes
-- [ ] 1.3 Scenario "The template has the check's headings": test passes
+- [x] 1.3 Scenario "The template has the check's headings": test passes
 
 ## 2. Documentation
 
