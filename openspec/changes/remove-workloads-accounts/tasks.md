@@ -1,6 +1,6 @@
 ## 1. The key's label
 
-- [ ] 1.1 Drop the former label's scenarios, tests and lookup (Plan and Apply); a unit test that a key under `state-2-workloads` isn't stage 2-github's
+- [x] 1.1 Drop the former label's scenarios, tests and lookup (Plan and Apply); a unit test that a key under `state-2-workloads` isn't stage 2-github's
 
 ## 2. The accounts
 

@@ -154,6 +154,15 @@ func TestFindKeysStopsStage0WhenAKeyItNamesIsMissingOrDoubled(t *testing.T) {
 	}
 }
 
+// Requirement "The stage's key is found on the key ring by its label": stage 2-github's key is found by
+// tackler-role=state-2-github, not by the label from before the stage took its name.
+func TestFindKeysIgnoresStage2sFormerLabel(t *testing.T) {
+	_, err := stage.FindKeys(listingOf([2]string{"key-2", "state-2-workloads"}), ring, "2-github")
+	if want := "no key labelled tackler-role=state-2-github on key ring " + ring; err == nil || err.Error() != want {
+		t.Errorf("error %v, want %q", err, want)
+	}
+}
+
 // Scenario "A later stage's missing key is left out" (stage-plan): state_keys holds the keys on
 // the ring, stage 0's own first; a missing later stage's is not in it.
 func TestFindKeysLeavesOutALaterStagesMissingKey(t *testing.T) {
