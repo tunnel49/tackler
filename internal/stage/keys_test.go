@@ -140,6 +140,8 @@ func TestFindKeysStopsStage0WhenAKeyItNamesIsMissingOrDoubled(t *testing.T) {
 		"state key doubled": {append(without()[:len(without())-1], []byte(`,{"name": "`+ring+`/cryptoKeys/key-2b", "labels": {"tackler-role": "state-2-workloads"}}]`)...),
 			"2 keys labelled tackler-role=state-2-workloads on key ring " + ring + ": key-2, key-2b"},
 		"own key checked first": {without("state-0-org-setup", "state-1-resman"), "no key labelled tackler-role=state-0-org-setup on key ring " + ring},
+		"own key under its former label": {append(without("state-0-org-setup")[:len(without("state-0-org-setup"))-1], []byte(`,{"name": "`+ring+`/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-bootstrap"}}]`)...),
+			"no key labelled tackler-role=state-0-org-setup on key ring " + ring},
 		"app key doubled": {append(without()[:len(without())-1], []byte(`,{"name": "`+ring+`/cryptoKeys/app-labels-2", "labels": {"tackler-role": "app-labels"}}]`)...),
 			"2 keys labelled tackler-role=app-labels on key ring " + ring + ": app-labels, app-labels-2"},
 	} {
