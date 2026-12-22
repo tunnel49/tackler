@@ -26,6 +26,8 @@ tackler#168). loom's `planning` keeps setting the same values until those have m
   plans projects without GitHub" and "The live Weave project is adopted unchanged".
 
 ### Modified Capabilities
+- `github-labels`: "Stage 2 is planned without GitHub" lists the projects among what a first plan
+  creates.
 - `stage-code`: "Each GitHub module holds only its own credential" also names the module
   `planning`.
 
