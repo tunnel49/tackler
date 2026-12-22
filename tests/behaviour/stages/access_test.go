@@ -398,7 +398,11 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 					held = append(held, g.attrs["member"]+" "+g.attrs["role"])
 				}
 			}
-			want := []string{"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser"}
+			want := []string{
+				"serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
+				"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
+			}
+			slices.Sort(held)
 			if strings.Join(held, "\n") != strings.Join(want, "\n") {
 				t.Errorf("Scenario %q: the grants planned on tackler-web are %q, want only %q", name, held, want)
 			}

@@ -167,6 +167,12 @@ resource "google_service_account_iam_member" "act_as_web" {
   member             = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
+resource "google_service_account_iam_member" "iac_github_act_as_web" {
+  service_account_id = google_service_account.web.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
+}
+
 # Each stage's state key, to that stage's service accounts only, FAST's iac-* ones included:
 # decrypt the state, encrypt the saved plan.
 resource "google_kms_crypto_key_iam_member" "state" {

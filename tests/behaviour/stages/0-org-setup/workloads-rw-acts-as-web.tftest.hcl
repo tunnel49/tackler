@@ -47,13 +47,47 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
-# form; a file that checks their grants gives each its own.
+# FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
-  target = google_service_account.iac
+  target = google_service_account.iac["iac-org-ro"]
   values = {
-    email = "iac@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -126,5 +160,13 @@ run "the_workloads_read_write_identity_acts_as_the_services_account" {
   assert {
     condition     = try(google_service_account_iam_member.act_as_web.service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com", false)
     error_message = "tackler-workloads-rw's grant is not on the account tackler-web"
+  }
+  assert {
+    condition     = google_service_account_iam_member.iac_github_act_as_web.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com" && google_service_account_iam_member.iac_github_act_as_web.role == "roles/iam.serviceAccountUser"
+    error_message = "iac-github-rw does not hold roles/iam.serviceAccountUser (google_service_account_iam_member.iac_github_act_as_web)"
+  }
+  assert {
+    condition     = google_service_account_iam_member.iac_github_act_as_web.service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
+    error_message = "iac-github-rw's grant is not on the account tackler-web"
   }
 }
