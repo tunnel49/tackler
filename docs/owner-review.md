@@ -455,9 +455,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   the title and short description of an existing project named by its number, and taking it
   out of the configuration only forgets it, since the number binds loom's intake and the
   project holds its items, views and history. Alternative: let Tackler create the project.
-- **Only title and short description for now**: the Status field's options, views, the
-  built-in workflows, which repositories' issues are on the project, `readme`, `public` and
-  `closed` are later Tasks under tackler#168.
+- **Only title and short description for now**: the Status field's options, views, which
+  repositories' issues are on the project, `readme`, `public` and `closed` are later Tasks under
+  tackler#168. The built-in workflows stay set by hand (tackler#283; design.md lists them).
 
 ## Change project-status-options
 
