@@ -207,7 +207,7 @@ differences and the plan: tackler#153.
   revocation); the App manifests and client IDs in `config/github/apps/<role>.json` and
   `<role>.client-id` (`signin.json`, the sign-in App, has no key and no client-id file: its
   client ID and secret are in the Secret Manager secret `github-app-signin`); `cmd/plan-id` (`plan-id check-run`, `plan-id open <dir>`, Apply's checks of a
-  plan ID; `open` checks each recorded description's SHA-256 in the checkout and outputs
+  plan ID: the run planned the files Apply has checked out, by the git tree GitHub names for its commit, whatever the commit; `open` checks each recorded description's SHA-256 in the checkout and outputs
   `stage`, `state-generation`, `modules`, `untaint` and `imports` (addresses separated by
   spaces)), logic in `internal/planid` (also the seal, whose record holds the `untaint` list and
   the `imports`); `cmd/ci-track` (ci's track, run by

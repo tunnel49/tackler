@@ -14,7 +14,7 @@ import (
 
 const goodRecord = `{
   "run_id": "555",
-  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "tree_sha": "bbbbccccddddeeeeffff00001111222233334444",
   "stage": "2-project-factory",
   "state_generation": "1700000000000002",
   "modules": [
@@ -86,12 +86,12 @@ func with(files map[string]string, kv ...string) map[string]string {
 // Scenario: A sealed plan is opened; Outputs of an opened plan
 func TestOpenReportsTheRecord(t *testing.T) {
 	id := openDir(t, fetched(), nil)
-	r, err := planid.Open("", "fetched", " "+strings.ToUpper(id)+"\n", commit)
+	r, err := planid.Open("", "fetched", " "+strings.ToUpper(id)+"\n", tree1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.Stage != "2-project-factory" || r.StateGeneration != "1700000000000002" || strings.Join(r.Modules, ",") != "labels,repos" ||
-		r.RunID != "555" || r.HeadSHA != commit {
+		r.RunID != "555" || r.TreeSHA != tree1 {
 		t.Errorf("%+v", r)
 	}
 }
@@ -107,7 +107,7 @@ func TestOpenLaysTheFilesOverTheCheckout(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if _, err := planid.Open("", "fetched", id, commit); err != nil {
+	if _, err := planid.Open("", "fetched", id, tree1); err != nil {
 		t.Fatal(err)
 	}
 	got := tree(t, "tofu")
@@ -222,14 +222,14 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			id:   func(id string) string { return "556" + strings.TrimPrefix(id, "555") },
 			want: "the sealed plan is of run 555, not 556",
 		},
-		"6: another commit": {
-			sha:  otherCommit,
-			want: "the sealed plan was planned at aaaabbbbcccc, main is now at 111122223333: run Setup · Plan again",
+		"6: other files": {
+			sha:  otherTree,
+			want: "the sealed plan was planned from files bbbbccccdddd, main now has 222233334444: run Setup · Plan again",
 		},
-		"6 before 7: another commit, no stage directory": {
+		"6 before 7: other files, no stage directory": {
 			change: func(dir string) { os.RemoveAll(filepath.Join(dir, "tofu")) },
-			sha:    otherCommit,
-			want:   "the sealed plan was planned at aaaabbbbcccc, main is now at 111122223333: run Setup · Plan again",
+			sha:    otherTree,
+			want:   "the sealed plan was planned from files bbbbccccdddd, main now has 222233334444: run Setup · Plan again",
 		},
 		"7: no stage directory": {
 			files: with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "2-project-factory", "2-github", 1),
@@ -253,12 +253,12 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			if tc.id != nil {
 				id = tc.id(id)
 			}
-			sha := commit
+			sha := tree1
 			if tc.sha != "" {
 				sha = tc.sha
 			}
 			_, err := planid.Open("", "fetched", id, sha)
-			if name == "6 before 7: another commit, no stage directory" {
+			if name == "6 before 7: other files, no stage directory" {
 				if err == nil || err.Error() != tc.want {
 					t.Errorf("got %v, want %s", err, tc.want)
 				}
@@ -295,7 +295,7 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 	for name, record := range bad {
 		t.Run(name, func(t *testing.T) {
 			id := openDir(t, with(fetched(), "plan-meta.json", record), nil)
-			_, err := planid.Open("", "fetched", id, commit)
+			_, err := planid.Open("", "fetched", id, tree1)
 			refusedWith(t, err, "the record of the sealed plan is malformed")
 		})
 	}
@@ -305,20 +305,20 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		_, err := planid.Open("", "fetched", id, commit)
+		_, err := planid.Open("", "fetched", id, tree1)
 		refusedWith(t, err, "the record of the sealed plan is malformed")
 	})
 	t.Run("objects to untaint", func(t *testing.T) {
 		list := `"untaint": ["google_cloud_run_v2_service.tackler", "module.labels.github_label.this[\"tackler/bug\"]"]`
 		id := openDir(t, with(fetched(), "plan-meta.json", strings.Replace(goodRecord, `"untaint": []`, list, 1)), nil)
-		r, err := planid.Open("", "fetched", id, commit)
+		r, err := planid.Open("", "fetched", id, tree1)
 		if err != nil || strings.Join(r.Untaint, " ") != `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]` {
 			t.Errorf("%+v %v", r, err)
 		}
 	})
 	t.Run("no modules", func(t *testing.T) {
 		id := openDir(t, with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "[\n    \"labels\",\n    \"repos\"\n  ]", "[]", 1)), nil)
-		r, err := planid.Open("", "fetched", id, commit)
+		r, err := planid.Open("", "fetched", id, tree1)
 		if err != nil || r.Modules == nil || len(r.Modules) != 0 {
 			t.Errorf("%+v %v", r, err)
 		}
@@ -332,7 +332,7 @@ func TestOpenIgnoresEmptyDirectoriesInsideTheStage(t *testing.T) {
 	if err := os.Remove(filepath.Join("fetched", providerBin)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := planid.Open("", "fetched", id, commit)
+	_, err := planid.Open("", "fetched", id, tree1)
 	if err == nil || !strings.Contains(err.Error(), "don't match plan ID") {
 		t.Errorf("%v", err)
 	}

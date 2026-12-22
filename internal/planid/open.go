@@ -26,18 +26,18 @@ var (
 	digits     = regexp.MustCompile(`^[0-9]+$`)
 	moduleName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 	runForm    = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
-	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 	sha256Form = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 var errMalformed = errors.New("the record of the sealed plan is malformed")
 
-// Open checks that dir holds exactly what planID names, of that run and of commit sha, with
+// Open checks that dir holds exactly what planID names, of that run and planned from the files of the
+// git tree, with
 // nothing outside the seal, and only then lays the stage's sealed files over tofu/<stage>/ of
 // root (the working directory; "" is the current directory) and returns the record. A relative
 // dir is inside root; messages name it as given. It refuses at the first failing step, and
 // places nothing before the last; its messages never hold the record's generation or modules.
-func Open(root, dir, planID, sha string) (Record, error) {
+func Open(root, dir, planID, tree string) (Record, error) {
 	id, err := ParseID(planID) // 1
 	if err != nil {
 		return Record{}, err
@@ -68,8 +68,8 @@ func Open(root, dir, planID, sha string) (Record, error) {
 	if r.RunID != id.Run { // 6
 		return Record{}, fmt.Errorf("the sealed plan is of run %s, not %s", r.RunID, id.Run)
 	}
-	if r.HeadSHA != sha {
-		return Record{}, fmt.Errorf("the sealed plan was planned at %s, main is now at %s: run Setup · Plan again", short(r.HeadSHA), short(sha))
+	if r.TreeSHA != tree {
+		return Record{}, fmt.Errorf("the sealed plan was planned from files %s, main now has %s: run Setup · Plan again", Short(r.TreeSHA), Short(tree))
 	}
 	for _, im := range r.Imports { // the descriptions, as sealed (Decision 4 of import-declared-state)
 		if err := sameDescription(root, im); err != nil {
@@ -170,7 +170,7 @@ func readRecord(dir string) (Record, error) {
 	}
 	var raw struct {
 		RunID           *string   `json:"run_id"`
-		HeadSHA         *string   `json:"head_sha"`
+		TreeSHA         *string   `json:"tree_sha"`
 		Stage           *string   `json:"stage"`
 		StateGeneration *string   `json:"state_generation"`
 		Modules         *[]string `json:"modules"`
@@ -194,10 +194,10 @@ func readRecord(dir string) (Record, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Record{}, errMalformed
 	}
-	if raw.RunID == nil || raw.HeadSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil || raw.Imports == nil {
+	if raw.RunID == nil || raw.TreeSHA == nil || raw.Stage == nil || raw.StateGeneration == nil || raw.Modules == nil || raw.Untaint == nil || raw.Imports == nil {
 		return Record{}, errMalformed
 	}
-	r := Record{RunID: *raw.RunID, HeadSHA: *raw.HeadSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
+	r := Record{RunID: *raw.RunID, TreeSHA: *raw.TreeSHA, Stage: *raw.Stage, StateGeneration: *raw.StateGeneration, Modules: *raw.Modules}
 	if r.Modules == nil {
 		r.Modules = []string{}
 	}
@@ -211,7 +211,7 @@ func readRecord(dir string) (Record, error) {
 		}
 		r.Imports = append(r.Imports, Import{To: *im.To, ID: *im.ID, Description: *im.Description, SHA256: *im.SHA256})
 	}
-	ok := runForm.MatchString(r.RunID) && commitForm.MatchString(r.HeadSHA) &&
+	ok := runForm.MatchString(r.RunID) && treeForm.MatchString(r.TreeSHA) &&
 		slices.Contains(Stages, r.Stage) && digits.MatchString(r.StateGeneration)
 	for _, m := range r.Modules {
 		ok = ok && moduleName.MatchString(m)

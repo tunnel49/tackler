@@ -261,7 +261,8 @@ func fullListing() string {
 
 // runRules are runFake's answers.
 func runRules(changed string) []fakecli.Rule {
-	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
+	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: runTree + "\n"}, "git", "rev-parse", "--verify", "HEAD^{tree}"),
+		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
 	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-github"} {
@@ -318,8 +319,8 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 				owner = i
 			}
 		}
-		if owner == -1 && (c.Is("gcloud", "kms", "keys", "list") || c.Is("gcloud", "storage", "buckets", "list")) {
-			continue // the listings that start each stage name no stage
+		if owner == -1 && (c.Is("gcloud", "kms", "keys", "list") || c.Is("gcloud", "storage", "buckets", "list") || c.Is("git", "rev-parse")) {
+			continue // the checkout's tree and the listings that start each stage name no stage
 		}
 		if owner < seen {
 			t.Errorf("%s goes back to stage %d after stage %d", c.Line(), owner, seen)
@@ -329,7 +330,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 13 { // a listing and 4 calls for stage 0, two listings and 6 for 2-project-factory
+	if len(res.Calls) != 14 { // git's, a listing and 4 calls for stage 0, two listings and 6 for 2-project-factory
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }
