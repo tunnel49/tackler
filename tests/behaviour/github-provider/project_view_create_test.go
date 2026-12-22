@@ -1,6 +1,7 @@
 package githubprovider_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,9 @@ func viewNamed(t *testing.T, api *githubapi.Server, name string) githubapi.Proje
 	return named[0]
 }
 
+// viewID is the state's id of project 2's view v: the project's number and the view's.
+func viewID(v githubapi.ProjectView) string { return fmt.Sprintf("2/%d", v.Number) }
+
 // viewIs fails the test unless project 2's view of want's name has want's settings.
 func viewIs(t *testing.T, api *githubapi.Server, want githubapi.ProjectView) {
 	t.Helper()
@@ -83,8 +87,8 @@ func TestMissingViewsAreCreated(t *testing.T) {
 	viewIs(t, api, githubapi.ProjectView{Name: "By type", Layout: "table", Filter: "is:open", GroupBy: "Type"})
 	viewIs(t, api, configuredBoard)
 	for address, name := range map[string]string{byType: "By type", board: "Board"} {
-		if id, want := w.stateValues(address)["id"], viewNamed(t, api, name).NodeID; id != want {
-			t.Errorf("the state's id of %s is %v, want the view's node ID, %q", address, id, want)
+		if id, want := w.stateValues(address)["id"], viewID(viewNamed(t, api, name)); id != want {
+			t.Errorf("the state's id of %s is %v, want the project's and the view's number, %s", address, id, want)
 		}
 	}
 	if written := writes(api.Requests()); len(written) != 2 {

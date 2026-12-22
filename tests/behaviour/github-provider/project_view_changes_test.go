@@ -81,11 +81,11 @@ var renamedBoard = strings.Replace(viewConfiguration, `"Board"`, `"Kanban"`, 1)
 // Scenario: A new name changes the view in place
 func TestANewNameChangesTheViewInPlace(t *testing.T) {
 	api, w := appliedViews(t, viewConfiguration)
-	id := viewNamed(t, api, "Board").NodeID
+	had := viewNamed(t, api, "Board")
 	proposes(t, livePlan(w, renamedBoard), board, "update")
-	oneViewWrite(t, w, api, map[string]any{"viewId": id, "name": "Kanban"})
-	if got := viewNamed(t, api, "Kanban"); got.NodeID != id || w.stateValues(board)["id"] != id {
-		t.Errorf("the view is %+v, want it to keep its node ID, %q, in the state too", got, id)
+	oneViewWrite(t, w, api, map[string]any{"viewId": had.NodeID, "name": "Kanban"})
+	if got := viewNamed(t, api, "Kanban"); got.Number != had.Number || w.stateValues(board)["id"] != viewID(had) {
+		t.Errorf("the view is %+v, want it to keep its number, %d, in the state too", got, had.Number)
 	}
 }
 
@@ -119,8 +119,8 @@ func TestANewGroupingMakesTheViewAgain(t *testing.T) {
 	w.must("apply", "-input=false", "-var=token=write-token", "live")
 
 	viewIs(t, api, githubapi.ProjectView{Name: "By type", Layout: "table", Filter: "is:open", GroupBy: "Priority"})
-	if now := viewNamed(t, api, "By type").NodeID; now == had.NodeID || w.stateValues(byType)["id"] != now {
-		t.Errorf("the view's node ID is %q, want a new one, in the state too", now)
+	if now := viewNamed(t, api, "By type"); now.NodeID == had.NodeID || w.stateValues(byType)["id"] != viewID(now) {
+		t.Errorf("the view is %+v and the state's id %v, want a new view, its number in the state", now, w.stateValues(byType)["id"])
 	}
 	for _, other := range others {
 		if now := viewNamed(t, api, other.Name); now != other {
@@ -151,6 +151,26 @@ func TestAViewDeletedOutsideTacklerIsCreatedAgain(t *testing.T) {
 	api, w := appliedViews(t, viewConfiguration)
 	api.DeleteProjectView("tunnel49", 2, "Board")
 	proposes(t, livePlan(w, viewConfiguration), board, "create")
+}
+
+// Scenario: A view gone since the plan is not changed
+func TestAViewGoneSinceThePlanIsNotChanged(t *testing.T) {
+	api, w := appliedViews(t, viewConfiguration)
+	proposes(t, livePlan(w, renamedBoard), board, "update")
+	api.DeleteProjectView("tunnel49", 2, "Board")
+	before := len(api.Requests())
+	out, code := w.tofu("apply", "-input=false", "-var=token=write-token", "live")
+	if code == 0 {
+		t.Fatalf("the apply exited 0, want it to fail:\n%s", out)
+	}
+	for _, want := range []string{"Board", "project 2", "gone"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the apply's message doesn't contain %q:\n%s", want, out)
+		}
+	}
+	if written := writes(api.Requests()[before:]); len(written) != 0 {
+		t.Errorf("%d writes, want none: %+v", len(written), written)
+	}
 }
 
 // Scenario: Planning views from the state alone makes no request
