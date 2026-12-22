@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -34,7 +35,10 @@ type projectViewModel struct {
 
 func newProjectViewResource() resource.Resource { return &projectViewResource{} }
 
-var _ resource.ResourceWithValidateConfig = (*projectViewResource)(nil)
+var (
+	_ resource.ResourceWithValidateConfig = (*projectViewResource)(nil)
+	_ resource.ResourceWithImportState    = (*projectViewResource)(nil)
+)
 
 func (*projectViewResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_project_view"
@@ -317,4 +321,29 @@ func (r *projectViewResource) Delete(ctx context.Context, req resource.DeleteReq
 	if problem != "" {
 		resp.Diagnostics.AddError("Deleting project view", problem)
 	}
+}
+
+// ImportState takes a view by <project number>/<view number>, as in its address on GitHub; Read
+// then fills it in as GitHub shows it.
+func (r *projectViewResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, viewID, _ := strings.Cut(req.ID, "/")
+	project, noProject := importedProject(projectID)
+	number, err := strconv.ParseInt(viewID, 10, 64)
+	if noProject != "" || err != nil {
+		resp.Diagnostics.AddError("Importing project view", "The import id "+strconv.Quote(req.ID)+" is not a view's: give the project's number and the view's number, for example 2/1.")
+		return
+	}
+	have, problem := r.views(ctx, project)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing project view", problem)
+		return
+	}
+	for _, v := range have.Views.Nodes {
+		if v.Number == number {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), v.ID)...)
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project"), project)...)
+			return
+		}
+	}
+	resp.Diagnostics.AddError("Importing project view", fmt.Sprintf("The %s has no view %d: there is nothing to import.", r.c.project(project), number))
 }

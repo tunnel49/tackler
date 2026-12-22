@@ -16,13 +16,13 @@
 - [x] 1.14 Scenario: A view taken out of the configuration is deleted
 - [x] 1.15 Scenario: A view already gone is deleted without error
 - [x] 1.16 Scenario: A project that can't be seen keeps its views in the state
-- [ ] 1.17 Scenario: A view is imported with no change
-- [ ] 1.18 Scenario: An import of a missing view fails
-- [ ] 1.19 Scenario: A view import id of another form fails
+- [x] 1.17 Scenario: A view is imported with no change
+- [x] 1.18 Scenario: An import of a missing view fails
+- [x] 1.19 Scenario: A view import id of another form fails
 - [x] 1.20 Scenario: A refused token for a view
 - [x] 1.21 Scenario: A missing permission for a view
-- [ ] 1.22 Scenario: The provider offers its seven resources only
+- [x] 1.22 Scenario: The provider offers its seven resources only
 
 ## 2. Documentation
 
-- [ ] 2.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider and fake GitHub API lines
+- [x] 2.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider and fake GitHub API lines

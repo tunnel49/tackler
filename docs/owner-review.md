@@ -570,6 +570,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   out).
 - From change `project-status-options`: that GitHub keeps the items' Status for an option sent
   with its ID under a new name, as its GraphQL schema says.
+- From change `project-views`: that a view made through REST with `group_by` the issue `Type`
+  field is grouped by it on the project's page (GraphQL shows no grouping either way, loom#222);
+  and that `updateProjectV2View` takes an empty `filter` as none.
 
 ## Change allow-ruleset-put
 
@@ -578,3 +581,10 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   creating it again, leaves the branch unprotected between the two calls and changes its ID.
   Every other `PUT` to the GitHub API stays forbidden; an organization ruleset's update is not
   allowed yet.
+
+## Change project-views
+
+- **A view taken out of the configuration is deleted on GitHub** (tackler#273), unlike a project,
+  its Status options or an issue type, which are only forgotten: a view holds no items, only how
+  they are shown. A new layout or grouping deletes the view and makes it again, as GitHub has no
+  call that changes a grouping; its sort order and visible fields, set by hand, are lost with it.
