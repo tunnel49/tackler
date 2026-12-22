@@ -38,7 +38,8 @@ grant there is one of a fixed set of resource addresses that the stage tests rea
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
 - **Main's stage accounts are gone** (tackler#280, tackler#303): stage 0 makes only FAST's IaC
-  accounts and `tackler-web`, and grants no one anything on the old state bucket.
+  accounts and `tackler-web`, and grants no one anything on the old state bucket,
+  which empties itself: a file goes after 7 days and its older versions 30 days later (tackler#311).
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
   read-only identities (FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
@@ -225,8 +226,8 @@ makes and hands on the unit folders, and `tofu/1-resman/` is gone (change `remov
 Plan plans no stage 1, a sealed plan of it is refused, and it is no stage to untaint in. What
 stage 0 still makes for it stays until tackler#176 (contract): its
 state key (stage 0 is still given that key's name in `state_keys`, so it is not renamed; the
-command's `keyStages`), and, in the old state bucket, its state at `1-resman/` and `outputs/1-resman.json`, which no
-account of Tackler's reads.
+command's `keyStages`), and the old state bucket, whose files (its state at `1-resman/` and `outputs/1-resman.json` among
+them) delete themselves (tackler#311).
 
 ## Stage 2-project-factory
 

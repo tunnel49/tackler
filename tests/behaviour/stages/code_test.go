@@ -381,6 +381,19 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	})
 }
 
+// Requirement: The old state bucket empties itself
+
+// Scenario: The old state bucket deletes its files after a kept copy
+// Scenario: FAST's state buckets delete nothing
+func TestOnlyTheOldStateBucketDeletesItsFiles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The old state bucket deletes its files after a kept copy",
+		stage: "0-org-setup",
+		file:  "old-state-bucket-empties.tftest.hcl",
+	})
+}
+
 // Requirement: Stage 0 makes the later stages' managed folders
 
 // Scenario: The managed folders are planned

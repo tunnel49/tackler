@@ -625,6 +625,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   them goes the last access to the old state bucket's objects that names it: `iac-org-rw` still
   reaches them as the seed project's storage admin, for the last step of tackler#176.
 
+## Change old-states-expire
+
+- **The old state files are deleted by Google Cloud on a schedule, not by a run** (tackler#311): a
+  file goes 7 days after it was written, and stays restorable as an older version for 30 days
+  more. Main's own earlier states, kept as older versions since the cut-over, go the same way.
+  Taking the rules out before then stops it.
+
 ## Change pull-request-creation-policy
 
 - **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have
