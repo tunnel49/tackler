@@ -28,8 +28,7 @@ var (
 )
 
 var (
-	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
-	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	runIDForm = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	// serverForm is GITHUB_SERVER_URL: https:// and a host, nothing after it.
 	serverForm = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
 	// repositoryForm is GITHUB_REPOSITORY: an owner and a repository name.
@@ -196,6 +195,10 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 	}
+	tree, err := planid.Tree(j.r, j.root, env)
+	if err != nil {
+		return discard(err.Error())
+	}
 	var apply planned  // the stage with changes, if any
 	var left []LeftOut // the modules stage 2 left out
 	githubPlanned := false
@@ -239,7 +242,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
-		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, TreeSHA: tree,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports, Move: apply.move}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
@@ -259,7 +262,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't write " + manualStepsFile + ": " + err.Error())
 		}
 	}
-	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
+	page.WriteString(toApply(apply, left, id.String(), tree, cfg.server, cfg.repository))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -655,7 +658,7 @@ func (j job) known(stage string) bool {
 // config holds the checked settings.
 type config struct {
 	seed, bucket, keyring, output, summary string
-	runID, commit                          string // the Plan run's only
+	runID                                  string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
 	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
 	untaintStage string
@@ -663,21 +666,21 @@ type config struct {
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
-// number and commit are settings of the Plan run only (not of stage plan, single).
+// number is a setting of the Plan run only (not of stage plan, single).
 func settings(env []string, single bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
-		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA"),
+		runID:  get("GITHUB_RUN_ID"),
 		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
-		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
+		{"GITHUB_RUN_ID", c.runID},
 		{"GITHUB_SERVER_URL", c.server}, {"GITHUB_REPOSITORY", c.repository},
 	} {
-		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
 			continue
 		}
 		if s.value == "" {
@@ -699,9 +702,6 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.runID != "" && !runIDForm.MatchString(c.runID) {
 		problems = append(problems, fmt.Sprintf("GITHUB_RUN_ID is not a run number: %q", c.runID))
-	}
-	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
-		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
 	}
 	if !single && c.server != "" && !serverForm.MatchString(c.server) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SERVER_URL is not https:// and a host: %q", c.server))

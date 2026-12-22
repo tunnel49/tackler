@@ -280,6 +280,8 @@ func onlyReads(t *testing.T, res inproc.Result) {
 		// providers' schema for a description (design.md Decisions 2 and 3 of
 		// import-declared-state, spec stage-plan "No writing command is called").
 		"tofu": {{"init"}, {"plan"}, {"show"}, {"state", "pull"}, {"providers", "schema"}},
+		// The checkout's git tree, for the seal (change bind-plan-to-tree).
+		"git": {{"rev-parse"}},
 	}
 	for _, c := range res.Calls {
 		// The seeded copy is written only to the scratch copy's own state, never in a stage's

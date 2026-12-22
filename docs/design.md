@@ -493,8 +493,8 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
-  `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
-  when nothing will be applied), all checked first. No state key setting. The workflow also
+  `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
+  applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
   passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
   by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
@@ -533,11 +533,11 @@ one with changes, read-only App tokens and the Gandi read token in Plan.
 
 The approval of an apply is the approver starting Apply with a plan ID, after reading the plan
 on the Plan run's page. The ID names exactly what was read: the saved plan, the provider
-binaries that made it, the commit and the state generation.
+binaries that made it, the files it was planned from (the git tree) and the state generation.
 
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
-  `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  `plan-meta.json` (the record: `run_id`, `tree_sha`, `stage`, `state_generation`, `modules`,
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
@@ -560,26 +560,33 @@ binaries that made it, the commit and the state generation.
   that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
   command).
 - **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
-  `GITHUB_REPOSITORY`, `GITHUB_SHA`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
+  `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
   own message, a run that is not found, of another repository, not of `plan.yaml`, not on
-  `main`, not started by a push or by hand, not finished, not successful, or at another commit
-  than Apply's ("main has moved … run Setup · Plan again"). Accepted: `run=<n>` in
+  `main`, not started by a push or by hand, not finished, not successful, or of other files
+  than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
+  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. Accepted: `run=<n>` in
   `GITHUB_OUTPUT`.
-- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_SHA`, `GITHUB_OUTPUT`: after the run's
+- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_OUTPUT`: after the run's
   artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
   a sealed regular file of the record's stage (a file of another stage, another file of the
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
-  malformed record; a record of another run or commit. Only then does it lay the stage's files
+  malformed record; a record of another run or git tree. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
   `modules`, `untaint` and `imports` (each the addresses separated by single spaces, empty when
   none) to `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a
   list of strings, or holds anything but distinct literal resource addresses without white
   space, and an imports list that is missing or not well formed. Each recorded description must
   be in the checkout, in the stage's `imports/`, and hash to the record (defence in depth: the
-  commit check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
+  tree check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
+- **Files, not commits** (change `bind-plan-to-tree`, tackler#206): both sides read
+  `git rev-parse --verify HEAD^{tree}` in their checkout (`planid.Tree`). Equal trees are
+  identical files, so the same build and plan, whichever commit holds them; a squash merge makes a
+  new commit with the branch's tree. `check-run` relies on GitHub's word for the run's tree, since
+  the record is written by the run itself. It is the whole repository's tree: the plan also depends
+  on the Go code and the workflows.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
 - **How Apply wires them:** see "Apply": checkout at main; `plan-id check-run` with `PLAN_ID`

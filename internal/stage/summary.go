@@ -7,6 +7,7 @@ import (
 
 	"github.com/tunnel49/tackler/internal/annotate"
 	"github.com/tunnel49/tackler/internal/importdesc"
+	"github.com/tunnel49/tackler/internal/planid"
 )
 
 // summary is the run page section for a plan: the stage's name, whether it changes anything and
@@ -56,10 +57,10 @@ func summary(p planned) string {
 
 // toApply is the run page's last section: the stage to apply, what the next run plans, the
 // modules stage 2 left out, and the plan ID of its seal, alone in its own code block (github.com
-// gives it a copy button), with how to apply it and while it holds (planned at commit).
+// gives it a copy button), with how to apply it and while it holds (planned from the files of the git tree).
 // The link goes to Setup · Apply's workflow page, from the repository's address (GitHub can't
 // fill in a dispatch input from a URL, so the ID is pasted there).
-func toApply(p planned, left []LeftOut, id, commit, server, repository string) string {
+func toApply(p planned, left []LeftOut, id, tree, server, repository string) string {
 	stage := toApplyStage(p)
 	if len(left) > 0 {
 		var names []string
@@ -73,7 +74,7 @@ func toApply(p planned, left []LeftOut, id, commit, server, repository string) s
 	}
 	return stage + fmt.Sprintf("\nPlan ID:\n\n```\n%s\n```\n\n"+
 		"To apply it, [start Setup · Apply](%s/%s/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n"+
-		"The plan ID holds only while main is at %s, and for one day. After that, run Setup · Plan again.\n", id, server, repository, commit[:12])
+		"The plan ID holds only while main has the files planned here (git tree %s), and for one day. After that, run Setup · Plan again.\n", id, server, repository, planid.Short(tree))
 }
 
 // toApplyStage is the stage to apply and what the next run plans.

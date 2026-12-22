@@ -135,13 +135,13 @@ func TestTheModulesLeftOutAreSealedForApply(t *testing.T) {
 	}
 
 	opened := inproc.Invoke(t, inproc.Invocation{
-		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Env:   map[string]string{"PLAN_ID": id},
 		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+		return planid.Main(gitCheckout(t, tree), dir, []string{"open", "fetched"}, env, stdout, stderr)
 	})
 	if opened.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", opened.Code, opened.Stderr)

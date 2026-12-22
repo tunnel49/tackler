@@ -43,6 +43,7 @@ type Run struct {
 	Path       string // .github/workflows/plan.yaml
 	HeadBranch string
 	HeadSHA    string
+	HeadTree   string // head_commit.tree_id; empty is a null head_commit
 	Event      string // push, workflow_dispatch, …
 	Status     string // queued, in_progress, completed
 	Conclusion string // success, failure, …; empty is JSON null
@@ -437,18 +438,27 @@ func runJSON(repo string, r Run) string {
 	type repository struct {
 		FullName string `json:"full_name"`
 	}
+	type commit struct {
+		ID     string `json:"id"`
+		TreeID string `json:"tree_id"`
+	}
+	var head *commit
+	if r.HeadTree != "" {
+		head = &commit{r.HeadSHA, r.HeadTree}
+	}
 	data, err := json.Marshal(struct {
 		ID         int64      `json:"id"`
 		Path       string     `json:"path"`
 		HeadBranch string     `json:"head_branch"`
 		HeadSHA    string     `json:"head_sha"`
+		HeadCommit *commit    `json:"head_commit"`
 		Event      string     `json:"event"`
 		Status     string     `json:"status"`
 		Conclusion *string    `json:"conclusion"`
 		Repository repository `json:"repository"`
 		CreatedAt  string     `json:"created_at,omitempty"`
 		StartedAt  string     `json:"run_started_at,omitempty"`
-	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, head, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
 	if err != nil {
 		panic(err)
 	}

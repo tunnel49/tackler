@@ -5,29 +5,26 @@
 // the in-process fake gcloud and tofu (fakecli.InProcess), whose sealed-plan/ is copied into the
 // next run's fetched/ and whose plan ID is read from its run page. They never compute a hash
 // but to reseal a changed record (resealed, change sealed-untaint).
-// planid.Main is given no runner; noProgram checks that its package can't start a program.
+// planid.Main is given a fake git; onlyGit checks that it runs nothing else.
 //
 // This file holds the conventions of the spec (a valid check, a sealed plan, a valid open,
 // refused) as helpers.
 package planid_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"go/parser"
-	"go/token"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/run"
 	"github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
@@ -36,21 +33,42 @@ import (
 
 // --- Running a command in-process (internal/testsupport/inproc) ---
 
-// planIDCommand is `plan-id` with args.
-func planIDCommand(args []string) inproc.Entry {
+// planIDCommand is `plan-id` with args, running programs through r.
+func planIDCommand(r run.Runner, args []string) inproc.Entry {
 	return func(dir string, env []string, stdout, stderr io.Writer) int {
-		return planid.Main(dir, args, env, stdout, stderr)
+		return planid.Main(r, dir, args, env, stdout, stderr)
 	}
 }
 
 const (
 	commit      = "aaaabbbbccccddddeeeeffff0000111122223333"
+	tree        = "bbbbccccddddeeeeffff00001111222233334444"
+	otherTree   = "2222333344445555666677778888999900001111"
 	otherCommit = "1111222233334444555566667777888899990000"
 	repo        = "tunnel49/tackler"
 	ghToken     = "ghs_example"
 	checkID     = "555:0123456789abcdef"
 	usage       = "usage: plan-id check-run | plan-id open <dir>"
 )
+
+// treeIs answers git's read of the checkout's tree.
+func treeIs(sha string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: sha + "\n"}, "git", "rev-parse", "--verify", "HEAD^{tree}")
+}
+
+// noTree is git failing to read it.
+var noTree = fakecli.Prefix(fakecli.Answer{Stderr: "fatal: not a git repository\n", Exit: 128}, "git")
+
+// gitCheckout is a fake git in Apply's checkout: it answers with git, by default the tree.
+func gitCheckout(t *testing.T, git *fakecli.Rule) *fakecli.Fake {
+	fake := fakecli.InProcess(t)
+	if git == nil {
+		r := treeIs(tree)
+		git = &r
+	}
+	fake.Answer(t, *git)
+	return fake
+}
 
 // acceptableRun is run 555 of the repository as the spec's conventions describe it.
 func acceptableRun() githubapi.Run {
@@ -59,6 +77,7 @@ func acceptableRun() githubapi.Run {
 		Path:       ".github/workflows/plan.yaml",
 		HeadBranch: "main",
 		HeadSHA:    commit,
+		HeadTree:   tree,
 		Event:      "push",
 		Status:     "completed",
 		Conclusion: "success",
@@ -79,9 +98,12 @@ type check struct {
 	// fail makes the fake API answer every request with this status and body.
 	failStatus int
 	failBody   string
+	git        *fakecli.Rule // git's answer; default: the tree
 }
 
 func ptr(s string) *string { return &s }
+
+func rule(r fakecli.Rule) *fakecli.Rule { return &r }
 
 // runCheck makes the check and returns its result and the fake API.
 func runCheck(t *testing.T, c check) (inproc.Result, *githubapi.Server) {
@@ -107,14 +129,14 @@ func runCheck(t *testing.T, c check) (inproc.Result, *githubapi.Server) {
 	env := map[string]string{
 		"PLAN_ID":           id,
 		"GITHUB_REPOSITORY": repo,
-		"GITHUB_SHA":        commit,
 		"GITHUB_API_URL":    api.URL(),
 		"GITHUB_TOKEN":      ghToken,
 	}
 	for k, v := range c.env {
 		env[k] = v
 	}
-	res := inproc.Invoke(t, inproc.Invocation{Env: env, Unset: c.unset, Output: c.output}, planIDCommand(c.args))
+	fake := gitCheckout(t, c.git)
+	res := inproc.Invoke(t, inproc.Invocation{Env: env, Unset: c.unset, Output: c.output, Fake: fake}, planIDCommand(fake.Runner(), c.args))
 	return res, api
 }
 
@@ -233,6 +255,7 @@ func planRunRules(s seal) []fakecli.Rule {
 		)
 	}
 	return append(rules,
+		treeIs(tree),
 		// Stage 0 has handed on: the object exists in iac-outputs, t49-outabc (changes
 		// stage-0-hands-on-units, project-factory-reads-iac-outputs).
 		fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"}, "gcloud", "storage", "buckets", "list"),
@@ -280,7 +303,6 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		"STATE_BUCKET":  bucket,
 		"KEYRING":       keyring,
 		"GITHUB_RUN_ID": "555",
-		"GITHUB_SHA":    commit,
 		// The repository's address (change plan-id-copy-and-apply-link).
 		"GITHUB_SERVER_URL": "https://github.com",
 		"GITHUB_REPOSITORY": "tunnel49/tackler",
@@ -354,6 +376,7 @@ type open struct {
 	env    map[string]string
 	unset  []string
 	output string
+	git    *fakecli.Rule // git's answer; default: the tree
 	// files replace the checkout (default: tofu/2-project-factory/main.tf).
 	files map[string]string
 	// change changes the copy of the sealed plan in fetched/ (dir is the working directory).
@@ -393,7 +416,6 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 	api.SetRun(repo, acceptableRun())
 	env := map[string]string{
 		"PLAN_ID":           planID,
-		"GITHUB_SHA":        commit,
 		"GITHUB_REPOSITORY": repo,
 		"GITHUB_API_URL":    api.URL(),
 		"GITHUB_TOKEN":      ghToken,
@@ -401,6 +423,7 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 	for k, v := range o.env {
 		env[k] = v
 	}
+	fake := gitCheckout(t, o.git)
 	res := inproc.Invoke(t, inproc.Invocation{
 		Env:    env,
 		Unset:  o.unset,
@@ -422,7 +445,8 @@ func runOpenOf(t *testing.T, o open, sealed, id string) opened {
 				o.change(t, dir)
 			}
 		},
-	}, planIDCommand(o.args))
+		Fake: fake,
+	}, planIDCommand(fake.Runner(), o.args))
 	return opened{Result: res, sealed: sealed, id: id, before: o.files, api: api}
 }
 
@@ -519,39 +543,11 @@ func noRequest(t *testing.T, api *githubapi.Server) {
 	}
 }
 
-// noProgram checks that plan-id ran no program: planid.Main takes no runner, and its package
-// can't start a program any other way (no os/exec, syscall or Tackler package among its
-// imports, no os.StartProcess).
-func noProgram(t *testing.T, res inproc.Result) {
+// onlyGit checks that plan-id ran no program but git, once.
+func onlyGit(t *testing.T, res inproc.Result) {
 	t.Helper()
-	for _, c := range res.Calls {
-		t.Errorf("program run: %s", c.Line())
-	}
-	files, err := filepath.Glob(filepath.Join("..", "..", "..", "internal", "planid", "*.go"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("internal/planid's source: %v %v", files, err)
-	}
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, imp := range f.Imports {
-			path, _ := strconv.Unquote(imp.Path.Value)
-			if path == "os/exec" || path == "syscall" || (strings.HasPrefix(path, "github.com/tunnel49/tackler/") && !textOnly[path]) {
-				t.Errorf("a program could be run: %s imports %s", filepath.Base(name), path)
-			}
-		}
-		if bytes.Contains(src, []byte("os.StartProcess")) {
-			t.Errorf("a program could be run: %s calls os.StartProcess", filepath.Base(name))
-		}
+	if len(res.Calls) != 1 || res.Calls[0].Program != "git" {
+		t.Errorf("programs run: %+v, want git once", res.Calls)
 	}
 }
 
@@ -582,11 +578,4 @@ func succeeded(t *testing.T, res inproc.Result) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", res.Code, res.Stdout, res.Stderr)
 	}
-}
-
-// textOnly are Tackler's packages that only build text (they import fmt, io, strings and
-// encoding/json), so they can't start a program.
-var textOnly = map[string]bool{
-	"github.com/tunnel49/tackler/internal/annotate": true,
-	"github.com/tunnel49/tackler/internal/ghanswer": true,
 }

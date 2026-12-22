@@ -12,7 +12,7 @@ import (
 	"github.com/tunnel49/tackler/internal/planid"
 )
 
-const commit = "aaaabbbbccccddddeeeeffff0000111122223333"
+const tree1 = "bbbbccccddddeeeeffff00001111222233334444" // the planned checkout's git tree
 
 // Scenario: The stage to apply is sealed
 func TestSealedPaths(t *testing.T) {
@@ -117,7 +117,7 @@ func tree(t *testing.T, root string) map[string]string {
 }
 
 func record() planid.Record {
-	return planid.Record{RunID: "555", HeadSHA: commit, Stage: "2-project-factory", StateGeneration: "1700000000000002", Modules: []string{"labels", "repos"}}
+	return planid.Record{RunID: "555", TreeSHA: tree1, Stage: "2-project-factory", StateGeneration: "1700000000000002", Modules: []string{"labels", "repos"}}
 }
 
 // Scenario: The stage to apply is sealed
@@ -210,7 +210,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 		"objects to import": {nil, nil, []planid.Import{{To: "google_cloud_run_v2_service.tackler", ID: "projects/p/locations/l/services/tackler",
 			Description: "tofu/2-github/imports/2026-12-14-signin-service.json", SHA256: strings.Repeat("ab", 32)}}, `{
   "run_id": "555",
-  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "tree_sha": "bbbbccccddddeeeeffff00001111222233334444",
   "stage": "2-project-factory",
   "state_generation": "1700000000000002",
   "modules": [],
@@ -227,7 +227,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 `},
 		"modules": {[]string{"labels", "repos"}, nil, nil, `{
   "run_id": "555",
-  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "tree_sha": "bbbbccccddddeeeeffff00001111222233334444",
   "stage": "2-project-factory",
   "state_generation": "1700000000000002",
   "modules": [
@@ -240,7 +240,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 `},
 		"objects to untaint": {nil, []string{"google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`}, nil, `{
   "run_id": "555",
-  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "tree_sha": "bbbbccccddddeeeeffff00001111222233334444",
   "stage": "2-project-factory",
   "state_generation": "1700000000000002",
   "modules": [],
@@ -253,7 +253,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 `},
 		"no modules": {nil, nil, nil, `{
   "run_id": "555",
-  "head_sha": "aaaabbbbccccddddeeeeffff0000111122223333",
+  "tree_sha": "bbbbccccddddeeeeffff00001111222233334444",
   "stage": "2-project-factory",
   "state_generation": "1700000000000002",
   "modules": [],
