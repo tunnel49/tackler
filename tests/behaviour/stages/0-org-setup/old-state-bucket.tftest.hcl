@@ -1,10 +1,11 @@
-# Scenario: The bootstrap read-write identity may update the seed project
-# (openspec/specs/stage-access/spec.md.) Regression of the stage 0 Apply 50311511887, where
-# Google refused tackler-bootstrap-rw's update of the seed project (403).
+# Scenario: No other account reaches the old state bucket
+# (openspec/specs/stage-access/spec.md; the grants on google_storage_bucket.state are read by
+# address, google_storage_bucket_iam_member.state: the text check in code_test.go refuses a grant
+# at an address no stage test reads.)
 
 mock_provider "google" {}
 
-# The test inputs (openspec/changes/archive/2026-12-12-stage-0-access/design.md, Decision 1).
+# The test inputs (design.md, Decision 1).
 variables {
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
@@ -33,52 +34,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -142,20 +101,8 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerKeyImporter" }
 }
 override_resource {
-  target = google_project_iam_custom_role.project_updater
-  values = { name = "projects/t49-seedaa/roles/tacklerProjectUpdater" }
-}
-override_resource {
   target = google_project_iam_custom_role.key_lister
   values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
-}
-
-override_resource {
-  target = google_folder.foundation
-  values = {
-    folder_id = "222200000001"
-    name      = "folders/222200000001"
-  }
 }
 override_resource {
   target = google_logging_organization_sink.audit
@@ -169,23 +116,20 @@ override_resource {
   }
 }
 
-run "bootstrap_rw_may_update_the_seed_project" {
+run "no_other_account_reaches_the_old_state_bucket" {
   command = plan
 
   assert {
-    condition     = try(google_project_iam_custom_role.project_updater.project == "t49-seedaa" && google_project_iam_custom_role.project_updater.role_id == "tacklerProjectUpdater", false)
-    error_message = "no custom role tacklerProjectUpdater is planned in the seed project t49-seedaa (google_project_iam_custom_role.project_updater)"
+    condition = toset([for g in google_storage_bucket_iam_member.state : "${g.member} ${g.role} on ${g.bucket}"]) == toset([
+      "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer on t49-tackler-state-aaaaaa",
+      "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser on t49-tackler-state-aaaaaa",
+    ])
+    error_message = "the grants on the state bucket t49-tackler-state-aaaaaa are not exactly tackler-workloads-ro's objectViewer and tackler-workloads-rw's objectUser"
   }
   assert {
-    condition     = try(toset(google_project_iam_custom_role.project_updater.permissions) == toset(["resourcemanager.projects.update"]), false)
-    error_message = "the role tacklerProjectUpdater does not hold exactly resourcemanager.projects.update"
-  }
-  assert {
-    condition = try(
-      google_project_iam_member.project_updater.project == "t49-seedaa" &&
-      google_project_iam_member.project_updater.role == "projects/t49-seedaa/roles/tacklerProjectUpdater" &&
-      google_project_iam_member.project_updater.member == "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com",
-    false)
-    error_message = "tackler-bootstrap-rw does not hold projects/t49-seedaa/roles/tacklerProjectUpdater on the seed project t49-seedaa (google_project_iam_member.project_updater)"
+    condition = alltrue([for g in google_storage_bucket_iam_member.state :
+      g.condition[0].expression == "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")"
+    ])
+    error_message = "a grant on the state bucket reaches more than the listing of object names and the objects under 2-workloads/"
   }
 }

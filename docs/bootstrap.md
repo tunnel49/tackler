@@ -134,7 +134,7 @@ organization policies, the logs project (`t49-<6>`, named `t49-prod-audit-logs-0
 `audit-logs`, the organization sink and its grant, the dataset `billing_export`, the essential
 contact, the folder `units` with a folder inside it for each unit in
 `config/gcp/project-factory/` (`weave`), and the object stage 0 hands on,
-`outputs/0-bootstrap.json` (the folders' IDs). So the first Plan goes straight on to the
+`tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs` (the folders' IDs). So the first Plan goes straight on to the
 project factory stage, `2-project-factory`.
 
 **The billing export, by hand, after the bootstrap run.** The API can't turn it on: Console → Billing →

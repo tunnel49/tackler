@@ -26,15 +26,12 @@ groups:
     - roles/billing.viewer
 
 # What each stage's read-write service account may do on the organization, beyond its state
-# (tofu/0-org-setup/access.tf). Only the three read-write identities (bootstrap-rw, resman-rw,
-# workloads-rw) may be named under stages:, here and in the other files: a read-only identity
+# (tofu/0-org-setup/access.tf). Only FAST's read-write IaC accounts (iac-org-rw, iac-pf-rw,
+# iac-github-rw) may be named under stages:, here and in the other files: a read-only identity
 # holds nothing beyond its own state, and stage 0 refuses an entry for one
-# (tofu/0-org-setup/checks.tf). Stage 0 is the only one with organization-wide power. Each
-# role here and in the other files also goes to FAST's read-write IaC account for the stage
-# (iac-org-rw for bootstrap-rw and resman-rw, iac-pf-rw, iac-github-rw; tackler#172) until
-# the keys take FAST's names (tackler#176).
+# (tofu/0-org-setup/checks.tf). Stage 0 is the only one with organization-wide power.
 stages:
-  bootstrap-rw:
+  iac-org-rw:
     - roles/resourcemanager.organizationAdmin
     - roles/resourcemanager.folderAdmin
     - roles/resourcemanager.projectCreator

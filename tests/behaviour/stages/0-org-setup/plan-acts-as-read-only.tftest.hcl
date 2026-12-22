@@ -32,52 +32,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -189,18 +147,6 @@ override_resource {
 run "plan_environment_acts_as_read_only_identities" {
   command = plan
 
-  assert {
-    condition     = try(google_service_account_iam_member.impersonate["bootstrap-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["bootstrap-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["bootstrap-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com", false)
-    error_message = "the plan environment may not act as tackler-bootstrap-ro (google_service_account_iam_member.impersonate[\"bootstrap-ro\"])"
-  }
-  assert {
-    condition     = try(google_service_account_iam_member.impersonate["resman-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["resman-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["resman-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com", false)
-    error_message = "the plan environment may not act as tackler-resman-ro (google_service_account_iam_member.impersonate[\"resman-ro\"])"
-  }
-  assert {
-    condition     = try(google_service_account_iam_member.impersonate["project-factory-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["project-factory-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["project-factory-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com", false)
-    error_message = "the plan environment may not act as tackler-project-factory-ro (google_service_account_iam_member.impersonate[\"project-factory-ro\"])"
-  }
   assert {
     condition     = try(google_service_account_iam_member.impersonate["workloads-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["workloads-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["workloads-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", false)
     error_message = "the plan environment may not act as tackler-workloads-ro (google_service_account_iam_member.impersonate[\"workloads-ro\"])"

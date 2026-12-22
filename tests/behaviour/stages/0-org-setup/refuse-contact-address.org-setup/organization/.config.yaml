@@ -2,5 +2,5 @@ contacts:
   alice@example.com:
   - SECURITY
 stages:
-  bootstrap-rw:
+  iac-org-rw:
   - roles/resourcemanager.organizationAdmin

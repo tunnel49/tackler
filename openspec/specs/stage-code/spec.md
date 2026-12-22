@@ -20,7 +20,7 @@ and kept in its state.
 
 #### Scenario: Accounts, pool, provider and secrets have main's names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the accounts are `tackler-<bootstrap|resman|project-factory|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
+- **THEN** main's accounts still made are `tackler-workloads-ro` and `tackler-workloads-rw`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: The baseline's objects have main's names
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
@@ -102,26 +102,6 @@ take no input naming the folder.
 #### Scenario: Stage 0 needs no units folder input
 - **WHEN** stage 0 is planned with the test inputs, which name no `units` folder
 - **THEN** the plan succeeds
-
-### Requirement: Stage 0 hands on the `units` folder's and the unit folders' IDs
-When applied, stage 0 SHALL write the ID of the folder `units` it makes and the IDs of the unit
-folders it makes to the state bucket its inputs name, as the JSON object
-`outputs/0-bootstrap.json`: the `units` folder's numeric ID under `units_folder`, each unit
-folder's numeric ID under `units` by the unit's name. It SHALL hand on nothing else and nothing
-secret.
-
-#### Scenario: The units folder's ID is handed on
-- **WHEN** stage 0 is planned with the test inputs and a stand-in `units` folder whose ID is `111111111111`
-- **THEN** one object `outputs/0-bootstrap.json` is planned in the state bucket the inputs name, with content type `application/json`
-- **AND** its content is a JSON object whose `units_folder` is `"111111111111"`
-
-#### Scenario: The unit folders' IDs are handed on with it
-- **WHEN** stage 0 is planned with the test inputs, the repository's `config/gcp/project-factory/`, a stand-in `units` folder whose ID is `111111111111` and a stand-in unit folder `weave` whose ID is `222222222222`
-- **THEN** the content of `outputs/0-bootstrap.json` is exactly `{"units":{"weave":"222222222222"},"units_folder":"111111111111"}`
-
-#### Scenario: Stage 0 hands on nothing else
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** no other planned object in the state bucket is under `outputs/`
 
 ### Requirement: Each GitHub module holds only its own credential
 In stage 2, every GitHub resource SHALL be in a module that is given exactly one GitHub provider
@@ -257,16 +237,18 @@ to know about existing objects SHALL come from its inputs or from values stage 0
 - **WHEN** stage 0 is planned with the test inputs but without the seed project number
 - **THEN** the plan fails naming the missing input, and nothing is planned
 
-### Requirement: Stage 0 hands on the same values in iac-outputs
-When applied, stage 0 SHALL also write the values it hands on to FAST's bucket `iac-outputs`, as
-the JSON object `tfvars/0-org-setup.auto.tfvars.json`, with the same content as
-`outputs/0-bootstrap.json`. It SHALL write nothing else to `iac-outputs`.
+### Requirement: Stage 0 hands on the folders' IDs in iac-outputs
+When applied, stage 0 SHALL write the ID of the folder `units` it makes and the IDs of the unit
+folders it makes to FAST's bucket `iac-outputs`, as the JSON object
+`tfvars/0-org-setup.auto.tfvars.json`: the `units` folder's numeric ID under `units_folder`,
+each unit folder's numeric ID under `units` by the unit's name. It SHALL hand on nothing else
+and nothing secret.
 
 #### Scenario: The handed-on values are written to iac-outputs
 - **WHEN** stage 0 is planned with the test inputs, the repository's `config/gcp/project-factory/`, a stand-in `units` folder whose ID is `111111111111` and a stand-in unit folder `weave` whose ID is `222222222222`
 - **THEN** one object `tfvars/0-org-setup.auto.tfvars.json` is planned in the bucket `iac-outputs`, with content type `application/json`
 - **AND** its content is exactly `{"units":{"weave":"222222222222"},"units_folder":"111111111111"}`
 
-#### Scenario: Stage 0 writes nothing else to iac-outputs
+#### Scenario: Stage 0 hands on nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no other planned object is in the bucket `iac-outputs`
+- **THEN** no other object is planned in any bucket

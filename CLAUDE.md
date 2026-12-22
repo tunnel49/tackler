@@ -53,14 +53,13 @@ tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (th
                      (with the seed project's APIs, the sign-in service's image repository
                      and account), organization (folder units, a folder per
                      unit inside it, and their IDs handed on to 2-project-factory as
-                     tfvars/0-org-setup.auto.tfvars.json in iac-outputs (and
-                     outputs/0-bootstrap.json until tackler#176); the organization
+                     tfvars/0-org-setup.auto.tfvars.json in iac-outputs; the organization
                      baseline: folder foundation, the groups' roles, org policies, the logs
                      project with random kept ID, audit bucket and sink, billing_export
                      dataset, essential contacts), access,
                      checks .tf; tests/ for its own
                      mechanics; lock file committed); stage 1, 1-resman, folded into
-                     stage 0 (tackler#175: its state, key and accounts stay until
+                     stage 0 (tackler#175: its state and key stay until
                      tackler#176); tofu/2-project-factory/
                      exists (versions, variables, main (reads tfvars/0-org-setup.auto.tfvars.json
                      in iac-outputs),

@@ -1,6 +1,6 @@
 name: t49-prod-iac-core-0
 stages:
-  bootstrap-ro:
+  iac-org-ro:
   - roles/viewer
-  bootstrap-rw:
+  iac-org-rw:
   - roles/cloudkms.admin

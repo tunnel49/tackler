@@ -1,5 +1,5 @@
 stages:
   audit-rw:
   - roles/browser
-  bootstrap-rw:
+  iac-org-rw:
   - roles/resourcemanager.organizationAdmin

@@ -1,10 +1,5 @@
 {
   "bucket": "iac-org-state",
   "prefix": "0-org-setup",
-  "accounts": "iac-org",
-  "from": {
-    "bucket": "state",
-    "prefix": "0-bootstrap",
-    "accounts": "tackler-bootstrap"
-  }
+  "accounts": "iac-org"
 }

@@ -37,52 +37,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -228,7 +186,7 @@ run "stage_0s_accounts_reach_iac_org_states_objects" {
     error_message = "the grants on iac-org-state are not exactly iac-org-rw's objectUser and iac-org-ro's objectViewer"
   }
   assert {
-    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-orgsta"])
+    condition     = alltrue([for g in google_storage_bucket_iam_member.state : g.bucket != "t49-orgsta"])
     error_message = "another grant is on iac-org-state"
   }
 }
@@ -244,7 +202,7 @@ run "the_project_factorys_accounts_reach_their_managed_folders_objects" {
     error_message = "the managed folder grants are not exactly iac-pf-rw's objectUser and iac-pf-ro's objectViewer on 2-project-factory/"
   }
   assert {
-    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-stgsta"])
+    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.iac), values(google_storage_bucket_iam_member.state)) : g.bucket != "t49-stgsta"])
     error_message = "a grant is on the bucket iac-stage-state itself"
   }
 }
@@ -274,7 +232,7 @@ run "stage_0_writes_iac_outputs_and_the_project_factory_reads_it" {
     error_message = "the grants on iac-outputs are not exactly iac-org-rw's objectUser and objectViewer for iac-org-ro, iac-pf-ro and iac-pf-rw"
   }
   assert {
-    condition     = alltrue([for g in concat(values(google_storage_bucket_iam_member.state), values(google_storage_bucket_iam_member.outputs), values(google_storage_bucket_iam_member.handed_on)) : g.bucket != "t49-outpts"])
+    condition     = alltrue([for g in google_storage_bucket_iam_member.state : g.bucket != "t49-outpts"])
     error_message = "another grant is on iac-outputs"
   }
 }

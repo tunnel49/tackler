@@ -1,4 +1,4 @@
-# Scenario: The bootstrap read-write identity holds the baseline's roles
+# Scenario: iac-org-rw holds the baseline's roles
 # (openspec/specs/stage-access/spec.md.)
 # Planned with the repository's configuration (config/gcp/org-setup/, its `stages:`). The grants
 # are read at stage-access's addresses, google_organization_iam_member.stage and
@@ -35,52 +35,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -97,6 +55,13 @@ override_resource {
   values = {
     email = "iac@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -168,24 +133,24 @@ override_resource {
   }
 }
 
-run "bootstrap_read_write_holds_the_baselines_roles" {
+run "iac_org_rw_holds_the_baselines_roles" {
   command = plan
 
   assert {
     condition = length(setsubtract(toset([
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.organizationAdmin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.folderAdmin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.projectCreator", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/orgpolicy.policyAdmin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/logging.admin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/essentialcontacts.admin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/bigquery.admin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/serviceusage.serviceUsageAdmin", on = "organizations/100000000001" },
-      { member = "serviceAccount:tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/billing.admin", on = "billingAccounts/AAAAAA-BBBBBB-CCCCCC" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.organizationAdmin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.folderAdmin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/resourcemanager.projectCreator", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/orgpolicy.policyAdmin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/logging.admin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/essentialcontacts.admin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/bigquery.admin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/serviceusage.serviceUsageAdmin", on = "organizations/100000000001" },
+      { member = "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com", role = "roles/billing.admin", on = "billingAccounts/AAAAAA-BBBBBB-CCCCCC" },
       ]), toset(concat(
       [for k, g in google_organization_iam_member.stage : { member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}" }],
       [for k, g in google_billing_account_iam_member.stage : { member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}" }],
     )))) == 0
-    error_message = "the planned grants do not give tackler-bootstrap-rw roles/resourcemanager.organizationAdmin, roles/resourcemanager.folderAdmin, roles/resourcemanager.projectCreator, roles/orgpolicy.policyAdmin, roles/logging.admin, roles/essentialcontacts.admin, roles/bigquery.admin and roles/serviceusage.serviceUsageAdmin on the organization 100000000001, and roles/billing.admin on the billing account AAAAAA-BBBBBB-CCCCCC"
+    error_message = "the planned grants do not give iac-org-rw roles/resourcemanager.organizationAdmin, roles/resourcemanager.folderAdmin, roles/resourcemanager.projectCreator, roles/orgpolicy.policyAdmin, roles/logging.admin, roles/essentialcontacts.admin, roles/bigquery.admin and roles/serviceusage.serviceUsageAdmin on the organization 100000000001, and roles/billing.admin on the billing account AAAAAA-BBBBBB-CCCCCC"
   }
 }

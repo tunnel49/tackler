@@ -6,7 +6,7 @@
 # bootstrap run.
 name: t49-prod-iac-core-0
 stages:
-  bootstrap-rw:
+  iac-org-rw:
     - roles/cloudkms.admin
     - roles/iam.workloadIdentityPoolAdmin
     - roles/iam.serviceAccountAdmin

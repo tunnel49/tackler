@@ -3,5 +3,5 @@ groups:
   - roles/browser
   - roles/iam.securityReviewer
 stages:
-  bootstrap-rw:
+  iac-org-rw:
   - roles/resourcemanager.organizationAdmin

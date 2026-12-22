@@ -18,7 +18,7 @@ region" is stage 0's location, `europe-north1`. "The sign-in secret" is the secr
 ### Requirement: Stage 0 makes the image repository
 Stage 0 SHALL make one Artifact Registry repository for Docker images, named `tackler`, in the
 seed project and the region. The repository and every grant on it SHALL be made only after the
-grant of `roles/artifactregistry.admin` on the seed project to `tackler-bootstrap-rw`, which
+grant of `roles/artifactregistry.admin` on the seed project to `iac-org-rw`, which
 applies stage 0 and may receive that role in the same run.
 
 #### Scenario: The image repository is planned
@@ -27,7 +27,7 @@ applies stage 0 and may receive that role in the same run.
 
 #### Scenario: The repository waits for stage 0's own Artifact Registry role
 - **WHEN** stage 0's dependency graph is read with the test inputs
-- **THEN** the repository `tackler` and every grant on it come after the grant of `roles/artifactregistry.admin` on the seed project to `tackler-bootstrap-rw`
+- **THEN** the repository `tackler` and every grant on it come after the grant of `roles/artifactregistry.admin` on the seed project to `iac-org-rw`
 
 ### Requirement: Stage 0 makes the service's own account
 Stage 0 SHALL make the service account `tackler-web` in the seed project, for the sign-in

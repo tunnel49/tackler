@@ -1,4 +1,4 @@
-# Test configuration for the scenarios "iac-pf-rw holds the project factory's configured roles"
-# and "iac-github-rw holds the workloads stage's configured roles": project-factory-rw gets one
-# role on the units folder and one on the billing account, workloads-rw one on the seed project.
+# Test configuration for the scenarios "iac-pf-rw holds its configured roles"
+# and "iac-github-rw holds its configured roles": iac-pf-rw gets one
+# role on the units folder and one on the billing account, iac-github-rw one on the seed project.
 approver_github_id: '424242'

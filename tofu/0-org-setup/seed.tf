@@ -20,8 +20,8 @@ resource "google_project" "seed" {
   # (docs/design.md): Tackler's own, as the live seed project was labelled by hand.
   labels          = { tackler-role = "seed", integrity-tier = "control", data-class = "internal" }
   deletion_policy = "PREVENT"
-  # Changed only once tackler-bootstrap-rw may update it (access.tf, project_updater).
-  depends_on = [google_project_iam_member.project_updater]
+  # Changed only once iac-org-rw may update it (access.tf, iac_org_seed_updater).
+  depends_on = [google_project_iam_member.iac_org_seed_updater]
   lifecycle {
     prevent_destroy = true
     ignore_changes  = [folder_id, org_id, billing_account, auto_create_network]
@@ -343,7 +343,7 @@ resource "google_project_iam_custom_role" "run_lister" {
 # both here so they exist before stage 2 deploys it (Apply pushes the image before stage 2 is
 # applied). Stage 2 names them from these fixed names. The repository (and so its grant,
 # access.tf) waits for the seed project's configured grants: among them
-# roles/artifactregistry.admin for tackler-bootstrap-rw, who applies this stage and may get it
+# roles/artifactregistry.admin for iac-org-rw, who applies this stage and may get it
 # in the same run (config/gcp/org-setup/).
 resource "google_artifact_registry_repository" "tackler" {
   project       = var.seed_project
