@@ -1,6 +1,6 @@
 package gcpbootstrap_test
 
-// The fixture of the new-organization run (`gcp-bootstrap` with no argument; change
+// The fixture of the new-organization run (change
 // bootstrap-runs-stage-0, design.md Decisions 2 to 11). Each run gets:
 //
 //   - a fixture clone as its working directory: the repository's own tofu/0-org-setup/ and
@@ -56,6 +56,11 @@ const (
 	newRepo     = "example/tackler"
 	accessToken = "ya29.fake-operator-access-token"
 	planMarker  = "Plan: 23 to add, 0 to change, 0 to destroy."
+	orgID       = "100000000001"
+	billing     = "AAAAAA-BBBBBB-CCCCCC"
+	location    = "europe-north1"
+	// bucket is the state bucket of an organization that already has Tackler's objects.
+	bucket      = "t49-tackler-state-aaaaaa"
 	applyMarker = "Apply complete! Resources: 23 added, 0 changed, 0 destroyed."
 )
 

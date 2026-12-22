@@ -74,8 +74,7 @@ tofu/<n>-<name>/     one directory per stage: 0-org-setup, 2-project-factory (th
 cmd/<command>/       Go commands, thin; logic in internal/
 internal/            the logic, plus internal/testsupport/ (shared fakes and helpers)
 tests/behaviour/<command>/  behaviour tests that call the command's API in-process
-                            (gcp-bootstrap/: the sweep against a fixture "set up from main",
-                            the new-organization run against a fixture clone and a served
+                            (gcp-bootstrap/: the new-organization run against a fixture clone and a served
                             stand-in release)
 tests/behaviour/workflows/  workflow tests that read the workflow files as text
 tests/behaviour/ci-track/   ci's track decision with fake git and tofu
@@ -241,15 +240,14 @@ differences and the plan: tackler#153.
   hasn't changed since the merge, unless protected, `main` or in an open pull request, and lists
   every other branch with why it was kept; a refused delete doesn't stop the others; spec
   `branch-sweep`), logic in `internal/branchsweep`; `cmd/gcp-bootstrap` (the one-time bootstrap
-  program, run by hand in Cloud Shell; `PLAN=1` previews either job: with no argument it sets
+  program, run by hand in Cloud Shell; `PLAN=1` previews it, no argument: it sets
   up a new organization (downloads the pinned OpenTofu and checks its SHA-256, refuses a seed
   project with Tackler's objects, keeps names and a passphrase-encrypted local state under
   `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
   state to stage 0's place (`state-place.json`; its bucket found by label) under stage 0's key,
   starts the empty states of `2-project-factory` and `2-workloads` at theirs (only if missing, never touched afterwards, each with its own stage's key),
   prints the repository variables; a stopped run is
-  picked up by running it again); with `access` the cut-over's access sweep of the three
-  read-only identities and the `plan` environment), logic in `internal/bootstrap`;
+  picked up by running it again), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the setup page's string
   `<App name>:<one-time code>` → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
   its client ID and secret as a new version of `github-app-signin` through Secret Manager's

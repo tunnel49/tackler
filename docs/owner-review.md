@@ -600,3 +600,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   without an import.
 - **Which repositories' issues are on the project stays with loom's intake** (loom ADR 0013); this
   resource only decides where the project is listed.
+
+## Change remove-access-sweep
+
+- **The access sweep goes without having run** (tackler#277): it set the grants of accounts stage 0
+  is about to remove, and no longer found stage 0's key. What it would also have removed, main's
+  extra grants to the `plan` environment, is left to tackler#94.
