@@ -438,8 +438,9 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 				t.Fatalf("Scenario %q: the plan holds no grant, so the check read nothing", name)
 			}
 			for _, g := range grants {
-				if strings.HasPrefix(g.attrs["role"], "roles/run.") && strings.Contains(g.attrs["member"], "tackler-workloads-rw@") {
-					t.Errorf("Scenario %q: %s gives tackler-workloads-rw the predefined role %s", name, g.addr, g.attrs["role"])
+				m := g.attrs["member"]
+				if strings.HasPrefix(g.attrs["role"], "roles/run.") && (strings.Contains(m, "tackler-workloads-rw@") || strings.Contains(m, "iac-github-rw@")) {
+					t.Errorf("Scenario %q: %s gives %s the predefined role %s", name, g.addr, m, g.attrs["role"])
 				}
 			}
 		},

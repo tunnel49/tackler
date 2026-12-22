@@ -46,13 +46,47 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
-# form; a file that checks their grants gives each its own.
+# FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
-  target = google_service_account.iac
+  target = google_service_account.iac["iac-org-ro"]
   values = {
-    email = "iac@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-ro"]
+  values = {
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -160,5 +194,13 @@ run "the_workloads_read_write_identity_manages_cloud_run" {
   assert {
     condition     = trimprefix(google_project_iam_member.run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.run_deployer.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
     error_message = "tackler-workloads-rw does not hold tacklerRunDeployer on the seed project t49-seedaa"
+  }
+  assert {
+    condition     = trimprefix(google_project_iam_member.iac_github_run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.iac_github_run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.iac_github_run_deployer.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    error_message = "iac-github-rw does not hold tacklerRunDeployer on the seed project t49-seedaa"
+  }
+  assert {
+    condition     = trimprefix(google_project_iam_member.iac_github_run_lister.project, "projects/") == "t49-seedaa" && google_project_iam_member.iac_github_run_lister.role == "projects/t49-seedaa/roles/tacklerRunLister" && google_project_iam_member.iac_github_run_lister.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    error_message = "iac-github-rw does not hold tacklerRunLister on the seed project t49-seedaa"
   }
 }

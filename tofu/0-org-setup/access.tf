@@ -161,6 +161,18 @@ resource "google_project_iam_member" "run_lister" {
   member  = "serviceAccount:${google_service_account.tackler["workloads-rw"].email}"
 }
 
+resource "google_project_iam_member" "iac_github_run_deployer" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_deployer.name
+  member  = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
+}
+
+resource "google_project_iam_member" "iac_github_run_lister" {
+  project = var.seed_project
+  role    = google_project_iam_custom_role.run_lister.name
+  member  = "serviceAccount:${google_service_account.iac["iac-github-rw"].email}"
+}
+
 resource "google_service_account_iam_member" "act_as_web" {
   service_account_id = google_service_account.web.name
   role               = "roles/iam.serviceAccountUser"

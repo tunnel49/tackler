@@ -504,6 +504,8 @@ var grantAddresses = map[string]string{
 	"google_billing_account_iam_member.stage":                        "stage-access",
 	"google_artifact_registry_repository_iam_member.iac_github_push": "stage-access",
 	"google_service_account_iam_member.iac_github_act_as_web":        "stage-access",
+	"google_project_iam_member.iac_github_run_deployer":              "stage-access",
+	"google_project_iam_member.iac_github_run_lister":                "stage-access",
 	"google_project_iam_member.audit_sink":                           "organization-baseline",
 	"google_organization_iam_member.groups":                          "organization-baseline",
 	"google_billing_account_iam_member.groups":                       "organization-baseline",
