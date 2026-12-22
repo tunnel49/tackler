@@ -23,6 +23,7 @@ variable "repos" {
     allow_merge_commit           = optional(bool)
     allow_rebase_merge           = optional(bool)
     allow_auto_merge             = optional(bool)
+    issue_creation_policy        = optional(string)
   }))
 }
 
@@ -41,6 +42,7 @@ resource "github_repository_settings" "this" {
   allow_merge_commit           = each.value.allow_merge_commit
   allow_rebase_merge           = each.value.allow_rebase_merge
   allow_auto_merge             = each.value.allow_auto_merge
+  issue_creation_policy        = each.value.issue_creation_policy
 }
 
 output "settings" {

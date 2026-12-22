@@ -4,7 +4,7 @@
 
 Stage `2-github`'s repository settings: `config/github/repos.yaml` lists repositories with
 their settings (deleting merged branches, who may open pull requests, what merge commits take, the
-wiki, merge methods and auto-merge), and
+wiki, merge methods, auto-merge, who may open issues), and
 stage 2 sets them on those existing
 repositories through Tackler's own provider, never creating a repository, leaving a repository
 taken out of the configuration as it is, and planning without calling GitHub.
@@ -76,3 +76,11 @@ squash, merge and rebase merges allowed, and auto-merge off.
 #### Scenario: Every repository has no wiki, every merge method and no auto-merge
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
 - **THEN** the settings planned for `tackler`, `loom` and `temple` each have `has_wiki` and `allow_auto_merge` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
+
+### Requirement: Only collaborators open issues
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan that only
+collaborators may open issues.
+
+#### Scenario: Every repository takes issues from collaborators only
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have `issue_creation_policy` `collaborators_only`

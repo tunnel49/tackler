@@ -16,7 +16,8 @@
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
 // updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
 // its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
-// projectrepositories.go, on /graphql), and the branch and pull request paths of branches.go (lists a page at a
+// projectrepositories.go, on /graphql), who may open issues on a repository (issuepolicy.go, on
+// /graphql), and the branch and pull request paths of branches.go (lists a page at a
 // time and a branch's delete, for the branches and pull requests given to SetBranch and
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
