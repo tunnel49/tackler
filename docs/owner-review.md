@@ -656,3 +656,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   leaves them on GitHub.
 - **loom's `planning` must stop managing the views next**: each of its runs makes `By type` again,
   which Tackler's next Apply would then undo.
+
+## Change repository-topics
+
+- **Topics are written with a `PUT` of the whole list** (amends `object-writes`, tackler#313):
+  GitHub has no call for one topic. The configuration holds them all, so one added by hand is
+  taken off by the next Apply that shows it. Decided 2026-12-22.

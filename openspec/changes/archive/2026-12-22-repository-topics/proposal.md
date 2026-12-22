@@ -22,7 +22,9 @@ Tackler is to take that over (tackler#221). Issue: tackler#313.
   written" (the allowed `PUT`) and "The provider is Tackler's own and offers its eight resources
   only" (the new attribute).
 - `github-repo-settings`: adds "Loom's repositories have the topic loom".
-- `object-writes`: modifies "Only the image push writes whole objects to a registry".
+- `object-writes`: replaces "Only the image push writes whole objects to a registry" with "Only the
+  image push, a ruleset and topics are written with a PUT", and modifies "A Status field's
+  options are written as one list that keeps their IDs" (topics are the other whole list).
 
 ## Impact
 

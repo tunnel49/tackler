@@ -1,6 +1,6 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Only the image push writes whole objects to a registry
+### Requirement: Only the image push, a ruleset and topics are written with a PUT
 The only `PUT` requests Tackler's Go commands send SHALL be the sign-in image's push: a blob or a
 manifest by digest, to a container registry. These write content-addressed objects that no call
 writes in part, and replace nothing. The only `PUT`s that reach the GitHub API SHALL be
@@ -20,3 +20,21 @@ topics: GitHub has no call for one of a ruleset's rules, or for one topic.
 - **WHEN** the GitHub provider's checks of whole-object writes read requests to the fake GitHub API: a `PUT` to one repository's ruleset by its ID and one to a repository's topics, and in turn a `PUT` to a repository's whole list of rulesets, to an issue's labels and to a branch's protection
 - **THEN** they accept the ruleset's update and the topics' update, whatever their bodies hold
 - **AND** they report each of the others as a write that replaces a whole object
+
+## MODIFIED Requirements
+
+### Requirement: A Status field's options are written as one list that keeps their IDs
+The options of a GitHub Project's Status field and a repository's topics SHALL be the only sets
+of items Tackler's GitHub provider writes as a whole list: GitHub has no call for one option or
+one topic. Every write of the options SHALL name each option that stays by the ID GitHub has for
+it, so no item of the project loses its Status.
+
+#### Scenario: The options that stay are named by their IDs
+- **WHEN** Status options are changed as in `github-provider`'s "A renamed option keeps its items"
+- **THEN** the one write holds the field's four options, each with the ID GitHub had for it before the write
+
+## REMOVED Requirements
+
+### Requirement: Only the image push writes whole objects to a registry
+**Reason**: a repository's topics are a third exception, so its title and one scenario no longer say what holds.
+**Migration**: replaced by "Only the image push, a ruleset and topics are written with a PUT", which keeps its other scenarios.

@@ -44,7 +44,7 @@ func TestTheProviderOffersItsEightResourcesOnly(t *testing.T) {
 	}
 	for resource, want := range map[string][]string{
 		"github_label":                  {"color", "description", "id", "name", "repository"},
-		"github_repository_settings":    {"allow_auto_merge", "allow_merge_commit", "allow_rebase_merge", "allow_squash_merge", "delete_branch_on_merge", "has_wiki", "id", "issue_creation_policy", "merge_commit_message", "merge_commit_title", "pull_request_creation_policy", "repository", "squash_merge_commit_message", "squash_merge_commit_title"},
+		"github_repository_settings":    {"allow_auto_merge", "allow_merge_commit", "allow_rebase_merge", "allow_squash_merge", "delete_branch_on_merge", "has_wiki", "id", "issue_creation_policy", "merge_commit_message", "merge_commit_title", "pull_request_creation_policy", "repository", "squash_merge_commit_message", "squash_merge_commit_title", "topics"},
 		"github_repository":             {"id", "name", "template", "visibility"},
 		"github_issue_type":             {"color", "description", "enabled", "id", "name"},
 		"github_project":                {"id", "number", "short_description", "title"},
