@@ -60,10 +60,36 @@ func (r *projectResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 }
 
+// project names the owner's project number in a message.
+func (c *client) project(number int64) string {
+	return "project " + strconv.FormatInt(number, 10) + " of " + c.owner
+}
+
+// projectFields are the fields of the owner's project number, or a problem when the project
+// doesn't exist or GitHub can't give them.
+func (c *client) projectFields(ctx context.Context, number int64) ([]*github.ProjectV2Field, string) {
+	opts := &github.ListProjectsOptions{ListProjectsPaginationOptions: github.ListProjectsPaginationOptions{PerPage: 100}}
+	var all []*github.ProjectV2Field
+	for {
+		fields, res, err := c.gh.Projects.ListOrganizationProjectFields(ctx, c.owner, int(number), opts)
+		if res != nil && res.StatusCode == http.StatusNotFound {
+			return nil, "The " + c.project(number) + " can't be seen: it doesn't exist, or the token can't reach it. " + err.Error()
+		}
+		if err != nil {
+			return nil, describe("read the fields of the "+c.project(number), err)
+		}
+		all = append(all, fields...)
+		if res.After == "" {
+			return all, ""
+		}
+		opts.After = res.After
+	}
+}
+
 // get is the owner's project number, or a problem when it doesn't exist or GitHub can't give it.
 func (r *projectResource) get(ctx context.Context, number int64) (*github.ProjectV2, string) {
 	p, res, err := r.c.gh.Projects.GetOrganizationProject(ctx, r.c.owner, int(number))
-	name := "project " + strconv.FormatInt(number, 10) + " of " + r.c.owner
+	name := r.c.project(number)
 	if res != nil && res.StatusCode == http.StatusNotFound {
 		return nil, "The " + name + " can't be seen: it doesn't exist, or the token can't reach it. " + err.Error()
 	}
@@ -87,7 +113,7 @@ func (r *projectResource) write(ctx context.Context, id string, number int64, ha
 	if len(input) == 1 {
 		return ""
 	}
-	return r.c.graphQL(ctx, "update the project "+strconv.FormatInt(number, 10)+" of "+r.c.owner, updateProjectV2, map[string]any{"input": input})
+	return r.c.graphQL(ctx, "update the "+r.c.project(number), updateProjectV2, map[string]any{"input": input}, nil)
 }
 
 // updateProjectV2 is the GraphQL mutation that changes the fields its input holds.

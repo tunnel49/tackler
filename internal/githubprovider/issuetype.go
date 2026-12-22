@@ -154,7 +154,7 @@ func (r *issueTypeResource) Update(ctx context.Context, req resource.UpdateReque
 	if !plan.Enabled.Equal(state.Enabled) {
 		input["isEnabled"] = plan.Enabled.ValueBool()
 	}
-	if problem := r.c.graphQL(ctx, "update the issue type "+state.Name.ValueString()+" in "+r.c.owner, updateIssueType, map[string]any{"input": input}); problem != "" {
+	if problem := r.c.graphQL(ctx, "update the issue type "+state.Name.ValueString()+" in "+r.c.owner, updateIssueType, map[string]any{"input": input}, nil); problem != "" {
 		resp.Diagnostics.AddError("Updating issue type", problem)
 		return
 	}

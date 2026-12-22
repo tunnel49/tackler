@@ -20,13 +20,16 @@ type Project struct {
 	ShortDescription string
 }
 
-// ProjectField is one single-select field of a project, reduced to what Tackler reads.
+// ProjectField is one field of a project, reduced to what Tackler reads.
 type ProjectField struct {
 	// NodeID is GitHub's global ID of the field, given by the fake; a value given to
 	// SetProjectField is ignored.
-	NodeID  string
-	Name    string
-	Options []ProjectOption
+	NodeID string
+	Name   string
+	// DataType is GitHub's name of the field's type; empty is single_select. As GitHub does, the
+	// fake leaves an issue_type field out of every GraphQL answer.
+	DataType string
+	Options  []ProjectOption
 }
 
 // ProjectOption is one option of a single-select field.
@@ -42,11 +45,12 @@ type ProjectOption struct {
 // projectData is what a project holds besides its own settings.
 type projectData struct {
 	fields []*ProjectField
+	views  []*ProjectView
 	// items are the items' values: item number -> field node ID -> option ID.
 	items map[int]map[string]string
 }
 
-var projectPath = regexp.MustCompile(`^/orgs/([^/]+)/projectsV2/([0-9]+)(/fields)?$`)
+var projectPath = regexp.MustCompile(`^/orgs/([^/]+)/projectsV2/([0-9]+)(/fields|/views)?$`)
 
 // projectDataLocked is what the project with node ID id holds, made when missing; s.mu must be
 // held.
@@ -75,7 +79,7 @@ func (s *Server) SetProjectField(org string, number int, f ProjectField) {
 	}
 	if old == nil {
 		s.projectIDs++
-		old = &ProjectField{NodeID: fmt.Sprintf("PVTSSF_fake%04d", s.projectIDs), Name: f.Name}
+		old = &ProjectField{NodeID: fmt.Sprintf("PVTSSF_fake%04d", s.projectIDs), Name: f.Name, DataType: f.DataType}
 		data.fields = append(data.fields, old)
 	}
 	options := slices.Clone(f.Options)
@@ -156,8 +160,11 @@ func (s *Server) ProjectItem(org string, number, item int, field string) string 
 	return ""
 }
 
+// firstFieldID is the REST ID of a project's first field given to SetProjectField.
+const firstFieldID = 7001
+
 // projectFieldsLocked is GitHub's REST answer for the project's fields: its title, which every
-// project has, and its single-select fields; s.mu must be held.
+// project has, and the fields given to SetProjectField; s.mu must be held.
 func (s *Server) projectFieldsLocked(id string) []map[string]any {
 	text := func(v string) map[string]any { return map[string]any{"raw": v, "html": v} }
 	answer := []map[string]any{{"id": 7000, "node_id": "PVTF_faketitle", "name": "Title", "data_type": "title"}}
@@ -166,7 +173,11 @@ func (s *Server) projectFieldsLocked(id string) []map[string]any {
 		for _, o := range f.Options {
 			options = append(options, map[string]any{"id": o.ID, "name": text(o.Name), "color": o.Color, "description": text(o.Description)})
 		}
-		answer = append(answer, map[string]any{"id": 7001 + i, "node_id": f.NodeID, "name": f.Name, "data_type": "single_select", "options": options})
+		field := map[string]any{"id": firstFieldID + i, "node_id": f.NodeID, "name": f.Name, "data_type": f.DataType}
+		if f.DataType == "" {
+			field["data_type"], field["options"] = "single_select", options
+		}
+		answer = append(answer, field)
 	}
 	return answer
 }
@@ -244,19 +255,35 @@ func (s *Server) ProjectNumbered(org string, number int) (Project, bool) {
 	return Project{}, false
 }
 
-// serveProjects serves GET /orgs/{org}/projectsV2/{number} and its /fields for a project given to SetProject,
-// and reports whether the path was one.
-func (s *Server) serveProjects(w http.ResponseWriter, r *http.Request) bool {
+// DeleteProject takes project number out of org, as when the token can no longer see it: no
+// request is recorded.
+func (s *Server) DeleteProject(org string, number int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.projects[strings.ToLower(org)], number)
+}
+
+// serveProjects serves GET /orgs/{org}/projectsV2/{number} and its /fields, and POST of its
+// /views, for a project given to SetProject, and reports whether the path was one.
+func (s *Server) serveProjects(w http.ResponseWriter, r *http.Request, sent []byte) bool {
 	m := projectPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		return false
 	}
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
+	allowed := http.MethodGet
+	if m[3] == "/views" {
+		allowed = http.MethodPost
+	}
+	if r.Method != allowed {
+		w.Header().Set("Allow", allowed)
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return true
 	}
 	number, _ := strconv.Atoi(m[2])
+	if m[3] == "/views" {
+		s.createProjectView(w, m[1], number, sent)
+		return true
+	}
 	s.mu.Lock()
 	p, ok := s.projects[strings.ToLower(m[1])][number]
 	var answer any

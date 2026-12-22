@@ -1,10 +1,10 @@
 ## 1. Project views
 
-- [ ] 1.1 Scenario: Missing views are created
-- [ ] 1.2 Scenario: A view of the same name is not doubled
-- [ ] 1.3 Scenario: A missing project gets no view
-- [ ] 1.4 Scenario: A field the project doesn't have makes no view
-- [ ] 1.5 Scenario: Columns belong to a board only
+- [x] 1.1 Scenario: Missing views are created
+- [x] 1.2 Scenario: A view of the same name is not doubled
+- [x] 1.3 Scenario: A missing project gets no view
+- [x] 1.4 Scenario: A field the project doesn't have makes no view
+- [x] 1.5 Scenario: Columns belong to a board only
 - [ ] 1.6 Scenario: Matching views are left as they are
 - [ ] 1.7 Scenario: A new name changes the view in place
 - [ ] 1.8 Scenario: A filter changed outside Tackler is set back
