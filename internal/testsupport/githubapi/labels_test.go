@@ -400,3 +400,29 @@ func TestHideMergeSettingsLeavesThemOutOfTheRepository(t *testing.T) {
 		t.Error("RepoSettings lost the setting, want it kept")
 	}
 }
+
+func TestServesAndEditsTheWikiMergeMethodsAndAutoMerge(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	_, body := get(t, repo, "t")
+	for _, want := range []string{`"has_wiki":true`, `"allow_squash_merge":true`, `"allow_merge_commit":true`, `"allow_rebase_merge":true`, `"allow_auto_merge":false`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body %s, want %s, as a new repository has it", body, want)
+		}
+	}
+	code, body := do(t, http.MethodPatch, repo, "t", `{"has_wiki":false,"allow_squash_merge":false,"allow_merge_commit":false,"allow_auto_merge":true}`)
+	if code != http.StatusOK || !strings.Contains(body, `"has_wiki":false`) {
+		t.Errorf("status = %d, body %s, want the wiki off", code, body)
+	}
+	want := githubapi.RepoSettings{NoWiki: true, NoSquashMerge: true, NoMergeCommit: true, AutoMerge: true}
+	if got := api.RepoSettings("tunnel49/tackler"); got != want {
+		t.Errorf("settings %+v, want %+v", got, want)
+	}
+
+	api.HideMergeSettings("tunnel49/tackler")
+	if _, body := get(t, repo, "t"); strings.Contains(body, "allow_") || !strings.Contains(body, `"has_wiki":false`) {
+		t.Errorf("body %s, want no merge method or auto-merge, but the wiki, which GitHub shows to anyone", body)
+	}
+}
