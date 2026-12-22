@@ -207,11 +207,114 @@ func (r *projectViewResource) Create(ctx context.Context, req resource.CreateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
+// name is the first field's name; "" when the connection has none GraphQL can name.
+func (n namedNodes) name() string {
+	for _, f := range n.Nodes {
+		if f.Name != "" {
+			return f.Name
+		}
+	}
+	return ""
+}
+
+// grouping is the field a view is grouped by as the state records it: the one GitHub shows. When
+// it shows none, a recorded field that GraphQL names among the project's is gone, and one it
+// can't name, as the issue Type field, stays as recorded (design.md of project-views,
+// Decision 4).
+func (p projectViews) grouping(shown namedNodes, recorded types.String) types.String {
+	if name := shown.name(); name != "" {
+		return types.StringValue(name)
+	}
+	for _, f := range p.Fields.Nodes {
+		if f.Name == recorded.ValueString() {
+			return types.StringNull()
+		}
+	}
+	return recorded
+}
+
+// Read takes the view, found by its node ID, as GitHub shows it. A project that can't be seen
+// fails the read rather than take its views out of the state.
 func (r *projectViewResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var m projectViewModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	have, problem := r.views(ctx, m.Project.ValueInt64())
+	if problem != "" {
+		resp.Diagnostics.AddError("Reading project view", problem)
+		return
+	}
+	for _, v := range have.Views.Nodes {
+		if v.ID != m.ID.ValueString() {
+			continue
+		}
+		m.Name = types.StringValue(v.Name)
+		// GraphQL's layouts are REST's in capitals, as TABLE_LAYOUT.
+		m.Layout = types.StringValue(strings.ToLower(strings.TrimSuffix(v.Layout, "_LAYOUT")))
+		m.Filter = types.StringValue(v.Filter)
+		m.GroupBy = have.grouping(v.GroupBy, m.GroupBy)
+		if m.Layout.ValueString() == "board" {
+			m.VerticalGroupBy = have.grouping(v.VerticalGroupBy, m.VerticalGroupBy)
+		} else {
+			m.VerticalGroupBy = types.StringNull()
+		}
+		resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+		return
+	}
+	resp.State.RemoveResource(ctx)
 }
 
+// updateProjectV2View is the GraphQL mutation that changes the settings its input holds.
+const updateProjectV2View = `mutation UpdateProjectV2View($input: UpdateProjectV2ViewInput!) {
+  updateProjectV2View(input: $input) { projectV2View { id } }
+}`
+
+// deleteProjectV2View is the GraphQL mutation that deletes one view.
+const deleteProjectV2View = `mutation DeleteProjectV2View($input: DeleteProjectV2ViewInput!) {
+  deleteProjectV2View(input: $input) { projectV2View { id } }
+}`
+
+// Update writes the name and the filter, whichever changed; any other change replaces the view.
 func (r *projectViewResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state projectViewModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	input := map[string]any{"viewId": state.ID.ValueString()}
+	if !plan.Name.Equal(state.Name) {
+		input["name"] = plan.Name.ValueString()
+	}
+	if !plan.Filter.Equal(state.Filter) {
+		input["filter"] = plan.Filter.ValueString()
+	}
+	what := "update the view " + state.Name.ValueString() + " of the " + r.c.project(state.Project.ValueInt64())
+	if problem := r.c.graphQL(ctx, what, updateProjectV2View, map[string]any{"input": input}, nil); problem != "" {
+		resp.Diagnostics.AddError("Updating project view", problem)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
+// Delete deletes the view, unless it is already gone: a view holds no items, only how they are
+// shown (design.md of project-views, Decision 3).
 func (r *projectViewResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m projectViewModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	have, problem := r.views(ctx, m.Project.ValueInt64())
+	for _, v := range have.Views.Nodes {
+		if v.ID == m.ID.ValueString() {
+			what := "delete the view " + m.Name.ValueString() + " of the " + r.c.project(m.Project.ValueInt64())
+			problem = r.c.graphQL(ctx, what, deleteProjectV2View, map[string]any{"input": map[string]any{"viewId": v.ID}}, nil)
+		}
+	}
+	if problem != "" {
+		resp.Diagnostics.AddError("Deleting project view", problem)
+	}
 }
