@@ -149,6 +149,15 @@ override_resource {
   }
 }
 
+override_resource {
+  target = google_project_iam_custom_role.run_deployer
+  values = { name = "projects/t49-seedaa/roles/tacklerRunDeployer" }
+}
+override_resource {
+  target = google_project_iam_custom_role.run_lister
+  values = { name = "projects/t49-seedaa/roles/tacklerRunLister" }
+}
+
 run "iac_github_rw_holds_its_configured_roles" {
   command = plan
 
@@ -164,12 +173,10 @@ run "iac_github_rw_holds_its_configured_roles" {
     error_message = "iac-github-rw does not hold exactly its configured role on the seed project t49-seedaa"
   }
   assert {
-    condition = alltrue([for g in concat(
-      [google_artifact_registry_repository_iam_member.push.member],
-      [google_project_iam_member.run_deployer.member],
-      [google_project_iam_member.run_lister.member],
-      [google_service_account_iam_member.act_as_web.member],
-    ) : !strcontains(g, "iac-github-rw@")])
-    error_message = "one of the sign-in service's deploy grants names iac-github-rw"
+    condition = toset([for g in [google_project_iam_member.iac_github_run_deployer, google_project_iam_member.iac_github_run_lister] : "${trimprefix(g.project, "projects/")} ${g.role}" if g.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com"]) == toset([
+      "t49-seedaa projects/t49-seedaa/roles/tacklerRunDeployer",
+      "t49-seedaa projects/t49-seedaa/roles/tacklerRunLister",
+    ])
+    error_message = "iac-github-rw's roles beyond its configured one are not tacklerRunDeployer and tacklerRunLister on the seed project t49-seedaa"
   }
 }

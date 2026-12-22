@@ -73,8 +73,9 @@ place is the managed folder `2-github/` in `iac-stage-state`; the directory, tod
 The stage is for the GitHub organization's configuration (labels, repository settings,
 rulesets, which Apps exist and where they are installed). The sign-in service is the part FAST
 would place elsewhere: by FAST's logic it is an application, a project-factory project with its
-own automation accounts and state. It stays in the GitHub stage until it moves out (an issue
-under tackler#153).
+own automation accounts and state. It stays in the GitHub stage until it moves out
+(tackler#201), so `iac-github-rw` holds what deploys it (push to its image repository, act as
+`tackler-web`, two custom Cloud Run roles), grants that go with it when it leaves.
 
 ### No CI/CD service accounts
 
