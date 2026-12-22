@@ -32,8 +32,8 @@ func TestTheImageRepositoryIsPlanned(t *testing.T) {
 // Scenario: The repository waits for stage 0's own Artifact Registry role
 // (Read from `tofu graph`, whose nodes are whole resources: the repository and every
 // google_artifact_registry_repository_iam_* must reach google_project_iam_member.stage, the seed
-// project's configured grants. That those hold "bootstrap-rw roles/artifactregistry.admin" is
-// scenario "The bootstrap read-write identity manages Artifact Registry".)
+// project's configured grants. That those hold "iac-org-rw roles/artifactregistry.admin" is
+// scenario "iac-org-rw manages Artifact Registry".)
 func TestTheRepositoryWaitsForStage0sOwnArtifactRegistryRole(t *testing.T) {
 	t.Parallel()
 	const grant = "google_project_iam_member.stage"
@@ -49,7 +49,7 @@ func TestTheRepositoryWaitsForStage0sOwnArtifactRegistryRole(t *testing.T) {
 	}
 	for _, from := range waiting {
 		if !reaches(edges, from, grant) {
-			t.Errorf("%s does not come after %s (the grant of roles/artifactregistry.admin to tackler-bootstrap-rw)", from, grant)
+			t.Errorf("%s does not come after %s (the grant of roles/artifactregistry.admin to iac-org-rw)", from, grant)
 		}
 	}
 }

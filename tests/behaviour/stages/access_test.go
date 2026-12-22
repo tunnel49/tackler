@@ -62,50 +62,6 @@ func TestAReadOnlyIdentityCanCreateReplaceOrDeleteNothing(t *testing.T) {
 	})
 }
 
-// Requirement: Only stage 2's read-only identity reads the values stage 1 hands on
-
-// Scenario: Stage 2's read-only identity reads the handed-on values
-func TestStage2sReadOnlyIdentityReadsTheHandedOnValues(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "Stage 2's read-only identity reads the handed-on values",
-		stage: "0-org-setup",
-		file:  "workloads-ro-reads-outputs.tftest.hcl",
-	})
-}
-
-// Scenario: Earlier read-only identities don't read the handed-on values
-func TestEarlierReadOnlyIdentitiesDontReadTheHandedOnValues(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "Earlier read-only identities don't read the handed-on values",
-		stage: "0-org-setup",
-		file:  "earlier-ro-no-outputs.tftest.hcl",
-	})
-}
-
-// Requirement: Stage 0 hands on to stage 1 alone
-
-// Scenario: Stage 0's read-write identity writes what stage 0 hands on
-func TestStage0sReadWriteIdentityWritesWhatStage0HandsOn(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "Stage 0's read-write identity writes what stage 0 hands on",
-		stage: "0-org-setup",
-		file:  "bootstrap-rw-writes-handed-on.tftest.hcl",
-	})
-}
-
-// Scenario: Stage 1's read-only identity reads what stage 0 hands on
-func TestStage1sReadOnlyIdentityReadsWhatStage0HandsOn(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "Stage 1's read-only identity reads what stage 0 hands on",
-		stage: "0-org-setup",
-		file:  "resman-ro-reads-handed-on.tftest.hcl",
-	})
-}
-
 // Requirement: The plan environment can act as the read-only identities and list the keys
 // (renamed from "… can act only as the read-only identities" by
 // openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md)
@@ -217,78 +173,57 @@ func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
 	})
 }
 
-// Requirement: Read-write identities keep main's access
+// Requirement: Only stage 2-workloads's accounts are left of main's
 
-// Scenario: A read-write identity reads and writes its own state
-func TestAReadWriteIdentityReadsAndWritesItsOwnState(t *testing.T) {
+// Scenario: tackler-workloads-rw reads and writes its own state
+func TestTacklerWorkloadsRwReadsAndWritesItsOwnState(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "A read-write identity reads and writes its own state",
+		name:  "tackler-workloads-rw reads and writes its own state",
 		stage: "0-org-setup",
 		file:  "read-write-own-state.tftest.hcl",
 	})
 }
 
-// Scenario: Stage 1 writes the handed-on values and stage 2 reads them
-func TestStage1WritesTheHandedOnValuesAndStage2ReadsThem(t *testing.T) {
+// Scenario: No other account reaches the old state bucket
+func TestNoOtherAccountReachesTheOldStateBucket(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Stage 1 writes the handed-on values and stage 2 reads them",
+		name:  "No other account reaches the old state bucket",
 		stage: "0-org-setup",
-		file:  "handed-on-values.tftest.hcl",
+		file:  "old-state-bucket.tftest.hcl",
 	})
 }
 
-// Scenario: Stage 1's read-write identity reads what stage 0 hands on
-func TestStage1sReadWriteIdentityReadsWhatStage0HandsOn(t *testing.T) {
+// Requirement: The read-write IaC accounts hold their configured roles
+
+// Scenario: iac-org-rw holds its configured roles
+func TestIacOrgRwHoldsItsConfiguredRoles(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Stage 1's read-write identity reads what stage 0 hands on",
-		stage: "0-org-setup",
-		file:  "resman-rw-reads-handed-on.tftest.hcl",
-	})
-}
-
-// Scenario: Configured roles reach the read-write identities
-func TestConfiguredRolesReachTheReadWriteIdentities(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:   "Configured roles reach the read-write identities",
-		stage:  "0-org-setup",
-		file:   "configured-roles.tftest.hcl",
-		config: "configured-roles.org-setup",
-	})
-}
-
-// Requirement: FAST's read-write IaC accounts hold their stages' configured roles
-
-// Scenario: iac-org-rw holds stage 0's and stage 1's configured roles
-func TestIacOrgRwHoldsStage0sAndStage1sConfiguredRoles(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:   "iac-org-rw holds stage 0's and stage 1's configured roles",
+		name:   "iac-org-rw holds its configured roles",
 		stage:  "0-org-setup",
 		file:   "iac-org-rw-configured-roles.tftest.hcl",
 		config: "configured-roles.org-setup",
 	})
 }
 
-// Scenario: iac-pf-rw holds the project factory's configured roles
-func TestIacPfRwHoldsTheProjectFactorysConfiguredRoles(t *testing.T) {
+// Scenario: iac-pf-rw holds its configured roles
+func TestIacPfRwHoldsItsConfiguredRoles(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:   "iac-pf-rw holds the project factory's configured roles",
+		name:   "iac-pf-rw holds its configured roles",
 		stage:  "0-org-setup",
 		file:   "iac-pf-rw-configured-roles.tftest.hcl",
 		config: "iac-stage-roles.org-setup",
 	})
 }
 
-// Scenario: iac-github-rw holds the workloads stage's configured roles
-func TestIacGithubRwHoldsTheWorkloadsStagesConfiguredRoles(t *testing.T) {
+// Scenario: iac-github-rw holds its configured roles
+func TestIacGithubRwHoldsItsConfiguredRoles(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:   "iac-github-rw holds the workloads stage's configured roles",
+		name:   "iac-github-rw holds its configured roles",
 		stage:  "0-org-setup",
 		file:   "iac-github-rw-configured-roles.tftest.hcl",
 		config: "iac-stage-roles.org-setup",
@@ -308,7 +243,7 @@ func TestARoleForAReadOnlyIdentityIsRefused(t *testing.T) {
 		failingRun: "read_only_role_is_refused",
 		// design.md, Decision 8: the precondition's message.
 		want: []string{
-			"config/gcp/org-setup/projects/core/iac-0.yaml gives bootstrap-ro a role under stages",
+			"config/gcp/org-setup/projects/core/iac-0.yaml gives iac-org-ro a role under stages",
 			"read-only identities hold no role",
 		},
 	})
@@ -341,14 +276,14 @@ func TestTheRepositorysConfigurationGivesNoReadOnlyIdentityARole(t *testing.T) {
 	})
 }
 
-// Scenario: The bootstrap read-write identity holds the baseline's roles
+// Scenario: iac-org-rw holds the baseline's roles
 // (openspec/specs/stage-access/spec.md.)
-func TestTheBootstrapReadWriteIdentityHoldsTheBaselinesRoles(t *testing.T) {
+func TestIacOrgRwHoldsTheBaselinesRoles(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The bootstrap read-write identity holds the baseline's roles",
+		name:  "iac-org-rw holds the baseline's roles",
 		stage: "0-org-setup",
-		file:  "bootstrap-rw-baseline-roles.tftest.hcl",
+		file:  "iac-org-rw-baseline-roles.tftest.hcl",
 	})
 }
 
@@ -360,9 +295,9 @@ func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
 	t.Parallel()
 	name := "No read-only identity gains access through the baseline"
 	refused := map[string]bool{
-		"serviceAccount:tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
-		"serviceAccount:tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com":                                                                           true,
-		"serviceAccount:tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com":                                                                  true,
+		"serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com":                                                                                  true,
+		"serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com":                                                                                   true,
+		"serviceAccount:iac-github-ro@t49-seedaa.iam.gserviceaccount.com":                                                                               true,
 		"serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
 		"principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan": true,
 	}
@@ -507,16 +442,16 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 0's read-write identity can make the image repository
+// Requirement: iac-org-rw can make the image repository
 
-// Scenario: The bootstrap read-write identity manages Artifact Registry
+// Scenario: iac-org-rw manages Artifact Registry
 // (with the repository's config/gcp/org-setup/)
-func TestTheBootstrapReadWriteIdentityManagesArtifactRegistry(t *testing.T) {
+func TestIacOrgRwManagesArtifactRegistry(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The bootstrap read-write identity manages Artifact Registry",
+		name:  "iac-org-rw manages Artifact Registry",
 		stage: "0-org-setup",
-		file:  "bootstrap-rw-manages-registry.tftest.hcl",
+		file:  "iac-org-rw-manages-registry.tftest.hcl",
 	})
 }
 
@@ -530,9 +465,9 @@ func TestNothingNewForPlan(t *testing.T) {
 	t.Parallel()
 	name := "Nothing new for Plan"
 	readOnly := []string{
-		"serviceAccount:tackler-bootstrap-ro@",
-		"serviceAccount:tackler-resman-ro@",
-		"serviceAccount:tackler-project-factory-ro@",
+		"serviceAccount:iac-org-ro@",
+		"serviceAccount:iac-pf-ro@",
+		"serviceAccount:iac-github-ro@",
 		"serviceAccount:tackler-workloads-ro@",
 		"/attribute.repo_env/example/tackler:plan",
 	}
@@ -655,19 +590,7 @@ func TestNoIaCAccountManagesAStatePlace(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 0's read-write identity can rename the seed project
-
-// Scenario: The bootstrap read-write identity may update the seed project
-// (Regression of the stage 0 Apply 50311511887: Google refused tackler-bootstrap-rw's update of
-// the seed project, 403.)
-func TestTheBootstrapReadWriteIdentityMayUpdateTheSeedProject(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "The bootstrap read-write identity may update the seed project",
-		stage: "0-org-setup",
-		file:  "bootstrap-rw-updates-seed.tftest.hcl",
-	})
-}
+// Requirement: iac-org-rw can update the seed and logs projects
 
 // Scenario: iac-org-rw may update the seed and logs projects
 func TestIacOrgRwMayUpdateTheSeedAndLogsProjects(t *testing.T) {

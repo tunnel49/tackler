@@ -34,52 +34,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {

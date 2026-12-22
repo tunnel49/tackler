@@ -175,26 +175,14 @@ resource "google_essential_contacts_contact" "org" {
 }
 
 # What stage 0 hands on: the units folder's ID and the unit folders' IDs by unit. The project
-# factory reads it from the state bucket until it reads FAST's place for it (tackler#175), the
-# bucket iac-outputs, as FAST's tfvars/0-org-setup.auto.tfvars.json (FAST v61.0.0,
-# output-files.tf; Tackler's keys, docs/fast.md). The old object goes in tackler#176.
-locals {
-  handed_on = jsonencode({
-    units_folder = google_folder.units.folder_id
-    units        = { for unit, folder in google_folder.unit : unit => folder.folder_id }
-  })
-}
-
-resource "google_storage_bucket_object" "handed_on" {
-  bucket       = google_storage_bucket.state.name
-  name         = "outputs/0-bootstrap.json"
-  content_type = "application/json"
-  content      = local.handed_on
-}
-
+# factory reads it from the bucket iac-outputs, as FAST's tfvars/0-org-setup.auto.tfvars.json
+# (FAST v61.0.0, output-files.tf; Tackler's keys, docs/fast.md).
 resource "google_storage_bucket_object" "tfvars" {
   bucket       = google_storage_bucket.fast["iac-outputs"].name
   name         = "tfvars/0-org-setup.auto.tfvars.json"
   content_type = "application/json"
-  content      = local.handed_on
+  content = jsonencode({
+    units_folder = google_folder.units.folder_id
+    units        = { for unit, folder in google_folder.unit : unit => folder.folder_id }
+  })
 }

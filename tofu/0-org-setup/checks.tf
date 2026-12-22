@@ -1,13 +1,13 @@
 # The configuration can't widen a read-only identity (docs/design.md, Access): every identity
-# named under stages: in config/gcp/org-setup/ must be one of the three read-write identities.
+# named under stages: in config/gcp/org-setup/ must be one of FAST's read-write IaC accounts.
 # Nor can it give a person a role: every entry under groups: is a group's address. Nor can it
 # hold an address: the only entry under contacts: is alerts. Messages name the file.
 # A failed precondition fails the whole plan, so nothing is planned. The built-in provider makes
 # no remote call.
 
 locals {
-  read_write_identities = [for k, sa in local.service_accounts : k if sa.mode == "rw"]
-  read_only_identities  = [for k, sa in local.service_accounts : k if sa.mode == "ro"]
+  read_write_identities = [for k, sa in local.iac_accounts : k if sa.mode == "rw"]
+  read_only_identities  = [for k, sa in local.iac_accounts : k if sa.mode == "ro"]
   configured_entries = flatten([
     for scope, identities in try(local.org.stages, {}) : [
       for identity, _ in identities : { scope = scope, identity = identity }

@@ -1,10 +1,9 @@
-# Scenario: The unit folders' IDs are handed on with it
-# (openspec/specs/stage-code/spec.md.)
-# Runs with the repository's config/gcp/project-factory/ (unit weave).
+# Scenario: iac-org-rw manages Artifact Registry
+# (openspec/changes/signin-deploy/specs/stage-access/spec.md; the repository's config/gcp/org-setup/.)
 
 mock_provider "google" {}
 
-# The test inputs (design.md, Decision 1).
+# The test inputs (openspec/specs/stage-code/spec.md).
 variables {
   seed_project        = "t49-seedaa"
   seed_project_number = "123456789012"
@@ -33,52 +32,10 @@ variables {
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-bootstrap-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-resman-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-project-factory-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -95,6 +52,13 @@ override_resource {
   values = {
     email = "iac@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-org-rw"]
+  values = {
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -145,19 +109,11 @@ override_resource {
   target = google_project_iam_custom_role.key_lister
   values = { name = "projects/t49-seedaa/roles/tacklerKeyLister" }
 }
-
-# The stand-in units folder (the scenario's "a stand-in units folder whose ID is 111111111111").
-override_resource {
-  target = google_folder.units
-  values = {
-    folder_id = "111111111111"
-    name      = "folders/111111111111"
-  }
-}
 override_resource {
   target = google_logging_organization_sink.audit
   values = { writer_identity = "serviceAccount:service-org-100000000001@gcp-sa-logging.iam.gserviceaccount.com" }
 }
+
 override_resource {
   target = google_service_account.web
   values = {
@@ -165,21 +121,12 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# The stand-in unit folder weave (the scenario's "a stand-in unit folder weave whose ID is
-# 222222222222"): under mock_provider a folder's ID is random.
-override_resource {
-  target = google_folder.unit["weave"]
-  values = {
-    folder_id = "222222222222"
-    name      = "folders/222222222222"
-  }
-}
 
-run "unit_folders_ids_are_handed_on_with_it" {
+run "iac_org_rw_manages_artifact_registry" {
   command = plan
 
   assert {
-    condition     = try(nonsensitive(google_storage_bucket_object.handed_on.content) == "{\"units\":{\"weave\":\"222222222222\"},\"units_folder\":\"111111111111\"}", false)
-    error_message = "the handed-on object's content is not exactly {\"units\":{\"weave\":\"222222222222\"},\"units_folder\":\"111111111111\"}"
+    condition     = anytrue([for g in google_project_iam_member.stage : trimprefix(g.project, "projects/") == "t49-seedaa" && g.role == "roles/artifactregistry.admin" && g.member == "serviceAccount:iac-org-rw@t49-seedaa.iam.gserviceaccount.com"])
+    error_message = "iac-org-rw does not hold roles/artifactregistry.admin on the seed project t49-seedaa"
   }
 }

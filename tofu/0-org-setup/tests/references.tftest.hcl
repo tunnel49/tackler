@@ -32,52 +32,10 @@ variables {
 
 # Stand-ins no input could build.
 override_resource {
-  target = google_service_account.tackler["bootstrap-ro"]
-  values = {
-    email = "stand-in-bootstrap-ro@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-ro@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["bootstrap-rw"]
-  values = {
-    email = "stand-in-bootstrap-rw@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-bootstrap-rw@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-ro"]
-  values = {
-    email = "stand-in-resman-ro@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-resman-ro@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["resman-rw"]
-  values = {
-    email = "stand-in-resman-rw@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-resman-rw@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-ro"]
-  values = {
-    email = "stand-in-project-factory-ro@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-project-factory-ro@example.invalid"
-  }
-}
-override_resource {
   target = google_service_account.tackler["workloads-ro"]
   values = {
     email = "stand-in-workloads-ro@example.invalid"
     name  = "projects/stand-in/serviceAccounts/stand-in-workloads-ro@example.invalid"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["project-factory-rw"]
-  values = {
-    email = "stand-in-project-factory-rw@example.invalid"
-    name  = "projects/stand-in/serviceAccounts/stand-in-project-factory-rw@example.invalid"
   }
 }
 override_resource {
@@ -193,7 +151,7 @@ run "service_accounts_are_impersonated_by_name" {
   command = plan
 
   assert {
-    condition     = length(google_service_account_iam_member.impersonate) == 14 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    condition     = length(google_service_account_iam_member.impersonate) == 8 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
     error_message = "impersonate doesn't take the service account from google_service_account.tackler[k].name or google_service_account.iac[k].name"
   }
 }
@@ -202,7 +160,7 @@ run "state_keys_are_granted_by_reference" {
   command = plan
 
   assert {
-    condition = length(google_kms_crypto_key_iam_member.state) == 14 && alltrue([
+    condition = length(google_kms_crypto_key_iam_member.state) == 8 && alltrue([
       for k, g in google_kms_crypto_key_iam_member.state :
       g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${lookup({ iac-org = "bootstrap", iac-pf = "project-factory", iac-github = "workloads" }, trimsuffix(trimsuffix(k, "-ro"), "-rw"), trimsuffix(trimsuffix(k, "-ro"), "-rw"))}"
     ])
@@ -240,12 +198,8 @@ run "state_bucket_grants_name_the_account_by_reference" {
   command = plan
 
   assert {
-    condition     = length(google_storage_bucket_iam_member.state) == 8 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
+    condition     = length(google_storage_bucket_iam_member.state) == 2 && alltrue([for k, g in google_storage_bucket_iam_member.state : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
     error_message = "a state bucket grant (state) doesn't take its member from google_service_account.tackler[k].email"
-  }
-  assert {
-    condition     = length(google_storage_bucket_iam_member.outputs) == 4 && alltrue([for k, g in google_storage_bucket_iam_member.outputs : g.member == "serviceAccount:stand-in-${k}@example.invalid"])
-    error_message = "a state bucket grant (outputs) doesn't take its member from google_service_account.tackler[k].email or google_service_account.iac[k].email"
   }
 }
 
@@ -259,7 +213,7 @@ run "configured_roles_name_the_account_by_reference" {
       google_folder_iam_member.stage,
       google_billing_account_iam_member.stage,
     ) : g.member == "serviceAccount:stand-in-${split(" ", k)[0]}@example.invalid"])
-    error_message = "a configured role (config/gcp/org-setup/, stages:) doesn't take its member from google_service_account.tackler[identity].email"
+    error_message = "a configured role (config/gcp/org-setup/, stages:) doesn't take its member from google_service_account.iac[identity].email"
   }
   assert {
     condition     = length(google_project_iam_member.stage) > 0 && length(google_organization_iam_member.stage) > 0 && length(google_folder_iam_member.stage) > 0 && length(google_billing_account_iam_member.stage) > 0

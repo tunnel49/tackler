@@ -45,7 +45,7 @@ var projectFactoryNeeds = map[string][]neededRole{
 // Scenario: Every resource type of stage 2-project-factory has its role
 func TestEveryResourceTypeOfStage2ProjectFactoryHasItsRole(t *testing.T) {
 	t.Parallel()
-	for _, p := range missingRoles(resourceTypes(t, "2-project-factory"), configuredRoles(t, "project-factory-rw"), projectFactoryNeeds) {
+	for _, p := range missingRoles(resourceTypes(t, "2-project-factory"), configuredRoles(t, "iac-pf-rw"), projectFactoryNeeds) {
 		t.Error(p)
 	}
 }
@@ -71,7 +71,7 @@ func missingRoles(types []string, held map[grantPlace][]string, needs map[string
 		}
 		for _, r := range roles {
 			if !slices.Contains(held[r.place], r.role) {
-				problems = append(problems, "resource type "+typ+": project-factory-rw doesn't hold "+r.role+" in config/gcp/org-setup/"+string(r.place))
+				problems = append(problems, "resource type "+typ+": iac-pf-rw doesn't hold "+r.role+" in config/gcp/org-setup/"+string(r.place))
 			}
 		}
 	}

@@ -1,3 +1,3 @@
 # Test configuration for the scenario "A role for a read-only identity is refused": next to
-# valid entries, bootstrap-ro gets a role on the seed project.
+# valid entries, iac-org-ro gets a role on the seed project.
 approver_github_id: '424242'
