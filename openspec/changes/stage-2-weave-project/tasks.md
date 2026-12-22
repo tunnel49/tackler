@@ -1,8 +1,8 @@
 ## 1. Test list
 
 - [x] 1.1 Scenario: The planning module holds only the planning credential
-- [ ] 1.2 Scenario: Each configured project is planned
-- [ ] 1.3 Scenario: The Weave project is configured
+- [x] 1.2 Scenario: Each configured project is planned
+- [x] 1.3 Scenario: The Weave project is configured
 - [ ] 1.4 Scenario: A new title updates in place
 - [ ] 1.5 Scenario: A project taken out is left untouched on GitHub
 - [ ] 1.6 Scenario: Projects are planned with no request to GitHub
