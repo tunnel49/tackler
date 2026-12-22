@@ -21,7 +21,7 @@ import (
 const TofuReleases = "https://github.com/opentofu/opentofu/releases/download"
 
 // NewOrgSettings are the new-organization run's settings (change bootstrap-runs-stage-0,
-// design.md Decision 2): the sweep's, plus the repository's and owner's GitHub IDs and the
+// design.md Decision 2): Settings, plus the repository's and owner's GitHub IDs and the
 // essential contacts' address (change bootstrap-whole-stage), which is never printed.
 type NewOrgSettings struct {
 	Settings
@@ -91,7 +91,7 @@ func getenv(environ []string, name string) string {
 	return value
 }
 
-// newOrgMain is the new-organization run (gcp-bootstrap with no argument).
+// newOrgMain is the new-organization run.
 func newOrgMain(runner run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
 	s, err := NewOrgSettingsFrom(environ)
 	if err != nil {

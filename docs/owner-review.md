@@ -588,3 +588,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   its Status options or an issue type, which are only forgotten: a view holds no items, only how
   they are shown. A new layout or grouping deletes the view and makes it again, as GitHub has no
   call that changes a grouping; its sort order and visible fields, set by hand, are lost with it.
+
+## Change remove-access-sweep
+
+- **The access sweep goes without having run** (tackler#277): it set the grants of accounts stage 0
+  is about to remove, and no longer found stage 0's key. What it would also have removed, main's
+  extra grants to the `plan` environment, is left to tackler#94.

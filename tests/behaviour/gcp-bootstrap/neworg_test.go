@@ -16,34 +16,15 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
-// Requirement: The program's argument names its job.
+// Requirement: The program takes no argument.
 
-// Scenario: An unknown argument stops it before any call
-func TestUnknownArgumentStopsBeforeAnyCall(t *testing.T) {
-	res := runNew(t, newOrg{args: []string{"sweep"}})
+// Scenario: An argument stops it before any call
+func TestAnArgumentStopsBeforeAnyCall(t *testing.T) {
+	res := runNew(t, newOrg{args: []string{"access"}})
 	exitNonZero(t, res.Result)
-	mentions(t, res.Result, "access")
-	mentionsFold(t, res.Result, "new organization")
+	mentionsFold(t, res.Result, "new organization", "no argument")
 	noCalls(t, res)
 	noDownload(t, res)
-}
-
-// Scenario: The sweep runs only when asked for
-func TestSweepRunsOnlyWhenAskedFor(t *testing.T) {
-	// The sweep's fixture answers too, so a sweep would find what to change.
-	first := append(readRules(mainOrg()), changeRules()...)
-	res := runNew(t, newOrg{project: seed, found: fromMain, first: first})
-	var changed []fakecli.Call
-	for _, c := range callsOf(res, "gcloud") {
-		for _, a := range c.Args {
-			if a == "add-iam-policy-binding" || a == "remove-iam-policy-binding" || a == "set-iam-policy" {
-				changed = append(changed, c)
-			}
-		}
-	}
-	if len(changed) > 0 {
-		t.Errorf("run with no argument, it added or removed %d grants, the first: %s", len(changed), changed[0].Line())
-	}
 }
 
 // Requirement: A new organization's run needs its settings.
@@ -711,8 +692,7 @@ func TestVariablesMatchWhatWasCreated(t *testing.T) {
 	}
 }
 
-// Requirement: The bootstrap program is tested without Google Cloud (the new-organization run;
-// the sweep's half is TestBootstrapTestsRunWithoutCredentials).
+// Requirement: The bootstrap program is tested without Google Cloud.
 
 // Scenario: The bootstrap tests run without credentials
 func TestNewOrgTestsRunWithoutCredentials(t *testing.T) {
@@ -742,7 +722,7 @@ func TestNewOrgTestsRunWithoutCredentials(t *testing.T) {
 	}
 }
 
-// Requirement: The bootstrap program changes one grant at a time.
+// Requirement: The bootstrap program changes objects only through stage code.
 
 // Scenario: The new-organization run changes objects only through stage 0's code
 func TestNewOrgRunChangesObjectsOnlyThroughStage0(t *testing.T) {

@@ -3,88 +3,12 @@
 ## Purpose
 
 What the one-time bootstrap program, run by hand by an organization admin in Cloud Shell, does.
-It has two jobs. Run with no argument, it sets up a new organization: it applies the whole of
-stage 0's own code, from a checked OpenTofu release, then moves the state into the new
-bucket, starts an empty state for each other stage that has none (and never touches one again),
-can preview all of that without changing anything, and picks up a stopped run safely.
-Run as `access`, it leaves the three read-only identities and the `plan` environment with the
-minimal access `stage-access` states and takes away what main gave them beyond it, one grant at
-a time; that job creates nothing.
+It sets up a new organization: it applies the whole of stage 0's own code, from a checked
+OpenTofu release, then moves the state into the new bucket, starts an empty state for each other
+stage that has none (and never touches one again), can preview all of that without changing
+anything, and picks up a stopped run safely.
 
 ## Requirements
-
-### Requirement: The bootstrap program leaves other access alone
-The access sweep (`gcp-bootstrap access`) SHALL add or remove no grant to any principal other than the three
-read-only identities and the repository's `plan` environment, and SHALL change no grant on any
-service account other than the three read-only identities.
-
-#### Scenario: Other identities and principals keep their grants
-- **WHEN** the access sweep runs against an organization set up from main
-- **THEN** every grant to `tackler-bootstrap-rw`, `tackler-resman-rw` and `tackler-workloads-rw`, to approved `apply` and `app-import` runs, to the admin groups and to every other principal is as it was before
-
-#### Scenario: The plan environment of another repository is not touched
-- **WHEN** the access sweep runs with the repository `example/tackler` against an organization where the `plan` environment of `example/other` lists the key ring
-- **THEN** that grant is as it was before
-
-### Requirement: The preview shows the changes and makes none
-With `PLAN=1`, the access sweep SHALL read what it reads in a run, print every grant a run
-would add or remove, each naming the role, the object, the member and any condition, end by
-saying how many changes a run would make, and change nothing. A run SHALL print the same lines
-for the changes it makes.
-
-#### Scenario: The preview lists the removals
-- **WHEN** the access sweep runs with `PLAN=1` against an organization set up from main
-- **THEN** it prints one line for each grant a run would remove from the three read-only identities and the `plan` environment, among them `roles/viewer` on the seed project, `roles/browser` on the organization, `roles/billing.viewer` on the billing account, `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, each read-only identity's first-state and lock grants, `tackler-resman-ro`'s read of `outputs/`, `roles/cloudkms.viewer` on the key ring, `roles/cloudkms.signer` on the read-only App's key and `roles/secretmanager.secretAccessor` on `gandi-read`
-- **AND** it ends by saying how many changes a run would make, and exits 0
-- **AND** it makes no call that changes anything in Google Cloud
-
-#### Scenario: The preview lists the additions
-- **WHEN** the access sweep runs with `PLAN=1` against an organization where none of the three read-only identities holds anything
-- **THEN** it prints one line for each of the grants a run would add, and makes no call that changes anything
-
-#### Scenario: The preview of minimal access shows no changes
-- **WHEN** the access sweep runs with `PLAN=1` against an organization where the access is already minimal
-- **THEN** it says there are no changes, exits 0 and makes no call that changes anything
-
-#### Scenario: A run prints what the preview showed
-- **WHEN** the access sweep runs without `PLAN=1` against an organization set up from main
-- **THEN** it prints the same change lines as the preview of that organization, and ends by saying how many changes it made
-
-### Requirement: The bootstrap program stops rather than guess
-The access sweep SHALL create nothing. It SHALL stop with a non-zero exit, naming the
-cause, when a setting it needs is missing, when a kept object it needs can't be found or is
-found more than once, when the custom role it grants is missing or allows more than listing
-keys and their versions, or when a read fails, and in those cases SHALL change nothing. A change that fails SHALL
-stop it before any further change.
-
-#### Scenario: A missing setting stops it before any call
-- **WHEN** the access sweep runs without `PROJECT`, `ORG` or `BILLING`
-- **THEN** it exits non-zero naming each missing setting, and calls nothing
-
-#### Scenario: A kept object that can't be found stops it
-- **WHEN** the access sweep runs against an organization without the key ring, without a key labelled `tackler-role=state-0-bootstrap`, `tackler-role=state-1-resman` or `tackler-role=state-2-workloads`, without a bucket labelled `tackler-role=state`, without a folder named `units`, or without `tackler-bootstrap-ro`, `tackler-resman-ro` or `tackler-workloads-ro`
-- **THEN** it exits non-zero naming the missing object, creates nothing and changes nothing
-
-#### Scenario: A kept object found twice stops it
-- **WHEN** the access sweep runs against an organization with two buckets labelled `tackler-role=state`, or with two folders named `units`
-- **THEN** it exits non-zero naming both, and changes nothing
-
-#### Scenario: A missing key listing role stops it
-- **WHEN** the access sweep runs against an organization whose seed project has no custom role `tacklerKeyLister`, or has it deleted
-- **THEN** it exits non-zero saying that stage 0 must be applied first, which creates that role
-- **AND** it creates nothing and changes nothing
-
-#### Scenario: A key listing role that allows more stops it
-- **WHEN** the access sweep runs against an organization whose custom role `tacklerKeyLister` holds a permission other than `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them
-- **THEN** it exits non-zero naming that permission, and changes nothing
-
-#### Scenario: A failed read stops it before any change
-- **WHEN** reading the organization's access fails while the access sweep runs against an organization set up from main
-- **THEN** it exits non-zero with the cause and changes nothing, not even the grants on objects it read before
-
-#### Scenario: A failed change stops it
-- **WHEN** removing a grant fails while the access sweep runs against an organization set up from main
-- **THEN** it exits non-zero naming that grant and makes no further change
 
 ### Requirement: The bootstrap program is tested without Google Cloud
 The bootstrap program's behaviour SHALL be tested by running the built program against a fake
@@ -94,86 +18,7 @@ no download from the internet.
 
 #### Scenario: The bootstrap tests run without credentials
 - **WHEN** the behaviour tests run with no Google credential in the environment and no network
-- **THEN** the bootstrap program's tests of both jobs run against the fake `gcloud` and the fake `tofu` and pass
-
-### Requirement: Each read-only identity ends with its stage access and no more
-After an access sweep, each read-only identity `tackler-<name>-ro` SHALL be able to
-read and list the objects under its own stage's prefix in the state bucket and read the values
-handed on to its stage (`outputs/0-bootstrap.json` for stage 1, `outputs/` for stage 2), and
-use its own stage's state key.
-It SHALL hold no other grant on the seed project, the organization, the billing account, the
-`units` folder, the key ring and keys, the bucket, the Gandi secrets or the three accounts.
-
-#### Scenario: An organization set up from main loses the read-only identities' extra access
-- **WHEN** the access sweep runs against an organization set up from main
-- **THEN** afterwards `tackler-bootstrap-ro` holds no role on the seed project, the organization or the billing account, and `tackler-resman-ro` holds no role on the `units` folder
-- **AND** none of the three can create its stage's `default.tfstate` or use its stage's `default.tflock`
-- **AND** `tackler-resman-ro` can no longer read the objects under `outputs/` other than `outputs/0-bootstrap.json`
-- **AND** each still reads the objects under its own stage's prefix (`0-bootstrap/`, `1-resman/`, `2-workloads/`), lists the state bucket's object names through that read only, and encrypts and decrypts with the key labelled `tackler-role=state-<stage>` of its own stage
-- **AND** `tackler-resman-ro` reads the object `outputs/0-bootstrap.json`, and `tackler-workloads-ro` still reads the objects under `outputs/`
-
-#### Scenario: Missing stage access is given
-- **WHEN** the access sweep runs against an organization where none of the three read-only identities holds anything
-- **THEN** afterwards each may read the objects under its own stage's prefix in the state bucket, list the bucket's object names, and encrypt and decrypt with its own stage's state key, `tackler-resman-ro` may read the object `outputs/0-bootstrap.json` and `tackler-workloads-ro` may read the objects under `outputs/`
-- **AND** none of them holds anything else
-
-#### Scenario: Any other grant naming a read-only identity is removed
-- **WHEN** the access sweep runs against an organization where `tackler-bootstrap-ro` also signs with the read-only App's key, reads `gandi-write`, lists the key ring and reads the bucket's objects under `1-resman/`, `tackler-resman-ro` also encrypts and decrypts with stage 0's state key and `tackler-workloads-ro` also holds `roles/viewer` on the `units` folder
-- **THEN** afterwards they hold none of those six grants
-
-#### Scenario: Minimal access is left as it is
-- **WHEN** the access sweep runs against an organization where the three read-only identities and the `plan` environment already hold exactly their minimal access
-- **THEN** it changes nothing and says there are no changes
-
-### Requirement: The plan environment ends able to act as the read-only identities and list the keys, and holding nothing else
-After a run of the access sweep, a run in the repository's `plan` environment SHALL be able
-to act as each of the three read-only identities and hold the seed project's custom role
-`tacklerKeyLister` on the key ring, and SHALL hold no other grant on the seed project, the
-organization, the billing account, the `units` folder, the key ring or its keys, the state
-bucket, `gandi-read`, `gandi-write` or a read-only identity's account.
-
-#### Scenario: Main's extra grants to the plan environment are removed
-- **WHEN** the access sweep runs against an organization set up from main
-- **THEN** afterwards the `plan` environment no longer holds `roles/cloudkms.viewer` on the key ring, can't sign with the read-only App's key and can't read `gandi-read`
-- **AND** it holds `tacklerKeyLister` on the key ring
-- **AND** it still may act as `tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`
-
-#### Scenario: The plan environment is let act as the read-only identities
-- **WHEN** the access sweep runs against an organization where the `plan` environment may act as none of the three read-only identities
-- **THEN** afterwards it may act as each of them
-
-#### Scenario: The plan environment is given the key listing
-- **WHEN** the access sweep runs against an organization where the `plan` environment holds nothing on the key ring
-- **THEN** afterwards it holds `tacklerKeyLister` on the key ring and nothing else there
-
-### Requirement: The bootstrap program changes one grant at a time
-Each change the access sweep makes SHALL add or remove exactly one grant (one role, one
-member, one condition on one object). The new-organization run SHALL make no changing `gcloud`
-call of its own: only OpenTofu changes objects, through stage 0's code and the empty states it
-starts for the other stages. Neither SHALL ever replace a whole access policy or a whole object.
-
-#### Scenario: A run adds and removes single grants only
-- **WHEN** the access sweep runs without `PLAN=1` against an organization set up from main
-- **THEN** every changing call it makes adds or removes one grant, one call per change line it prints
-- **AND** it makes no call that sets a whole access policy
-
-#### Scenario: The new-organization run changes objects only through stage 0's code
-- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
-- **THEN** every `gcloud` call it makes only reads, and it makes no call that sets a whole access policy
-
-### Requirement: The program's argument names its job
-Run with no argument, the bootstrap program SHALL set up a new organization (the
-new-organization run). Run with the argument `access`, it SHALL do the access sweep. With any
-other argument it SHALL exit non-zero naming the two jobs, and SHALL call nothing.
-
-#### Scenario: An unknown argument stops it before any call
-- **WHEN** the bootstrap program runs with the argument `sweep`
-- **THEN** it exits non-zero naming the new-organization run (no argument) and `access`
-- **AND** it calls neither `gcloud` nor `tofu` and downloads nothing
-
-#### Scenario: The sweep runs only when asked for
-- **WHEN** the bootstrap program runs with no argument against an organization set up from main
-- **THEN** no grant to the three read-only identities or the `plan` environment is added or removed
+- **THEN** the bootstrap program's tests run against the fake `gcloud` and the fake `tofu` and pass
 
 ### Requirement: A new organization's run needs its settings
 The new-organization run SHALL need `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (these
@@ -400,3 +245,21 @@ environment, never as an argument, and SHALL never print it.
 #### Scenario: The alert address stays out of the output and the arguments
 - **WHEN** the new-organization run runs without `PLAN=1` against a new organization
 - **THEN** no output of the run holds the alert address, and no call's argument holds it
+
+### Requirement: The bootstrap program changes objects only through stage code
+The new-organization run SHALL make no changing `gcloud` call of its own: only OpenTofu changes
+objects, through stage 0's code and the empty states it starts for the other stages. It SHALL
+never replace a whole access policy or a whole object.
+
+#### Scenario: The new-organization run changes objects only through stage 0's code
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
+- **THEN** every `gcloud` call it makes only reads, and it makes no call that sets a whole access policy
+
+### Requirement: The program takes no argument
+The bootstrap program SHALL have one job, setting up a new organization, and SHALL take no
+argument. With any argument it SHALL exit non-zero saying so, and SHALL call nothing.
+
+#### Scenario: An argument stops it before any call
+- **WHEN** the bootstrap program runs with the argument `access`
+- **THEN** it exits non-zero, saying that it sets up a new organization and takes no argument
+- **AND** it calls neither `gcloud` nor `tofu` and downloads nothing

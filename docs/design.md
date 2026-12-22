@@ -58,9 +58,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `storage.buckets.list`, on the seed project; a stage's state place is found by label, spec
   `state-move`), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
-  `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
-  bootstrap program's access sweep removes that viewer role afterwards (it grants
-  `tacklerKeyLister` first).
+  `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
+  that role may still be granted (tackler#94).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -119,8 +118,8 @@ a first state and the lock, the `plan` environment's key ring viewer role (only 
 is kept, through `tacklerKeyLister`), its signer role on
 the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of all of
 `outputs/` (it reads only `outputs/0-bootstrap.json`).
-Grants main made stay in Google Cloud until removed at the cut-over: those of the three `-ro`
-identities and of the `plan` environment by the bootstrap program's access sweep (below), the rest by the owner
+Grants main made stay in Google Cloud until removed: those of the three `-ro` identities go with
+the accounts (tackler#176), those of the `plan` environment are tackler#94's, the rest the owner's
 (`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
@@ -992,8 +991,8 @@ Two outcomes:
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud and tofu through
 `internal/run`) is the one-time program an organization admin runs by hand in Cloud Shell, from a
 shallow clone (`docs/bootstrap.md`). It is the run allowed to change Google Cloud outside any
-stage's state. Two jobs: with no argument the **new-organization run**, with `access` the
-**access sweep**; any other argument prints usage and exits 2 before any call.
+stage's state. It has one job, the **new-organization run**, and takes no argument: any prints
+the usage and exits 2 before any call.
 
 ### New-organization run
 
@@ -1066,44 +1065,6 @@ read.
   <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
   No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
-
-### Access sweep (`access`)
-
-For an organization set up from main, at the cut-over:
-
-- **Four members, exactly:** `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-workloads-ro`
-  and the repository's `plan` environment (`principalSet://…/attribute.repo_env/<repo>:plan`, the
-  pool from the seed project's number). Wanted (the stage table is written once in
-  `internal/bootstrap`): each `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
-  `tackler-role=state-<n>-<name>` and its `objectViewer` on the bucket with the `<n>-<name> only`
-  prefix-only condition (no bucket listing), `tackler-resman-ro`'s `outputs/0-bootstrap.json
-  only` read of that one object, `tackler-workloads-ro`'s `outputs only` read, `plan`'s `serviceAccountTokenCreator` on each `-ro` account and the custom role
-  `projects/<seed>/roles/tacklerKeyLister` on the ring: character for character stage 0's
-  grants, so stage 0 holds them unchanged.
-- **A sweep:** every other binding naming one of the four on the policies it reads (seed project,
-  organization, billing account, folder `units`, key ring, every key in it, state bucket,
-  `gandi-read`, `gandi-write`, the three `-ro` accounts) is removed; a binding is role, member
-  and condition. Other members are never touched, and no `-rw` account's policy is read.
-- **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
-  describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
-  but `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or one of those missing,
-  stops it naming them), finds the ring
-  (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
-  folder `units` (by name under the organization, as main did), reads every policy, and only then
-  changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account
-  stops it with nothing changed. It creates nothing. Missing Gandi secrets are skipped.
-- **Changes:** one `add-`/`remove-iam-policy-binding` call per binding, all additions first, then
-  all removals (so `plan` gets `tacklerKeyLister` before it loses main's `roles/cloudkms.viewer`);
-  never `set-iam-policy` or any whole-policy or whole-object call; `--condition=None` for
-  unconditional bindings on the project, the organization, the folder and the bucket; a
-  condition holding a comma goes through `--condition-from-file`. A failed change stops the run.
-- **Preview:** `PLAN=1` reads the same, prints each change (`  ± <role> on <kind> <id>: <member>`,
-  plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
-  same lines; endings and wording are main's.
-- **Not its job:** what main's program created now comes from stage 0's code through the
-  new-organization run; org policies come with stage 0's organization baseline.
-- **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
-  before that it stops on the missing role.
 
 ## GitHub provider (spec: `github-provider`)
 
@@ -1470,10 +1431,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
   each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
-- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`): the sweep's (run with
-  `access`) answer the fake `gcloud`'s reads from a fixture of policies, "an organization set up
-  from main", and read the outcome by replaying the recorded `add-`/`remove-iam-policy-binding`
-  calls on it; a preview scripts no changing call. The new-organization run's run in a fixture
+- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`) run in a fixture
   clone (stage 0, `config/`, an `action.yaml` pinning a stand-in release) with a temporary
   `HOME`; the release is a stand-in (`fakecli.TofuArchive`: a `.tar.gz` holding
   `fakecli.StandInTofu`), served by an `httptest` server that `TACKLER_TOFU_RELEASES` names,

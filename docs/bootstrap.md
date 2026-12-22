@@ -2,20 +2,14 @@
 
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`; spec
 `openspec/specs/bootstrap-program`) is the one-time program an organization admin runs by hand
-in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's state. It has
-two jobs, named by its argument:
+in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's state. It sets
+up a new organization (below), one that has only the seed project, billing and your access: it
+applies the whole of stage 0's own code once, as Fabric FAST's first run does, moves stage 0's
+state into the new state bucket and prints the repository variables, so that Plan and Apply take
+stage 0 over.
 
-- **no argument: set up a new organization** (below). For an organization that has only the
-  seed project, billing and your access: it applies the whole of stage 0's own code once, as
-  Fabric FAST's first run does, moves stage 0's state into the new state bucket and prints the
-  repository variables, so that Plan and Apply take stage 0 over.
-- **`access`: the access sweep**, a cut-over job for an organization set up from main (waits for
-  adoption, tunnel49/tackler#48): it leaves the three read-only identities and the `plan`
-  environment with exactly stage 0's minimal access.
-
-Any other argument prints the usage and stops before any call. Either job run on the wrong
-organization stops before changing anything: the new-organization run refuses an organization
-that already has Tackler's objects, and the sweep stops on the missing key ring.
+It takes no argument: any prints the usage and stops before any call. Run on an organization
+that already has Tackler's objects, it stops before changing anything.
 
 ## Setting up a new organization
 
@@ -367,89 +361,3 @@ object changed since it was described, or the description was wrong: describe it
 in a new pull request (a normal one when it changes the description already there: a
 maintenance pull request only adds new files), then Plan and Apply again. If Apply says the
 new plan imports another object, or a sealed one with another ID, run Setup · Plan again.
-
-## The access sweep (`gcp-bootstrap access`)
-
-### What the sweep does
-
-Only the access of four members (design.md, "Bootstrap program"), on an organization set up
-from main:
-
-- **`tackler-bootstrap-ro`, `tackler-resman-ro` and `tackler-workloads-ro`** each end with
-  exactly their stage access: read the objects under their own stage's prefix (`0-bootstrap/`,
-  `1-resman/`, `2-workloads/`) in the state bucket (and list the bucket's object names, which OpenTofu's init needs),
-  and encrypt and decrypt with their own stage's state key (the key labelled
-  `tackler-role=state-<n>-<name>`). `tackler-resman-ro` also reads the object stage 0 hands on,
-  `outputs/0-bootstrap.json` (given if missing, with stage 0's condition), and nothing else under
-  `outputs/`; `tackler-workloads-ro` also reads `outputs/`.
-- **The `plan` environment** of the repository ends able to act as the three read-only
-  identities and holding the custom role `tacklerKeyLister` (only `cloudkms.cryptoKeys.list` and
-  `cloudkms.cryptoKeyVersions.list`) on the key ring.
-
-Every other grant naming one of them on the seed project, the organization, the billing
-account, the `units` folder, the key ring and its keys, the state bucket, `gandi-read`,
-`gandi-write` and the three read-only accounts is removed: `tackler-bootstrap-ro`'s thirteen
-viewer roles, every read-only identity's first-state and lock grants and its read that also
-lists the bucket (replaced by the prefix-only one), `tackler-resman-ro`'s read of all of `outputs/` and
-its `roles/browser` and `roles/iam.securityReviewer` on the `units` folder, the `plan`
-environment's `roles/cloudkms.viewer` on the ring, its signing with the read-only App's key and
-its `gandi-read` access. Nothing else is touched: the read-write identities, approved runs, the
-admin groups and every other principal. Each change adds or removes one grant; the program never
-replaces a whole policy. Main's viewer roles of `tackler-workloads-ro` on the unit folders inside
-`units` (stage 1 no longer grants them) are not among them: the owner removes those at the
-cut-over.
-
-It **creates nothing**, `tacklerKeyLister` included: stage 0 creates that role. It stops,
-changing nothing, when a setting is missing; when the key ring, a stage's state key, the state
-bucket, the folder `units` or a read-only account can't be found or is found twice; when
-`tacklerKeyLister` is missing or deleted (apply stage 0 first) or allows any permission but
-`cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or lacks one of them; or when any read fails. A change that fails stops it before the next
-one; run it again after fixing the cause, it picks up from what exists.
-
-### When to run it: at the cut-over, after stage 0's first apply
-
-It removes grants main's own Plan, drift check and stage 1 need. Run it only once the rebuild
-has replaced main (the cut-over, `docs/owner-review.md`), in this order:
-
-1. The rebuild's Plan replaces main's. It lists the keys with main's `roles/cloudkms.viewer` on
-   the ring, which the `plan` environment still holds.
-2. The rebuild's Apply takes over stage 0 and applies it: that creates `tacklerKeyLister` and
-   grants it to the `plan` environment.
-3. The sweep, first with `PLAN=1`, then for real. Run earlier, it stops on the missing role.
-   It adds before it removes, so the `plan` environment never loses the key listing.
-
-### How to run the sweep
-
-Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
-toolchain from `go.mod`, checked against Go's checksum database). The repository is private, so
-sign in to GitHub for the clone only:
-
-```
-export GH_CONFIG_DIR=$(mktemp -d)
-export GIT_CONFIG_GLOBAL=$(mktemp)
-gh auth setup-git --hostname github.com --force
-gh auth login --hostname github.com --git-protocol https --web --expiring
-gh repo clone tunnel49/tackler -- --depth 1
-gh auth logout --hostname github.com
-cd tackler
-export PROJECT=$(gcloud config get-value project)
-export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
-export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
-echo "project $PROJECT, organization $ORG, billing $BILLING"
-PLAN=1 go run ./cmd/gcp-bootstrap access
-```
-
-The three `export` lines read the settings from Google (as on main); if one is empty the
-program stops before any call. `REPO` defaults to `tunnel49/tackler`.
-
-`PLAN=1` only reads and prints every grant a run would add (`+`) or remove (`-`), under a
-heading per object, each naming the role, the object, the member and any condition title, and
-ends with how many changes a run would make. Read the removals. Then run it:
-
-```
-go run ./cmd/gcp-bootstrap access
-```
-
-It prints the same lines as it makes each change (all additions first, then the removals) and
-ends with `<n> changes made.`; run again, it says `No changes: everything already matches.`
-To undo, grant back by hand from the preview's lines.
