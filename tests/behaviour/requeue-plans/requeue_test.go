@@ -207,9 +207,9 @@ func withApply(t *testing.T) *githubapi.Server {
 	return api
 }
 
-// cancelledPlan adds a cancelled Plan run id, created at created.
+// cancelledPlan adds a cancelled Plan run id on main, created at created.
 func cancelledPlan(api *githubapi.Server, id int64, created string) {
-	api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, Status: "completed", Conclusion: "cancelled",
+	api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, HeadBranch: "main", Status: "completed", Conclusion: "cancelled",
 		CreatedAt: created, StartedAt: created})
 }
 
@@ -264,15 +264,30 @@ func TestPlanRunsThatArrivedAfterTheApplyStartedAreRerun(t *testing.T) {
 	cancelledPlan(api, 12, "2026-12-20T09:58:00Z")
 	cancelledPlan(api, 14, "2026-12-20T10:00:40Z")
 	cancelledPlan(api, 15, applyStart)
-	api.SetRun(repo, githubapi.Run{ID: 13, Path: planPath, Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T09:59:00Z"})
-	api.SetRun(repo, githubapi.Run{ID: 16, Path: planPath, Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T10:01:00Z"})
-	api.SetRun(repo, githubapi.Run{ID: 18, Path: planPath, Status: "pending", CreatedAt: "2026-12-20T10:02:00Z"})
+	api.SetRun(repo, githubapi.Run{ID: 13, Path: planPath, HeadBranch: "main", Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T09:59:00Z"})
+	api.SetRun(repo, githubapi.Run{ID: 16, Path: planPath, HeadBranch: "main", Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T10:01:00Z"})
+	api.SetRun(repo, githubapi.Run{ID: 18, Path: planPath, HeadBranch: "main", Status: "pending", CreatedAt: "2026-12-20T10:02:00Z"})
 	res := runRequeue(t, api, requeue{})
 	if res.Code != 0 {
 		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	sameRuns(t, rerun(t, api), "14", "15", "16")
 	mentions(t, res.Stdout, "14", "15", "16")
+}
+
+// Scenario: Another branch's Plan run is not re-run
+func TestAnotherBranchsPlanRunIsNotRerun(t *testing.T) {
+	api := withApply(t)
+	cancelledPlan(api, 15, "2026-12-20T10:00:50Z")
+	api.SetRun(repo, githubapi.Run{ID: 14, Path: planPath, HeadBranch: "feature", Status: "completed", Conclusion: "success", CreatedAt: "2026-12-20T10:00:40Z"})
+	res := runRequeue(t, api, requeue{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, rerun(t, api), "15")
+	if strings.Contains(res.Stdout, "14") {
+		t.Errorf("stdout names run 14:\n%s", res.Stdout)
+	}
 }
 
 // --- Requirement: GitHub's refusal stops requeue-plans with GitHub's own message ---

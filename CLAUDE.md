@@ -230,10 +230,10 @@ differences and the plan: tackler#153.
   `github-actions[bot]`, labelled `tackler:manual` once the label exists; no file: the issue is
   left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
-  `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
+  `tackler-state` at job level: cancels every Setup · Plan run of `main` that hasn't finished, a 409 is
   passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/requeue-plans`
   (run by Apply's job `apply` right after `require-operator`, once it holds `tackler-state`,
-  which Plan and Apply share with `queue: max`: re-runs the Plan runs created since this Apply
+  which Plan and Apply share with `queue: max`: re-runs `main`'s Plan runs created since this Apply
   (`GITHUB_RUN_ID`) started that have finished, so they run after it; spec `requeue-plans`),
   logic in `internal/planrequeue`; `cmd/sweep-branches` (run by
   `.github/workflows/sweep-branches.yaml` after every push to `main`, daily and by hand, with

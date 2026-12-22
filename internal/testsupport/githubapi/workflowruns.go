@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// The workflow run paths: a workflow's runs listed by status or conclusion, as GitHub lists
-// GET /repos/{owner}/{repo}/actions/workflows/{file}/runs?status=…; a run's cancel,
+// The workflow run paths: a workflow's runs listed by status or conclusion and by branch, as GitHub lists
+// GET /repos/{owner}/{repo}/actions/workflows/{file}/runs?status=…&branch=…; a run's cancel,
 // POST /repos/{owner}/{repo}/actions/runs/{id}/cancel, answered 202 and the run completed and
 // cancelled, or 409 for a run that has already completed; and a run's re-run,
 // POST /repos/{owner}/{repo}/actions/runs/{id}/rerun, answered 201 and the run queued again, or
@@ -28,7 +28,7 @@ func (s *Server) serveWorkflowRuns(w http.ResponseWriter, r *http.Request) bool 
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return true
 		}
-		s.listWorkflowRuns(w, m[1], ".github/workflows/"+m[2], r.URL.Query().Get("status"))
+		s.listWorkflowRuns(w, m[1], ".github/workflows/"+m[2], r.URL.Query().Get("status"), r.URL.Query().Get("branch"))
 		return true
 	}
 	if m := cancelPath.FindStringSubmatch(r.URL.Path); m != nil {
@@ -52,12 +52,12 @@ func (s *Server) serveWorkflowRuns(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-func (s *Server) listWorkflowRuns(w http.ResponseWriter, repo, path, status string) {
+func (s *Server) listWorkflowRuns(w http.ResponseWriter, repo, path, status, branch string) {
 	s.mu.Lock()
 	var runs []Run
 	for key, run := range s.runs {
 		if strings.HasPrefix(key, repo+"/") && !strings.Contains(strings.TrimPrefix(key, repo+"/"), "/") &&
-			run.Path == path && (status == "" || run.Status == status || run.Conclusion == status) {
+			run.Path == path && (branch == "" || run.HeadBranch == branch) && (status == "" || run.Status == status || run.Conclusion == status) {
 			runs = append(runs, run)
 		}
 	}

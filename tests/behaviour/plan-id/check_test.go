@@ -243,8 +243,18 @@ func TestTheRunIsNotAPlanRun(t *testing.T) {
 // Scenario: The run did not plan main
 func TestTheRunDidNotPlanMain(t *testing.T) {
 	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadBranch = "feature" })})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
+}
+
+// Scenario: A branch's run planned other files than main has
+func TestABranchsRunPlannedOtherFilesThanMainHas(t *testing.T) {
+	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) {
+		r.HeadBranch, r.HeadSHA, r.HeadTree = "feature", otherCommit, otherTree
+	})})
 	msg := refusedCheck(t, res, "")
-	mentions(t, msg, "run 555 did not plan main", "feature")
+	mentions(t, msg, "main has other files than plan run 555 planned on branch feature", "222233334444", "bbbbccccdddd",
+		"merge the branch first, or apply the plan ID of main's own Setup · Plan run")
 }
 
 // Scenario: The run was not started by a merge or by hand
@@ -253,7 +263,7 @@ func TestTheRunWasNotStartedByAMergeOrByHand(t *testing.T) {
 		t.Run(event, func(t *testing.T) {
 			res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.Event = event })})
 			msg := refusedCheck(t, res, "")
-			mentions(t, msg, "run 555 was not started by a merge to main or by hand", event)
+			mentions(t, msg, "run 555 was not started by a push or by hand", event)
 		})
 	}
 }
