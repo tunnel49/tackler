@@ -39,3 +39,25 @@ func TestTheCheckFollowsTheTitleAndDescription(t *testing.T) {
 		t.Errorf("the job has %q, want only %q", got, want)
 	}
 }
+
+// Scenario: The check can only read
+func TestTheCheckCanOnlyRead(t *testing.T) {
+	_, lines := read(t, prTitleWorkflow)
+	perms := topLevel(lines, "permissions")
+	if perms < 0 {
+		t.Fatal("no permissions:, so the token has the repository's default ones")
+	}
+	if got := strings.Join(keys(children(lines, perms)), ","); got != "issues,pull-requests" {
+		t.Errorf("permissions for %s, want issues and pull-requests alone", got)
+	}
+	for _, p := range children(lines, perms) {
+		if p.value != "read" {
+			t.Errorf("%s: %s, want read", p.key, p.value)
+		}
+	}
+	for _, l := range lines {
+		if l.key == "secrets" || strings.Contains(l.text, "secrets.") {
+			t.Errorf("line %d passes a secret: %s", l.n, l.text)
+		}
+	}
+}
