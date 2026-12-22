@@ -10,18 +10,16 @@ The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
 service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
-`iac-github-*`. Without a state place of its own (next)
-a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
-`tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
+`iac-github-*`. Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
-A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
-change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
+Every stage names its state place in `tofu/<stage>/state-place.json` (spec `state-move`,
+changes `stage-state-move` and `places-always-named`; without the file Plan and Apply stop before any call; `2-project-factory` names its FAST place, the managed folder
 `2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
 under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-github` the managed folder
-`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label (`state` is
-`STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
+`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label,
+a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
 as its `-ro` and seals the move (`move`: `from`, `to` in the record; `plan-id open` hands them on
@@ -697,8 +695,7 @@ the Apply.
   Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
 - **Starting a later stage's state (after stage 0 only):** once stage 0 is applied, each later
-  stage with a directory is looked for at its own place (its `state-place.json`, or the state
-  bucket under its name), as its own read-write account, and, when that holds no state, at the
+  stage with a directory is looked for at its own place (its `state-place.json`), as its own read-write account, and, when that holds no state, at the
   place it moves `from`, as that place's read-write account (change `stage-0-state-to-iac-org`:
   stage 0's own account, `iac-org-rw` once it moves, reads no other stage's state). A stage
   with no state at either gets its empty state, as the bootstrap run starts one: in a temporary

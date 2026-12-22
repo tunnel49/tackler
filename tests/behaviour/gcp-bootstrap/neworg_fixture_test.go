@@ -147,6 +147,7 @@ func prepareClone(root, sum string) func(t testing.TB, dir string) {
 		copyTree(t, root, "tofu/0-org-setup", dir)
 		copyTree(t, root, "config", dir)
 		copyTree(t, root, "tofu/2-project-factory/state-place.json", dir)
+		copyTree(t, root, "tofu/2-github/state-place.json", dir)
 		action := ".github/actions/install-toolchain/action.yaml"
 		data, err := os.ReadFile(filepath.Join(root, action))
 		if err != nil {
@@ -220,6 +221,8 @@ type newOrg struct {
 	serve []byte
 	// plant are files written into the clone (path from its top -> content).
 	plant map[string]string
+	// lack are files left out of the clone.
+	lack []string
 }
 
 // newRun is what a new-organization run gave.
@@ -498,6 +501,11 @@ func runNew(t *testing.T, r newOrg) newRun {
 		Unset: append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
 		Prepare: func(t testing.TB, dir string) {
 			prepareClone(root, sum)(t, dir)
+			for _, rel := range r.lack {
+				if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for rel, content := range r.plant {
 				p := filepath.Join(dir, filepath.FromSlash(rel))
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

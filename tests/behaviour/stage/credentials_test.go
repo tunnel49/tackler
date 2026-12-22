@@ -261,7 +261,7 @@ func stage2Rules(s stage2) []fakecli.Rule {
 	for _, role := range appRoles {
 		ring = append(ring, ringKey{s.key(role), "app-" + role})
 	}
-	rules = append(rules, listing(ring))
+	rules = append(rules, listing(ring), bucketListing)
 	return append(rules, accessRules()...)
 }
 
@@ -317,6 +317,7 @@ func startStage2(t *testing.T, s stage2) s2result {
 	for k, v := range s.files {
 		files[k] = v
 	}
+	withPlaces(files)
 	for _, f := range s.remove {
 		delete(files, f)
 	}
@@ -1056,7 +1057,7 @@ func TestNoWriteAccessIsSaidToo(t *testing.T) {
 func TestStage2IsAppliedWithItsReadWriteAccess(t *testing.T) {
 	res := startStage2(t, stage2{})
 	wantStage2Applied(t, res)
-	reads := calls(res.Result, "gcloud", "storage")
+	reads := calls(res.Result, "gcloud", "storage", "objects")
 	if len(reads) == 0 {
 		t.Errorf("the state of stage 2-github was not read; calls:\n%s", callList(res.Result))
 	}
