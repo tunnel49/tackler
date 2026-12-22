@@ -345,6 +345,26 @@ func TestServesAndEditsARepositorysSettings(t *testing.T) {
 	}
 }
 
+func TestServesAndEditsWhoMayOpenPullRequests(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	if _, body := get(t, repo, "t"); !strings.Contains(body, `"pull_request_creation_policy":"all"`) {
+		t.Errorf("body %s, want the policy all, as a new repository has it", body)
+	}
+	code, body := do(t, http.MethodPatch, repo, "t", `{"pull_request_creation_policy":"collaborators_only"}`)
+	if code != http.StatusOK || !strings.Contains(body, `"pull_request_creation_policy":"collaborators_only"`) {
+		t.Errorf("status = %d, body %s, want the policy collaborators_only", code, body)
+	}
+	if code, _ := do(t, http.MethodPatch, repo, "t", `{"pull_request_creation_policy":"nobody"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a policy GitHub doesn't have: status %d, want 422", code)
+	}
+	if got := api.RepoSettings("tunnel49/tackler").PullRequestCreationPolicy; got != "collaborators_only" {
+		t.Errorf("the policy is %q, want collaborators_only", got)
+	}
+}
+
 func TestHideMergeSettingsLeavesThemOutOfTheRepository(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{DeleteBranchOnMerge: true})

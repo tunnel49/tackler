@@ -18,7 +18,8 @@ tackler#282.
 ### New Capabilities
 
 ### Modified Capabilities
-- `github-provider`: adds "Who may open pull requests is set where configured"; modifies
+- `github-provider`: adds "Who may open pull requests is set where configured", "A policy Tackler hasn't
+  set is planned without reading it" and "A policy that isn't configured is left as it is"; modifies
   "Repository settings are imported as GitHub has them" and "The provider is Tackler's own and
   offers its seven resources only" (the new attribute).
 - `github-repo-settings`: modifies "Stage 2 plans the configured repository settings".

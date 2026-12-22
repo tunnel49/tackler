@@ -21,9 +21,10 @@ import (
 type settingsResource struct{ c *client }
 
 type settingsModel struct {
-	ID                  types.String `tfsdk:"id"`
-	Repository          types.String `tfsdk:"repository"`
-	DeleteBranchOnMerge types.Bool   `tfsdk:"delete_branch_on_merge"`
+	ID                        types.String `tfsdk:"id"`
+	Repository                types.String `tfsdk:"repository"`
+	DeleteBranchOnMerge       types.Bool   `tfsdk:"delete_branch_on_merge"`
+	PullRequestCreationPolicy types.String `tfsdk:"pull_request_creation_policy"`
 }
 
 func newSettingsResource() resource.Resource { return &settingsResource{} }
@@ -53,6 +54,8 @@ func (*settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"delete_branch_on_merge": schema.BoolAttribute{Required: true},
+			// Who may open pull requests: all or collaborators_only. Not set: left as it is.
+			"pull_request_creation_policy": schema.StringAttribute{Optional: true},
 		},
 	}
 }
@@ -65,25 +68,32 @@ func (r *settingsResource) Configure(_ context.Context, req resource.ConfigureRe
 
 // Create sets the settings on the existing repository (set).
 func (r *settingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	resp.Diagnostics.Append(r.set(ctx, req.Plan, &resp.State)...)
+	resp.Diagnostics.Append(r.set(ctx, settingsModel{}, req.Plan, &resp.State)...)
 }
 
-// set writes the planned settings to the repository and records them in state: one PATCH
-// holding only them, which GitHub answers 404 for a repository that doesn't exist, so no
-// repository is ever made.
-func (r *settingsResource) set(ctx context.Context, plan tfsdk.Plan, state *tfsdk.State) diag.Diagnostics {
+// set writes the planned settings that differ from those recorded to the repository and records
+// them in state: one PATCH holding only them, which GitHub answers 404 for a repository that
+// doesn't exist, so no repository is ever made.
+func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan tfsdk.Plan, state *tfsdk.State) diag.Diagnostics {
 	var m settingsModel
 	diags := plan.Get(ctx, &m)
 	if diags.HasError() {
 		return diags
 	}
-	repo := m.Repository.ValueString()
-	_, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &github.Repository{
-		DeleteBranchOnMerge: github.Ptr(m.DeleteBranchOnMerge.ValueBool()),
-	})
-	if err != nil {
-		diags.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
-		return diags
+	var changed github.Repository
+	if !m.DeleteBranchOnMerge.Equal(recorded.DeleteBranchOnMerge) {
+		changed.DeleteBranchOnMerge = m.DeleteBranchOnMerge.ValueBoolPointer()
+	}
+	if !m.PullRequestCreationPolicy.Equal(recorded.PullRequestCreationPolicy) {
+		changed.PullRequestCreationPolicy = m.PullRequestCreationPolicy.ValueStringPointer()
+	}
+	// Nothing to write when a policy was only taken out of the configuration.
+	if changed.DeleteBranchOnMerge != nil || changed.PullRequestCreationPolicy != nil {
+		repo := m.Repository.ValueString()
+		if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &changed); err != nil {
+			diags.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
+			return diags
+		}
 	}
 	m.ID = m.Repository
 	return append(diags, state.Set(ctx, &m)...)
@@ -118,13 +128,23 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 			"GitHub doesn't show delete_branch_on_merge of "+r.c.owner+"/"+repo+" to this token (it shows merge settings only to a token with the contents permissions), so it can't be imported. The resource creates nothing: declare it without an import and Apply sets it.")
 		return
 	}
+	// A policy the state doesn't record isn't read: either none is configured, or Apply is about
+	// to set it, and its plan has to agree with Plan's, which reads the state only.
+	if !m.PullRequestCreationPolicy.IsNull() && got.PullRequestCreationPolicy != nil {
+		m.PullRequestCreationPolicy = types.StringValue(*got.PullRequestCreationPolicy)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Update sets the changed settings back as configured, with the same one PATCH as Create:
-// delete_branch_on_merge is the only setting, and a change of repository replaces the resource.
+// Update sets the settings that changed as configured, with one PATCH as Create does; a change
+// of repository replaces the resource.
 func (r *settingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.Append(r.set(ctx, req.Plan, &resp.State)...)
+	var recorded settingsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &recorded)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.set(ctx, recorded, req.Plan, &resp.State)...)
 }
 
 // Delete writes nothing: the repository keeps its settings, and only the state forgets them

@@ -1,12 +1,12 @@
 ## 1. Provider
 
-- [ ] 1.1 Scenario: The policy is set with the other settings
-- [ ] 1.2 Scenario: A policy changed outside Tackler is set back
-- [ ] 1.3 Scenario: A policy added to recorded settings plans alike with and without GitHub
-- [ ] 1.4 Scenario: A policy that isn't configured is left alone
-- [ ] 1.5 Scenario: A policy taken out of the configuration stays on GitHub
-- [ ] 1.6 Scenario: An imported repository's policy is set by the apply
-- [ ] 1.7 Scenario: The provider offers its seven resources only (the new attribute)
+- [x] 1.1 Scenario: The policy is set with the other settings
+- [x] 1.2 Scenario: A policy changed outside Tackler is set back
+- [x] 1.3 Scenario: A policy added to recorded settings plans alike with and without GitHub
+- [x] 1.4 Scenario: A policy that isn't configured is left alone
+- [x] 1.5 Scenario: A policy taken out of the configuration stays on GitHub
+- [x] 1.6 Scenario: An imported repository's policy is set by the apply
+- [x] 1.7 Scenario: The provider offers its seven resources only (the new attribute)
 
 ## 2. Stage 2
 

@@ -46,6 +46,9 @@ func (s *Server) HideMergeSettings(repo string) {
 // RepoSettings are the repository settings the fake keeps.
 type RepoSettings struct {
 	DeleteBranchOnMerge bool
+	// PullRequestCreationPolicy says who may open pull requests: all (also when empty, as a new
+	// repository has it) or collaborators_only.
+	PullRequestCreationPolicy string
 }
 
 // SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a
@@ -283,6 +286,9 @@ func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 // errUnknownField is a field of a PATCH the fake doesn't keep.
 var errUnknownField = errors.New("unknown field")
 
+// errUnknownPolicy is a pull_request_creation_policy GitHub doesn't have.
+var errUnknownPolicy = errors.New("unknown pull request creation policy")
+
 // editRepo changes the settings, visibility and name (a rename) a PATCH names; it refuses any field the fake doesn't keep, so
 // a request that would change more than asked shows up.
 func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte) {
@@ -304,6 +310,11 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 		switch field {
 		case "delete_branch_on_merge":
 			err = json.Unmarshal(raw, &edited.DeleteBranchOnMerge)
+		case "pull_request_creation_policy":
+			err = json.Unmarshal(raw, &edited.PullRequestCreationPolicy)
+			if p := edited.PullRequestCreationPolicy; err == nil && p != "all" && p != "collaborators_only" {
+				err = errUnknownPolicy
+			}
 		case "visibility":
 			err = json.Unmarshal(raw, &made.Visibility)
 		case "name":
@@ -333,14 +344,19 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 	if vis == "" {
 		vis = "public"
 	}
+	policy := r.settings.PullRequestCreationPolicy
+	if policy == "" {
+		policy = "all"
+	}
 	return map[string]any{
-		"name":                   name,
-		"full_name":              owner + "/" + name,
-		"owner":                  map[string]any{"login": owner},
-		"visibility":             vis,
-		"private":                vis == "private",
-		"is_template":            r.repository.IsTemplate,
-		"delete_branch_on_merge": r.settings.DeleteBranchOnMerge,
+		"name":                         name,
+		"full_name":                    owner + "/" + name,
+		"owner":                        map[string]any{"login": owner},
+		"visibility":                   vis,
+		"private":                      vis == "private",
+		"is_template":                  r.repository.IsTemplate,
+		"delete_branch_on_merge":       r.settings.DeleteBranchOnMerge,
+		"pull_request_creation_policy": policy,
 	}
 }
 

@@ -1,14 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Who may open pull requests is set where configured
-A `github_repository_settings` MAY set `pull_request_creation_policy` (`all` or
-`collaborators_only`). Where it is set, applying SHALL set it on the repository, and a change of
-it outside Tackler SHALL be planned as an update in place, written back with nothing else. Where
-it isn't set, or no longer set, the repository's policy SHALL be left as it is. Settings recorded
-without a policy SHALL plan to set a configured one, whether or not the plan reads the live
-objects, also when GitHub has that value already. ("A policy configuration": a settings
-configuration that also sets `pull_request_creation_policy = "collaborators_only"`; on the fake it
-is `all`.)
+Where a `github_repository_settings` sets `pull_request_creation_policy` (`all` or
+`collaborators_only`), applying SHALL set it on the repository. A change of it outside Tackler
+SHALL be planned as an update in place and written back with nothing else. ("A policy
+configuration": a settings configuration that also sets it to `collaborators_only`; on the fake
+it is `all`.)
 
 #### Scenario: The policy is set with the other settings
 - **WHEN** a policy configuration is planned and the plan applied
@@ -20,10 +17,18 @@ is `all`.)
 - **THEN** the plan proposes to update `github_repository_settings.tackler` in place, changing `pull_request_creation_policy` only
 - **AND** exactly one write was made, holding `pull_request_creation_policy` and no other field, and the policy is `collaborators_only` again
 
+### Requirement: A policy Tackler hasn't set is planned without reading it
+Settings recorded without a policy SHALL plan to set a configured one, whether or not the plan
+reads the live objects, also when GitHub has that value already.
+
 #### Scenario: A policy added to recorded settings plans alike with and without GitHub
 - **WHEN** a settings configuration is applied, the policy is set to `collaborators_only` on `tunnel49/tackler` in the fake GitHub API, and a policy configuration is planned once from the state alone and once reading the live objects, and the second plan applied
 - **THEN** both plans propose to update `github_repository_settings.tackler` in place, changing `pull_request_creation_policy` only, to `collaborators_only`
 - **AND** planning the policy configuration again reading the live objects proposes no change
+
+### Requirement: A policy that isn't configured is left as it is
+Where the configuration sets no `pull_request_creation_policy`, or no longer sets one, the
+repository SHALL keep the policy it has, and no change of it SHALL be planned or written.
 
 #### Scenario: A policy that isn't configured is left alone
 - **WHEN** a settings configuration is applied, the policy is set to `collaborators_only` on `tunnel49/tackler` in the fake GitHub API, and the settings configuration is planned reading the live objects
@@ -38,10 +43,9 @@ is `all`.)
 ### Requirement: Repository settings are imported as GitHub has them
 An import of a `github_repository_settings` by the id `<repository>` SHALL take the
 repository's settings into the state as GitHub shows them, and SHALL write nothing. When
-GitHub doesn't show a setting to the token, the import SHALL fail with a message that names the
-setting and the repository, and nothing SHALL be written or kept in the state: Tackler records
-only settings it has read. A `pull_request_creation_policy` SHALL NOT be recorded by the import: a
-configured one is planned as an update in place. A repository that can't be seen SHALL fail the import, naming it.
+GitHub doesn't show `delete_branch_on_merge` to the token, the import SHALL fail with a message
+that names it and the repository, and nothing SHALL be written or kept in the state. A
+repository that can't be seen SHALL fail the import, naming it. The import SHALL NOT record a `pull_request_creation_policy`.
 
 #### Scenario: Repository settings are imported with no change
 - **WHEN** `tunnel49/tackler` has `delete_branch_on_merge` on in the fake GitHub API, and a settings configuration with an `import` block taking `tackler` into `github_repository_settings.tackler` is planned and the plan applied

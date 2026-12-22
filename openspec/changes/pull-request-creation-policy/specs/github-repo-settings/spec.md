@@ -2,10 +2,9 @@
 
 ### Requirement: Stage 2 plans the configured repository settings
 For each repository that `config/github/repos.yaml` lists, the `repos` module of stage 2 SHALL
-plan exactly one `github_repository_settings` with the listed `delete_branch_on_merge` and
-`pull_request_creation_policy`, and no other. A repository that lists no
-`pull_request_creation_policy` SHALL be planned without one. (In the scenarios, "the test inputs" are `github-labels`' with `none` as the `repos`
-token too; "the test repositories" list `tackler` with it `true` and `loom` with it `false`;
+plan exactly one `github_repository_settings` with the listed settings, and no other. (In the scenarios, "the test inputs" are `github-labels`' with
+`none` as the `repos` token too; "the test repositories" list `tackler` with
+`delete_branch_on_merge` `true` and `loom` with it `false`;
 "planned" and "applied" use a stand-in GitHub provider unless a scenario says otherwise.)
 
 #### Scenario: Each configured repository's settings are planned

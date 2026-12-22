@@ -44,7 +44,7 @@ func TestTheProviderOffersItsSevenResourcesOnly(t *testing.T) {
 	}
 	for resource, want := range map[string][]string{
 		"github_label":                  {"color", "description", "id", "name", "repository"},
-		"github_repository_settings":    {"delete_branch_on_merge", "id", "repository"},
+		"github_repository_settings":    {"delete_branch_on_merge", "id", "pull_request_creation_policy", "repository"},
 		"github_repository":             {"id", "name", "template", "visibility"},
 		"github_issue_type":             {"color", "description", "enabled", "id", "name"},
 		"github_project":                {"id", "number", "short_description", "title"},
