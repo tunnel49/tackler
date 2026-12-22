@@ -1494,6 +1494,29 @@ very Apps the issue may report missing, while an issue naming a missing label wo
 create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
 
 
+## The Weave project's built-in workflows (set by hand)
+
+Tackler doesn't manage these (tackler#283). GitHub's API can read a project's built-in workflows
+and delete one, but not switch one on or off, and it shows them only to a token that can write the
+project, so Plan's read-only access can't compare them. This table is the wanted state; nothing
+checks it. Change it in a pull request, then set the workflow on the project's
+[Workflows page](https://github.com/orgs/tunnel49/projects/2/workflows).
+
+| Workflow | Wanted | Why |
+|---|---|---|
+| Item closed | on | A closed issue shows as Done |
+| Pull request merged | on | A merged pull request shows as Done |
+| Auto-add sub-issues to project | on | A Story's Tasks belong on the board with it |
+| Auto-close issue | on | Done on the board means the issue is closed |
+| Pull request linked to issue | on | An issue with a pull request shows as being worked on |
+| Item reopened | on, sets Status to Todo | A reopened issue leaves Done |
+| Auto-archive items | on, filter `is:issue is:closed updated:<@today-14d` | Closed issues leave the board two weeks after their last update; archived items can be restored |
+| Sync with issue status | on | An issue's status and its project Status stay the same |
+| Auto-add to project | off | loom's intake adds the issues |
+| Item added to project | off | It would force Todo on every added item and, through the sync, on the issue |
+| Code changes requested | off | Only issues are on the project; their status comes from the issue |
+| Code review approved | off | As Code changes requested |
+
 ## Branch sweep (`sweep-branches`)
 
 Spec `branch-sweep`, change `sweep-merged-branches`. The workflow Setup · Sweep merged branches
