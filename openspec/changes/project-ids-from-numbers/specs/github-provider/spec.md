@@ -47,7 +47,7 @@ request, saying that the id must be the project's number.
 ### Requirement: A project view is created as configured
 When a configured `github_project_view` is not in the state, applying SHALL make one view in the
 `owner`'s existing project `project`, with exactly the configured name, layout, filter and
-grouping. The state's `id` SHALL be `<project number>/<view number>`. It SHALL make none, and say why, when the project can't be seen, when a field it names
+grouping. It SHALL make none, and say why, when the project can't be seen, when a field it names
 isn't on the project, or when the project already has a view of that name. A board without
 `vertical_group_by`, or another layout with one, SHALL fail the plan.
 
@@ -124,9 +124,9 @@ SHALL make no request.
 
 ### Requirement: A project view is imported by its number
 An import of a `github_project_view` by `<project number>/<view number>` SHALL take the view into
-the state as GitHub shows it, and SHALL write nothing. A project or view that can't be seen SHALL
-fail the import, naming it. An import id of another form SHALL fail before any request, saying the
-form it must have.
+the state as GitHub shows it, its `id` the import id, and SHALL write nothing. A project or view
+that can't be seen SHALL fail the import, naming it. An import id of another form SHALL fail
+before any request, saying the form it must have.
 
 #### Scenario: A view is imported with no change
 - **WHEN** project 2 has a view `Board` as configured, its view number 2, and a view configuration with only `github_project_view.board` and an `import` block taking `2/2` into it is planned and the plan applied
