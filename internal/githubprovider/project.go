@@ -160,11 +160,20 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 // state forgets it.
 func (*projectResource) Delete(context.Context, resource.DeleteRequest, *resource.DeleteResponse) {}
 
+// importedProject is the project's number an import id gives, or a problem when it gives none.
+func importedProject(id string) (int64, string) {
+	number, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || number <= 0 {
+		return 0, "The import id " + strconv.Quote(id) + " is not a project's: give the project's number, for example 2."
+	}
+	return number, ""
+}
+
 // ImportState takes a project by its number; Read then fills it in as GitHub has it.
 func (r *projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	number, err := strconv.ParseInt(req.ID, 10, 64)
-	if err != nil || number <= 0 {
-		resp.Diagnostics.AddError("Importing project", "The import id "+strconv.Quote(req.ID)+" is not a project's: give the project's number, for example 2.")
+	number, problem := importedProject(req.ID)
+	if problem != "" {
+		resp.Diagnostics.AddError("Importing project", problem)
 		return
 	}
 	p, problem := r.get(ctx, number)

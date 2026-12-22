@@ -459,6 +459,15 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   built-in workflows, which repositories' issues are on the project, `readme`, `public` and
   `closed` are later Tasks under tackler#168.
 
+## Change project-status-options
+
+- **The Status options are written as one list** (amends `object-writes`, tackler#270; the owner
+  allowed it on 2026-12-21): GitHub has no call for one option. Every write names the options
+  that stay by their IDs, so items keep their Status.
+- **An option the plan didn't show is never removed** (design.md, Decision 2): the apply fails,
+  naming it, since removing an option clears the Status of every item that has it. An option the
+  plan shows as removed is removed.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -559,6 +568,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   types: write" permission may run GraphQL `updateIssueType`, and that GitHub's REST answer
   for an issue type holds `color` and `is_enabled` (its documentation's example leaves them
   out).
+- From change `project-status-options`: that GitHub keeps the items' Status for an option sent
+  with its ID under a new name, as its GraphQL schema says.
 
 ## Change allow-ruleset-put
 

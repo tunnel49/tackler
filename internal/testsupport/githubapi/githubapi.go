@@ -15,7 +15,7 @@
 // sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
 // updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
-// updateProjectV2 on /graphql), and the branch and pull request paths of branches.go (lists a page at a
+// its /fields; updateProjectV2 and updateProjectV2Field on /graphql), and the branch and pull request paths of branches.go (lists a page at a
 // time and a branch's delete, for the branches and pull requests given to SetBranch and
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
@@ -123,6 +123,9 @@ type Server struct {
 	// projectsMade counts the projects given, for their node IDs.
 	projects     map[string]map[int]*Project
 	projectsMade int
+	// What projects hold, by node ID; projectIDs counts the field and option IDs given.
+	projectData map[string]*projectData
+	projectIDs  int
 }
 
 var (
