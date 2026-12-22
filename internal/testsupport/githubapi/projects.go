@@ -46,6 +46,8 @@ type ProjectOption struct {
 type projectData struct {
 	fields []*ProjectField
 	views  []*ProjectView
+	// repositories are the linked ones, in the order they were linked (projectrepositories.go).
+	repositories []*repository
 	// items are the items' values: item number -> field node ID -> option ID.
 	items map[int]map[string]string
 }

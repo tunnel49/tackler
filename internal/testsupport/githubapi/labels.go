@@ -3,6 +3,7 @@ package githubapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -20,6 +21,7 @@ type Label struct {
 // issues carry, by name; a hidden one answers not found, as GitHub does for a repository the
 // token can't see.
 type repository struct {
+	nodeID   string // GitHub's global ID, given by the fake
 	labels   []Label
 	issues   map[int][]string // issue number -> names of the labels it carries
 	full     map[int]Issue    // issue number -> the issue (issues.go), its labels in issues
@@ -194,7 +196,8 @@ func (s *Server) repoLocked(repo string) *repository {
 	key := strings.ToLower(repo)
 	r, ok := s.repos[key]
 	if !ok {
-		r = &repository{}
+		s.reposMade++
+		r = &repository{nodeID: fmt.Sprintf("R_kgfake%04d", s.reposMade)}
 		s.repos[key] = r
 	}
 	return r
@@ -334,6 +337,7 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 		vis = "public"
 	}
 	return map[string]any{
+		"node_id":                r.nodeID,
 		"name":                   name,
 		"full_name":              owner + "/" + name,
 		"owner":                  map[string]any{"login": owner},

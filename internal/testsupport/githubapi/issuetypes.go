@@ -220,9 +220,10 @@ func (r Request) IsRead() bool {
 	return r.Method == http.MethodGet || isGraphQLQuery(r.Path, []byte(r.Body))
 }
 
-// serveGraphQL serves POST /graphql for the query of a project's views and fields, and for the
-// mutations the fake knows, updateIssueType, updateProjectV2, updateProjectV2Field,
-// updateProjectV2View and deleteProjectV2View (matched in the query's text, not parsed as
+// serveGraphQL serves POST /graphql for the queries of a project's views and fields and of its
+// linked repositories, and for the mutations the fake knows, updateIssueType, updateProjectV2,
+// updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and
+// unlinkProjectV2FromRepository (matched in the query's text, not parsed as
 // GraphQL): each update changes only the fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
 // answers one it can't take: 200 with errors. It reports whether the path was /graphql.
 func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byte) bool {
@@ -240,6 +241,7 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 			Input  map[string]any `json:"input"`
 			Owner  string         `json:"owner"`
 			Number int            `json:"number"`
+			After  string         `json:"after"`
 		} `json:"variables"`
 	}
 	if json.Unmarshal(sent, &body) != nil {
@@ -251,6 +253,12 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	switch {
 	case isGraphQLQuery(r.URL.Path, sent) && strings.Contains(body.Query, "views("):
 		s.readProjectViewsLocked(w, body.Variables.Owner, body.Variables.Number)
+	case isGraphQLQuery(r.URL.Path, sent) && strings.Contains(body.Query, "repositories("):
+		s.readProjectRepositoriesLocked(w, body.Variables.Owner, body.Variables.Number, body.Variables.After)
+	case strings.Contains(body.Query, "linkProjectV2ToRepository"):
+		s.changeProjectRepositoryLocked(w, "linkProjectV2ToRepository", body.Variables.Input, linkLocked)
+	case strings.Contains(body.Query, "unlinkProjectV2FromRepository"):
+		s.changeProjectRepositoryLocked(w, "unlinkProjectV2FromRepository", body.Variables.Input, unlinkLocked)
 	case strings.Contains(body.Query, "updateProjectV2View"):
 		s.updateProjectViewLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "deleteProjectV2View"):
@@ -262,7 +270,7 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	case strings.Contains(body.Query, "updateProjectV2"):
 		s.updateProjectLocked(w, body.Variables.Input)
 	default:
-		graphQLError(w, "", "the fake GitHub API answers only the query of a project's views and the mutations updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View and deleteProjectV2View")
+		graphQLError(w, "", "the fake GitHub API answers only the queries of a project's views and linked repositories and the mutations updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and unlinkProjectV2FromRepository")
 	}
 	return true
 }
