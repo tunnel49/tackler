@@ -114,8 +114,8 @@ func TestOptionsAreSetOnTheExistingStatusField(t *testing.T) {
 	if !reflect.DeepEqual(withoutIDs(got.Options), configuredOptions) {
 		t.Errorf("the Status field has %+v, want %+v", got.Options, configuredOptions)
 	}
-	if id := w.stateValues(weave)["id"]; got.NodeID == "" || id != got.NodeID {
-		t.Errorf("the state's id is %v, want the Status field's node ID, %q", id, got.NodeID)
+	if id := w.stateValues(weave)["id"]; id != "2" {
+		t.Errorf("the state's id is %v, want the project's number, 2", id)
 	}
 	oneStatusWrite(t, writes(api.Requests()), got.NodeID)
 	if now, _ := api.ProjectFieldNamed("tunnel49", 2, "Priority"); !reflect.DeepEqual(now, priority) {

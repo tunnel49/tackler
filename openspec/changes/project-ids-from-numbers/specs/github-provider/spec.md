@@ -102,7 +102,7 @@ SHALL make no request.
 #### Scenario: A new grouping makes the view again
 - **WHEN** a view configuration is applied, the `group_by` of `By type` is changed to `Priority`, and it is planned reading the live objects and applied
 - **THEN** the plan proposes to replace `github_project_view.by_type`, forced by `group_by` only
-- **AND** project 2 has one view `By type`, grouped by `Priority`, with a new number, which the state's `id` holds, and `Board` and `View 1` are unchanged
+- **AND** project 2 has one view `By type`, grouped by `Priority`, with a new node ID, the state holds `2/` and its view number as `id`, and `Board` and `View 1` are unchanged
 
 #### Scenario: A grouping changed outside Tackler is shown
 - **WHEN** a view configuration is applied, the columns of `Board` are changed to `Priority` and `By type` is grouped by `Status` in the fake GitHub API, and the configuration is planned reading the live objects

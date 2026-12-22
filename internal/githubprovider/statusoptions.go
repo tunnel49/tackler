@@ -3,6 +3,7 @@ package githubprovider
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -33,6 +34,11 @@ type statusOptionModel struct {
 	Description types.String `tfsdk:"description"`
 }
 
+// id is the options' identity in the state: the project's number.
+func (m statusOptionsModel) id() types.String {
+	return types.StringValue(strconv.FormatInt(m.Project.ValueInt64(), 10))
+}
+
 func newStatusOptionsResource() resource.Resource { return &statusOptionsResource{} }
 
 var _ resource.ResourceWithImportState = (*statusOptionsResource)(nil)
@@ -44,7 +50,8 @@ func (*statusOptionsResource) Metadata(_ context.Context, req resource.MetadataR
 func (*statusOptionsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
-			// id is the Status field's node ID, which GraphQL's updateProjectV2Field takes.
+			// id is the project's number, as the import id, so an import can be described without
+			// asking GitHub (design.md of project-ids-from-numbers, Decision 1).
 			"id": schema.StringAttribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
@@ -157,7 +164,7 @@ func (r *statusOptionsResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Setting Status options", problem)
 		return
 	}
-	m.ID = types.StringValue(f.GetNodeID())
+	m.ID = m.id()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -174,7 +181,7 @@ func (r *statusOptionsResource) Read(ctx context.Context, req resource.ReadReque
 		resp.Diagnostics.AddError("Reading Status options", problem)
 		return
 	}
-	m.ID = types.StringValue(f.GetNodeID())
+	m.ID = m.id()
 	m.Options = make([]statusOptionModel, len(f.Options))
 	for i, o := range f.Options {
 		m.Options[i] = statusOptionModel{
@@ -202,7 +209,7 @@ func (r *statusOptionsResource) Update(ctx context.Context, req resource.UpdateR
 		resp.Diagnostics.AddError("Updating Status options", problem)
 		return
 	}
-	plan.ID = types.StringValue(f.GetNodeID())
+	plan.ID = plan.id()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
