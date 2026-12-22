@@ -20,7 +20,7 @@ import (
 // stage2Inputs are the test inputs, as liveStage passes them: owner tunnel49, the placeholder
 // token none for every module, seed project t49-seedaa (number 123456789012) and the image
 // digest sha256: followed by 64 a, and the key ring t49-ringaa.
-var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_repos=none",
+var stage2Inputs = []string{"-var=owner=tunnel49", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none",
 	"-var=seed_project=t49-seedaa", "-var=seed_project_number=123456789012",
 	"-var=kms_key_ring=projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "-var=signin_image=sha256:" + strings.Repeat("a", 64)}
 

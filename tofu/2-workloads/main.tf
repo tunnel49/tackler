@@ -18,3 +18,8 @@ module "repos" {
 
   repos = local.repos
 }
+
+module "planning" {
+  source    = "./modules/planning"
+  providers = { github = github.planning }
+}

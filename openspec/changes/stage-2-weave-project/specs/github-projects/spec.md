@@ -4,15 +4,17 @@ Stage `2-workloads`' GitHub Projects: `config/github/projects.yaml` lists existi
 organization with their title and short description, and stage 2 keeps them so through Tackler's
 own provider, never creating or deleting a project and planning without calling GitHub.
 
+In the scenarios, "the test inputs" are `github-repo-settings`' with `none` as the `planning` token
+too; "the test projects" list `board` as number 7, titled `Board`, with the short description
+`What is next`, and `plain` as number 8, titled `Plain`, with none; "planned" and "applied" use a
+stand-in GitHub provider unless a scenario says otherwise.
+
 ## ADDED Requirements
 
 ### Requirement: Stage 2 plans the configured projects
 For each project that `config/github/projects.yaml` lists, the `planning` module of stage 2 SHALL
 plan exactly one `github_project` with the listed `number`, `title` and `short_description` (empty
-when left out), and no other. (In the scenarios, "the test inputs" are `github-repo-settings`' with
-`none` as the `planning` token too; "the test projects" list `board` as number 7, titled `Board`,
-with the short description `What is next`, and `plain` as number 8, titled `Plain`, with none;
-"planned" and "applied" use a stand-in GitHub provider unless a scenario says otherwise.)
+when left out), and no other.
 
 #### Scenario: Each configured project is planned
 - **WHEN** stage 2 is planned with the test inputs and the test projects

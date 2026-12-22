@@ -1,6 +1,6 @@
 ## 1. Test list
 
-- [ ] 1.1 Scenario: The planning module holds only the planning credential
+- [x] 1.1 Scenario: The planning module holds only the planning credential
 - [ ] 1.2 Scenario: Each configured project is planned
 - [ ] 1.3 Scenario: The Weave project is configured
 - [ ] 1.4 Scenario: A new title updates in place

@@ -13,3 +13,9 @@ provider "github" {
   owner = var.owner
   token = var.token_repos
 }
+
+provider "github" {
+  alias = "planning"
+  owner = var.owner
+  token = var.token_planning
+}
