@@ -25,6 +25,28 @@ type settingsModel struct {
 	Repository                types.String `tfsdk:"repository"`
 	DeleteBranchOnMerge       types.Bool   `tfsdk:"delete_branch_on_merge"`
 	PullRequestCreationPolicy types.String `tfsdk:"pull_request_creation_policy"`
+	SquashMergeCommitTitle    types.String `tfsdk:"squash_merge_commit_title"`
+	SquashMergeCommitMessage  types.String `tfsdk:"squash_merge_commit_message"`
+	MergeCommitTitle          types.String `tfsdk:"merge_commit_title"`
+	MergeCommitMessage        types.String `tfsdk:"merge_commit_message"`
+}
+
+// optionalSetting is a setting the configuration may leave out: its value in the model and its
+// field in GitHub's repository.
+type optionalSetting struct {
+	value *types.String
+	field **string
+}
+
+// optional are m's optional settings with their fields in repo, always in the same order.
+func (m *settingsModel) optional(repo *github.Repository) []optionalSetting {
+	return []optionalSetting{
+		{&m.PullRequestCreationPolicy, &repo.PullRequestCreationPolicy},
+		{&m.SquashMergeCommitTitle, &repo.SquashMergeCommitTitle},
+		{&m.SquashMergeCommitMessage, &repo.SquashMergeCommitMessage},
+		{&m.MergeCommitTitle, &repo.MergeCommitTitle},
+		{&m.MergeCommitMessage, &repo.MergeCommitMessage},
+	}
 }
 
 func newSettingsResource() resource.Resource { return &settingsResource{} }
@@ -56,6 +78,11 @@ func (*settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"delete_branch_on_merge": schema.BoolAttribute{Required: true},
 			// Who may open pull requests: all or collaborators_only. Not set: left as it is.
 			"pull_request_creation_policy": schema.StringAttribute{Optional: true},
+			// What squash and merge commits take, in GitHub's words. Not set: left as it is.
+			"squash_merge_commit_title":   schema.StringAttribute{Optional: true},
+			"squash_merge_commit_message": schema.StringAttribute{Optional: true},
+			"merge_commit_title":          schema.StringAttribute{Optional: true},
+			"merge_commit_message":        schema.StringAttribute{Optional: true},
 		},
 	}
 }
@@ -81,14 +108,27 @@ func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan
 		return diags
 	}
 	var changed github.Repository
+	write := false
 	if !m.DeleteBranchOnMerge.Equal(recorded.DeleteBranchOnMerge) {
 		changed.DeleteBranchOnMerge = m.DeleteBranchOnMerge.ValueBoolPointer()
+		write = true
 	}
-	if !m.PullRequestCreationPolicy.Equal(recorded.PullRequestCreationPolicy) {
-		changed.PullRequestCreationPolicy = m.PullRequestCreationPolicy.ValueStringPointer()
+	before := recorded.optional(&github.Repository{})
+	for i, s := range m.optional(&changed) {
+		// A setting only taken out of the configuration isn't written.
+		if !s.value.IsNull() && !s.value.Equal(*before[i].value) {
+			*s.field = s.value.ValueStringPointer()
+			write = true
+		}
 	}
-	// Nothing to write when a policy was only taken out of the configuration.
-	if changed.DeleteBranchOnMerge != nil || changed.PullRequestCreationPolicy != nil {
+	// GitHub refuses a commit message sent without its title.
+	if changed.SquashMergeCommitMessage != nil {
+		changed.SquashMergeCommitTitle = m.SquashMergeCommitTitle.ValueStringPointer()
+	}
+	if changed.MergeCommitMessage != nil {
+		changed.MergeCommitTitle = m.MergeCommitTitle.ValueStringPointer()
+	}
+	if write {
 		repo := m.Repository.ValueString()
 		if _, _, err := r.c.gh.Repositories.Edit(ctx, r.c.owner, repo, &changed); err != nil {
 			diags.AddError("Setting repository settings", describe("change the settings of "+r.c.owner+"/"+repo, err))
@@ -128,10 +168,12 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 			"GitHub doesn't show delete_branch_on_merge of "+r.c.owner+"/"+repo+" to this token (it shows merge settings only to a token with the contents permissions), so it can't be imported. The resource creates nothing: declare it without an import and Apply sets it.")
 		return
 	}
-	// A policy the state doesn't record isn't read: either none is configured, or Apply is about
-	// to set it, and its plan has to agree with Plan's, which reads the state only.
-	if !m.PullRequestCreationPolicy.IsNull() && got.PullRequestCreationPolicy != nil {
-		m.PullRequestCreationPolicy = types.StringValue(*got.PullRequestCreationPolicy)
+	// An optional setting the state doesn't record isn't read: either none is configured, or
+	// Apply is about to set it, and its plan has to agree with Plan's, which reads the state only.
+	for _, s := range m.optional(got) {
+		if !s.value.IsNull() && *s.field != nil {
+			*s.value = types.StringValue(**s.field)
+		}
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
