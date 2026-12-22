@@ -1550,3 +1550,15 @@ since the merge, no pull request). A refusal to list stops it before any delete;
 delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
 Branches of pull requests closed without merging, and branches with no pull request, are only
 listed (tackler#124).
+
+## Pull request titles and descriptions (`pr-title`)
+
+Spec `pull-request-description`, change `check-pr-descriptions`. `.github/workflows/pr-title.yaml`
+calls loom's reusable workflow of the same name at `main`, so the conventions have one source
+([loom's docs/conventions.md](https://github.com/tunnel49/loom/blob/main/docs/conventions.md))
+and a change there applies here at once. It isn't pinned by commit like the actions that run
+beside a credential: loom is the same owner's, and the job's token only reads pull requests and
+issues. The check is `pr-title / pr-title`, as in every repository that calls it.
+`.github/pull_request_template.md` is a copy of loom's, with a full link to the conventions; if the
+check's headings change, change it too. The check isn't required for merging
+([#261](https://github.com/tunnel49/tackler/issues/261)).
