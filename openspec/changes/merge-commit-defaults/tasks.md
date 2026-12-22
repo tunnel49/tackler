@@ -9,8 +9,8 @@
 
 ## 2. Stage 2
 
-- [ ] 2.1 Scenario: Every repository's merge commits take the pull request's title and description
+- [x] 2.1 Scenario: Every repository's merge commits take the pull request's title and description
 
 ## 3. Documentation
 
-- [ ] 3.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider lines
+- [x] 3.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider lines

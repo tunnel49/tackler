@@ -624,3 +624,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   this from loom's repo-setup already; tackler, public since 2026-12-22, let anyone open one.
 - **A new setting is written once even where GitHub has that value already:** Plan reads the state
   only, so it can't know, and Apply's plan has to agree with it.
+
+## Change merge-commit-defaults
+
+- **tackler's squash commits take the pull request's description** (tackler#289), as loom's and
+  temple's do, instead of the list of commit messages.

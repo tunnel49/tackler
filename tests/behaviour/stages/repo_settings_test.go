@@ -53,6 +53,18 @@ func TestEachConfiguredRepositorysSettingsArePlanned(t *testing.T) {
 	})
 }
 
+// Requirement: Merge commits take the pull request's title and description
+
+// Scenario: Every repository's merge commits take the pull request's title and description
+func TestEveryRepositorysMergeCommitsTakeThePullRequestsTitleAndDescription(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Every repository's merge commits take the pull request's title and description",
+		stage: "2-workloads",
+		file:  "every-repo-merge-commits.tftest.hcl",
+	})
+}
+
 // Requirement: A changed setting is corrected in place
 
 // Scenario: A turned-off setting updates in place

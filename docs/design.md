@@ -319,7 +319,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
   temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
-  all `collaborators_only`, so only collaborators open pull requests (tackler#282). A repository taken out is only forgotten: its settings stay on GitHub.
+  all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
+  squash and merge commits that take the pull request's title and description (tackler#289). A repository taken out is only forgotten: its settings stay on GitHub.
 - **One credential per module:** no default `github` provider configuration; the
   labels module gets `github.labels`, whose token is `var.token_labels`, and the repos module
   `github.repos`, whose token is `var.token_repos`, ephemeral inputs
@@ -1066,16 +1067,20 @@ Apply is in "Stage 2".
   repository too fails the read, so a repository the token can't see never empties the state.
   Delete takes a 404 as done. 401 and 403 are explained, the 403 naming what was attempted.
 - **`github_repository_settings`:** `repository`, `delete_branch_on_merge` and, optional,
-  `pull_request_creation_policy` (`all` or `collaborators_only`), `id` the repository's name. Settings of an existing repository, never the repository itself: Create and
+  `pull_request_creation_policy` (`all` or `collaborators_only`), `squash_merge_commit_title`,
+  `squash_merge_commit_message`, `merge_commit_title` and `merge_commit_message` (GitHub's values;
+  a message is always sent with its title, since GitHub refuses it alone), `id` the repository's
+  name. Settings of an existing repository, never the repository itself: Create and
   Update send one `PATCH` of the repository holding only the settings that change (GitHub
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
   repository; Delete writes nothing. GitHub shows merge settings only to a token with the
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
-  state's value: Plan can't see a change made by hand. A policy the state doesn't record isn't
-  read: either none is configured, and the repository keeps its own, or Apply is about to set
+  state's value: Plan can't see a change made by hand. An optional setting the state doesn't record
+  isn't read: either none is configured, and the repository keeps its own, or Apply is about to set
   one. Were it read, Apply's plan would show no change for a repository that has the value
   already while Plan's, from the state only, shows one, and Apply would stop (change
-  `pull-request-creation-policy`, design.md). A new optional setting should do the same. A
+  `pull-request-creation-policy`, design.md). A new optional setting joins the list in
+  `settingsModel.optional`, which does this. A
   repository that answers 404 fails the read. A new `repository` replaces it.
 - **`github_repository`** (change `github-provider-repository`): `name`, `visibility`
   (`public` or `private`), `template` (optional), `id` the name. Create `POST`s
