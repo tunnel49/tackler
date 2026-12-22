@@ -6,6 +6,8 @@
 # Apps with write access). Left out, the repository keeps what it has (tackler#282).
 # squash_merge_commit_*, merge_commit_*: what a merge's commit takes; here the pull request's title
 # and description. A message needs its title. Left out, the same (tackler#289).
+# has_wiki, allow_*: the wiki, the merge methods a pull request may use (the organization's ruleset
+# narrows them for the default branch) and auto-merge. Left out, the same (tackler#301).
 tackler:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -13,6 +15,11 @@ tackler:
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
   merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false
 loom:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -20,6 +27,11 @@ loom:
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
   merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false
 temple:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -27,3 +39,8 @@ temple:
   squash_merge_commit_message: PR_BODY
   merge_commit_title: PR_TITLE
   merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false

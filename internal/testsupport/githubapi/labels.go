@@ -55,6 +55,9 @@ type RepoSettings struct {
 	// What squash and merge commits take; GitHub's defaults when empty.
 	SquashMergeCommitTitle, SquashMergeCommitMessage string
 	MergeCommitTitle, MergeCommitMessage             string
+	// What a new repository has on, turned off, and auto-merge, which it has off.
+	NoWiki, NoSquashMerge, NoMergeCommit, NoRebaseMerge bool
+	AutoMerge                                           bool
 }
 
 // SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a
@@ -285,7 +288,8 @@ func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 		return
 	}
 	if repo.mergeHidden {
-		for _, setting := range []string{"delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message", "merge_commit_title", "merge_commit_message"} {
+		for _, setting := range []string{"delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message", "merge_commit_title", "merge_commit_message",
+			"allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "allow_auto_merge"} {
 			delete(answer, setting)
 		}
 	}
@@ -327,6 +331,16 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 			if p := edited.PullRequestCreationPolicy; err == nil && p != "all" && p != "collaborators_only" {
 				err = errUnknownPolicy
 			}
+		case "has_wiki":
+			err = unmarshalOff(raw, &edited.NoWiki)
+		case "allow_squash_merge":
+			err = unmarshalOff(raw, &edited.NoSquashMerge)
+		case "allow_merge_commit":
+			err = unmarshalOff(raw, &edited.NoMergeCommit)
+		case "allow_rebase_merge":
+			err = unmarshalOff(raw, &edited.NoRebaseMerge)
+		case "allow_auto_merge":
+			err = json.Unmarshal(raw, &edited.AutoMerge)
 		case "squash_merge_commit_title":
 			err = json.Unmarshal(raw, &edited.SquashMergeCommitTitle)
 		case "merge_commit_title":
@@ -364,6 +378,14 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 	writeJSON(w, http.StatusOK, repoJSON(owner, newName, repo))
 }
 
+// unmarshalOff takes whether raw, an on/off setting, is off.
+func unmarshalOff(raw json.RawMessage, off *bool) error {
+	var on bool
+	err := json.Unmarshal(raw, &on)
+	*off = !on
+	return err
+}
+
 func repoJSON(owner, name string, r *repository) map[string]any {
 	vis := r.repository.Visibility
 	if vis == "" {
@@ -387,6 +409,11 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 		"squash_merge_commit_message":  cmp.Or(r.settings.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
 		"merge_commit_title":           cmp.Or(r.settings.MergeCommitTitle, "MERGE_MESSAGE"),
 		"merge_commit_message":         cmp.Or(r.settings.MergeCommitMessage, "PR_TITLE"),
+		"has_wiki":                     !r.settings.NoWiki,
+		"allow_squash_merge":           !r.settings.NoSquashMerge,
+		"allow_merge_commit":           !r.settings.NoMergeCommit,
+		"allow_rebase_merge":           !r.settings.NoRebaseMerge,
+		"allow_auto_merge":             r.settings.AutoMerge,
 	}
 }
 
