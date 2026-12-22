@@ -9,7 +9,7 @@ import (
 
 var testNames = bootstrap.Names{
 	KeyRing:   "t49-ring00",
-	StateKeys: map[string]string{"0-org-setup": "t49-st0000", "1-resman": "t49-st1000", "2-workloads": "t49-st2000"},
+	StateKeys: map[string]string{"0-org-setup": "t49-st0000", "1-resman": "t49-st1000", "2-github": "t49-st2000"},
 	AppKeys:   map[string]string{"readonly": "t49-apprdo", "repos": "t49-apprep", "labels": "t49-applab", "planning": "t49-applan"},
 	Bucket:    "t49-tackler-state-bkt000",
 }
@@ -26,7 +26,7 @@ func TestStage0Inputs(t *testing.T) {
 		"TF_VAR_seed_project_number=123",
 		"TF_VAR_state_bucket=t49-tackler-state-bkt000",
 		"TF_VAR_kms_key_ring=projects/t49-abc123/locations/europe-north1/keyRings/t49-ring00",
-		`TF_VAR_state_keys={"0-org-setup" = "t49-st0000", "1-resman" = "t49-st1000", "2-workloads" = "t49-st2000"}`,
+		`TF_VAR_state_keys={"0-org-setup" = "t49-st0000", "1-resman" = "t49-st1000", "2-github" = "t49-st2000"}`,
 		`TF_VAR_app_keys={"labels" = "t49-applab", "planning" = "t49-applan", "readonly" = "t49-apprdo", "repos" = "t49-apprep"}`,
 		"TF_VAR_repo=o/r",
 		"TF_VAR_repo_id=11",

@@ -1,4 +1,4 @@
-// Behaviour tests for stage 2's module credentials in `stage apply 2-workloads`, one per
+// Behaviour tests for stage 2's module credentials in `stage apply 2-github`, one per
 // scenario of openspec/changes/apply-credentials-for-stage-2/specs/stage-apply/spec.md (the
 // workflow's scenarios are in tests/behaviour/workflows/apply_test.go). They call stage.Main
 // in-process, with the in-process fake gcloud and tofu and a fake GitHub API, and check outcomes: which
@@ -31,17 +31,17 @@ import (
 )
 
 const (
-	wlStage      = "2-workloads"
-	wlDir        = "tofu/2-workloads"
-	wlFresh      = "tofu/2-workloads/fresh.tfplan"
-	wlRWAccount  = "tackler-workloads-rw@example-seed.iam.gserviceaccount.com"
+	wlStage      = "2-github"
+	wlDir        = "tofu/2-github"
+	wlFresh      = "tofu/2-github/fresh.tfplan"
+	wlRWAccount  = "tackler-github-rw@example-seed.iam.gserviceaccount.com"
 	wlGen        = "1700000000000003"
-	wlObject     = "gs://example-state/2-workloads/default.tfstate"
+	wlObject     = "gs://example-state/2-github/default.tfstate"
 	keyring      = "projects/example-seed/locations/europe-north1/keyRings/example-ring"
 	owner        = "tunnel49"
-	wlApplied    = "## Stage 2-workloads: applied"
-	wlNotApplied = "## Stage 2-workloads: not applied"
-	wlAccess     = "## Stage 2-workloads: write access"
+	wlApplied    = "## Stage 2-github: applied"
+	wlNotApplied = "## Stage 2-github: not applied"
+	wlAccess     = "## Stage 2-github: write access"
 	// otherSecret is what any other secret of the fake Secret Manager holds.
 	otherSecret = "-----BEGIN PRIVATE KEY-----\nexample-other-secret\n-----END PRIVATE KEY-----\n"
 	kmsRefused  = "ERROR: (gcloud.kms.asymmetric-sign) PERMISSION_DENIED: example-kms-refusal\n"
@@ -245,7 +245,7 @@ func stage2Rules(s stage2) []fakecli.Rule {
 		fakecli.Prefix(fakecli.Answer{Stdout: wlGen + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(wlDir),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(wlDir),
-		fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-workloads"}}, "tofu", "plan").In(wlDir),
+		fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-github"}}, "tofu", "plan").In(wlDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(wlDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: otherSecret}, "gcloud", "secrets", "versions", "access"),
 	}
@@ -334,7 +334,7 @@ func startStage2(t *testing.T, s stage2) s2result {
 
 // --- What a stage 2 run did ---
 
-// wantStage2Applied checks that the command exited 0 and stage 2-workloads was applied once.
+// wantStage2Applied checks that the command exited 0 and stage 2-github was applied once.
 func wantStage2Applied(t *testing.T, res s2result) {
 	t.Helper()
 	if res.Code != 0 {
@@ -451,7 +451,7 @@ func allRevoked(t *testing.T, res s2result) {
 	}
 }
 
-// stage2Refused checks "Refused for a difference" for stage 2-workloads.
+// stage2Refused checks "Refused for a difference" for stage 2-github.
 func stage2Refused(t *testing.T, res s2result) {
 	t.Helper()
 	if res.Code != 1 {
@@ -469,7 +469,7 @@ func stage2Refused(t *testing.T, res s2result) {
 		t.Errorf("%s left behind", wlFresh)
 	}
 	for _, l := range lines {
-		mentions(t, l, "nothing was applied to stage 2-workloads")
+		mentions(t, l, "nothing was applied to stage 2-github")
 	}
 }
 
@@ -970,7 +970,7 @@ func TestAWriteCredentialCantBeObtained(t *testing.T) {
 				t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
 			}
 			for _, l := range lines {
-				mentions(t, l, tc.want, "nothing was applied to stage 2-workloads")
+				mentions(t, l, tc.want, "nothing was applied to stage 2-github")
 			}
 			nothingApplied(t, res.Result)
 			if res.Summary != earlier {
@@ -1058,7 +1058,7 @@ func TestStage2IsAppliedWithItsReadWriteAccess(t *testing.T) {
 	wantStage2Applied(t, res)
 	reads := calls(res.Result, "gcloud", "storage")
 	if len(reads) == 0 {
-		t.Errorf("the state of stage 2-workloads was not read; calls:\n%s", callList(res.Result))
+		t.Errorf("the state of stage 2-github was not read; calls:\n%s", callList(res.Result))
 	}
 	for _, c := range reads {
 		if !names(c, wlObject) {

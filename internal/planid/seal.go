@@ -17,7 +17,7 @@ const RecordName = "plan-meta.json"
 const LeftOutName = "left-out.json"
 
 // leftOutStage is the only stage whose seal may hold LeftOutName.
-const leftOutStage = "2-workloads"
+const leftOutStage = "2-github"
 
 // Record is what the run sealed: its number and commit, the stage, its state generation, the
 // modules its plan changes and the objects Apply untaints before its new plan (change

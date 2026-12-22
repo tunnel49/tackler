@@ -9,11 +9,11 @@ the plan, and carried out by Apply only in the approver's own run, from the plan
 Conventions used in the scenarios below. "The untaint inputs" are the stage to untaint in and the
 objects' addresses, separated by spaces, given to `stage plan-run` as design.md (Decision 3)
 says. "An untaint run" is a valid run (spec `plan-run`) that plans the repository's own
-`tofu/2-workloads/` (with the settings `plan-run` adds for it) and is given the untaint inputs
-`2-workloads` and `google_cloud_run_v2_service.tackler`. In it, stage `2-workloads`'s state holds
+`tofu/2-github/` (with the settings `plan-run` adds for it) and is given the untaint inputs
+`2-github` and `google_cloud_run_v2_service.tackler`. In it, stage `2-github`'s state holds
 `google_cloud_run_v2_service.tackler` and `module.labels.github_label.this["tackler/bug"]`, both
 tainted, and `module.unit["weave"].module.project["example"].google_project.this`, not tainted;
-the plan of stage `2-workloads` has no changes unless the scenario says so, and no earlier stage
+the plan of stage `2-github` has no changes unless the scenario says so, and no earlier stage
 has changes. "The untainted copy" is a state of the stage that is the stage's state with the
 given objects not tainted and nothing else different. "Stops", "planned", "used" and "sealed" are
 as `plan-run` and `stage-apply` define them; a stop of `stage plan-run` leaves no copy of any
@@ -24,7 +24,7 @@ stage or of its state in the working directory.
 stage's state holds `google_cloud_run_v2_service.tackler` and
 `module.labels.github_label.this["tackler/bug"]`, both tainted, and the approved plan and the new
 plan both propose no change unless the scenario says so. An object "was untainted" when OpenTofu
-was asked, in `tofu/2-workloads/`, to clear the taint of exactly that address in the stage's
+was asked, in `tofu/2-github/`, to clear the taint of exactly that address in the stage's
 state.
 
 ## Requirements
@@ -41,8 +41,8 @@ SHALL be exactly as without this capability.
 
 #### Scenario: An untaint with no other changes is sealed
 - **WHEN** an untaint run is made
-- **THEN** the command exits 0 and `GITHUB_OUTPUT` holds exactly the lines `stage=2-workloads`, `changes=true`, `modules=` and `state-generation=1700000000000003`
-- **AND** stage `2-workloads` is sealed, and the run page shows its plan ID
+- **THEN** the command exits 0 and `GITHUB_OUTPUT` holds exactly the lines `stage=2-github`, `changes=true`, `modules=` and `state-generation=1700000000000003`
+- **AND** stage `2-github` is sealed, and the run page shows its plan ID
 
 ### Requirement: The untaint inputs are checked before anything is called
 Before using any stage the run SHALL check the untaint inputs with its other settings and SHALL
@@ -65,7 +65,7 @@ given twice, or addresses are given without a stage or a stage without addresses
 - **AND** it uses no stage
 
 #### Scenario: A stage without addresses or addresses without a stage
-- **WHEN** a valid run is made with the stage `2-workloads` and no addresses, and again with the address `google_cloud_run_v2_service.tackler` and the stage unset, empty or `none`
+- **WHEN** a valid run is made with the stage `2-github` and no addresses, and again with the address `google_cloud_run_v2_service.tackler` and the stage unset, empty or `none`
 - **THEN** each time it stops with a message that contains `needs both a stage and the addresses to untaint`
 - **AND** it uses no stage
 
@@ -80,18 +80,18 @@ in place of the untaint.
 
 #### Scenario: An earlier stage has changes
 - **WHEN** an untaint run is made and stage `2-project-factory` has changes, and `sealed-plan/plan-meta.json` exists before the run
-- **THEN** it stops with a message that contains `can't untaint in stage 2-workloads before stage 2-project-factory is applied` and `Setup · Plan`
-- **AND** stages `0-org-setup` and `2-project-factory` were planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
+- **THEN** it stops with a message that contains `can't untaint in stage 2-github before stage 2-project-factory is applied` and `Setup · Plan`
+- **AND** stages `0-org-setup` and `2-project-factory` were planned, stage `2-github` is not used, and `sealed-plan/` does not exist afterwards
 
 #### Scenario: Untaint in the first stage
 - **WHEN** a valid run is made with the untaint inputs `0-org-setup` and `google_folder.units`, stage `0-org-setup`'s state holds `google_folder.units` tainted, and stage `2-project-factory` would have changes
 - **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-org-setup`, and stage `0-org-setup` is sealed
-- **AND** stages `2-project-factory` and `2-workloads` are not used
+- **AND** stages `2-project-factory` and `2-github` are not used
 
 #### Scenario: The run stops at the named stage
 - **WHEN** a valid run is made with the untaint inputs `2-project-factory` and `google_folder.units`, stage `2-project-factory`'s state holds `google_folder.units` tainted, and no stage has other changes
 - **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-project-factory` and `changes=true`, and stage `2-project-factory` is sealed
-- **AND** stage `2-workloads` is not used
+- **AND** stage `2-github` is not used
 
 ### Requirement: Only tainted objects in the state are untainted
 On reaching the named stage, and before planning it, the run SHALL check with the stage's
@@ -100,13 +100,13 @@ stop naming each address that is not and why. It SHALL never show the state.
 
 #### Scenario: An address not in the state
 - **WHEN** an untaint run is made with the address `google_cloud_run_v2_service.missing`
-- **THEN** it stops with a message that contains `google_cloud_run_v2_service.missing` and `is not in the state of stage 2-workloads`
-- **AND** stage `2-workloads` is not planned
+- **THEN** it stops with a message that contains `google_cloud_run_v2_service.missing` and `is not in the state of stage 2-github`
+- **AND** stage `2-github` is not planned
 
 #### Scenario: An object that isn't tainted
 - **WHEN** an untaint run is made with the address `module.unit["weave"].module.project["example"].google_project.this`
 - **THEN** it stops with a message that contains that address and `is not tainted`
-- **AND** stage `2-workloads` is not planned
+- **AND** stage `2-github` is not planned
 
 #### Scenario: Every refused address is named
 - **WHEN** an untaint run is made with the addresses `google_cloud_run_v2_service.missing module.unit["weave"].module.project["example"].google_project.this google_cloud_run_v2_service.tackler`
@@ -123,16 +123,16 @@ when that plan proposes no other change.
 
 #### Scenario: The plan is made against the untainted copy
 - **WHEN** an untaint run is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`
-- **THEN** stage `2-workloads` is planned, with refresh off, against a state in which neither of the two objects is tainted and `module.unit["weave"].module.project["example"].google_project.this` is as in the stage's state
-- **AND** every call for it is made with only the read-only access of `tackler-workloads-ro@example-seed.iam.gserviceaccount.com`, and every state and plan written is encrypted with `key-2` only
+- **THEN** stage `2-github` is planned, with refresh off, against a state in which neither of the two objects is tainted and `module.unit["weave"].module.project["example"].google_project.this` is as in the stage's state
+- **AND** every call for it is made with only the read-only access of `tackler-github-ro@example-seed.iam.gserviceaccount.com`, and every state and plan written is encrypted with `key-2` only
 
 #### Scenario: Only the given objects are untainted in the copy
 - **WHEN** an untaint run is made
-- **THEN** in the state stage `2-workloads` is planned against, `google_cloud_run_v2_service.tackler` is not tainted and `module.labels.github_label.this["tackler/bug"]` still is
+- **THEN** in the state stage `2-github` is planned against, `google_cloud_run_v2_service.tackler` is not tainted and `module.labels.github_label.this["tackler/bug"]` still is
 
 #### Scenario: The plan's other changes are sealed with the untaint
 - **WHEN** an untaint run is made and the plan against the untainted copy also updates `module.labels.github_label.this["tackler/bug"]`
-- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-workloads`, `changes=true`, `modules=labels` and `state-generation=1700000000000003`, and stage `2-workloads` is sealed
+- **THEN** `GITHUB_OUTPUT` holds exactly the lines `stage=2-github`, `changes=true`, `modules=labels` and `state-generation=1700000000000003`, and stage `2-github` is sealed
 
 ### Requirement: Plan changes no state when it plans an untaint
 Planning an untaint SHALL NOT write the stage's state or take its lock: every write of the
@@ -141,13 +141,13 @@ it succeeds or stops.
 
 #### Scenario: The stage's state is left as it was
 - **WHEN** an untaint run is made
-- **THEN** every `gcloud` call only reads, no `tofu` call holds a state lock, and no `tofu` call made with stage `2-workloads`'s own backend untaints, pushes or otherwise writes a state
-- **AND** afterwards `tofu/` holds only the stages' directories, and `tofu/2-workloads/` holds only its own files, its `.terraform/`, its dependency lock and `plan.tfplan`
+- **THEN** every `gcloud` call only reads, no `tofu` call holds a state lock, and no `tofu` call made with stage `2-github`'s own backend untaints, pushes or otherwise writes a state
+- **AND** afterwards `tofu/` holds only the stages' directories, and `tofu/2-github/` holds only its own files, its `.terraform/`, its dependency lock and `plan.tfplan`
 
 #### Scenario: The copy is removed when the run stops
 - **WHEN** an untaint run is made but OpenTofu's plan against the untainted copy fails
-- **THEN** it stops with a message that contains `tofu plan failed for stage 2-workloads`
-- **AND** afterwards `tofu/` holds only the stages' directories, and no `tofu/2-workloads/plan.tfplan` and no `sealed-plan/` exist
+- **THEN** it stops with a message that contains `tofu plan failed for stage 2-github`
+- **AND** afterwards `tofu/` holds only the stages' directories, and no `tofu/2-github/plan.tfplan` and no `sealed-plan/` exist
 
 ### Requirement: The untaint is sealed with the plan
 The run's record SHALL hold the addresses to untaint, in the order given, empty when there are
@@ -155,7 +155,7 @@ none, so that the plan ID covers them and `plan-id open` hands them on.
 
 #### Scenario: The record tells Apply what to untaint
 - **WHEN** an untaint run is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`, and `plan-id open` is given its plan ID and a copy of its `sealed-plan/`, at commit `aaaabbbbccccddddeeeeffff0000111122223333`
-- **THEN** `plan-id open` reports `stage=2-workloads`, `state-generation=1700000000000003`, `modules=` and `untaint=google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`
+- **THEN** `plan-id open` reports `stage=2-github`, `state-generation=1700000000000003`, `modules=` and `untaint=google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`
 
 #### Scenario: The plan ID covers the objects to untaint
 - **WHEN** an untaint run is made, then made again with the fakes giving the same answers but the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`, and again with `module.labels.github_label.this["tackler/bug"] google_cloud_run_v2_service.tackler`
@@ -168,12 +168,12 @@ section SHALL be as for any sealed stage.
 
 #### Scenario: The objects to untaint above the plan
 - **WHEN** an untaint run is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`
-- **THEN** the section that starts with `## Stage 2-workloads` holds the line `Changes: untaint only` and, before the plan's fenced text, the line `Objects Apply will untaint:` followed by the lines ``- `google_cloud_run_v2_service.tackler` `` and ``- `module.labels.github_label.this["tackler/bug"]` ``
-- **AND** the last section starts with `## Stage to apply: 2-workloads`, holds the line `Modules that need write access at Apply: none` and shows the plan ID as `plan-run` shows it
+- **THEN** the section that starts with `## Stage 2-github` holds the line `Changes: untaint only` and, before the plan's fenced text, the line `Objects Apply will untaint:` followed by the lines ``- `google_cloud_run_v2_service.tackler` `` and ``- `module.labels.github_label.this["tackler/bug"]` ``
+- **AND** the last section starts with `## Stage to apply: 2-github`, holds the line `Modules that need write access at Apply: none` and shows the plan ID as `plan-run` shows it
 
 #### Scenario: The untaint beside other changes
 - **WHEN** an untaint run is made and the plan against the untainted copy also updates `module.labels.github_label.this["tackler/bug"]`
-- **THEN** the section that starts with `## Stage 2-workloads` holds the lines `Changes: yes (modules: labels)` and `Objects Apply will untaint:`
+- **THEN** the section that starts with `## Stage 2-github` holds the lines `Changes: yes (modules: labels)` and `Objects Apply will untaint:`
 
 #### Scenario: No untaint list without untaint inputs
 - **WHEN** a valid run is made in which stage `2-project-factory` has changes, without untaint inputs
@@ -212,12 +212,12 @@ stopping with nothing changed otherwise. Without addresses it SHALL untaint noth
 - **AND** it calls neither `gcloud` nor `tofu` and makes no request to the fake GitHub API
 
 #### Scenario: Apply's existing checks come first
-- **WHEN** an untaint apply is made but the state object's generation is `1700000000000009`, and again but the read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` is refused
+- **WHEN** an untaint apply is made but the state object's generation is `1700000000000009`, and again but the read-write access of `tackler-github-rw@example-seed.iam.gserviceaccount.com` is refused
 - **THEN** it stops as `stage-apply` says for each, calls no `tofu`, and nothing was untainted
 
 #### Scenario: An object no longer in the state
 - **WHEN** an untaint apply is made but the state no longer holds `google_cloud_run_v2_service.tackler`
-- **THEN** it stops with a message that contains `google_cloud_run_v2_service.tackler`, `is not in the state of stage 2-workloads` and `run Setup · Plan again`
+- **THEN** it stops with a message that contains `google_cloud_run_v2_service.tackler`, `is not in the state of stage 2-github` and `run Setup · Plan again`
 - **AND** nothing was untainted, nothing is applied, no write token is made and each token the fake GitHub API made was revoked
 
 #### Scenario: An object no longer tainted
@@ -236,9 +236,9 @@ stage's read-write access and key, and SHALL list them on the run page.
 
 #### Scenario: The objects are untainted, then planned and applied
 - **WHEN** an untaint apply is made
-- **THEN** the command exits 0, `google_cloud_run_v2_service.tackler` was untainted exactly once, with only the read-write access of `tackler-workloads-rw@example-seed.iam.gserviceaccount.com` and encryption with `key-2`, after the state generation was checked and before the new plan was made
+- **THEN** the command exits 0, `google_cloud_run_v2_service.tackler` was untainted exactly once, with only the read-write access of `tackler-github-rw@example-seed.iam.gserviceaccount.com` and encryption with `key-2`, after the state generation was checked and before the new plan was made
 - **AND** the stage was applied from the new plan, once, and `module.labels.github_label.this["tackler/bug"]` was not untainted
-- **AND** `GITHUB_STEP_SUMMARY` gains, before the section `## Stage 2-workloads: applied`, a section that starts with the line `## Stage 2-workloads: untainted` and holds the line ``- `google_cloud_run_v2_service.tackler` ``
+- **AND** `GITHUB_STEP_SUMMARY` gains, before the section `## Stage 2-github: applied`, a section that starts with the line `## Stage 2-github: untainted` and holds the line ``- `google_cloud_run_v2_service.tackler` ``
 
 #### Scenario: Several objects are untainted
 - **WHEN** an untaint apply is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`
@@ -260,7 +260,7 @@ that the state changed, so a new Plan is needed.
 #### Scenario: The new plan differs after the untaint
 - **WHEN** an untaint apply is made but the new plan also updates `module.labels.github_label.this["tackler/bug"]`
 - **THEN** it is refused for a difference, and its message also contains `google_cloud_run_v2_service.tackler was untainted` and `run Setup · Plan again`
-- **AND** the section `## Stage 2-workloads: not applied` holds the line `Untainted before the plans were compared: google_cloud_run_v2_service.tackler. The state has changed: run Setup · Plan again.`
+- **AND** the section `## Stage 2-github: not applied` holds the line `Untainted before the plans were compared: google_cloud_run_v2_service.tackler. The state has changed: run Setup · Plan again.`
 - **AND** no write token is made and each token the fake GitHub API made was revoked
 
 ### Requirement: OpenTofu's own error reaches the log
@@ -269,13 +269,13 @@ that names the stage and holds OpenTofu's standard error (spec `upstream-errors`
 which objects, if any, were untainted.
 
 #### Scenario: OpenTofu's error reaches Plan's log
-- **WHEN** an untaint run is made but reading stage `2-workloads`'s state fails, again but preparing the untainted copy fails, and again but the plan against it fails, each time OpenTofu printing `Error: example failure` on standard error
-- **THEN** each time it stops with a message that contains `stage 2-workloads` and `Error: example failure`
+- **WHEN** an untaint run is made but reading stage `2-github`'s state fails, again but preparing the untainted copy fails, and again but the plan against it fails, each time OpenTofu printing `Error: example failure` on standard error
+- **THEN** each time it stops with a message that contains `stage 2-github` and `Error: example failure`
 - **AND** `tofu/` holds only the stages' directories afterwards, and no `sealed-plan/` exists
 
 #### Scenario: OpenTofu's error reaches Apply's log
 - **WHEN** an untaint apply is made but reading the state fails, and again but clearing the taint fails, each time OpenTofu printing `Error: example failure` on standard error
-- **THEN** each time it stops with a message that contains `stage 2-workloads` and `Error: example failure`, the second time also `tofu untaint failed for stage 2-workloads`
+- **THEN** each time it stops with a message that contains `stage 2-github` and `Error: example failure`, the second time also `tofu untaint failed for stage 2-github`
 - **AND** nothing is applied
 
 #### Scenario: A stop after the untaint says what was untainted
@@ -284,7 +284,7 @@ which objects, if any, were untainted.
 
 #### Scenario: A later untaint fails
 - **WHEN** an untaint apply is made with the addresses `google_cloud_run_v2_service.tackler module.labels.github_label.this["tackler/bug"]`, but clearing the second taint fails with `Error: example failure`
-- **THEN** it stops with a message that contains `tofu untaint failed for stage 2-workloads`, `module.labels.github_label.this["tackler/bug"]`, `Error: example failure` and `google_cloud_run_v2_service.tackler was untainted`
+- **THEN** it stops with a message that contains `tofu untaint failed for stage 2-github`, `module.labels.github_label.this["tackler/bug"]`, `Error: example failure` and `google_cloud_run_v2_service.tackler was untainted`
 - **AND** the new plan is not made and nothing is applied
 
 ### Requirement: The Plan workflow passes the untaint inputs through the environment
@@ -294,7 +294,7 @@ through `env:`, never in a shell line.
 
 #### Scenario: Plan's untaint inputs
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory` and `2-workloads` with default `none`, and the addresses, a `string` with an empty default
+- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory` and `2-github` with default `none`, and the addresses, a `string` with an empty default
 
 #### Scenario: The untaint inputs never reach a shell line
 - **WHEN** `.github/workflows/plan.yaml` is read as text

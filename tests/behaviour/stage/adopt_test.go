@@ -423,7 +423,7 @@ func TestStage2GetsNoWriteAccessForAPlanThatAdopts(t *testing.T) {
 		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
 	for _, l := range lines {
-		mentions(t, l, "nothing was applied to stage 2-workloads", "would adopt "+reposLoomA)
+		mentions(t, l, "nothing was applied to stage 2-github", "would adopt "+reposLoomA)
 	}
 	noWriteToken(t, res)
 	nothingApplied(t, res.Result)

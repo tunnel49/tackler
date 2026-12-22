@@ -1,4 +1,4 @@
-// Stage 2's Plan and Apply scenarios with the real tofu/2-workloads/ laid over the run's stage
+// Stage 2's Plan and Apply scenarios with the real tofu/2-github/ laid over the run's stage
 // directory: the command gives each token the stage declares, none at Plan and a credential at
 // Apply.
 package behaviour_test
@@ -79,7 +79,7 @@ func declaredTokens(t *testing.T, files map[string]string, stage string) []strin
 }
 
 // Scenario: The token placeholders are set
-// (with the real tofu/2-workloads/: every token it declares gets none.)
+// (with the real tofu/2-github/: every token it declares gets none.)
 func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)
 	res := startRO(t, run{
@@ -103,7 +103,7 @@ func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 }
 
 // Scenario: Changed modules are applied with write access
-// (with the real tofu/2-workloads/: every token it declares reaches its input, for the new plan
+// (with the real tofu/2-github/: every token it declares reaches its input, for the new plan
 // and the apply.)
 func TestStage2sCredentialsReachTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)

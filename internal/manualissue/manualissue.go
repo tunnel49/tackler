@@ -33,7 +33,7 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	}
 	data, err := os.ReadFile(filepath.Join(dir, StepsFile))
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintln(stdout, "The Plan run didn't plan stage 2-workloads: the steps issue is left as it is.")
+		fmt.Fprintln(stdout, "The Plan run didn't plan stage 2-github: the steps issue is left as it is.")
 		return 0
 	}
 	if err != nil {
@@ -61,13 +61,13 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	}
 	if len(steps) == 0 {
 		if found == nil {
-			fmt.Fprintln(stdout, "Stage 2-workloads leaves no module out, and there is no steps issue to close.")
+			fmt.Fprintln(stdout, "Stage 2-github leaves no module out, and there is no steps issue to close.")
 			return 0
 		}
 		if err := c.edit(found.Number, map[string]any{"state": "closed", "state_reason": "completed"}, "can't close the steps issue "+found.HTMLURL); err != nil {
 			return stop(stderr, err.Error())
 		}
-		return report(get("GITHUB_STEP_SUMMARY"), stdout, stderr, "Stage 2-workloads leaves no module out: closed the steps issue "+found.HTMLURL)
+		return report(get("GITHUB_STEP_SUMMARY"), stdout, stderr, "Stage 2-github leaves no module out: closed the steps issue "+found.HTMLURL)
 	}
 	labelled, err := c.labelExists()
 	if err != nil {
@@ -97,11 +97,11 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 // body is the issue's text: a line per module left out, and the run it comes from.
 func body(steps []Step, run string) string {
 	var b strings.Builder
-	b.WriteString("Stage 2-workloads leaves out these modules until their Apps are ready. Each line says what is missing and what to do.\n\n")
+	b.WriteString("Stage 2-github leaves out these modules until their Apps are ready. Each line says what is missing and what to do.\n\n")
 	for _, s := range steps {
 		fmt.Fprintf(&b, "- `%s`: %s\n", s.Module, s.Reason)
 	}
-	fmt.Fprintf(&b, "\nFrom Setup · Plan run %s. Setup · Plan keeps this issue: it updates it after each run that plans stage 2-workloads, and closes it once nothing is left out.\n", run)
+	fmt.Fprintf(&b, "\nFrom Setup · Plan run %s. Setup · Plan keeps this issue: it updates it after each run that plans stage 2-github, and closes it once nothing is left out.\n", run)
 	return b.String()
 }
 

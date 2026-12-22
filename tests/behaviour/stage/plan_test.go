@@ -422,7 +422,7 @@ func TestWrongArguments(t *testing.T) {
 		"first a command not known":         {"destroy", stage},
 		"first a near miss":                 {"plans", stage},
 		"plan and two further":              {"plan", stage, "extra"},
-		"plan and three further":            {"plan", stage, "2-workloads", "extra"},
+		"plan and three further":            {"plan", stage, "2-github", "extra"},
 		"flag as stage":                     {"plan", "-refresh=true"},
 		"flag after the stage":              {"plan", stage, "-refresh-only"},
 		"flag before plan":                  {"-h", "plan"},
@@ -531,11 +531,11 @@ func TestAStageIsPlannedWithItsReadOnlyAccess(t *testing.T) {
 
 // Scenario: The read-only access follows the stage
 func TestTheReadOnlyAccessFollowsTheStage(t *testing.T) {
-	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	res := startRO(t, run{args: []string{"plan", "2-github"}, dirs: []string{"tofu/2-github"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	workloads := stageNamed("2-workloads")
+	workloads := stageNamed("2-github")
 	plannedWithOnly(t, res, workloads)
 	for _, s := range roStages {
 		if s.name == workloads.name {
@@ -1359,7 +1359,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-github"}}
 	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1504,7 +1504,7 @@ func TestAKeyStage0NamesIsMissing(t *testing.T) {
 // (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
 func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 	r := bootstrapRun
-	r.answers = []fakecli.Rule{listing(ringWithout("state-2-workloads"))}
+	r.answers = []fakecli.Rule{listing(ringWithout("state-2-github"))}
 	res := startRO(t, r)
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1519,10 +1519,10 @@ func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 // (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
 func TestADoubledKeyStopsIt(t *testing.T) {
 	r := bootstrapRun
-	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-workloads"}))}
+	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-github"}))}
 	res := startRO(t, r)
 	msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
-	mentions(t, msg, "2 keys labelled tackler-role=state-2-workloads", "key-2", "key-2b")
+	mentions(t, msg, "2 keys labelled tackler-role=state-2-github", "key-2", "key-2b")
 	noTofu(t, res)
 }
 
@@ -1530,7 +1530,7 @@ func TestADoubledKeyStopsIt(t *testing.T) {
 func TestACallersKeyInputsAreReplaced(t *testing.T) {
 	r := bootstrapRun
 	r.env = map[string]string{
-		"TF_VAR_state_keys": `{"0-org-setup" = "t49-other0", "2-project-factory" = "t49-other1", "2-workloads" = "t49-other2"}`,
+		"TF_VAR_state_keys": `{"0-org-setup" = "t49-other0", "2-project-factory" = "t49-other1", "2-github" = "t49-other2"}`,
 		"TF_VAR_app_keys":   `{"readonly" = "t49-otherr", "repos" = "t49-otherp", "labels" = "t49-otherl", "planning" = "t49-othern"}`,
 	}
 	res := startRO(t, r)

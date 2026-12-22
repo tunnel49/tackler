@@ -232,15 +232,15 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			want:   "the sealed plan was planned at aaaabbbbcccc, main is now at 111122223333: run Setup · Plan again",
 		},
 		"7: no stage directory": {
-			files: with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "2-project-factory", "2-workloads", 1),
-				"2-workloads/plan.tfplan", "plan"),
+			files: with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "2-project-factory", "2-github", 1),
+				"2-github/plan.tfplan", "plan"),
 			change: func(dir string) {
 				for _, f := range []string{"2-project-factory/plan.tfplan", "2-project-factory/.terraform.lock.hcl", providerBin, "2-project-factory/.terraform/terraform.tfstate"} {
 					os.Remove(filepath.Join(dir, "fetched", f))
 				}
 				os.RemoveAll(filepath.Join(dir, "fetched/2-project-factory"))
 			},
-			want: "unknown stage 2-workloads",
+			want: "unknown stage 2-github",
 		},
 	}
 	for name, tc := range cases {
@@ -282,7 +282,7 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 		"no import list":   strings.Replace(goodRecord, ",\n  \"imports\": []", "", 1),
 		"null import list": strings.Replace(goodRecord, `"imports": []`, `"imports": null`, 1),
 		"import of a stage 2 path": strings.Replace(goodRecord, `"imports": []`,
-			`"imports": [{"to": "google_folder.units", "id": "folders/1", "description": "tofu/2-workloads/imports/a.json", "sha256": "`+strings.Repeat("0", 64)+`"}]`, 1),
+			`"imports": [{"to": "google_folder.units", "id": "folders/1", "description": "tofu/2-github/imports/a.json", "sha256": "`+strings.Repeat("0", 64)+`"}]`, 1),
 		"null untaint list":   strings.Replace(goodRecord, `"untaint": []`, `"untaint": null`, 1),
 		"data address":        strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["data.google_folder.units"]`, 1),
 		"address twice":       strings.Replace(goodRecord, `"untaint": []`, `"untaint": ["google_folder.units", "google_folder.units"]`, 1),

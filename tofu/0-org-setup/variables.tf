@@ -43,15 +43,15 @@ variable "kms_key_ring" {
 }
 
 variable "state_keys" {
-  description = "Each stage's state key name, by stage directory (0-org-setup, 1-resman, 2-project-factory, 2-workloads), as found on the key ring. A later stage whose key isn't there yet is left out: stage 0 names that key (seed.tf)."
+  description = "Each stage's state key name, by stage directory (0-org-setup, 1-resman, 2-project-factory, 2-github), as found on the key ring. A later stage whose key isn't there yet is left out: stage 0 names that key (seed.tf)."
   type        = map(string)
   validation {
     condition     = alltrue([for name in values(var.state_keys) : can(regex("^t49-[a-z0-9]{6}$", name))])
     error_message = "state_keys: every key name is opaque, t49-<6 lowercase letters or digits>."
   }
   validation {
-    condition     = contains(keys(var.state_keys), "0-org-setup") && length(setsubtract(keys(var.state_keys), ["0-org-setup", "1-resman", "2-project-factory", "2-workloads"])) == 0
-    error_message = "state_keys: name stage 0-org-setup's key, and no stage but 0-org-setup, 1-resman, 2-project-factory and 2-workloads."
+    condition     = contains(keys(var.state_keys), "0-org-setup") && length(setsubtract(keys(var.state_keys), ["0-org-setup", "1-resman", "2-project-factory", "2-github"])) == 0
+    error_message = "state_keys: name stage 0-org-setup's key, and no stage but 0-org-setup, 1-resman, 2-project-factory and 2-github."
   }
 }
 

@@ -35,7 +35,7 @@ const bucketsListing = `[{"name": "example-state"}, {"name": "t49-outabc", "labe
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
   {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-org-setup"}},
   {"name": "` + ring + `/cryptoKeys/key-1", "labels": {"tackler-role": "state-1-resman"}},
-  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-workloads"}}]`
+  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-github"}}]`
 
 var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRO}
@@ -222,7 +222,7 @@ func TestTokenIsMaskedFirstAndShownNowhere(t *testing.T) {
 func TestGcloudKeepsTheJobSignInAndSeesNoStateKey(t *testing.T) {
 	env := planSettings()
 	env["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = "/creds.json"
-	env["STATE_KEY_2_WORKLOADS"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
+	env["STATE_KEY_2_GITHUB"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k2"
 	env["STATE_KEY"] = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
 	res := runStage(t, factoryFake(t, 2), options{Args: []string{"plan", "2-project-factory"}, Invocation: inproc.Invocation{
 		Env: env, Dirs: []string{"tofu/2-project-factory"}}})
@@ -252,7 +252,7 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 // plan-finds-keys-by-label, Decision 1).
 func fullListing() string {
 	var entries []string
-	for name, role := range map[string]string{"key-0": "state-0-org-setup", "key-1": "state-1-resman", "key-2": "state-2-workloads", "key-pf": "state-2-project-factory",
+	for name, role := range map[string]string{"key-0": "state-0-org-setup", "key-1": "state-1-resman", "key-2": "state-2-github", "key-pf": "state-2-project-factory",
 		"app-readonly": "app-readonly", "app-repos": "app-repos", "app-labels": "app-labels", "app-planning": "app-planning"} {
 		entries = append(entries, `{"name": "`+ring+`/cryptoKeys/`+name+`", "labels": {"tackler-role": "`+role+`"}}`)
 	}
@@ -264,7 +264,7 @@ func runRules(changed string) []fakecli.Rule {
 	rules := []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
-	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-workloads"} {
+	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-github"} {
 		_, name, _ := strings.Cut(stage, "-")
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
 		exit := 0
@@ -287,7 +287,7 @@ func runRules(changed string) []fakecli.Rule {
 
 func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	res := runStage(t, runFake(t, "2-project-factory"), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: runSettings(), Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-workloads"}, Files: appFiles(t)}})
+		Env: runSettings(), Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-github"}, Files: appFiles(t)}})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -295,7 +295,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 	marks := []struct{ stage, account, key string }{
 		{"0-org-setup", "tackler-org-setup-ro", "key-0"},
 		{"2-project-factory", "tackler-project-factory-ro", "key-1"},
-		{"2-workloads", "tackler-workloads-ro", "key-2"},
+		{"2-github", "tackler-github-ro", "key-2"},
 	}
 	seen := -1
 	for _, c := range res.Calls {

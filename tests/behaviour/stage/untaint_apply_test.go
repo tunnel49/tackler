@@ -98,7 +98,7 @@ func TestApplysExistingChecksComeFirst(t *testing.T) {
 	}{
 		"another state generation": {
 			fakecli.Prefix(fakecli.Answer{Stdout: stateChanged + "\n"}, "gcloud", "storage", "objects", "describe"),
-			[]string{"the state of stage 2-workloads has changed since it was planned", "run Setup · Plan again"},
+			[]string{"the state of stage 2-github has changed since it was planned", "run Setup · Plan again"},
 		},
 		"the read-write access refused": {
 			refuse(wlRWAccount, false),
@@ -120,7 +120,7 @@ func TestApplysExistingChecksComeFirst(t *testing.T) {
 func TestAnObjectNoLongerInTheState(t *testing.T) {
 	res := untaintApply(t, stage2{answers: []fakecli.Rule{pull(stateObjects[1:])}}, serviceAddr)
 	msg := stopped(t, res.Result, wlFresh)
-	mentions(t, msg, serviceAddr, "is not in the state of stage 2-workloads", "run Setup · Plan again")
+	mentions(t, msg, serviceAddr, "is not in the state of stage 2-github", "run Setup · Plan again")
 	nothingUntainted(t, res.Result)
 	nothingApplied(t, res.Result)
 	noWriteToken(t, res)
@@ -194,7 +194,7 @@ func TestTheObjectsAreUntaintedThenPlannedAndApplied(t *testing.T) {
 	if got := untaintedAddresses(res.Result, wlDir); slices.Contains(got, bugAddr) {
 		t.Errorf("%s was untainted; untainted: %q", bugAddr, got)
 	}
-	heading := "## Stage 2-workloads: untainted"
+	heading := "## Stage 2-github: untainted"
 	sec := sectionFrom(res.Summary, heading)
 	if sec == "" {
 		t.Fatalf("GITHUB_STEP_SUMMARY has no section that starts with %q:\n%s", heading, res.Summary)
@@ -311,7 +311,7 @@ func TestTheLiveObjectsAreRecordedAfterAnUntaint(t *testing.T) {
 		t.Errorf("the live objects were recorded %d times, want once after the untaint; calls:\n%s", n, callList(res.Result))
 	}
 	if lines := errorLines(res.Stderr); len(lines) > 0 {
-		mentions(t, lines[0], serviceAddr+" was untainted", "the state of stage 2-workloads now records the live objects")
+		mentions(t, lines[0], serviceAddr+" was untainted", "the state of stage 2-github now records the live objects")
 	}
 }
 
@@ -328,12 +328,12 @@ func TestOpenTofusErrorReachesApplysLog(t *testing.T) {
 	}{
 		"reading the state": {fakecli.Prefix(failure, "tofu", "state", "pull").In(wlDir), nil},
 		"clearing the taint": {fakecli.Prefix(failure, "tofu", "untaint").In(wlDir),
-			[]string{"tofu untaint failed for stage 2-workloads"}},
+			[]string{"tofu untaint failed for stage 2-github"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := untaintApply(t, stage2{answers: []fakecli.Rule{tc.answer}}, serviceAddr)
 			msg := stopped(t, res.Result, wlFresh)
-			mentions(t, msg, append([]string{"stage 2-workloads", "Error: example failure"}, tc.want...)...)
+			mentions(t, msg, append([]string{"stage 2-github", "Error: example failure"}, tc.want...)...)
 			nothingApplied(t, res.Result)
 		})
 	}
@@ -345,7 +345,7 @@ func TestALaterUntaintFails(t *testing.T) {
 		fakecli.Prefix(failure, "tofu", "untaint").In(wlDir).Ending(bugAddr),
 	}}, serviceAddr+" "+bugAddr)
 	msg := stopped(t, res.Result, wlFresh)
-	mentions(t, msg, "tofu untaint failed for stage 2-workloads", bugAddr, "Error: example failure", serviceAddr+" was untainted")
+	mentions(t, msg, "tofu untaint failed for stage 2-github", bugAddr, "Error: example failure", serviceAddr+" was untainted")
 	for _, c := range calls(res.Result, "tofu", "plan") {
 		t.Errorf("the new plan is made: %s", c.Line())
 	}

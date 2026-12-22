@@ -67,8 +67,7 @@ opaque (above); FAST's names for them are the config keys.
 GitHub labels, repository settings and the sign-in service's Cloud Run service have a stage of
 their own. FAST has no GitHub stage. Its name in FAST's pattern is `2-github`, a stage-2 peer of
 `2-networking` and `2-security`: an organization-wide area with its own credentials. Its state
-place is the managed folder `2-github/` in `iac-stage-state`; the directory, today
-`2-workloads`, is renamed when the stage moves (tackler#174).
+place is the managed folder `2-github/` in `iac-stage-state`.
 
 The stage is for the GitHub organization's configuration (labels, repository settings,
 rulesets, which Apps exist and where they are installed). The sign-in service is the part FAST
@@ -150,5 +149,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 | Thing | Tackler today | FAST |
 |---|---|---|
 | Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its state and key, and the `0-bootstrap/` prefix of the old state bucket, stay until tackler#176) | one stage, `0-org-setup` |
-| IaC service accounts | `iac-org-*`, `iac-pf-*` and `iac-github-*`, as FAST; main's `tackler-workloads-rw`/`-ro`, unused once stage 2's state has moved (tackler#293), stay until tackler#176 | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
+| Stage 2 | `2-github` (its old state under `2-workloads/`, its former name, stays until tackler#176) | none; the name follows FAST's pattern (above) |
+| IaC service accounts | `iac-org-*`, `iac-pf-*` and `iac-github-*`, as FAST; main's `tackler-workloads-rw`/`-ro`, unused since stage 2's state moved (tackler#293), stay until tackler#176 | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | stage 0 in `iac-org-state` and the later stages in a managed folder each of `iac-stage-state`, as FAST; the old state bucket keeps the states' old objects until tackler#176 | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |

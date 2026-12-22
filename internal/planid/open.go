@@ -20,7 +20,7 @@ import (
 
 // Stages are the stages a sealed plan can be of. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var Stages = []string{"0-org-setup", "2-project-factory", "2-workloads"}
+var Stages = []string{"0-org-setup", "2-project-factory", "2-github"}
 
 var (
 	digits     = regexp.MustCompile(`^[0-9]+$`)

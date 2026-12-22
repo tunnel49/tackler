@@ -70,7 +70,7 @@ func TestReadWithoutAnImportsDirectory(t *testing.T) {
 // Scenario: A description in the wrong place or with the wrong name is refused
 func TestCheckPathRefusesTheWrongPlaceOrName(t *testing.T) {
 	for _, p := range []string{
-		"tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json",
+		"tofu/2-github/modules/labels/imports/2026-12-14-audit-folder.json",
 		"tofu/2-project-factory/imports/audit-folder.json",
 		"tofu/2-project-factory/imports/2026-02-30-audit-folder.json",
 		"tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml",

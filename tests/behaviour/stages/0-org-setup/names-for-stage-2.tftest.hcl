@@ -1,6 +1,6 @@
 # Scenario: Stage 2 names what stage 0 makes
 # (openspec/changes/signin-deploy/specs/signin-service/spec.md. Planned with the test inputs; the
-# Go test compares the plan with stage 2's, 2-workloads/names-from-stage-0.tftest.hcl.)
+# Go test compares the plan with stage 2's, 2-github/names-from-stage-0.tftest.hcl.)
 
 mock_provider "google" {}
 
@@ -13,7 +13,7 @@ variables {
   state_keys = {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
-    "2-workloads" = "t49-st2aaa"
+    "2-github"    = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"

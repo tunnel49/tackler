@@ -105,8 +105,8 @@ resource "google_kms_key_ring_iam_member" "web_list_keys" {
 
 # Stage 2's read-write identity deploys the sign-in service: Apply pushes its image to the
 # repository, and it acts as tackler-web and manages Cloud Run services in the seed project.
-# tackler-workloads-rw does it until stage 2 runs as FAST's iac-github-rw, which holds the same
-# four grants (iac_github_*; tackler#174); the old account's go with it (tackler#176).
+# Stage 2 does it as FAST's iac-github-rw (iac_github_*, below); main's tackler-workloads-rw, which
+# did it before, holds the same four grants until tackler#176 takes it away.
 resource "google_artifact_registry_repository_iam_member" "push" {
   project    = google_artifact_registry_repository.tackler.project
   location   = google_artifact_registry_repository.tackler.location
@@ -194,8 +194,8 @@ resource "google_kms_crypto_key_iam_member" "state" {
   member        = "serviceAccount:${local.accounts[each.key].email}"
 }
 
-# The old state bucket: stage 2-workloads's objects under its own prefix, until its state moves
-# (tackler#174); -ro reads them, -rw reads, writes and deletes them (object user covers the lock
+# The old state bucket: the old state of stage 2-github, under the stage's former name,
+# 2-workloads (tackler#176 takes it away); -ro reads it, -rw reads, writes and deletes it (object user covers the lock
 # object). Both get the bucket-level clause, which allows listing object names: OpenTofu's gcs
 # backend lists them at init, and IAM conditions can't narrow a list by prefix. It gives no access
 # to the bucket's settings.

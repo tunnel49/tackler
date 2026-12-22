@@ -96,11 +96,11 @@ value.
 - **THEN** no setting of the service's container takes its value from a secret, and the service mounts no volume
 
 ### Requirement: The service is marked as stage 2's
-The service SHALL carry the labels `managed-by=tackler` and `tackler-stage=2-workloads`.
+The service SHALL carry the labels `managed-by=tackler` and `tackler-stage=2-github`.
 
 #### Scenario: The service's labels
 - **WHEN** stage 2 is planned with the stage 2 test inputs
-- **THEN** the service carries `managed-by=tackler` and `tackler-stage=2-workloads`
+- **THEN** the service carries `managed-by=tackler` and `tackler-stage=2-github`
 
 ### Requirement: The service keeps its CPU while it runs
 The service's instance SHALL keep its CPU between requests, so its own timed work (the sweep that

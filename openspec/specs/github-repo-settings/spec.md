@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stage `2-workloads`' repository settings: `config/github/repos.yaml` lists repositories with
+Stage `2-github`'s repository settings: `config/github/repos.yaml` lists repositories with
 their settings (deleting merged branches, who may open pull requests, what merge commits take), and
 stage 2 sets them on those existing
 repositories through Tackler's own provider, never creating a repository, leaving a repository

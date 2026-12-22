@@ -18,7 +18,7 @@ on:
           - none
           - 0-org-setup
           - 2-project-factory
-          - 2-workloads
+          - 2-github
         default: none
         required: false
       untaint:

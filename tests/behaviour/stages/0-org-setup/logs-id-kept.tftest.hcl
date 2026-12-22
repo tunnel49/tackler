@@ -28,7 +28,7 @@ variables {
   state_keys = {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
-    "2-workloads" = "t49-st2aaa"
+    "2-github"    = "t49-st2aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"

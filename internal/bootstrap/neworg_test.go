@@ -90,7 +90,7 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 // stagesMissing answers that the states of the later stages are not in bucket; added
 // before reads, it wins over their answer for stage 0's object.
 func (u *unitRun) stagesMissing(t *testing.T, bucket string) {
-	for _, object := range []string{"gs://" + uStageState + "/2-project-factory/default.tfstate", "gs://" + bucket + "/2-workloads/default.tfstate"} {
+	for _, object := range []string{"gs://" + uStageState + "/2-project-factory/default.tfstate", "gs://" + bucket + "/2-github/default.tfstate"} {
 		u.fake.Answer(t, fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: " + object + " not found: 404.\n", Exit: 1},
 			"gcloud", "storage", "objects", "describe", object))
 	}
@@ -104,7 +104,7 @@ func listed(label string) string {
 // startCalls are the calls that look up and start the later stages' states.
 func startCalls(bucket string) []string {
 	var out []string
-	for _, p := range [][2]string{{uStageState, "2-project-factory"}, {bucket, "2-workloads"}} {
+	for _, p := range [][2]string{{uStageState, "2-project-factory"}, {bucket, "2-github"}} {
 		if p[0] == uStageState {
 			out = append(out, listed("iac-stage-state"))
 		}
@@ -178,7 +178,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"tofu state list",
 		"gcloud storage objects describe gs://"+uOrgState+"/0-org-setup/default.tfstate --format=json",
 	)
-	// The states of 2-project-factory and 2-workloads (change bootstrap-starts-stage-states).
+	// The states of 2-project-factory and 2-github (change bootstrap-starts-stage-states).
 	want = append(want, startCalls(bucket)...)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -186,7 +186,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 	stateDir := "" // the directory of the state the last tofu init started
 	for _, c := range u.fake.Calls(t) {
 		inStage := c.Dir == filepath.Join(u.work(), "code", "tofu", "0-org-setup")
-		for _, s := range []string{"2-project-factory", "2-workloads"} {
+		for _, s := range []string{"2-project-factory", "2-github"} {
 			if strings.Contains(c.Line(), "prefix="+s) {
 				stateDir = filepath.Join(u.work(), "code", "states", s)
 			}
@@ -336,7 +336,7 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	// It looks up the other stages' states, to name only the missing ones.
 	want = append(want, listed("iac-stage-state"),
 		"gcloud storage objects describe gs://"+uStageState+"/2-project-factory/default.tfstate --format=json",
-		"gcloud storage objects describe gs://"+n.Bucket+"/2-workloads/default.tfstate --format=json")
+		"gcloud storage objects describe gs://"+n.Bucket+"/2-github/default.tfstate --format=json")
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
