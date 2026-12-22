@@ -15,7 +15,8 @@
 // sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
 // updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
-// its /fields; updateProjectV2 and updateProjectV2Field on /graphql), and the branch and pull request paths of branches.go (lists a page at a
+// its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
+// projectrepositories.go, on /graphql), and the branch and pull request paths of branches.go (lists a page at a
 // time and a branch's delete, for the branches and pull requests given to SetBranch and
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
@@ -97,7 +98,9 @@ type Server struct {
 	revokeFail int
 
 	// Repositories and their labels (labels.go): lower-cased "<owner>/<repo>" -> repository.
-	repos map[string]*repository
+	// reposMade counts the repositories made, for their node IDs.
+	repos     map[string]*repository
+	reposMade int
 
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion

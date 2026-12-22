@@ -573,6 +573,10 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - From change `project-views`: that a view made through REST with `group_by` the issue `Type`
   field is grouped by it on the project's page (GraphQL shows no grouping either way, loom#222);
   and that `updateProjectV2View` takes an empty `filter` as none.
+- From change `project-repositories`: that `t49-tackler-tracking`'s installation token, with
+  Projects: write and Metadata: read, may run `linkProjectV2ToRepository` and
+  `unlinkProjectV2FromRepository`. GitHub doesn't document what they need, and loom links with an
+  App that also has Administration: write. Settle it before the stage wiring's first Apply.
 
 ## Change allow-ruleset-put
 
@@ -588,6 +592,14 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   its Status options or an issue type, which are only forgotten: a view holds no items, only how
   they are shown. A new layout or grouping deletes the view and makes it again, as GitHub has no
   call that changes a grouping; its sort order and visible fields, set by hand, are lost with it.
+
+## Change project-repositories
+
+- **A link taken out of the configuration unlinks the repository** (tackler#276): nothing hangs on
+  a link, and the project keeps its items. A repository that is already linked is taken as it is,
+  without an import.
+- **Which repositories' issues are on the project stays with loom's intake** (loom ADR 0013); this
+  resource only decides where the project is listed.
 
 ## Change remove-access-sweep
 
