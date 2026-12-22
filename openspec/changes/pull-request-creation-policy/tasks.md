@@ -10,9 +10,9 @@
 
 ## 2. Stage 2
 
-- [ ] 2.1 Scenario: Each configured repository's settings are planned (a setting not listed isn't set)
-- [ ] 2.2 Scenario: Every repository takes pull requests from collaborators only
+- [x] 2.1 Scenario: Each configured repository's settings are planned (a setting not listed isn't set)
+- [x] 2.2 Scenario: Every repository takes pull requests from collaborators only
 
 ## 3. Documentation
 
-- [ ] 3.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider lines
+- [x] 3.1 Update docs/design.md, docs/owner-review.md and CLAUDE.md's provider lines

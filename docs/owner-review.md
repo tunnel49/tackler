@@ -594,3 +594,10 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **The access sweep goes without having run** (tackler#277): it set the grants of accounts stage 0
   is about to remove, and no longer found stage 0's key. What it would also have removed, main's
   extra grants to the `plan` environment, is left to tackler#94.
+
+## Change pull-request-creation-policy
+
+- **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have
+  this from loom's repo-setup already; tackler, public since 2026-12-22, let anyone open one.
+- **A new setting is written once even where GitHub has that value already:** Plan reads the state
+  only, so it can't know, and Apply's plan has to agree with it.
