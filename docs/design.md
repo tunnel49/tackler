@@ -55,7 +55,9 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
-  The provider accepts only tokens of the repository, its ID and its owner's ID on main.
+  The provider accepts only tokens of the repository, its ID and its owner's ID, on main, or in
+  the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
+  So whoever can push a branch can run code that reads every stage's state, before any review.
   Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four

@@ -143,6 +143,18 @@ func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
 	})
 }
 
+// Requirement: The plan environment signs in from any branch
+
+// Scenario: A branch's run is accepted in the plan environment only
+func TestABranchsRunIsAcceptedInThePlanEnvironmentOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A branch's run is accepted in the plan environment only",
+		stage: "0-org-setup",
+		file:  "branches-plan.tftest.hcl",
+	})
+}
+
 // Requirement: No one reaches the old state bucket
 
 // Scenario: No planned grant is on the old state bucket
