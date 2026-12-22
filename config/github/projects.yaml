@@ -1,0 +1,10 @@
+# The organization's GitHub Projects that stage 2 manages (module planning, github_project), each
+# by Tackler's own name for it, which stays when the title changes. Stage 2 never creates or
+# deletes a project: number names one that exists, and taking a project out of this file leaves it
+# on GitHub as it is (Tackler only forgets it). A project that is not in the state yet needs an
+# import block and a description (spec stage-import).
+# title, short_description: as GitHub shows them on the project's page.
+weave:
+  number: 2
+  title: Weave
+  short_description: Planning across loom and the product repos

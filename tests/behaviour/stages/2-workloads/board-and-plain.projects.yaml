@@ -1,0 +1,8 @@
+# The test projects (openspec/specs/github-projects/spec.md).
+board:
+  number: 7
+  title: Board
+  short_description: What is next
+plain:
+  number: 8
+  title: Plain

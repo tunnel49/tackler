@@ -22,6 +22,14 @@ variable "token_repos" {
   ephemeral   = true
 }
 
+# Ephemeral, as token_labels: none at Plan, the planning App's token at Apply.
+variable "token_planning" {
+  description = "Token for the planning module: none at Plan, the planning App's token at Apply."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
 # The sign-in service (signin.tf), in the seed project that stage 0 sets up.
 variable "seed_project" {
   description = "The seed project's ID, where stage 0 made the image repository and tackler-web."

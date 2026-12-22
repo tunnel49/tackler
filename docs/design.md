@@ -299,10 +299,10 @@ identities hold none of this any more, nor the read of `outputs/` (change
   3.9.1 with the OpenTofu registry's hashes in the committed lock, `backend "gcs"` with prefix
   `2-project-factory`, enforced encryption as the other stages.
 
-## Stage 2 (specs: `github-labels`, `github-repo-settings`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `github-repo-settings`, `github-projects`, `stage-code`)
 
 `tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object (so far `modules/labels` and `modules/repos`), and the sign-in service
+module per kind of object (so far `modules/labels`, `modules/repos` and `modules/planning`), and the sign-in service
 in Google (see "Sign-in service"); it reads no handed-on value. DNS at Gandi was
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
 hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
@@ -320,15 +320,22 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
   temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
-  squash and merge commits that take the pull request's title and description (tackler#289). A repository taken out is only forgotten: its settings stay on GitHub.
+  squash and merge commits that take the pull request's title and description (tackler#289). A
+  repository taken out is only forgotten: its settings stay on GitHub.
+- **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
+  for it, today `weave`, number 2), one `github_project` with its title and short description
+  (`modules/planning`). The project must exist; one taken out is only forgotten. The live Weave
+  project is imported (`maintenance.tf`, `imports/`). Its Status options, views and linked
+  repositories, and the issue types, are still loom's `planning` flow's (tackler#168).
 - **One credential per module:** no default `github` provider configuration; the
-  labels module gets `github.labels`, whose token is `var.token_labels`, and the repos module
-  `github.repos`, whose token is `var.token_repos`, ephemeral inputs
+  labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
+  `github.repos`, whose token is `var.token_repos`, and the planning module `github.planning`,
+  whose token is `var.token_planning`, ephemeral inputs
   (`none` at Plan; at Apply the module's App's token). A text
   check fails code where a module would borrow another's provider or token.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `seed_project`, `seed_project_number`, `signin_image` (the sign-in
   service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
-  (`token_labels`).
+  (`token_labels`, `token_repos`, `token_planning`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
   `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-workloads`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
