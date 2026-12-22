@@ -1,0 +1,15 @@
+{
+  "to": "module.planning.github_project_view.this[\"weave/by-type\"]",
+  "id": "2/14",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "id": "2/14",
+    "project": 2,
+    "name": "By type",
+    "layout": "table",
+    "filter": "is:open",
+    "group_by": null,
+    "vertical_group_by": null
+  }
+}

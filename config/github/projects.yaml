@@ -1,10 +1,50 @@
 # The organization's GitHub Projects that stage 2 manages (module planning, github_project), each
 # by Tackler's own name for it, which stays when the title changes. Stage 2 never creates or
 # deletes a project: number names one that exists, and taking a project out of this file leaves it
-# on GitHub as it is (Tackler only forgets it). A project that is not in the state yet needs an
+# on GitHub (Tackler only forgets it), but deletes the views listed under it. A project that is not in the state yet needs an
 # import block and a description (spec stage-import).
 # title, short_description: as GitHub shows them on the project's page.
+# status_options (optional): every option of the project's Status field, in order. Renaming one in
+# place keeps the Status of its issues; taking one out clears it. Without the list, the options are
+# left as they are on GitHub.
+# views (optional): each by Tackler's own name for it, which stays when the view's name changes.
+# group_by and vertical_group_by (a board's columns) name a field of the project; a new layout or
+# grouping makes the view again. Taking a view out deletes it. Its sort order and visible columns
+# are set by hand.
 weave:
   number: 2
   title: Weave
   short_description: Planning across loom and the product repos
+  # GitHub's issue statuses, by the same names, so an issue's status and its Status here stay the same.
+  status_options:
+    - name: Backlog
+      color: gray
+      description: Not planned for now
+    - name: Todo
+      color: blue
+      description: Ready to be worked on
+    - name: In progress
+      color: yellow
+      description: Being worked on
+    - name: In review
+      color: orange
+      description: A pull request is waiting for review
+    - name: Done
+      color: green
+      description: Finished
+    - name: Not planned
+      color: gray
+      description: Closed without doing it
+    - name: Duplicate
+      color: gray
+      description: Closed as a duplicate
+  views:
+    board:
+      name: Board
+      layout: board
+      vertical_group_by: Status
+    by-type:
+      name: By type
+      layout: table
+      filter: is:open
+      group_by: Type

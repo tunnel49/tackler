@@ -1,0 +1,24 @@
+# The test projects with board's Status options and views (openspec/specs/github-projects/spec.md).
+board:
+  number: 7
+  title: Board
+  short_description: What is next
+  status_options:
+    - name: Todo
+      color: blue
+      description: Ready
+    - name: Done
+      color: green
+  views:
+    lanes:
+      name: Lanes
+      layout: board
+      vertical_group_by: Status
+    open:
+      name: Open
+      layout: table
+      filter: is:open
+      group_by: Type
+plain:
+  number: 8
+  title: Plain
