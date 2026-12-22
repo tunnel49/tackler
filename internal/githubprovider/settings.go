@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -29,23 +30,62 @@ type settingsModel struct {
 	SquashMergeCommitMessage  types.String `tfsdk:"squash_merge_commit_message"`
 	MergeCommitTitle          types.String `tfsdk:"merge_commit_title"`
 	MergeCommitMessage        types.String `tfsdk:"merge_commit_message"`
+	HasWiki                   types.Bool   `tfsdk:"has_wiki"`
+	AllowSquashMerge          types.Bool   `tfsdk:"allow_squash_merge"`
+	AllowMergeCommit          types.Bool   `tfsdk:"allow_merge_commit"`
+	AllowRebaseMerge          types.Bool   `tfsdk:"allow_rebase_merge"`
+	AllowAutoMerge            types.Bool   `tfsdk:"allow_auto_merge"`
 }
 
-// optionalSetting is a setting the configuration may leave out: its value in the model and its
-// field in GitHub's repository.
+// optionalSetting is a setting the configuration may leave out: its value in the model, and how
+// it goes to and from its field in GitHub's repository.
 type optionalSetting struct {
-	value *types.String
-	field **string
+	value attr.Value
+	// write puts the value in the field.
+	write func()
+	// read takes the value from the field, or keeps it where GitHub doesn't show one.
+	read func()
+}
+
+// text is the optional setting with a value in GitHub's words.
+func text(value *types.String, field **string) optionalSetting {
+	return optionalSetting{
+		value: *value,
+		write: func() { *field = value.ValueStringPointer() },
+		read: func() {
+			if *field != nil {
+				*value = types.StringValue(**field)
+			}
+		},
+	}
+}
+
+// onOff is the optional setting that is on or off.
+func onOff(value *types.Bool, field **bool) optionalSetting {
+	return optionalSetting{
+		value: *value,
+		write: func() { *field = value.ValueBoolPointer() },
+		read: func() {
+			if *field != nil {
+				*value = types.BoolValue(**field)
+			}
+		},
+	}
 }
 
 // optional are m's optional settings with their fields in repo, always in the same order.
 func (m *settingsModel) optional(repo *github.Repository) []optionalSetting {
 	return []optionalSetting{
-		{&m.PullRequestCreationPolicy, &repo.PullRequestCreationPolicy},
-		{&m.SquashMergeCommitTitle, &repo.SquashMergeCommitTitle},
-		{&m.SquashMergeCommitMessage, &repo.SquashMergeCommitMessage},
-		{&m.MergeCommitTitle, &repo.MergeCommitTitle},
-		{&m.MergeCommitMessage, &repo.MergeCommitMessage},
+		text(&m.PullRequestCreationPolicy, &repo.PullRequestCreationPolicy),
+		text(&m.SquashMergeCommitTitle, &repo.SquashMergeCommitTitle),
+		text(&m.SquashMergeCommitMessage, &repo.SquashMergeCommitMessage),
+		text(&m.MergeCommitTitle, &repo.MergeCommitTitle),
+		text(&m.MergeCommitMessage, &repo.MergeCommitMessage),
+		onOff(&m.HasWiki, &repo.HasWiki),
+		onOff(&m.AllowSquashMerge, &repo.AllowSquashMerge),
+		onOff(&m.AllowMergeCommit, &repo.AllowMergeCommit),
+		onOff(&m.AllowRebaseMerge, &repo.AllowRebaseMerge),
+		onOff(&m.AllowAutoMerge, &repo.AllowAutoMerge),
 	}
 }
 
@@ -83,6 +123,12 @@ func (*settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"squash_merge_commit_message": schema.StringAttribute{Optional: true},
 			"merge_commit_title":          schema.StringAttribute{Optional: true},
 			"merge_commit_message":        schema.StringAttribute{Optional: true},
+			// The wiki, the merge methods and auto-merge, on or off. Not set: left as they are.
+			"has_wiki":           schema.BoolAttribute{Optional: true},
+			"allow_squash_merge": schema.BoolAttribute{Optional: true},
+			"allow_merge_commit": schema.BoolAttribute{Optional: true},
+			"allow_rebase_merge": schema.BoolAttribute{Optional: true},
+			"allow_auto_merge":   schema.BoolAttribute{Optional: true},
 		},
 	}
 }
@@ -116,8 +162,8 @@ func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan
 	before := recorded.optional(&github.Repository{})
 	for i, s := range m.optional(&changed) {
 		// A setting only taken out of the configuration isn't written.
-		if !s.value.IsNull() && !s.value.Equal(*before[i].value) {
-			*s.field = s.value.ValueStringPointer()
+		if !s.value.IsNull() && !s.value.Equal(before[i].value) {
+			s.write()
 			write = true
 		}
 	}
@@ -171,8 +217,8 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 	// An optional setting the state doesn't record isn't read: either none is configured, or
 	// Apply is about to set it, and its plan has to agree with Plan's, which reads the state only.
 	for _, s := range m.optional(got) {
-		if !s.value.IsNull() && *s.field != nil {
-			*s.value = types.StringValue(**s.field)
+		if !s.value.IsNull() {
+			s.read()
 		}
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
