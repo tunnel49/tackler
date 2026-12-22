@@ -639,3 +639,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 
 - **tackler's squash commits take the pull request's description** (tackler#289), as loom's and
   temple's do, instead of the list of commit messages.
+
+## Change weave-status-options-and-views
+
+- **`By type` is replaced once when it is adopted** (tackler#299): GitHub shows Tackler no grouping
+  for it, and an import that assumed the configured one would record something nobody saw. The view
+  gets a new number, and column or sort settings made by hand are lost.
+- **Taking a view out of `config/github/projects.yaml` deletes it**; taking the Status options out
+  leaves them on GitHub.
+- **loom's `planning` must stop managing the views next**: each of its runs makes `By type` again,
+  which Tackler's next Apply would then undo.

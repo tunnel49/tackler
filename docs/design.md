@@ -328,9 +328,13 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   repository taken out is only forgotten: its settings stay on GitHub.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
-  (`modules/planning`). The project must exist; one taken out is only forgotten. The live Weave
-  project is imported (`maintenance.tf`, `imports/`). Its Status options, views and linked
-  repositories, and the issue types, are still loom's `planning` flow's (tackler#168).
+  (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
+  them, also one `github_project_status_options` (`status_options`; taken out, the options stay as
+  they are) and one `github_project_view` per view (`views`, by Tackler's own name, in the address
+  as `weave/board`; taken out, the view is deleted). The live Weave project, its Status options and
+  its views are imported (`maintenance.tf`, `imports/`; tackler#299), `By type` with one
+  replacement, since GitHub doesn't show its grouping by the issue type. Its linked repositories,
+  and the issue types, are still loom's `planning` flow's (tackler#168).
 - **One credential per module:** no default `github` provider configuration; the
   labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
   `github.repos`, whose token is `var.token_repos`, and the planning module `github.planning`,
