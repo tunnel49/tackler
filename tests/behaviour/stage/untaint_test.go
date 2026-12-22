@@ -587,7 +587,7 @@ func stateLeftAsItWas(t *testing.T, start func(observe func(cmdrun.Command)) inp
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
 			}
-		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"), c.Is("tofu", "providers", "schema"):
+		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"), c.Is("tofu", "providers", "schema"), c.Is("git", "rev-parse"):
 		case c.Is("tofu", "state", "push"):
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
@@ -719,7 +719,7 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 
 // --- Requirement: The untaint is sealed with the plan ---
 
-// openSeal runs `plan-id open` of the run's seal with its plan ID, at the run's commit, and
+// openSeal runs `plan-id open` of the run's seal with its plan ID, in a checkout with the run's tree, and
 // returns its result. checkout adds files to the checkout it runs in (beside stage 2's main.tf).
 func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) inproc.Result {
 	t.Helper()
@@ -729,14 +729,14 @@ func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) in
 		maps.Copy(files, more)
 	}
 	return inproc.Invoke(t, inproc.Invocation{
-		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Env:   map[string]string{"PLAN_ID": id},
 		Dirs:  []string{bootstrap.dir(), factory.dir(), workloads.dir()},
 		Files: files,
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+		return planid.Main(gitCheckout(t, tree), dir, []string{"open", "fetched"}, env, stdout, stderr)
 	})
 }
 

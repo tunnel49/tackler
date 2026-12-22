@@ -6,23 +6,23 @@ Apply's checks of a plan ID: that it names an acceptable Plan run, checked befor
 credential or fetches anything, and that the files fetched from that run are exactly what the ID
 names, before Apply learns anything from them or lays them over its checkout.
 
-Conventions used in the scenarios below. "The commit" is
-`aaaabbbbccccddddeeeeffff0000111122223333`, the commit Apply runs at; "the repository" is
-`tunnel49/tackler`. The plan ID, the repository, the commit, the GitHub API's address and the
-job's GitHub token are given to `plan-id` as design.md (Decision 6) says; the GitHub API is a
+Conventions used in the scenarios below. "The tree" is
+`bbbbccccddddeeeeffff00001111222233334444`, the git tree of Apply's checkout; "the repository" is
+`tunnel49/tackler`. The plan ID, the repository, the GitHub API's address and the job's GitHub
+token are given to `plan-id` as design.md (Decision 6) says; the GitHub API is a
 fake that serves the runs a scenario describes and records every request, and the token is
 `ghs_example`. "An acceptable run" is run 555 of the repository: a run of the workflow
 `.github/workflows/plan.yaml` ("Setup · Plan"), on branch `main`, started by a push, finished and
-successful, at the commit. "A valid check" is `plan-id check-run` with the plan ID
-`555:0123456789abcdef`, the repository, the commit, the fake API and the token, while GitHub holds
+successful, of a commit whose tree GitHub names as the tree. "A valid check" is `plan-id check-run` with the plan ID
+`555:0123456789abcdef`, the repository, the fake API and the token, while GitHub holds
 an acceptable run 555. "A sealed plan" is a copy of the directory `sealed-plan/` that a valid
-`stage plan-run` (spec `plan-run`) with run number 555 at the commit left when stage `2-project-factory`
+`stage plan-run` (spec `plan-run`) with run number 555 in a checkout with the tree left when stage `2-project-factory`
 had changes in modules `labels` and `repos` at state generation `1700000000000002`, and "its
 plan ID" is the plan ID that run's page shows. "A valid open" is `plan-id open fetched`, started
 in a directory that holds `tofu/2-project-factory/` (with only a `main.tf`) and, in `fetched/`, a sealed
-plan, given its plan ID and the commit. "Refused" means: exit code 1, one line on stderr that
+plan, given its plan ID, in a checkout with the tree. "Refused" means: exit code 1, one line on stderr that
 starts with `::error::` and names the cause, nothing written to `GITHUB_OUTPUT`, and nothing
-created or changed under `tofu/`. No scenario runs `gcloud` or `tofu`: `plan-id` runs no program.
+created or changed under `tofu/`. No scenario runs `gcloud` or `tofu`: `plan-id` runs no program but `git`, to read the tree.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ exactly what the plan ID names; every other outcome is refused.
 - **AND** it makes no request to GitHub, writes nothing to `GITHUB_OUTPUT` and creates nothing
 
 #### Scenario: A setting is missing
-- **WHEN** a valid check is made without the plan ID, or without the token, or a valid open is made without the commit
+- **WHEN** a valid check is made without the plan ID, or without the token, or a valid open is made without `GITHUB_OUTPUT`
 - **THEN** it is refused with one message that names the missing setting (its name as in design.md)
 - **AND** no request is made to GitHub
 
@@ -84,13 +84,13 @@ earlier form, with a dash in place of the colon, is not a plan ID.
 
 ### Requirement: The Plan run is checked before anything is fetched
 `plan-id check-run` SHALL read from GitHub only the plan ID's run of the repository, with the
-job's GitHub token, and SHALL make no other request, run no program, and use no other
-credential. It SHALL NOT print the token.
+job's GitHub token, and SHALL make no other request and use no other credential.
+It SHALL run no program but `git`, to read the tree of Apply's checkout. It SHALL NOT print the token.
 
 #### Scenario: Only the plan ID's run is read
 - **WHEN** a valid check is made
 - **THEN** the fake API received exactly one request, a read of run 555 of `tunnel49/tackler`, made with the token `ghs_example`
-- **AND** no program is run
+- **AND** no program is run but `git`
 
 #### Scenario: The token is not shown
 - **WHEN** a valid check is made, and when a check is refused because the run was not found
@@ -99,7 +99,7 @@ credential. It SHALL NOT print the token.
 ### Requirement: Each way a Plan run is unacceptable is refused with its own message
 `plan-id check-run` SHALL refuse a plan ID whose run is not found, is of another repository, is
 not a run of the Plan workflow, is not on main, was not started by a push or by hand, has not
-finished, has not succeeded, or is at another commit than Apply's, each with a message that names
+finished, has not succeeded, or planned other files than Apply's checkout holds, each with a message that names
 the run and says which.
 
 #### Scenario: A run started by hand is accepted
@@ -134,13 +134,21 @@ the run and says which.
 - **WHEN** a valid check is made and run 555 finished as `failure` or as `cancelled`
 - **THEN** it is refused with a message that contains `run 555 did not succeed` and the conclusion
 
+#### Scenario: Another commit with the same files is accepted
+- **WHEN** a valid check is made and run 555 planned commit `1111222233334444555566667777888899990000`, whose tree is the tree
+- **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
+
 #### Scenario: Main has moved since the plan
-- **WHEN** a valid check is made and run 555 planned commit `1111222233334444555566667777888899990000`
-- **THEN** it is refused with a message that contains `main has moved since plan run 555`, `111122223333`, `aaaabbbbcccc` and `run Setup · Plan again`
+- **WHEN** a valid check is made and run 555 planned a commit whose tree is `2222333344445555666677778888999900001111`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned`, `222233334444`, `bbbbccccdddd` and `run Setup · Plan again`
 
 #### Scenario: GitHub can't be read
-- **WHEN** a valid check is made and the fake API answers the read of run 555 with status 500, or with a body that is not a run
+- **WHEN** a valid check is made and the fake API answers the read of run 555 with status 500, with a body that is not a run, or with a run that names no tree for its commit
 - **THEN** it is refused with a message that contains `can't read plan run 555`
+
+#### Scenario: Apply's own files can't be read
+- **WHEN** a valid check is made, and again a valid open, but `git` fails with `fatal: not a git repository`
+- **THEN** each time it is refused with a message that contains `fatal: not a git repository`
 
 ### Requirement: The fetched files are opened only if they are exactly what the plan ID names
 `plan-id open <dir>` SHALL accept the files in `<dir>` only when they hash to the plan ID, so a
@@ -181,17 +189,17 @@ lock and provider directory (and for stage `2-github` its record of the modules 
 - **WHEN** a valid open is made after the saved plan `2-project-factory/plan.tfplan` was replaced by a symbolic link to a file with the same content
 - **THEN** it is refused with a message that contains `not part of the sealed plan` and `2-project-factory/plan.tfplan`
 
-### Requirement: The record must belong to the plan ID's run and Apply's commit
+### Requirement: The record must belong to the plan ID's run and Apply's files
 `plan-id open <dir>` SHALL refuse files whose record names another run than the plan ID's, or
-another commit than the one Apply runs at, even when the files hash to the plan ID's hash.
+other files than Apply's checkout holds, even when the files hash to the plan ID's hash.
 
 #### Scenario: The files of another run
 - **WHEN** a valid open is made with its plan ID's run number `555` replaced by `556`
 - **THEN** it is refused with a message that contains `sealed plan is of run 555, not 556`
 
 #### Scenario: Apply runs at another commit
-- **WHEN** a valid open is made, but Apply runs at commit `1111222233334444555566667777888899990000`
-- **THEN** it is refused with a message that contains `planned at aaaabbbbcccc` and `main is now at 111122223333` and `run Setup · Plan again`
+- **WHEN** a valid open is made, but Apply's checkout is another commit's, with the tree `2222333344445555666677778888999900001111`
+- **THEN** it is refused with a message that contains `planned from files bbbbccccdddd`, `main now has 222233334444` and `run Setup · Plan again`
 
 ### Requirement: An opened plan tells Apply its stage, state generation and modules and is laid over the checkout
 After the checks pass, `plan-id open <dir>` SHALL write `stage`, `state-generation`, `modules`,
@@ -231,7 +239,7 @@ and its message SHALL NOT contain the stage, state generation or modules of the 
 - **AND** neither stdout nor stderr contains `1700000000000002` or `labels`
 
 #### Scenario: A refused check reports nothing
-- **WHEN** a valid check is refused because main has moved, and `GITHUB_OUTPUT` already holds text
+- **WHEN** a valid check is refused because main has other files, and `GITHUB_OUTPUT` already holds text
 - **THEN** `GITHUB_OUTPUT` holds only that text
 
 ### Requirement: A sealed plan is of one of the stages

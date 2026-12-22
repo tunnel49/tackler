@@ -221,7 +221,7 @@ func (r Request) IsRead() bool {
 }
 
 // serveGraphQL serves POST /graphql for the queries of a project's views and fields and of its
-// linked repositories, and for the mutations the fake knows, updateIssueType, updateProjectV2,
+// linked repositories and of a repository's issue policy, and for the mutations the fake knows, updateRepository, updateIssueType, updateProjectV2,
 // updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and
 // unlinkProjectV2FromRepository (matched in the query's text, not parsed as
 // GraphQL): each update changes only the fields its input holds. Any other query, and an ID that names nothing, is answered as GitHub
@@ -240,6 +240,7 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 		Variables struct {
 			Input  map[string]any `json:"input"`
 			Owner  string         `json:"owner"`
+			Name   string         `json:"name"`
 			Number int            `json:"number"`
 			After  string         `json:"after"`
 		} `json:"variables"`
@@ -255,6 +256,10 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 		s.readProjectViewsLocked(w, body.Variables.Owner, body.Variables.Number)
 	case isGraphQLQuery(r.URL.Path, sent) && strings.Contains(body.Query, "repositories("):
 		s.readProjectRepositoriesLocked(w, body.Variables.Owner, body.Variables.Number, body.Variables.After)
+	case isGraphQLQuery(r.URL.Path, sent) && strings.Contains(body.Query, "issueCreationPolicy"):
+		s.readRepositoryLocked(w, body.Variables.Owner, body.Variables.Name)
+	case strings.Contains(body.Query, "updateRepository("):
+		s.updateRepositoryLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "linkProjectV2ToRepository"):
 		s.changeProjectRepositoryLocked(w, "linkProjectV2ToRepository", body.Variables.Input, linkLocked)
 	case strings.Contains(body.Query, "unlinkProjectV2FromRepository"):
@@ -270,7 +275,7 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 	case strings.Contains(body.Query, "updateProjectV2"):
 		s.updateProjectLocked(w, body.Variables.Input)
 	default:
-		graphQLError(w, "", "the fake GitHub API answers only the queries of a project's views and linked repositories and the mutations updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and unlinkProjectV2FromRepository")
+		graphQLError(w, "", "the fake GitHub API answers only the queries of a project's views and linked repositories and of a repository's issue policy, and the mutations updateRepository, updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and unlinkProjectV2FromRepository")
 	}
 	return true
 }

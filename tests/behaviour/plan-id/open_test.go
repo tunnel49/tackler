@@ -236,9 +236,9 @@ func TestTheFilesOfAnotherRun(t *testing.T) {
 
 // Scenario: Apply runs at another commit
 func TestApplyRunsAtAnotherCommit(t *testing.T) {
-	o := runOpen(t, open{env: map[string]string{"GITHUB_SHA": otherCommit}})
+	o := runOpen(t, open{git: rule(treeIs(otherTree))})
 	msg := refused(t, o.Result, "", o.before)
-	mentions(t, msg, "planned at aaaabbbbcccc", "main is now at 111122223333", "run Setup · Plan again")
+	mentions(t, msg, "planned from files bbbbccccdddd", "main now has 222233334444", "run Setup · Plan again")
 }
 
 // --- Requirement: An opened plan tells Apply its stage, state generation and modules and is

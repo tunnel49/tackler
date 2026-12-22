@@ -8,8 +8,9 @@ import (
 	"os"
 
 	"github.com/tunnel49/tackler/internal/planid"
+	"github.com/tunnel49/tackler/internal/run"
 )
 
 func main() {
-	os.Exit(planid.Main("", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(planid.Main(run.Exec{}, "", os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }

@@ -16,7 +16,8 @@
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
 // updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
 // its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
-// projectrepositories.go, on /graphql), and the branch and pull request paths of branches.go (lists a page at a
+// projectrepositories.go, on /graphql), who may open issues on a repository (issuepolicy.go, on
+// /graphql), and the branch and pull request paths of branches.go (lists a page at a
 // time and a branch's delete, for the branches and pull requests given to SetBranch and
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
@@ -43,6 +44,7 @@ type Run struct {
 	Path       string // .github/workflows/plan.yaml
 	HeadBranch string
 	HeadSHA    string
+	HeadTree   string // head_commit.tree_id; empty is a null head_commit
 	Event      string // push, workflow_dispatch, …
 	Status     string // queued, in_progress, completed
 	Conclusion string // success, failure, …; empty is JSON null
@@ -437,18 +439,27 @@ func runJSON(repo string, r Run) string {
 	type repository struct {
 		FullName string `json:"full_name"`
 	}
+	type commit struct {
+		ID     string `json:"id"`
+		TreeID string `json:"tree_id"`
+	}
+	var head *commit
+	if r.HeadTree != "" {
+		head = &commit{r.HeadSHA, r.HeadTree}
+	}
 	data, err := json.Marshal(struct {
 		ID         int64      `json:"id"`
 		Path       string     `json:"path"`
 		HeadBranch string     `json:"head_branch"`
 		HeadSHA    string     `json:"head_sha"`
+		HeadCommit *commit    `json:"head_commit"`
 		Event      string     `json:"event"`
 		Status     string     `json:"status"`
 		Conclusion *string    `json:"conclusion"`
 		Repository repository `json:"repository"`
 		CreatedAt  string     `json:"created_at,omitempty"`
 		StartedAt  string     `json:"run_started_at,omitempty"`
-	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, head, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
 	if err != nil {
 		panic(err)
 	}
