@@ -1,7 +1,7 @@
 # Scenario: The plan environment holds nothing else
 # (openspec/specs/stage-access/spec.md, as changed by
 # openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-access/spec.md: the key ring's
-# tacklerKeyLister grant joins the four read-only identities; by
+# tacklerKeyLister grant joins the three read-only identities; by
 # openspec/changes/signin-app-secret/specs/stage-access/spec.md: nothing on github-app-signin, its
 # grant read with the others; and by state-buckets-listed: the seed project's tacklerBucketLister
 # grant.)
@@ -36,20 +36,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
   target = google_service_account.iac["iac-org-ro"]
@@ -166,7 +152,6 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "app_sign[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "app_import_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "find_keys[${k}]", member = g.member, role = g.role, on = g.key_ring_id, cond = try(g.condition[0].expression, "") }],
       [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
       [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],
@@ -177,8 +162,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa"])
-    error_message = "the plan environment holds a grant other than acting as the four read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project"
+    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa"])
+    error_message = "the plan environment holds a grant other than acting as the three read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project"
   }
   assert {
     condition = length([for x in concat(
@@ -186,7 +171,6 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "app_sign[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "app_import_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "find_keys[${k}]", member = g.member, role = g.role, on = g.key_ring_id, cond = try(g.condition[0].expression, "") }],
       [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
       [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],
@@ -197,8 +181,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if strcontains(x.member, "example/tackler:plan")]) == 6
-    error_message = "the plan environment holds other than six grants (the four read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project)"
+    ) : x if strcontains(x.member, "example/tackler:plan")]) == 5
+    error_message = "the plan environment holds other than five grants (the three read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project)"
   }
   assert {
     condition = length([for x in concat(
@@ -206,7 +190,6 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "app_sign[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "app_import_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "find_keys[${k}]", member = g.member, role = g.role, on = g.key_ring_id, cond = try(g.condition[0].expression, "") }],
       [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
       [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],

@@ -28,30 +28,47 @@ variables {
   alert_email     = "alerts@example.com"
 }
 
-# Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
-# mock_provider a computed attribute gets a random value, so the attributes a grant may take its
-# member or object from are given the values the provider returns for the test inputs.
+# FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
-  target = google_service_account.tackler["workloads-ro"]
+  target = google_service_account.iac["iac-org-ro"]
   values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
-  target = google_service_account.tackler["workloads-rw"]
+  target = google_service_account.iac["iac-org-rw"]
   values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-org-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-# FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
-# form; a file that checks their grants gives each its own.
 override_resource {
-  target = google_service_account.iac
+  target = google_service_account.iac["iac-pf-ro"]
   values = {
-    email = "iac@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/iac@t49-seedaa.iam.gserviceaccount.com"
+    email = "iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-pf-rw"]
+  values = {
+    email = "iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-pf-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-ro"]
+  values = {
+    email = "iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-github-rw"]
+  values = {
+    email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -123,7 +140,8 @@ run "read_only_identities_change_nothing" {
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "app_sign[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "app_import_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_bucket_iam_member.iac : { address = "bucket_iac[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
+      [for k, g in google_storage_managed_folder_iam_member.iac : { address = "folder_iac[${k}]", member = g.member, role = g.role, on = g.managed_folder, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "find_keys[${k}]", member = g.member, role = g.role, on = g.key_ring_id, cond = try(g.condition[0].expression, "") }],
       [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
       [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],
@@ -132,7 +150,7 @@ run "read_only_identities_change_nothing" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : contains(["roles/storage.objectViewer", "roles/cloudkms.cryptoKeyEncrypterDecrypter"], x.role) if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member))])
+    ) : contains(["roles/storage.objectViewer", "roles/cloudkms.cryptoKeyEncrypterDecrypter"], x.role) if can(regex("^serviceAccount:iac-[a-z]+-ro@", x.member))])
     error_message = "a read-only identity holds a role other than roles/storage.objectViewer and roles/cloudkms.cryptoKeyEncrypterDecrypter: it could create, overwrite or delete an object, act as another identity, sign or read a secret"
   }
   assert {
@@ -141,7 +159,6 @@ run "read_only_identities_change_nothing" {
       [for k, g in google_kms_crypto_key_iam_member.state : { address = "state_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { address = "app_sign[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { address = "app_import_key[${k}]", member = g.member, role = g.role, on = g.crypto_key_id, cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_storage_bucket_iam_member.state : { address = "bucket_state[${k}]", member = g.member, role = g.role, on = trimprefix(g.bucket, "b/"), cond = try(g.condition[0].expression, "") }],
       [for k, g in google_kms_key_ring_iam_member.find_keys : { address = "find_keys[${k}]", member = g.member, role = g.role, on = g.key_ring_id, cond = try(g.condition[0].expression, "") }],
       [{ address = "app_import_ring", member = google_kms_key_ring_iam_member.app_import.member, role = google_kms_key_ring_iam_member.app_import.role, on = google_kms_key_ring_iam_member.app_import.key_ring_id, cond = try(google_kms_key_ring_iam_member.app_import.condition[0].expression, "") }],
       [{ address = "list_keys", member = google_kms_key_ring_iam_member.list_keys.member, role = google_kms_key_ring_iam_member.list_keys.role, on = google_kms_key_ring_iam_member.list_keys.key_ring_id, cond = try(google_kms_key_ring_iam_member.list_keys.condition[0].expression, "") }],
@@ -150,7 +167,7 @@ run "read_only_identities_change_nothing" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if can(regex("^serviceAccount:tackler-[a-z]+-ro@", x.member)) && (strcontains(x.on, "/serviceAccounts/") || strcontains(x.on, "/secrets/") || x.role == "roles/cloudkms.signer" || x.role == "roles/iam.serviceAccountTokenCreator")]) == 0
+    ) : x if can(regex("^serviceAccount:iac-[a-z]+-ro@", x.member)) && (strcontains(x.on, "/serviceAccounts/") || strcontains(x.on, "/secrets/") || x.role == "roles/cloudkms.signer" || x.role == "roles/iam.serviceAccountTokenCreator")]) == 0
     error_message = "a read-only identity may act as another identity, sign with a key or read a secret"
   }
 }

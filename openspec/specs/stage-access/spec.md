@@ -8,46 +8,16 @@ must not widen a read-only identity.
 
 ## Requirements
 
-### Requirement: A read-only identity reaches only its own stage's state and lists the bucket
-Main's read-only identity that is left, `tackler-workloads-ro`, SHALL be able to read its own
-stage's old state object (under `2-workloads/`, stage `2-github`'s former name), list the old state bucket's object names (OpenTofu's init lists them) and
-use its own stage's state key (decrypt the state, encrypt the saved plan), and nothing else: no
-role on any project, folder, the organization or the billing account, no bucket settings, no
-other stage's state or key, and no create, replace or delete.
-
-#### Scenario: A read-only identity reads its own state with its own key
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-ro` may read the objects under `2-workloads/` in the state bucket and may encrypt and decrypt with that stage's state key
-- **AND** with no other state key
-
-#### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** no planned grant on a project, folder, the organization or the billing account names any read-only identity
-
-#### Scenario: A read-only identity can't read the bucket's settings or another stage's state
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned grant of the state bucket to a read-only identity is limited to objects under that identity's own stage prefix, apart from the listing of object names
-- **AND** none of them lets it read the bucket's settings
-
-#### Scenario: A read-only identity lists the state bucket's object names
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** each read-only identity's read of its own stage's prefix also applies to the state bucket itself, so it may list the bucket's object names, as a read-write identity may
-
-#### Scenario: A read-only identity can create, replace or delete nothing
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant lets a read-only identity create, overwrite or delete any object in the state bucket, including a first state or a lock object
-- **AND** none lets it act as another identity, sign with a key or read a secret
-
 ### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each read-only
-identity (`tackler-workloads-ro` and FAST's `iac-*-ro`), and list the keys of the key ring (their names and labels) and their
+identity (FAST's `iac-*-ro`), and list the keys of the key ring (their names and labels) and their
 versions (their states) and the seed project's buckets (their names and labels), and SHALL hold no other access in Google Cloud: no read-write identity,
 nothing else on the key ring, no key's material, no use of any key, no signing with any App's
 key, no secret.
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the `plan` environment of the test repository may act as `tackler-workloads-ro`, `iac-org-ro`, `iac-pf-ro` and `iac-github-ro`
+- **THEN** the `plan` environment of the test repository may act as `iac-org-ro`, `iac-pf-ro` and `iac-github-ro`
 
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
@@ -56,7 +26,7 @@ key, no secret.
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant and the seed project's `tacklerBucketLister` grant names the `plan` environment
+- **THEN** no planned grant other than those three, the key ring's `tacklerKeyLister` grant and the seed project's `tacklerBucketLister` grant names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
@@ -68,7 +38,7 @@ environment.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** approved runs of the `apply` environment may act as `tackler-workloads-rw`, `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, and as no read-only identity
+- **THEN** approved runs of the `apply` environment may act as `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, and as no read-only identity
 
 #### Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
 - **WHEN** stage 0 is planned with the test inputs
@@ -120,32 +90,6 @@ read the App's secret.
 #### Scenario: Nothing new for Plan
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
 - **THEN** no planned grant on the repository `tackler`, the account `tackler-web`, the secret `github-app-signin` or of a Cloud Run role (`tacklerRunDeployer` included) or Artifact Registry role names a read-only identity or the `plan` environment
-
-### Requirement: Stage 2's read-write identity deploys the sign-in service
-Stage 2's read-write identities, `tackler-workloads-rw` and FAST's `iac-github-rw`, SHALL each be
-able to push images to the repository `tackler`, act as `tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
-predefined Cloud Run role: through the custom roles `tacklerRunDeployer` (the existing service)
-and `tacklerRunLister` (listing, operations, and the create with its invoker setting), both
-granted on the seed project without a condition.
-
-#### Scenario: The workloads read-write identity pushes to the repository
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-rw` and `iac-github-rw` each hold `roles/artifactregistry.writer` on the repository `tackler`
-
-#### Scenario: The workloads read-write identity acts as the service's account
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-rw` and `iac-github-rw` each hold `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
-
-#### Scenario: The workloads read-write identity manages Cloud Run
-- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** `tackler-workloads-rw` and `iac-github-rw` each hold the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
-- **AND** `tacklerRunDeployer` holds exactly `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
-- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.services.create`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list` and `run.locations.list`
-- **AND** no planned grant gives either of them a predefined Cloud Run role (`roles/run.*`)
-
-#### Scenario: The Cloud Run roles are granted without a condition
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** no grant of `tacklerRunDeployer` or `tacklerRunLister` to `tackler-workloads-rw` or `iac-github-rw` has a condition
 
 ### Requirement: The sign-in service's account reads the sign-in secret and lists the keys
 The sign-in service's account `tackler-web` SHALL be able to read the versions of the sign-in
@@ -224,22 +168,6 @@ SHALL read. No other identity SHALL hold a grant there.
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** no planned grant gives any of FAST's IaC accounts a role other than `roles/storage.objectUser` or `roles/storage.objectViewer` on FAST's buckets or the managed folders, and no planned grant has a condition there
 
-### Requirement: Only stage 2-github's accounts are left of main's
-Of main's stage accounts, stage 0 SHALL make only `tackler-workloads-ro` and
-`tackler-workloads-rw`, which stage `2-github` ran as under its former name, `2-workloads`.
-`tackler-workloads-rw` SHALL be able to read and write that stage's old state (lock included)
-with that stage's state key. No other
-account SHALL reach the old state bucket.
-
-#### Scenario: tackler-workloads-rw reads and writes its own state
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** `tackler-workloads-rw` may read, write and delete objects under `2-workloads/` in the state bucket the inputs name, and encrypt and decrypt with that stage's state key, and with no other state key
-
-#### Scenario: No other account reaches the old state bucket
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** the only grants on the state bucket the inputs name are `roles/storage.objectViewer` to `tackler-workloads-ro` and `roles/storage.objectUser` to `tackler-workloads-rw`
-- **AND** each is limited to listing object names and to the objects under `2-workloads/`
-
 ### Requirement: The read-write IaC accounts hold their configured roles
 Each role `config/gcp/org-setup/` gives `iac-org-rw`, `iac-pf-rw` or `iac-github-rw` under
 `stages:` SHALL be granted to that account on the object the file stands for.
@@ -291,3 +219,49 @@ and labels, and on the logs project `roles/iam.roleViewer`, so it can read that 
 #### Scenario: iac-org-rw reads the logs project's roles
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** `iac-org-rw` holds `roles/iam.roleViewer` on the logs project, without a condition
+
+### Requirement: A read-only identity holds no role and changes nothing
+A read-only identity (FAST's `iac-*-ro`) SHALL hold no role on any project, folder, the
+organization or the billing account, and SHALL be able to create, replace or delete nothing.
+
+#### Scenario: A read-only identity holds no role on a project, folder, the organization or billing
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
+- **THEN** no planned grant on a project, folder, the organization or the billing account names any read-only identity
+
+#### Scenario: A read-only identity can create, replace or delete nothing
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant lets a read-only identity create, overwrite or delete any object in a state place, including a first state or a lock object
+- **AND** none lets it act as another identity, sign with a key or read a secret
+
+### Requirement: iac-github-rw deploys the sign-in service
+Stage 2's read-write identity, FAST's `iac-github-rw`, SHALL be
+able to push images to the repository `tackler`, act as `tackler-web`, and deploy the Cloud Run service `tackler` in the seed project, with no
+predefined Cloud Run role: through the custom roles `tacklerRunDeployer` (the existing service)
+and `tacklerRunLister` (listing, operations, and the create with its invoker setting), both
+granted on the seed project without a condition.
+
+#### Scenario: iac-github-rw pushes to the repository
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `iac-github-rw` holds `roles/artifactregistry.writer` on the repository `tackler`
+
+#### Scenario: iac-github-rw acts as the service's account
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** `iac-github-rw` holds `roles/iam.serviceAccountUser` on the account `tackler-web`, and no other identity holds a role on that account
+
+#### Scenario: iac-github-rw manages Cloud Run
+- **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
+- **THEN** `iac-github-rw` holds the custom role `tacklerRunDeployer` of the seed project the inputs name, on that project, and the custom role `tacklerRunLister` of that project, on that project
+- **AND** `tacklerRunDeployer` holds exactly `run.services.get`, `run.services.update`, `run.services.delete`, `run.services.getIamPolicy`, `run.revisions.get`, `run.revisions.list`, `run.configurations.get`, `run.configurations.list`, `run.routes.get` and `run.routes.list`
+- **AND** `tacklerRunLister` holds exactly `run.services.list`, `run.services.create`, `run.services.setIamPolicy`, `run.operations.get`, `run.operations.list` and `run.locations.list`
+- **AND** no planned grant gives it a predefined Cloud Run role (`roles/run.*`)
+
+#### Scenario: The Cloud Run roles are granted without a condition
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no grant of `tacklerRunDeployer` or `tacklerRunLister` to `iac-github-rw` has a condition
+
+### Requirement: No one reaches the old state bucket
+Stage 0 SHALL grant no one anything on the old state bucket.
+
+#### Scenario: No planned grant is on the old state bucket
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** no planned grant is on the state bucket the inputs name

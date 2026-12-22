@@ -618,6 +618,13 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   and holds the organization's admin roles for logging, BigQuery and contacts. Changing the
   permissions of that project's custom role `tacklerProjectUpdater` would need another role there.
 
+## Change remove-workloads-accounts
+
+- **Main's last two stage accounts are deleted** (tackler#303): `tackler-workloads-ro` and `-rw`.
+  As the six before them, each can be restored by its numeric ID for 30 days, not after. With
+  them goes the last access to the old state bucket's objects that names it: `iac-org-rw` still
+  reaches them as the seed project's storage admin, for the last step of tackler#176.
+
 ## Change pull-request-creation-policy
 
 - **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have

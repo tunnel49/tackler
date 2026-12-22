@@ -1,7 +1,5 @@
-# Scenario: The workloads read-write identity acts as the service's account
-# (openspec/changes/signin-deploy/specs/stage-access/spec.md. That no other identity holds a
-# role on tackler-web is checked on the printed plan, access_test.go, whatever the grant's
-# address.)
+# Scenario: iac-github-rw pushes to the repository
+# (openspec/changes/signin-deploy/specs/stage-access/spec.md.)
 
 mock_provider "google" {}
 
@@ -33,20 +31,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
   target = google_service_account.iac["iac-org-ro"]
@@ -150,23 +134,15 @@ override_resource {
   }
 }
 
-run "the_workloads_read_write_identity_acts_as_the_services_account" {
+run "iac_github_rw_pushes_to_the_repository" {
   command = plan
 
   assert {
-    condition     = try(google_service_account_iam_member.act_as_web.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com" && google_service_account_iam_member.act_as_web.role == "roles/iam.serviceAccountUser", false)
-    error_message = "tackler-workloads-rw does not hold roles/iam.serviceAccountUser (google_service_account_iam_member.act_as_web)"
+    condition     = google_artifact_registry_repository_iam_member.iac_github_push.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com" && google_artifact_registry_repository_iam_member.iac_github_push.role == "roles/artifactregistry.writer"
+    error_message = "iac-github-rw does not hold roles/artifactregistry.writer (google_artifact_registry_repository_iam_member.iac_github_push)"
   }
   assert {
-    condition     = try(google_service_account_iam_member.act_as_web.service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com", false)
-    error_message = "tackler-workloads-rw's grant is not on the account tackler-web"
-  }
-  assert {
-    condition     = google_service_account_iam_member.iac_github_act_as_web.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com" && google_service_account_iam_member.iac_github_act_as_web.role == "roles/iam.serviceAccountUser"
-    error_message = "iac-github-rw does not hold roles/iam.serviceAccountUser (google_service_account_iam_member.iac_github_act_as_web)"
-  }
-  assert {
-    condition     = google_service_account_iam_member.iac_github_act_as_web.service_account_id == "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
-    error_message = "iac-github-rw's grant is not on the account tackler-web"
+    condition     = element(split("/", google_artifact_registry_repository_iam_member.iac_github_push.repository), length(split("/", google_artifact_registry_repository_iam_member.iac_github_push.repository)) - 1) == "tackler" && google_artifact_registry_repository_iam_member.iac_github_push.project == "t49-seedaa" && google_artifact_registry_repository_iam_member.iac_github_push.location == "europe-north1"
+    error_message = "iac-github-rw's grant is not on the repository tackler in project t49-seedaa, location europe-north1"
   }
 }

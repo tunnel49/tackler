@@ -49,16 +49,6 @@ locals {
     "project-factory" = "2-project-factory"
     workloads         = "2-github"
   }
-  # Main's accounts that are left: stage 2-github's from before its state moved to
-  # iac-stage-state, limited to its old state under the stage's former name (tackler#176 drops them).
-  service_accounts = {
-    for mode in ["ro", "rw"] : "workloads-${mode}" => {
-      stage  = "workloads"
-      prefix = "2-workloads"
-      mode   = mode
-    }
-  }
-
   # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts): iac-<stage>-ro and -rw,
   # with FAST's display names. org is stage 0, pf the project factory, github the GitHub and
   # sign-in stage (FAST has none; docs/fast.md), stage 2-github. Each

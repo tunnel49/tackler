@@ -10,7 +10,7 @@ The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
 service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
-`iac-github-*` (main's `tackler-workloads-*` before its state moved, tackler#293). Without a state place of its own (next)
+`iac-github-*`. Without a state place of its own (next)
 a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
 `tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
@@ -37,19 +37,10 @@ Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`)
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
-- **Main's accounts that are left**, `tackler-workloads-ro` and `-rw` (stage `2-github`'s
-  before its state moved, tackler#293; they go with tackler#176), hold its old state: `-ro` reads the objects under `2-workloads/`, the stage's former name, in the
-  old state bucket (`roles/storage.objectViewer`) and `-rw` reads, writes and deletes them
-  (`roles/storage.objectUser`, lock included), each with a condition on
-  `projects/_/buckets/<bucket>/objects/2-workloads/` only and a clause that lets it list the
-  bucket's object names (`resource.type == "storage.googleapis.com/Bucket"`: `tofu init` with
-  the gcs backend lists them, change `ro-lists-state-bucket`), and both encrypt and decrypt with
-  the stage's own state key. `-ro` has no role on any project, folder, the organization or the
-  billing account, nothing on the bucket's settings, another stage's state or key, and no other
-  identity, key or secret. `-rw` also deploys the sign-in service (see "The sign-in service").
-  No one else reaches that bucket's objects.
+- **Main's stage accounts are gone** (tackler#280, tackler#303): stage 0 makes only FAST's IaC
+  accounts and `tackler-web`, and grants no one anything on the old state bucket.
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  read-only identities (`tackler-workloads-ro` and FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
+  read-only identities (FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
   `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
   stage 2 whether each App key has an enabled version), and, as approved Apply runs may too, list
@@ -64,7 +55,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
   The provider accepts only tokens of the repository, its ID and its owner's ID on main.
-  Approved `apply` runs may act as the read-write identities (`tackler-workloads-rw` and FAST's `iac-*-rw`), list the key ring, sign with
+  Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
@@ -88,9 +79,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   configuration `iac-org-rw`, which applies stage 0 and owns neither project, holds the seed
   project's `tacklerProjectUpdater`, and on the logs project that project's own
   `tacklerProjectUpdater` with `roles/iam.roleViewer` to read that role (Apply 50689285079 got
-  403 without it, tackler#238), and `iac-github-rw` the same four grants
-  `tackler-workloads-rw` deploys the sign-in service with (see "The sign-in service").
-  Grants that go to both kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac` by key).
+  403 without it, tackler#238), and `iac-github-rw` the four grants
+  it deploys the sign-in service with (see "The sign-in service").
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
   read-only identity, or for any name that is not one of FAST's read-write IaC accounts, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
@@ -102,13 +92,12 @@ a first state and the lock, the `plan` environment's key ring viewer role (only 
 is kept, through `tacklerKeyLister`), its signer role on
 the read-only App's key and its `gandi-read` access.
 Grants main made stay in Google Cloud until removed: those of the `-ro` identities go with
-the accounts (tackler#280; `tackler-workloads-ro` later), those of the `plan` environment are tackler#94's, the rest the owner's
+the accounts (tackler#280, tackler#303), those of the `plan` environment are tackler#94's, the rest the owner's
 (`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-org-setup/` holds only what says who may do what: FAST's six `iac-*` service accounts and
-main's two `tackler-workloads-*`, the
+`tofu/0-org-setup/` holds only what says who may do what: FAST's six `iac-*` service accounts, the
 identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
@@ -1328,9 +1317,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
-  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw`, and FAST's
-  `iac-github-rw` that stage 2 runs as, each write to the repository
-  (`artifactregistry.writer`), act as `tackler-web` and hold stage 0's custom role
+  versions' states listed; no key material, no use of a key), nothing else; FAST's
+  `iac-github-rw`, which stage 2 runs as, writes to the repository
+  (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
   setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on

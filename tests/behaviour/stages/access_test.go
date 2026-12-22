@@ -10,17 +10,7 @@ import (
 	"testing"
 )
 
-// Requirement: A read-only identity reaches only its own stage's state
-
-// Scenario: A read-only identity reads its own state with its own key
-func TestAReadOnlyIdentityReadsItsOwnStateWithItsOwnKey(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "A read-only identity reads its own state with its own key",
-		stage: "0-org-setup",
-		file:  "read-only-reads-own-state.tftest.hcl",
-	})
-}
+// Requirement: A read-only identity holds no role and changes nothing
 
 // Scenario: A read-only identity holds no role on a project, folder, the organization or billing
 func TestAReadOnlyIdentityHoldsNoRoleOnAProjectFolderTheOrganizationOrBilling(t *testing.T) {
@@ -29,26 +19,6 @@ func TestAReadOnlyIdentityHoldsNoRoleOnAProjectFolderTheOrganizationOrBilling(t 
 		name:  "A read-only identity holds no role on a project, folder, the organization or billing",
 		stage: "0-org-setup",
 		file:  "read-only-no-role.tftest.hcl",
-	})
-}
-
-// Scenario: A read-only identity can't read the bucket's settings or another stage's state
-func TestAReadOnlyIdentityCantReadTheBucketsSettingsOrAnotherStagesState(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "A read-only identity can't read the bucket's settings or another stage's state",
-		stage: "0-org-setup",
-		file:  "read-only-no-bucket-settings.tftest.hcl",
-	})
-}
-
-// Scenario: A read-only identity lists the state bucket's object names
-func TestAReadOnlyIdentityListsTheStateBucketsObjectNames(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "A read-only identity lists the state bucket's object names",
-		stage: "0-org-setup",
-		file:  "read-only-lists-bucket.tftest.hcl",
 	})
 }
 
@@ -173,25 +143,34 @@ func TestOnlyThisRepositorysMainBranchIsTrusted(t *testing.T) {
 	})
 }
 
-// Requirement: Only stage 2-github's accounts are left of main's
+// Requirement: No one reaches the old state bucket
 
-// Scenario: tackler-workloads-rw reads and writes its own state
-func TestTacklerWorkloadsRwReadsAndWritesItsOwnState(t *testing.T) {
+// Scenario: No planned grant is on the old state bucket
+// (every planned grant, whatever its address, is read from the plan `tofu test -verbose` prints.
+// The check fails when it read no grant on a bucket, so it can't rot into reading nothing.)
+func TestNoPlannedGrantIsOnTheOldStateBucket(t *testing.T) {
 	t.Parallel()
+	name := "No planned grant is on the old state bucket"
 	runScenario(t, scenario{
-		name:  "tackler-workloads-rw reads and writes its own state",
-		stage: "0-org-setup",
-		file:  "read-write-own-state.tftest.hcl",
-	})
-}
-
-// Scenario: No other account reaches the old state bucket
-func TestNoOtherAccountReachesTheOldStateBucket(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "No other account reaches the old state bucket",
-		stage: "0-org-setup",
-		file:  "old-state-bucket.tftest.hcl",
+		name:    name,
+		stage:   "0-org-setup",
+		file:    "old-state-bucket.tftest.hcl",
+		planRun: "no_planned_grant_is_on_the_old_state_bucket",
+		check: func(t *testing.T, plan string) {
+			onBuckets := 0
+			for _, g := range plannedGrants(plan) {
+				bucket := g.attrs["bucket"]
+				if bucket != "" {
+					onBuckets++
+				}
+				if strings.Contains(bucket, "t49-tackler-state-aaaaaa") {
+					t.Errorf("Scenario %q: %s gives %s %s on the old state bucket", name, g.addr, g.attrs["member"], g.attrs["role"])
+				}
+			}
+			if onBuckets == 0 {
+				t.Errorf("Scenario %q: the plan holds no grant on a bucket, so the check read nothing", name)
+			}
+		},
 	})
 }
 
@@ -298,7 +277,6 @@ func TestNoReadOnlyIdentityGainsAccessThroughTheBaseline(t *testing.T) {
 		"serviceAccount:iac-org-ro@t49-seedaa.iam.gserviceaccount.com":                                                                                  true,
 		"serviceAccount:iac-pf-ro@t49-seedaa.iam.gserviceaccount.com":                                                                                   true,
 		"serviceAccount:iac-github-ro@t49-seedaa.iam.gserviceaccount.com":                                                                               true,
-		"serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com":                                                                        true,
 		"principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan": true,
 	}
 	runScenario(t, scenario{
@@ -368,29 +346,29 @@ func TestTheServicesAccountReadsTheSignInSecretAndListsTheKeys(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 2's read-write identity deploys the sign-in service
+// Requirement: iac-github-rw deploys the sign-in service
 
-// Scenario: The workloads read-write identity pushes to the repository
-func TestTheWorkloadsReadWriteIdentityPushesToTheRepository(t *testing.T) {
+// Scenario: iac-github-rw pushes to the repository
+func TestIacGithubRwPushesToTheRepository(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The workloads read-write identity pushes to the repository",
+		name:  "iac-github-rw pushes to the repository",
 		stage: "0-org-setup",
-		file:  "workloads-rw-pushes.tftest.hcl",
+		file:  "iac-github-rw-pushes.tftest.hcl",
 	})
 }
 
-// Scenario: The workloads read-write identity acts as the service's account
+// Scenario: iac-github-rw acts as the service's account
 // (the run checks the grant by its address; every planned grant on tackler-web, whatever its
 // address, is read from the plan `tofu test -verbose` prints.)
-func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
+func TestIacGithubRwActsAsTheServicesAccount(t *testing.T) {
 	t.Parallel()
-	name := "The workloads read-write identity acts as the service's account"
+	name := "iac-github-rw acts as the service's account"
 	runScenario(t, scenario{
 		name:    name,
 		stage:   "0-org-setup",
-		file:    "workloads-rw-acts-as-web.tftest.hcl",
-		planRun: "the_workloads_read_write_identity_acts_as_the_services_account",
+		file:    "iac-github-rw-acts-as-web.tftest.hcl",
+		planRun: "iac_github_rw_acts_as_the_services_account",
 		check: func(t *testing.T, plan string) {
 			var held []string
 			for _, g := range plannedGrants(plan) {
@@ -400,7 +378,6 @@ func TestTheWorkloadsReadWriteIdentityActsAsTheServicesAccount(t *testing.T) {
 			}
 			want := []string{
 				"serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
-				"serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/iam.serviceAccountUser",
 			}
 			slices.Sort(held)
 			if strings.Join(held, "\n") != strings.Join(want, "\n") {
@@ -420,18 +397,18 @@ func TestTheCloudRunRolesAreGrantedWithoutACondition(t *testing.T) {
 	})
 }
 
-// Scenario: The workloads read-write identity manages Cloud Run
+// Scenario: iac-github-rw manages Cloud Run
 // (with the repository's config/gcp/org-setup/; the run checks the custom role and its grant by
 // address; every planned grant, whatever its address, is read from the plan `tofu test -verbose`
 // prints, for a predefined Cloud Run role.)
-func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
+func TestIacGithubRwManagesCloudRun(t *testing.T) {
 	t.Parallel()
-	name := "The workloads read-write identity manages Cloud Run"
+	name := "iac-github-rw manages Cloud Run"
 	runScenario(t, scenario{
 		name:    name,
 		stage:   "0-org-setup",
-		file:    "workloads-rw-manages-run.tftest.hcl",
-		planRun: "the_workloads_read_write_identity_manages_cloud_run",
+		file:    "iac-github-rw-manages-run.tftest.hcl",
+		planRun: "iac_github_rw_manages_cloud_run",
 		check: func(t *testing.T, plan string) {
 			grants := plannedGrants(plan)
 			if len(grants) == 0 {
@@ -439,7 +416,7 @@ func TestTheWorkloadsReadWriteIdentityManagesCloudRun(t *testing.T) {
 			}
 			for _, g := range grants {
 				m := g.attrs["member"]
-				if strings.HasPrefix(g.attrs["role"], "roles/run.") && (strings.Contains(m, "tackler-workloads-rw@") || strings.Contains(m, "iac-github-rw@")) {
+				if strings.HasPrefix(g.attrs["role"], "roles/run.") && strings.Contains(m, "iac-github-rw@") {
 					t.Errorf("Scenario %q: %s gives %s the predefined role %s", name, g.addr, m, g.attrs["role"])
 				}
 			}
@@ -473,7 +450,6 @@ func TestNothingNewForPlan(t *testing.T) {
 		"serviceAccount:iac-org-ro@",
 		"serviceAccount:iac-pf-ro@",
 		"serviceAccount:iac-github-ro@",
-		"serviceAccount:tackler-workloads-ro@",
 		"/attribute.repo_env/example/tackler:plan",
 	}
 	runScenario(t, scenario{

@@ -201,12 +201,29 @@ func TestAStateKeyTheInputsDontNameIsNamedAnew(t *testing.T) {
 var randomObject = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?random_[a-z_]+\.[^:\s]+):`)
 
 // Scenario: Accounts, pool, provider and secrets have main's names
+// (every planned service account, whatever its address, is read from the plan `tofu test
+// -verbose` prints.)
 func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 	t.Parallel()
+	name := "Accounts, pool, provider and secrets have main's names"
 	runScenario(t, scenario{
-		name:  "Accounts, pool, provider and secrets have main's names",
-		stage: "0-org-setup",
-		file:  "main-names.tftest.hcl",
+		name:    name,
+		stage:   "0-org-setup",
+		file:    "main-names.tftest.hcl",
+		planRun: "accounts_pool_provider_and_secrets_have_mains_names",
+		check: func(t *testing.T, plan string) {
+			var accounts []string
+			for _, o := range plannedObjects(plan) {
+				if strings.HasPrefix(o.addr, "google_service_account.") {
+					accounts = append(accounts, o.attrs["account_id"])
+				}
+			}
+			slices.Sort(accounts)
+			want := []string{"iac-github-ro", "iac-github-rw", "iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw", "tackler-web"}
+			if !slices.Equal(accounts, want) {
+				t.Errorf("Scenario %q: the planned service accounts are %q, want %q", name, accounts, want)
+			}
+		},
 	})
 }
 
@@ -476,12 +493,10 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 // (design.md, Decision 3), and the organization baseline's grants
 // (openspec/changes/archive/2026-12-13-stage-0-organization-baseline), each with the spec whose grants it holds.
 var grantAddresses = map[string]string{
-	"google_service_account_iam_member.act_as_web":                   "stage-access",
 	"google_service_account_iam_member.impersonate":                  "stage-access",
 	"google_kms_crypto_key_iam_member.state":                         "stage-access",
 	"google_kms_crypto_key_iam_member.app_sign":                      "stage-access",
 	"google_kms_crypto_key_iam_member.app_import":                    "stage-access",
-	"google_storage_bucket_iam_member.state":                         "stage-access",
 	"google_storage_bucket_iam_member.iac":                           "stage-access",
 	"google_storage_managed_folder_iam_member.iac":                   "stage-access",
 	"google_kms_key_ring_iam_member.find_keys":                       "stage-access",
@@ -491,10 +506,7 @@ var grantAddresses = map[string]string{
 	"google_secret_manager_secret_iam_member.gandi":                  "stage-access",
 	"google_secret_manager_secret_iam_member.signin":                 "stage-access",
 	"google_secret_manager_secret_iam_member.web":                    "stage-access",
-	"google_artifact_registry_repository_iam_member.push":            "stage-access",
 	"google_project_iam_member.stage":                                "stage-access",
-	"google_project_iam_member.run_deployer":                         "stage-access",
-	"google_project_iam_member.run_lister":                           "stage-access",
 	"google_project_iam_member.iac_org_seed_updater":                 "stage-access",
 	"google_project_iam_member.iac_org_logs_updater":                 "stage-access",
 	"google_project_iam_member.iac_org_logs_role_viewer":             "stage-access",

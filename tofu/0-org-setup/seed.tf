@@ -146,6 +146,8 @@ resource "google_kms_crypto_key" "app" {
   }
 }
 
+# The old state bucket: every stage's state is in FAST's buckets now, and no one is granted
+# anything here. It holds the old states until tackler#176 takes them away.
 resource "google_storage_bucket" "state" {
   project                     = var.seed_project
   name                        = var.state_bucket
@@ -164,8 +166,7 @@ resource "google_storage_bucket" "state" {
 
 # FAST's three state buckets (FAST v61.0.0, iac-0's buckets): iac-org-state for stage 0's state,
 # iac-stage-state for the later stages', iac-outputs for what the stages hand on. Set up as the
-# state bucket; names opaque and random (docs/fast.md), kept in this state. Nothing uses them
-# yet: the stages move to them in later changes (tackler#172).
+# state bucket; names opaque and random (docs/fast.md), kept in this state.
 locals {
   fast_buckets = toset(["iac-org-state", "iac-stage-state", "iac-outputs"])
 }
@@ -232,15 +233,6 @@ resource "google_secret_manager_secret" "signin" {
   depends_on = [google_project_service.seed]
 }
 
-resource "google_service_account" "tackler" {
-  for_each     = local.service_accounts
-  project      = var.seed_project
-  account_id   = "tackler-${each.key}"
-  display_name = "Tackler ${each.value.stage} (${each.value.mode})"
-  description  = local.description
-  depends_on   = [google_project_service.seed]
-}
-
 resource "google_service_account" "iac" {
   for_each     = local.iac_accounts
   project      = var.seed_project
@@ -294,7 +286,7 @@ resource "google_project_iam_custom_role" "bucket_lister" {
   depends_on  = [google_project_service.seed]
 }
 
-# Deploying the sign-in service (stage 2, as workloads-rw), in two roles (design.md Decision 1
+# Deploying the sign-in service (stage 2, as iac-github-rw), in two roles (design.md Decision 1
 # of signin-deploy-review-fixes): run_deployer acts on the existing service (read, changed and
 # deleted) and is granted limited to the service tackler (access.tf); run_lister holds what
 # Cloud Run checks on the project or location (listing, operations) or before the service

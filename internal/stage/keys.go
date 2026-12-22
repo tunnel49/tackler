@@ -14,10 +14,6 @@ import (
 // app_keys).
 const bootstrap = "0-org-setup"
 
-// formerGithubLabel is stage 2-github's key's label from before the stage took that name: the
-// key is found by it until stage 0's Apply relabels it (tackler#176 drops it).
-const formerGithubLabel = "state-2-workloads"
-
 // Keys are the keys a stage needs, found on the key ring by their labels: the stage's state key
 // (its full resource name) and, for stage 0-org-setup only, the OpenTofu inputs naming every key
 // (TF_VAR_state_keys and TF_VAR_app_keys, as NAME=value).
@@ -63,19 +59,7 @@ func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 		found = slices.Sorted(slices.Values(found))
 		return "", fmt.Errorf("%d keys labelled tackler-role=%s on key ring %s: %s", len(found), role, keyring, strings.Join(found, ", "))
 	}
-	// stateKey is stage s's state key: the one key labelled state-<s>, or for stage 2-github with
-	// no such key, the one under its former label. A key under each label stops it.
-	stateKey := func(s string) (string, error) {
-		label := "state-" + s
-		if s != githubStage || len(byRole[formerGithubLabel]) == 0 {
-			return one(label)
-		}
-		if len(byRole[label]) > 0 {
-			return "", fmt.Errorf("keys labelled both tackler-role=%s and tackler-role=%s on key ring %s: stage %s's key must have one of them", label, formerGithubLabel, keyring, s)
-		}
-		return one(formerGithubLabel)
-	}
-	own, err := stateKey(stage)
+	own, err := one("state-" + stage)
 	if err != nil {
 		return Keys{}, err
 	}
@@ -86,10 +70,10 @@ func FindKeys(listing []byte, keyring, stage string) (Keys, error) {
 	stateKeys, appKeys := map[string]string{bootstrap: own}, map[string]string{}
 	for _, s := range keyStages[1:] {
 		// A later stage's key that isn't on the ring yet is left out: stage 0 names it.
-		if len(byRole["state-"+s]) == 0 && (s != githubStage || len(byRole[formerGithubLabel]) == 0) {
+		if len(byRole["state-"+s]) == 0 {
 			continue
 		}
-		if stateKeys[s], err = stateKey(s); err != nil {
+		if stateKeys[s], err = one("state-" + s); err != nil {
 			return Keys{}, err
 		}
 	}

@@ -1,4 +1,4 @@
-# Scenario: The workloads read-write identity manages Cloud Run
+# Scenario: iac-github-rw manages Cloud Run
 # (openspec/changes/archive/2026-12-14-cloud-run-create-unconditioned/specs/stage-access/spec.md: two roles, the create unconditioned; the repository's config/gcp/org-setup/.
 # The Go test checks that no planned grant, whatever its address, gives it a roles/run.* role.)
 
@@ -32,20 +32,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts, each its own stand-in (this file checks their grants).
 override_resource {
   target = google_service_account.iac["iac-org-ro"]
@@ -160,7 +146,7 @@ override_resource {
   values = { name = "projects/t49-seedaa/roles/tacklerRunLister" }
 }
 
-run "the_workloads_read_write_identity_manages_cloud_run" {
+run "iac_github_rw_manages_cloud_run" {
   command = plan
 
   assert {
@@ -186,14 +172,6 @@ run "the_workloads_read_write_identity_manages_cloud_run" {
       "run.operations.get", "run.operations.list", "run.locations.list",
     ])
     error_message = "tacklerRunLister does not hold exactly run.services.list, run.services.create, run.services.setIamPolicy, run.operations.get, run.operations.list and run.locations.list"
-  }
-  assert {
-    condition     = trimprefix(google_project_iam_member.run_lister.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_lister.role == "projects/t49-seedaa/roles/tacklerRunLister" && google_project_iam_member.run_lister.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    error_message = "tackler-workloads-rw does not hold tacklerRunLister on the seed project t49-seedaa"
-  }
-  assert {
-    condition     = trimprefix(google_project_iam_member.run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.run_deployer.member == "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    error_message = "tackler-workloads-rw does not hold tacklerRunDeployer on the seed project t49-seedaa"
   }
   assert {
     condition     = trimprefix(google_project_iam_member.iac_github_run_deployer.project, "projects/") == "t49-seedaa" && google_project_iam_member.iac_github_run_deployer.role == "projects/t49-seedaa/roles/tacklerRunDeployer" && google_project_iam_member.iac_github_run_deployer.member == "serviceAccount:iac-github-rw@t49-seedaa.iam.gserviceaccount.com"

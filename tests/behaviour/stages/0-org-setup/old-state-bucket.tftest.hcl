@@ -1,7 +1,6 @@
-# Scenario: No other account reaches the old state bucket
-# (openspec/specs/stage-access/spec.md; the grants on google_storage_bucket.state are read by
-# address, google_storage_bucket_iam_member.state: the text check in code_test.go refuses a grant
-# at an address no stage test reads.)
+# Scenario: No planned grant is on the old state bucket
+# (openspec/specs/stage-access/spec.md; the Go test reads every planned grant, whatever its
+# address.)
 
 mock_provider "google" {}
 
@@ -33,20 +32,6 @@ variables {
 # Stand-in values (openspec/changes/archive/2026-12-12-stage-0-grants-by-reference/design.md, Decision 2): under
 # mock_provider a computed attribute gets a random value, so the attributes a grant may take its
 # member or object from are given the values the provider returns for the test inputs.
-override_resource {
-  target = google_service_account.tackler["workloads-ro"]
-  values = {
-    email = "tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
-override_resource {
-  target = google_service_account.tackler["workloads-rw"]
-  values = {
-    email = "tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-    name  = "projects/t49-seedaa/serviceAccounts/tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com"
-  }
-}
 # FAST's IaC accounts (google_service_account.iac): one stand-in for all six, of the provider's
 # form; a file that checks their grants gives each its own.
 override_resource {
@@ -116,20 +101,6 @@ override_resource {
   }
 }
 
-run "no_other_account_reaches_the_old_state_bucket" {
+run "no_planned_grant_is_on_the_old_state_bucket" {
   command = plan
-
-  assert {
-    condition = toset([for g in google_storage_bucket_iam_member.state : "${g.member} ${g.role} on ${g.bucket}"]) == toset([
-      "serviceAccount:tackler-workloads-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer on t49-tackler-state-aaaaaa",
-      "serviceAccount:tackler-workloads-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser on t49-tackler-state-aaaaaa",
-    ])
-    error_message = "the grants on the state bucket t49-tackler-state-aaaaaa are not exactly tackler-workloads-ro's objectViewer and tackler-workloads-rw's objectUser"
-  }
-  assert {
-    condition = alltrue([for g in google_storage_bucket_iam_member.state :
-      g.condition[0].expression == "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/t49-tackler-state-aaaaaa/objects/2-workloads/\")"
-    ])
-    error_message = "a grant on the state bucket reaches more than the listing of object names and the objects under 2-workloads/"
-  }
 }
