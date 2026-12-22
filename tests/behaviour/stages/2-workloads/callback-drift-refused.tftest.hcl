@@ -11,6 +11,10 @@ mock_provider "github" {
   alias = "repos"
 }
 
+mock_provider "github" {
+  alias = "planning"
+}
+
 mock_provider "google" {}
 
 # The stage 2 test inputs (openspec/changes/signin-deploy/specs/signin-service/spec.md): owner
@@ -20,6 +24,7 @@ variables {
   owner               = "tunnel49"
   token_labels        = "none"
   token_repos         = "none"
+  token_planning      = "none"
   seed_project        = "t49-seedaa"
   seed_project_number = "999999999999"
   kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"

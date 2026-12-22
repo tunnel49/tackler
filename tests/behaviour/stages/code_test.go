@@ -806,6 +806,13 @@ func TestTheReposModuleHoldsOnlyTheReposCredential(t *testing.T) {
 	holdsOnlyItsCredential(t, "repos")
 }
 
+// Scenario: The planning module holds only the planning credential
+// (read from the code as the labels module's.)
+func TestThePlanningModuleHoldsOnlyThePlanningCredential(t *testing.T) {
+	t.Parallel()
+	holdsOnlyItsCredential(t, "planning")
+}
+
 // holdsOnlyItsCredential checks that stage 2's module named module is given exactly
 // github.<module>, which no other module is given, whose token is var.token_<module> and owner
 // var.owner, and that the module's source declares no provider configuration of its own.
