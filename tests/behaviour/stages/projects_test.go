@@ -4,10 +4,14 @@ package stages_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -39,6 +43,29 @@ func TestTheWeaveProjectIsConfigured(t *testing.T) {
 		name:  "The Weave project is configured",
 		stage: "2-workloads",
 		file:  "weave-project-configured.tftest.hcl",
+	})
+}
+
+// Requirement: Stage 2 plans the configured Status options and views
+
+// Scenario: Listed Status options and views are planned
+func TestListedStatusOptionsAndViewsArePlanned(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:     "Listed Status options and views are planned",
+		stage:    "2-workloads",
+		file:     "listed-views.tftest.hcl",
+		projects: "board-with-views.projects.yaml",
+	})
+}
+
+// Scenario: The Weave project's Status options and views are configured
+func TestTheWeaveProjectsStatusOptionsAndViewsAreConfigured(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The Weave project's Status options and views are configured",
+		stage: "2-workloads",
+		file:  "weave-views-configured.tftest.hcl",
 	})
 }
 
@@ -97,6 +124,62 @@ func TestAProjectTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	}
 }
 
+// Requirement: Taking Status options or a view out of the configuration
+
+// Scenario: Status options taken out stay on GitHub, a view taken out is deleted
+func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
+	t.Parallel()
+	api := githubapi.New(t)
+	api.SetProject("tunnel49", githubapi.Project{Number: 7, Title: "Board"})
+	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Plain"})
+	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Status"})
+	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
+	s := newLiveStage(t, "2-workloads", api, "")
+	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
+
+	s.plant("2-workloads", "board-with-views.projects.yaml", "config/github/projects.yaml")
+	s.must(apply...)
+	options, _ := api.ProjectFieldNamed("tunnel49", 7, "Status")
+	if got := viewNames(api, 7); !slices.Equal(got, []string{"Lanes", "Open"}) || len(options.Options) != 2 {
+		t.Fatalf("after the first apply project 7 has the views %v and the options %+v, want Lanes, Open and two options", got, options.Options)
+	}
+
+	s.plant("2-workloads", "board-with-one-view.projects.yaml", "config/github/projects.yaml")
+	before := len(api.Requests())
+	s.must(apply...)
+
+	if got := projectWrites(api.Requests()[before:]); len(got) != 1 || !strings.Contains(got[0], "deleteProjectV2View") {
+		t.Errorf("the second apply wrote %v, want only the view's deletion", got)
+	}
+	if got := viewNames(api, 7); !slices.Equal(got, []string{"Lanes"}) {
+		t.Errorf("project 7 has the views %v, want only Lanes", got)
+	}
+	if now, _ := api.ProjectFieldNamed("tunnel49", 7, "Status"); !reflect.DeepEqual(now, options) {
+		t.Errorf("project 7's Status field is %+v, want it kept, %+v", now, options)
+	}
+}
+
+// viewNames are the names of the views of tunnel49's project number, sorted.
+func viewNames(api *githubapi.Server, number int) []string {
+	var names []string
+	for _, v := range api.ProjectViews("tunnel49", number) {
+		names = append(names, v.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// projectWrites are the bodies of the requests that write: neither a GET nor a GraphQL query.
+func projectWrites(requests []githubapi.Request) []string {
+	var bodies []string
+	for _, r := range requests {
+		if r.Method != http.MethodGet && !strings.HasPrefix(r.Body, `{"query":"query `) {
+			bodies = append(bodies, r.Body)
+		}
+	}
+	return bodies
+}
+
 // noWrite fails the test for each request that isn't a GET.
 func noWrite(t *testing.T, requests []githubapi.Request) {
 	t.Helper()
@@ -127,30 +210,53 @@ func TestProjectsArePlannedWithNoRequestToGitHub(t *testing.T) {
 
 // Requirement: The live Weave project is adopted unchanged
 
-// describedWeave is the repository's description of the Weave project.
-func describedWeave(t *testing.T) importdesc.Description {
+// The addresses of the Weave project's Status options and views in stage 2.
+const (
+	weaveOptions = `module.planning.github_project_status_options.this["weave"]`
+	weaveBoard   = `module.planning.github_project_view.this["weave/board"]`
+	weaveByType  = `module.planning.github_project_view.this["weave/by-type"]`
+)
+
+// describedWeave are the repository's descriptions of the Weave project's objects, by address.
+func describedWeave(t *testing.T) map[string]importdesc.Description {
 	t.Helper()
 	descs, problems, err := importdesc.Read(root, "tofu/2-workloads")
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
+	weave := map[string]importdesc.Description{}
 	for _, d := range descs {
-		if d.To == weaveProject {
-			return d
+		if strings.HasPrefix(d.To, "module.planning.") {
+			weave[d.To] = d
 		}
 	}
-	t.Fatalf("tofu/2-workloads/imports/ holds no description of %s", weaveProject)
-	return importdesc.Description{}
+	for _, address := range []string{weaveProject, weaveOptions, weaveBoard, weaveByType} {
+		if _, ok := weave[address]; !ok {
+			t.Fatalf("tofu/2-workloads/imports/ holds no description of %s", address)
+		}
+	}
+	return weave
 }
 
-// Scenario: The described Weave project plans no change
-// (The state seeded as Plan seeds it, stage.Seed.)
-func TestTheDescribedWeaveProjectPlansNoChange(t *testing.T) {
-	t.Parallel()
-	desc := describedWeave(t)
+// attributes reads a description's attributes into v, by their names.
+func attributes(t *testing.T, d importdesc.Description, v any) {
+	t.Helper()
+	data, err := json.Marshal(d.Attributes)
+	if err == nil {
+		err = json.Unmarshal(data, v)
+	}
+	if err != nil {
+		t.Fatalf("the description of %s: %v", d.To, err)
+	}
+}
+
+// seededPlan is `tofu show -json` of stage 2 planned with refresh off against a state that holds
+// descs, seeded as Plan seeds it (stage.Seed), and its changes by address.
+func seededPlan(t *testing.T, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
+	t.Helper()
 	s := newLiveStage(t, "2-workloads", githubapi.New(t), "")
 	empty := `{"version":4,"terraform_version":"1.13.0","serial":1,"lineage":"weave-project-test","outputs":{},"resources":[]}`
-	seeded, err := stage.Seed([]byte(empty), []importdesc.Description{desc})
+	seeded, err := stage.Seed([]byte(empty), slices.Collect(maps.Values(descs)))
 	if err != nil {
 		t.Fatalf("stage.Seed: %v", err)
 	}
@@ -159,34 +265,112 @@ func TestTheDescribedWeaveProjectPlansNoChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.must("state", "push", f)
-	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
+	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-target=module.planning", "-out=plan"}, stage2Inputs...)...)
+	return []byte(s.must("show", "-json", "plan")), planningChanges(s, "plan")
+}
 
-	if got := labelChange(t, s.changes("plan"), weaveProject).Change; !slices.Equal(got.Actions, []string{"no-op"}) {
-		t.Errorf("the plan proposes %v, from %v to %v, want no change", got.Actions, got.Before, got.After)
+// planningChanges are the changes of module planning in the saved plan, by address.
+func planningChanges(s *liveStage, plan string) map[string]planChange {
+	s.t.Helper()
+	changes := map[string]planChange{}
+	for _, c := range s.changes(plan) {
+		if strings.HasPrefix(c.Address, "module.planning.") {
+			changes[c.Address] = c
+		}
+	}
+	return changes
+}
+
+// Scenario: The described Weave project plans no change
+// Scenario: The By type view is planned to be replaced
+func TestTheDescribedWeaveProjectPlansOnlyByTypesReplacement(t *testing.T) {
+	t.Parallel()
+	_, changes := seededPlan(t, describedWeave(t))
+	want := map[string][]string{
+		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveBoard: {"no-op"}, weaveByType: {"delete", "create"},
+	}
+	for address, c := range changes {
+		if !slices.Equal(c.Change.Actions, want[address]) {
+			t.Errorf("the plan proposes %v for %s, from %v to %v, want %v", c.Change.Actions, address, c.Change.Before, c.Change.After, want[address])
+		}
+	}
+	if len(changes) != len(want) {
+		t.Errorf("the plan holds %d planning objects, want %d", len(changes), len(want))
 	}
 }
 
-// Scenario: The Weave project is imported without a write
-// (With the repository's own maintenance.tf, whose import blocks the harness takes out of the
-// stage's copy; what the plan reads is compared as Apply compares it, stage.LiveDifferences.)
-func TestTheWeaveProjectIsImportedWithoutAWrite(t *testing.T) {
-	t.Parallel()
-	desc := describedWeave(t)
-	text := func(name string) string {
-		var v string
-		if err := json.Unmarshal(desc.Attributes[name], &v); err != nil {
-			t.Fatalf("the description's %s: %v", name, err)
-		}
-		return v
+// liveWeave is a fake GitHub that holds the Weave project as described, its view By type grouped
+// by Type, which GitHub doesn't show, and each view at its described number.
+func liveWeave(t *testing.T, descs map[string]importdesc.Description) *githubapi.Server {
+	t.Helper()
+	var project struct {
+		Number           int
+		Title            string
+		ShortDescription string `json:"short_description"`
 	}
+	attributes(t, descs[weaveProject], &project)
 	api := githubapi.New(t)
-	api.SetProject("tunnel49", githubapi.Project{Number: 2, Title: text("title"), ShortDescription: text("short_description")})
+	api.SetProject("tunnel49", githubapi.Project{Number: project.Number, Title: project.Title, ShortDescription: project.ShortDescription})
+
+	var status struct {
+		Options []struct{ Name, Color, Description string }
+	}
+	attributes(t, descs[weaveOptions], &status)
+	field := githubapi.ProjectField{Name: "Status"}
+	for _, o := range status.Options {
+		field.Options = append(field.Options, githubapi.ProjectOption{Name: o.Name, Color: o.Color, Description: o.Description})
+	}
+	api.SetProjectField("tunnel49", project.Number, field)
+	api.SetProjectField("tunnel49", project.Number, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
+
+	at := map[int]githubapi.ProjectView{}
+	last := 0
+	for _, address := range []string{weaveBoard, weaveByType} {
+		var v struct {
+			ID, Name, Layout, Filter string
+			VerticalGroupBy          string `json:"vertical_group_by"`
+		}
+		attributes(t, descs[address], &v)
+		number, err := strconv.Atoi(strings.TrimPrefix(v.ID, "2/"))
+		if err != nil {
+			t.Fatalf("the described id of %s is %q, want 2/<view number>", address, v.ID)
+		}
+		view := githubapi.ProjectView{Name: v.Name, Layout: v.Layout, Filter: v.Filter, VerticalGroupBy: v.VerticalGroupBy}
+		if address == weaveByType {
+			view.GroupBy = "Type"
+		}
+		at[number], last = view, max(last, number)
+	}
+	// The fake numbers views as they come, so views since deleted took the other numbers.
+	for n := 1; n <= last; n++ {
+		v, ok := at[n]
+		if !ok {
+			v = githubapi.ProjectView{Name: fmt.Sprintf("deleted %d", n), Layout: "table"}
+		}
+		api.SetProjectView("tunnel49", project.Number, v)
+	}
+	for n := 1; n <= last; n++ {
+		api.DeleteProjectView("tunnel49", project.Number, fmt.Sprintf("deleted %d", n))
+	}
+	return api
+}
+
+// Scenario: The Weave project is imported without a write
+// Scenario: The By type view is imported and replaced
+// (With the repository's own maintenance.tf, whose import blocks the harness takes out of the
+// stage's copy; what the plan reads is compared as Apply compares it, stage.LiveDifferences, and
+// the plan with the one Plan seals, stage.CompareImporting.)
+func TestTheWeaveProjectIsImported(t *testing.T) {
+	t.Parallel()
+	descs := describedWeave(t)
+	api := liveWeave(t, descs)
 	live, _ := api.ProjectNumbered("tunnel49", 2)
 	id, err := json.Marshal(live.NodeID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	desc.Attributes["id"] = id
+	descs[weaveProject].Attributes["id"] = id
+	sealed, _ := seededPlan(t, descs)
 
 	s := newLiveStage(t, "2-workloads", api, "")
 	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-workloads", "maintenance.tf"))
@@ -197,28 +381,59 @@ func TestTheWeaveProjectIsImportedWithoutAWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=plan"}, stage2Inputs...)...)
+	fresh := []byte(s.must("show", "-json", "plan"))
 
-	got := labelChange(t, s.changes("plan"), weaveProject).Change
-	if len(got.Importing) == 0 || !slices.Equal(got.Actions, []string{"no-op"}) {
-		t.Errorf("the plan proposes %v, importing %s, want an import with no change", got.Actions, got.Importing)
+	for address, c := range planningChanges(s, "plan") {
+		want := []string{"no-op"}
+		if address == weaveByType {
+			want = []string{"delete", "create"}
+		}
+		if len(c.Change.Importing) == 0 || !slices.Equal(c.Change.Actions, want) {
+			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Change.Actions, address, c.Change.Importing, want)
+		}
 	}
-	differ, err := stage.LiveDifferences([]byte(s.must("show", "-json", "plan")), []importdesc.Description{desc})
-	if err != nil || len(differ) != 0 {
-		t.Errorf("the imported project differs from its description: %+v (%v)", differ, err)
+	list, ids := slices.Collect(maps.Values(descs)), map[string]string{}
+	for _, d := range list {
+		ids[d.To] = d.ID
+	}
+	if differ, err := stage.LiveDifferences(fresh, list); err != nil || len(differ) != 0 {
+		t.Errorf("the imported objects differ from their descriptions: %+v (%v)", differ, err)
+	}
+	if differ, err := stage.CompareImporting(sealed, fresh, ids); err != nil || len(differ) != 0 {
+		t.Errorf("the plan differs from the sealed one: %+v (%v)", differ, err)
 	}
 
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
-	noWrite(t, api.Requests())
-	if state := s.must("state", "list"); !strings.Contains(state, weaveProject) {
-		t.Errorf("the state doesn't hold %s:\n%s", weaveProject, state)
+	if got := projectWrites(api.Requests()); len(got) != 2 || !strings.Contains(got[0], "deleteProjectV2View") || !strings.Contains(got[1], `"name":"By type"`) {
+		t.Errorf("the writes %v, want only By type deleted and made", got)
 	}
-	// The description names the provider configuration as the state writes it.
-	provider, err := json.Marshal(desc.Provider)
-	if err != nil {
-		t.Fatal(err)
+	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type"}) {
+		t.Errorf("project 2 has the views %v, want Board and By type once each", got)
 	}
-	if state := s.must("state", "pull"); !strings.Contains(state, `"provider":`+string(provider)) {
-		t.Errorf("the state doesn't record the described provider %s:\n%s", provider, state)
+	for _, v := range api.ProjectViews("tunnel49", 2) {
+		if v.Name == "By type" && v.GroupBy != "Type" {
+			t.Errorf("By type is grouped by %q, want Type", v.GroupBy)
+		}
+	}
+	state := s.must("state", "pull")
+	for address, d := range descs {
+		if !strings.Contains(s.must("state", "list"), address) {
+			t.Errorf("the state doesn't hold %s", address)
+		}
+		// The description names the provider configuration as the state writes it.
+		provider, err := json.Marshal(d.Provider)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(state, `"provider":`+string(provider)) {
+			t.Errorf("the state doesn't record the described provider %s", provider)
+		}
+	}
+	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=again"}, stage2Inputs...)...)
+	for address, c := range planningChanges(s, "again") {
+		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
+			t.Errorf("planned again, %s has %v, want no change", address, c.Change.Actions)
+		}
 	}
 }

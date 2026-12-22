@@ -1,6 +1,6 @@
 # planning: the organization's existing GitHub Projects, with the planning module's own
 # credential. Keyed by Tackler's own name for the project, so a new title is an update. It never
-# creates or deletes a project.
+# creates or deletes a project. Status options and views are managed where the project lists them.
 
 terraform {
   required_providers {
@@ -11,12 +11,34 @@ terraform {
 }
 
 variable "projects" {
-  description = "Tackler's name for a project to its number, title and short description."
+  description = "Tackler's name for a project to its number, title, short description, Status options and views."
   type = map(object({
     number            = number
     title             = string
     short_description = optional(string, "")
+    # null: the options are left as they are on GitHub.
+    status_options = optional(list(object({
+      name        = string
+      color       = string
+      description = optional(string, "")
+    })))
+    views = optional(map(object({
+      name              = string
+      layout            = string
+      filter            = optional(string, "")
+      group_by          = optional(string)
+      vertical_group_by = optional(string)
+    })), {})
   }))
+}
+
+locals {
+  # Each view, keyed by Tackler's names: "<project>/<view>".
+  views = merge([
+    for key, project in var.projects : {
+      for name, view in project.views : "${key}/${name}" => merge(view, { project = project.number })
+    }
+  ]...)
 }
 
 resource "github_project" "this" {
@@ -27,7 +49,35 @@ resource "github_project" "this" {
   short_description = each.value.short_description
 }
 
+resource "github_project_status_options" "this" {
+  for_each = { for key, project in var.projects : key => project if project.status_options != null }
+
+  project = each.value.number
+  options = each.value.status_options
+}
+
+resource "github_project_view" "this" {
+  for_each = local.views
+
+  project           = each.value.project
+  name              = each.value.name
+  layout            = each.value.layout
+  filter            = each.value.filter
+  group_by          = each.value.group_by
+  vertical_group_by = each.value.vertical_group_by
+}
+
 output "projects" {
   description = "The managed projects, by Tackler's name for them."
   value       = github_project.this
+}
+
+output "status_options" {
+  description = "The managed Status options, by Tackler's name for their project."
+  value       = github_project_status_options.this
+}
+
+output "views" {
+  description = "The managed views, by \"<project>/<view>\", both Tackler's names."
+  value       = github_project_view.this
 }

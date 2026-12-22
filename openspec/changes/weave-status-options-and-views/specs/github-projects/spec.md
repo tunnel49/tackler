@@ -18,7 +18,8 @@ project that lists none.
 
 ### Requirement: Taking Status options or a view out of the configuration
 Taking a project's Status options out of the configuration SHALL leave them on GitHub as they are.
-Taking a view out SHALL delete that view and no other.
+Taking a view out, alone or with its
+project, SHALL delete that view and no other.
 
 #### Scenario: Status options taken out stay on GitHub, a view taken out is deleted
 - **WHEN** stage 2 is applied with Tackler's provider against the fake GitHub API with the configuration of "Listed Status options and views are planned", then applied again with `board`'s Status options and its view `open` taken out

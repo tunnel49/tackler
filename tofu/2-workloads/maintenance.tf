@@ -22,3 +22,22 @@ import {
   to = module.planning.github_project.this["weave"]
   id = "2"
 }
+
+# 2026-12-22: the live Weave project's Status options are taken into stage 2 (tackler#299)
+import {
+  to = module.planning.github_project_status_options.this["weave"]
+  id = "2"
+}
+
+# 2026-12-22: the live Weave project's view Board is taken into stage 2 (tackler#299)
+import {
+  to = module.planning.github_project_view.this["weave/board"]
+  id = "2/3"
+}
+
+# 2026-12-22: the live Weave project's view By type is taken into stage 2 (tackler#299), and
+# replaced once: GitHub doesn't show that it is grouped by the issue type
+import {
+  to = module.planning.github_project_view.this["weave/by-type"]
+  id = "2/14"
+}

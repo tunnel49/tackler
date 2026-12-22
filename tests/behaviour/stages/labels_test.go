@@ -232,7 +232,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 			}
 		case c.Address == signinService: // Google's, outside this scenario
 		case listedSettings[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/repos.yaml's
-		case c.Address == weaveProject: // config/github/projects.yaml's, spec github-projects
+		case slices.Contains([]string{weaveProject, weaveOptions, weaveBoard, weaveByType}, c.Address): // config/github/projects.yaml's, spec github-projects
 		default:
 			t.Errorf("the plan proposes %v for %s, want only tackler:smoke, tackler:manual and the listed repository settings created", c.Change.Actions, c.Address)
 		}
