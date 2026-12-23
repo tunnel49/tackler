@@ -1,6 +1,6 @@
 # tackler — design
 
-How the rebuild fits together. Behaviour is specified in `openspec/specs/`; this file explains
+How Tackler fits together. Behaviour is specified in `openspec/specs/`; this file explains
 the shape and the reasons and points at the specs instead of repeating them. It grows with each
 change.
 
