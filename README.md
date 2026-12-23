@@ -1,19 +1,10 @@
-# tackler (spec-first rebuild)
+# Tackler
 
-A rebuild of tackler from OpenSpec specs, with test-driven implementation. `main` keeps the
-previous implementation, which still owns the live state until the cut-over.
+tunnel49's setup as code: the Google Cloud organization and GitHub, managed with OpenTofu.
 
-- Behaviour: `openspec/specs/`. How it fits together: [docs/design.md](docs/design.md).
-- Commands so far: `stage plan <stage>` plans one stage against its state only; `stage plan-run`
-  plans the stages in order, stops at the first with changes and seals that stage to apply,
-  showing its plan ID (the "Setup · Plan" workflow, which when started by hand can also be given
-  objects to untaint, sealed with the plan and untainted by Apply); `plan-id check-run` and
-  `plan-id open <dir>` check a plan ID for Apply; `require-operator` lets a run go on only for
-  an Admin or Maintainer of the repository; `stage apply <stage>` plans the opened stage again
-  against the live objects and applies that plan only when it proposes the same changes as the
-  approved one (the "Setup · Apply" workflow). It applies every stage; stage 2 gets a
-  credential per module (read access for its new plan, write access only for the modules the
-  approved plan changes, after the plans agree), which it obtains and revokes itself.
-- Tests: `go test ./...` from the repository root (needs `tofu` on PATH); the behaviour tests in
-  `tests/behaviour/` call the commands' code in-process with a fake gcloud and tofu and a fake
-  GitHub API.
+- What it does: `openspec/specs/`. How it fits together: [docs/design.md](docs/design.md). Where it
+  differs from Google's Fabric FAST: [docs/fast.md](docs/fast.md).
+- A push starts "Setup · Plan", which plans the stages in order, stops at the first with changes and
+  shows its plan ID. "Setup · Apply" applies the plan with that ID, once it is on `main`.
+- Setting up a new organization: [docs/bootstrap.md](docs/bootstrap.md).
+- Tests: `go test ./...` (needs `tofu` on PATH). They use fakes and never call Google Cloud or GitHub.
